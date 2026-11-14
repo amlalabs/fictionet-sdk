@@ -191,8 +191,11 @@ enum Exploration {
     TlsWrite,
     /// Deferred TLS application construction and ordered plaintext.
     TlsContract,
-    /// The real TLS layer against a rustls client.
+    /// The real TLS layer against a rustls client: the live bounds, audited,
+    /// the split checked, and the controls.
     TlsLayer,
+    /// The TLS layer's large baselines, in two parts.
+    TlsLayerBaselines,
     /// STARTTLS parsing, write fence and discarded plaintext through Switch.
     TlsStarttls,
     /// Encrypted DNS application framing and response identity.
@@ -417,14 +420,57 @@ impl Exploration {
                 }
                 failures
             }
+            Exploration::TlsLayerBaselines => {
+                use fictionet_explore::tls_layer::{Setup, TlsLayerModel};
+                let tls13 = &rustls::version::TLS13;
+                let mut failures = 0;
+                for version in [&rustls::version::TLS12, tls13] {
+                    for (name, setup) in [
+                        ("Layer_base", Setup::BASE),
+                        ("Layer_repeat_base", Setup::REPEAT),
+                    ] {
+                        // The handshake part is audited, and the established
+                        // part where it fits: the key is the same in both.
+                        let handshake = TlsLayerModel::new(version, setup).handshake();
+                        failures += usize::from(!audited(
+                            &format!(
+                                "TLS layer {:?}, {name}, to the established layer",
+                                version.version
+                            ),
+                            &handshake,
+                            Expect::Holds,
+                        ));
+                        let established = handshake.established();
+                        let name = format!(
+                            "TLS layer {:?}, {name}, from the {} established layers",
+                            version.version,
+                            established.starts.len()
+                        );
+                        // TLS 1.2's established parts fit the audit; TLS
+                        // 1.3's, millions of states, run unaudited.
+                        failures +=
+                            usize::from(!if version.version == rustls::ProtocolVersion::TLSv1_2 {
+                                audited(&name, &established, Expect::Holds)
+                            } else {
+                                check_within(&name, &established, Expect::Holds, LARGE)
+                            });
+                    }
+                }
+                failures += usize::from(!audited(
+                    "TLS layer TLSv1_3, Layer_base with early data",
+                    &TlsLayerModel::new(tls13, Setup::EARLY),
+                    Expect::Holds,
+                ));
+                failures
+            }
             Exploration::TlsLayer => {
                 use fictionet::stdlib::services::tls::TlsMutation;
                 use fictionet_explore::tls_layer::{self, LeadsTo, Property, Setup, TlsLayerModel};
                 let tls13 = &rustls::version::TLS13;
                 let mut failures = 0;
-                // The live bounds first, with the key audited and the split
-                // checked state by state; then the large baselines, in their
-                // two parts, past the usual ceiling.
+                // The live bounds, with the key audited and the split checked
+                // state by state; the large baselines are
+                // `tls-layer-baselines`.
                 for version in [&rustls::version::TLS12, tls13] {
                     failures += usize::from(!audited(
                         &format!("TLS layer {:?}, Layer_live_base", version.version),
@@ -443,40 +489,6 @@ impl Exploration {
                     );
                     failures += usize::from(!split.exact);
                 }
-                for version in [&rustls::version::TLS12, tls13] {
-                    for (name, setup) in [
-                        ("Layer_base", Setup::BASE),
-                        ("Layer_repeat_base", Setup::REPEAT),
-                    ] {
-                        // The handshake part is audited; the established
-                        // part, larger and under the same key, is not.
-                        let handshake = TlsLayerModel::new(version, setup).handshake();
-                        failures += usize::from(!audited(
-                            &format!(
-                                "TLS layer {:?}, {name}, to the established layer",
-                                version.version
-                            ),
-                            &handshake,
-                            Expect::Holds,
-                        ));
-                        let established = handshake.established();
-                        failures += usize::from(!check_within(
-                            &format!(
-                                "TLS layer {:?}, {name}, from the {} established layers",
-                                version.version,
-                                established.starts.len()
-                            ),
-                            &established,
-                            Expect::Holds,
-                            LARGE,
-                        ));
-                    }
-                }
-                failures += usize::from(!audited(
-                    "TLS layer TLSv1_3, Layer_base with early data",
-                    &TlsLayerModel::new(tls13, Setup::EARLY),
-                    Expect::Holds,
-                ));
                 for (mutation, setup, property) in [
                     (
                         TlsMutation::LoudAfterClose,
@@ -1044,33 +1056,48 @@ impl Exploration {
                 failed
             }
             Exploration::Codec => {
-                use fictionet_explore::codec::{CALLS, Control, Violation, run};
-                [
-                    (Control::Correct, None),
-                    (Control::AdmitUnchargedFactory, Some(Violation::BudgetKept)),
-                    (Control::ForgetExcess, Some(Violation::BudgetKept)),
-                    (Control::BlameUnchanged, Some(Violation::BudgetKept)),
-                ]
-                .into_iter()
-                .filter(|&(control, expected)| {
+                use fictionet_explore::codec::{CALLS, Control, Violation, audit, run};
+                // The baseline's key audited, over the same states.
+                let audited = {
                     let began = Instant::now();
-                    let report = run(control);
-                    let met = match (&report.verdict, expected) {
-                        (Verdict::HoldsToDepth { depth }, None) => *depth == CALLS,
-                        (Verdict::Violated { violation, .. }, Some(expected)) => {
-                            *violation == expected
-                        }
-                        _ => false,
-                    };
+                    let report = audit(Control::Correct);
+                    let met =
+                        matches!(report.verdict, Verdict::HoldsToDepth { depth } if depth == CALLS);
                     let mark = if met { "ok" } else { "FAILED" };
                     println!(
                         "{mark}: demultiplexer through every order of {CALLS} owner calls, \
-                         {control:?}, expected {expected:?}, in {:.2?}, {report}",
+                         key audited, in {:.2?}, {report}",
                         began.elapsed()
                     );
-                    !met
-                })
-                .count()
+                    usize::from(!met)
+                };
+                audited
+                    + [
+                        (Control::Correct, None),
+                        (Control::AdmitUnchargedFactory, Some(Violation::BudgetKept)),
+                        (Control::ForgetExcess, Some(Violation::BudgetKept)),
+                        (Control::BlameUnchanged, Some(Violation::BudgetKept)),
+                    ]
+                    .into_iter()
+                    .filter(|&(control, expected)| {
+                        let began = Instant::now();
+                        let report = run(control);
+                        let met = match (&report.verdict, expected) {
+                            (Verdict::HoldsToDepth { depth }, None) => *depth == CALLS,
+                            (Verdict::Violated { violation, .. }, Some(expected)) => {
+                                *violation == expected
+                            }
+                            _ => false,
+                        };
+                        let mark = if met { "ok" } else { "FAILED" };
+                        println!(
+                            "{mark}: demultiplexer through every order of {CALLS} owner calls, \
+                         {control:?}, expected {expected:?}, in {:.2?}, {report}",
+                            began.elapsed()
+                        );
+                        !met
+                    })
+                    .count()
             }
             Exploration::Qpack => {
                 let mut failures = failed([
@@ -1551,8 +1578,9 @@ impl Exploration {
                 // state, and two of these pass the 6 GB the explorer runs
                 // in on it: FourRunnersTwice, and ThreeRunnersTwice with a
                 // spurious failure. They take the set walk, which checks
-                // every state and every dead end but finds no cycle; the
-                // cycle check stays on the graph walk of the others.
+                // every state and every dead end, and finds a cycle that
+                // closes on its path: here the clock, the releases, follows
+                // from the key, so every cycle keeps it still and is found.
                 // FourRunnersTwice with a spurious failure is not run.
                 let cases = WakeCase::ALL.into_iter().flat_map(|case| {
                     let spurious: &[bool] = if case == WakeCase::FourRunnersTwice {
@@ -1566,7 +1594,9 @@ impl Exploration {
                         let model = wake(case, WakeMutation::None, spurious);
                         match (case, spurious) {
                             (WakeCase::FourRunnersTwice, _)
-                            | (WakeCase::ThreeRunnersTwice, true) => check_set(&name, &model, SET),
+                            | (WakeCase::ThreeRunnersTwice, true) => {
+                                check_set(&name, &model, Expect::HoldsBySet, SET)
+                            }
                             _ => check_within(&name, &model, Expect::Holds, LARGE),
                         }
                     })
@@ -1618,6 +1648,12 @@ impl Exploration {
                         "the budget's wake waking an asker at once, TwoRunners (control)",
                         &wake(WakeCase::TwoRunners, WakeMutation::WakesAtOnce, false),
                         Expect::ClockStill,
+                    ),
+                    check_set(
+                        "the budget's wake waking an asker at once, TwoRunners, on the set walk (control)",
+                        &wake(WakeCase::TwoRunners, WakeMutation::WakesAtOnce, false),
+                        Expect::ClockStill,
+                        LARGE,
                     ),
                 ];
                 // The reduction drops orders that cannot differ, and with
@@ -3216,15 +3252,14 @@ fn check_within<M: Model>(name: &str, model: &M, expect: Expect, bounds: Bounds)
 }
 
 /// Walks every state of `model` within `bounds` with the set walk
-/// ([`explore_set`]), prints the report, and says whether every state
-/// passed the check with no deadlock.
-fn check_set<M: Model>(name: &str, model: &M, bounds: Bounds) -> bool {
+/// ([`explore_set`]), prints the report, and says whether it met `expect`.
+fn check_set<M: Model>(name: &str, model: &M, expect: Expect, bounds: Bounds) -> bool {
     let began = Instant::now();
     let report = explore_set(model, bounds);
     let took = began.elapsed();
-    let met = Expect::HoldsBySet.met_by(&report.verdict);
+    let met = expect.met_by(&report.verdict);
     let mark = if met { "ok" } else { "FAILED" };
-    println!("{mark}: {name}, set walk, expected HoldsBySet, in {took:.2?}, {report}");
+    println!("{mark}: {name}, set walk, expected {expect:?}, in {took:.2?}, {report}");
     met
 }
 

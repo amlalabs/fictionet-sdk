@@ -441,3 +441,21 @@ impl Model for BudgetRetry {
         Some(state.clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A copy, which the explorer and the audit go on from, steps as the
+    /// state replayed from the start, in every case and on every count.
+    #[test]
+    fn a_copy_steps_as_the_state_it_was_taken_from() {
+        for case in Case::ALL {
+            for swap in [Swap::CompareExchange, Swap::SpuriousOnce, Swap::BlindStore] {
+                let compared = crate::copies_step_alike(&BudgetRetry { case, swap }, 1_000)
+                    .expect("a copy steps apart");
+                assert!(compared > 0, "some state was copied");
+            }
+        }
+    }
+}

@@ -1,20 +1,23 @@
 //! Listener selection through host installation, TCP and the public TLS factory.
 
 use crate::{Model, StateKey};
-use fictionet::stdlib::layer::{Admit, ByteStream, Env, Layer, StreamCommand, StreamEvent};
+use fictionet::stdlib::layer::{
+    Admit, ByteStream, Env, Layer, LayerWork, StreamCommand, StreamEvent,
+};
 use fictionet::stdlib::network::ConnectionExt;
-use fictionet::stdlib::services::{ca::Ca, stack::Job, tls};
+use fictionet::stdlib::services::{ca::Ca, tls};
 use fictionet::stdlib::world::net::{
     Application, Arrival, Host, Net, Opening, Pools, Port, PortStack, Sni,
 };
-use fictionet::{Cx, Seed};
+use fictionet::world::{self, Step};
+use fictionet::{Cx, Seed, Spawn, Spawned};
 use fictionet_buf::Audit;
 use std::convert::Infallible;
 use std::future::Future;
 use std::net::Ipv4Addr;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll};
+use std::task::Poll;
 
 /// Names distinguish exact routes, a fallback and a missing route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -83,7 +86,7 @@ struct Built {
 #[derive(Audit)]
 struct Selecting {
     #[audit(skip)]
-    future: Option<tls::Selecting>,
+    selection: Spawned<Option<tls::Selected>>,
     #[audit(skip)]
     certificates: Vec<Arc<tls::CertifiedKey>>,
     #[audit(skip)]
@@ -92,13 +95,13 @@ struct Selecting {
     adapter: Adapter,
 }
 
-impl Job for Selecting {
-    type Done = Option<tls::Selected>;
-    fn poll(&mut self, _: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Self::Done> {
-        let Poll::Ready(mut selected) = self.future.as_mut().unwrap().as_mut().poll(cx) else {
+impl<S: Spawn, P> Step<S, P> for Selecting {
+    type Output = Option<tls::Selected>;
+    fn step(&mut self, env: &mut world::Env<'_, S, P>) -> Poll<Self::Output> {
+        // A selection that ended without an answer refuses the name.
+        let Poll::Ready(mut selected) = self.selection.step(env).map(|s| s.ok().flatten()) else {
             return Poll::Pending;
         };
-        self.future = None;
         if let Some(selected) = &mut selected {
             if self.adapter == Adapter::WrongCertificate {
                 let index = self
@@ -120,7 +123,12 @@ impl Job for Selecting {
         }
         Poll::Ready(selected)
     }
+    fn cancel(self, env: &mut world::Env<'_, S, P>) {
+        self.selection.cancel(env);
+    }
 }
+
+impl<S: Spawn, P> LayerWork<S, P> for Selecting {}
 
 #[derive(Audit)]
 struct Transport {
@@ -302,11 +310,11 @@ fn episode(case: Case, adapter: Adapter) -> Seen {
                         .unwrap()
                         .factories
                         .push((listener, site));
+                    let select = opening.select;
                     let work = Selecting {
-                        future: Some((opening.select)(
-                            opening.cx,
-                            Some(case.requested.text().into()),
-                        )),
+                        selection: Spawned::new(move |fcx| {
+                            select(fcx, Some(case.requested.text().into()))
+                        }),
                         certificates: factory_certificates.clone(),
                         seen: factory_seen.clone(),
                         adapter,

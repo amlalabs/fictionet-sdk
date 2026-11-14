@@ -1,13 +1,15 @@
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::task::{Context, Poll};
+use std::task::Poll;
 use std::time::Duration;
 
-use fictionet::Cx;
 use fictionet::stdlib::codec::LineError;
+use fictionet::stdlib::layer::LayerWork;
 use fictionet::stdlib::network::ConnInfo;
-use fictionet::stdlib::services::stack::{Job, Tunnel};
+use fictionet::stdlib::services::stack::Tunnel;
+use fictionet::world::{Env, Step};
+use fictionet::{Spawn, Spawned};
 
 use super::line_stack::{DatagramApp, Datagrammed, LineApp, LineOut, Lined, Sends};
 
@@ -33,7 +35,7 @@ impl Echo {
 impl LineApp for Echo {
     type Timer = ();
     type Work = Later;
-    type Done = Vec<u8>;
+    type Done = Option<Vec<u8>>;
     type Next = Tunnel;
     type Error = Infallible;
 
@@ -61,7 +63,7 @@ impl LineApp for Echo {
                     out.hand_over(then());
                 }
             }
-            b"later" => out.start_in_order(Later { polled: false }),
+            b"later" => out.start_in_order(Later::new()),
             _ => {
                 out.write(&line);
                 out.write(b"\n");
@@ -70,8 +72,16 @@ impl LineApp for Echo {
         Ok(())
     }
 
-    fn done(&mut self, done: Vec<u8>, out: &mut LineOut<'_, Self>) -> Result<(), Infallible> {
-        out.write(&done);
+    fn done(
+        &mut self,
+        done: Option<Vec<u8>>,
+        out: &mut LineOut<'_, Self>,
+    ) -> Result<(), Infallible> {
+        match done {
+            Some(done) => out.write(&done),
+            // Work that never gave its answer closes the connection.
+            None => out.close(),
+        }
         Ok(())
     }
 
@@ -81,26 +91,31 @@ impl LineApp for Echo {
     }
 }
 
-/// Work that is not ready the first time it is polled, and then brings
-/// back `later`.
+/// Work that runs as a task of the run, so it is not ready the first time
+/// it is stepped, and then brings back `later`. `None` if it was cancelled
+/// before it did.
 #[derive(fictionet_buf::Audit)]
-pub(crate) struct Later {
-    polled: bool,
-}
+pub(crate) struct Later(Spawned<Vec<u8>>);
 
-impl Job for Later {
-    type Done = Vec<u8>;
-
-    fn poll(&mut self, _: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Vec<u8>> {
-        if !self.polled {
-            // Not ready the first time: the runner waits for the waker.
-            self.polled = true;
-            cx.waker().wake_by_ref();
-            return Poll::Pending;
-        }
-        Poll::Ready(b"later\n".to_vec())
+impl Later {
+    fn new() -> Later {
+        Later(Spawned::new(|_| async { b"later\n".to_vec() }))
     }
 }
+
+impl<S: Spawn, P> Step<S, P> for Later {
+    type Output = Option<Vec<u8>>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Option<Vec<u8>>> {
+        self.0.step(env).map(Result::ok)
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        self.0.cancel(env);
+    }
+}
+
+impl<S: Spawn, P> LayerWork<S, P> for Later {}
 
 /// A datagram echo for a host's UDP port.
 pub(crate) fn echo_datagrams(info: &ConnInfo) -> Datagrammed<EchoDatagrams> {
@@ -135,7 +150,7 @@ pub(crate) struct Ticker {
 impl LineApp for Ticker {
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = Infallible;
 

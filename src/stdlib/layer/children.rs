@@ -7,14 +7,13 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
-use std::task::{Wake, Waker};
+use std::task::Wake;
 
 use fictionet::stdlib::layer::{
     Admit, Audit, Budget, Charge, ChargedDeque, Child, ChildId, Closing, CommandOf, Credited, Env,
     EventOf, Held, Layer, Mux, MuxCommand, MuxEvent, Nest, NotAfterNow, OwnedWork, Port, Refusals,
     Refused, Starved, Top, Waiter, WakeTarget, WorkOwner,
 };
-use fictionet::sync::Mutex;
 use fictionet_buf::{ChildWake, Visit, Visits};
 use slab::Slab;
 
@@ -240,9 +239,6 @@ struct WakeKey {
     /// nothing else does.
     owners: usize,
     visit_owners: usize,
-    /// A task polls the child's work. Its waker is the runner's, which the
-    /// runner keys.
-    task: bool,
 }
 
 #[cfg(feature = "explore")]
@@ -265,7 +261,6 @@ fn wake_key(wake: &Arc<ChildReach>, queue: &Arc<Visits>, place: Option<usize>) -
         closed,
         owners: Arc::strong_count(wake),
         visit_owners: Arc::strong_count(&wake.visit),
-        task: wake.task.lock().is_some(),
     }
 }
 
@@ -822,8 +817,6 @@ pub(crate) struct ChildReach {
     calling: AtomicBool,
     /// The child's place in `Children`'s queue of children to visit.
     visit: Arc<Visit>,
-    /// The task that polls the child's work, woken with it.
-    task: Mutex<Option<Waker>>,
 }
 
 impl ChildReach {
@@ -832,7 +825,6 @@ impl ChildReach {
             released: AtomicU64::new(0),
             calling: AtomicBool::new(false),
             visit: Arc::new(Visit::new(key, queue)),
-            task: Mutex::new(None),
         }
     }
 
@@ -847,7 +839,6 @@ impl ChildReach {
         Arc::get_mut(&mut wake.visit)?.renew(key);
         *wake.released.get_mut() = 0;
         *wake.calling.get_mut() = false;
-        *wake.task.get_mut() = None;
         Some(this)
     }
 
@@ -856,8 +847,8 @@ impl ChildReach {
     // read-modify-write. A release whose add comes after that take reads
     // from it, so it sees `calling` cleared, or set again by a later visit
     // whose own take collects it; an add before the take is collected by it.
-    // Outside those calls the release queues the child and wakes its work
-    // task and what it runs in, so the credit is collected on the next run.
+    // Outside those calls the release queues the child and wakes what it
+    // runs in, so the credit is collected on the next run.
 
     /// Payload holding `units` of receive credit was released. `around` is
     /// what the child runs in, if anything.
@@ -905,18 +896,6 @@ impl ChildReach {
         self.leave();
         self.released.swap(0, Ordering::AcqRel)
     }
-
-    /// A waker for the child's work that also wakes `task`, the poller:
-    /// the edge where the work's task hands its waker to the child.
-    pub(crate) fn waker(self: &Arc<Self>, task: &Waker) -> Waker {
-        {
-            let mut current = self.task.lock();
-            if !current.as_ref().is_some_and(|w| w.will_wake(task)) {
-                *current = Some(task.clone());
-            }
-        }
-        Waker::from(self.clone())
-    }
 }
 
 impl Wake for ChildReach {
@@ -926,10 +905,6 @@ impl Wake for ChildReach {
 
     fn wake_by_ref(self: &Arc<Self>) {
         self.notify();
-        let task = self.task.lock().clone();
-        if let Some(task) = task {
-            task.wake();
-        }
     }
 }
 
@@ -1959,8 +1934,10 @@ mod tests {
     };
     use bytes::Bytes;
     use fictionet::stdlib::layer::ScopeSource;
+    use fictionet::sync::Mutex;
     use fictionet::time::Instant;
     use std::convert::Infallible;
+    use std::task::Waker;
 
     #[derive(Default)]
     struct Reader {
@@ -2553,19 +2530,11 @@ mod tests {
         let chunk = driver.layer_mut().places.kids[0].layer.held.take().unwrap();
         driver.run().unwrap();
         assert!(driver.take_command().is_none());
-        let task = Arc::new(Task::default());
-        let _work_waker = driver.layer().places.kids[0]
-            .wake
-            .waker(&Waker::from(task.clone()));
         let before = runner.0.load(Ordering::Acquire);
         std::thread::spawn(move || drop(chunk)).join().unwrap();
         assert!(
             runner.0.load(Ordering::Acquire) > before,
             "returned credit must wake the runner"
-        );
-        assert!(
-            task.0.load(Ordering::Acquire) > 0,
-            "returned credit must wake the work task"
         );
         assert!(driver.woken());
         driver.run().unwrap();
@@ -2595,9 +2564,6 @@ mod tests {
         let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
         driver.run().unwrap();
         while driver.take_command().is_some() {}
-        let task = Arc::new(Task::default());
-        let wake = driver.layer().places.kids[0].wake.clone();
-        let _work_waker = wake.waker(&Waker::from(task.clone()));
         let before = runner.0.load(Ordering::Acquire);
         let _ = driver
             .deliver(MuxEvent::Child(
@@ -2607,7 +2573,6 @@ mod tests {
             .unwrap();
         driver.run().unwrap();
         assert_eq!(runner.0.load(Ordering::Acquire), before);
-        assert_eq!(task.0.load(Ordering::Acquire), 0);
         assert!(!driver.woken());
         assert!(driver.layer().child(id).unwrap().taken > 0);
         assert!(matches!(
@@ -3717,7 +3682,7 @@ mod tests {
         type Report = ();
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn on_event(
             &mut self,
@@ -4456,7 +4421,7 @@ mod tests {
             type Report = ();
             type Timer = ();
             type Work = Infallible;
-            type Done = Infallible;
+            type Done = ();
             type Error = Infallible;
             fn on_event(
                 &mut self,
@@ -4504,11 +4469,11 @@ mod tests {
 #[cfg(test)]
 mod http_children {
     use super::*;
+    use crate::TaskWorks;
     use crate::stdlib::layer::{
         Chunk, Driver, MessageEvent, Messages, MuxOp, ScopeSource, Slots, StreamCommand,
         StreamEvent, Worker,
     };
-    use crate::stdlib::services::stack::Polling;
     use crate::stdlib::web::httpd::{Body, Exchange, Handler, Http1, Reply};
     use crate::{Seed, block_on, lab};
     use std::sync::atomic::AtomicBool;
@@ -4557,7 +4522,7 @@ mod http_children {
                 Budget::new(8 << 20),
                 fcx.now(),
             );
-            let mut worker = Polling::in_world(fcx.clone());
+            let mut worker = TaskWorks::new(&fcx);
             let mut slots = Slots::new(&ScopeSource::default(), 3);
             let mut ids = Vec::new();
             for name in ["stalled", "reset", "ready"] {
@@ -4578,11 +4543,19 @@ mod http_children {
                     .unwrap();
             }
             let _ = driver.deliver(MuxEvent::Credit(ids[2], 4096)).unwrap();
+            // The stack runs until the ready child's answer is all written.
+            // When nothing moves, the handlers' code runs.
             let mut response = Vec::new();
-            for _ in 0..32 {
-                driver.run().unwrap();
-                worker.work(&mut driver).unwrap();
+            let parsed = loop {
+                if let Ok(parsed) =
+                    crate::stdlib::protocols::http1::Response::parse_for(&response, "GET")
+                {
+                    break parsed;
+                }
+                let mut moved = driver.run().unwrap();
+                moved |= worker.work(&mut driver).unwrap();
                 while let Some(command) = driver.take_command() {
+                    moved = true;
                     if let MuxOp::Child(id, StreamCommand::Write(bytes)) = command.into_op() {
                         assert_eq!(id, ids[2]);
                         response.extend_from_slice(&bytes);
@@ -4594,20 +4567,23 @@ mod http_children {
                             .unwrap();
                     }
                 }
-            }
-            let parsed =
-                crate::stdlib::protocols::http1::Response::parse_for(&response, "GET").unwrap();
+                if !moved {
+                    fcx.idle().await?;
+                }
+            };
             assert_eq!(parsed.body, b"ready");
             assert!(!dropped.load(Ordering::Relaxed));
             let _ = driver.deliver(MuxEvent::Closed(ids[1])).unwrap();
             let _ = driver
                 .deliver(MuxEvent::Control(MessageEvent::Message(23)))
                 .unwrap();
-            for _ in 0..8 {
-                driver.run().unwrap();
-                worker.work(&mut driver).unwrap();
+            // The reset child's work is cancelled, which drops its code.
+            while !dropped.load(Ordering::Relaxed) {
+                let moved = driver.run().unwrap() | worker.work(&mut driver).unwrap();
+                if !moved {
+                    fcx.idle().await?;
+                }
             }
-            assert!(dropped.load(Ordering::Relaxed));
             assert!(matches!(
                 driver.layer_mut().take_event(),
                 Some(MessageEvent::Message(23))

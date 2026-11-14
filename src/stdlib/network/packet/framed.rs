@@ -66,7 +66,7 @@ impl Layer for Framed {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = FrameError;
 
     fn on_event(

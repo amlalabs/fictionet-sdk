@@ -109,7 +109,7 @@ impl Layer for Transfer {
     type Report = ();
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = ConnError;
     fn on_event(
         &mut self,

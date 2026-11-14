@@ -343,6 +343,30 @@ fn a_proc_that_gives_back_a_charge_twice_is_ended() {
     ends_alone(&mut world, at(0), bad, || Misstep::ForeignCharge);
 }
 
+/// A charge given back twice is refused while a link's queue holds bytes
+/// against the same node: those bytes are the queue's, and the packet
+/// that holds them still leaves the queue and gives them back.
+#[test]
+fn a_charge_given_back_twice_leaves_a_queues_bytes_alone() {
+    let mut world = logged();
+    bystander(&mut world, None);
+    let bad = world.spawn(
+        None,
+        script(move |env| {
+            let (from, to) = env.link(None);
+            assert_eq!(env.send(from, Packet::new([1; 64])), Ok(()));
+            let charge = env.charge(10).expect("room for ten bytes");
+            let twin = charge.fork();
+            env.release(charge);
+            env.release(twin);
+            let read = env.recv(to).expect("open").expect("the packet is queued");
+            assert_eq!(&*read, &[1; 64][..]);
+            Poll::Ready(())
+        }),
+    );
+    ends_alone(&mut world, at(0), bad, || Misstep::ForeignCharge);
+}
+
 /// A proc whose cancel spawns.
 struct SpawnsInCancel;
 
