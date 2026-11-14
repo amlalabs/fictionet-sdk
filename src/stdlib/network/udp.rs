@@ -43,8 +43,11 @@
 //! ```
 
 mod applications;
+mod proc;
 mod sockets;
 mod wire;
+
+pub use proc::SocketProc;
 #[cfg(feature = "explore")]
 pub use sockets::CompletionState;
 pub use sockets::{Dropped, Overrun, UdpLayer, UdpReport};
