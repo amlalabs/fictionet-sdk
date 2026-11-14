@@ -11,12 +11,12 @@ Run one with `cargo xtask kani fictionet lib world::proofs::<harness>`.
 
 | Harness | Claim | Status |
 | --- | --- | --- |
-| `wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest` | for any time now and any two wake times asked for in one step, `Env::wake_at` refuses each that is not later than now, naming it and now, accepts each that is, and the step's wake is the earlier of those it accepted | Passed: 2.3 s, 161 MiB in the solver |
-| `one_step_of_one_proc_keeps_the_step_guarantee` | one proc, which asks for any wake time or none and is done or not, stepped once at any time: `World::step` returns `Ok`, nothing is ready, the deadline is none or later than the time of the step, a proc that was done has retired, and otherwise the deadline is the time it asked for if that was later | Passed: 39.7 s, 945 MiB in the solver |
-| `an_unreserved_wait_allows_every_charge_that_fits` | a proc that holds 3 bytes of a node of 4 and is refused 2 more waits there without the node's reservation, and any charge by a second proc whose own node is under that node goes through exactly when it fits beside the 3 bytes | Open: passed (17.1 s, 428 MiB in the solver) before the room commit; since it, the reservation harnesses run past their limit, and the cause is not yet found |
-| `a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room` | with the skip bound at 0, a proc refused 2 bytes in a node of 4 that a second proc holds 3 of holds the node's reservation at once; a byte more by the second proc is refused; once the 3 are given back, any charge by the second proc goes through exactly when it leaves the 2 free, and then the waiter gets its 2 | Open: passed (18.6 s, 652 MiB in the solver) before the room commit; on 2026-11-14, on a tree with `588c12385`, it ran past the 1200 s limit |
-| `a_wait_for_room_holds_back_no_charge_through_other_nodes` | with the same unreserved wait, any charge by a second proc whose own node is under the root alone goes through exactly when it fits there | Open: passed (9.3 s, 387 MiB in the solver) before the room commit; on 2026-11-14, on a tree with `588c12385`, it ran past the 1200 s limit |
-| `a_charge_that_could_never_fit_holds_back_nothing` | a proc refused 5 bytes in a node of 4, which could never fit, waits under no node and reserves nothing, and any charge by a second proc under that node goes through exactly when it fits beside the 3 bytes held | Open: passed (13.5 s, 381 MiB in the solver) before the room commit; on 2026-11-14, on a tree with `588c12385`, it ran past the 1200 s limit |
+| `wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest` | for any time now and any two wake times asked for in one step, `Env::wake_at` refuses each that is not later than now, naming it and now, accepts each that is, and the step's wake is the earlier of those it accepted | Passed: 1.8 s in CBMC, at `d45132c84` |
+| `one_step_of_one_proc_keeps_the_step_guarantee` | one proc, which asks for any wake time or none and is done or not, stepped once at any time: `World::step` returns `Ok`, nothing is ready, the deadline is none or later than the time of the step, a proc that was done has retired, and otherwise the deadline is the time it asked for if that was later | Passed: 17.3 s in CBMC, at `d45132c84` |
+| `an_unreserved_wait_allows_every_charge_that_fits` | a proc that holds 3 bytes of a node of 4 and is refused 2 more waits there without the node's reservation, and any charge by a second proc whose own node is under that node goes through exactly when it fits beside the 3 bytes | Open: passed (17.1 s, 428 MiB in the solver) before the room commit; at `d45132c84` it timed out at the 60 s limit before CBMC finished, and the cause is not yet found |
+| `a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room` | with the skip bound at 0, a proc refused 2 bytes in a node of 4 that a second proc holds 3 of holds the node's reservation at once; a byte more by the second proc is refused; once the 3 are given back, any charge by the second proc goes through exactly when it leaves the 2 free, and then the waiter gets its 2 | Open: passed (18.6 s, 652 MiB in the solver) before the room commit; at `d45132c84` it timed out at the 60 s limit before CBMC finished, and the cause is not yet found |
+| `a_wait_for_room_holds_back_no_charge_through_other_nodes` | with the same unreserved wait, any charge by a second proc whose own node is under the root alone goes through exactly when it fits there | Open: passed (9.3 s, 387 MiB in the solver) before the room commit; at `d45132c84` it timed out at the 60 s limit before CBMC finished, and the cause is not yet found |
+| `a_charge_that_could_never_fit_holds_back_nothing` | a proc refused 5 bytes in a node of 4, which could never fit, waits under no node and reserves nothing, and any charge by a second proc under that node goes through exactly when it fits beside the 3 bytes held | Open: passed (13.5 s, 381 MiB in the solver) before the room commit; at `d45132c84` it timed out at the 60 s limit before CBMC finished, and the cause is not yet found |
 
 Under Kani each of the core's containers is an array, and its number of
 places is its proof size, declared with the container in
@@ -33,8 +33,8 @@ step harness took 66 s with 7.1 GiB in the solver; at one proc and two
 nodes it took 8.4 s with 392 MiB. Since the indexes moved into the
 containers, retiring a proc finds the nodes under its node by a scan of
 the four node slots, so the step harness unwinds to 5, as the room
-harnesses do, and takes 40 s with 945 MiB in the solver (25.6 s with
-414 MiB before, with the children kept in a table of their own).
+harnesses do, and takes 17.3 s in CBMC at `d45132c84` (25.6 s with
+414 MiB in the solver before, with the children kept in a table of their own).
 
 The room harnesses fix the node's limit and what the waiter holds, and
 leave the second proc's charge to the solver. With the limit, the bytes
@@ -106,7 +106,7 @@ relative to what they name, as the key of a state. Run them with
 
 | Exploration | Claim | Controls | Status |
 | --- | --- | --- | --- |
-| `world-core` | Free procs on the core's primitives, stepped one at a time. At each step of each proc the explorer chooses what it does: sleep 1 or 2 ms, read, send or close on the link it holds (and, in the world the core's mutations run in, wait for the other end to take a packet it sent, `Env::wait_taken`), charge 1 or 8 bytes or give the charge back, spawn a child into a node of 10 bytes its children share or into its own, read or close the inbox its children post to, post to its parent's inbox, ask the outside or look for the answer, or end, which cancels its children. A step that made progress goes again; a step that waits does so with a wake 2 ms out. The bound: three procs at the start, two of them on a link with room for one packet; two spawns; five steps in all, after which the procs may only end. The lab moves time to the deadline or one or two milliseconds past it once no proc is ready, and answers asks at any turn. On every state: once the ready queue is empty the deadline is none or later than now (StepPost); a proc waiting to read an end with a packet, or a closed link, is ready, and so is the oldest poster to an inbox once its packet fits there (NoLostWake, with PostLost); a fired wake is out of its slot and is delivered before time moves again (WakeOnce); no wait, post, wait for room or ask names a retired proc (NoStale); a proc whose wait for room the core's own rule says goes through (`View::rooms`), or that waits to send a packet `View::fits` says fits, is ready (RoomFits); in the shared node's cases, the large wait is served or ended by its timer within 32 ms (NoStarvation). Beside the free procs, two cases of a node of 10 bytes shared by a large wait for all of it and a small proc that must charge a byte to give one back: with the skip bound at 0, where the small proc's own timer is the only way out, and with the bound at 3, where the small charges pass the wait three times before it holds the reservation. And a tree: a root that ends its branch, whose twig is under it, at 2 ms with `Env::cancel` and is done at 3 ms while its own twig waits; a proc of it that has retired has no live proc under it (CancelReaches), and each child's cancel comes before its parent's (ChildrenFirst). On the graph: no cycle keeps the clock still, and no state with procs left has nothing to do (TimeMoves). | beside two free procs, one spawn and two steps: a proc that declares nothing (deadlock); a proc that goes again for nothing, one that also arms a wake on every step, and one that also spawns a child on every step (each a cycle with the clock still); two procs that each wait for the other (deadlock); a lab that moves time with procs ready (WakeOnce); an allocator that sleeps and retries (RoomFits); the shared node with a skip bound its small charges never reach (NoStarvation, at 32 ms); a root that spawns the branch's twig under itself and says it is the branch's (CancelReaches); a branch that notes its end before its twig's (ChildrenFirst) | Holds: 1,998,527 states, 4,617,148 transitions, depth 12, 23 s, within the explorer's ceiling of 2,000,000 states. The timer case: 3,459 states, depth 15. The bound of 3: 8,484 states, depth 21. Each control finds what it names. |
+| `world-core` | Free procs on the core's primitives, stepped one at a time. At each step of each proc the explorer chooses what it does: sleep 1 or 2 ms, read, send or close on the link it holds (and, in the world the core's mutations run in, wait for the other end to take a packet it sent, `Env::wait_taken`, or read a packet with its charge, `Env::recv_paid`), charge 1 or 8 bytes or give the charge back, spawn a child into a node of 10 bytes its children share or into its own, read or close the inbox its children post to, post to its parent's inbox, ask the outside or look for the answer, or end, which cancels its children. A step that made progress goes again; a step that waits does so with a wake 2 ms out. The bound: three procs at the start, two of them on a link with room for one packet; two spawns; five steps in all, after which the procs may only end. The lab moves time to the deadline or one or two milliseconds past it once no proc is ready, and answers asks at any turn. On every state: once the ready queue is empty the deadline is none or later than now (StepPost); a proc waiting to read an end with a packet, or a closed link, is ready, and so is the oldest poster to an inbox once its packet fits there (NoLostWake, with PostLost); a fired wake is out of its slot and is delivered before time moves again (WakeOnce); no wait, post, wait for room or ask names a retired proc (NoStale); a proc whose wait for room the core's own rule says goes through (`View::rooms`), or that waits to send a packet `View::fits` says fits, is ready (RoomFits); in the shared node's cases, the large wait is served or ended by its timer within 32 ms (NoStarvation). Beside the free procs, two cases of a node of 10 bytes shared by a large wait for all of it and a small proc that must charge a byte to give one back: with the skip bound at 0, where the small proc's own timer is the only way out, and with the bound at 3, where the small charges pass the wait three times before it holds the reservation. And a tree: a root that ends its branch, whose twig is under it, at 2 ms with `Env::cancel` and is done at 3 ms while its own twig waits; a proc of it that has retired has no live proc under it (CancelReaches), and each child's cancel comes before its parent's (ChildrenFirst). On the graph: no cycle keeps the clock still, and no state with procs left has nothing to do (TimeMoves). | beside two free procs, one spawn and two steps: a proc that declares nothing (deadlock); a proc that goes again for nothing, one that also arms a wake on every step, and one that also spawns a child on every step (each a cycle with the clock still); two procs that each wait for the other (deadlock); a lab that moves time with procs ready (WakeOnce); an allocator that sleeps and retries (RoomFits); the shared node with a skip bound its small charges never reach (NoStarvation, at 32 ms); a root that spawns the branch's twig under itself and says it is the branch's (CancelReaches); a branch that notes its end before its twig's (ChildrenFirst) | Holds: 1,764,195 states, 4,134,927 transitions, depth 12, 21 s, within the explorer's ceiling of 2,000,000 states. The timer case: 3,046 states, depth 15. The bound of 3: 6,890 states, depth 21. Each control finds what it names. |
 | `world-edge` | Two attachments of four frames each, through devices, lanes, the core's `Edge` and a world that echoes them, paid by nodes with room for one frame. On every state: each attachment's frames reach the world and come back in order (InOrder); every frame sent is in its device, a lane, the adapter, the world or back in its sandbox, once (NoLoss); a device and its ingress lane hold no more than the lane, and the world no more than the paying node (Bounded). | an adapter with one shared queue that puts a refused frame at the back and goes on (InOrder); a device that pulls into a full lane (Bounded) | Holds: 2,410 states, 6,803 transitions, 285 ms. Each control finds what it names. |
 
 ### The core with a rule taken out
@@ -117,13 +117,18 @@ takes one rule out of it, and `world-core` runs a world on the core
 without each rule in turn. That world is the free procs in
 `Bound::MUTATIONS` (two procs on the link, two spawns, four steps), the
 tree, and a node of 10 bytes with two allocators that each charge 8, the
-second refused while the first holds. Each run must break the property
-`world_core::CONTROLS` names for its rule. The same world with every rule
-kept must hold: 1,272,509 states, 2,509,191 transitions, depth 28.
+second refused while the first holds. The free procs share a node with
+room for one packet and a byte (`World::spawn_in`), so one's paid read
+is refused while the other, or a child, holds a charge. Each run must
+break the property `world_core::CONTROLS` names for its rule. The same
+world with every rule kept must hold: 1,329,811 states, 2,288,464
+transitions, depth 28.
 
 In that world alone, the lab also reads the clock once to use late,
 closes a waiting end from outside, and keeps the order wakes at one
-instant were armed in. The free procs keep an account of their reads,
+instant were armed in. After a free proc's paid read it checks Paid: the
+proc holds a charge exactly when one packet fewer waits at its end, and
+otherwise as many wait as before. The free procs keep an account of their reads,
 and a proc refused a charge says so. So the run with every rule kept and
 each control see the same choices. The Holds run has none of these, and
 its key none of their state.
@@ -137,18 +142,19 @@ found the break.
 | --- | --- | ---: | --- |
 | `DeadlineIgnoresReady`: the deadline is the earliest wake while a proc is ready | OuterIsWoken | 0 (the first state) | `Executor_without_morewake` |
 | `KeepsQueued`: taking a proc off the ready queue leaves its queued flag | WakeOnce | 11 | `Executor_without_resetqueued` |
-| `KeepsArming`: a wake armed again keeps its old arming number | WakesInOrder | 42,566 | `LabClock_without_freshid` |
+| `KeepsArming`: a wake armed again keeps its old arming number | WakesInOrder | 42,637 | `LabClock_without_freshid` |
 | `MovesBack`: `advance` takes a time before the last | Monotonic | 28 | `LabClock_without_max` |
 | `DropsCancelled`: a cancelled part is dropped without its `cancel` | CancelSeen | 11 | `Region_without_cancelfirst` |
 | `EndsLeftOpen`: a retired proc's ends stay open | EndsClose | 1 | `Region_without_donewake` |
 | `ParentFirst`: a proc's cancel runs before its children's | ChildrenFirst | 11 | `Region_without_finishfirst` |
-| `CloseSkipsOwner`: a close does not ready the closed end's waiting owner | NoLostWake | 443,061 | `Timers_without_closenotify` |
+| `CloseSkipsOwner`: a close does not ready the closed end's waiting owner | NoLostWake | 445,681 | `Timers_without_closenotify` |
 | `FireSkipsReady`: a wake that comes does not ready its proc | WakeOnce | 11 | `Timers_without_notify` |
-| `CloseSkipsPeer`: a close does not ready the other end's waiting owner | NoLostWake | 443,033 | `Cable_dropsilent` |
-| `RecvForgetsWait`: a receive that finds nothing notes no wait | NoLostWake | 207,379 | `Cable_norecheck` |
-| `FullLinkDrops`: a send to a full link drops the packet and says it went | Delivered | 213,870 | a send to a full link dropped without a refusal |
-| `TakeSkipsSender`: a take does not ready the proc waiting to send to it | RoomFits | 495,378 | a waiter not rechecked when room frees |
-| `TakeSkipsTaker`: a take does not ready the proc waiting for a take there (`Env::wait_taken`) | NoLostWake | 495,689 | a proc waiting for a take not readied by the take |
+| `CloseSkipsPeer`: a close does not ready the other end's waiting owner | NoLostWake | 445,653 | `Cable_dropsilent` |
+| `RecvForgetsWait`: a receive that finds nothing notes no wait | NoLostWake | 208,367 | `Cable_norecheck` |
+| `FullLinkDrops`: a send to a full link drops the packet and says it went | Delivered | 215,013 | a send to a full link dropped without a refusal |
+| `TakeSkipsSender`: a take does not ready the proc waiting to send to it | RoomFits | 501,753 | a waiter not rechecked when room frees |
+| `TakeSkipsTaker`: a take does not ready the proc waiting for a take there (`Env::wait_taken`) | NoLostWake | 502,000 | a proc waiting for a take not readied by the take |
+| `PaidTakeDrops`: a paid read refused its charge takes the packet all the same (`Env::recv_paid`) | Paid | 719,536 | a packet read before there is room to keep it |
 | `CancelsSiblings`: ending a proc ends its siblings too | CancelIsolated | 11 | `RegionTree_without_errorisolation` |
 | `CountsOwnOnly`: a charge counts against its own node only | Counts | 7 | `RegionTree_without_ancestorcounts` |
 | `AdmitsOwnOnly`: a charge goes through when its own node has room | Counts | 8 | `RegionTree_without_ancestoradmission` |
@@ -181,9 +187,10 @@ which is `Misstep::ForeignCharge`.
 The Holds run is the free procs alone. These properties are checked only
 in the world the core's mutations run in, so not in Holds:
 
-- WakesInOrder, Monotonic, Rollback, FreshIds, NodesHeld and
+- WakesInOrder, Monotonic, Rollback, FreshIds, NodesHeld, Paid and
   MisstepEnds: the lab's order of armings, its late clock reading, the
-  allocator pair, the tree and the spins exist only there.
+  allocator pair, the tree, the paid read and the misstep exist only
+  there.
 - NoLostWake by a free proc's own account of its read and of its wait
   for a take (`Env::wait_taken`, a choice only there), and NoLostWake
   for a waiting end the outside closes: the account and the close exist
@@ -216,6 +223,20 @@ The tree of `1591bb68f` with `Action::SpawnFree` taken out of the free
 procs' choices gives 1,168,793 states: all the growth that is left is
 the carriers' new spawn, which the bound's two spawns may now take as a
 proc under no proc.
+
+### Why it grew to 1,998,527, and came back
+
+Holds stood at 1,998,527 states, 1,473 under the ceiling, from
+`aaac1f41b` (1,764,195 at `48ace8099`, the commit before it on main).
+That merge kept each charge not given back in an arena of the budget
+tree, and a rebased world read a held charge by its slot there, which
+says which other charges were held when it was made. Two worlds holding
+the same charges read apart. A rebased world now places held charges
+afresh, by node and then bytes (`Budgets::charge_places`), and Holds is
+1,764,195 again. Each commit was built and run in a worktree of its
+own: `ab08243d9`, `77f6dda74` and `48ace8099` give 1,764,195;
+`aaac1f41b`, `130f18dd5`, `c1c0baeda`, `13507d24c` and `383e03fc2` give
+1,998,527.
 
 ### Beside the runtime's TLC models
 
