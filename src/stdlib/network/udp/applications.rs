@@ -1,8 +1,8 @@
 use super::*;
+use fictionet::RunBoxed;
 use fictionet::stdlib::layer::{Children, Datagrams};
-use fictionet::stdlib::services::stack::Boxed;
 
-type Application = Boxed<Datagrams<SocketAddr>>;
+type Application = RunBoxed<Datagrams<SocketAddr>>;
 pub(super) type ApplicationEvent = MuxEvent<Datagrams<SocketAddr>, Control, (Application, Budget)>;
 type ApplicationsLayer = Children<Application, Control, (Application, Budget)>;
 

@@ -1653,7 +1653,7 @@ impl Layer for Http3 {
     type Report = ();
     type Timer = Timer;
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(

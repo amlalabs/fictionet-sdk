@@ -199,7 +199,6 @@ fn listener_routes_simultaneous_http3_connections_by_id_and_reuses_slots() {
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     let stack = listener_stack(local, 3, seen.clone());
     let mut sdk = Driver::new(stack, entropy, Budget::new(64 << 20), Instant::ZERO);
-    let mut worker = stdlib::services::stack::Polling::new();
     let mut buffer = [0; 65535];
     for round in 0..3 {
         let mut peers: Vec<_> = (0..3)
@@ -207,8 +206,6 @@ fn listener_routes_simultaneous_http3_connections_by_id_and_reuses_slots() {
             .collect();
         let mut finished = false;
         for _ in 0..10000 {
-            sdk.run().unwrap();
-            worker.work(&mut sdk).unwrap();
             sdk.run().unwrap();
             if let Some(DatagramCommand::Send(datagram)) = sdk.take_command() {
                 assert_eq!(*datagram.meta(), remote);
@@ -260,7 +257,6 @@ fn listener_routes_simultaneous_http3_connections_by_id_and_reuses_slots() {
         )));
         for _ in 0..100 {
             sdk.run().unwrap();
-            worker.work(&mut sdk).unwrap();
             if let Some(DatagramCommand::Send(_)) = sdk.take_command() {
                 assert!(matches!(
                     sdk.deliver(DatagramEvent::Sent(1)).unwrap(),
@@ -534,7 +530,7 @@ impl Layer for Unread {
 
 #[test]
 fn an_unread_connection_does_not_block_another_http3_handler() {
-    use stdlib::services::stack::Boxed;
+    use fictionet::RunBoxed;
     let child_scopes = ScopeSource::default();
     let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(95)));
     let local = "127.0.0.1:4433".parse().unwrap();
@@ -560,9 +556,9 @@ fn an_unread_connection_does_not_block_another_http3_handler() {
         listener,
         Children::new(2, 0, move |_, accepted: Accepted, _| {
             Some(if accepted.info.peer == Some(blocked) {
-                Boxed::<_, _>::new(Unread)
+                RunBoxed::new(Unread)
             } else {
-                Boxed::new(
+                RunBoxed::new(
                     httpd::Responder::new(Echo { streamed: false })
                         .conn(accepted.info)
                         .http3(&child_scopes),
@@ -572,15 +568,12 @@ fn an_unread_connection_does_not_block_another_http3_handler() {
         .budgets(|_, accepted: &Accepted, _| accepted.budget.clone()),
     );
     let mut sdk = Driver::new(stack, entropy, Budget::new(64 << 20), Instant::ZERO);
-    let mut worker = stdlib::services::stack::Polling::new();
     let mut peers = [
         Client::new(61, blocked, local),
         Client::new(62, active, local),
     ];
     let mut buffer = [0; 65535];
     for _ in 0..10000 {
-        sdk.run().unwrap();
-        worker.work(&mut sdk).unwrap();
         sdk.run().unwrap();
         if let Some(DatagramCommand::Send(datagram)) = sdk.take_command() {
             let peer = peers
@@ -615,20 +608,12 @@ fn an_unread_connection_does_not_block_another_http3_handler() {
 }
 
 type Listening = Driver<httpd::Http3Listener>;
-type Working = stdlib::services::stack::Polling<<httpd::Http3Listener as Layer>::Work>;
 
 /// Hands every datagram the listener has to the open client it is for,
 /// by address and connection ID, completing each send. Records the type
 /// of each.
-fn flush(
-    sdk: &mut Listening,
-    worker: &mut Working,
-    peers: &mut [Client],
-    sent: &mut Vec<quiche::Type>,
-) {
+fn flush(sdk: &mut Listening, peers: &mut [Client], sent: &mut Vec<quiche::Type>) {
     loop {
-        sdk.run().unwrap();
-        worker.work(sdk).unwrap();
         sdk.run().unwrap();
         let Some(DatagramCommand::Send(datagram)) = sdk.take_command() else {
             return;
@@ -655,9 +640,9 @@ fn flush(
 /// listener holds back while an answer of its own waits goes in once that
 /// answer is out, as a socket would hold it. Returns the type of each
 /// datagram the listener sent.
-fn round(sdk: &mut Listening, worker: &mut Working, peers: &mut [Client]) -> Vec<quiche::Type> {
+fn round(sdk: &mut Listening, peers: &mut [Client]) -> Vec<quiche::Type> {
     let mut sent = Vec::new();
-    flush(sdk, worker, peers, &mut sent);
+    flush(sdk, peers, &mut sent);
     let mut outgoing = Vec::new();
     let mut buffer = [0; 65535];
     for peer in peers.iter_mut().filter(|peer| peer.open()) {
@@ -674,7 +659,7 @@ fn round(sdk: &mut Listening, worker: &mut Working, peers: &mut [Client]) -> Vec
                 Admit::Taken => break,
                 Admit::Blocked(held) => {
                     event = held;
-                    flush(sdk, worker, peers, &mut sent);
+                    flush(sdk, peers, &mut sent);
                 }
                 _ => panic!("the listener closed"),
             }
@@ -686,13 +671,12 @@ fn round(sdk: &mut Listening, worker: &mut Working, peers: &mut [Client]) -> Vec
 /// Rounds until `done`, within a bound.
 fn rounds_until(
     sdk: &mut Listening,
-    worker: &mut Working,
     peers: &mut [Client],
     mut done: impl FnMut(&[Client]) -> bool,
 ) -> Vec<quiche::Type> {
     let mut sent = Vec::new();
     for _ in 0..10000 {
-        sent.extend(round(sdk, worker, peers));
+        sent.extend(round(sdk, peers));
         if done(peers) {
             return sent;
         }
@@ -751,17 +735,16 @@ fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
     .http3_listener(&child_scopes, listener);
     let budget = Budget::new(2 * CONNECTION + CONNECTION / 4);
     let mut sdk = Driver::new(stack, entropy, budget.clone(), Instant::ZERO);
-    let mut worker = stdlib::services::stack::Polling::new();
     let mut peers = vec![client_at(81, 5001, local), client_at(82, 5002, local)];
 
     // Both are mid-upload when the third arrives.
-    rounds_until(&mut sdk, &mut worker, &mut peers, |peers| {
+    rounds_until(&mut sdk, &mut peers, |peers| {
         peers.iter().all(|peer| peer.sent.is_some())
     });
     assert!(peers.iter().all(|peer| !peer.finished));
     assert!(budget.used() >= 2 * CONNECTION);
     peers.push(client_at(83, 5003, local));
-    rounds_until(&mut sdk, &mut worker, &mut peers, |peers| {
+    rounds_until(&mut sdk, &mut peers, |peers| {
         peers[..2].iter().all(|peer| peer.finished) && peers[2].quic.peer_error().is_some()
     });
     let refused = peers[2].quic.peer_error().expect("a refusal");
@@ -773,13 +756,13 @@ fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
 
     // Closing one gives its share back once it drains.
     peers[0].quic.close(true, 0x100, b"").unwrap();
-    round(&mut sdk, &mut worker, &mut peers);
+    round(&mut sdk, &mut peers);
     sdk.set_now(Instant::from_since_start(Duration::from_secs(10)));
     for _ in 0..100 {
-        round(&mut sdk, &mut worker, &mut peers);
+        round(&mut sdk, &mut peers);
     }
     peers.push(client_at(84, 5004, local));
-    rounds_until(&mut sdk, &mut worker, &mut peers, |peers| peers[3].finished);
+    rounds_until(&mut sdk, &mut peers, |peers| peers[3].finished);
     assert!(!peers[1].quic.is_closed());
     assert_eq!(seen.lock().unwrap().len(), 3);
 }
@@ -811,12 +794,11 @@ fn a_retry_listener_keeps_no_state_until_a_client_proves_its_address() {
     .http3_listener(&child_scopes, listener);
     let budget = Budget::new(64 << 20);
     let mut sdk = Driver::new(stack, entropy, budget, Instant::ZERO);
-    let mut worker = stdlib::services::stack::Polling::new();
     let mut peers = vec![client_at(91, 5001, local)];
 
     // The listener's first answer is a Retry; the client comes back with
     // its token and is served.
-    let sent = rounds_until(&mut sdk, &mut worker, &mut peers, |peers| peers[0].finished);
+    let sent = rounds_until(&mut sdk, &mut peers, |peers| peers[0].finished);
     assert_eq!(sent.first(), Some(&quiche::Type::Retry));
     assert_eq!(seen.lock().unwrap().len(), 1);
 }

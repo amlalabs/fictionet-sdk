@@ -58,7 +58,7 @@ mod grpc_calls {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -107,7 +107,7 @@ mod grpc_calls {
                 Some(Chain::new(Grpc::new(opening), Echo::default()))
             }),
         );
-        Harness::new(Seed::from_u64(1), server).with_worker(Polling::new())
+        Harness::new(Seed::from_u64(1), server)
     }
 
     fn call(stream: u32, content_type: &str) -> Vec<u8> {
@@ -243,7 +243,7 @@ mod grpc_calls {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -288,7 +288,7 @@ mod grpc_calls {
                 Some(Chain::new(Grpc::new(opening), Behind))
             }),
         );
-        let mut harness = Harness::new(Seed::from_u64(1), server).with_worker(Polling::new());
+        let mut harness = Harness::new(Seed::from_u64(1), server);
         let mut input = preface();
         input.extend(call(1, "application/grpc"));
         let mut bytes: Vec<u8> = (0..20).flat_map(|_| message("m")).collect();
@@ -326,7 +326,6 @@ mod h2c {
             Seed::from_u64(1),
             Http1::new(echo()).h2c(&ScopeSource::default()).upgradable(),
         )
-        .with_worker(Polling::new())
     }
 
     /// `HTTP2-Settings` for these settings: base64url, no padding.
@@ -506,7 +505,7 @@ mod detection {
             &ConnInfo::default(),
             fictionet::time::Instant::ZERO,
         );
-        Harness::new(Seed::from_u64(1), stack).with_worker(Polling::new())
+        Harness::new(Seed::from_u64(1), stack)
     }
 
     #[test]
@@ -565,8 +564,7 @@ mod detection {
                     Responder::new(http2).http2(&ScopeSource::default())
                 },
             );
-            let mut h = Harness::new(Seed::from_u64(1), Switch::<_, Versions>::new(detect))
-                .with_worker(Polling::new());
+            let mut h = Harness::new(Seed::from_u64(1), Switch::<_, Versions>::new(detect));
             let before = [0, 1].map(|i| made[i].load(Ordering::Relaxed));
             h.push(input).unwrap();
             let after = [0, 1].map(|i| made[i].load(Ordering::Relaxed));
