@@ -514,8 +514,12 @@ impl Layer for Server {
             }
             // It sends so that the run is never idle: a quiet run would
             // end with the idle limit, and its timer must stay armed for
-            // ever.
-            server.out.push_back(Out::Again);
+            // ever. Like a stack that drains one slot, it keeps at most one
+            // of these waiting to go out, so a wait for memory does not
+            // pile them up.
+            if !server.out.contains(&Out::Again) {
+                server.out.push_back(Out::Again);
+            }
             return Ok(());
         }
         server.ticks += 1;
