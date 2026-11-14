@@ -318,7 +318,28 @@ impl RunShared {
             }
             polled
         });
-        polled.unwrap_or_else(|| panic!("{OUTSIDE}"))
+        let polled = polled.unwrap_or_else(|| panic!("{OUTSIDE}"));
+        self.cancel_queued();
+        polled
+    }
+
+    /// Applies the cancels made while the task's `Env` was out, as by a
+    /// connection that cancels a region in its call: a cancel inside the
+    /// run is seen once the call returns, not at the next turn.
+    pub(crate) fn cancel_queued(&self) {
+        let cancels = std::mem::take(&mut self.queue.lock().cancels);
+        if cancels.is_empty() {
+            return;
+        }
+        let applied = self.lend.borrow(|env| {
+            for &(region, stop) in &cancels {
+                env.state().cancel_region(region, stop);
+            }
+        });
+        if applied.is_none() {
+            // The `Env` is out further up: the next turn applies them.
+            self.queue.lock().cancels.extend(cancels);
+        }
     }
 
     /// Calls `with` with the run's state, from inside one of its tasks or
