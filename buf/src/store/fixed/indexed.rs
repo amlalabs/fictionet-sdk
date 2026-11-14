@@ -368,6 +368,8 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
             super::super::indexed::verus_proofs::resolved(self.arena(), vstd::std_specs::iter::IteratorSpec::remaining(&result))
     ))]
     pub fn matching(&self, key: T::Key) -> Matching<'_, T, N> {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { crate::arena::valid_fits(self.values); }
         let found = Matching {
             values: self.values.scan(),
             key,
