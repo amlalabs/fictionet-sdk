@@ -13,8 +13,8 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::network::Transport;
+use fictionet::stdlib::network::{Connection, ConnectionExt, DatagramSocketExt};
 use fictionet::stdlib::protocols::dns::dnssec::rdata::DNSKEY;
 use fictionet::stdlib::protocols::dns::dnssec::{
     Insecure, KeyFlags, KeySet, PublicKeyBuf, Ring, Sign, Validation,
@@ -299,10 +299,14 @@ pub(super) async fn udp(fcx: &Cx, m: &Machine, server: SocketAddr, query: &[u8])
     let mut socket = m.udp.bind(0).expect("a UDP socket");
     socket.send_to(query, server);
     loop {
-        let (bytes, from) = timeout(fcx, Duration::from_secs(10), socket.recv(fcx))
-            .await
-            .unwrap_or_else(|| panic!("{server} answers within ten seconds"))
-            .expect("a datagram");
+        let (bytes, from) = timeout(
+            fcx,
+            Duration::from_secs(10),
+            fcx.until_cancelled(socket.recv()),
+        )
+        .await
+        .unwrap_or_else(|| panic!("{server} answers within ten seconds"))
+        .expect("a datagram");
         if from == server {
             return bytes;
         }
@@ -323,7 +327,7 @@ pub(super) async fn tcp(
         framed.extend_from_slice(&(query.len() as u16).to_be_bytes());
         framed.extend_from_slice(query);
     }
-    conn.write_all(fcx, &framed)
+    fcx.until_cancelled(conn.write_all(&framed))
         .await
         .expect("the queries are sent");
     let mut replies = Vec::new();
@@ -337,12 +341,16 @@ pub(super) async fn tcp(
     replies
 }
 
-async fn read_exact(fcx: &Cx, conn: &mut impl ConnectionExt, mut buf: &mut [u8]) {
+async fn read_exact(fcx: &Cx, conn: &mut impl Connection, mut buf: &mut [u8]) {
     while !buf.is_empty() {
-        let read = timeout(fcx, Duration::from_secs(10), conn.read(fcx, buf))
-            .await
-            .expect("a reply within ten seconds")
-            .expect("the connection stays open");
+        let read = timeout(
+            fcx,
+            Duration::from_secs(10),
+            fcx.until_cancelled(conn.read(buf)),
+        )
+        .await
+        .expect("a reply within ten seconds")
+        .expect("the connection stays open");
         assert!(read > 0, "the server closed the connection");
         buf = &mut buf[read..];
     }
@@ -1054,7 +1062,7 @@ fn a_wrong_id_does_not_end_the_udp_exchange() {
                 .program(|fcx: Cx, machine: Endpoints| async move {
                     let mut socket = machine.udp.bind(53)?;
                     loop {
-                        let (bytes, from) = socket.recv(&fcx).await?;
+                        let (bytes, from) = fcx.until_cancelled(socket.recv()).await?;
                         let mut reply = Message::from_vec(&bytes).unwrap();
                         reply.metadata.message_type = MessageType::Response;
                         reply.metadata.authoritative = true;
