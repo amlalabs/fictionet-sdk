@@ -47,6 +47,16 @@ pub use fixed::{Fifo, IndexedArena, IndexedTable, Seq, Table};
 pub use indexed::{Keys, Places};
 pub use paired::PairedArena;
 
+/// The specifications the indexed containers' contracts are stated in,
+/// for the proofs of the code that calls them.
+#[cfg(all(verus_keep_ghost, verus_arena))]
+pub mod indexed_specs {
+    pub use super::indexed::verus_proofs::{
+        arena_fits, found_ids, ids_in_order, keys_of, named_ids, named_ids_live, named_in_array,
+        names, ordered,
+    };
+}
+
 /// How many items a container holds under Kani when its declaration names
 /// no other proof size. The arena's harnesses need five slots, so this is
 /// five.
