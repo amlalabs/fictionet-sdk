@@ -8,18 +8,22 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Wake, Waker};
 
+use super::fabric::RunListener;
 use super::region::{Join, RegionId, Regions};
 use super::{Inbox, RunProc, RunShared};
 use crate::cx::is_cancel;
 use crate::stdlib::layer::{ByteStream, Datagrams, Top};
+use crate::stdlib::network::net::{EndHost, Programs};
 use crate::stdlib::network::tcp::NoSegments;
-use crate::stdlib::network::{ConnectionWake, NetState, Network};
+use crate::stdlib::network::{
+    ConnectionWake, Listened, Listeners, MachineId, NetState, Network, Port,
+};
 use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Boxed;
 use crate::time::Instant;
 use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
-use crate::{Cx, JoinError};
-use fictionet_buf::{StackWake, TaskHold};
+use crate::{Cx, JoinError, Seed, Stream};
+use fictionet_buf::{StackWake, Table, TaskHold};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 
@@ -61,11 +65,34 @@ pub struct AsyncState {
     /// its work ([`TaskWorks`](super::TaskWorks)): the runner's region, not
     /// that of the task that polls the runner.
     pub(crate) job_parent: Option<super::JobRegion>,
+    /// The listeners of the run's machines, by port.
+    listeners: Table<Port, Listened<RunListener>>,
+    /// The seed of each machine of the run's ([`fabric::machine`](super::fabric::machine)),
+    /// which its random stream starts from when a fabric opens it.
+    pub(super) machines: BTreeMap<MachineId, Seed>,
 }
 
 impl Network for AsyncState {
     fn network(&mut self) -> &mut NetState {
         &mut self.network
+    }
+}
+
+impl Listeners<RunListener> for AsyncState {
+    fn listeners(&mut self) -> &mut Table<Port, Listened<RunListener>> {
+        &mut self.listeners
+    }
+}
+
+/// A run's machine has no programs for the world to start: its programs
+/// are the run's tasks, which listen on it from outside ([`fabric::listen`](super::fabric::listen)).
+/// Starting it gives its random stream.
+impl Programs<RunProc> for AsyncState {
+    fn start(env: &mut Env<'_, AsyncState, RunProc>, machine: MachineId) -> Option<Stream> {
+        env.state()
+            .machines
+            .get(&machine)
+            .map(|&seed| Stream::new(seed))
     }
 }
 
@@ -729,7 +756,9 @@ impl Procs for AsyncProcs {
     /// its connections do.
     type Socket = Boxed<Datagrams<SocketAddr>, Top, Infallible>;
     type Element = crate::stdlib::network::net::Elem;
-    type Machine = crate::stdlib::network::net::NoMachine;
+    /// A run's machines are the stdlib's, whose programs are the run's
+    /// tasks.
+    type Machine = EndHost<RunListener>;
 }
 
 impl From<Async> for RunProc {

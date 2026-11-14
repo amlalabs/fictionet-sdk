@@ -110,6 +110,23 @@ impl Tunnel {
         F: FnOnce(Cx, BoxedConnection) -> Fut + Send + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
+        Tunnel::with(Some(Box::new(move |fcx, conn| {
+            Box::pin(takeover(fcx, conn))
+        })))
+    }
+
+    /// A tunnel whose connection is handed back now, for code that already
+    /// runs, such as a task that accepted the stream, rather than started
+    /// as the tunnel's work. The tunnel has no work.
+    pub fn bridge() -> (Tunnel, BoxedConnection) {
+        let tunnel = Tunnel::with(None);
+        let conn = Box::new(TunnelConn {
+            shared: tunnel.shared.clone(),
+        });
+        (tunnel, conn)
+    }
+
+    fn with(takeover: Option<Start>) -> Tunnel {
         Tunnel {
             shared: Arc::new(Mutex::new(Shared {
                 inbound: VecDeque::new(),
@@ -128,7 +145,7 @@ impl Tunnel {
                 gone: None,
                 runner: None,
             })),
-            takeover: Some(Box::new(move |fcx, conn| Box::pin(takeover(fcx, conn)))),
+            takeover,
         }
     }
 }
