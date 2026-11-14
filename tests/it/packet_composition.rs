@@ -492,11 +492,13 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
         let client = move || {
             let sent = sent.clone();
             Boxed::new(stack::Tunnel::new(move |fcx, mut conn| async move {
-                conn.write_all(&fcx, &b"one\n".repeat(1000)).await.unwrap();
+                fcx.until_cancelled(conn.write_all(&b"one\n".repeat(1000)))
+                    .await
+                    .unwrap();
                 let mut response = Vec::new();
                 while response.len() < 4006 {
                     let mut bytes = [0; 1024];
-                    let n = conn.read(&fcx, &mut bytes).await.unwrap();
+                    let n = fcx.until_cancelled(conn.read(&mut bytes)).await.unwrap();
                     assert!(n > 0, "echo closed before its response completed");
                     response.extend_from_slice(&bytes[..n]);
                 }
@@ -717,7 +719,9 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
         let mut greeting = [0; 6];
         let mut used = 0;
         while used < greeting.len() {
-            let n = stream.read(&cx, &mut greeting[used..]).await?;
+            let n = cx
+                .until_cancelled(stream.read(&mut greeting[used..]))
+                .await?;
             assert!(n > 0, "echo ended before its greeting");
             used += n;
         }

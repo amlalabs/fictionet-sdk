@@ -988,7 +988,7 @@ async fn modbus_call(
     request: &Request,
 ) -> Response {
     let frame = client.send(request).unwrap();
-    conn.write_all(fcx, &frame.to_bytes().unwrap())
+    fcx.until_cancelled(conn.write_all(&frame.to_bytes().unwrap()))
         .await
         .unwrap();
     let mut received = Vec::new();
@@ -998,7 +998,7 @@ async fn modbus_call(
             return client.receive(&frame).unwrap();
         }
         let mut buf = [0u8; 512];
-        let n = conn.read(fcx, &mut buf).await.unwrap();
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         assert!(n > 0, "the server closed the connection");
         received.extend_from_slice(&buf[..n]);
     }
@@ -1213,7 +1213,7 @@ fn unconnected(message: MessageRequest) -> Vec<u8> {
 }
 
 async fn enip_call(fcx: &Cx, conn: &mut TcpConnection, packet: &Packet) -> Packet {
-    conn.write_all(fcx, &packet.to_bytes().unwrap())
+    fcx.until_cancelled(conn.write_all(&packet.to_bytes().unwrap()))
         .await
         .unwrap();
     let mut received = Vec::new();
@@ -1225,7 +1225,7 @@ async fn enip_call(fcx: &Cx, conn: &mut TcpConnection, packet: &Packet) -> Packe
             return reply;
         }
         let mut buf = [0u8; 1024];
-        let n = conn.read(fcx, &mut buf).await.unwrap();
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         assert!(n > 0, "the server closed the connection");
         received.extend_from_slice(&buf[..n]);
     }
