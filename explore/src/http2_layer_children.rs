@@ -1220,10 +1220,6 @@ pub struct Flow {
     pub control: Http2Control,
     /// The properties checked: all of them, or a control's one.
     pub only: Option<Check>,
-    /// The first moves, when the exploration is split by them. What a
-    /// move breaks stays broken in the state, so the states the moves pass
-    /// are judged too.
-    pub prefix: Vec<FlowChoice>,
 }
 
 /// A property or a liveness property, for a control that checks one.
@@ -1407,14 +1403,10 @@ impl Model for Flow {
             state.client.allow.insert(up, WINDOW);
         }
         state.step(true, |state, env| state.deliver(env, input));
-        let mut s = FlowState {
+        FlowState {
             state,
             extra: self.extra,
-        };
-        for &choice in &self.prefix {
-            self.apply(&mut s, choice);
         }
-        s
     }
 
     fn choices(&self, s: &FlowState, out: &mut Vec<FlowChoice>) {
@@ -1709,10 +1701,6 @@ pub struct Lifecycle {
     pub children: ChildrenControl,
     /// The properties checked: all of them, or a control's one.
     pub only: Option<Check>,
-    /// The first moves, when the exploration is split by them. What a
-    /// move breaks stays broken in the state, so the states the moves pass
-    /// are judged too.
-    pub prefix: Vec<LifeChoice>,
 }
 
 /// What the client, the server, a child, the runtime, time or the
@@ -1934,9 +1922,6 @@ impl Model for Lifecycle {
             shutdown: false,
         };
         self.judge(&mut s.state, Vec::new(), None);
-        for &choice in &self.prefix {
-            self.apply(&mut s, choice);
-        }
         s
     }
 
@@ -2081,67 +2066,5 @@ impl Model for Lifecycle {
 
     fn settled(&self, s: &LifeState) -> bool {
         self.owed(s).is_none()
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Splits
-
-/// An exploration that can start from the state some first moves reach.
-pub trait Prefixed: Model + Clone {
-    /// The first moves.
-    fn prefix(&self) -> &[Self::Choice];
-    /// This exploration from `prefix`.
-    fn with_prefix(&self, prefix: Vec<Self::Choice>) -> Self;
-
-    /// Every sequence of `depth` moves after this exploration's own
-    /// prefix, or fewer where nothing can move: explorations from each
-    /// together cover this one.
-    fn splits(&self, depth: usize) -> Vec<Self> {
-        let mut splits = vec![self.clone()];
-        for _ in 0..depth {
-            let mut longer = Vec::new();
-            for split in splits {
-                let mut out = Vec::new();
-                split.choices(&split.start(), &mut out);
-                if out.is_empty() {
-                    longer.push(split);
-                    continue;
-                }
-                for choice in out {
-                    let mut prefix = split.prefix().to_vec();
-                    prefix.push(choice);
-                    longer.push(split.with_prefix(prefix));
-                }
-            }
-            splits = longer;
-        }
-        splits
-    }
-}
-
-impl Prefixed for Flow {
-    fn prefix(&self) -> &[FlowChoice] {
-        &self.prefix
-    }
-
-    fn with_prefix(&self, prefix: Vec<FlowChoice>) -> Flow {
-        Flow {
-            prefix,
-            ..self.clone()
-        }
-    }
-}
-
-impl Prefixed for Lifecycle {
-    fn prefix(&self) -> &[LifeChoice] {
-        &self.prefix
-    }
-
-    fn with_prefix(&self, prefix: Vec<LifeChoice>) -> Lifecycle {
-        Lifecycle {
-            prefix,
-            ..self.clone()
-        }
     }
 }
