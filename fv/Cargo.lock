@@ -445,6 +445,7 @@ dependencies = [
  "bytes",
  "fictionet",
  "fictionet-buf",
+ "fictionet-http2-rules",
  "fictionet-quinn-proto",
  "fictionet-rustls",
  "http",
@@ -452,6 +453,10 @@ dependencies = [
  "ring",
  "smoltcp",
 ]
+
+[[package]]
+name = "fictionet-http2-rules"
+version = "0.1.0"
 
 [[package]]
 name = "fictionet-quinn-proto"

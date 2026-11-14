@@ -7,11 +7,13 @@ use std::process::Command;
 
 use crate::Result;
 
-/// What one step found: a line per check, and whether every check passed.
+/// What one step found: a line per check, whether every check passed, and
+/// the checks known to be open, which neither pass nor fail it.
 pub struct Report {
     pub step: &'static str,
     pub lines: Vec<String>,
     pub failures: usize,
+    pub open: usize,
 }
 
 impl Report {
@@ -20,6 +22,7 @@ impl Report {
             step,
             lines: Vec::new(),
             failures: 0,
+            open: 0,
         }
     }
 
@@ -32,18 +35,30 @@ impl Report {
         self.failures += 1;
     }
 
-    /// Takes in the lines and failures of another run of the same step.
+    /// A check recorded as open, with why, that did not pass this run.
+    pub fn open(&mut self, line: String) {
+        self.lines.push(format!("OPEN: {line}"));
+        self.open += 1;
+    }
+
+    /// Takes in the lines, failures and open checks of another run of the
+    /// same step.
     pub fn absorb(&mut self, other: Report) {
         self.lines.extend(other.lines);
         self.failures += other.failures;
+        self.open += other.open;
     }
 
-    /// The step, and whether it passed.
+    /// The step, whether it passed, and how many checks are open.
     pub fn heading(&self) -> String {
-        if self.failures == 0 {
+        let verdict = if self.failures == 0 {
             format!("{}: passed", self.step)
         } else {
             format!("{}: {} failed", self.step, self.failures)
+        };
+        match self.open {
+            0 => verdict,
+            open => format!("{verdict}, {open} open"),
         }
     }
 
