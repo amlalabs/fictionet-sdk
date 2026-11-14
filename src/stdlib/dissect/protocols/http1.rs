@@ -71,6 +71,24 @@ pub enum Boundary {
 }
 
 impl Http1 {
+    /// Selects a production pairing mutation and queue size for bounded exploration.
+    #[cfg(feature = "explore")]
+    pub fn explore_pair(capacity: usize, mutation: PairingMutation) -> [Self; 2] {
+        let pair = Self::pair();
+        pair[0].methods.lock().capacity = Some(capacity);
+        pair[0].methods.lock().mutation = mutation;
+        pair
+    }
+
+    /// The method consumed by the latest response, including bodiless responses.
+    #[cfg(feature = "explore")]
+    pub fn paired_head(&self) -> Option<bool> {
+        match self.methods.lock().last {
+            Some(Method::Head) => Some(true),
+            Some(Method::Other | Method::Connect) => Some(false),
+            _ => None,
+        }
+    }
     /// Copies all retained framing state and the shared method queue.
     pub fn exploration_key(&self) -> Http1Snapshot {
         Http1Snapshot {
@@ -135,6 +153,10 @@ impl Http1 {
     /// queue. A direction that has not read a head may carry responses.
     fn miss(&mut self) {
         let requests = self.requests == Some(true);
+        #[cfg(feature = "explore")]
+        let requests = requests
+            || (self.requests.is_none()
+                && self.methods.lock().mutation == PairingMutation::NoHeadForgets);
         self.methods.lock().missed(requests);
     }
     fn find(&mut self, input: &[u8], delimiter: &[u8]) -> Option<usize> {
@@ -371,6 +393,33 @@ struct Methods {
     waiting: VecDeque<Method>,
     /// Which request a response answers is no longer known.
     unknown: bool,
+    #[cfg(feature = "explore")]
+    capacity: Option<usize>,
+    #[cfg(feature = "explore")]
+    mutation: PairingMutation,
+    #[cfg(feature = "explore")]
+    last: Option<Method>,
+}
+
+/// Disabled production pairing rules for negative explorations.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PairingMutation {
+    /// Keeps every production pairing rule enabled.
+    #[default]
+    Correct,
+    /// Omits the lost-method marker after a request gap.
+    MarkRequestGap,
+    /// Retains queued methods after a response gap.
+    ForgetOnResponseGap,
+    /// Treats an unread direction as requests when bytes are missed.
+    NoHeadForgets,
+    /// Drops the oldest method when the queue fills.
+    MarkFull,
+    /// Resumes consulting the queue after pairing becomes unknown.
+    Sticky,
+    /// Leaves a consumed method at the front of the queue.
+    PopEach,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -390,7 +439,16 @@ impl Methods {
         if self.unknown || self.waiting.back() == Some(&Method::Lost) {
             return;
         }
-        if self.waiting.len() >= Self::MAX {
+        let capacity = Self::MAX;
+        #[cfg(feature = "explore")]
+        let capacity = self.capacity.unwrap_or(capacity);
+        if self.waiting.len() >= capacity {
+            #[cfg(feature = "explore")]
+            if self.mutation == PairingMutation::MarkFull {
+                self.waiting.pop_front();
+                self.waiting.push_back(method);
+                return;
+            }
             // No room: the newest request and those after it go unpaired.
             if let Some(newest) = self.waiting.back_mut() {
                 *newest = Method::Lost;
@@ -413,8 +471,26 @@ impl Methods {
     /// the request was not seen, as when the capture began after it, and
     /// it is taken to be neither HEAD nor CONNECT.
     fn answer(&mut self) -> Method {
-        if self.unknown {
+        let method = self.take_answer();
+        #[cfg(feature = "explore")]
+        {
+            self.last = Some(method);
+        }
+        method
+    }
+
+    fn take_answer(&mut self) -> Method {
+        #[cfg(not(feature = "explore"))]
+        let sticky = true;
+        #[cfg(feature = "explore")]
+        let sticky = self.mutation != PairingMutation::Sticky;
+        if self.unknown && sticky {
             return Method::Lost;
+        }
+        #[cfg(feature = "explore")]
+        if self.mutation == PairingMutation::PopEach && self.waiting.front() != Some(&Method::Lost)
+        {
+            return self.waiting.front().copied().unwrap_or(Method::Other);
         }
         match self.waiting.pop_front() {
             Some(Method::Lost) => {
@@ -431,6 +507,12 @@ impl Methods {
     /// what follows them is not known. Otherwise responses were missed,
     /// and which request any later response answers is not known.
     fn missed(&mut self, requests: bool) {
+        #[cfg(feature = "explore")]
+        if (requests && self.mutation == PairingMutation::MarkRequestGap)
+            || (!requests && self.mutation == PairingMutation::ForgetOnResponseGap)
+        {
+            return;
+        }
         if requests {
             self.push(Method::Lost);
         } else {

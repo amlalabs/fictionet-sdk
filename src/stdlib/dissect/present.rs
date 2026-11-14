@@ -95,6 +95,74 @@ pub struct Place {
     pub len: usize,
 }
 
+/// Packet provenance used by capture delivery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PacketPlacement {
+    shown: Option<u64>,
+    #[cfg(feature = "explore")]
+    last: u64,
+    #[cfg(feature = "explore")]
+    mutation: StreamMutation,
+}
+impl PacketPlacement {
+    /// Records the shown packet and the last captured packet.
+    pub fn new(shown: Option<u64>, _last: u64) -> Self {
+        Self {
+            shown,
+            #[cfg(feature = "explore")]
+            last: _last,
+            #[cfg(feature = "explore")]
+            mutation: StreamMutation::Correct,
+        }
+    }
+    /// Selects a production placement mutation.
+    #[cfg(feature = "explore")]
+    pub fn with_mutation(mut self, mutation: StreamMutation) -> Self {
+        self.mutation = mutation;
+        self
+    }
+    /// Retains offsets only for bytes in the packet currently shown.
+    pub fn offset(self, source: Option<(u64, usize)>) -> Option<usize> {
+        let shown = self.shown;
+        #[cfg(feature = "explore")]
+        let shown = if self.mutation == StreamMutation::LastPacket {
+            Some(self.last)
+        } else {
+            shown
+        };
+        source
+            .filter(|(packet, _)| Some(*packet) == shown)
+            .map(|(_, offset)| offset)
+    }
+}
+
+/// Deliberately breaks one production stream boundary during exploration.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum StreamMutation {
+    #[default]
+    /// Preserves every production boundary.
+    Correct,
+    /// Omits the gap notification when a protocol is selected.
+    OmitGap,
+    /// Discards held bytes when a clean end arrives.
+    DiscardFin,
+    /// Treats an unclean end as a clean end.
+    FinishReset,
+    /// Omits the decoder reset that stops a length framed reader.
+    KeepReading,
+    /// Omits the decoder reset that seeks a fresh message head.
+    KeepAlignment,
+    /// Retains unread input across a gap.
+    KeepBuffer,
+    /// Retains the previous packet placement at the end.
+    KeepPlacement,
+    /// Uses the last captured packet instead of the packet shown.
+    LastPacket,
+    /// Omits a clean end deferred until protocol selection.
+    OmitEarlyEnd,
+}
+
 impl Place {
     /// Locates an item, or gives it a reassembly buffer when it crosses
     /// this run's boundary. All returned ranges use checked arithmetic.
@@ -215,6 +283,8 @@ impl Placement {
 /// EOF. The same adapter drives registered built-in and user decoders.
 /// Messages spanning packets receive a reassembly buffer on completion.
 pub struct Observed<D: Present> {
+    #[cfg(feature = "explore")]
+    mutation: StreamMutation,
     stream: Stream<D>,
     place: Placement,
     origin: Option<u64>,
@@ -226,6 +296,8 @@ pub struct Observed<D: Present> {
 /// Complete retained state of an observed decoder.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ObservedSnapshot<D: Present> {
+    #[cfg(feature = "explore")]
+    mutation: StreamMutation,
     stream: fictionet::stdlib::codec::StreamKey<D, D::Error>,
     place: Placement,
     origin: Option<u64>,
@@ -248,6 +320,12 @@ impl<D: Present> std::fmt::Debug for Observed<D> {
 }
 
 impl<D: Present> Observed<D> {
+    /// Selects a production reset mutation.
+    #[cfg(feature = "explore")]
+    pub fn with_mutation(mut self, mutation: StreamMutation) -> Self {
+        self.mutation = mutation;
+        self
+    }
     /// Copies all framing and placement state, including the decoder.
     pub fn exploration_key(&self) -> ObservedSnapshot<D>
     where
@@ -255,6 +333,8 @@ impl<D: Present> Observed<D> {
         D::Error: Clone,
     {
         ObservedSnapshot {
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
             stream: self.stream.exploration_key(),
             place: self.place.clone(),
             origin: self.origin,
@@ -273,6 +353,8 @@ impl<D: Present> Observed<D> {
     /// in the current packet, while skipping one still arriving in pieces.
     pub fn with_buffer(decoder: D, limit: usize) -> Self {
         Self {
+            #[cfg(feature = "explore")]
+            mutation: StreamMutation::Correct,
             stream: Stream::with_buffer(decoder, limit),
             place: Placement::default(),
             origin: None,
@@ -317,9 +399,26 @@ impl<D: Present> Observed<D> {
     /// placement hops and starts at the innermost hop's next byte offset.
     /// Call this before recording the next payload's spans.
     pub fn reset(self) -> Self {
+        #[cfg(feature = "explore")]
+        if self.mutation == StreamMutation::KeepBuffer {
+            let mut retained = self;
+            retained.decoder().reset();
+            return retained;
+        }
         let (_, mut decoder) = self.stream.into_parts();
-        decoder.reset();
+        #[cfg(feature = "explore")]
+        let reset = !matches!(
+            self.mutation,
+            StreamMutation::KeepReading | StreamMutation::KeepAlignment
+        );
+        #[cfg(not(feature = "explore"))]
+        let reset = true;
+        if reset {
+            decoder.reset();
+        }
         Self {
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
             origin: self.place.hops.first().map(Spans::inner_offset),
             place: self.place,
             ..Self::with_buffer(decoder, self.limit)
