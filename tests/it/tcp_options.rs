@@ -27,7 +27,7 @@ use fictionet::stdlib::protocols::mptcp::{
     self, Capable, Join, Keys, MptcpOption, algorithm, reason,
 };
 use fictionet::stdlib::services::stack::{self, StreamLimits};
-use fictionet::{Cx, End, Interface, InterfaceExt, Packet, pair};
+use fictionet::{Cx, End, Packet, pair};
 use fictionet_test_support::timeout;
 
 const PEER: &str = "10.0.0.1";
@@ -227,7 +227,7 @@ async fn read_n(fcx: &Cx, conn: &mut tcp::TcpConnection, n: usize) -> fictionet:
 
 /// The next packet from the server, within a second.
 async fn next(fcx: &Cx, raw: &mut End) -> Option<Packet> {
-    timeout(fcx, Duration::from_secs(1), raw.recv(fcx))
+    timeout(fcx, Duration::from_secs(1), fcx.recv(raw))
         .await
         .map(|p| p.unwrap())
 }
@@ -331,7 +331,7 @@ fn syn_options_reach_the_connection_and_the_syn_ack_answers_mptcp() {
         // when the RTO passes, carries the same answer.
         raw.send(segment(4000, 1000, 0, SYN, &LINUX_SYN));
         let again = loop {
-            let p = timeout(&fcx, Duration::from_secs(5), raw.recv(&fcx))
+            let p = timeout(&fcx, Duration::from_secs(5), fcx.recv(&mut raw))
                 .await
                 .expect("the SYN-ACK again")?;
             if tcp_of(&p)[13] == SYN | ACK {
@@ -462,7 +462,7 @@ fn timestamps_and_ecn_are_negotiated_and_timestamps_advance() {
         let (tsval, tsecr) = timestamps(t);
         assert_eq!(tsecr, 1);
         let iss = seq_of(t);
-        let again = timeout(&fcx, Duration::from_secs(2), raw.recv(&fcx))
+        let again = timeout(&fcx, Duration::from_secs(2), fcx.recv(&mut raw))
             .await
             .expect("a retransmitted SYN-ACK")?;
         let (later, echoed) = timestamps(tcp_of(&again));
@@ -1095,7 +1095,9 @@ fn hostile_syn_options_get_well_formed_answers() {
                 })
                 .collect();
             raw.send(segment(10_000 + i, 1000, 0, SYN, &options));
-            while let Some(reply) = timeout(&fcx, Duration::from_millis(50), raw.recv(&fcx)).await {
+            while let Some(reply) =
+                timeout(&fcx, Duration::from_millis(50), fcx.recv(&mut raw)).await
+            {
                 let t = tcp_of(&reply?).to_vec();
                 let port = dport_of(&t);
                 if t[13] == SYN | ACK {
@@ -1247,7 +1249,7 @@ fn an_unanswered_handshake_is_dropped_quietly() {
             let start = fcx.now();
             raw.send(segment(4000, 1000, 0, SYN, &LINUX_SYN));
             let mut sent = Vec::new();
-            while let Some(p) = timeout(&fcx, Duration::from_secs(100), raw.recv(&fcx)).await {
+            while let Some(p) = timeout(&fcx, Duration::from_secs(100), fcx.recv(&mut raw)).await {
                 let p = p?;
                 assert_eq!(tcp_of(&p)[13], SYN | ACK, "only SYN-ACKs");
                 sent.push((fcx.now().since_start() - start.since_start()).as_secs());
@@ -1355,7 +1357,7 @@ fn ipv4_syn_options_and_source_route_reply_survive_retransmission_and_cookies() 
                     };
                     check(&reply);
                     if !cookie {
-                        let again = timeout(&fcx, Duration::from_secs(2), raw.recv(&fcx))
+                        let again = timeout(&fcx, Duration::from_secs(2), fcx.recv(&mut raw))
                             .await
                             .expect("retransmitted SYN-ACK")?;
                         check(&again);

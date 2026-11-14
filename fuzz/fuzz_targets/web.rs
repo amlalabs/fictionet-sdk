@@ -7,11 +7,11 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use arbitrary::Arbitrary;
+use fictionet::Packet;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::protocols::dhcp;
 use fictionet::stdlib::protocols::dns::op::{Message, Query};
 use fictionet::stdlib::protocols::dns::rr::{Name, RecordType};
-use fictionet::{Interface, Packet};
 use fictionet_fuzz::web::{DEFAULT_ADDR, NAMES, SITE_ADDR, serve};
 use fictionet_fuzz::{
     Segment, fix_checksums, poll_once, settle, tcp_packet, udp_packet, world_with_options,
@@ -157,10 +157,7 @@ fuzz_target!(|steps: Vec<Step>| {
                 }
                 Step::Pump(n) => {
                     settle(&fcx, 1 + n as usize % 16).await;
-                    while let Some(Ok(_)) =
-                        poll_once(fictionet::InterfaceExt::recv(&mut end, &fcx)).await
-                    {
-                    }
+                    while let Some(Ok(_)) = poll_once(fcx.recv(&mut end)).await {}
                     continue;
                 }
             };
