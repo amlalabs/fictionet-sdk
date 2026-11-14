@@ -755,7 +755,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
             // input: seed-0
             let Some((h, k, opened)) = opened else {
                 panic!(
-                    "a {:?} packet {side:?} sent does not open under the RFC 9001 nonce",
+                    "a packet does not open under the RFC 9001 nonce: a {:?} packet {side:?} sent",
                     packet.kind
                 );
             };
@@ -795,7 +795,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
             let Some(parsed) = parsed.filter(|f| !f.is_empty()) else {
                 // mutant: quinn-proto/src/frame.rs:132 `HANDSHAKE_DONE = 0x1e,` -> `HANDSHAKE_DONE = 0x5e,`
                 // input: seed-0
-                panic!("an {kind:?} packet's payload is not RFC 9000 frames");
+                panic!("a packet's payload is not RFC 9000 frames: an {kind:?} packet");
             };
             let peer = 1 - side as usize;
             for frame in parsed {
@@ -1132,7 +1132,7 @@ impl World {
                     // input: seed-16
                     assert!(
                         total_sent <= 3 * total_received,
-                        "connection {c} sends {total_sent} bytes after receiving {total_received}, before validating the client"
+                        "more than three times what the server took, before validating the client: connection {c} sends {total_sent} bytes after receiving {total_received}"
                     );
                 }
                 // Section 9.3: on a path other than the one the
@@ -1143,7 +1143,7 @@ impl World {
                     // input: seed-17
                     assert!(
                         sent[&to] <= 3 * from(&to),
-                        "connection {c} sends {} bytes to {to} after receiving {} from it, before validating the path",
+                        "more than three times what came from a path, before validating the path: connection {c} sends {} bytes to {to} after receiving {} from it",
                         sent[&to],
                         from(&to)
                     );
