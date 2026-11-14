@@ -895,10 +895,14 @@ impl Core {
         if without!(self, ReusesIds) {
             self.procs.renumber();
         }
+        // Its ends close and belong to no proc, so that no end names an id
+        // that is gone.
         if !without!(self, EndsLeftOpen) {
             let owned = self.owned(id);
             for at in 0..owned.len() {
-                self.close(*owned.get(at).expect("within the length"));
+                let end = *owned.get(at).expect("within the length");
+                self.close(end);
+                self.hand_over(end, None);
             }
         }
         self.budgets.hold(proc.budget, false);
