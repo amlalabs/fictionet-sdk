@@ -316,7 +316,7 @@ mod tests {
                 Some(format!("the world sent {message:?} after accept; closing")),
             ));
         }
-        fictionet::run(fictionet::Seed::from_u64(0), |fcx| async move {
+        crate::proxy::run_world(fictionet::Seed::from_u64(0), |fcx| async move {
             for (message, expected_error) in cases {
                 let (sock, peer) = pair();
                 unix::raise_buffers(peer.as_raw_fd());

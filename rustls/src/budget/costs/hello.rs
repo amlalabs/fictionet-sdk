@@ -99,18 +99,24 @@ fn replay_retry_configs(counts: &[usize]) {
     }
 }
 
-#[derive(Debug)]
+/// A random source that always fails. The test reads `calls` after the
+/// run state that owns this source is gone.
+#[derive(Debug, Clone)]
 struct RefuseRandom {
-    calls: core::sync::atomic::AtomicUsize,
+    calls: crate::sync::Arc<core::sync::atomic::AtomicUsize>,
     expected_live: usize,
 }
 
 impl crate::crypto::SecureRandom for RefuseRandom {
-    fn fill(&self, _bytes: &mut [u8]) -> Result<(), crate::crypto::GetRandomFailed> {
+    fn fill(&mut self, _bytes: &mut [u8]) -> Result<(), crate::crypto::GetRandomFailed> {
         self.calls
             .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         assert_eq!(super::alloc::live_now(), self.expected_live as i128);
         Err(crate::crypto::GetRandomFailed)
+    }
+
+    fn fork(&self) -> alloc::boxed::Box<dyn crate::crypto::SecureRandom> {
+        alloc::boxed::Box::new(self.clone())
     }
 }
 
@@ -145,14 +151,8 @@ fn client_alpn_admission_precedes_clone_and_entropy_failure_frees_first() {
     replay_alpn_constructor(vec![vec![1; 255], vec![2; 255]]);
 }
 
-fn alpn_config(
-    protocols: Vec<Vec<u8>>,
-    random: Option<crate::sync::Arc<dyn crate::crypto::SecureRandom>>,
-) -> crate::ClientConfig {
-    let mut provider = crate::crypto::ring::default_provider();
-    if let Some(random) = random {
-        provider.secure_random = random;
-    }
+fn alpn_config(protocols: Vec<Vec<u8>>) -> crate::ClientConfig {
+    let provider = crate::crypto::ring::default_provider();
     let mut config = crate::ClientConfig::builder_with_provider(crate::sync::Arc::new(provider))
         .with_protocol_versions(&[&crate::version::TLS12])
         .unwrap()
@@ -168,11 +168,8 @@ fn replay_alpn_constructor(protocols: Vec<Vec<u8>>) {
 
     let alpn = protocols.len() * size_of::<crate::msgs::handshake::ProtocolName>()
         + protocols.iter().map(Vec::len).sum::<usize>();
-    let random = Arc::new(RefuseRandom {
-        calls: AtomicUsize::new(0),
-        expected_live: alpn,
-    });
-    let config = Arc::new(alpn_config(protocols, Some(random.clone())));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let config = Arc::new(alpn_config(protocols));
     for buffered in [false, true] {
         for fits in [false, true] {
             let limit = if fits {
@@ -185,7 +182,14 @@ fn replay_alpn_constructor(protocols: Vec<Vec<u8>>) {
                 limit,
             });
             let handle = BudgetHandle::from_shared(room.clone());
-            random.calls.store(0, Ordering::Relaxed);
+            calls.store(0, Ordering::Relaxed);
+            let mut shared = crate::RunState::new(
+                alloc::boxed::Box::new(RefuseRandom {
+                    calls: calls.clone(),
+                    expected_live: alpn,
+                }),
+                pki_types::UnixTime::since_unix_epoch(core::time::Duration::from_secs(0)),
+            );
             let mut costs = Costs::new("client ALPN admission and entropy failure");
             costs.step(
                 0,
@@ -198,22 +202,28 @@ fn replay_alpn_constructor(protocols: Vec<Vec<u8>>) {
                 || {
                     let name = pki_types::ServerName::try_from("example.com").unwrap();
                     let error = if buffered {
-                        crate::ClientConnection::with_budget(config.clone(), name, handle.clone())
-                            .err()
+                        crate::ClientConnection::with_budget(
+                            config.clone(),
+                            name,
+                            handle.clone(),
+                            &mut shared,
+                        )
+                        .err()
                     } else {
                         crate::client::UnbufferedClientConnection::with_budget(
                             config.clone(),
                             name,
                             handle.clone(),
+                            &mut shared,
                         )
                         .err()
                     };
                     if fits {
                         assert!(matches!(error, Some(crate::Error::FailedToGetRandomBytes)));
-                        assert_eq!(random.calls.load(Ordering::Relaxed), 1);
+                        assert_eq!(calls.load(Ordering::Relaxed), 1);
                     } else {
                         assert!(matches!(error, Some(crate::Error::BudgetExhausted)));
-                        assert_eq!(random.calls.load(Ordering::Relaxed), 0);
+                        assert_eq!(calls.load(Ordering::Relaxed), 0);
                     }
                     assert_eq!(room.used.load(Ordering::Relaxed), 0);
                     Charged::new((), if fits { limit } else { 0 })
@@ -232,10 +242,12 @@ fn client_alpn_lists_reach_the_handshake_limit_with_exact_clone_payment() {
     use crate::sync::Arc;
 
     fn emit(protocols: Vec<Vec<u8>>) -> Vec<u8> {
-        let config = Arc::new(alpn_config(protocols, None));
+        let mut shared = crate::run_state::test_state();
+        let config = Arc::new(alpn_config(protocols));
         let mut connection = crate::ClientConnection::new(
             config,
             pki_types::ServerName::try_from("example.com").unwrap(),
+            &mut shared,
         )
         .unwrap();
         let mut records = Vec::new();
@@ -442,6 +454,7 @@ impl crate::client::danger::ServerCertVerifier for ChangingVerifier {
 
 #[test]
 fn verifier_list_growth_cannot_consume_other_operation_room() {
+    let mut shared = crate::run_state::test_state();
     use crate::sync::Arc;
     use core::sync::atomic::{AtomicUsize, Ordering};
 
@@ -481,6 +494,7 @@ fn verifier_list_growth_cannot_consume_other_operation_room() {
             Arc::new(config),
             pki_types::ServerName::try_from("example.com").unwrap(),
             BudgetHandle::from_shared(budget.clone()),
+            &mut shared,
         );
         assert!(matches!(result, Err(crate::Error::InvalidCryptoBudget)));
         assert_eq!(verifier.scheme_calls.load(Ordering::Relaxed), 2);

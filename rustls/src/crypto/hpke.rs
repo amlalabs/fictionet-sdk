@@ -53,13 +53,14 @@ pub trait Hpke: Debug + Send + Sync {
         plaintext: &[u8],
         pub_key: &[u8],
         room: &mut CryptoRoom,
+        random: &mut dyn crate::crypto::SecureRandom,
     ) -> Result<(EncapsulatedSecret, CryptoBytes), Error> {
         let required = self
             .setup_size(info.len(), pub_key.len())?
             .checked_add(self.seal_size(aad.len(), plaintext.len())?)
             .ok_or(Error::InvalidCryptoBudget)?;
         room.require(required)?;
-        let (enc, mut sealer) = self.setup_sealer(info, pub_key, room)?;
+        let (enc, mut sealer) = self.setup_sealer(info, pub_key, room, random)?;
         let ciphertext = sealer.seal(aad, plaintext, room)?;
         sealer.recycle(room);
         Ok((enc, ciphertext))
@@ -74,6 +75,7 @@ pub trait Hpke: Debug + Send + Sync {
         info: &[u8],
         pub_key: &[u8],
         room: &mut CryptoRoom,
+        random: &mut dyn crate::crypto::SecureRandom,
     ) -> Result<(EncapsulatedSecret, CryptoBox<dyn HpkeSealer + 'static>), Error>;
 
     /// Open the provided `ciphertext` using the encapsulated secret `enc`, with application
@@ -210,6 +212,19 @@ mod admission_fixture {
     pub(super) struct Provider;
 
     #[derive(Debug)]
+    pub(super) struct UnusedRandom;
+
+    impl crate::crypto::SecureRandom for UnusedRandom {
+        fn fill(&mut self, _: &mut [u8]) -> Result<(), crate::rand::GetRandomFailed> {
+            panic!("The HPKE fixture does not use randomness")
+        }
+
+        fn fork(&self) -> Box<dyn crate::crypto::SecureRandom> {
+            Box::new(Self)
+        }
+    }
+
+    #[derive(Debug)]
     pub(super) struct Sealer([u8; 8]);
 
     impl Hpke for Provider {
@@ -227,6 +242,7 @@ mod admission_fixture {
             _: &[u8],
             _: &[u8],
             room: &mut CryptoRoom,
+            _random: &mut dyn crate::crypto::SecureRandom,
         ) -> Result<(EncapsulatedSecret, CryptoBox<dyn HpkeSealer>), Error> {
             let context = room.boxed::<Sealer>()?;
             let enc = room.bytes(ENCAPSULATED)?;
@@ -331,7 +347,7 @@ mod costs {
                     let mut room = CryptoRoom::new(Some(BudgetHandle::from_shared(limit.clone())));
                     assert!(room.reserve(required - 1));
                     assert!(matches!(
-                        Provider.seal(&[], &[], &plaintext, &[], &mut room),
+                        Provider.seal(&[], &[], &plaintext, &[], &mut room, &mut UnusedRandom),
                         Err(Error::InvalidCryptoBudget)
                     ));
                     assert_eq!(STARTS.load(Ordering::Relaxed), 0);
@@ -350,7 +366,9 @@ mod costs {
                 || {
                     let mut room = CryptoRoom::new(Some(BudgetHandle::from_shared(limit.clone())));
                     assert!(room.reserve(required));
-                    let outputs = Provider.seal(&[], &[], &plaintext, &[], &mut room).unwrap();
+                    let outputs = Provider
+                        .seal(&[], &[], &plaintext, &[], &mut room, &mut UnusedRandom)
+                        .unwrap();
                     drop(room);
                     assert_eq!(limit.used(), ENCAPSULATED + plaintext_len + TAG);
                     assert_eq!(outputs.1.len(), plaintext_len + TAG);

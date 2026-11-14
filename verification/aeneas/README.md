@@ -1,293 +1,194 @@
-# Aeneas experiment
+# Aeneas source proofs
 
-This directory connects Charon extraction of shipping Rust to Aeneas and Lean.
-It is not a claim that Fictionet is formally verified. A successful extraction
-alone is not a correctness proof, and a theorem about the older handwritten
-checksum model alone is not a theorem about extracted Rust.
+Charon extracts shipping Rust, Aeneas translates it to Lean, and the Lean
+files here prove the translation agrees with the SDK's existing Lean
+models. Each target reads the production source itself: the checksum fixture
+includes `src/stdlib/network/ip/checksum.rs` by path, and the HPACK and HTTP
+targets extract from the `fictionet` crate. The generated Lean is checked in
+unedited. The container core (Seq, Fifo, Table, Arena), budgets and the
+world are proved with Verus, not here.
 
-## Proved and open
+## What is proved
 
-The checked Lean files import generated definitions of the production
-functions. The generated files are unedited Aeneas output.
+### The IP checksum
 
-| Source | Proved against its model | Limits |
+`checksum/lean/Proofs.lean`, against `Ip.Checksum` and `Ip.Header` from
+`verification/packet-udp/lean`, which are imported unchanged.
+
+- `sum_spec`: for every byte slice and every initial `u64` accumulator, the
+  translated `sum` terminates without overflow or a failed index, and its
+  result is congruent modulo 65535, and zero exactly when, the model
+  `Ip.Checksum.sum` is. There is no length bound and no hypothesis that the
+  accumulation fits.
+- `checksum_spec`: the translated `checksum` equals `Ip.Checksum.checksum`,
+  the RFC 1071 checksum, on every input. It composes `sum_spec` and
+  `fold_spec` with the existing `rust_checksum` theorem.
+- `fold_spec`, `update_spec` and `update_is_recompute`: the fold, and the
+  RFC 1624 incremental update composed with the existing IPv4 header
+  recomputation theorem `hop_is_recompute`. That composition assumes valid
+  octets, an IPv4 TTL above one, a correct original checksum and scalar
+  arguments that match the header words. Packet reads and writes are outside
+  it.
+
+`sum` adds whole 32-bit words through `as_chunks::<4>`, as the earlier
+loop did, and folds the accumulator to 33 bits before each block of 2^30
+bytes, so no block can overflow it. The earlier `sum` left that room to its
+callers. Aeneas has no model of `as_chunks`, so `Checksum/FunsExternal.lean`
+defines it: the slice's leading four-byte arrays in order and the bytes
+after them. That definition is written by hand and trusted. The proof
+follows the model's own split into words (`quads`), a pair and an odd byte:
+`words_loop_spec`, `words_spec`, `sum_loop_spec`, and the lemmas
+`quads_chunks`, `quads_append` and `quads_rest` that tie `as_chunks` and
+`split_at` to it.
+
+### HPACK integers (RFC 7541 section 5.1)
+
+`hpack/lean/Proofs.lean`, against `Hpack.Int` from
+`verification/hpack-grpc/lean`, imported unchanged.
+
+- `read_spec`: for every prefix width from one to eight and every input,
+  `prefix_int::read` returns what the model `Hpack.decodeInt` returns: the
+  same value and byte count, `Truncated` where the model says truncated, and
+  `Overflow` where it says overflow. `read_refuses_prefix` covers the other
+  widths.
+- `write_spec`: for every width from one to eight, flags clear of the prefix
+  and value, `prefix_int::write` appends exactly `Hpack.encodeInt` to its
+  sink. `write_refuses_flags` and `write_refuses_prefix` show the refusals
+  leave the sink as it was.
+- `write_then_read`: the round trip through the shipping coder. What `write`
+  appends, `read` reads back as the same value, using exactly the bytes
+  written and whatever follows them, in at most `MAX_BYTES` bytes. It
+  composes the two specifications with the existing `decode_encode` and
+  `encode_length`.
+
+`write` takes any `impl Extend<u8>`. The theorems hold for every sink that
+appends the one-byte array it is given (`Appends`); that is the trusted
+behavior of `Vec<u8>` and of the encoder's own sink.
+
+`read` reads continuation bytes with a tail-recursive `continuation`, at
+most ten calls deep. Aeneas does not translate a loop with early returns,
+and the recursion matches the model's `boundedRest` step for step.
+
+### HTTP/1 request framing
+
+`http/lean/Proofs.lean`, against `verification/http/lean`, imported
+unchanged.
+
+The decoder decides a request's framing in `request_info` in
+`src/stdlib/protocols/http1.rs`, called from `RequestEvents::scan_request`:
+`fields(head.pairs(), head.version)` collects the framing fields, then
+`request_framing` decides. Charon and Aeneas translate `request_framing` and
+the two checks `fields` makes, `check_framing_fields` and
+`complete_transfer`.
+
+- `request_framing_spec`: for every `Fields` value the translated decision
+  agrees with `Http.Wire.requestFraming`, both refusals included.
+- `request_framing_is_request`: when `Http.Wire.fields` produced those
+  fields, an accepted decision is the RFC 9112 framing, through the existing
+  `Http.RequestTie.wire_framing_is_request`.
+- `check_framing_fields_spec` and `complete_transfer_spec`: the two checks.
+
+## Open
+
+- **The no-smuggling theorem about the shipping decoder.** The existing
+  `Http.BodyProof.request_agrees` is about the model's `request1`. Carrying
+  it to the shipping decoder needs `fields` and everything after the head,
+  and `fields` does not translate. Aeneas stops on its early returns inside
+  a loop, and on `Iterator::try_fold`, which `any` and `all` use, with an
+  internal error. Its helpers (`content_length`, `transfer_encoding`,
+  `valid_field`, `token`, `trim`, `number`) split and scan slices the same
+  way. Header parsing, the reader, allocation and body decoding are not
+  extracted. `request_framing_is_request` keeps `Http.Wire.fields` as a
+  hypothesis for this reason; it is not the no-smuggling theorem.
+- **HPACK string literals.** The string round trip goes through
+  `huffman::walk`, which continues an outer loop, and the codec's `Pieces`,
+  whose `bytes` signature Charon cannot translate. Neither is extracted, so
+  the existing Huffman theorems are not yet about the shipping coder.
+
+## Trust
+
+These proofs trust rustc's MIR, Charon's extraction, Aeneas's translation,
+Aeneas's Lean models of the standard library (slices, slice iterators,
+`split_at`, integer operations) and Lean's kernel. Neither translator
+proves it preserves meaning. Extraction runs with overflow checks on, so
+every arithmetic overflow is a failure the proofs rule out. For the
+checksum, `Checksum/FunsExternal.lean` defines `<[T]>::as_chunks`, by hand
+and trusted. For HPACK,
+`HpackRust/FunsExternal.lean` and `HpackRust/TypesExternal.lean` define the
+four standard library items Aeneas leaves to its user: `<[T]>::first`, and
+an array's `IntoIterator` and its iterator, which only carry each byte to
+the sink. They are written by hand and trusted. Allocation, machine code and
+timing are outside the models. The proof files have no axioms or admitted
+proofs; each prints its headline theorems' axioms, which are `propext`,
+`Classical.choice` and `Quot.sound`.
+
+## Pins
+
+| Component | Pin | Installation |
 | --- | --- | --- |
-| `buf/src/store/fixed.rs`, Seq | `push` appends to a `List T`; `pop` removes its last value or returns none when empty; `get`, `len`, and `is_empty` agree with the list. The representation is preserved by push and pop. | Arbitrary element type and capacity, with a valid representation and room for push. Constructor, mutable lookup, insertion, partition point, iteration and fork are open. |
-| `buf/src/store/grown.rs`, Seq | Empty construction, push, lookup, length and emptiness agree with a `List T`. Push and lookup agree with the fixed representation when both represent the same list. | Trusts Aeneas's Vec/slice models; push requires space in the machine-size length. Other operations and full representation equivalence remain open. |
-| `buf/src/store/fixed.rs`, Fifo | Push appends to a `List T`; pop returns its head and leaves its tail; front returns its head. Empty pop/front and full push behavior are also proved. | Arbitrary capacity. The operation contracts explicitly require room, ring-head/length bounds where used, and that head plus length fits in `usize` for push. Construction and the full API are open. |
-| `buf/src/store/fixed.rs`, Table | Only the trivial emptiness observation has a theorem. | Finite-map refinement, insertion, removal, lookup and ordered extraction remain open. This is not a verified Table. |
-| `buf/src/arena.rs` | None of the requested properties. | Removed-id invalidation, no slot aliasing, occupied count and lowest reusable slot selection are all open. |
-| `src/stdlib/network/ip/checksum.rs`, `fold` | For every `u64`, the translated terminating function returns the existing natural-number fold/complement model, without arithmetic failure. | Rust-to-Lean translation and primitive semantics are trusted. |
-| Same module, `update` | For every three `u16` inputs, the translated function returns the RFC 1624 expression in the existing checksum model. Its output composes with the existing arbitrary-list header recomputation theorem. | The composition assumes valid octets, IPv4/TTL conditions, a correct original checksum and agreement between the scalar arguments and header words. It does not translate packet reads or mutations. |
-| Same module, `sum` and `checksum` | No source-linked theorem. | Full checksum translation and the accumulation overflow obligation remain open. |
-
-The array Seq model is `SequenceProofs.Represents`; the queue's logical list
-model is `ContainerProofs.representsQueue`. The normal Seq representation
-uses Aeneas's Vec list. No finite-map correctness proof for Table or Arena
-is supplied. The narrow Table observation must not be counted as one.
-
-All printed headline theorem dependencies are `propext`, `Classical.choice`
-and `Quot.sound`. There are no handwritten axioms or admitted proofs in
-the checked files. Successful Lean checks include the statements' safety
-preconditions; they are not proofs that arbitrary malformed container
-states satisfy those preconditions.
-
-The existing `Ip.Checksum` and `Ip.Header` modules are imported unchanged.
-The bridge reuses their representation/congruence lemmas,
-`foldNat_eq_rep`, and `hop_is_recompute`. Their reference-model proofs
-carry over to the new Lean toolchain; their handwritten `sum` model has
-not thereby become a proof of the Rust accumulation function.
-
-## Source and toolchain
-
-The starting SDK commit is `2daa20572532fd4be211b7ded3daa94c1ee61906`.
-Production Rust retains its `1.99.0` toolchain. Extraction uses Charon's own
-compiler and therefore also trusts that compiler's interpretation of this
-source.
-
-The installations live on the home volume:
-
-| Component | Pin | Location |
-| --- | --- | --- |
+| SDK Rust | `1.99.0` | rustup |
 | Aeneas | `0d21a9ec7bbbb110110cacc14464a47fd71c8705` | `/home/souvik/tools/aeneas` |
-| Charon, selected by Aeneas `charon-pin` | `454586e9b770231e66d2062993e632dfc06463e2` | `/home/souvik/tools/aeneas/charon` |
-| Charon Rust compiler | `nightly-2026-09-17` | rustup on the home volume |
-| Aeneas Lean backend | `leanprover/lean4:v4.36.0-rc2` | elan on the home volume |
+| Charon | `454586e9b770231e66d2062993e632dfc06463e2` | `/home/souvik/tools/aeneas/charon` |
+| Charon Rust | `nightly-2026-09-17` | rustup |
+| Lean | `leanprover/lean4:v4.36.0-rc2` | elan |
 | Backend mathlib | `v4.36.0-rc2` | Aeneas backend Lake dependency |
 
-The Aeneas source records its Charon pin, Charon records its Rust toolchain,
-and the Aeneas backend records its Lean and mathlib versions. These are
-separate from the SDK's Rust toolchain and existing proof packages' toolchains.
-
-Charon reports version `0.1.315`. Its pinned MiniRust submodule is
-`c0b555e5b15accc6c1366b1d911a1bfd49c3d9d0`. The first Charon build failed
-after 158.311 seconds because that submodule had not been initialized.
-The successful release build took 348.813 seconds and peaked at 2.6 GB.
-These are installation costs, not proof-check times.
-
-The Aeneas native compiler's successful build took 341.752 seconds and
-peaked at 3.5 GB. Its first attempt failed after 4.365 seconds because
-Charon's `ppx_deriving_hash` dependency was missing. Lean toolchain and
-mathlib cache preparation took 284.223 seconds. OCaml dependencies were
-installed with a local opam root at `/home/souvik/tools/opam`.
-The Aeneas Lean library build then took 651.091 seconds and peaked at 5 GB.
-Installation phases overlapped; summing these times would overstate elapsed
-setup time.
-
-## What the source boundary means
-
-The extraction crates import production files by path. They do not contain
-copies of the container or checksum algorithms. The checksum functions were
-moved from `src/stdlib/network/ip.rs` to `src/stdlib/network/ip/checksum.rs`;
-the public names remain reexported from `ip`. The incremental update helper
-contains the expression called by the shipping hop operation.
-
-The containers fixture imports `buf/src/store/fixed.rs`. This exposes the
-shipping array implementation without enabling unrelated Kani harnesses.
-Normal Seq and Arena probes read the shipping `fictionet-buf` crate.
-A proof of the array representation would not
-by itself prove its equivalence to the normal Vec, VecDeque and BTreeMap
-implementations. Existing comparison tests are tests, not an unbounded
-refinement proof.
-
-Arena's stale-id property excludes the explicit `renumber` operation, whose
-contract forbids continuing to use the renumbered arena. Lowest free slot
-means lowest reusable slot: slots retired at the maximum generation are
-never reused. Any full Arena proof must state those qualifications.
-
-The checksum accumulator is a `u64`. The existing `sum` contract requires
-that accumulation fit. An arbitrary-list theorem over mathematical natural
-numbers does not establish the absence of overflow for arbitrary Rust
-slices. The source-to-model bridge must discharge that obligation or state
-its input bound explicitly.
-
-## Trust boundary
-
-A completed proof through this route trusts rustc's MIR, Charon's extraction,
-Aeneas's translation, the stated standard-library models, and Lean's kernel.
-Neither translator produces a proof that its translation preserves Rust's
-semantics. Allocation failure, physical memory, and machine code are not
-covered by a list-based model of a vector. A missing std operation cannot be
-silently replaced by an axiom and then counted as proved.
-
-The pinned Charon rejects `--preset=aeneas --monomorphize`: that preset
-enables `--no-gen-tuple-structs`, which is incompatible with monomorphization.
-It also enables operation and index conversion options that Charon's
-validator rejects with monomorphization. A concrete `World<S, P>` experiment
-therefore needs a separately tested compatible set of options. No proof of
-the world follows from the container or checksum work.
-
-The tool documentation is at [Aeneas](https://github.com/AeneasVerif/aeneas)
-and [Charon](https://github.com/AeneasVerif/charon). The pins above, rather
-than the current default branches, define this experiment.
+Each `lakefile.lean` finds the Aeneas backend through
+`verification/aeneas/.aeneas-lean`, a link `xtask aeneas` makes to
+`~/tools/aeneas/backends/lean` (or to `AENEAS_LEAN` when set) before it
+builds, so the proofs build from any checkout.
 
 ## Rerunning
-
-Use the installed tools and the SDK toolchain. All commands below inherit:
 
 ```sh
 export CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/step-aeneas-target
 export TMPDIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/t
 export CARGO_BUILD_JOBS=8
 export CARGO_INCREMENTAL=0
+systemd-run --user --scope -p MemoryMax=16G cargo run -p xtask -- aeneas checksum
+systemd-run --user --scope -p MemoryMax=16G cargo run -p xtask -- aeneas hpack
+systemd-run --user --scope -p MemoryMax=16G cargo run -p xtask -- aeneas http
 ```
 
-Each successful target translates its Rust again, builds the Lean dependencies,
-then freshly checks the proof file with synchronous Lean elaboration and
-per-declaration profiling. The last step is not just a cached Lake result.
+Each target extracts the Rust and translates it afresh into the target
+directory, and fails if the checked-in Lean differs from that translation:
+the proofs are then about stale code. `translate` alone rewrites the
+checked-in Lean, after which the proofs must be fixed. The proof file is
+then built and checked afresh, one declaration at a time, with warnings as
+errors. The run fails on any `sorry`, prints the axioms of each headline
+theorem, and fails on any axiom beyond `propext`, `Classical.choice` and
+`Quot.sound`. `lean` runs only the check. Logs are in
+`$CARGO_TARGET_DIR/aeneas/<target>/`; `CHARON`, `AENEAS` and `LAKE` override
+the tools' paths. `http-decoder translate` extracts `scan_request` itself.
 
-```sh
-systemd-run --user --scope -p MemoryMax=16G cargo xtask aeneas seq
-systemd-run --user --scope -p MemoryMax=16G cargo xtask aeneas grown-seq
-systemd-run --user --scope -p MemoryMax=16G cargo xtask aeneas table-fifo
-systemd-run --user --scope -p MemoryMax=16G cargo xtask aeneas checksum-arithmetic
-```
-
-`translate` and `lean` select individual stages. The full-target probes are:
-
-```sh
-systemd-run --user --scope -p MemoryMax=16G cargo xtask aeneas containers translate
-systemd-run --user --scope -p MemoryMax=16G cargo xtask aeneas arena translate
-systemd-run --user --scope -p MemoryMax=16G cargo xtask aeneas checksum translate
-```
-
-Those probes currently fail. Their partial output stays in the target
-directory, outside the checked proof sources. A failed stage returns an
-error. Full targets cannot be used to report a successful narrow Lean
-proof as completion of the full scope.
-
-The task caps its child processes too. It uses Charon's default distributed
-sysroot, explicitly selects the Rust package, and enables overflow checks
-even though extraction uses Cargo's release profile. `CHARON`, `AENEAS`
-and `LAKE` can override the documented executable paths. Logs are in
-`$CARGO_TARGET_DIR/aeneas/<target>/`. Aeneas warnings and Lean warnings
-are errors for the checked targets.
+The `seq`, `grown-seq`, `table-fifo`, `containers translate` and
+`arena translate` targets are the earlier container work, now Verus's, kept
+as they were. `seq` and `table-fifo` prove the fixed array form in
+`buf/src/store/fixed.rs`, which builds only under `cfg(kani)` and in tests
+(`buf/src/store.rs`). Shipping builds use the grown form, of which
+`grown-seq` covers construction, push, lookup, length and emptiness. The
+Fifo and Table proofs are therefore not about shipping code.
 
 ## Measurements
 
-These are wall seconds from the final task runs on 2026-11-13, with tools
-and dependencies already built. Other work ran on the workstation at the
-same time. Each process had the requested 16 GB cap. Installation time is
-reported separately above.
+Wall seconds on 2026-11-13, with other work running on the workstation.
+Charon's time for HPACK and HTTP includes compiling the `fictionet` crate.
 
-| Proof file | Charon | Aeneas | Lake preparation | Fresh Lean check | Approximate proof authoring elapsed |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Array Seq, `containers/Proofs.lean` | 1.362 | 1.579 | 3.051 | 6.992 | 5 minutes |
-| Normal Seq and agreement, `containers/GrownSeqProofs.lean` | 1.132 | 1.503 | 3.839 | 6.157 | 2 minutes |
-| Fifo and Table observation, `containers/TableFifoProofs.lean` | 0.471 | 1.447 | 8.841 | 5.154 | 11 minutes |
-| Checksum arithmetic and composition, `checksum/lean/Proofs.lean` | 0.288 | 1.110 | 4.450 | 6.921 | 8 minutes |
+| Target | Charon | Aeneas | Lake build | Fresh Lean check | Bridge proof lines |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Checksum | 0.422 | 2.312 | 9.805 | 17.568 | 562 |
+| HPACK integers | 64.075 | 2.449 | 24.170 | 9.104 | 404 |
+| HTTP framing decision | 87.824 | 1.150 | 12.143 | 9.360 | 76 |
 
-Authoring estimates run from first proof-file drafting to the complete
-checked proof, including compilation and debugging. The files share
-supporting lemmas; separate active writing time for each theorem was not
-tracked. The container lane including extraction experiments and toolchain
-waits took about 27 minutes. Installation, investigation and proof writing
-overlapped across agents, so their elapsed times should not be added.
+Checksum speed, timed with copies of the three loops in one harness on one
+machine under load: the earlier loop (`as_chunks` with no blocks), a
+`chunks_exact` form an earlier draft of this proof used, and the shipping
+loop. Each figure is the fastest of fifteen timed runs, and each range spans
+three such measurements; the draft's figures are the fastest of five, from
+two measurements. `cargo bench --bench network -- checksum` was too noisy
+under that load to tell the earlier and shipping loops apart.
 
-The native Lean command profiler gives the following individual declaration
-times in seconds. These omit earlier helper declarations and imports, whose
-cost is included in the full-file times above. Elaboration was synchronous
-so a declaration's time includes checking its proof.
-
-| Proof namespace | Declaration | Seconds |
-| --- | --- | ---: |
-| `SequenceProofs` | `push_state` | 0.271 |
-| | `length_matches` | 0.009 |
-| | `take_updated` | 0.022 |
-| | `push_matches` | 0.046 |
-| | `pop_state` | 0.187 |
-| | `pop_matches` | 0.273 |
-| | `pop_empty` | 0.017 |
-| | `as_ref_eq` | 0.002 |
-| | `get_matches` | 0.182 |
-| | `empty_matches` | 0.057 |
-| `GrownSequenceProofs` | `new_matches` | 0.085 |
-| | `push_matches` | 0.146 |
-| | `length_matches` | 0.007 |
-| | `get_matches` | 0.021 |
-| | `empty_matches` | 0.056 |
-| | `get_agrees` | 0.031 |
-| | `push_agrees` | 0.066 |
-| `ContainerProofs` | `ringValues_append` | 0.048 |
-| | `ringValues_pop` | 0.068 |
-| | `fifo_full_rejects_push` | 0.013 |
-| | `fifo_push` | 0.251 |
-| | `fifo_push_appends` | 0.024 |
-| | `fifo_pop` | 0.283 |
-| | `fifo_pop_removes_first` | 0.035 |
-| | `fifo_push_refines_list` | 0.011 |
-| | `fifo_pop_refines_list` | 0.024 |
-| | `fifo_pop_empty` | 0.008 |
-| | `fifo_front_refines_list` | 0.191 |
-| | `fifo_front_empty` | 0.006 |
-| | `table_empty_iff` | 0.017 |
-| `ChecksumProofs` | `rep_step` | 0.171 |
-| | `fold_loop_spec` | 0.867 |
-| | `fold_spec` | 0.042 |
-| | `update_spec` | 0.148 |
-| | `update_is_recompute` | 0.051 |
-
-The first broad Charon runs took 18.104 seconds for normal containers plus
-Arena and 6.462 seconds for the array fixture plus Arena. Both frontend
-translations succeeded. Aeneas acceptance was a separate step and did not
-succeed for the full APIs. The old `Ip.Checksum` file checked unchanged on
-the new Lean toolchain in 34.745 seconds before the bridge was written.
-
-## Translation blockers
-
-| Final broad probe | Charon seconds | Aeneas seconds before failure | First reported blocker |
-| --- | ---: | ---: | --- |
-| Full fixed containers | 0.550 | 0.532 | Unsupported iterator function signature. |
-| Shipping Arena | 1.273 | 0.597 | Function type in `Id`'s `PhantomData<fn() -> T>`. |
-| Full checksum | 0.441 | 1.677 | Inconsistent `PtrMetadata` projection for the odd-byte slice pattern. |
-
-Isolated probes also found unsupported inline array constants in all three
-array constructors; `--inline-anon-consts` did not repair them. Mutable
-Seq lookup failed in `Option::as_mut` even with promoted MIR. Table lookup's
-closure failed with a non-endable borrow abstraction. The checksum's
-`as_chunks` calls also lack builtin models. No placeholder external axioms
-from these failed translations are included in the checked proof targets.
-
-The normal containers were tried first. Vec has a usable Aeneas model for
-the proved Seq operations. VecDeque and BTreeMap have no supplied models
-at this pin, so the queue proof uses the array implementation. No general
-equivalence proof connects that queue to VecDeque. Arena was tried with
-both container representations; its Id type blocks either choice. The
-Id marker was not changed because a different marker can change Rust's
-variance and automatic thread-safety traits.
-
-No `World<S, P>` was translated or proved. The standard Aeneas preset's
-monomorphization incompatibility was confirmed at the command line, and
-the foundational Arena proof remains blocked. No result here establishes
-the world's state, scheduler, budget or allocation properties.
-
-## Production checks and assessment
-
-The shipping changes are a checksum module move with an inline update
-helper, and the zero-capacity array Table correction. The latter, which
-the Verus work found too and whose form is kept, returns `None` from an
-empty table before it reaches slot zero, and has a focused empty table
-regression test. The checksum algorithm and its accumulation
-precondition are unchanged.
-
-The affected buffer store tests and the shipping checksum/hop regressions
-passed. The xtask tests passed. Strict clippy checks ran on all targets of
-the changed workspace crates; documentation builds and formatting checks
-also passed. The extraction fixtures passed clippy. The first SDK test
-build took 17 minutes 10 seconds; the checksum test itself took 0.01 seconds.
-That compilation cost is not included in the proof times. No full workspace
-test suite was run, following the shared instructions for this lane.
-
-I would not select Aeneas as the faster complete route for the requested
-scope yet. It produced useful source-linked proofs with 5–7 second fresh
-file checks and a roughly eight-minute checksum bridge authoring window,
-but installation occupied about 17 minutes and the central Arena claims
-still cannot reach Lean. The existing Lean library is a real advantage for
-checksum arithmetic; it did not remove the source-translation blockers.
-
-There are no equivalent Verus measurements in this lane, so a numeric
-speedup or an overall winner would be invented. Compare the other lane's
-actual coverage and authoring time, especially its Arena result, before
-choosing. The measurements here support retaining these narrow Aeneas
-proofs; they do not support claiming Fictionet or the complete container
-API formally verified.
+| Bytes | Earlier loop | `chunks_exact` draft | Shipping loop |
+| ---: | ---: | ---: | ---: |
+| 1500 | 61.5 to 63.0 ns | 76.6 to 77.2 ns | 60.8 to 63.0 ns |
+| 65535 | 2.62 to 2.69 µs | 3.14 to 3.16 µs | 1.79 to 2.60 µs |

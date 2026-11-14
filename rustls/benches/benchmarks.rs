@@ -32,7 +32,9 @@ fn bench_ewouldblock(c: &mut Bencher) {
             .with_no_client_auth()
             .with_single_cert(certs, key)
             .unwrap();
-    let mut server = ServerConnection::new(Arc::new(server_config)).unwrap();
+    let mut shared =
+        rustls::RunState::new(Box::new(provider::Ring), rustls::pki_types::UnixTime::now());
+    let mut server = ServerConnection::new(Arc::new(server_config), &mut shared).unwrap();
     c.iter(|| server.read_tls(&mut TestNonBlockIo));
 }
 

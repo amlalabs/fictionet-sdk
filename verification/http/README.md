@@ -898,14 +898,19 @@ length a body promised, so it sees a reservation of the whole length.
 `tla/SendHold.tla` is two streams' responses and the connection's
 received DATA: the child's chunks queue within its credit, frames go
 within both send windows, the client grants or withholds window at any
-time, a clock ticks only while no stalled stream's deadline has passed
-(as `Http2::deadline` and the runner fire it), and a stream whose queue
-waited `WriteTimeout` with a closed window is reset. Invariants:
+time, and a stream whose queue waited `WriteTimeout` with a closed
+window is reset. The stall timer is pushed, as `settle_stalls` arms it
+through `Armed`: after every step it is armed for the next wait to run
+out unless it already fires no later, and disarmed when no wait is
+under way; when it goes off it forgets its time and is armed again. The
+clock moves no later than the armed timer, as the driver moves it.
+Invariants:
 `QueuePaid`, `QueueWithinCredit` (granted and queued at most
 `SendCredit`), `ReceivePaid`, `ReceiveWithinWindow` (what is held and
 what the client may still send at most the window), `QueuesTrack`,
-`ReceiveTracks`, and `HoldBounded` (a stalled queue waited at most
-`WriteTimeout`).
+`ReceiveTracks`, `HoldBounded` (a stalled queue waited at most
+`WriteTimeout`), and `ArmedInTime` (the stall timer fires no later than
+any wait under way runs out).
 
 | Config | Result |
 | --- | --- |
@@ -928,12 +933,15 @@ what the client may still send at most the window), `QueuesTrack`,
 | `Assembly_body_without_chargewhole` | violates `AssemblyPaid`: the same for the body |
 | `Assembly_head_budgetmoves` | violates `LinearCopy`, reported: a budget that frees room before each piece |
 | `SendHold_base`, `SendHold_receive_base` | pass, depth 23 |
-| `SendHold_without_stalldeadline` | violates `HoldBounded`: no reset on the stall timer |
+| `SendHold_without_stalldeadline` | violates `HoldBounded`: no stall timer armed, so no reset |
 | `SendHold_without_topupcredit` | violates `QueueWithinCredit`: credit per frame sent, not topped up to `SEND_CREDIT` |
 | `SendHold_without_returncreditwhenfreed` | violates `ReceiveWithinWindow`: WINDOW_UPDATE for DATA still held |
 
 Each config ran in under 20 seconds on November 11, 2026 (TLC 2.19,
 two workers); the passing ones generated 18,637 to 402,428 states.
+The `SendHold` configs ran again on November 13, 2026, with the pushed
+stall timer, each in under 10 seconds; the two passing ones generated
+66,026 and 460,068 states.
 
 `Resources.tla`'s `Paid` used to compare a step's peak with the
 reservation it ended with. A move releases the old block's charge at its

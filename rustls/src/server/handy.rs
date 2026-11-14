@@ -1,16 +1,20 @@
 use alloc::vec::Vec;
 use core::fmt::Debug;
+use fictionet_buf::Fork;
 
 use crate::server::ClientHello;
 use crate::sync::Arc;
 use crate::{server, sign};
 
 /// Something which never stores sessions.
-#[derive(Debug)]
+#[derive(Debug, Fork)]
 pub struct NoServerSessionStorage {}
 
 impl server::StoresServerSessions for NoServerSessionStorage {
-    fn put(&self, _id: &[u8], _sec: &[u8]) -> bool {
+    fn fork(&self) -> alloc::boxed::Box<dyn server::StoresServerSessions> {
+        alloc::boxed::Box::new(Fork::fork(self))
+    }
+    fn put(&mut self, _id: &[u8], _sec: &[u8]) -> bool {
         false
     }
     fn most_value(&self) -> usize {
@@ -19,7 +23,7 @@ impl server::StoresServerSessions for NoServerSessionStorage {
     fn get(&self, _id: &[u8]) -> Option<Vec<u8>> {
         None
     }
-    fn take(&self, _id: &[u8]) -> Option<Vec<u8>> {
+    fn take(&mut self, _id: &[u8]) -> Option<Vec<u8>> {
         None
     }
     fn can_cache(&self) -> bool {
@@ -31,65 +35,58 @@ impl server::StoresServerSessions for NoServerSessionStorage {
 mod cache {
     use alloc::vec::Vec;
     use core::fmt::{Debug, Formatter};
-    use core::sync::atomic::{AtomicUsize, Ordering};
+    use fictionet_buf::Fork;
 
-    use crate::lock::Mutex;
-    use crate::sync::Arc;
     use crate::{limited_cache, server};
 
     /// An implementer of `StoresServerSessions` that stores everything
     /// in memory.  It enforces a limit on the number of stored sessions
     /// to bound memory usage.
+    #[derive(Clone)]
     pub struct ServerSessionMemoryCache {
-        cache: Mutex<limited_cache::LimitedCache<Vec<u8>, Vec<u8>>>,
+        cache: limited_cache::LimitedCache<Vec<u8>, Vec<u8>>,
         /// The longest value ever put, which is what a value found takes.
-        most_value: AtomicUsize,
+        most_value: usize,
+    }
+
+    impl Fork for ServerSessionMemoryCache {
+        fn fork(&self) -> Self {
+            self.clone()
+        }
     }
 
     impl ServerSessionMemoryCache {
         /// Make a new ServerSessionMemoryCache.  `size` is the maximum
         /// number of stored sessions, and may be rounded-up for
         /// efficiency.
-        #[cfg(feature = "std")]
-        pub fn new(size: usize) -> Arc<Self> {
-            Arc::new(Self {
-                cache: Mutex::new(limited_cache::LimitedCache::new(size)),
-                most_value: AtomicUsize::new(0),
-            })
-        }
-
-        /// Make a new ServerSessionMemoryCache.  `size` is the maximum
-        /// number of stored sessions, and may be rounded-up for
-        /// efficiency.
-        #[cfg(not(feature = "std"))]
-        pub fn new<M: crate::lock::MakeMutex>(size: usize) -> Arc<Self> {
-            Arc::new(Self {
-                cache: Mutex::new::<M>(limited_cache::LimitedCache::new(size)),
-                most_value: AtomicUsize::new(0),
-            })
+        pub fn new(size: usize) -> Self {
+            Self {
+                cache: limited_cache::LimitedCache::new(size),
+                most_value: 0,
+            }
         }
     }
 
     impl server::StoresServerSessions for ServerSessionMemoryCache {
-        fn put(&self, key: &[u8], value: &[u8]) -> bool {
-            self.most_value.fetch_max(value.len(), Ordering::Relaxed);
-            self.cache
-                .lock()
-                .unwrap()
-                .insert(key.to_vec(), value.to_vec());
+        fn fork(&self) -> alloc::boxed::Box<dyn server::StoresServerSessions> {
+            alloc::boxed::Box::new(Fork::fork(self))
+        }
+        fn put(&mut self, key: &[u8], value: &[u8]) -> bool {
+            self.most_value = self.most_value.max(value.len());
+            self.cache.insert(key.to_vec(), value.to_vec());
             true
         }
 
         fn most_value(&self) -> usize {
-            self.most_value.load(Ordering::Relaxed)
+            self.most_value
         }
 
         fn get(&self, key: &[u8]) -> Option<Vec<u8>> {
-            self.cache.lock().unwrap().get(key).cloned()
+            self.cache.get(key).cloned()
         }
 
-        fn take(&self, key: &[u8]) -> Option<Vec<u8>> {
-            self.cache.lock().unwrap().remove(key)
+        fn take(&mut self, key: &[u8]) -> Option<Vec<u8>> {
+            self.cache.remove(key)
         }
 
         fn can_cache(&self) -> bool {
@@ -113,7 +110,7 @@ mod cache {
     pub const SLOT_VALUE: usize = 1024;
 
     /// How much of a slot holds a session, and when it was put.
-    #[derive(Clone, Copy)]
+    #[derive(Clone, Copy, Fork)]
     struct Held {
         key_len: u8,
         value_len: u16,
@@ -125,6 +122,7 @@ mod cache {
     /// the keys and encodings are zeroed memory the system hands out
     /// untouched, and a slot's pages are written only once a session is
     /// put in it.
+    #[derive(Fork)]
     struct Slots {
         keys: Vec<[u8; SLOT_KEY]>,
         values: Vec<[u8; SLOT_VALUE]>,
@@ -152,8 +150,9 @@ mod cache {
     /// the store keeps, so nothing a connection made stays allocated after
     /// it is gone. A session whose key or encoding does not fit a slot is
     /// not kept. When every slot is taken, the oldest session goes.
+    #[derive(Fork)]
     pub struct ServerSessionSlots {
-        slots: Mutex<Slots>,
+        slots: Slots,
         _paid: crate::budget::Paid,
     }
 
@@ -163,7 +162,7 @@ mod cache {
         /// and what each holds. `None`, making nothing, if the budget has
         /// no room.
         #[cfg(feature = "std")]
-        pub fn with_budget(size: usize, budget: crate::budget::BudgetHandle) -> Option<Arc<Self>> {
+        pub fn with_budget(size: usize, budget: crate::budget::BudgetHandle) -> Option<Self> {
             let slot = SLOT_KEY + SLOT_VALUE + size_of::<Held>();
             let mut paid = crate::budget::Paid::open(&Some(budget));
             if !paid.grow_by(size.checked_mul(slot)?) {
@@ -174,24 +173,27 @@ mod cache {
                 value_len: 0,
                 put: 0,
             };
-            Some(Arc::new(Self {
-                slots: Mutex::new(Slots {
+            Some(Self {
+                slots: Slots {
                     keys: alloc::vec![[0; SLOT_KEY]; size],
                     values: alloc::vec![[0; SLOT_VALUE]; size],
                     held: alloc::vec![free; size],
                     clock: 0,
-                }),
+                },
                 _paid: paid,
-            }))
+            })
         }
     }
 
     impl server::StoresServerSessions for ServerSessionSlots {
-        fn put(&self, key: &[u8], value: &[u8]) -> bool {
+        fn fork(&self) -> alloc::boxed::Box<dyn server::StoresServerSessions> {
+            alloc::boxed::Box::new(Fork::fork(self))
+        }
+        fn put(&mut self, key: &[u8], value: &[u8]) -> bool {
             if key.len() > SLOT_KEY || value.len() > SLOT_VALUE {
                 return false;
             }
-            let mut slots = self.slots.lock().unwrap();
+            let slots = &mut self.slots;
             slots.clock += 1;
             let put = slots.clock;
             // The slot already under this key, a free slot, or the oldest.
@@ -212,7 +214,7 @@ mod cache {
         }
 
         fn get(&self, key: &[u8]) -> Option<Vec<u8>> {
-            let slots = self.slots.lock().unwrap();
+            let slots = &self.slots;
             let slot = slots.find(key)?;
             Some(slots.value(slot))
         }
@@ -221,8 +223,8 @@ mod cache {
             SLOT_VALUE
         }
 
-        fn take(&self, key: &[u8]) -> Option<Vec<u8>> {
-            let mut slots = self.slots.lock().unwrap();
+        fn take(&mut self, key: &[u8]) -> Option<Vec<u8>> {
+            let slots = &mut self.slots;
             let slot = slots.find(key)?;
             slots.held[slot].put = 0;
             Some(slots.value(slot))
@@ -263,7 +265,7 @@ mod cache {
             assert_eq!(limit.used(), 0);
 
             let limit = Limit::new(1 << 20);
-            let store = ServerSessionSlots::with_budget(
+            let mut store = ServerSessionSlots::with_budget(
                 size,
                 crate::budget::BudgetHandle::from_shared(limit.clone()),
             )
@@ -323,13 +325,13 @@ mod cache {
 
         #[test]
         fn test_serversessionmemorycache_accepts_put() {
-            let c = ServerSessionMemoryCache::new(4);
+            let mut c = ServerSessionMemoryCache::new(4);
             assert!(c.put(&[0x01], &[0x02]));
         }
 
         #[test]
         fn test_serversessionmemorycache_persists_put() {
-            let c = ServerSessionMemoryCache::new(4);
+            let mut c = ServerSessionMemoryCache::new(4);
             assert!(c.put(&[0x01], &[0x02]));
             assert_eq!(c.get(&[0x01]), Some(vec![0x02]));
             assert_eq!(c.get(&[0x01]), Some(vec![0x02]));
@@ -337,7 +339,7 @@ mod cache {
 
         #[test]
         fn test_serversessionmemorycache_overwrites_put() {
-            let c = ServerSessionMemoryCache::new(4);
+            let mut c = ServerSessionMemoryCache::new(4);
             assert!(c.put(&[0x01], &[0x02]));
             assert!(c.put(&[0x01], &[0x04]));
             assert_eq!(c.get(&[0x01]), Some(vec![0x04]));
@@ -347,7 +349,7 @@ mod cache {
         /// two most recently added sessions remain.
         #[test]
         fn test_serversessionmemorycache_drops_to_maintain_size_invariant() {
-            let c = ServerSessionMemoryCache::new(2);
+            let mut c = ServerSessionMemoryCache::new(2);
             assert!(c.put(&[0x01], &[0x02]));
             assert!(c.put(&[0x03], &[0x04]));
             assert!(c.put(&[0x05], &[0x06]));
@@ -365,7 +367,7 @@ mod cache {
         /// put replaces it.
         #[test]
         fn test_serversessionmemorycache_size_one_retains_session() {
-            let c = ServerSessionMemoryCache::new(1);
+            let mut c = ServerSessionMemoryCache::new(1);
             assert!(c.put(&[0x01], &[0x02]));
             assert_eq!(c.get(&[0x01]), Some(vec![0x02]));
 
@@ -380,23 +382,36 @@ mod cache {
 pub use cache::{ServerSessionMemoryCache, ServerSessionSlots, SLOT_KEY, SLOT_VALUE};
 
 /// Something which never produces tickets.
-#[derive(Debug)]
-pub(super) struct NeverProducesTickets {}
+#[derive(Debug, Fork)]
+pub(crate) struct NeverProducesTickets {}
 
 impl server::ProducesTickets for NeverProducesTickets {
+    fn fork(&self) -> alloc::boxed::Box<dyn server::ProducesTickets> {
+        alloc::boxed::Box::new(Fork::fork(self))
+    }
     fn enabled(&self) -> bool {
         false
     }
     fn lifetime(&self) -> u32 {
         0
     }
-    fn encrypt(&self, _bytes: &[u8]) -> Option<Vec<u8>> {
+    fn encrypt(
+        &mut self,
+        _bytes: &[u8],
+        _random: &mut dyn crate::crypto::SecureRandom,
+        _now: pki_types::UnixTime,
+    ) -> Option<Vec<u8>> {
         None
     }
     fn sealed_len(&self, _plain: usize) -> usize {
         0
     }
-    fn decrypt(&self, _bytes: &[u8]) -> Option<Vec<u8>> {
+    fn decrypt(
+        &mut self,
+        _bytes: &[u8],
+        _random: &mut dyn crate::crypto::SecureRandom,
+        _now: pki_types::UnixTime,
+    ) -> Option<Vec<u8>> {
         None
     }
 }
@@ -572,13 +587,13 @@ mod tests {
 
     #[test]
     fn test_noserversessionstorage_drops_put() {
-        let c = NoServerSessionStorage {};
+        let mut c = NoServerSessionStorage {};
         assert!(!c.put(&[0x01], &[0x02]));
     }
 
     #[test]
     fn test_noserversessionstorage_denies_gets() {
-        let c = NoServerSessionStorage {};
+        let mut c = NoServerSessionStorage {};
         c.put(&[0x01], &[0x02]);
         assert_eq!(c.get(&[]), None);
         assert_eq!(c.get(&[0x01]), None);
@@ -587,7 +602,7 @@ mod tests {
 
     #[test]
     fn test_noserversessionstorage_denies_takes() {
-        let c = NoServerSessionStorage {};
+        let mut c = NoServerSessionStorage {};
         assert_eq!(c.take(&[]), None);
         assert_eq!(c.take(&[0x01]), None);
         assert_eq!(c.take(&[0x02]), None);
@@ -595,10 +610,24 @@ mod tests {
 
     #[test]
     fn test_neverproducestickets_does_nothing() {
-        let npt = NeverProducesTickets {};
+        let mut npt = NeverProducesTickets {};
         assert!(!npt.enabled());
         assert_eq!(0, npt.lifetime());
-        assert_eq!(None, npt.encrypt(&[]));
-        assert_eq!(None, npt.decrypt(&[]));
+        assert_eq!(
+            None,
+            npt.encrypt(
+                &[],
+                &mut crate::crypto::ring::Ring,
+                pki_types::UnixTime::now()
+            )
+        );
+        assert_eq!(
+            None,
+            npt.decrypt(
+                &[],
+                &mut crate::crypto::ring::Ring,
+                pki_types::UnixTime::now()
+            )
+        );
     }
 }

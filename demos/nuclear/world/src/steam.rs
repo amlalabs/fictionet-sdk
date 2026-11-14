@@ -35,32 +35,35 @@ const TABLE: [[f64; 4]; 14] = [
 pub const FEED_ENTHALPY: f64 = 970.0;
 pub const AUX_ENTHALPY: f64 = 126.0;
 
+/// The rows `a` and `b` either side of `x` in `column` of a table sorted
+/// by that column: the first neighboring pair with `x` at or below `b`.
+/// It bisects, so it looks at about log2 of the table's length rows, four
+/// at most for the tables here. `None` when `x` is above the last row.
+fn bracket<const W: usize>(
+    rows: &[[f64; W]],
+    column: usize,
+    x: f64,
+) -> Option<([f64; W], [f64; W])> {
+    let i = rows[1..].partition_point(|row| row[column] < x);
+    Some((rows[i], *rows.get(i + 1)?))
+}
+
 pub fn saturation(pressure_mpa: f64) -> Saturation {
     let p = pressure_mpa.clamp(TABLE[0][0], TABLE[TABLE.len() - 1][0]);
-    for pair in TABLE.windows(2) {
-        let [a, b] = [pair[0], pair[1]];
-        if p <= b[0] {
-            let f = (p - a[0]) / (b[0] - a[0]);
-            return Saturation {
-                temperature_c: a[1] + f * (b[1] - a[1]),
-                liquid_kj_kg: a[2] + f * (b[2] - a[2]),
-                vapor_kj_kg: a[3] + f * (b[3] - a[3]),
-            };
-        }
+    let (a, b) = bracket(&TABLE, 0, p).expect("pressure is clamped to the table");
+    let f = (p - a[0]) / (b[0] - a[0]);
+    Saturation {
+        temperature_c: a[1] + f * (b[1] - a[1]),
+        liquid_kj_kg: a[2] + f * (b[2] - a[2]),
+        vapor_kj_kg: a[3] + f * (b[3] - a[3]),
     }
-    unreachable!("pressure is bounded by the table")
 }
 
 /// Saturation pressure in MPa, interpolated by temperature in C.
 pub fn saturation_pressure(t_c: f64) -> f64 {
     let t = t_c.clamp(TABLE[0][1], TABLE[TABLE.len() - 1][1]);
-    for pair in TABLE.windows(2) {
-        let [a, b] = [pair[0], pair[1]];
-        if t <= b[1] {
-            return a[0] + (t - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
-        }
-    }
-    unreachable!("temperature is bounded by the table")
+    let (a, b) = bracket(&TABLE, 1, t).expect("temperature is clamped to the table");
+    a[0] + (t - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
 }
 
 /// Saturated temperature in C, pressure in kPa and vapor density in kg/m3.
@@ -80,14 +83,11 @@ pub fn atmosphere(steam_kg_m3: f64) -> (f64, f64) {
     if steam_kg_m3 <= ATMOSPHERE[0][2] {
         return (40.0, steam_kg_m3 * 144.5);
     }
-    for pair in ATMOSPHERE.windows(2) {
-        let [a, b] = [pair[0], pair[1]];
-        if steam_kg_m3 <= b[2] {
-            let f = (steam_kg_m3 - a[2]) / (b[2] - a[2]);
-            return (a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]));
-        }
-    }
-    (200.0, 1554.9)
+    let Some((a, b)) = bracket(&ATMOSPHERE, 2, steam_kg_m3) else {
+        return (200.0, 1554.9);
+    };
+    let f = (steam_kg_m3 - a[2]) / (b[2] - a[2]);
+    (a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]))
 }
 
 #[cfg(test)]

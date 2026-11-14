@@ -5,7 +5,6 @@
 //! it reaches.
 
 use vstd::prelude::*;
-use vstd::std_specs::cmp::PartialOrdSpec;
 
 use super::World;
 use super::env::NotAfterNow;
@@ -41,23 +40,5 @@ verus! {
                 Ok(()) => true,
                 Err(error) => error.at == at && error.now == now,
             }
-    }
-
-    impl SpecOrd for Instant {
-        open spec fn spec_lt(self, rhs: Self) -> bool {
-            self.partial_cmp_spec(&rhs) == Some(std::cmp::Ordering::Less)
-        }
-
-        open spec fn spec_le(self, rhs: Self) -> bool {
-            matches!(self.partial_cmp_spec(&rhs), Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal))
-        }
-
-        open spec fn spec_gt(self, rhs: Self) -> bool {
-            self.partial_cmp_spec(&rhs) == Some(std::cmp::Ordering::Greater)
-        }
-
-        open spec fn spec_ge(self, rhs: Self) -> bool {
-            matches!(self.partial_cmp_spec(&rhs), Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal))
-        }
     }
 }

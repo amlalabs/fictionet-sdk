@@ -1,6 +1,5 @@
 //! HTTP/3 connection coordination over the QUIC stream carrier.
 
-use fictionet::time::Instant;
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -28,6 +27,27 @@ type Output = MuxCommand<ByteStream<VarInt>, Control>;
 type Up = MuxEvent<HttpExchange, Top, Opening>;
 type Command = MuxCommand<HttpExchange, Top>;
 type Reader = codec::Stream<wire::StreamItems, ChargedBytes>;
+/// The connection's environment, with its streams' timers.
+type Http3Env<'e> = Env<'e, (), Timer>;
+
+/// A stream's deadline, named by the stream's channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Timer {
+    /// A request's head has not all arrived within the header timeout.
+    Head(ChildId),
+    /// Bytes queued on a stream have not all been written within the
+    /// write timeout.
+    Write(ChildId),
+}
+
+impl Timer {
+    /// The channel whose deadline this is.
+    fn channel(self) -> ChildId {
+        match self {
+            Timer::Head(id) | Timer::Write(id) => id,
+        }
+    }
+}
 
 const WINDOW: u64 = 16 * 1024;
 // One decoded frame and its message event can coexist. Header decoding
@@ -354,7 +374,7 @@ pub struct Http3 {
     reserved_sent: bool,
     decoder_charge: Option<Charge>,
     encoder_charge: Option<Charge>,
-    decoder_output: Option<Chunk>,
+    decoder_output: DecoderFeedback,
     encoder_output: Option<Chunk>,
     peer_fields: u64,
     up: Option<Up>,
@@ -382,7 +402,7 @@ struct Critical {
 /// Observation of the production critical stream and completion guards.
 #[cfg(feature = "explore")]
 pub mod exploration {
-    use super::{Critical, Sending, wire};
+    use super::{Critical, Sending, qpack, wire};
     use fictionet_buf::Chunk;
 
     /// The three critical stream kinds a peer can open.
@@ -419,6 +439,75 @@ pub mod exploration {
             } = self.0;
             [control, encoder, decoder]
         }
+    }
+
+    /// A disabled rule of the server's QPACK decoder feedback slot.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    pub enum FeedbackMutation {
+        /// Keep every rule.
+        #[default]
+        None,
+        /// Streams that make feedback keep reading while an instruction waits.
+        Ungated,
+        /// A reset stream's cancellation does not wait for the slot.
+        CancelUngated,
+    }
+
+    /// The server's QPACK decoder feedback slot, with no enclosing connection.
+    pub struct Feedback(super::DecoderFeedback);
+
+    impl Feedback {
+        /// An empty slot with one rule optionally disabled.
+        pub fn new(mutation: FeedbackMutation) -> Self {
+            Self(super::DecoderFeedback {
+                output: None,
+                mutation,
+            })
+        }
+
+        /// Whether the server pauses streams that can make feedback.
+        pub fn waiting(&self) -> bool {
+            self.0.waiting()
+        }
+
+        /// Whether the server holds back a reset stream's cancellation.
+        pub fn cancel_waits(&self) -> bool {
+            self.0.cancel_waits()
+        }
+
+        /// Holds an instruction to send, as the server does. The slot must
+        /// be empty; a server that holds a second one stops.
+        pub fn hold(
+            &mut self,
+            budget: &fictionet_buf::Budget,
+            instruction: qpack::DecoderInstruction,
+        ) -> bool {
+            self.0.hold(budget, instruction)
+        }
+
+        /// Whether an instruction is waiting.
+        pub fn is_some(&self) -> bool {
+            self.0.is_some()
+        }
+
+        /// Takes the waiting instruction's bytes, as the decoder stream does.
+        pub fn take(&mut self) -> Option<Chunk> {
+            self.0.take()
+        }
+
+        /// The waiting bytes, the slot's only state besides its rule.
+        pub fn key(&self) -> Option<Vec<u8>> {
+            self.0.output.as_deref().map(<[u8]>::to_vec)
+        }
+    }
+
+    /// Takes a QPACK table's lifetime reservation as the server does, for
+    /// the decoder table it builds when the connection starts.
+    pub fn reserve_table(
+        budget: &fictionet_buf::Budget,
+        table: &qpack::Table,
+    ) -> Option<fictionet_buf::Charge> {
+        super::reserve_table(budget, table, table.most_held())
     }
 
     /// A production send whose bytes have all been handed to the transport.
@@ -519,8 +608,6 @@ struct Channel {
     reset_sent: bool,
     retiring: bool,
     lost: bool,
-    head_deadline: Option<Instant>,
-    write_deadline: Option<Instant>,
 }
 
 impl Channel {
@@ -577,12 +664,11 @@ impl Channel {
             reset_sent: false,
             retiring: false,
             lost: false,
-            head_deadline: None,
-            write_deadline: None,
         }
     }
 
-    fn cancel(&mut self, code: u64) {
+    /// Resets the stream, channel `id`, with `code`. Its deadlines go.
+    fn cancel(&mut self, env: &mut Http3Env<'_>, id: ChildId, code: u64) {
         self.reset.get_or_insert(code);
         self.pending = None;
         self.trailers = None;
@@ -590,8 +676,8 @@ impl Channel {
         self.input_done = true;
         self.receive_due = 0;
         self.app_due = 0;
-        self.head_deadline = None;
-        self.write_deadline = None;
+        env.disarm(&Timer::Head(id));
+        env.disarm(&Timer::Write(id));
     }
 }
 
@@ -617,7 +703,7 @@ impl Http3 {
             reserved_sent: false,
             decoder_charge: None,
             encoder_charge: None,
-            decoder_output: None,
+            decoder_output: DecoderFeedback::default(),
             encoder_output: None,
             peer_fields: u64::MAX,
             up: None,
@@ -685,7 +771,7 @@ impl Http3 {
         let Some(dates) = budget.charge(self.dates.held()) else {
             return false;
         };
-        let Some(decoder) = budget.charge(self.decoder.most_held()) else {
+        let Some(decoder) = reserve_table(budget, &self.decoder, self.decoder.most_held()) else {
             return false;
         };
         self.channels = channels;
@@ -696,11 +782,58 @@ impl Http3 {
         true
     }
 
-    fn fail(&mut self, code: u64) {
+    fn fail(&mut self, env: &mut Http3Env<'_>, code: u64) {
         if !self.closing {
             self.close = Some(code);
-            self.closing = true;
+            self.close(env);
         }
+    }
+
+    /// The connection is closing: no stream waits for time any more.
+    fn close(&mut self, env: &mut Http3Env<'_>) {
+        self.closing = true;
+        env.disarm_where(|_| true);
+    }
+
+    /// Arms `timer` for `timeout` from now, unless the connection is
+    /// closing. A timeout that has already elapsed acts immediately.
+    fn arm(&mut self, env: &mut Http3Env<'_>, timer: Timer, timeout: std::time::Duration) {
+        if !self.closing {
+            let at = env.now() + timeout;
+            if at <= env.now() {
+                let Ok(()) = self.on_timer(env, timer);
+                return;
+            }
+            // A refused time is noted in the environment, which ends the
+            // stack.
+            let _ = env.arm(timer, at);
+        }
+    }
+
+    /// The next command a cancellation owes: the connection's close, or,
+    /// for channel `id` once reset, its stop, its reset, and its retirement
+    /// in that order.
+    fn take_cancelled(&mut self, id: Option<ChildId>) -> Option<Output> {
+        if let Some(code) = self.close.take() {
+            return Some(MuxCommand::control(ControlCommand::Close(
+                VarInt::from_u64(code).unwrap(),
+            )));
+        }
+        let channel = self.channels.get_mut(id?)?;
+        let code = VarInt::from_u64(channel.reset?).unwrap();
+        if !channel.stop_sent {
+            channel.stop_sent = true;
+            return Some(channel.lower.send(StreamCommand::StopReceive(code)));
+        }
+        if !channel.reset_sent && channel.request.is_some() {
+            channel.reset_sent = true;
+            return Some(channel.lower.send(StreamCommand::ResetSend(code)));
+        }
+        channel.retiring = true;
+        Some(MuxCommand::from_op(MuxOp::Close(
+            channel.lower.id(),
+            Closing::Done,
+        )))
     }
 
     fn channel(&self, lower: ChildId) -> Option<ChildId> {
@@ -709,7 +842,7 @@ impl Http3 {
             .find(|&id| self.channels.get(id).unwrap().lower.id() == lower)
     }
 
-    fn error(&mut self, id: ChildId, error: wire::Error) {
+    fn error(&mut self, env: &mut Http3Env<'_>, id: ChildId, error: wire::Error) {
         match error {
             wire::Error::Qpack(
                 qpack::Error::FieldSectionTooLarge | qpack::Error::TooManyFields,
@@ -717,15 +850,19 @@ impl Http3 {
                 self.channels
                     .get_mut(id)
                     .unwrap()
-                    .cancel(code::EXCESSIVE_LOAD);
+                    .cancel(env, id, code::EXCESSIVE_LOAD);
             }
             wire::Error::Message(_) | wire::Error::Incomplete => {
-                self.channels
-                    .get_mut(id)
-                    .unwrap()
-                    .cancel(error.application_code().unwrap());
+                self.channels.get_mut(id).unwrap().cancel(
+                    env,
+                    id,
+                    error.application_code().unwrap(),
+                );
             }
-            _ => self.fail(error.application_code().unwrap_or(code::INTERNAL_ERROR)),
+            _ => self.fail(
+                env,
+                error.application_code().unwrap_or(code::INTERNAL_ERROR),
+            ),
         }
     }
 
@@ -752,12 +889,12 @@ impl Http3 {
         Some(fields)
     }
 
-    fn item(&mut self, env: &mut Env<'_, ()>, id: ChildId, item: wire::StreamItem) {
+    fn item(&mut self, env: &mut Http3Env<'_>, id: ChildId, item: wire::StreamItem) {
         match item {
             wire::StreamItem::Header(header) => {
                 match self.critical.accept(header) {
                     Err(code) => {
-                        self.fail(code);
+                        self.fail(env, code);
                         return;
                     }
                     Ok(critical) => self.channels.get_mut(id).unwrap().critical = critical,
@@ -777,14 +914,14 @@ impl Http3 {
             }
             wire::StreamItem::EncoderInstruction(instruction) => {
                 if self.decoder.apply(instruction).is_err() {
-                    self.fail(code::QPACK_ENCODER_STREAM_ERROR);
+                    self.fail(env, code::QPACK_ENCODER_STREAM_ERROR);
                 } else if let Some(increment) = self.decoder.take_increment() {
-                    self.feedback(env.budget(), increment);
+                    self.feedback(env, increment);
                 }
             }
             wire::StreamItem::DecoderInstruction(instruction) => {
                 if self.encoder.apply_instruction(instruction).is_err() {
-                    self.fail(code::QPACK_DECODER_STREAM_ERROR);
+                    self.fail(env, code::QPACK_DECODER_STREAM_ERROR);
                 }
             }
             wire::StreamItem::Frame(frame) => {
@@ -811,8 +948,10 @@ impl Http3 {
                                 if capacity == 0 { 0 } else { peer_max },
                                 self.peer_fields,
                             );
-                            let Some(charge) = env.budget().charge(encoder.most_held()) else {
-                                self.fail(code::EXCESSIVE_LOAD);
+                            let Some(charge) =
+                                reserve_table(env.budget(), encoder.table(), encoder.most_held())
+                            else {
+                                self.fail(env, code::EXCESSIVE_LOAD);
                                 return;
                             };
                             let capacity = capacity.min(encoder.table().max_capacity());
@@ -826,7 +965,7 @@ impl Http3 {
                                         )
                                     });
                                 if self.encoder_output.is_none() {
-                                    self.fail(code::EXCESSIVE_LOAD);
+                                    self.fail(env, code::EXCESSIVE_LOAD);
                                     return;
                                 }
                             }
@@ -834,7 +973,14 @@ impl Http3 {
                             self.encoder_charge = Some(charge);
                         }
                         // No push was promised, so no push can be cancelled.
-                        wire::Frame::CancelPush(_) => self.fail(code::ID_ERROR),
+                        wire::Frame::CancelPush(_) => self.fail(env, code::ID_ERROR),
+                        // RFC 9218 section 7.2: a priority update for a push
+                        // that was never promised is an H3_ID_ERROR, and no
+                        // push was promised.
+                        wire::Frame::PriorityUpdate {
+                            element: wire::PriorityElement::Push(_),
+                            ..
+                        } => self.fail(env, code::ID_ERROR),
                         _ => {}
                     }
                     return;
@@ -845,25 +991,21 @@ impl Http3 {
         }
     }
 
-    fn feedback(&mut self, budget: &Budget, instruction: qpack::DecoderInstruction) {
-        // Reading and resuming pause while this slot is occupied. Never lose
-        // an ack: decoding has already advanced the table's reported count.
-        assert!(self.decoder_output.is_none());
-        self.decoder_output = encode(budget, &instruction, qpack::MAX_INTEGER_BYTES);
-        if self.decoder_output.is_none() {
-            self.fail(code::EXCESSIVE_LOAD);
+    fn feedback(&mut self, env: &mut Http3Env<'_>, instruction: qpack::DecoderInstruction) {
+        if !self.decoder_output.hold(env.budget(), instruction) {
+            self.fail(env, code::EXCESSIVE_LOAD);
         }
     }
 
     fn request_result(
         &mut self,
-        env: &mut Env<'_, ()>,
+        env: &mut Http3Env<'_>,
         id: ChildId,
         result: Result<wire::RequestResult, wire::Error>,
     ) {
         let event = match result {
             Err(error) => {
-                self.error(id, error);
+                self.error(env, id, error);
                 return;
             }
             Ok(wire::RequestResult::Blocked(section)) => {
@@ -884,15 +1026,15 @@ impl Http3 {
                         )
                     });
                 if count >= self.profile.limits.blocked_streams() {
-                    self.fail(code::QPACK_DECOMPRESSION_FAILED);
+                    self.fail(env, code::QPACK_DECOMPRESSION_FAILED);
                     return;
                 }
                 if section.held() > qpack::MAX_BLOCKED_BYTES.saturating_sub(bytes) {
-                    self.fail(code::EXCESSIVE_LOAD);
+                    self.fail(env, code::EXCESSIVE_LOAD);
                     return;
                 }
                 let Some(charge) = env.budget().charge(section.held()) else {
-                    self.fail(code::EXCESSIVE_LOAD);
+                    self.fail(env, code::EXCESSIVE_LOAD);
                     return;
                 };
                 self.channels.get_mut(id).unwrap().blocked = Some((section, charge));
@@ -900,12 +1042,12 @@ impl Http3 {
             }
             Ok(wire::RequestResult::Event { event, ack }) => {
                 if let Some(ack) = ack {
-                    self.feedback(env.budget(), ack);
+                    self.feedback(env, ack);
                 }
                 match event {
                     Ok(event) => event,
                     Err(error) => {
-                        self.error(id, error);
+                        self.error(env, id, error);
                         return;
                     }
                 }
@@ -923,14 +1065,14 @@ impl Http3 {
                     self.channels
                         .get_mut(id)
                         .unwrap()
-                        .cancel(code::EXCESSIVE_LOAD);
+                        .cancel(env, id, code::EXCESSIVE_LOAD);
                     return;
                 }
                 let Some(fields) = Self::fields(env.budget(), head) else {
                     self.channels
                         .get_mut(id)
                         .unwrap()
-                        .cancel(code::EXCESSIVE_LOAD);
+                        .cancel(env, id, code::EXCESSIVE_LOAD);
                     return;
                 };
                 let length = fields
@@ -938,15 +1080,15 @@ impl Http3 {
                     .and_then(|v| std::str::from_utf8(v).ok()?.parse().ok());
                 let channel = self.channels.get_mut(id).unwrap();
                 if self.shutdown.is_some_and(|cutoff| channel.stream >= cutoff) {
-                    channel.cancel(code::REQUEST_REJECTED);
+                    channel.cancel(env, id, code::REQUEST_REJECTED);
                     return;
                 }
                 let Ok(child) = self.exchanges.insert(id) else {
-                    channel.cancel(code::REQUEST_REJECTED);
+                    channel.cancel(env, id, code::REQUEST_REJECTED);
                     return;
                 };
                 channel.exchange = Some(child.id());
-                channel.head_deadline = None;
+                env.disarm(&Timer::Head(id));
                 channel.app_due = WINDOW;
                 self.next_request = self.next_request.max(channel.stream + 4);
                 self.up = Some(MuxEvent::Opened(
@@ -963,7 +1105,7 @@ impl Http3 {
                 let channel = self.channels.get_mut(id).unwrap();
                 match Chunk::copy_of(env.budget(), &bytes) {
                     Some(bytes) => channel.pending = Some(ExchangeEvent::Data(bytes)),
-                    None => channel.cancel(code::EXCESSIVE_LOAD),
+                    None => channel.cancel(env, id, code::EXCESSIVE_LOAD),
                 }
             }
             wire::Event::Trailers(head) => {
@@ -971,28 +1113,28 @@ impl Http3 {
                 let channel = self.channels.get_mut(id).unwrap();
                 match fields {
                     Some(fields) => channel.trailers = Some(RequestTrailers::new(fields)),
-                    None => channel.cancel(code::EXCESSIVE_LOAD),
+                    None => channel.cancel(env, id, code::EXCESSIVE_LOAD),
                 }
             }
             wire::Event::Unknown(_) => {}
-            _ => self.fail(code::FRAME_UNEXPECTED),
+            _ => self.fail(env, code::FRAME_UNEXPECTED),
         }
     }
 
-    fn read(&mut self, env: &mut Env<'_, ()>, id: ChildId) -> bool {
+    fn read(&mut self, env: &mut Http3Env<'_>, id: ChildId) -> bool {
         let channel = self.channels.get_mut(id).unwrap();
         if channel.local.is_some()
             || channel.input_done
             || channel.pending.is_some()
             || channel.reset.is_some()
-            || self.decoder_output.is_some() && (channel.request.is_some() || channel.peer_encoder)
+            || self.decoder_output.waiting() && (channel.request.is_some() || channel.peer_encoder)
         {
             return false;
         }
         let Some(_scratch) = env.budget().charge(SCRATCH) else {
-            channel.cancel(code::EXCESSIVE_LOAD);
+            channel.cancel(env, id, code::EXCESSIVE_LOAD);
             if channel.critical {
-                self.fail(code::EXCESSIVE_LOAD);
+                self.fail(env, code::EXCESSIVE_LOAD);
             }
             return true;
         };
@@ -1016,15 +1158,15 @@ impl Http3 {
         if let Some(item) = item {
             match item {
                 Ok(Ok(item)) => self.item(env, id, item),
-                Ok(Err(error)) | Err(codec::Fail::Protocol(error)) => self.error(id, error),
+                Ok(Err(error)) | Err(codec::Fail::Protocol(error)) => self.error(env, id, error),
                 Err(codec::Fail::Truncated { .. }) => {
                     if channel.request.is_some() {
-                        self.fail(code::FRAME_ERROR);
+                        self.fail(env, code::FRAME_ERROR);
                     } else {
-                        channel.cancel(code::NO_ERROR);
+                        channel.cancel(env, id, code::NO_ERROR);
                     }
                 }
-                Err(_) => self.fail(code::EXCESSIVE_LOAD),
+                Err(_) => self.fail(env, code::EXCESSIVE_LOAD),
             }
             return true;
         }
@@ -1039,12 +1181,12 @@ impl Http3 {
                             None => ExchangeEvent::End,
                         });
                     }
-                    Err(error) => self.error(id, error),
+                    Err(error) => self.error(env, id, error),
                 }
             } else if channel.critical {
-                self.fail(code::CLOSED_CRITICAL_STREAM);
+                self.fail(env, code::CLOSED_CRITICAL_STREAM);
             } else {
-                channel.cancel(code::NO_ERROR);
+                channel.cancel(env, id, code::NO_ERROR);
             }
             return true;
         }
@@ -1053,7 +1195,7 @@ impl Http3 {
 
     fn encode_headers(
         &mut self,
-        env: &Env<'_, ()>,
+        env: &Http3Env<'_>,
         stream: u64,
         status: Option<http::StatusCode>,
         headers: &http::HeaderMap,
@@ -1163,6 +1305,142 @@ impl Http3 {
         self.reserved_sent |= status.is_some();
         Some(bytes)
     }
+
+    /// Takes an event from the connection below, in whole, in part, or
+    /// not at all.
+    fn admit_event(&mut self, env: &mut Http3Env<'_>, event: Input) -> Admit<Input> {
+        if !self.init(env.budget()) {
+            return Admit::Blocked(event);
+        }
+        match event {
+            MuxEvent::Control(ControlEvent::Connected) => self.connected = true,
+            MuxEvent::Control(ControlEvent::Unopened(_)) => {
+                self.local_opened += 1;
+                self.opening = false;
+            }
+            MuxEvent::Control(ControlEvent::Lost(_)) | MuxEvent::Control(ControlEvent::Ended) => {
+                self.close(env);
+                self.gone = true;
+            }
+            MuxEvent::Control(_) => {}
+            MuxEvent::Opened(lower, stream, atomic) => {
+                if self.closing {
+                    return Admit::Closed(MuxEvent::Opened(lower, stream, atomic));
+                }
+                if stream.local && (stream.id.dir() != Dir::Uni || !self.opening) {
+                    self.fail(env, code::STREAM_CREATION_ERROR);
+                    return Admit::Taken;
+                }
+                if !stream.local && stream.id.dir() == Dir::Bi && u64::from(stream.id) % 4 != 0 {
+                    self.fail(env, code::STREAM_CREATION_ERROR);
+                    return Admit::Taken;
+                }
+                let local = stream
+                    .local
+                    .then(|| self.profile.profile().streams()[usize::from(self.local_opened)]);
+                let channel = Channel::new(lower, stream, local, env.budget(), self.field_limit());
+                let request = channel.request.is_some();
+                let Ok(child) = self.channels.insert(channel) else {
+                    self.fail(env, code::EXCESSIVE_LOAD);
+                    return Admit::Taken;
+                };
+                if request {
+                    self.arm(env, Timer::Head(child.id()), self.limits.header_timeout);
+                }
+                if stream.local {
+                    self.local_opened += 1;
+                    self.opening = false;
+                }
+            }
+            MuxEvent::Credit(lower, amount) => {
+                if let Some(id) = self.channel(lower) {
+                    self.channels.get_mut(id).unwrap().send_credit = self
+                        .channels
+                        .get(id)
+                        .unwrap()
+                        .send_credit
+                        .saturating_add(amount);
+                }
+            }
+            MuxEvent::Closed(lower) => {
+                if let Some(id) = self.channel(lower) {
+                    let channel = self.channels.get_mut(id).unwrap();
+                    if channel.critical && !self.closing {
+                        self.fail(env, code::CLOSED_CRITICAL_STREAM);
+                    } else {
+                        channel.lost = true;
+                        env.disarm(&Timer::Head(id));
+                        env.disarm(&Timer::Write(id));
+                    }
+                }
+            }
+            MuxEvent::Child(lower, event) => {
+                if let Some(id) = self.channel(lower) {
+                    let channel = self.channels.get_mut(id).unwrap();
+                    match event {
+                        StreamEvent::Data(mut bytes) => {
+                            if channel.input_done || channel.reset.is_some() {
+                                return Admit::Taken;
+                            }
+                            // A QUIC delivery can contain the stream type and
+                            // several instructions. Let the codec consume one
+                            // item and change its input limit before admitting
+                            // the charged remainder through the carrier again.
+                            let n = channel.input.push(&bytes);
+                            if n == 0 && !bytes.is_empty() {
+                                return Admit::Blocked(MuxEvent::Child(
+                                    lower,
+                                    StreamEvent::Data(bytes),
+                                ));
+                            }
+                            bytes.advance(n);
+                            if !bytes.is_empty() {
+                                return Admit::Partial(MuxEvent::Child(
+                                    lower,
+                                    StreamEvent::Data(bytes),
+                                ));
+                            }
+                        }
+                        StreamEvent::Ended => channel.input.end(),
+                        StreamEvent::Written(bytes) => {
+                            if channel.reset.is_none() {
+                                let result = channel.sending.as_mut().map(|s| s.complete(bytes));
+                                match result {
+                                    Some(Ok(true)) => {
+                                        let sent = channel.sending.take().unwrap();
+                                        channel.written += sent.body;
+                                        channel.report_written |= sent.body != 0;
+                                        channel.app_due += sent.body;
+                                        env.disarm(&Timer::Write(id));
+                                    }
+                                    Some(Ok(false)) => {
+                                        if bytes != 0 {
+                                            self.arm(
+                                                env,
+                                                Timer::Write(id),
+                                                self.limits.write_timeout,
+                                            );
+                                        }
+                                    }
+                                    _ => self.fail(env, code::INTERNAL_ERROR),
+                                }
+                            }
+                        }
+                        StreamEvent::ReceiveReset(_)
+                        | StreamEvent::SendStopped(_)
+                        | StreamEvent::Reset => {
+                            if channel.critical {
+                                self.fail(env, code::CLOSED_CRITICAL_STREAM);
+                            } else {
+                                channel.cancel(env, id, code::REQUEST_CANCELLED);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Admit::Taken
+    }
 }
 
 /// Writes at most `bound` bytes into a charged chunk.
@@ -1175,6 +1453,68 @@ fn styled<E>(
     bytes.fill(write).ok()?;
     bytes.trim();
     Some(bytes.into_chunk())
+}
+
+/// Charges a QPACK table's lifetime reservation, `most_held`, once and
+/// before the table holds anything. The table charges nothing per insert.
+/// The table is read only by exploration, which can disable this rule.
+#[cfg_attr(not(feature = "explore"), expect(unused_variables))]
+fn reserve_table(budget: &Budget, table: &qpack::Table, most_held: usize) -> Option<Charge> {
+    #[cfg(feature = "explore")]
+    if table.mutation() == qpack::TableMutation::Unreserved {
+        return Some(Charge::nothing(budget));
+    }
+    budget.charge(most_held)
+}
+
+/// The one QPACK decoder instruction waiting to be sent on the decoder
+/// stream. Request streams and the peer's encoder stream pause while it
+/// waits, and so does a stream reset's cancellation, so nothing ever makes
+/// a second one. Nothing may replace a waiting acknowledgment: decoding
+/// has already advanced the table's reported count.
+#[derive(Audit, Default)]
+struct DecoderFeedback {
+    output: Option<Chunk>,
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    mutation: exploration::FeedbackMutation,
+}
+
+impl DecoderFeedback {
+    /// Whether streams that can make feedback must pause.
+    fn waiting(&self) -> bool {
+        #[cfg(feature = "explore")]
+        if self.mutation == exploration::FeedbackMutation::Ungated {
+            return false;
+        }
+        self.output.is_some()
+    }
+
+    /// Whether a reset stream's cancellation must wait.
+    fn cancel_waits(&self) -> bool {
+        #[cfg(feature = "explore")]
+        if self.mutation == exploration::FeedbackMutation::CancelUngated {
+            return false;
+        }
+        self.output.is_some()
+    }
+
+    /// Holds `instruction` to send. False if its bytes cannot be charged.
+    fn hold(&mut self, budget: &Budget, instruction: qpack::DecoderInstruction) -> bool {
+        assert!(self.output.is_none());
+        self.output = encode(budget, &instruction, qpack::MAX_INTEGER_BYTES);
+        self.output.is_some()
+    }
+
+    /// Whether an instruction is waiting to be sent.
+    fn is_some(&self) -> bool {
+        self.output.is_some()
+    }
+
+    /// Takes the waiting instruction's bytes to send.
+    fn take(&mut self) -> Option<Chunk> {
+        self.output.take()
+    }
 }
 
 fn encode<T: Wire>(budget: &Budget, value: &T, bound: usize) -> Option<Chunk> {
@@ -1201,151 +1541,31 @@ impl Layer for Http3 {
     type Lower = Quic;
     type Upper = Mux<HttpExchange, Top, Opening>;
     type Report = ();
-    type Timer = ();
+    type Timer = Timer;
     type Work = Infallible;
     type Done = Infallible;
     type Error = Infallible;
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, ()>,
+        env: &mut Http3Env<'_>,
         event: Input,
     ) -> Result<Admit<Input>, Infallible> {
-        if !self.init(env.budget()) {
-            return Ok(Admit::Blocked(event));
+        let admitted = self.admit_event(env, event);
+        // An event taken, even in part, can make any stream ready again.
+        // One refused changes nothing, and it is offered again, so it must
+        // not keep the scan going.
+        if !matches!(admitted, Admit::Blocked(_)) {
+            self.scan = self.channels.len() + 1;
         }
-        self.scan = self.channels.len() + 1;
-        match event {
-            MuxEvent::Control(ControlEvent::Connected) => self.connected = true,
-            MuxEvent::Control(ControlEvent::Unopened(_)) => {
-                self.local_opened += 1;
-                self.opening = false;
-            }
-            MuxEvent::Control(ControlEvent::Lost(_)) | MuxEvent::Control(ControlEvent::Ended) => {
-                self.closing = true;
-                self.gone = true;
-            }
-            MuxEvent::Control(_) => {}
-            MuxEvent::Opened(lower, stream, atomic) => {
-                if self.closing {
-                    return Ok(Admit::Closed(MuxEvent::Opened(lower, stream, atomic)));
-                }
-                if stream.local && (stream.id.dir() != Dir::Uni || !self.opening) {
-                    self.fail(code::STREAM_CREATION_ERROR);
-                    return Ok(Admit::Taken);
-                }
-                if !stream.local && stream.id.dir() == Dir::Bi && u64::from(stream.id) % 4 != 0 {
-                    self.fail(code::STREAM_CREATION_ERROR);
-                    return Ok(Admit::Taken);
-                }
-                let local = stream
-                    .local
-                    .then(|| self.profile.profile().streams()[usize::from(self.local_opened)]);
-                let mut channel =
-                    Channel::new(lower, stream, local, env.budget(), self.field_limit());
-                if channel.request.is_some() {
-                    channel.head_deadline = Some(env.now() + self.limits.header_timeout);
-                }
-                if self.channels.insert(channel).is_err() {
-                    self.fail(code::EXCESSIVE_LOAD);
-                    return Ok(Admit::Taken);
-                }
-                if stream.local {
-                    self.local_opened += 1;
-                    self.opening = false;
-                }
-            }
-            MuxEvent::Credit(lower, amount) => {
-                if let Some(id) = self.channel(lower) {
-                    self.channels.get_mut(id).unwrap().send_credit = self
-                        .channels
-                        .get(id)
-                        .unwrap()
-                        .send_credit
-                        .saturating_add(amount);
-                }
-            }
-            MuxEvent::Closed(lower) => {
-                if let Some(id) = self.channel(lower) {
-                    let channel = self.channels.get_mut(id).unwrap();
-                    if channel.critical && !self.closing {
-                        self.fail(code::CLOSED_CRITICAL_STREAM);
-                    } else {
-                        channel.lost = true;
-                    }
-                }
-            }
-            MuxEvent::Child(lower, event) => {
-                if let Some(id) = self.channel(lower) {
-                    let channel = self.channels.get_mut(id).unwrap();
-                    match event {
-                        StreamEvent::Data(mut bytes) => {
-                            if channel.input_done || channel.reset.is_some() {
-                                return Ok(Admit::Taken);
-                            }
-                            // A QUIC delivery can contain the stream type and
-                            // several instructions. Let the codec consume one
-                            // item and change its input limit before admitting
-                            // the charged remainder through the carrier again.
-                            let n = channel.input.push(&bytes);
-                            if n == 0 && !bytes.is_empty() {
-                                return Ok(Admit::Blocked(MuxEvent::Child(
-                                    lower,
-                                    StreamEvent::Data(bytes),
-                                )));
-                            }
-                            bytes.advance(n);
-                            if !bytes.is_empty() {
-                                return Ok(Admit::Partial(MuxEvent::Child(
-                                    lower,
-                                    StreamEvent::Data(bytes),
-                                )));
-                            }
-                        }
-                        StreamEvent::Ended => channel.input.end(),
-                        StreamEvent::Written(bytes) => {
-                            if channel.reset.is_none() {
-                                let result = channel.sending.as_mut().map(|s| s.complete(bytes));
-                                match result {
-                                    Some(Ok(true)) => {
-                                        let sent = channel.sending.take().unwrap();
-                                        channel.written += sent.body;
-                                        channel.report_written |= sent.body != 0;
-                                        channel.app_due += sent.body;
-                                        channel.write_deadline = None;
-                                    }
-                                    Some(Ok(false)) => {
-                                        if bytes != 0 {
-                                            channel.write_deadline =
-                                                Some(env.now() + self.limits.write_timeout);
-                                        }
-                                    }
-                                    _ => self.fail(code::INTERNAL_ERROR),
-                                }
-                            }
-                        }
-                        StreamEvent::ReceiveReset(_)
-                        | StreamEvent::SendStopped(_)
-                        | StreamEvent::Reset => {
-                            if channel.critical {
-                                self.fail(code::CLOSED_CRITICAL_STREAM);
-                            } else {
-                                channel.cancel(code::REQUEST_CANCELLED);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Ok(Admit::Taken)
+        Ok(admitted)
     }
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, ()>,
+        env: &mut Http3Env<'_>,
         command: Command,
     ) -> Result<Admit<Command>, Infallible> {
-        self.scan = self.channels.len();
         let exchange = match command.op() {
             MuxOp::Child(id, _)
             | MuxOp::Credit(id, _)
@@ -1373,26 +1593,32 @@ impl Layer for Http3 {
         {
             return Ok(Admit::Blocked(command));
         }
+        // A command taken can make any stream ready again. One refused
+        // changes nothing, and it is offered again, so it must not keep
+        // the scan going.
+        self.scan = self.channels.len();
         match command.into_op() {
             MuxOp::Credit(_, amount) | MuxOp::Window(_, amount, _) => {
                 let channel = self.channels.get_mut(id).unwrap();
                 channel.receive_credit = channel.receive_credit.saturating_add(amount);
             }
             MuxOp::Close(_, why) => {
-                self.channels.get_mut(id).unwrap().cancel(match why {
+                let code = match why {
                     Closing::Prohibited | Closing::ResourceShortage => code::REQUEST_REJECTED,
                     _ => code::INTERNAL_ERROR,
-                });
+                };
+                self.channels.get_mut(id).unwrap().cancel(env, id, code);
             }
             MuxOp::Child(_, command) => {
                 let stream = self.channels.get(id).unwrap().stream;
                 let (bytes, body, end) = match command {
                     ExchangeCommand::Head(head) => {
                         if self.channels.get(id).unwrap().response_started {
-                            self.channels
-                                .get_mut(id)
-                                .unwrap()
-                                .cancel(code::INTERNAL_ERROR);
+                            self.channels.get_mut(id).unwrap().cancel(
+                                env,
+                                id,
+                                code::INTERNAL_ERROR,
+                            );
                             return Ok(Admit::Taken);
                         }
                         let bytes =
@@ -1407,7 +1633,7 @@ impl Layer for Http3 {
                     ExchangeCommand::Data(bytes) => {
                         let channel = self.channels.get_mut(id).unwrap();
                         if !channel.response_started || bytes.len() as u64 > channel.app_credit {
-                            channel.cancel(code::INTERNAL_ERROR);
+                            channel.cancel(env, id, code::INTERNAL_ERROR);
                             return Ok(Admit::Taken);
                         }
                         channel.app_credit -= bytes.len() as u64;
@@ -1419,12 +1645,13 @@ impl Layer for Http3 {
                         return Ok(Admit::Taken);
                     }
                     ExchangeCommand::Reset(reason) => {
-                        self.channels.get_mut(id).unwrap().cancel(match reason {
+                        let code = match reason {
                             ErrorCode::Cancel => code::REQUEST_CANCELLED,
                             ErrorCode::RefusedStream => code::REQUEST_REJECTED,
                             ErrorCode::ProtocolError => code::MESSAGE_ERROR,
                             _ => code::INTERNAL_ERROR,
-                        });
+                        };
+                        self.channels.get_mut(id).unwrap().cancel(env, id, code);
                         return Ok(Admit::Taken);
                     }
                 };
@@ -1436,9 +1663,9 @@ impl Layer for Http3 {
                         body,
                     });
                     channel.finish |= end;
-                    channel.write_deadline = Some(env.now() + self.limits.write_timeout);
+                    self.arm(env, Timer::Write(id), self.limits.write_timeout);
                 } else {
-                    channel.cancel(code::EXCESSIVE_LOAD);
+                    channel.cancel(env, id, code::EXCESSIVE_LOAD);
                 }
             }
             MuxOp::Control(never) => match never {},
@@ -1446,7 +1673,7 @@ impl Layer for Http3 {
         Ok(Admit::Taken)
     }
 
-    fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+    fn advance(&mut self, env: &mut Http3Env<'_>) -> Result<bool, Infallible> {
         if !self.init(env.budget()) {
             return Ok(false);
         }
@@ -1470,17 +1697,14 @@ impl Layer for Http3 {
             && (channel.reset.is_some()
                 || (channel.lost || channel.stop_sent) && !channel.input_done)
         {
-            if self.decoder_output.is_some() {
+            if self.decoder_output.cancel_waits() {
                 self.scan = self.scan.saturating_sub(1);
                 return Ok(self.scan > 0);
             }
             channel.cancelled = true;
             channel.blocked = None;
             let stream = channel.stream;
-            self.feedback(
-                env.budget(),
-                qpack::DecoderInstruction::StreamCancel(stream),
-            );
+            self.feedback(env, qpack::DecoderInstruction::StreamCancel(stream));
             self.scan = self.channels.len();
             return Ok(true);
         }
@@ -1501,6 +1725,8 @@ impl Layer for Http3 {
                 ));
             }
             self.channels.remove(id);
+            env.disarm(&Timer::Head(id));
+            env.disarm(&Timer::Write(id));
             moved = true;
         } else if !self.closing {
             if let Some(exchange) = channel.exchange {
@@ -1556,11 +1782,9 @@ impl Layer for Http3 {
         Ok(moved || self.scan > 0)
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, ()>) -> Option<Output> {
-        if let Some(code) = self.close.take() {
-            return Some(MuxCommand::control(ControlCommand::Close(
-                VarInt::from_u64(code).unwrap(),
-            )));
+    fn take_command(&mut self, env: &mut Http3Env<'_>) -> Option<Output> {
+        if let Some(command) = self.take_cancelled(None) {
+            return Some(command);
         }
         if self.closing {
             return None;
@@ -1611,23 +1835,10 @@ impl Layer for Http3 {
             .find(|id| self.send_cursor.is_none_or(|cursor| *id > cursor) && ready(*id))
             .or_else(|| self.channels.ids().find(|id| ready(*id)))?;
         self.send_cursor = Some(id);
-        let channel = self.channels.get_mut(id).unwrap();
-        if let Some(code) = channel.reset {
-            let code = VarInt::from_u64(code).unwrap();
-            if !channel.stop_sent {
-                channel.stop_sent = true;
-                return Some(channel.lower.send(StreamCommand::StopReceive(code)));
-            }
-            if !channel.reset_sent && channel.request.is_some() {
-                channel.reset_sent = true;
-                return Some(channel.lower.send(StreamCommand::ResetSend(code)));
-            }
-            channel.retiring = true;
-            return Some(MuxCommand::from_op(MuxOp::Close(
-                channel.lower.id(),
-                Closing::Done,
-            )));
+        if let Some(command) = self.take_cancelled(Some(id)) {
+            return Some(command);
         }
+        let channel = self.channels.get_mut(id).unwrap();
         if channel.receive_due > 0 {
             return Some(
                 channel
@@ -1688,12 +1899,15 @@ impl Layer for Http3 {
             let channel = self.channels.get_mut(id).unwrap();
             channel.response_started = true;
             channel.finish = finish;
-            channel.write_deadline = Some(env.now() + self.limits.write_timeout);
             channel.sending = Some(Sending {
                 bytes,
                 flight: 0,
                 body: 0,
             });
+            self.arm(env, Timer::Write(id), self.limits.write_timeout);
+            if let Some(command) = self.take_cancelled(Some(id)) {
+                return Some(command);
+            }
         }
         let channel = self.channels.get_mut(id).unwrap();
         if channel.sending.is_none() {
@@ -1708,7 +1922,10 @@ impl Layer for Http3 {
                     flight: 0,
                     body: 0,
                 });
-                channel.write_deadline = Some(env.now() + self.limits.write_timeout);
+                self.arm(env, Timer::Write(id), self.limits.write_timeout);
+                if let Some(command) = self.take_cancelled(Some(id)) {
+                    return Some(command);
+                }
                 self.scan = self.channels.len();
             }
         }
@@ -1724,9 +1941,13 @@ impl Layer for Http3 {
                 flight: 0,
                 body: 0,
             });
-            channel.write_deadline = Some(env.now() + self.limits.write_timeout);
             self.goaway_sent = true;
+            self.arm(env, Timer::Write(id), self.limits.write_timeout);
+            if let Some(command) = self.take_cancelled(Some(id)) {
+                return Some(command);
+            }
         }
+        let channel = self.channels.get_mut(id).unwrap();
         if let Some(sending) = &mut channel.sending {
             let length = (sending.bytes.len() as u64).min(channel.send_credit) as usize;
             if length > 0 {
@@ -1779,38 +2000,33 @@ impl Layer for Http3 {
         ))
     }
 
-    fn deadline(&self) -> Option<(Instant, ())> {
+    /// A stream's head or write deadline passed: the stream is reset, and
+    /// a critical stream closes the connection. A timer whose purpose has
+    /// gone does nothing: the head arrived, the write completed, the stream
+    /// was reset or lost, or the connection is closing.
+    fn on_timer(&mut self, env: &mut Http3Env<'_>, timer: Timer) -> Result<(), Infallible> {
         if self.closing {
-            return None;
+            return Ok(());
         }
-        self.channels
-            .ids()
-            .flat_map(|id| {
-                let c = self.channels.get(id).unwrap();
-                [c.head_deadline, c.write_deadline].into_iter().flatten()
-            })
-            .min()
-            .map(|at| (at, ()))
-    }
-
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
-        let expired = self.channels.ids().find(|&id| {
-            let c = self.channels.get(id).unwrap();
-            c.head_deadline
-                .into_iter()
-                .chain(c.write_deadline)
-                .any(|at| at <= env.now())
-        });
-        let Some(id) = expired else {
-            return Ok(false);
+        let id = timer.channel();
+        let Some(channel) = self.channels.get_mut(id) else {
+            return Ok(());
         };
-        let channel = self.channels.get_mut(id).unwrap();
-        channel.cancel(code::REQUEST_CANCELLED);
+        if channel.reset.is_some()
+            || channel.lost
+            || match timer {
+                Timer::Head(_) => channel.request.is_none() || channel.exchange.is_some(),
+                Timer::Write(_) => channel.sending.is_none(),
+            }
+        {
+            return Ok(());
+        }
+        channel.cancel(env, id, code::REQUEST_CANCELLED);
         if channel.critical {
-            self.fail(code::EXCESSIVE_LOAD);
+            self.fail(env, code::EXCESSIVE_LOAD);
         }
         self.scan = self.channels.len();
-        Ok(true)
+        Ok(())
     }
 
     fn is_terminal(&self) -> bool {

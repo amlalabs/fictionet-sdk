@@ -198,7 +198,7 @@ impl ExtensionProcessing {
     #[cfg(feature = "tls12")]
     pub(super) fn process_tls12(
         &mut self,
-        config: &ServerConfig,
+        shared: &crate::RunState,
         hello: &ClientHelloPayload,
         using_ems: bool,
     ) {
@@ -218,7 +218,7 @@ impl ExtensionProcessing {
         // Tickets:
         // If we get any SessionTicket extension and have tickets enabled,
         // we send an ack.
-        if hello.session_ticket.is_some() && config.ticketer.enabled() {
+        if hello.session_ticket.is_some() && shared.ticketer.enabled() {
             self.send_ticket = true;
             self.extensions.session_ticket_ack = Some(());
         }
@@ -620,10 +620,8 @@ impl ExpectClientHello {
         };
 
         // Save their Random.
-        let randoms = ConnectionRandoms::new(
-            client_hello.random,
-            Random::new(self.config.provider.secure_random.as_ref())?,
-        );
+        let randoms =
+            ConnectionRandoms::new(client_hello.random, Random::new(cx.shared.random.as_mut())?);
         match suite {
             SupportedCipherSuite::Tls13(suite) => tls13::CompleteClientHelloHandling {
                 config: self.config,

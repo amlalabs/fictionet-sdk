@@ -1,6 +1,7 @@
 //! [`Env`]: what a step reaches the world through.
 
-use super::core::{Core, Declared, Put, SPAWNED, Taken};
+use super::budget::Want;
+use super::core::{Core, Declared, Put, Refused, SPAWNED, Taken};
 use fictionet_buf::Fifo;
 
 use super::{AskId, BudgetId, Charge, Closed, LinkEnd, ProcId};
@@ -13,7 +14,7 @@ use vstd::prelude::*;
 /// A wake time that is not later than now:
 /// [`Env::wake_at`] refused it. The time has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct NotAfterNow {
     /// The time asked for.
     pub at: Instant,
@@ -46,7 +47,7 @@ impl std::error::Error for NotAfterNow {}
 /// time, and the world readies the proc when what it waits for comes. So
 /// does [`wake_at`](Self::wake_at). What a step declared is forgotten the
 /// next time it is stepped.
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct Env<'w, S, P> {
     core: &'w mut Core,
     state: &'w mut S,
@@ -55,16 +56,76 @@ pub struct Env<'w, S, P> {
     spawned: &'w mut Fifo<(ProcId, P), SPAWNED>,
     me: ProcId,
     budget: BudgetId,
-    declared: Declared,
+    declared: &'w mut Declared,
     cancelling: bool,
 }
 
+/// A proc's budget node, as one step of the proc reaches it: for code
+/// that charges for what it holds but sees neither the world's state nor
+/// its procs, such as a layer of a connection's stack, which reaches it
+/// through its own environment. It is [`Env::charge`] and
+/// [`Env::release`] with no type parameters, and what it declares is the
+/// step's: a refused charge makes the proc wait for room.
+pub struct Room<'w> {
+    core: &'w mut Core,
+    me: ProcId,
+    budget: BudgetId,
+    declared: &'w mut Declared,
+}
+
+impl Room<'_> {
+    /// The time of the step.
+    pub fn now(&self) -> Instant {
+        self.core.now
+    }
+
+    /// A charge of `bytes` to the proc's budget node, as
+    /// [`Env::charge`]: `None` when it does not fit, which declares a wait
+    /// for room for `bytes`.
+    pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
+        match self.core.charge(self.me, bytes) {
+            Some(charge) => {
+                self.declared.worked |= bytes > 0;
+                Some(charge)
+            }
+            None => {
+                self.core
+                    .wait_room(self.me, Want::Charge, self.budget, bytes);
+                None
+            }
+        }
+    }
+
+    /// Gives back a charge, as [`Env::release`].
+    ///
+    /// # Panics
+    ///
+    /// If the charge was given back already, or was made in another
+    /// world.
+    pub fn release(&mut self, charge: Charge) {
+        self.declared.worked |= self.core.release(charge);
+    }
+
+    /// This view again, for a shorter time: what a call that hands it on
+    /// and keeps it after gives away.
+    pub fn reborrow(&mut self) -> Room<'_> {
+        Room {
+            core: &mut *self.core,
+            me: self.me,
+            budget: self.budget,
+            declared: &mut *self.declared,
+        }
+    }
+}
+
 impl<'w, S, P> Env<'w, S, P> {
-    /// An env for one step of `me`, or for its cancel.
+    /// An env for one step of `me`, or for its cancel, which declares
+    /// what the step waits for in `declared`.
     pub(super) fn new(
         core: &'w mut Core,
         state: &'w mut S,
         spawned: &'w mut Fifo<(ProcId, P), SPAWNED>,
+        declared: &'w mut Declared,
         me: ProcId,
         cancelling: bool,
     ) -> Env<'w, S, P> {
@@ -77,14 +138,20 @@ impl<'w, S, P> Env<'w, S, P> {
             spawned,
             me,
             budget,
-            declared: Declared::default(),
+            declared,
             cancelling,
         }
     }
 
-    /// What the step declared.
-    pub(super) fn finish(self) -> Declared {
-        self.declared
+    /// The proc's budget node, for code that charges it without the
+    /// world's state or procs.
+    pub fn room(&mut self) -> Room<'_> {
+        Room {
+            core: &mut *self.core,
+            me: self.me,
+            budget: self.budget,
+            declared: &mut *self.declared,
+        }
     }
 
     /// The time of this step.
@@ -122,6 +189,15 @@ impl<'w, S, P> Env<'w, S, P> {
         self.declared.again = true;
     }
 
+    /// Whether this step has done work that permits [`Self::again`].
+    /// Taking or queuing a packet, creating a resource, handing on or
+    /// closing an end, consuming an answer, and taking or releasing a
+    /// charge count as work. A timer firing or a dropped send alone does
+    /// not.
+    pub fn worked(&self) -> bool {
+        self.declared.worked
+    }
+
     /// The world's state.
     pub fn state(&mut self) -> &mut S {
         &mut *self.state
@@ -133,6 +209,16 @@ impl<'w, S, P> Env<'w, S, P> {
             self.core.may_use(self.me, end),
             "a proc uses only an end that belongs to it"
         );
+    }
+
+    /// The bytes waiting to be read at `end`, as its link's limit counts
+    /// them: each packet's capacity and [`PACKET_COST`](crate::PACKET_COST).
+    /// Zero once the link is gone.
+    pub fn queued(&self, end: LinkEnd) -> usize {
+        self.core
+            .links
+            .rest(end.link)
+            .map_or(0, |ends| ends.end(end.side).held)
     }
 
     /// The next packet sent to `end`. `Ok(None)` when there is none yet,
@@ -150,7 +236,9 @@ impl<'w, S, P> Env<'w, S, P> {
                 Ok(Some(packet))
             }
             Taken::Empty => {
-                self.core.wait_recv(self.me, end);
+                if !without!(self.core, RecvForgetsWait) {
+                    self.core.wait_recv(self.me, end);
+                }
                 Ok(None)
             }
             Taken::Closed => Err(Closed),
@@ -161,24 +249,47 @@ impl<'w, S, P> Env<'w, S, P> {
     ///
     /// When the other end's queue has no room for it now, the packet is
     /// handed back and a wait for room for it is declared: room under the
-    /// link's limit, or, toward an attachment, room in the budget node
-    /// that pays for the attachment. A packet sent into a closed link is
-    /// dropped, and so is a packet larger than the link's whole limit,
-    /// which could never fit: both count as sent.
+    /// link's limit, or room in the budget node that pays for the link,
+    /// which the packet waits for as a charge does
+    /// ([`charge`](Self::charge)), by the same rule for reservations. A
+    /// packet sent into a closed link is dropped, and so is a packet larger
+    /// than the link's whole limit, which could never fit: both count as
+    /// sent.
+    ///
+    /// `end` may also be the post end of an inbox ([`inbox`](Self::inbox)),
+    /// which any proc sends through. A post the inbox has no room for
+    /// waits on this proc, in the inbox's line of posters, and the proc
+    /// is readied, oldest poster first, when the reader takes from it.
     ///
     /// # Panics
     ///
-    /// If `end` does not belong to this proc.
+    /// If `end` does not belong to this proc, and is no inbox's post end.
     pub fn send(&mut self, end: LinkEnd, packet: Packet) -> Result<(), Packet> {
-        self.mine(end);
-        match self.core.put(end, packet) {
+        let post = self.core.is_post(end);
+        if !post {
+            self.mine(end);
+        }
+        match self.core.put(self.me, end, packet) {
             Ok(Put::Queued) => {
                 self.declared.worked = true;
                 Ok(())
             }
             Ok(Put::Dropped) => Ok(()),
-            Err((packet, need)) => {
-                self.core.wait_send(self.me, end, need);
+            Err(Refused::Link { packet, need }) => {
+                if post {
+                    self.core.wait_post(self.me, end, need);
+                } else {
+                    self.core.wait_send(self.me, end, need);
+                }
+                Err(packet)
+            }
+            Err(Refused::Room {
+                packet,
+                need,
+                want,
+                through,
+            }) => {
+                self.core.wait_room(self.me, want, through, need);
                 Err(packet)
             }
         }
@@ -191,11 +302,41 @@ impl<'w, S, P> Env<'w, S, P> {
     /// room. Both ends belong to this proc until it hands them on with
     /// [`give`](Self::give).
     pub fn link(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        self.link_in(self.budget, limit)
+    }
+
+    /// A new link as [`link`](Self::link) makes, whose queues count
+    /// against `node`, this proc's node or one under it, such as the node
+    /// of a proc it spawns into it with [`spawn_in`](Self::spawn_in): what
+    /// waits in a link to a connection counts against the connection.
+    ///
+    /// # Panics
+    ///
+    /// If `node` is neither this proc's node nor under it.
+    pub fn link_in(&mut self, node: BudgetId, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        assert!(
+            node == self.budget || self.core.budgets.is_under(node, self.budget),
+            "a proc's links are paid for by its own node or one under it"
+        );
         self.declared.worked = true;
-        let (a, b) = self.core.link(limit, Some(self.budget));
+        let (a, b) = self.core.link(limit, Some(node));
         self.core.give(a, self.me);
         self.core.give(b, self.me);
         (a, b)
+    }
+
+    /// A new inbox that this proc reads and any proc may send to: its read
+    /// end, which belongs to this proc, and its post end, which belongs to
+    /// no proc and which others send through with [`send`](Self::send).
+    /// It holds at most `limit` bytes if there is a limit, counting each
+    /// packet as a link does, and what it holds counts against this
+    /// proc's node, which is what it costs the reader to keep. It closes
+    /// with its read end.
+    pub fn inbox(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        self.declared.worked = true;
+        let (read, post) = self.core.inbox(limit, self.budget);
+        self.core.give(read, self.me);
+        (read, post)
     }
 
     /// Closes `end`, and the link with it. The end stays this proc's: it
@@ -224,26 +365,73 @@ impl<'w, S, P> Env<'w, S, P> {
         self.core.give(end, to);
     }
 
+    /// Makes `end` this proc's if it belongs to no proc or to this proc
+    /// already. What it waited for there is forgotten, and the end closes
+    /// when this proc retires. A closed end stays closed.
+    ///
+    /// To move an end between procs, its owner first calls
+    /// [`let_go`](Self::let_go), or hands it over with [`give`](Self::give).
+    ///
+    /// # Panics
+    ///
+    /// If `end` belongs to another proc.
+    pub fn take(&mut self, end: LinkEnd) {
+        self.core.adopt(end, self.me);
+    }
+
+    /// Hands `end`, which belongs to this proc, to no proc: this proc no
+    /// longer waits there, and the end no longer closes when it retires.
+    /// A proc takes it back with [`take`](Self::take) to use it.
+    ///
+    /// # Panics
+    ///
+    /// If `end` does not belong to this proc.
+    pub fn let_go(&mut self, end: LinkEnd) {
+        self.mine(end);
+        self.core.let_go(end);
+    }
+
+    /// Ends proc `id`, a proc under this one: once this step returns, the
+    /// world cancels it, its own children first, and retires it, as it
+    /// would on this proc's retirement. A proc that has retired already is
+    /// passed over.
+    ///
+    /// # Panics
+    ///
+    /// If `id` is a live proc that is not under this one.
+    pub fn cancel(&mut self, id: ProcId) {
+        if !self.core.is_live(id) {
+            return;
+        }
+        assert!(
+            self.core.is_under(id, self.me),
+            "a proc ends only a proc under it"
+        );
+        self.declared.worked = true;
+        self.declared.ended.push(id);
+    }
+
     /// A charge of `bytes` to this proc's budget node, the only node a
     /// proc charges. `None` when it or a node above it has no room, which
     /// declares a wait for room for `bytes`: the proc is readied once that
-    /// many bytes fit, and not before. Room goes to the procs that wait for
-    /// it in the order they came: while an older proc waits for room this
-    /// charge competes for, this charge waits behind it, even if it would
-    /// fit. A charge larger than a node's whole limit waits until the
-    /// step's own timer ends the wait, and holds no one back.
+    /// many bytes go through, and not before.
+    ///
+    /// A charge that fits goes through, even while older procs wait for
+    /// more room than is left: the proc that asked for too much waits
+    /// alone. A release readies the waits whose bytes now go through,
+    /// oldest first. Against starvation, once charges have passed the
+    /// oldest wait a node with a limit has no room for as many times as
+    /// the world's room skip bound
+    /// ([`World::with_room_skip_bound`](super::World::with_room_skip_bound)),
+    /// that wait holds the node's reservation: a charge through the node
+    /// that would eat into the room it needs is refused, and one that
+    /// leaves that room goes through, until the wait is served or its proc
+    /// ends. A wait keeps its age across steps while each step asks again,
+    /// and ends with a step that does not. A charge larger than a node's
+    /// whole limit waits until the step's own timer ends the wait, and
+    /// holds no one back.
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
-        match self.core.charge(self.me, bytes) {
-            Some(charge) => {
-                self.declared.worked |= bytes > 0;
-                Some(charge)
-            }
-            None => {
-                self.core.wait_room(self.me, bytes, self.declared.room);
-                self.declared.room = true;
-                None
-            }
-        }
+        self.room().charge(bytes)
     }
 
     /// Gives back a charge, and readies whoever waits for the room it
@@ -254,7 +442,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// If the charge was given back already, or was made in another
     /// world: its node holds fewer bytes than it.
     pub fn release(&mut self, charge: Charge) {
-        self.declared.worked |= self.core.release(charge);
+        self.room().release(charge);
     }
 
     /// A new budget node under this proc's, of at most `limit` bytes.
@@ -318,6 +506,30 @@ impl<'w, S, P> Env<'w, S, P> {
         self.spawn_charging(Some(budget), part.into())
     }
 
+    /// Spawns `part` as a proc under no proc, as
+    /// [`World::spawn`](super::World::spawn) with no parent does, and
+    /// returns its id. It is stepped once this step ends, after the procs
+    /// already ready. For a proc whose life follows something this proc
+    /// hands on, such as a link end.
+    ///
+    /// Its budget node is under the world's root, not under this proc's,
+    /// so what it charges counts against the root alone, and this proc's
+    /// node and its limits never refuse it. No proc cancels it: not this
+    /// proc's retiring, and not [`cancel`](Self::cancel), which ends only
+    /// procs under the caller. It retires when its own step finishes, or
+    /// when the world's owner cancels it ([`World::cancel`](super::World::cancel)).
+    ///
+    /// # Panics
+    ///
+    /// In a step's [`cancel`](super::Step::cancel).
+    pub fn spawn_free(&mut self, part: impl Into<P>) -> ProcId {
+        assert!(!self.cancelling, "a step being cancelled spawns nothing");
+        self.declared.worked = true;
+        let id = self.core.add_proc(None, None);
+        self.spawned.push_back((id, part.into()));
+        id
+    }
+
     fn spawn_charging(&mut self, budget: Option<BudgetId>, part: P) -> ProcId {
         assert!(!self.cancelling, "a step being cancelled spawns nothing");
         self.declared.worked = true;
@@ -349,5 +561,22 @@ impl<'w, S, P> Env<'w, S, P> {
             }
             None => true,
         }
+    }
+
+    /// Waits for the next answer to `id`, which keeps its id: an answer
+    /// that has come is taken, and is true; false while none has come.
+    /// Either way this proc is readied by the next answer. `None` if the
+    /// core keeps no such ask: its answer was read with
+    /// [`answered`](Self::answered), and a new ask is needed.
+    ///
+    /// A proc that waits on one ask again and again, as an async task's
+    /// waker does, keeps one ask this way, where reading each answer and
+    /// asking anew makes and forgets one for every answer.
+    pub fn ask_again(&mut self, id: AskId) -> Option<bool> {
+        let answered = self.core.ask_again(self.me, id)?;
+        if answered {
+            self.declared.worked = true;
+        }
+        Some(answered)
     }
 }
