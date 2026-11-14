@@ -4,14 +4,17 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Wake, Waker};
 
 use super::region::{Join, RegionId, Regions};
-use super::{RunProc, RunShared};
+use super::{Inbox, RunProc, RunShared};
 use crate::JoinError;
 use crate::cx::is_cancel;
+use crate::stdlib::network::{NetState, Network};
+use crate::stdlib::proc::Procs;
+use crate::stdlib::services::stack::Boxed;
 use crate::time::Instant;
 use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
 
@@ -19,14 +22,16 @@ use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
 pub(crate) type BoxFuture = Pin<Box<dyn Future<Output = crate::Result> + Send>>;
 
 /// The state of the world that [`run`](crate::run) and [`lab`](crate::lab)
-/// run their tasks in, a `World<AsyncState, Async>`. A step that a task
+/// run their tasks in, a `World<AsyncState, Proc<AsyncProcs>>`. A step that a task
 /// runs with [`Cx::run`](crate::Cx::run) is a [`RunStep`](crate::RunStep),
 /// as every step written for any world is, and a caller bounds it by that
 /// name. A step that needs a part of the state names it as a bound, and
 /// the part is a field here.
 ///
-/// Today it holds what the run keeps of its tasks: each task's ask and
-/// waker, the regions, the joins, and the waits for the run to go idle.
+/// It holds what the run keeps of its tasks: each task's ask and waker,
+/// the regions, the joins, and the waits for the run to go idle. And it
+/// holds the stdlib's network state, so stdlib steps bounded by
+/// [`Network`] run in it.
 #[derive(Default)]
 pub struct AsyncState {
     pub(super) tasks: Tasks,
@@ -40,10 +45,33 @@ pub struct AsyncState {
     /// A region was cancelled: every task is polled once more in the next
     /// turn, so that every wait sees it.
     pub(crate) wake_all: bool,
-    /// Wakers left at link ends by receives polled under a waker that is
-    /// not their task's own, woken by the next send to the end or its
-    /// close.
-    pub(crate) at_ends: BTreeMap<LinkEnd, Waker>,
+    /// The wakers left at link ends by receives that found nothing, woken
+    /// by the next send to the end or its close.
+    pub(crate) at_ends: BTreeMap<LinkEnd, Left>,
+    /// The link ends the task being stepped has taken to use, which it
+    /// lets go when its poll ends. A pair's end belongs to no proc between
+    /// steps, since it moves with its interface from task to task, but
+    /// within a step it is taken once, however many packets go through it.
+    held: Vec<LinkEnd>,
+    /// The stdlib's network state, which its steps reach through
+    /// [`Network`].
+    network: NetState,
+}
+
+impl Network for AsyncState {
+    fn network(&mut self) -> &mut NetState {
+        &mut self.network
+    }
+}
+
+/// A waker left at a link end. It stays there once woken, disarmed, so
+/// the next receive at the end under the same waker, as a task makes over
+/// and over, arms it again without cloning it. It goes when the link
+/// closes.
+pub(crate) struct Left {
+    waker: Waker,
+    /// It waits for the next send: woken by it, then disarmed.
+    armed: bool,
 }
 
 /// The run's tasks, as its state keeps them.
@@ -183,23 +211,63 @@ impl AsyncState {
     /// Leaves `waker` at `end`, to be woken by the next packet sent to it
     /// or the link's close.
     pub(crate) fn wait_at(&mut self, end: LinkEnd, waker: &Waker) {
-        let left = self.at_ends.entry(end).or_insert_with(|| waker.clone());
-        if !left.will_wake(waker) {
-            *left = waker.clone();
+        let left = self.at_ends.entry(end).or_insert_with(|| Left {
+            waker: waker.clone(),
+            armed: true,
+        });
+        if !left.waker.will_wake(waker) {
+            left.waker = waker.clone();
+        }
+        left.armed = true;
+    }
+
+    /// Makes `end` the stepped task's to use until its poll ends, if it is
+    /// not already.
+    pub(crate) fn hold(env: &mut Env<'_, AsyncState, RunProc>, end: LinkEnd) {
+        if !env.state().held.contains(&end) {
+            env.take(end);
+            env.state().held.push(end);
+        }
+    }
+
+    /// Lets go of `end` now, if the stepped task holds it: a wait the core
+    /// noted there, for a packet or for room, would ready the task in this
+    /// same step if the task itself sent or took at the other end. The
+    /// task's waker waits instead.
+    pub(crate) fn let_go(env: &mut Env<'_, AsyncState, RunProc>, end: LinkEnd) {
+        let held = &mut env.state().held;
+        if let Some(at) = held.iter().position(|&left| left == end) {
+            held.swap_remove(at);
+            env.let_go(end);
+        }
+    }
+
+    /// Lets go of every end the stepped task holds: its poll has ended.
+    fn let_go_all(env: &mut Env<'_, AsyncState, RunProc>) {
+        while let Some(end) = env.state().held.pop() {
+            env.let_go(end);
         }
     }
 
     /// Wakes the waker left at `end`: a packet was sent to it.
     pub(crate) fn woke_at(&mut self, end: LinkEnd) {
-        if let Some(waker) = self.at_ends.remove(&end) {
-            waker.wake();
+        if let Some(left) = self.at_ends.get_mut(&end)
+            && std::mem::take(&mut left.armed)
+        {
+            left.waker.wake_by_ref();
         }
     }
 
-    /// Wakes the wakers left at both ends of `end`'s link: it closed.
+    /// Wakes the wakers left at both ends of `end`'s link, which go: it
+    /// closed.
     pub(crate) fn closed_at(&mut self, end: LinkEnd) {
-        self.woke_at(end);
-        self.woke_at(end.other());
+        for end in [end, end.other()] {
+            if let Some(left) = self.at_ends.remove(&end)
+                && left.armed
+            {
+                left.waker.wake();
+            }
+        }
     }
 
     /// Cancels `region`, and has every task polled once more.
@@ -219,8 +287,10 @@ impl AsyncState {
     /// that is polled only when its own waker is woken too.
     pub(crate) fn wake_everyone(&mut self) {
         self.wake_all = true;
-        for (_, waker) in std::mem::take(&mut self.at_ends) {
-            waker.wake();
+        for left in self.at_ends.values_mut() {
+            if std::mem::take(&mut left.armed) {
+                left.waker.wake_by_ref();
+            }
         }
     }
 }
@@ -254,7 +324,7 @@ impl Async {
         let wakeup = Arc::new(Wakeup {
             seq,
             queued: AtomicBool::new(true),
-            run: Arc::downgrade(run),
+            queue: run.queue.clone(),
         });
         Async {
             future: Some(future),
@@ -292,6 +362,7 @@ impl Async {
         //    region sees it as ended. It may reach the world as it goes.
         let future = self.future.take();
         self.run.lend.lend(env, &self.waker, || drop(future));
+        AsyncState::let_go_all(env);
         // 3. The joiner's result, before the failure cancels the region
         //    the joiner may be waiting in.
         if let Some(join) = env.state().joins.get_mut(&self.seq) {
@@ -314,11 +385,12 @@ impl Step<AsyncState, RunProc> for Async {
 
     fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
         let seq = self.seq;
-        // The ask the waker answers: the last one while it has not been
-        // answered, which this waits for again, or a fresh one.
+        // The ask the waker answers: the last one, whose answer, if it
+        // came, is taken, and which this waits for again; or, the first
+        // time, a fresh one.
         let last = env.state().tasks.live.get(&seq).and_then(|entry| entry.ask);
         let ask = match last {
-            Some(ask) if !env.answered(ask) => ask,
+            Some(ask) if env.ask_again(ask).is_some() => ask,
             _ => {
                 let ask = env.ask();
                 let answered = env.answered(ask);
@@ -364,6 +436,7 @@ impl Step<AsyncState, RunProc> for Async {
         let polled = self.run.lend.lend(env, waker, || {
             future.as_mut().poll(&mut Context::from_waker(waker))
         });
+        AsyncState::let_go_all(env);
         env.state().tasks.current = None;
         match polled {
             Poll::Pending => {
@@ -394,6 +467,23 @@ impl Step<AsyncState, RunProc> for Async {
         env.state().tasks.live.remove(&self.seq);
         let future = self.future.take();
         self.run.lend.lend(env, &self.waker, || drop(future));
+        AsyncState::let_go_all(env);
+    }
+}
+
+/// The open types of the run's [`Proc`](crate::stdlib::Proc): its own
+/// procs are its tasks, and the stack above each of its connections is
+/// [`Boxed`], since a run holds connections with many different stacks.
+pub struct AsyncProcs;
+
+impl Procs for AsyncProcs {
+    type Own = Async;
+    type Stack = Boxed;
+}
+
+impl From<Async> for RunProc {
+    fn from(task: Async) -> RunProc {
+        RunProc::Own(task)
     }
 }
 
@@ -403,7 +493,8 @@ pub(super) struct Wakeup {
     /// The task's ask is to be answered already, or the task is about to
     /// be polled.
     queued: AtomicBool,
-    run: Weak<RunShared>,
+    /// The run's queue, for the next turn.
+    queue: Arc<Inbox>,
 }
 
 impl Wake for Wakeup {
@@ -412,10 +503,8 @@ impl Wake for Wakeup {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        if !self.queued.swap(true, Ordering::AcqRel)
-            && let Some(run) = self.run.upgrade()
-        {
-            run.schedule(self.seq);
+        if !self.queued.swap(true, Ordering::AcqRel) {
+            self.queue.schedule(self.seq);
         }
     }
 }
