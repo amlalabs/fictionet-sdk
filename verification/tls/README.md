@@ -208,8 +208,8 @@ The baselines, one line for each deleted base config:
 
 | Deleted config | Rust run | Verdict | States | Transitions | Depth | Time |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE` | holds | 318,111 | 1,258,387 | 29 | 421 s |
-| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE` | holds | 157,450 | 611,038 | 28 | 130 s |
+| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE` | holds | 320,947 | | | |
+| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE` | holds | 160,189 | | | |
 | `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer and from it | no verdict | | | | |
 | `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer and from it | no verdict | | | | |
 | `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer and from it | no verdict | | | | |
@@ -230,6 +230,13 @@ to be exactly the parts' together; and
 they were taken from side by side. With early data the layer refuses the
 data and fails, so that setup never reaches an established layer and runs
 whole.
+
+The split checked exactly at `Layer_live_base`: TLS 1.3, 320,947 states
+whole, 270,429 to the established layer and 136,427 from its 7,000 starts,
+the whole graph's states exactly the parts' together (1,000 s); TLS 1.2,
+160,189 whole, 129,814 and 49,963 from 2,144 starts (278 s). The live
+state counts above are these walks'; they include the pick in the key,
+which earlier runs left out.
 
 Open, with no verdict: the three Kani harnesses over the layer's write
 accounting (`kani/LayerProof.rs`),
