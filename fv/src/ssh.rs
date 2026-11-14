@@ -739,8 +739,8 @@ impl State {
         match msg {
             OPEN_CONFIRMATION | OPEN_FAILURE => {
                 // One reply per open (RFC 4254 section 5.1).
-                // mutant: src/stdlib/services/ssh.rs:Ssh::on_command `if channel.confirmed {` -> `if false {`
-                // input: seed-1
+                // mutant: src/stdlib/services/ssh.rs:Ssh::connection_message `self.send(&wire::Message::Close(channel.peer))?;` -> `self.refuse(channel.peer, Closing::Failed)?;`
+                // input: seed-7
                 if channel.server.is_some() {
                     self.fail(why!(
                         "RFC 4254 section 5.1: a second reply to the open of channel {mine}"
@@ -1294,6 +1294,13 @@ pub fn seeds() -> Vec<Vec<u8>> {
     let mut s = Seed::new();
     handshake(&mut s, true, false);
     s.u8(5).bool(true);
+    seeds.push(s.take());
+    // seed-7: a channel the client closes first, before any EOF.
+    let mut s = Seed::new();
+    handshake(&mut s, true, false);
+    s.u8(5).bool(true);
+    s.u8(7).u32(4096).u32(1024);
+    s.u8(12).u8(0);
     seeds.push(s.take());
     seeds
 }
