@@ -49,6 +49,8 @@ mod wire;
 
 pub use proc::SocketProc;
 #[cfg(feature = "explore")]
+pub use proc::{SocketMutation, exploration};
+#[cfg(feature = "explore")]
 pub use sockets::CompletionState;
 pub use sockets::{Dropped, Overrun, UdpLayer, UdpReport};
 pub use wire::{Datagram, Error, encode, encoded_len};
