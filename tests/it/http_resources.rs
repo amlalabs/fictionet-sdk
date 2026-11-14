@@ -15,7 +15,6 @@ use fictionet::stdlib::layer::{
     Admit, Budget, ChargedSegments, Chunk, Driver, Harness, ScopeSource, StreamEvent,
 };
 use fictionet::stdlib::protocols::{hpack, http2};
-use fictionet::stdlib::services::stack::Polling;
 use fictionet::stdlib::web::httpd::{Http1, Responder};
 use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy};
@@ -154,8 +153,7 @@ fn a_body_in_many_data_frames_is_collected_linearly() {
     let mut h = Harness::new(
         Seed::from_u64(1),
         Responder::shared(answer()).http2(&ScopeSource::default()),
-    )
-    .with_worker(Polling::new());
+    );
     h.push(&opening()).unwrap();
     let mut frames = Vec::new();
     for i in 0..FRAMES {

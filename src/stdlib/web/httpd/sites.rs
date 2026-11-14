@@ -9,8 +9,8 @@ use crate::stdlib::web::Request;
 use http::StatusCode;
 
 use fictionet::Cx;
+use fictionet::RunBoxed;
 use fictionet::stdlib::network::ConnInfo;
-use fictionet::stdlib::services::stack::Boxed;
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::world::net::{
     Application, Arrival, CertificateFor, CertificateFuture, Host, Opening, Port, PortStack,
@@ -257,7 +257,7 @@ pub(super) fn no_host(storage: &super::Responses) -> crate::stdlib::web::Respons
 /// past either is refused with `CONNECTION_REFUSED`, and the client goes
 /// on over TCP.
 ///
-/// The default stack is `Chain<TlsLayer, Later<Boxed>>`; its application
+/// The default stack is `Chain<TlsLayer, Later<RunBoxed>>`; its application
 /// is [`Http`](super::Http), from [`http_for`]. HTTP/2 in turn composes
 /// `Chain<Http2, Children<Respond, Top, Opening>>`. Replace the TLS factory
 /// with [`tls_layer`](Self::tls_layer), or negotiated applications with
@@ -329,7 +329,7 @@ impl Certificates {
 }
 
 type ApplicationFor =
-    Arc<dyn Fn(&Cx, &Opening, Arc<dyn Handler>, &HttpOptions) -> Boxed + Send + Sync>;
+    Arc<dyn Fn(&Cx, &Opening, Arc<dyn Handler>, &HttpOptions) -> RunBoxed + Send + Sync>;
 
 impl Server {
     /// A site served by `handler`, over plain HTTP.
@@ -356,7 +356,7 @@ impl Server {
             http3_profile: CheckedHttp3Profile::default(),
             tls_layer: tls::Factory::default(),
             application: Arc::new(|cx, opening, handler, opts| {
-                Boxed::new(http_for(
+                RunBoxed::new(http_for(
                     cx.child_scopes(),
                     handler,
                     opts,
@@ -426,7 +426,7 @@ impl Server {
     /// Replaces TLS for this listener. The first TLS site installed at an
     /// address and port selects the factory for every site sharing it;
     /// later sites still select their own certificates and applications.
-    /// The default is `Chain<TlsLayer, Later<Boxed>>` through `Secure`.
+    /// The default is `Chain<TlsLayer, Later<RunBoxed>>` through `Secure`.
     /// The application box contains [`Http`](super::Http), from [`http_for`];
     /// HTTP/2 is `Chain<Http2, Children<Respond, Top, Opening>>`.
     pub fn tls_layer(mut self, factory: tls::Factory) -> Self {
@@ -446,7 +446,7 @@ impl Server {
     pub fn applications(
         mut self,
         protocols: Vec<Vec<u8>>,
-        make: impl Fn(&Cx, &Opening, Arc<dyn Handler>, &HttpOptions) -> Boxed + Send + Sync + 'static,
+        make: impl Fn(&Cx, &Opening, Arc<dyn Handler>, &HttpOptions) -> RunBoxed + Send + Sync + 'static,
     ) -> Self {
         self.protocols = protocols;
         self.application = Arc::new(make);

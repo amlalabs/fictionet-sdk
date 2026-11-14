@@ -2887,7 +2887,7 @@ impl Layer for Http2 {
     type Report = Report;
     type Timer = Timer;
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn report_bytes(_: &Report) -> Option<usize> {
@@ -3569,7 +3569,6 @@ mod tests {
     use fictionet::stdlib::network::ConnInfo;
     use fictionet::stdlib::network::{ConnError, Connection};
     use fictionet::stdlib::protocols::http2::Frame;
-    use fictionet::stdlib::services::stack::Polling;
     use fictionet::sync::Mutex;
     use fictionet::world::Env as WorldEnv;
     use http::{HeaderName, Method, StatusCode, Version};
@@ -3761,7 +3760,6 @@ mod tests {
             fictionet::Seed::from_u64(1),
             Responder::new(NotFound).http2(&ScopeSource::default()),
         )
-        .with_worker(Polling::new())
     }
 
     /// The client sends `bytes`; what the server wrote back.
@@ -3944,7 +3942,7 @@ mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -3996,7 +3994,7 @@ mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -4483,7 +4481,7 @@ mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = ();
 
         fn advance(&mut self, _: &mut Env<'_, Infallible>) -> Result<bool, ()> {
@@ -4723,7 +4721,7 @@ mod tests {
         type Report = ();
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -6005,7 +6003,7 @@ mod tests {
                     .date(start)
                     .http2(fcx.child_scopes());
                 let mut harness = Harness::new(fictionet::Seed::from_u64(7), server)
-                    .with_worker(Polling::in_world(fcx.clone()));
+                    .with_worker(fictionet::TaskWorks::new(&fcx));
                 harness.push(&client_preface()).unwrap();
                 harness.take_output();
                 harness.withhold();
