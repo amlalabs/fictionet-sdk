@@ -58,7 +58,7 @@ use std::future::{Future, poll_fn};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::pin::pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::time::Duration;
 
@@ -94,6 +94,11 @@ const B_ID: u16 = 0xb000;
 /// The other sandbox's TCP connection to the site comes from this port.
 const B_TCP: u16 = 40_000;
 const OPS: usize = 64;
+/// The most turns the lab may take at one instant of its clock. The
+/// seeds take at most 329 (seed-1: 45 of the agent's steps with no wait
+/// between them, each about 7 turns), and 1,024 random inputs at most
+/// 200. 64 steps with no wait take about 470. This is twenty times that.
+const MAX_TURNS: u64 = 10_000;
 const MAX_WAIT_MS: u64 = 30_000;
 /// The most times a loop over what a client has to send or read goes
 /// round, in one step.
@@ -1227,9 +1232,8 @@ async fn world(fcx: Cx, budget: usize, ops: Vec<Op>) {
                 let _ = fcx.sleep(ms(t)).await;
             }
             _ => {
-                // The world does not stall: each of the agent's steps ends.
-                // A world that spins at one instant never comes back here,
-                // so the check of this is that the target halts (seed-4).
+                // The world does not stall: each of the agent's steps ends,
+                // which `run` checks at every instant of the lab.
                 for frame in s.agent.frames(&op) {
                     s.a.send(Packet::new(frame));
                 }
@@ -1368,10 +1372,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     seeds.push(s);
     // seed-4: at a 64 KiB budget, one ClientHello, whose answer the
     // agent's budget cannot pay. The world must go on until the
-    // handshake's timer ends the connection. Until 314d9a728 it ran
-    // forever at one instant: the server's flight was charged in two
-    // parts, and giving the first back when the second was refused woke
-    // the stack to try again at once.
+    // handshake's timer ends the connection.
     let mut s = head(3, 1);
     s.extend(dns(false, 0, 1, 7000));
     s.extend(tls_open(false, false));
@@ -1400,13 +1401,46 @@ pub fn run(data: &[u8]) {
     // fit the larger sizes.
     let budget = (32 << 10) << (input.u8() % 6);
     let ops = parse(&mut input);
-    let result = fictionet::block_on(fictionet::lab(
-        Seed::from_u64(seed),
-        move |fcx| async move {
+    // The lab's clock, read between its turns.
+    let clock: Arc<Mutex<Option<Cx>>> = Arc::default();
+    let held = clock.clone();
+    let lab = fictionet::lab(Seed::from_u64(seed), move |fcx| {
+        *held.lock().expect("not poisoned") = Some(fcx.clone());
+        async move {
             world(fcx, budget, ops).await;
             Err::<(), fictionet::Error>(fictionet::Error::msg("done"))
-        },
-    ));
+        }
+    });
+    let mut lab = pin!(lab);
+    // Each poll of the lab is one turn of the world. Count the turns at
+    // each instant of its clock.
+    let (mut at, mut turns) = (None, 0u64);
+    let settled = fictionet::block_on(poll_fn(|cx| {
+        let polled = lab.as_mut().poll(cx);
+        let now = clock.lock().expect("not poisoned").as_ref().map(Cx::now);
+        if now == at {
+            turns += 1;
+        } else {
+            (at, turns) = (now, 1);
+        }
+        if turns > MAX_TURNS {
+            return Poll::Ready(None);
+        }
+        polled.map(Some)
+    }));
+    drop(clock.lock().expect("not poisoned").take());
+    // The world does not stall (SECURITY.md): at each instant it goes
+    // idle, or its clock moves, within MAX_TURNS turns. seed-4 is one
+    // ClientHello at a 64 KiB budget, whose answer the budget cannot pay;
+    // charging the server's room in two parts, and giving the first back
+    // when the second is refused, wakes the stack to try again at once,
+    // forever (fixed by 314d9a728).
+    // mutant: rustls/src/common_state.rs:CommonState::reserve_output `.reserve_with(bytes, records, encoding.checked_add(more)?)?;` -> `.reserve_with(bytes, records, more)?; if !self.encoding_room.grow_by(encoding) { self.sendable_tls.release_reserve(); return None; }`
+    // and: rustls/src/common_state.rs:CommonState::reserve_output `let encoding = paid.split_off(encoding);` -> `let encoding = paid.split_off(0);`
+    // input: seed-4
+    let Some(result) = settled else {
+        panic!("the world settles at each instant: no stall (SECURITY.md)");
+    };
     // The world does not fail on its own: the run ends only when the
     // harness ends it.
     // mutant: src/run/mod.rs:poll `self.shared.lab_now.set(at.since_start());` -> `return Poll::Ready(Err(std::io::Error::other("mutant").into()));`
