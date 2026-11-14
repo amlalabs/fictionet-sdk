@@ -1,6 +1,6 @@
 //! [`run`] and [`lab`]: async world code, run as the procs of a world.
 //!
-//! A run is a `World<AsyncState, Async>`: each task is an [`Async`] proc,
+//! A run is a `World<AsyncState, Proc<AsyncProcs>>`: each task is an [`Async`] proc,
 //! and the future [`run`] returns takes one turn of that world each time
 //! it is polled. The world orders the tasks, keeps the clock, and holds
 //! the links of every [`pair`](crate::pair). A task reaches it through
@@ -23,12 +23,13 @@ mod task;
 
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
-pub use self::task::{Async, AsyncState};
+pub use self::task::{Async, AsyncProcs, AsyncState};
 
-/// The proc type of the run's world, named here and nowhere else:
-/// [`RunStep`](crate::RunStep), the public bound, is a step of a world
-/// with this proc type.
-pub(crate) type RunProc = Async;
+/// The proc type of the run's world, named here and nowhere else: the
+/// stdlib's proc enum, with the run's tasks as its own procs and boxed
+/// stacks above its connections. [`RunStep`](crate::RunStep), the public
+/// bound, is a step of a world with this proc type.
+pub(crate) type RunProc = crate::stdlib::Proc<AsyncProcs>;
 
 /// The world a run's tasks are procs of.
 pub(crate) type RunWorld = World<AsyncState, RunProc>;
@@ -50,7 +51,7 @@ pub enum RunMode {
 ///
 /// `world` is called with the [`Cx`] of a new [region](Cx#regions), and
 /// becomes the first task in it. Every task the world starts with
-/// [`Cx::spawn`] is a proc of one world, a `World<AsyncState, Async>`,
+/// [`Cx::spawn`] is a proc of one world, a `World<AsyncState, Proc<AsyncProcs>>`,
 /// stepped inside this same future, so `run` needs no executor of its own.
 /// With timers, poll it with [`block_on`](crate::block_on) on its own thread; from tokio use `std::thread::spawn(|| fictionet::block_on(fictionet::run(..)))`.
 ///
@@ -209,7 +210,7 @@ pub(crate) struct RunShared {
     /// A lab's time, as the last turn left it, for reading outside a
     /// step.
     lab_now: LabNow,
-    queue: Mutex<Queue>,
+    queue: Arc<Inbox>,
     /// The `Env` of the task being polled, lent to the steps it runs.
     pub(crate) lend: Lend<AsyncState, RunProc>,
     /// The run's state while the world function itself runs, before the
@@ -239,6 +240,38 @@ struct Queue {
 impl Queue {
     fn is_empty(&self) -> bool {
         self.woken.is_empty() && self.released.is_empty() && self.cancels.is_empty()
+    }
+}
+
+/// The [`Queue`], shared by the run and the wakers of its tasks. A waker
+/// holds it, not the whole [`RunShared`], so a wake reaches it without
+/// upgrading a weak handle: it holds nothing that leads back to a waker.
+/// A wake after the run has gone lands in a queue nothing reads.
+#[derive(Default)]
+pub(super) struct Inbox(Mutex<Queue>);
+
+impl Inbox {
+    fn lock(&self) -> crate::sync::MutexGuard<'_, Queue> {
+        self.0.lock()
+    }
+
+    /// Puts something in the queue, and wakes the run if it is not being
+    /// polled.
+    fn push(&self, put: impl FnOnce(&mut Queue)) {
+        let outer = {
+            let mut q = self.lock();
+            put(&mut q);
+            if q.polling { None } else { q.outer.clone() }
+        };
+        if let Some(outer) = outer {
+            outer.wake();
+        }
+    }
+
+    /// Notes that task `seq` was woken, for the next turn to answer its
+    /// ask.
+    pub(super) fn schedule(&self, seq: u64) {
+        self.push(|q| q.woken.push(seq));
     }
 }
 
@@ -314,33 +347,14 @@ impl RunShared {
         }
     }
 
-    /// Notes that task `seq` was woken, for the next turn to answer its
-    /// ask.
-    fn schedule(&self, seq: u64) {
-        self.push(|q| q.woken.push(seq));
-    }
-
     /// Hands the next turn `release`.
     pub(crate) fn release(&self, release: Release) {
-        self.push(|q| q.released.push(release));
+        self.queue.push(|q| q.released.push(release));
     }
 
     /// Hands the next turn a cancel of `region`.
     pub(crate) fn cancel_later(&self, region: RegionId, stop: bool) {
-        self.push(|q| q.cancels.push((region, stop)));
-    }
-
-    /// Puts something in the queue, and wakes the run if it is not being
-    /// polled.
-    fn push(&self, put: impl FnOnce(&mut Queue)) {
-        let outer = {
-            let mut q = self.queue.lock();
-            put(&mut q);
-            if q.polling { None } else { q.outer.clone() }
-        };
-        if let Some(outer) = outer {
-            outer.wake();
-        }
+        self.queue.push(|q| q.cancels.push((region, stop)));
     }
 }
 
@@ -375,7 +389,7 @@ impl RunState {
             mode,
             real: crate::world::RealClock::new(),
             lab_now: LabNow::default(),
-            queue: Mutex::new(Queue::default()),
+            queue: Arc::default(),
             lend: Lend::new(),
             setup: Mutex::new(None),
         });

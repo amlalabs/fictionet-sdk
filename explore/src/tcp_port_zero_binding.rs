@@ -34,9 +34,9 @@ use crate::{Model, StateKey};
 
 const PORTS: [u16; 4] = [0, 1, 49152, 65535];
 const COMMANDS: usize = 7;
-/// How many host installations the preparation environment makes, one
-/// after another on the same machine, retries included.
-const INSTALLATIONS: usize = 4;
+/// How many host installations the registered preparation exploration
+/// makes, one after another on the same machine, retries included.
+pub const INSTALLATIONS: usize = 4;
 
 /// A finite command environment for the real allocator.
 pub struct Allocation;
@@ -379,10 +379,13 @@ use std::sync::Mutex;
 use std::task::{Poll, Waker};
 
 /// Successive installations on one live machine, from no services: each
-/// of [`INSTALLATIONS`] commands declares one through three ports, and a
+/// of `installations` commands declares one through three ports, and a
 /// failed preparation may be followed by a retry of its distinct,
 /// previously uninstalled ports.
-pub struct Preparation;
+pub struct Preparation {
+    /// How many installations it makes, retries included.
+    pub installations: usize,
+}
 
 /// Environment input to real host installation.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -692,7 +695,7 @@ impl Model for Preparation {
         }
     }
     fn choices(&self, state: &PreparationState, out: &mut Vec<PreparationChoice>) {
-        if state.commands >= INSTALLATIONS {
+        if state.commands >= self.installations {
             return;
         }
         for a in PORTS {
@@ -798,8 +801,11 @@ mod tests {
     }
     #[test]
     fn host_preparation_owns_listeners_until_commit_or_rollback() {
+        // Three installations already declare, reject and retry, and each
+        // further one multiplies the states by the eighty-four declarations;
+        // `cargo xtask explore tcp-port-zero` runs [`INSTALLATIONS`].
         let report = explore(
-            &Preparation,
+            &Preparation { installations: 3 },
             Bounds {
                 states: 1_000_000,
                 depth: 100_000,
@@ -813,15 +819,18 @@ mod tests {
     /// of a port an earlier one installed rejects without touching them.
     #[test]
     fn successive_installations_add_up_and_reject_what_is_taken() {
-        let mut state = Preparation.start();
+        let preparation = Preparation {
+            installations: INSTALLATIONS,
+        };
+        let mut state = preparation.start();
         for ports in [vec![0], vec![1, 49152], vec![65535]] {
-            Preparation.apply(&mut state, PreparationChoice::Declare(ports));
-            assert_eq!(Preparation.check(&state), Ok(()));
+            preparation.apply(&mut state, PreparationChoice::Declare(ports));
+            assert_eq!(preparation.check(&state), Ok(()));
         }
         let all: BTreeSet<u16> = PORTS.into_iter().collect();
         assert_eq!(state.seen.lock().unwrap().installed, all);
-        Preparation.apply(&mut state, PreparationChoice::Declare(vec![1]));
-        assert_eq!(Preparation.check(&state), Ok(()));
+        preparation.apply(&mut state, PreparationChoice::Declare(vec![1]));
+        assert_eq!(preparation.check(&state), Ok(()));
         let seen = state.seen.lock().unwrap();
         assert!(seen.rejected);
         assert_eq!(seen.installed, all);

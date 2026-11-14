@@ -2,8 +2,8 @@
 //!
 //! Every captured segment can overlap, repeat, arrive out of order, carry
 //! a FIN or reset either direction. Taking output is a separate choice.
-//! A finite capture budget implements the assumption that capture ends;
-//! afterwards the only choices drain the child to closure.
+//! Capture may end at every state; afterwards the only choices drain the
+//! child to closure. Packet repetitions merge on the real observer state.
 
 use crate::{Bounds, Model, Report, StateKey, Verdict, explore};
 use fictionet::stdlib::layer::{
@@ -18,31 +18,13 @@ use fictionet::stdlib::network::{
 use fictionet::{Seed, SeededEntropy, time::Instant};
 use std::collections::BTreeMap;
 
-/// A wrong event adapter exercising the same observed-stream API.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Control {
-    /// The production output is unchanged.
-    None,
-    /// An adapter delivers payload twice.
-    RepeatData,
-    /// An adapter treats an incomplete capture end as a FIN.
-    EarlyFin,
-    /// An adapter discards incomplete termination information.
-    ForgetHoles,
-    /// An adapter repeats a direction's end.
-    RepeatEnd,
-    /// An adapter discards eviction ends.
-    OmitEvictionEnds,
-    /// An adapter discards the child's closure.
-    OmitClosed,
-}
+pub use fictionet::stdlib::network::observer::Control;
 
 /// A finite capture and its observer storage bounds.
 #[derive(Clone, Copy, Debug)]
 pub struct Capture {
     pub bytes: u8,
     pub segments: usize,
-    pub packets: u8,
     pub waiting: usize,
     pub control: Control,
 }
@@ -74,6 +56,7 @@ pub enum Violation {
     CutShortIncomplete,
     ClosedAfterEnds,
     NeverSends,
+    EventuallyClosed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -94,7 +77,6 @@ pub struct State {
     handles: BTreeMap<ChildId, Child>,
     seen: BTreeMap<ChildId, Seen>,
     primary: Option<ChildId>,
-    packets: u8,
     finished: bool,
     detached: bool,
     clock: u64,
@@ -108,7 +90,6 @@ pub struct Key {
     handles: Vec<ChildId>,
     seen: Vec<(ChildId, Seen)>,
     primary: Option<ChildId>,
-    packets: u8,
     finished: bool,
     detached: bool,
     fault: Option<Violation>,
@@ -127,7 +108,6 @@ impl StateKey for State {
                 .map(|(id, seen)| (*id, seen.clone()))
                 .collect(),
             primary: self.primary,
-            packets: self.packets,
             finished: self.finished,
             detached: self.detached,
             fault: self.fault,
@@ -189,6 +169,12 @@ impl State {
                 self.observer.on_event(env, PacketEvent::Packet(packet)),
                 Ok(Admit::Taken)
             ));
+        });
+        self.check_lower();
+    }
+
+    fn check_lower(&mut self) {
+        environment(|env| {
             if self.observer.take_command(env).is_some() {
                 self.fault = Some(Violation::NeverSends);
             }
@@ -290,35 +276,9 @@ impl State {
                 self.handles.insert(id, handle);
             }
             Some(MuxEvent::Child(id, event)) => {
-                let mut event = EventKey::from(&event);
-                if let EventKey::End(_, cause) = &mut event {
-                    if *cause == Termination::Evicted
-                        && capture.control == Control::OmitEvictionEnds
-                    {
-                        return;
-                    }
-                    if *cause == Termination::Truncated {
-                        match capture.control {
-                            Control::EarlyFin => *cause = Termination::Fin,
-                            Control::ForgetHoles => *cause = Termination::Finalized,
-                            _ => {}
-                        }
-                    }
-                }
-                let repeat = matches!(
-                    (&event, capture.control),
-                    (EventKey::Data(..), Control::RepeatData)
-                        | (EventKey::End(..), Control::RepeatEnd)
-                );
-                self.accept(id, event.clone(), capture.bytes);
-                if repeat {
-                    self.accept(id, event, capture.bytes);
-                }
+                self.accept(id, EventKey::from(&event), capture.bytes);
             }
             Some(MuxEvent::Closed(id)) => {
-                if capture.control == Control::OmitClosed {
-                    return;
-                }
                 let seen = self.seen.get_mut(&id).unwrap();
                 if seen.closed || (!seen.above && seen.ended != [true; 2]) {
                     self.fault = Some(Violation::ClosedAfterEnds);
@@ -347,11 +307,11 @@ impl Model for Capture {
                     connections: 1,
                     waiting: self.waiting,
                 },
-            ),
+            )
+            .with_control(self.control),
             handles: BTreeMap::new(),
             seen: BTreeMap::new(),
             primary: None,
-            packets: 0,
             finished: false,
             detached: false,
             clock: 0,
@@ -373,7 +333,7 @@ impl Model for Capture {
         if !state.detached {
             out.extend([Choice::Replace, Choice::Evict, Choice::CloseAbove]);
         }
-        if state.packets >= self.packets || state.detached {
+        if state.detached {
             return;
         }
         for reverse in [false, true] {
@@ -442,7 +402,6 @@ impl Model for Capture {
                 fin,
                 reset,
             } => {
-                state.packets += 1;
                 let seen = state.seen.get_mut(&state.primary.unwrap()).unwrap();
                 let d = usize::from(reverse);
                 if !seen.ended[d] {
@@ -481,13 +440,28 @@ impl Model for Capture {
                 }
             }
         }
+        state.check_lower();
     }
     fn check(&self, state: &State) -> Result<(), Violation> {
-        state.fault.map_or(Ok(()), Err)
+        check(state)
     }
     fn settled(&self, state: &State) -> bool {
-        state.finished && state.seen.values().all(|seen| seen.closed)
+        !state.finished || state.seen.values().all(|seen| seen.closed)
     }
+}
+
+/// Checks the consumed stream and closure after all capture output drains.
+pub fn check(state: &State) -> Result<(), Violation> {
+    if let Some(fault) = state.fault {
+        return Err(fault);
+    }
+    if state.finished
+        && !state.observer.event_ready()
+        && state.seen.values().any(|seen| !seen.closed)
+    {
+        return Err(Violation::EventuallyClosed);
+    }
+    Ok(())
 }
 
 /// An exact expected outcome, including the property a control breaks.
@@ -495,12 +469,11 @@ impl Model for Capture {
 pub enum Expected {
     Holds,
     Violated(Violation),
-    Deadlock,
 }
 impl Expected {
     pub fn met_by(self, verdict: &Verdict<Choice, Violation>) -> bool {
         match (self, verdict) {
-            (Self::Holds, Verdict::Holds) | (Self::Deadlock, Verdict::Deadlock { .. }) => true,
+            (Self::Holds, Verdict::Holds) => true,
             (Self::Violated(expected), Verdict::Violated { violation, .. }) => {
                 expected == *violation
             }
@@ -509,13 +482,13 @@ impl Expected {
     }
 }
 
-/// Runs a bounded positive capture or a wrong public output adapter.
+/// Runs a bounded capture with an optional production rule disabled.
 pub fn run(capture: Capture) -> Report<Choice, Violation> {
     explore(
         &capture,
         Bounds {
-            states: 500_000,
-            depth: 32,
+            states: 12_000_000,
+            depth: 1_000_000,
         },
     )
 }
@@ -530,7 +503,6 @@ mod tests {
         let capture = Capture {
             bytes: 3,
             segments: 2,
-            packets: 3,
             waiting: 1000,
             control: Control::None,
         };
@@ -551,7 +523,6 @@ mod tests {
             let capture = Capture {
                 bytes: 3,
                 segments,
-                packets: 3,
                 waiting: 1000,
                 control: Control::None,
             };
@@ -582,24 +553,19 @@ mod tests {
             let mut state = replay(&capture, &path);
             let mut truncated = false;
             while state.observer.event_ready() {
-                match state.observer.take_event().unwrap() {
-                    MuxEvent::Child(_, event) => {
-                        truncated |= matches!(
+                truncated |= state
+                    .observer
+                    .pending_events(state.primary.unwrap())
+                    .any(|event| {
+                        matches!(
                             event,
                             fictionet::stdlib::layer::ObservedEvent::End {
                                 direction: Direction::Forward,
                                 cause: Termination::Truncated
                             }
-                        );
-                        state.accept(
-                            state.primary.unwrap(),
-                            EventKey::from(&event),
-                            capture.bytes,
-                        );
-                    }
-                    MuxEvent::Closed(_) => {}
-                    _ => panic!("the primary child already opened"),
-                }
+                        )
+                    });
+                state.take(&capture);
             }
             assert!(truncated);
             assert_eq!(capture.check(&state), Ok(()));
@@ -608,11 +574,12 @@ mod tests {
 
     #[test]
     fn bounded_captures_preserve_observed_streams() {
-        for (bytes, segments, waiting) in [(3, 1, 1000), (3, 0, 1000), (4, 2, 1000), (3, 1, 0)] {
+        // `cargo xtask explore observer` also runs four bytes with two held
+        // segments, which takes far longer than a test should.
+        for (bytes, segments, waiting) in [(3, 1, 1000), (3, 0, 1000), (3, 2, 1000), (3, 1, 0)] {
             let capture = Capture {
                 bytes,
                 segments,
-                packets: 2,
                 waiting,
                 control: Control::None,
             };
@@ -623,7 +590,7 @@ mod tests {
     }
 
     #[test]
-    fn wrong_output_adapters_break_the_named_property() {
+    fn disabled_production_rules_break_the_named_property() {
         for (control, expected) in [
             (
                 Control::RepeatData,
@@ -642,13 +609,35 @@ mod tests {
                 Control::OmitEvictionEnds,
                 Expected::Violated(Violation::ClosedAfterEnds),
             ),
-            (Control::OmitClosed, Expected::Deadlock),
+            (
+                Control::OmitClosed,
+                Expected::Violated(Violation::EventuallyClosed),
+            ),
+            (
+                Control::ForgetDroppedHoles,
+                Expected::Violated(Violation::CutShortIncomplete),
+            ),
+            (
+                Control::ForgetReplacedHoles,
+                Expected::Violated(Violation::CutShortIncomplete),
+            ),
+            (
+                Control::SendCommand,
+                Expected::Violated(Violation::NeverSends),
+            ),
         ] {
             let capture = Capture {
                 bytes: 3,
-                segments: 0,
-                packets: 2,
-                waiting: 1000,
+                segments: if control == Control::ForgetDroppedHoles {
+                    0
+                } else {
+                    2
+                },
+                waiting: if control == Control::OmitEvictionEnds {
+                    0
+                } else {
+                    1000
+                },
                 control,
             };
             let report = run(capture);

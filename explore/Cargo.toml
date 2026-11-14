@@ -21,5 +21,9 @@ fictionet-buf = { path = "../buf" }
 http = "1"
 quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false, features = ["explore"] }
 ring = "0.17"
-rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["std", "ring", "tls12"] }
+rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["explore", "std", "ring", "tls12"] }
 smoltcp = { path = "../smoltcp" }
+
+# The fv example drives the specifications of `fv/` through the explorer.
+[dev-dependencies]
+fictionet-fv = { path = "../fv" }

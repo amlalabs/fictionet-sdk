@@ -175,7 +175,7 @@ where
 }
 
 /// A session timer or one belonging to the application.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SessionTimer<T> {
     /// The application's timer.
     Application(T),

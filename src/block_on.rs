@@ -1,6 +1,7 @@
 //! [`block_on`]: the executor for a world that needs no other.
 
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Waker};
 
@@ -14,11 +15,22 @@ thread_local! {
 /// A run owns its pending deadline. The executor keeps only a weak handle,
 /// so dropping the run also removes its wait.
 #[derive(Default)]
-pub(crate) struct Wait(crate::sync::Mutex<Option<Deadline>>);
+pub(crate) struct Wait {
+    deadline: crate::sync::Mutex<Option<Deadline>>,
+    /// Set when a deadline is left, so that clearing a wait that holds
+    /// none, as a busy run does at every poll, takes no lock. Only the run
+    /// that owns the wait leaves and clears its deadline, one poll at a
+    /// time; the executor only takes a deadline out.
+    left: AtomicBool,
+}
 
 impl Wait {
     pub(crate) fn clear(&self) {
-        let old = self.0.lock().take();
+        if !self.left.load(Ordering::Acquire) {
+            return;
+        }
+        self.left.store(false, Ordering::Relaxed);
+        let old = self.deadline.lock().take();
         drop(old);
     }
 }
@@ -93,7 +105,8 @@ pub(crate) fn deadline(
             )
         }),
     };
-    let old = wait.0.lock().replace(deadline);
+    let old = wait.deadline.lock().replace(deadline);
+    wait.left.store(true, Ordering::Release);
     drop(old);
 }
 
@@ -144,7 +157,7 @@ mod browser {
                 let Some(wait) = wait.upgrade() else {
                     return;
                 };
-                let due = wait.0.lock().take();
+                let due = wait.deadline.lock().take();
                 if let Some(due) = due {
                     due.waker.wake_by_ref();
                 }
@@ -175,7 +188,9 @@ mod browser {
 fn timeout() -> Option<std::time::Duration> {
     let mut ready = Vec::new();
     let mut timeout = None;
-    let now = crate::sys::Instant::now();
+    // Read the clock once, and only if some run left a deadline: a busy
+    // run leaves none.
+    let mut now = None;
     DEADLINES.with_borrow_mut(|deadlines| {
         deadlines
             .as_mut()
@@ -184,10 +199,11 @@ fn timeout() -> Option<std::time::Duration> {
                 let Some(wait) = weak.upgrade() else {
                     return false;
                 };
-                let mut slot = wait.0.lock();
+                let mut slot = wait.deadline.lock();
                 let Some(deadline) = slot.as_ref() else {
                     return false;
                 };
+                let now = *now.get_or_insert_with(crate::sys::Instant::now);
                 let remaining = deadline.remaining(now);
                 timeout =
                     Some(timeout.map_or(remaining, |old: std::time::Duration| old.min(remaining)));
@@ -245,8 +261,6 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
 #[cfg(not(target_arch = "wasm32"))]
 fn park_on<F: Future>(future: F) -> F::Output {
     use std::task::Wake;
-
-    use std::sync::atomic::{AtomicBool, Ordering};
 
     /// The thread to unpark, and whether this `block_on`'s future was
     /// woken: a nested `block_on` on the same thread may take the park's

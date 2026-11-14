@@ -1,6 +1,6 @@
 use fictionet::time::Instant;
 use fictionet::world::NotAfterNow;
-use fictionet_buf::{FIXED_PLACES, Seq, Table};
+use fictionet_buf::{FIXED_PLACES, IndexedTable, Keys, Seq};
 
 /// A stack's armed timers: the table a [`Driver`](super::Driver) keeps,
 /// with one entry per timer, each due at one time.
@@ -17,22 +17,39 @@ use fictionet_buf::{FIXED_PLACES, Seq, Table};
 ///
 /// Its proof size `N`, the most timers it holds under Kani, is chosen
 /// where it is declared, as for the containers it is made of.
-pub struct Timetable<T, const N: usize = FIXED_PLACES> {
+pub struct Timetable<T: Ord + Copy, const N: usize = FIXED_PLACES> {
     entries: Entries<T, N>,
     /// The first timer this table's stack asked for at a time not later
     /// than its call's, since it was last [taken](Self::take_refused).
     refused: Option<Refused>,
 }
 
-/// The armed timers themselves.
-pub(super) struct Entries<T, const N: usize> {
-    /// Each armed timer, with when it is due and the arming that orders
-    /// it among the timers due at that time.
-    by_timer: Table<T, (Instant, u64), N>,
-    /// The same timers, by when they are due.
-    by_time: Table<(Instant, u64), T, N>,
+/// The armed timers themselves: each by when it is due and the arming
+/// that orders it among the timers due at that time, and found by its
+/// name through the table's index, so each fact is kept once.
+pub(super) struct Entries<T: Ord + Copy, const N: usize> {
+    by_time: IndexedTable<(Instant, u64), Named<T>, N>,
     /// How many times a timer has been armed: the next arming's number.
     armed: u64,
+}
+
+/// A timer's name, as an entry of the table, found under itself.
+struct Named<T>(T);
+
+impl<T: Ord + Copy> Keys for Named<T> {
+    type Key = T;
+    type Keys = [Option<T>; 1];
+
+    fn keys(&self) -> Self::Keys {
+        [Some(self.0)]
+    }
+}
+
+impl<T: Ord + Copy, const N: usize> Entries<T, N> {
+    /// When `timer` is due, and its arming, if it is armed.
+    fn find(&self, timer: T) -> Option<(Instant, u64)> {
+        self.by_time.matching(timer).next().map(|(when, _)| when)
+    }
 }
 
 /// A timer armed for a time not later than now, and the layer that asked
@@ -48,23 +65,22 @@ pub struct Refused {
 
 /// Timers hold times and names, and names are fixed protocol identifiers,
 /// never payload: there is no charge in them.
-impl<T, const N: usize> fictionet_buf::Audit for Timetable<T, N> {
+impl<T: Ord + Copy, const N: usize> fictionet_buf::Audit for Timetable<T, N> {
     fn audit(&self, _: &mut fictionet_buf::Held) {}
 }
 
-impl<T: Ord + Clone, const N: usize> Default for Timetable<T, N> {
+impl<T: Ord + Copy, const N: usize> Default for Timetable<T, N> {
     fn default() -> Self {
         Timetable::new()
     }
 }
 
-impl<T: Ord + Clone, const N: usize> Timetable<T, N> {
+impl<T: Ord + Copy, const N: usize> Timetable<T, N> {
     /// No timers.
     pub fn new() -> Timetable<T, N> {
         Timetable {
             entries: Entries {
-                by_timer: Table::new(),
-                by_time: Table::new(),
+                by_time: IndexedTable::new(),
                 armed: 0,
             },
             refused: None,
@@ -102,25 +118,22 @@ impl<T: Ord + Clone, const N: usize> Timetable<T, N> {
 
     /// When `timer` goes off, if it is armed.
     pub fn get(&self, timer: &T) -> Option<Instant> {
-        self.entries.by_timer.get(timer).map(|&(at, _)| at)
+        self.entries.find(*timer).map(|(at, _)| at)
     }
 
     /// Disarms every timer.
     pub fn clear(&mut self) {
-        let entries = &mut self.entries;
-        while let Some((_, timer)) = entries.by_time.pop_first() {
-            entries.by_timer.remove(&timer);
-        }
+        while self.entries.by_time.pop_first().is_some() {}
     }
 
     /// How many timers are armed.
     pub fn len(&self) -> usize {
-        self.entries.by_timer.len()
+        self.entries.by_time.len()
     }
 
     /// Whether none are armed.
     pub fn is_empty(&self) -> bool {
-        self.entries.by_timer.is_empty()
+        self.entries.by_time.is_empty()
     }
 
     /// The armed timers in the order they fire, each with its time as
@@ -141,7 +154,7 @@ impl<T: Ord + Clone, const N: usize> Timetable<T, N> {
             .entries
             .by_time
             .iter()
-            .map(|(&(at, _), timer)| (relative(at), timer.clone()))
+            .map(|(&(at, _), timer)| (relative(at), timer.0))
             .collect();
         let refused = self.refused.map(|refused| {
             (
@@ -160,7 +173,7 @@ impl<T: Ord + Clone, const N: usize> Timetable<T, N> {
     }
 }
 
-impl<T: Ord + Clone> Timetable<T> {
+impl<T: Ord + Copy> Timetable<T> {
     /// The timers and the note of what was refused, apart, for an
     /// environment that borrows both.
     pub(super) fn split(&mut self) -> (Sink<'_, T>, &mut Option<Refused>) {
@@ -168,26 +181,25 @@ impl<T: Ord + Clone> Timetable<T> {
     }
 }
 
-impl<T: Ord + Clone, const N: usize> Entries<T, N> {
+impl<T: Ord + Copy, const N: usize> Entries<T, N> {
     fn take_due(&mut self, now: Instant) -> Option<T> {
         let (&(at, _), _) = self.by_time.first()?;
         if at > now {
             return None;
         }
-        let (_, timer) = self.by_time.pop_first()?;
-        self.by_timer.remove(&timer);
+        let (_, Named(timer)) = self.by_time.pop_first()?;
         Some(timer)
     }
 }
 
 /// Where an environment's timers go: a stack's table itself, reached
 /// directly, or a part's place in its layer's timers.
-pub(super) enum Sink<'a, T> {
+pub(super) enum Sink<'a, T: Ord + Copy> {
     Table(&'a mut Entries<T, FIXED_PLACES>),
     Part(&'a mut dyn Alarms<T>),
 }
 
-impl<T: Ord + Clone> Sink<'_, T> {
+impl<T: Ord + Copy> Sink<'_, T> {
     pub(super) fn arm(&mut self, timer: T, at: Instant, now: Instant) -> Result<(), NotAfterNow> {
         match self {
             Sink::Table(entries) => entries.arm(timer, at, now),
@@ -237,9 +249,9 @@ pub(super) trait Alarms<T> {
     fn disarm_where(&mut self, which: &mut dyn FnMut(&T) -> bool);
 }
 
-impl<T: Ord + Clone, const N: usize> Alarms<T> for Entries<T, N> {
+impl<T: Ord + Copy, const N: usize> Alarms<T> for Entries<T, N> {
     fn arm(&mut self, timer: T, at: Instant, now: Instant) -> Result<(), NotAfterNow> {
-        let armed = self.by_timer.get(&timer).copied();
+        let armed = self.find(timer);
         // Armed again for the time it has, a timer stays as it is, due or
         // not: nothing is added, and it still fires once.
         if armed.is_some_and(|(armed, _)| armed == at) {
@@ -253,13 +265,12 @@ impl<T: Ord + Clone, const N: usize> Alarms<T> for Entries<T, N> {
         }
         let arming = self.armed;
         self.armed += 1;
-        self.by_time.insert((at, arming), timer.clone());
-        self.by_timer.insert(timer, (at, arming));
+        self.by_time.insert((at, arming), Named(timer));
         Ok(())
     }
 
     fn disarm(&mut self, timer: &T) -> bool {
-        match self.by_timer.remove(timer) {
+        match self.find(*timer) {
             Some(when) => {
                 self.by_time.remove(&when);
                 true
@@ -269,14 +280,14 @@ impl<T: Ord + Clone, const N: usize> Alarms<T> for Entries<T, N> {
     }
 
     fn disarm_where(&mut self, which: &mut dyn FnMut(&T) -> bool) {
-        let mut gone: Seq<T, N> = Seq::new();
-        for (timer, _) in self.by_timer.iter() {
+        let mut gone: Seq<(Instant, u64), N> = Seq::new();
+        for (when, Named(timer)) in self.by_time.iter() {
             if which(timer) {
-                gone.push(timer.clone());
+                gone.push(*when);
             }
         }
-        while let Some(timer) = gone.pop() {
-            self.disarm(&timer);
+        while let Some(when) = gone.pop() {
+            self.by_time.remove(&when);
         }
     }
 }
@@ -308,7 +319,7 @@ impl Armed {
     /// Has `timer` fire no later than `at`: arms it for `at` unless it is
     /// armed for that time or an earlier one. A time not later than now
     /// is refused as [`Env::arm`](super::Env::arm) refuses it.
-    pub fn by<E, T: Ord + Clone>(
+    pub fn by<E, T: Ord + Copy>(
         &mut self,
         env: &mut super::Env<'_, E, T>,
         timer: T,
@@ -335,7 +346,7 @@ impl Armed {
     }
 
     /// Disarms `timer`, if it is armed.
-    pub fn disarm<E, T: Ord + Clone>(&mut self, env: &mut super::Env<'_, E, T>, timer: &T) {
+    pub fn disarm<E, T: Ord + Copy>(&mut self, env: &mut super::Env<'_, E, T>, timer: &T) {
         if self.0.take().is_some() {
             env.disarm(timer);
         }
@@ -423,7 +434,7 @@ pub(super) struct Nested<'b, T, N> {
     pub(super) nest: N,
 }
 
-impl<T, Q: Clone, N: Nest<T, Q>> Alarms<Q> for Nested<'_, T, N> {
+impl<T, Q: Copy, N: Nest<T, Q>> Alarms<Q> for Nested<'_, T, N> {
     fn arm(&mut self, timer: Q, at: Instant, now: Instant) -> Result<(), NotAfterNow> {
         self.nest.armed(&timer);
         self.outer.arm(self.nest.wrap(timer), at, now)
@@ -431,7 +442,7 @@ impl<T, Q: Clone, N: Nest<T, Q>> Alarms<Q> for Nested<'_, T, N> {
 
     fn disarm(&mut self, timer: &Q) -> bool {
         self.nest.disarmed(timer);
-        self.outer.disarm(&self.nest.wrap(timer.clone()))
+        self.outer.disarm(&self.nest.wrap(*timer))
     }
 
     fn disarm_where(&mut self, which: &mut dyn FnMut(&Q) -> bool) {

@@ -18,9 +18,10 @@ use clap::{Parser, ValueEnum};
 
 use fictionet::stdlib::codec::Side;
 use fictionet::stdlib::protocols::qpack::{SyncMutation, TableMutation};
+use fictionet::world::Mutation;
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::children::{self, ChildrenOverMux};
-use fictionet_explore::codec::{DemuxModel, Reply};
+
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::http2_flow;
 use fictionet_explore::lab_clock::{LabClock, Task};
@@ -34,14 +35,16 @@ use fictionet_explore::route::{
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::stream::{self, Stream};
-use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
+use fictionet_explore::tcp_port_zero_binding::{
+    Allocation, Exhaustion, INSTALLATIONS, Preparation,
+};
 use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
 use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
 use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
-use fictionet_explore::world_core::{self, Variant, WorldCore};
+use fictionet_explore::world_core::{self, Bound, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
-use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, audit, explore, replay};
+use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, Watch, audit, explore, replay};
 use fictionet_explore::{qpack_feedback, qpack_storage, qpack_sync, qpack_table};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
@@ -65,8 +68,10 @@ enum Exploration {
     /// beside one that waits for nothing, which must be a deadlock, and
     /// beside one that sleeps, which must hold.
     LabClock,
-    /// The world core one proc's step at a time, which must hold, and its
-    /// five controls, each of which must break the property it names.
+    /// The world core with each proc's step a free choice among the core's
+    /// primitives, which must hold, its cases of a shared node and of a
+    /// tree, which must hold, and its ten controls, each of which
+    /// must break the property it names.
     WorldCore,
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
@@ -92,16 +97,17 @@ enum Exploration {
     Websocket,
     /// QPACK synchronization, feedback ownership and allocated table storage.
     Qpack,
-    /// Demultiplexer accounting and scheduling, which must hold.
+    /// Demultiplexer accounting and scheduling through every order of
+    /// eleven owner calls, which must hold, and its three controls.
     Codec,
-    /// Ordered bytes, holes and ends through the passive TCP observer,
-    /// which must hold, and its six controls.
+    /// Ordered bytes, holes and ends through the passive TCP observer in
+    /// five setups, which must hold, and its nine controls.
     Observer,
     /// Stream framing and placement, HTTP pairing and passive HPACK
-    /// tables, which must hold, and their wrong public adapters.
+    /// tables, which must hold, and their twenty controls.
     Dissector,
     /// Encrypted records through the passive TLS session, which must
-    /// hold, and its two controls.
+    /// hold, and its eight controls.
     DissectorTls,
     /// Bounded HTTP/2 reader, directional session and detection checks.
     Http2Layer,
@@ -154,6 +160,7 @@ impl Exploration {
     fn run(self) -> usize {
         match self {
             Exploration::TlsDns => {
+                use fictionet::stdlib::world::net::dns::encrypted::DnsMutation;
                 use fictionet_explore::tls_contract_dns::{Adapter, Contract, Mode, Violation};
                 let mut failures = 0;
                 for mode in [Mode::Dot, Mode::HttpOne, Mode::HttpTwo] {
@@ -162,6 +169,7 @@ impl Exploration {
                         &Contract {
                             mode,
                             adapter: Adapter::Correct,
+                            mutation: DnsMutation::None,
                         },
                         Expect::Holds,
                     ));
@@ -187,7 +195,26 @@ impl Exploration {
                 ] {
                     failures += usize::from(!breaks(
                         &format!("encrypted DNS {mode:?} {adapter:?}"),
-                        &Contract { mode, adapter },
+                        &Contract {
+                            mode,
+                            adapter,
+                            mutation: DnsMutation::None,
+                        },
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                for (mutation, expected) in [
+                    (DnsMutation::KeepAsked, Violation::Progress),
+                    (DnsMutation::NewestFirst, Violation::ResponseOrder),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("encrypted DNS Dot {mutation:?} (control)"),
+                        &Contract {
+                            mode: Mode::Dot,
+                            adapter: Adapter::Correct,
+                            mutation,
+                        },
                         expected,
                         |v| *v,
                     ));
@@ -226,64 +253,95 @@ impl Exploration {
                 failures
             }
             Exploration::TlsWrite => {
+                use fictionet::stdlib::services::stack::WriteMutation;
                 use fictionet_explore::tls_write::{Violation, Writes};
-                failed([
-                    check(
-                        "opened stream with partial admission",
-                        &Writes {
-                            admission: 1,
-                            wakes: true,
-                        },
+                let writes = |admission, wakes, mutation| Writes {
+                    admission,
+                    wakes,
+                    mutation,
+                };
+                let mut failures = failed([
+                    audited(
+                        "opened stream, a stack that takes two bytes a write (Write_base)",
+                        &writes(2, true, WriteMutation::None),
                         Expect::Holds,
                     ),
-                    check(
-                        "opened stream with whole admission",
-                        &Writes {
-                            admission: 2,
-                            wakes: true,
-                        },
+                    audited(
+                        "opened stream, a stack that takes one byte a write",
+                        &writes(1, true, WriteMutation::None),
                         Expect::Holds,
                     ),
                     breaks(
                         "opened stream with a carrier that loses wakes (control)",
-                        &Writes {
-                            admission: 2,
-                            wakes: false,
-                        },
+                        &writes(2, false, WriteMutation::None),
                         Violation::NoHang,
                         |v| *v,
                     ),
-                ])
+                ]);
+                for (mutation, admission, expected) in [
+                    (
+                        WriteMutation::ConfirmWhole,
+                        1,
+                        Violation::ConfirmedIsTheCallers,
+                    ),
+                    (WriteMutation::SettleAll, 2, Violation::NoDuplicate),
+                    (WriteMutation::ForgetWrite, 2, Violation::NoDuplicate),
+                    (WriteMutation::LookFirst, 2, Violation::NoHang),
+                ] {
+                    failures += usize::from(!breaks(
+                        &format!("opened stream {mutation:?} (control)"),
+                        &writes(admission, true, mutation),
+                        expected,
+                        |v| *v,
+                    ));
+                }
+                failures
             }
             Exploration::TlsContract => {
-                use fictionet_explore::tls_contract_secure::{Adapter, Contract, Violation};
-                let mut failures = usize::from(!check(
-                    "secure application contract",
-                    &Contract {
-                        adapter: Adapter::Correct,
-                    },
+                use fictionet_explore::tls_contract_secure::{self, Adapter, Contract, Violation};
+                let mut failures = usize::from(!audited(
+                    "secure application contract (Secure_base, Secure_live)",
+                    &Contract::new(Adapter::Correct),
                     Expect::Holds,
                 ));
                 for (adapter, expected) in [
                     (Adapter::ReverseBytes, Violation::InOrder),
                     (Adapter::DuplicateData, Violation::ExactlyOnce),
-                    (Adapter::DropData, Violation::Progress),
                     (Adapter::WrongProtocol, Violation::NegotiatedValue),
-                    (Adapter::DropControl, Violation::ControlProgress),
                     (Adapter::PrematureEstablished, Violation::Deferred),
                     (
                         Adapter::ConcealFailure,
                         Violation::NoPlaintextOutsideEstablished,
                     ),
-                    (Adapter::ConcealEstablishment, Violation::FactoryProgress),
                 ] {
                     failures += usize::from(!breaks(
                         &format!("secure application {adapter:?} (control)"),
-                        &Contract { adapter },
+                        &Contract::new(adapter),
                         expected,
                         |v| *v,
                     ));
                 }
+                for (adapter, expected) in [
+                    (Adapter::DropData, Violation::Progress),
+                    (Adapter::DropControl, Violation::ControlProgress),
+                    (Adapter::ConcealEstablishment, Violation::FactoryProgress),
+                ] {
+                    failures += usize::from(!owes(
+                        &format!("secure application {adapter:?} (control)"),
+                        &Contract::new(adapter),
+                        &[expected],
+                        tls_contract_secure::owed,
+                    ));
+                }
+                failures += usize::from(!breaks(
+                    "secure application with its factory kept after use (control)",
+                    &Contract {
+                        adapter: Adapter::Correct,
+                        keeps_factory: true,
+                    },
+                    Violation::FactoryOnce,
+                    |v| *v,
+                ));
                 use fictionet_explore::tls_contract_listener as listener;
                 failures += usize::from(!check(
                     "TLS listener selection",
@@ -316,81 +374,112 @@ impl Exploration {
                 failures
             }
             Exploration::TlsLayer => {
-                use fictionet_explore::tls_layer::{
-                    Consumer, HandshakeProperty, Property, TlsFailureSchedules,
-                    TlsHandshakeSchedules, TlsLayerSchedules,
-                };
-                let mut failures = usize::from(!check(
-                    "TLS handshake failure and late selection",
-                    &TlsHandshakeSchedules::default(),
+                use fictionet::stdlib::services::tls::TlsMutation;
+                use fictionet_explore::tls_layer::{self, LeadsTo, Property, Setup, TlsLayerModel};
+                let tls13 = &rustls::version::TLS13;
+                let mut failures = 0;
+                for version in [&rustls::version::TLS12, tls13] {
+                    for (name, setup) in [
+                        ("Layer_base", Setup::BASE),
+                        ("Layer_live_base", Setup::LIVE),
+                        ("Layer_repeat_base", Setup::REPEAT),
+                    ] {
+                        failures += usize::from(!audited(
+                            &format!("TLS layer {:?}, {name}", version.version),
+                            &TlsLayerModel::new(version, setup),
+                            Expect::Holds,
+                        ));
+                    }
+                }
+                failures += usize::from(!audited(
+                    "TLS layer TLSv1_3, Layer_base with early data",
+                    &TlsLayerModel::new(tls13, Setup::EARLY),
                     Expect::Holds,
                 ));
-                for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
-                    failures += usize::from(!check(
-                        &format!("TLS fatal record {:?}", version.version),
-                        &TlsFailureSchedules::new(version),
-                        Expect::Holds,
-                    ));
-                    failures += usize::from(!check(
-                        &format!("TLS layer {:?}", version.version),
-                        &TlsLayerSchedules::new(version),
-                        Expect::Holds,
-                    ));
-                }
-                for (consumer, property) in [
-                    (Consumer::DuplicateCompletion, Property::ExactlyOnce),
-                    (Consumer::DropPlaintext, Property::PlaintextDelivered),
-                    (Consumer::PrematureCarrier, Property::CreditAfterDelivery),
-                    (Consumer::RepeatEnd, Property::OneEnd),
+                for (mutation, setup, property) in [
                     (
-                        Consumer::AcceptClosingWrite,
+                        TlsMutation::LoudAfterClose,
+                        Setup::BASE,
+                        Property::NoWriteAfterEnd,
+                    ),
+                    (
+                        TlsMutation::AnswerAfterFailure,
+                        Setup::BASE,
+                        Property::NoWriteAfterEnd,
+                    ),
+                    (
+                        TlsMutation::UncheckedWritten,
+                        Setup::REPEAT,
+                        Property::Bounded,
+                    ),
+                    (
+                        TlsMutation::UncountedAlert,
+                        Setup::BASE,
+                        Property::Conservation,
+                    ),
+                    (
+                        TlsMutation::NoFence,
+                        Setup::BASE,
+                        Property::CreditAfterDelivery,
+                    ),
+                    (TlsMutation::KeepCredit, Setup::BASE, Property::ExactlyOnce),
+                    (
+                        TlsMutation::WriteWhileHandshaking,
+                        Setup::EARLY,
+                        Property::NoWriteBeforeHandshake,
+                    ),
+                    (
+                        TlsMutation::TakeEarlyData,
+                        Setup::EARLY,
+                        Property::NoReadBeforeHandshake,
+                    ),
+                    (
+                        TlsMutation::WriteWhileClosing,
+                        Setup::BASE,
                         Property::NoPlaintextAfterClose,
                     ),
-                    (Consumer::DropCompletion, Property::FlushedMeansCredited),
-                    (Consumer::EndBeforeDrain, Property::EndAfterDrainInv),
-                    (Consumer::WriteAfterEnd, Property::NoWriteAfterEnd),
-                    (Consumer::WriteAfterReset, Property::ResetStops),
-                    (Consumer::UntrackedWrite, Property::Conservation),
-                    (Consumer::SuppressWritten, Property::PendingResolves),
+                    (
+                        TlsMutation::EndBeforeDrain,
+                        Setup::BASE,
+                        Property::EndAfterDrain,
+                    ),
+                    (TlsMutation::EndAgain, Setup::BASE, Property::OneEnd),
+                    (
+                        TlsMutation::AbortKeepsOutput,
+                        Setup::BASE,
+                        Property::ResetStops,
+                    ),
+                    (
+                        TlsMutation::IgnoreWritten,
+                        Setup::BASE,
+                        Property::FlushedMeansCredited,
+                    ),
                 ] {
                     failures += usize::from(!breaks(
-                        &format!("TLS layer {consumer:?} (control)"),
-                        &TlsLayerSchedules::new(&rustls::version::TLS13).with_consumer(consumer),
+                        &format!("TLS layer {mutation:?} (control)"),
+                        &TlsLayerModel::new(tls13, setup).mutated(mutation),
                         property,
                         |v| *v,
                     ));
                 }
-                for (consumer, property) in [
+                for (mutation, owed) in [
+                    (TlsMutation::IgnoreWritten, &[LeadsTo::PendingResolves][..]),
                     (
-                        Consumer::AcceptEarlyWrite,
-                        HandshakeProperty::NoWriteBeforeHandshake,
+                        TlsMutation::KeepWrittenAlert,
+                        &[LeadsTo::FailureReported, LeadsTo::CloseCompletes][..],
                     ),
                     (
-                        Consumer::EarlyPlaintext,
-                        HandshakeProperty::NoReadBeforeHandshake,
-                    ),
-                    (Consumer::IgnoreExcessCompletion, HandshakeProperty::Bounded),
-                    (
-                        Consumer::LateAnswer,
-                        HandshakeProperty::Boundary(Property::NoWriteAfterEnd),
+                        TlsMutation::NoReadAfterClose,
+                        &[LeadsTo::PlaintextDelivered][..],
                     ),
                 ] {
-                    failures += usize::from(!breaks(
-                        &format!("TLS handshake {consumer:?} (control)"),
-                        &TlsHandshakeSchedules::default().with_consumer(consumer),
-                        property,
-                        |v| *v,
-                    ));
-                }
-                for (consumer, property) in [
-                    (Consumer::DropCiphertext, HandshakeProperty::FailureReported),
-                    (Consumer::DropEnd, HandshakeProperty::CloseCompletes),
-                ] {
-                    failures += usize::from(!breaks(
-                        &format!("TLS failure {consumer:?} (control)"),
-                        &TlsFailureSchedules::new(&rustls::version::TLS13).with_consumer(consumer),
-                        property,
-                        |v| *v,
+                    failures += usize::from(!owes(
+                        &format!("TLS layer {mutation:?} (control)"),
+                        &TlsLayerModel::new(tls13, Setup::LIVE)
+                            .mutated(mutation)
+                            .liveness_only(),
+                        owed,
+                        tls_layer::owed,
                     ));
                 }
                 failures
@@ -698,32 +787,87 @@ impl Exploration {
             Exploration::Http2Composition => http2_composition(),
             Exploration::Http2Switch => http2_switch(),
             Exploration::Dissector => dissectors(),
-            Exploration::DissectorTls => failed([
-                check(
-                    "TLS records with early and refused data",
-                    &fictionet_explore::dissector_tls::TlsRecords::new(true, 1, true),
-                    Expect::Holds,
-                ),
-                check(
-                    "TLS records through two key updates",
-                    &fictionet_explore::dissector_tls::TlsRecords::new(false, 2, false),
-                    Expect::Holds,
-                ),
-                breaks(
-                    "TLS inner protocol drops gaps (control)",
-                    &fictionet_explore::dissector_tls::TlsRecords::new(true, 1, true)
-                        .with_adapter(fictionet_explore::dissector_tls::Adapter::DropGaps),
-                    fictionet_explore::dissector_tls::Property::NoSilentHole,
-                    |violation| *violation,
-                ),
-                breaks(
-                    "TLS inner protocol treats truncated ends as clean (control)",
-                    &fictionet_explore::dissector_tls::TlsRecords::new(false, 1, false)
-                        .with_adapter(fictionet_explore::dissector_tls::Adapter::CleanEnds),
-                    fictionet_explore::dissector_tls::Property::InnerEndClean,
-                    |violation| *violation,
-                ),
-            ]),
+            Exploration::DissectorTls => {
+                use fictionet_explore::dissector_tls::{Property, TlsMutation, TlsRecords};
+                let mut failures = failed([
+                    check(
+                        "TLS records with early and refused data",
+                        &fictionet_explore::dissector_tls::TlsRecords::new(true, 1, true),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "TLS records through two key updates",
+                        &fictionet_explore::dissector_tls::TlsRecords::new(false, 2, false),
+                        Expect::Holds,
+                    ),
+                ]);
+                for (name, mutation, early, refused, expected) in [
+                    (
+                        "TLS retries old nonces",
+                        TlsMutation::CheckSeq,
+                        false,
+                        false,
+                        Property::OpenedInOrder,
+                    ),
+                    (
+                        "TLS advances after failed authentication",
+                        TlsMutation::KeepSeq,
+                        false,
+                        false,
+                        Property::KeysInStep,
+                    ),
+                    (
+                        "TLS omits application key trial",
+                        TlsMutation::AppAtZero,
+                        false,
+                        false,
+                        Property::KeysInStep,
+                    ),
+                    (
+                        "TLS updates the other direction",
+                        TlsMutation::UpdateOwn,
+                        false,
+                        false,
+                        Property::KeysInStep,
+                    ),
+                    (
+                        "TLS retains the old sequence after update",
+                        TlsMutation::ResetSeq,
+                        false,
+                        false,
+                        Property::KeysInStep,
+                    ),
+                    (
+                        "TLS omits unopened record evidence",
+                        TlsMutation::MarkUnopened,
+                        true,
+                        false,
+                        Property::NoSilentHole,
+                    ),
+                    (
+                        "TLS ends a cut record cleanly",
+                        TlsMutation::WholeEnd,
+                        true,
+                        false,
+                        Property::InnerEndClean,
+                    ),
+                    (
+                        "TLS forwards refused plaintext",
+                        TlsMutation::AppDataOnly,
+                        true,
+                        true,
+                        Property::InnerOnlyAppData,
+                    ),
+                ] {
+                    failures += usize::from(!breaks(
+                        name,
+                        &TlsRecords::new(early, 1, refused).with_mutation(mutation),
+                        expected,
+                        |violation| *violation,
+                    ));
+                }
+                failures
+            }
             Exploration::Observer => {
                 use fictionet_explore::observer::{Capture, Control, Expected, Violation, run};
                 let mut failed = 0;
@@ -732,7 +876,6 @@ impl Exploration {
                     let report = run(Capture {
                         bytes,
                         segments,
-                        packets: 2,
                         waiting,
                         control,
                     });
@@ -744,9 +887,13 @@ impl Exploration {
                         began.elapsed()
                     );
                 };
-                for (bytes, segments, waiting) in
-                    [(3, 1, 1000), (3, 0, 1000), (4, 2, 1000), (3, 1, 0)]
-                {
+                for (bytes, segments, waiting) in [
+                    (3, 1, 1000),
+                    (3, 0, 1000),
+                    (3, 2, 1000),
+                    (4, 2, 1000),
+                    (3, 1, 0),
+                ] {
                     case(bytes, segments, waiting, Control::None, Expected::Holds);
                 }
                 for (control, expected) in [
@@ -767,30 +914,70 @@ impl Exploration {
                         Control::OmitEvictionEnds,
                         Expected::Violated(Violation::ClosedAfterEnds),
                     ),
-                    (Control::OmitClosed, Expected::Deadlock),
+                    (
+                        Control::OmitClosed,
+                        Expected::Violated(Violation::EventuallyClosed),
+                    ),
+                    (
+                        Control::ForgetDroppedHoles,
+                        Expected::Violated(Violation::CutShortIncomplete),
+                    ),
+                    (
+                        Control::ForgetReplacedHoles,
+                        Expected::Violated(Violation::CutShortIncomplete),
+                    ),
+                    (
+                        Control::SendCommand,
+                        Expected::Violated(Violation::NeverSends),
+                    ),
                 ] {
-                    case(3, 1, 1000, control, expected);
+                    case(
+                        3,
+                        if control == Control::ForgetDroppedHoles {
+                            0
+                        } else {
+                            2
+                        },
+                        if control == Control::OmitEvictionEnds {
+                            0
+                        } else {
+                            1000
+                        },
+                        control,
+                        expected,
+                    );
                 }
                 failed
             }
-            Exploration::Codec => (0..=2)
-                .map(|initial_held| {
-                    [Reply::Item, Reply::Need, Reply::End, Reply::Error]
-                        .into_iter()
-                        .map(|reply| {
-                            usize::from(!check(
-                                &format!("demultiplexer with {initial_held} held and {reply:?}"),
-                                &DemuxModel {
-                                    steps: 4,
-                                    initial_held,
-                                    reply,
-                                },
-                                Expect::Holds,
-                            ))
-                        })
-                        .sum::<usize>()
+            Exploration::Codec => {
+                use fictionet_explore::codec::{CALLS, Control, Violation, run};
+                [
+                    (Control::Correct, None),
+                    (Control::AdmitUnchargedFactory, Some(Violation::BudgetKept)),
+                    (Control::ForgetExcess, Some(Violation::BudgetKept)),
+                    (Control::BlameUnchanged, Some(Violation::BudgetKept)),
+                ]
+                .into_iter()
+                .filter(|&(control, expected)| {
+                    let began = Instant::now();
+                    let report = run(control);
+                    let met = match (&report.verdict, expected) {
+                        (Verdict::HoldsToDepth { depth }, None) => *depth == CALLS,
+                        (Verdict::Violated { violation, .. }, Some(expected)) => {
+                            *violation == expected
+                        }
+                        _ => false,
+                    };
+                    let mark = if met { "ok" } else { "FAILED" };
+                    println!(
+                        "{mark}: demultiplexer through every order of {CALLS} owner calls, \
+                         {control:?}, expected {expected:?}, in {:.2?}, {report}",
+                        began.elapsed()
+                    );
+                    !met
                 })
-                .sum(),
+                .count()
+            }
             Exploration::Qpack => {
                 let mut failures = failed([
                     check(
@@ -977,7 +1164,13 @@ impl Exploration {
             Exploration::TcpPortZero => failed([
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
-                check("TCP host preparation", &Preparation, Expect::Holds),
+                check(
+                    "TCP host preparation",
+                    &Preparation {
+                        installations: INSTALLATIONS,
+                    },
+                    Expect::Holds,
+                ),
                 audited(
                     "TCP socket port identity and lifecycle",
                     &SocketLifecycle {
@@ -1226,60 +1419,113 @@ impl Exploration {
                 failed([spins, hangs, sleeps])
             }
             Exploration::WorldCore => {
-                let core = |variant| WorldCore { variant };
+                let core = |variant| WorldCore {
+                    variant,
+                    bound: match variant {
+                        Variant::Holds => Bound::HOLDS,
+                        Variant::Without(_) => Bound::MUTATIONS,
+                        _ => Bound::CONTROLS,
+                    },
+                };
                 let property = |broken: &world_core::Broken| broken.property();
-                failed([
-                    check("world core", &core(Variant::Holds), Expect::Holds),
-                    check(
-                        "world core with a proc that declares nothing (control)",
-                        &core(Variant::Silent),
-                        Expect::Deadlock,
-                    ),
-                    check(
-                        "world core with a proc that goes again for nothing (control)",
-                        &core(Variant::Spins),
-                        Expect::ClockStill,
-                    ),
-                    check(
-                        "world core with a proc that goes again and arms a wake each step (control)",
-                        &core(Variant::ArmsAndSpins),
-                        Expect::ClockStill,
-                    ),
-                    check(
-                        "world core with a proc that goes again and spawns a child each step (control)",
-                        &core(Variant::SpawnsAndSpins),
-                        Expect::ClockStill,
-                    ),
-                    check(
-                        "world core with two procs that wait for each other (control)",
-                        &core(Variant::Crossed),
-                        Expect::Deadlock,
-                    ),
-                    breaks(
-                        "world core under a lab that moves time with procs ready (control)",
-                        &core(Variant::HastyLab),
-                        world_core::Property::WakeOnce,
-                        property,
-                    ),
-                    breaks(
-                        "world core with an allocator that polls (control)",
-                        &core(Variant::Polls),
-                        world_core::Property::RoomFits,
-                        property,
-                    ),
-                    breaks(
-                        "world core with a root that says a twig under it is its branch's (control)",
-                        &core(Variant::Strays),
-                        world_core::Property::CancelReaches,
-                        property,
-                    ),
-                    breaks(
-                        "world core with a branch that notes its end before its twig's (control)",
-                        &core(Variant::EndsFirst),
-                        world_core::Property::ChildrenFirst,
-                        property,
-                    ),
-                ])
+                let kept = usize::from(!check(
+                    "world core with the tree, every rule of the core kept",
+                    &core(Variant::Without(Mutation::None)),
+                    Expect::Holds,
+                ));
+                let without: usize = world_core::CONTROLS
+                    .into_iter()
+                    .map(|(mutation, broken, model)| {
+                        let name = format!(
+                            "world core with the tree, without the rule {mutation:?} takes out, as {model} (control)"
+                        );
+                        usize::from(!breaks(
+                            &name,
+                            &core(Variant::Without(mutation)),
+                            broken,
+                            property,
+                        ))
+                    })
+                    .sum();
+                kept + without
+                    + failed([
+                        check("world core", &core(Variant::Holds), Expect::Holds),
+                        check(
+                            "world core with a proc that declares nothing (control)",
+                            &core(Variant::Silent),
+                            Expect::Deadlock,
+                        ),
+                        check(
+                            "world core with a proc that goes again for nothing (control)",
+                            &core(Variant::Spins),
+                            Expect::ClockStill,
+                        ),
+                        check(
+                            "world core with a proc that goes again and arms a wake each step (control)",
+                            &core(Variant::ArmsAndSpins),
+                            Expect::ClockStill,
+                        ),
+                        check(
+                            "world core with a proc that goes again and spawns a child each step (control)",
+                            &core(Variant::SpawnsAndSpins),
+                            Expect::ClockStill,
+                        ),
+                        check(
+                            "world core with two procs that wait for each other (control)",
+                            &core(Variant::Crossed),
+                            Expect::Deadlock,
+                        ),
+                        breaks(
+                            "world core under a lab that moves time with procs ready (control)",
+                            &core(Variant::HastyLab),
+                            world_core::Property::WakeOnce,
+                            property,
+                        ),
+                        breaks(
+                            "world core with an allocator that polls (control)",
+                            &core(Variant::Polls),
+                            world_core::Property::RoomFits,
+                            property,
+                        ),
+                        check(
+                            "world core with a wait at a shared node that only a timer frees",
+                            &core(Variant::SharedRoom),
+                            Expect::Holds,
+                        ),
+                        check(
+                            "world core with small charges passing a wait until it reserves",
+                            &core(Variant::SharedTraffic),
+                            Expect::Holds,
+                        ),
+                        breaks(
+                            "world core with small charges passing a wait that never reserves (control)",
+                            &core(Variant::Starves),
+                            world_core::Property::NoStarvation,
+                            property,
+                        ),
+                        check(
+                            "world core with an end let go while a send on it waits for room",
+                            &core(Variant::LetsGo),
+                            Expect::Holds,
+                        ),
+                        check(
+                            "world core with a tree whose root ends its branch",
+                            &core(Variant::Tree),
+                            Expect::Holds,
+                        ),
+                        breaks(
+                            "world core with a root that says a twig under it is its branch's (control)",
+                            &core(Variant::Strays),
+                            world_core::Property::CancelReaches,
+                            property,
+                        ),
+                        breaks(
+                            "world core with a branch that notes its end before its twig's (control)",
+                            &core(Variant::EndsFirst),
+                            world_core::Property::ChildrenFirst,
+                            property,
+                        ),
+                    ])
             }
             Exploration::WorldEdge => {
                 let property = |broken: &world_edge::Broken| broken.property();
@@ -1490,7 +1736,7 @@ const ROUTE_UP: u8 = 3;
 /// Tokens the routing exploration sends from above.
 const ROUTE_DOWN: u8 = 2;
 
-/// Runs the passive dissector cases and their wrong public adapters.
+/// Runs the passive dissector cases and their production mutations.
 fn dissectors() -> usize {
     use fictionet_explore::dissector::{hpack, pairing, stream};
     let mut failures = 0;
@@ -1500,24 +1746,30 @@ fn dissectors() -> usize {
             &hpack::Hpack {
                 blocks,
                 directions: 2,
-                adapter: hpack::Adapter::Correct,
+                mutation: hpack::Mutation::Correct,
             },
             Expect::Holds,
         ));
     }
-    for adapter in [hpack::Adapter::OmitUnread, hpack::Adapter::OmitGap] {
+    for mutation in [
+        hpack::Mutation::StrictSure,
+        hpack::Mutation::ForgetUnsure,
+        hpack::Mutation::CapUnsure,
+        hpack::Mutation::UnknownNameForgets,
+        hpack::Mutation::GapStops,
+    ] {
         failures += usize::from(!breaks(
-            &format!("passive HPACK {adapter:?} (control)"),
+            &format!("passive HPACK {mutation:?} (control)"),
             &hpack::Hpack {
-                blocks: 3,
+                blocks: 4,
                 directions: 1,
-                adapter,
+                mutation,
             },
             hpack::Violation::InStep,
             |violation| *violation,
         ));
     }
-    for prefill in [0, 63] {
+    for (prefill, capacity) in [(0, 1), (0, 2), (0, 64), (63, 64)] {
         for mask in 0..16 {
             let requests = (0..4)
                 .map(|bit| {
@@ -1529,34 +1781,54 @@ fn dissectors() -> usize {
                 })
                 .collect();
             failures += usize::from(!check(
-                &format!("HTTP pairing methods {mask:04b}, prefill {prefill}"),
+                &format!(
+                    "HTTP pairing methods {mask:04b}, a queue of {capacity}, prefill {prefill}"
+                ),
                 &pairing::Pairing {
                     requests,
                     gaps: 2,
                     prefill,
-                    adapter: pairing::Adapter::Correct,
+                    capacity,
+                    mutation: pairing::Mutation::Correct,
                 },
                 Expect::Holds,
             ));
         }
     }
-    for adapter in [
-        pairing::Adapter::OmitRequestGap,
-        pairing::Adapter::OmitResponseGap,
+    for mutation in [
+        pairing::Mutation::MarkRequestGap,
+        pairing::Mutation::ForgetOnResponseGap,
+        pairing::Mutation::NoHeadForgets,
+        pairing::Mutation::MarkFull,
+        pairing::Mutation::Sticky,
+        pairing::Mutation::PopEach,
     ] {
+        let property = if mutation == pairing::Mutation::PopEach {
+            pairing::Violation::PairedWithoutLoss
+        } else {
+            pairing::Violation::FramedByItsRequest
+        };
         failures += usize::from(!breaks(
-            &format!("HTTP pairing {adapter:?} (control)"),
-            &pairing::Pairing {
-                requests: vec![
-                    pairing::Method::Head,
-                    pairing::Method::Get,
-                    pairing::Method::Head,
-                ],
-                gaps: 1,
-                prefill: 0,
-                adapter,
+            &format!("HTTP pairing {mutation:?} (control)"),
+            &Watch {
+                model: &pairing::Pairing {
+                    requests: vec![
+                        pairing::Method::Head,
+                        pairing::Method::Get,
+                        pairing::Method::Head,
+                    ],
+                    gaps: 1,
+                    prefill: 0,
+                    capacity: if mutation == pairing::Mutation::MarkFull {
+                        1
+                    } else {
+                        2
+                    },
+                    mutation,
+                },
+                property,
             },
-            pairing::Violation::FramedByItsRequest,
+            property,
             |violation| *violation,
         ));
     }
@@ -1565,65 +1837,68 @@ fn dissectors() -> usize {
             &format!("stream framing {kind:?}"),
             &stream::Stream {
                 kind,
-                adapter: stream::Adapter::Correct,
-                property: None,
+                mutation: stream::Mutation::Correct,
             },
             Expect::Holds,
         ));
     }
-    for (kind, adapter, property) in [
+    for (kind, mutation, property) in [
         (
             stream::Kind::Close,
-            stream::Adapter::DiscardFin,
+            stream::Mutation::DiscardFin,
             stream::Violation::FinFinishesHeld,
         ),
         (
             stream::Kind::Close,
-            stream::Adapter::FinishReset,
+            stream::Mutation::FinishReset,
+            stream::Violation::OthersDiscardHeld,
+        ),
+        (
+            stream::Kind::Head,
+            stream::Mutation::FinishReset,
             stream::Violation::OthersDiscardHeld,
         ),
         (
             stream::Kind::Stop,
-            stream::Adapter::OmitGap,
+            stream::Mutation::OmitGap,
             stream::Violation::StopsAfterGap,
         ),
         (
             stream::Kind::Stop,
-            stream::Adapter::KeepReading,
+            stream::Mutation::KeepReading,
             stream::Violation::ItemsAreMessages,
         ),
         (
             stream::Kind::Head,
-            stream::Adapter::KeepAlignment,
+            stream::Mutation::KeepAlignment,
             stream::Violation::ItemsAreMessages,
         ),
         (
             stream::Kind::Head,
-            stream::Adapter::KeepBuffer,
+            stream::Mutation::KeepBuffer,
             stream::Violation::NoJoinAcrossGap,
         ),
         (
             stream::Kind::Close,
-            stream::Adapter::KeepPlacement,
+            stream::Mutation::KeepPlacement,
             stream::Violation::PointsOnlyIntoItsPacket,
         ),
         (
             stream::Kind::Head,
-            stream::Adapter::LastPacket,
+            stream::Mutation::LastPacket,
             stream::Violation::PointsOnlyIntoItsPacket,
         ),
         (
             stream::Kind::Close,
-            stream::Adapter::OmitEarlyEnd,
+            stream::Mutation::OmitEarlyEnd,
             stream::Violation::FinFinishesHeld,
         ),
     ] {
         failures += usize::from(!breaks(
-            &format!("stream {kind:?} {adapter:?} (control)"),
-            &stream::Stream {
-                kind,
-                adapter,
-                property: Some(property),
+            &format!("stream {kind:?} {mutation:?} (control)"),
+            &Watch {
+                model: &stream::Stream { kind, mutation },
+                property,
             },
             property,
             |violation| *violation,
@@ -2561,6 +2836,31 @@ fn breaks<M: Model, P: Debug + PartialEq>(
     );
     let mark = if met { "ok" } else { "FAILED" };
     println!("{mark}: {name}, expected a state that breaks {property:?}, in {took:.2?}, {report}");
+    met
+}
+
+/// Explores `model`, prints the report, and says whether it found an
+/// execution on which the recurring predicate fails, ending or cycling at
+/// a state that still owes every one of `properties`, which `owed` reads
+/// from the state its path replays to.
+fn owes<M: Model, P: Debug + PartialEq>(
+    name: &str,
+    model: &M,
+    properties: &[P],
+    owed: impl Fn(&M::State) -> Vec<P>,
+) -> bool {
+    let (report, took) = timed(model);
+    let met = match &report.verdict {
+        Verdict::Recurrence { path, .. } => {
+            let owed = owed(&replay(model, path));
+            properties.iter().all(|property| owed.contains(property))
+        }
+        _ => false,
+    };
+    let mark = if met { "ok" } else { "FAILED" };
+    println!(
+        "{mark}: {name}, expected an execution that never meets {properties:?}, in {took:.2?}, {report}"
+    );
     met
 }
 

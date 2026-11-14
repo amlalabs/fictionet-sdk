@@ -2222,3 +2222,25 @@ fn the_login_grace_ends_only_a_connection_that_has_not_authenticated() {
         assert!(driver.timers().is_empty());
     }
 }
+
+/// A login grace of zero is no limit, as OpenSSH's `LoginGraceTime 0`:
+/// the connection starts, arms no login timer, and is still open long
+/// after without authenticating.
+#[test]
+fn a_login_grace_of_zero_never_ends_the_connection() {
+    let mut layer = layer();
+    Arc::make_mut(&mut layer.config).login_grace = Duration::ZERO;
+    let mut driver = crate::stdlib::layer::Driver::new(
+        layer,
+        Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(1))),
+        Budget::new(4 << 20),
+        Instant::ZERO,
+    );
+    driver.run().unwrap();
+    assert!(driver.layer().started, "the connection started");
+    assert_eq!(driver.timers().get(&Timer::Login), None);
+    driver.set_now(Instant::ZERO + Duration::from_secs(24 * 60 * 60));
+    driver.run().unwrap();
+    assert!(!driver.layer().ended);
+    assert!(driver.layer().user.is_none(), "not authenticated");
+}

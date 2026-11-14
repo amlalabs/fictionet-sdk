@@ -2,6 +2,7 @@
 
 use crate::{Model, StateKey};
 use fictionet::Budget;
+pub use fictionet::stdlib::dissect::http2::HpackMutation as Mutation;
 use fictionet::stdlib::dissect::http2::PartialTable;
 use fictionet::stdlib::protocols::{fields::Fields, hpack, prefix_int};
 
@@ -29,19 +30,11 @@ pub struct Choice {
     pub delivery: Delivery,
 }
 
-/// A capture adapter can lose the reset notification supplied by its caller.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Adapter {
-    Correct,
-    OmitUnread,
-    OmitGap,
-}
-
 /// Exhaustively varies the blocks and capture delivery in each direction.
 pub struct Hpack {
     pub blocks: usize,
     pub directions: usize,
-    pub adapter: Adapter,
+    pub mutation: Mutation,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -87,7 +80,7 @@ fn block_bytes(block: Block, serial: usize) -> Vec<u8> {
             };
             prefix_int::write(&mut bytes, 6, 0x40, index).unwrap();
             if index == 0 {
-                bytes.extend_from_slice(&[1, b'x']);
+                bytes.push(0);
             }
             prefix_int::write(&mut bytes, 7, 0, size as u64).unwrap();
             bytes.extend(std::iter::repeat_n(serial as u8, size));
@@ -137,8 +130,18 @@ impl Model for Hpack {
         assert!((1..=2).contains(&self.directions));
         State {
             dirs: std::array::from_fn(|_| Direction {
-                endpoint: hpack::Table::new(hpack::MAX_TABLE),
-                passive: PartialTable::default(),
+                endpoint: {
+                    let mut table = hpack::Table::new(hpack::MAX_TABLE);
+                    endpoint_read(&mut table, &block_bytes(Block::Resize(96), 0)).unwrap();
+                    table
+                },
+                passive: {
+                    let mut table = PartialTable::explore(112, self.mutation);
+                    table
+                        .decode_block(&block_bytes(Block::Resize(96), 0), hpack::MAX_DECODED)
+                        .unwrap();
+                    table
+                },
                 sent: 0,
                 stopped: false,
             }),
@@ -151,11 +154,11 @@ impl Model for Hpack {
             if dir.sent == self.blocks {
                 continue;
             }
-            let mut blocks = vec![Block::Literal(1), Block::Literal(17)];
+            let mut blocks = vec![Block::Literal(0), Block::Literal(16)];
             for index in 62..62 + dir.endpoint.table_len().min(2) {
-                blocks.extend([Block::Named(index, 1), Block::Named(index, 17)]);
+                blocks.extend([Block::Named(index, 0), Block::Named(index, 16)]);
             }
-            blocks.extend([0, 32, 34, 68, 81, 4096].map(Block::Resize));
+            blocks.extend([0, 32, 64, 80, 128].map(Block::Resize));
             for block in blocks {
                 for delivery in [Delivery::Read, Delivery::Unread, Delivery::Gap] {
                     out.push(Choice {
@@ -186,24 +189,27 @@ impl Model for Hpack {
                         state.failure = Some(Violation::NeverFails);
                     }
                 }
-                Delivery::Unread if self.adapter != Adapter::OmitUnread => dir.passive.forget(),
-                Delivery::Gap if self.adapter != Adapter::OmitGap => {
-                    dir.passive.forget();
-                    dir.stopped = true;
+                Delivery::Unread => dir.passive.forget(),
+                Delivery::Gap => {
+                    dir.stopped = dir.passive.capture_gap();
                 }
-                _ => {}
             }
         }
     }
     fn check(&self, state: &State) -> Result<(), Violation> {
-        if let Some(failure) = state.failure {
-            return Err(failure);
-        }
-        state.dirs.iter().try_for_each(agreement)
+        check(state)
     }
     fn settled(&self, _: &State) -> bool {
         true
     }
+}
+
+/// Checks production table evidence against the endpoint decoders.
+pub fn check(state: &State) -> Result<(), Violation> {
+    if let Some(failure) = state.failure {
+        return Err(failure);
+    }
+    state.dirs.iter().try_for_each(agreement)
 }
 
 #[cfg(test)]
@@ -229,7 +235,7 @@ mod tests {
                 .unwrap();
             let value = hpack::MAX_TABLE - hpack::ENTRY_OVERHEAD;
             passive
-                .decode_block(&block_bytes(Block::Literal(value), 1), 128)
+                .decode_block(&block_bytes(Block::Literal(value + 1), 1), 128)
                 .unwrap();
             assert_eq!(passive.table_len(), 0);
             assert!(passive.table_size() <= hpack::MAX_TABLE);
@@ -253,7 +259,7 @@ mod tests {
         let value = hpack::MAX_TABLE / 2 - hpack::ENTRY_OVERHEAD;
         for serial in [1, 2] {
             passive
-                .decode_block(&block_bytes(Block::Literal(value), serial), 128)
+                .decode_block(&block_bytes(Block::Literal(value + 1), serial), 128)
                 .unwrap();
         }
         assert_eq!(passive.table_len(), 1);
@@ -261,7 +267,7 @@ mod tests {
         let newest = passive.decode_block(&[0xbe], hpack::MAX_DECODED).unwrap();
         assert_eq!(
             newest.headers[0].value.as_deref(),
-            Some(vec![2; value].as_slice())
+            Some(vec![2; value + 1].as_slice())
         );
         let older = passive.decode_block(&[0xbf], 128).unwrap();
         assert!(older.headers[0].name.is_none());
@@ -269,12 +275,17 @@ mod tests {
 
     #[test]
     fn tables_keep_known_indices_through_missing_blocks() {
-        for (blocks, directions) in [(3, 2), (4, 2)] {
+        // The two directions keep separate tables and never name each
+        // other's entries, so four blocks in one direction reach every
+        // table either direction can, and two blocks each way cover the
+        // interleaving. `cargo xtask explore dissector` runs three and four
+        // blocks each way.
+        for (blocks, directions) in [(4, 1), (2, 2)] {
             let report = explore(
                 &Hpack {
                     blocks,
                     directions,
-                    adapter: Adapter::Correct,
+                    mutation: Mutation::Correct,
                 },
                 Bounds {
                     states: 2_000_000,
@@ -288,18 +299,25 @@ mod tests {
 
     #[test]
     fn missing_capture_notifications_break_table_agreement() {
-        for adapter in [Adapter::OmitUnread, Adapter::OmitGap] {
+        for mutation in [
+            Mutation::StrictSure,
+            Mutation::ForgetUnsure,
+            Mutation::CapUnsure,
+            Mutation::UnknownNameForgets,
+            Mutation::GapStops,
+        ] {
             let report = explore(
                 &Hpack {
-                    blocks: 3,
+                    blocks: 4,
                     directions: 1,
-                    adapter,
+                    mutation,
                 },
                 Bounds {
                     states: 100_000,
                     depth: 4,
                 },
             );
+            println!("{mutation:?}: {report}");
             assert!(
                 matches!(
                     report.verdict,

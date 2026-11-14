@@ -158,6 +158,8 @@ pub struct Fronts<Q = ResolverHandle> {
     at: Option<IpAddr>,
     date: Option<SystemTime>,
     fallback: Option<Arc<dyn Handler>>,
+    #[cfg(feature = "explore")]
+    mutation: DnsMutation,
 }
 
 impl<Q> Clone for Fronts<Q> {
@@ -170,6 +172,8 @@ impl<Q> Clone for Fronts<Q> {
             at: self.at,
             date: self.date,
             fallback: self.fallback.clone(),
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
         }
     }
 }
@@ -190,6 +194,8 @@ impl<Q: QueryService> Fronts<Q> {
             at: None,
             date: None,
             fallback: None,
+            #[cfg(feature = "explore")]
+            mutation: DnsMutation::None,
         }
     }
 
@@ -198,6 +204,14 @@ impl<Q: QueryService> Fronts<Q> {
     /// that listener; certificate selection remains per name.
     pub fn tls_layer(mut self, factory: tls::Factory) -> Self {
         self.tls_layer = factory;
+        self
+    }
+
+    /// Runs every DNS over TLS connection without the rule `mutation`
+    /// takes out, or with every rule for [`DnsMutation::None`].
+    #[cfg(feature = "explore")]
+    pub fn mutate(mut self, mutation: DnsMutation) -> Self {
+        self.mutation = mutation;
         self
     }
 
@@ -212,6 +226,8 @@ impl<Q: QueryService> Fronts<Q> {
             at: self.at,
             date: self.date,
             fallback: self.fallback,
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
         }
     }
 
@@ -337,6 +353,8 @@ impl<Q: QueryService> Fronts<Q> {
         Front {
             resolver: self.resolver.clone(),
             at: self.at,
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
         }
     }
 }
@@ -345,6 +363,39 @@ impl<Q: QueryService> Fronts<Q> {
 struct Front {
     resolver: Arc<dyn QueryService>,
     at: Option<IpAddr>,
+    #[cfg(feature = "explore")]
+    mutation: DnsMutation,
+}
+
+/// A rule of a DNS over TLS connection taken out, chosen at run time
+/// with [`Fronts::mutate`]. The explorer runs the fronts with each, and
+/// must find the property the rule keeps broken.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DnsMutation {
+    /// Every rule kept.
+    #[default]
+    None,
+    /// A query answered stays counted as with the resolver.
+    KeepAsked,
+    /// The newest answer goes down first.
+    NewestFirst,
+}
+
+/// Whether the connection runs without the rule [`DnsMutation::$rule`]
+/// takes out: only ever in a build with the `explore` feature.
+#[cfg(feature = "explore")]
+macro_rules! without {
+    ($front:expr, $rule:ident) => {
+        $front.mutation == DnsMutation::$rule
+    };
+}
+
+#[cfg(not(feature = "explore"))]
+macro_rules! without {
+    ($front:expr, $rule:ident) => {
+        false
+    };
 }
 
 impl Front {
@@ -604,7 +655,9 @@ impl Layer for Queried {
         let Some(at) = self.asking.iter().position(|g| *g == done.generation) else {
             return Ok(());
         };
-        self.asking.swap_remove(at);
+        if !without!(self.front, KeepAsked) {
+            self.asking.swap_remove(at);
+        }
         match done.outcome {
             Outcome::Answer(answer) => self.answers.push_back(answer),
             Outcome::Unanswered => {}
@@ -632,7 +685,11 @@ impl Layer for Queried {
         &mut self,
         _: &mut Env<'_, Self::Report, Quiet>,
     ) -> Option<MessageCommand<Owned<StreamMessage>>> {
-        if let Some(answer) = self.answers.pop_front() {
+        let answer = match without!(self.front, NewestFirst) {
+            true => self.answers.pop_back(),
+            false => self.answers.pop_front(),
+        };
+        if let Some(answer) = answer {
             return Some(MessageCommand::Send(answer));
         }
         if self.over && self.asking.is_empty() && !self.end_sent {
@@ -985,6 +1042,8 @@ mod tests {
         let front = Arc::new(Front {
             resolver: Arc::new(Recursive::new(Config::new(), clock).handle()),
             at: None,
+            #[cfg(feature = "explore")]
+            mutation: DnsMutation::None,
         });
         let local = "192.0.2.1:853".parse().unwrap();
         let peer = "198.51.100.7:40000".parse().unwrap();

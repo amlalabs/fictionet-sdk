@@ -50,11 +50,12 @@
 //! (key, nonce) pair is used twice; frames only where RFC 9000 section
 //! 12.4 allows them, and NEW_TOKEN and HANDSHAKE_DONE only from a server.
 //!
-//! The run is deterministic but for one thing: quinn-proto takes
-//! `std::time::Instant`, which only the clock can make, so the run reads
-//! the clock once for an epoch and uses only times relative to it. Its
-//! random numbers come from seeds in the input, rustls's through the
-//! provider of `tls.rs`, and the wall clock its tokens use is fixed.
+//! The run is deterministic but for one thing: quinn-proto's API takes
+//! `std::time::Instant` (quinn-proto/src/lib.rs), whose only constructor
+//! is `Instant::now()`, so the run reads the clock once for an epoch and
+//! uses only times relative to it. Its random numbers come from seeds in
+//! the input, rustls's through the run state of `tls.rs`, and the wall
+//! clock its tokens use is fixed.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -73,10 +74,10 @@ use ring::aead;
 use rustls::crypto::CipherSuiteCommon;
 use rustls::crypto::cipher::{AeadKey, Iv};
 use rustls::quic::{Algorithm, HeaderProtectionKey, PacketKey};
-use rustls::{SupportedCipherSuite, Tls13CipherSuite};
+use rustls::{RunState, SupportedCipherSuite, Tls13CipherSuite};
 
 use crate::input::Input;
-use crate::tls::{FixedTime, Group, NOW, Random, nonce, provider, roots, server_chain};
+use crate::tls::{Group, NOW, Random, nonce, provider, roots, run_state, server_chain};
 
 // ---------------------------------------------------------------------
 // The configuration both sides run with: the windows here are what each
@@ -754,7 +755,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
             // input: seed-0
             let Some((h, k, opened)) = opened else {
                 panic!(
-                    "a {:?} packet {side:?} sent does not open under the RFC 9001 nonce",
+                    "a packet does not open under the RFC 9001 nonce: a {:?} packet {side:?} sent",
                     packet.kind
                 );
             };
@@ -769,7 +770,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
             // so under one key too.
             if let Some(c) = context {
                 let last = log.last_pn.insert(c, pn);
-                // mutant: quinn-proto/src/connection/spaces.rs:163 `self.next_packet_number += 1;` -> `self.next_packet_number += 0;`
+                // mutant: quinn-proto/src/connection/spaces.rs:get_tx_number `self.next_packet_number += 1;` -> `self.next_packet_number += 0;`
                 // input: seed-0
                 assert!(
                     last.is_none_or(|l| l < pn),
@@ -794,7 +795,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
             let Some(parsed) = parsed.filter(|f| !f.is_empty()) else {
                 // mutant: quinn-proto/src/frame.rs:132 `HANDSHAKE_DONE = 0x1e,` -> `HANDSHAKE_DONE = 0x5e,`
                 // input: seed-0
-                panic!("an {kind:?} packet's payload is not RFC 9000 frames");
+                panic!("a packet's payload is not RFC 9000 frames: an {kind:?} packet");
             };
             let peer = 1 - side as usize;
             for frame in parsed {
@@ -802,7 +803,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
                 // only PADDING, PING, ACK, CRYPTO and CONNECTION_CLOSE of
                 // type 0x1c.
                 if matches!(kind, Kind::Initial | Kind::Handshake) {
-                    // mutant: quinn-proto/src/connection/mod.rs:590 `space == SpaceId::Data && self.peer_supports_ack_frequency();` -> `self.peer_supports_ack_frequency();`
+                    // mutant: quinn-proto/src/connection/mod.rs:poll_transmit `space == SpaceId::Data && self.peer_supports_ack_frequency();` -> `self.peer_supports_ack_frequency();`
                     // input: seed-2
                     assert!(
                         matches!(frame, Frame::Other(0x00..=0x03 | 0x06 | 0x1c)),
@@ -835,7 +836,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
                             .get(&id)
                             .copied()
                             .unwrap_or(STREAM_WINDOW);
-                        // mutant: quinn-proto/src/connection/streams/send.rs:72 `let budget = self.max_data - self.pending.offset();` -> `let budget = self.max_data + 100 - self.pending.offset();`
+                        // mutant: quinn-proto/src/connection/streams/send.rs:write `let budget = self.max_data - self.pending.offset();` -> `let budget = self.max_data + 100 - self.pending.offset();`
                         // input: seed-0
                         assert!(end <= limit, "stream data past MAX_STREAM_DATA");
                         let high = me.stream_end.entry(id).or_default();
@@ -844,14 +845,14 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
                         // Section 4.1: the sum of the highest offsets sent on
                         // all streams stays within MAX_DATA.
                         let total: u64 = me.stream_end.values().sum();
-                        // mutant: quinn-proto/src/connection/streams/state.rs:848 `(self.max_data - self.data_sent)` -> `(self.max_data + 3000 - self.data_sent)`
+                        // mutant: quinn-proto/src/connection/streams/state.rs:write_limit `(self.max_data - self.data_sent)` -> `(self.max_data + 3000 - self.data_sent)`
                         // input: seed-10
                         assert!(total <= me.max_data, "stream data past MAX_DATA");
                         // Section 4.6: a stream is opened only within
                         // MAX_STREAMS.
                         if initiated_by(id, side) {
                             let uni = usize::from(id & 2 != 0);
-                            // mutant: quinn-proto/src/connection/streams/mod.rs:53 `>= self.state.max[dir as usize]` -> `> self.state.max[dir as usize]`
+                            // mutant: quinn-proto/src/connection/streams/mod.rs:open `>= self.state.max[dir as usize]` -> `> self.state.max[dir as usize]`
                             // input: seed-8
                             assert!(id >> 2 < me.max_streams[uni], "a stream past MAX_STREAMS");
                         }
@@ -1028,6 +1029,9 @@ struct Peer {
 
 struct World {
     epoch: Instant,
+    /// The run state both endpoints' TLS sessions draw on: random numbers
+    /// from the input's seed, and a fixed time.
+    shared: RunState,
     /// Milliseconds since the epoch.
     now: u64,
     retry: bool,
@@ -1128,18 +1132,18 @@ impl World {
                     // input: seed-16
                     assert!(
                         total_sent <= 3 * total_received,
-                        "connection {c} sends {total_sent} bytes after receiving {total_received}, before validating the client"
+                        "more than three times what the server took, before validating the client: connection {c} sends {total_sent} bytes after receiving {total_received}"
                     );
                 }
                 // Section 9.3: on a path other than the one the
                 // connection started on, until the path is validated, at
                 // most three times what came from that address.
                 if self.origin.get(&c) != Some(&to) && !path_ok {
-                    // the code as it is breaks it (bytes from another address credited to the path)
-                    // input: findings/quic/path-credit-from-another-address
+                    // mutant: quinn-proto/src/connection/mod.rs:handle_event `if remote == self.path.remote {` -> `if true {`
+                    // input: seed-17
                     assert!(
                         sent[&to] <= 3 * from(&to),
-                        "connection {c} sends {} bytes to {to} after receiving {} from it, before validating the path",
+                        "more than three times what came from a path, before validating the path: connection {c} sends {} bytes to {to} after receiving {} from it",
                         sent[&to],
                         from(&to)
                     );
@@ -1150,7 +1154,7 @@ impl World {
                 // connection (Version Negotiation, Retry, a stateless
                 // reset, a refusal) is less than three times the datagram
                 // it answers.
-                // mutant: quinn-proto/src/endpoint.rs:338 `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
+                // mutant: quinn-proto/src/endpoint.rs:handle_buffer `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
                 // input: seed-11
                 assert!(
                     datagram.len() < 3 * answers,
@@ -1213,11 +1217,14 @@ impl World {
                         self.server_sends(None, size, t.destination, out[..t.size].to_vec());
                     }
                 } else {
-                    match self
-                        .server
-                        .endpoint
-                        .accept(incoming, now, &mut out, None, None)
-                    {
+                    match self.server.endpoint.accept(
+                        incoming,
+                        now,
+                        &mut out,
+                        None,
+                        None,
+                        &mut self.shared,
+                    ) {
                         Ok((ch, conn)) => {
                             // The keys the endpoint made for the datagram
                             // and the connection made from it are the
@@ -1258,7 +1265,7 @@ impl World {
                 took(self, ch.0);
                 if let Some(conn) = self.server.conns.get_mut(&ch) {
                     serving(Some(ch.0));
-                    conn.handle_event(ev);
+                    conn.handle_event(ev, &mut self.shared);
                     serving(None);
                     handled = Some(ch.0);
                 }
@@ -1322,7 +1329,7 @@ impl World {
             .iter()
             .any(|k| matches!(k, Kind::VersionNegotiation | Kind::Retry))
         {
-            // mutant: quinn-proto/src/endpoint.rs:338 `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
+            // mutant: quinn-proto/src/endpoint.rs:handle_buffer `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
             // input: seed-13
             assert!(
                 datagram.len() >= 1200,
@@ -1346,7 +1353,7 @@ impl World {
         match event {
             Some(DatagramEvent::ConnectionEvent(ch, ev)) => {
                 if let Some(conn) = self.client.conns.get_mut(&ch) {
-                    conn.handle_event(ev);
+                    conn.handle_event(ev, &mut self.shared);
                 }
             }
             Some(DatagramEvent::Response(t)) => {
@@ -1381,7 +1388,7 @@ impl World {
                     break;
                 };
                 if let Some(back) = peer.endpoint.handle_event(ch, ev) {
-                    conn.handle_event(back);
+                    conn.handle_event(back, &mut self.shared);
                 }
             }
             let conn = peer.conns.get_mut(&ch).expect("present");
@@ -1519,7 +1526,7 @@ impl World {
                     Ok(Some(chunk)) => {
                         // RFC 9000 section 2.2: stream data reaches the
                         // application in order, each byte once.
-                        // mutant: quinn-proto/src/connection/assembler.rs:133 `self.bytes_read += chunk.bytes.len() as u64;` -> `self.bytes_read += chunk.bytes.len() as u64 + 1;`
+                        // mutant: quinn-proto/src/connection/assembler.rs:read `self.bytes_read += chunk.bytes.len() as u64;` -> `self.bytes_read += chunk.bytes.len() as u64 + 1;`
                         // input: seed-0
                         assert_eq!(
                             chunk.offset,
@@ -1527,7 +1534,7 @@ impl World {
                             "an ordered read does not continue the stream"
                         );
                         flow.read.extend_from_slice(&chunk.bytes);
-                        // mutant: quinn-proto/src/frame.rs:714 `self.bytes.get_var()? }` -> `self.bytes.get_var()? - 1 }`
+                        // mutant: quinn-proto/src/frame.rs:try_next `self.bytes.get_var()? }` -> `self.bytes.get_var()? - 1 }`
                         // input: seed-0
                         assert!(
                             flow.written.starts_with(&flow.read),
@@ -1536,7 +1543,7 @@ impl World {
                     }
                     Ok(None) => {
                         // The end of the stream is the end the writer set.
-                        // mutant: quinn-proto/src/connection/streams/recv.rs:428 `if size == Some(rs.end) && rs.assembler.bytes_read() == rs.end {` -> `if size == Some(rs.end) {`
+                        // mutant: quinn-proto/src/connection/streams/recv.rs:next `if size == Some(rs.end) && rs.assembler.bytes_read() == rs.end {` -> `if size == Some(rs.end) {`
                         // input: seed-15
                         assert!(
                             flow.finished && flow.read == flow.written,
@@ -1575,7 +1582,7 @@ impl World {
 fn client_sends(sender: Sender, datagram: &[u8]) {
     sent(sender, datagram);
     for k in packets(datagram).iter().map(|p| p.kind) {
-        // mutant: quinn-proto/src/endpoint.rs:331 `if self.server_config.is_none() {` -> `if false {`
+        // mutant: quinn-proto/src/endpoint.rs:handle_buffer `if self.server_config.is_none() {` -> `if false {`
         // input: seed-12
         assert!(
             !matches!(k, Kind::VersionNegotiation | Kind::Retry),
@@ -1630,18 +1637,14 @@ pub fn run(data: &[u8]) {
     let mut input = Input::new(data);
     let seed = input.u64();
     let config = input.u8();
-    let random = Random::new(seed);
+    let mut random = Random::new(seed);
     let mut endpoint_seed = [0u8; 32];
     random.bytes(&mut endpoint_seed);
 
-    let server_tls = rustls::ServerConfig::builder_with_details(
-        Arc::new(provider(
-            &random,
-            watched_suites(Side::Server).to_vec(),
-            &[Group::X25519],
-        )),
-        Arc::new(FixedTime),
-    )
+    let server_tls = rustls::ServerConfig::builder_with_provider(Arc::new(provider(
+        watched_suites(Side::Server).to_vec(),
+        &[Group::X25519],
+    )))
     .with_protocol_versions(&[&rustls::version::TLS13])
     .expect("TLS 1.3")
     .with_no_client_auth();
@@ -1670,14 +1673,10 @@ pub fn run(data: &[u8]) {
         Some(endpoint_seed),
     );
 
-    let client_tls = rustls::ClientConfig::builder_with_details(
-        Arc::new(provider(
-            &random,
-            watched_suites(Side::Client).to_vec(),
-            &[Group::X25519],
-        )),
-        Arc::new(FixedTime),
-    )
+    let client_tls = rustls::ClientConfig::builder_with_provider(Arc::new(provider(
+        watched_suites(Side::Client).to_vec(),
+        &[Group::X25519],
+    )))
     .with_protocol_versions(&[&rustls::version::TLS13])
     .expect("TLS 1.3")
     .with_root_certificates(roots())
@@ -1689,14 +1688,22 @@ pub fn run(data: &[u8]) {
     client_config.version(if config & 2 != 0 { V2 } else { V1 });
     random.bytes(&mut endpoint_seed);
     let mut client = Endpoint::new(endpoint_config, None, false, Some(endpoint_seed));
+    let mut shared = run_state(random);
 
     let epoch = Instant::now();
     let mut conns = BTreeMap::new();
-    if let Ok((ch, conn)) = client.connect(epoch, client_config, server_addr(), crate::tls::NAME) {
+    if let Ok((ch, conn)) = client.connect(
+        epoch,
+        client_config,
+        server_addr(),
+        crate::tls::NAME,
+        &mut shared,
+    ) {
         conns.insert(ch, conn);
     }
     let mut world = World {
         epoch,
+        shared,
         now: 0,
         retry: config & 1 == 1,
         server: Peer {
@@ -2145,6 +2152,20 @@ pub fn seeds() -> Vec<Vec<u8>> {
             .op(Op::NextTimer, 0, &[])
             .op(Op::NextTimer, 0, &[])
             .op(Op::NextTimer, 0, &[])
+            .0,
+        // 17: after the handshake a client datagram arrives from a new
+        // address, and the server moves its path there; the server has
+        // data to send, and a copy of the same datagram arrives from a
+        // third address.
+        Script::new(0)
+            .flush()
+            .open(0, false)
+            .write(0, 0, 10, false)
+            .op(Op::ClientSend, 0, &[])
+            .op(Op::Duplicate, 0, &[0, 0, 1])
+            .op(Op::ToServerFrom, 0, &[0, 0, 0, 2])
+            .write(1, 0, 20_000, false)
+            .op(Op::ToServerFrom, 0, &[0, 0, 0, 1])
             .0,
     ]
 }
