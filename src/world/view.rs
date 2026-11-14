@@ -3,7 +3,7 @@
 use super::budget::Want;
 use super::core::{Core, Poster};
 use super::link::Side;
-use fictionet_buf::{Fifo, Fork};
+use fictionet_buf::Fork;
 
 use super::{AskId, AttachId, BudgetId, LinkEnd, ProcId, Rebase, World};
 use crate::time::Instant;
@@ -145,8 +145,6 @@ impl<S: Fork + Rebase, P: Fork + Rebase> World<S, P> {
     pub fn rebased_with<X: Rebase>(&self, mut extra: X) -> (World<S, P>, X) {
         let mut basis = self.core.basis();
         let mut world = self.fork();
-        // What the world reports to its owner is no part of the copy.
-        world.missteps = Fifo::new();
         world.core.rebase(&mut basis);
         world.state.rebase(&mut basis);
         for at in 0..world.parts.len() {
