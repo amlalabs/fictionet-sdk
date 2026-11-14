@@ -503,6 +503,8 @@ pub(super) struct Core {
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
     ensures old(procs).paired() ==> final(procs).paired(),
         final(procs).keyed_arena() == old(procs).keyed_arena(),
+        verus_proofs::queued_kept(*old(procs), old(ready)@)
+            ==> verus_proofs::queued_kept(*final(procs), final(ready)@),
 ))]
 #[allow(
     clippy::collapsible_if,
@@ -513,10 +515,20 @@ fn ready_in(
     ready: &mut Fifo<ProcId, PROCS>,
     id: ProcId,
 ) {
+    #[cfg(all(verus_keep_ghost, verus_world))]
+    let before = verus_exec_expr!(Ghost((*procs, *ready)));
     if let Some(rest) = procs.rest_mut(id.0) {
         if !rest.queued {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::queue_pushed(before@.1@, id); }
             rest.queued = true;
             ready.push_back(id);
+        }
+    }
+    #[cfg(all(verus_keep_ghost, verus_world))]
+    proof! {
+        if verus_proofs::queued_kept(before@.0, before@.1@) {
+            verus_proofs::requeued(before@.0, *procs, before@.1@, ready@, id);
         }
     }
 }
@@ -631,17 +643,35 @@ impl Core {
 
     /// Takes the next proc to step off the ready queue, skipping procs
     /// that retired after they were queued.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core { procs: final(self).procs, ready: final(self).ready, ..*old(self) }),
+            final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
+    ))]
     pub(super) fn next_ready(&mut self) -> Option<ProcId> {
         let unqueue = !without!(self, KeepsQueued);
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+            invariant unqueue, self.kept(),
+                *self == (Core { procs: self.procs, ready: self.ready, ..*old(self) }),
+                self.procs.keyed_arena() == old(self).procs.keyed_arena(),
+        ))]
         for _ in 0..self.ready.len() {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::queue_popped(self.ready@); }
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            let before = verus_exec_expr!(Ghost((self.procs, self.ready@)));
             let id = self.ready.pop_front()?;
             if let Some(rest) = self.procs.rest_mut(id.0) {
                 if unqueue {
                     rest.queued = false;
                 }
+                #[cfg(all(verus_keep_ghost, verus_world))]
+                proof! { assert(!self.ready@.contains(id)); verus_proofs::requeued(before@.0, self.procs, before@.1, self.ready@, id); }
                 return Some(id);
             }
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::requeued(before@.0, self.procs, before@.1, self.ready@, id); }
         }
         None
     }
@@ -1059,9 +1089,13 @@ impl Core {
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).recv_wait = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
             rest.on_links = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::rest_changed(before@, self.procs, self.ready@, id); }
     }
 
     /// Notes that `id`, refused a packet that needs `need` bytes because
@@ -1079,9 +1113,13 @@ impl Core {
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).send_wait = Some(need);
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
             rest.on_links = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::rest_changed(before@, self.procs, self.ready@, id); }
     }
 
     /// Notes that `id`, refused a packet that needs `need` bytes because
@@ -1144,9 +1182,13 @@ impl Core {
                 },
             );
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
             rest.on_asks = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::rest_changed(before@, self.procs, self.ready@, id); }
     }
 
     /// Takes out `id`'s bookkeeping once its part is done or cancelled and
@@ -2103,9 +2145,13 @@ impl Core {
                 },
             );
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(by.0) {
             rest.on_asks = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::rest_changed(before@, self.procs, self.ready@, by); }
         Some(asked.answered)
     }
 
