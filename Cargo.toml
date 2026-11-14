@@ -13,6 +13,7 @@ members = [
     "buf",
     "world",
     "layer",
+    "protocols",
     "derive",
     "explore",
     "rfc/http2",

@@ -13,9 +13,6 @@ use fictionet::stdlib::network::udp;
 use fictionet::stdlib::protocols::arp;
 use fictionet::stdlib::protocols::ndp::{self, NdOption, NeighborAdvertisement};
 
-/// A MAC address.
-pub type Mac = [u8; 6];
-
 /// The broadcast MAC.
 pub const BROADCAST: Mac = [0xff; 6];
 
