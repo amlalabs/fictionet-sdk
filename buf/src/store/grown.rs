@@ -122,6 +122,13 @@ impl<T, const N: usize> Seq<T, N> {
         self.0.partition_point(pred)
     }
 
+    /// Keeps the items that answer `true` to `keep`, in their order, and
+    /// drops the rest.
+    #[cfg_attr(all(verus_keep_ghost, verus_store), verifier::external)]
+    pub fn retain(&mut self, keep: impl FnMut(&T) -> bool) {
+        self.0.retain(keep);
+    }
+
     /// Every item, first to last.
     #[cfg_attr(all(verus_keep_ghost, verus_store), verus_spec(result =>
         ensures vstd::std_specs::iter::IteratorSpec::remaining(&result) == self@.as_ref()
