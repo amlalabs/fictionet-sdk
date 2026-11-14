@@ -1468,7 +1468,11 @@ fn peer(shared: &Mutex<Shared>, choice: Choice) {
     // calls. The peer's moves and the budget's wake only what waits on them.
     let asked = matches!(
         choice,
-        Choice::EndEarly | Choice::StackReset | Choice::Pause | Choice::PastLimit | Choice::ChildWaits
+        Choice::EndEarly
+            | Choice::StackReset
+            | Choice::Pause
+            | Choice::PastLimit
+            | Choice::ChildWaits
     );
     if let (true, Some(waker)) = (asked, &shared.echo.waker) {
         waker.wake_by_ref();

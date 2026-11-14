@@ -429,13 +429,13 @@ fn a_view_records_only_its_own_refusals() {
     assert_eq!(budget.used(), 0);
 }
 
-/// A refused charge is starved exactly when it needs more than the limit,
-/// with that need and the limit, and its runner is never woken for it, not
-/// even when every byte comes back. Over every `u8` limit, holding and
+/// A refused charge that needs more than the limit waits, and its runner
+/// is never woken for it, not even when every byte comes back; one within
+/// the limit is woken once they do. Over every `u8` limit, holding and
 /// need.
 #[kani::proof]
 #[kani::unwind(4)]
-fn starved_is_a_need_over_the_limit_and_never_wakes() {
+fn a_need_over_the_limit_waits_and_never_wakes() {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::task::{Wake, Waker};
@@ -459,14 +459,8 @@ fn starved_is_a_need_over_the_limit_and_never_wakes() {
     let need: u16 = kani::any();
     kani::assume(usize::from(need) > usize::from(limit - size));
     assert!(view.charge(need as usize).is_none());
+    assert!(view.refused_since(mark));
     let over = usize::from(need) > usize::from(limit);
-    assert_eq!(
-        view.starved_since(mark),
-        over.then_some(Starved {
-            need: need as usize,
-            limit: limit as usize,
-        })
-    );
     view.wake_when_freed(&waiter, mark);
     drop(held);
     assert_eq!(budget.used(), 0);

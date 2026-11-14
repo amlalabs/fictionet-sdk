@@ -1271,3 +1271,23 @@ one no longer finish (`verification/layer-runtime/VERIFICATION.md`).
 The way through is a waker whose calls CBMC can resolve: a stub of the
 waker's vtable calls for the harness's own waker type, or a `Waiter`
 built without a `std` waker in these harnesses. Not done here.
+
+## Waiting past the limit (November 14, 2026)
+
+A budget view no longer records a need past the whole limit:
+`Starved`, `Budget::starved_since` and the view's starved count and need
+are gone. Such a charge is refused as any other is and notes its need in
+the least refused need, which no release meets, so its runner waits
+without being woken. `Children` keeps a child whose charge can never fit
+open and waiting, where it closed it as failed before; the connection's
+idle limit ends it.
+
+- `starved_is_a_need_over_the_limit_and_never_wakes` is now
+  `a_need_over_the_limit_waits_and_never_wakes`: a refused need over the
+  limit waits and is never woken, even when every byte comes back; one
+  within the limit is woken once. Not run.
+- `a_release_after_a_refusal_wakes_once` is unchanged: a need past the
+  limit is noted and never met, so its runner is never woken.
+- `tla/ChildMemory.tla` and its configurations still model the old
+  rules (`StarvedClosesAlone`, `WaitTold`). No Rust test or xtask reads
+  them.

@@ -169,10 +169,6 @@ impl Count for Plain<'_> {
         self.value.get()
     }
 
-    fn store(&self, value: usize) {
-        self.value.set(value);
-    }
-
     fn fetch_sub(&self, value: usize) -> usize {
         self.value.replace(self.value.get() - value)
     }

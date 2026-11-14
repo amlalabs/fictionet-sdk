@@ -2738,7 +2738,10 @@ mod memory {
             fcx.cancel();
             let (at, end) = outcome.expect("the run ended within a second");
             assert_eq!(end, Some(StreamEnd::Idle));
-            assert!(at >= started + idle, "the run ended at {at:?}, within the idle limit");
+            assert!(
+                at >= started + idle,
+                "the run ended at {at:?}, within the idle limit"
+            );
             assert!(got.lock().is_none(), "the stack never got its memory");
             Ok(())
         }))
