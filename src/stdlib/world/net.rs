@@ -232,9 +232,8 @@ impl Wires {
         fictionet::fabric::open(
             fcx,
             self.net,
-            join,
-            join_role,
-            end,
+            Some((join, join_role)),
+            vec![(end, Role::Attachment)],
             WorldElem::Sandbox(filter),
         );
     }
@@ -1182,8 +1181,9 @@ impl graph::Element for UnreachableAnswer {
 }
 
 /// The elements of the world's network: the stdlib's router and LANs, the
-/// answerer of what no route takes, and each sandbox's filter, which the
-/// fabric opens as the sandbox attaches.
+/// answerer of what no route takes, each sandbox's filter, which the
+/// fabric opens as the sandbox attaches, and the links an async run
+/// puts in its own fabric.
 pub enum WorldElem {
     /// A router or a LAN.
     Std(graph::Elem),
@@ -1191,6 +1191,8 @@ pub enum WorldElem {
     Unreachable(UnreachableAnswer),
     /// One sandbox's filter.
     Sandbox(SandboxFilter),
+    /// A delay or a bottleneck.
+    Shaper(crate::stdlib::network::Shaper),
 }
 
 impl graph::Element for WorldElem {
@@ -1206,6 +1208,7 @@ impl graph::Element for WorldElem {
             WorldElem::Std(e) => e.forward(now, from, packet, room, out),
             WorldElem::Unreachable(e) => e.forward(now, from, packet, room, out),
             WorldElem::Sandbox(e) => e.forward(now, from, packet, room, out),
+            WorldElem::Shaper(e) => e.forward(now, from, packet, room, out),
         }
     }
 
@@ -1214,6 +1217,7 @@ impl graph::Element for WorldElem {
             WorldElem::Std(e) => e.on_wake(now, room, out),
             WorldElem::Unreachable(e) => e.on_wake(now, room, out),
             WorldElem::Sandbox(e) => e.on_wake(now, room, out),
+            WorldElem::Shaper(e) => e.on_wake(now, room, out),
         }
     }
 
@@ -1222,6 +1226,7 @@ impl graph::Element for WorldElem {
             WorldElem::Std(e) => e.plug(plug, role, out),
             WorldElem::Unreachable(e) => e.plug(plug, role, out),
             WorldElem::Sandbox(e) => e.plug(plug, role, out),
+            WorldElem::Shaper(e) => e.plug(plug, role, out),
         }
     }
 
@@ -1230,6 +1235,16 @@ impl graph::Element for WorldElem {
             WorldElem::Std(e) => e.closed(now, plug, ending),
             WorldElem::Unreachable(e) => e.closed(now, plug, ending),
             WorldElem::Sandbox(e) => e.closed(now, plug, ending),
+            WorldElem::Shaper(e) => e.closed(now, plug, ending),
+        }
+    }
+
+    fn retire(&mut self, room: &mut Room<'_>) {
+        match self {
+            WorldElem::Std(e) => e.retire(room),
+            WorldElem::Unreachable(e) => e.retire(room),
+            WorldElem::Sandbox(e) => e.retire(room),
+            WorldElem::Shaper(e) => e.retire(room),
         }
     }
 }
@@ -1246,6 +1261,12 @@ pub trait Openings {
 impl<S: Openings, P> graph::Open<S, P> for WorldElem {
     fn open(env: &mut fictionet::world::Env<'_, S, P>, key: ElementKey) -> Option<WorldElem> {
         env.state().openings().remove(&key)
+    }
+}
+
+impl From<crate::stdlib::network::Shaper> for WorldElem {
+    fn from(shaper: crate::stdlib::network::Shaper) -> WorldElem {
+        WorldElem::Shaper(shaper)
     }
 }
 

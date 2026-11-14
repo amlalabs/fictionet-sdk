@@ -26,9 +26,10 @@
 //!   members, and hands packets for other subnets to a gateway. In a run,
 //!   [`fabric::start`](fictionet::fabric::start) starts one and
 //!   [`fabric::wire`](fictionet::fabric::wire) wires a task's end to it.
-//! - **Links.** [`delay`](network::delay) and
-//!   [`bottleneck`](network::bottleneck) sit on an end and change how its
-//!   packets travel, as a slow or distant link would.
+//! - **Links.** A [`Shaper`](network::Shaper), a delay or a bottleneck, is
+//!   an element of a fabric between two ends that changes how their
+//!   packets travel, as a slow or distant link would. In a run,
+//!   [`fabric::add`](fictionet::fabric::add) puts one in the run's fabric.
 //!   [`filter`](network::filter) shows each packet to your code, which can drop
 //!   it.
 //! - **Protocols.** Each protocol is a module written with no I/O: types
@@ -64,8 +65,7 @@
 //! [region](fictionet::Cx#regions), so it stops when the region is cancelled. It also
 //! stops when it has nothing left to do, which depends on the function:
 //!
-//! - [`delay`](network::delay), [`bottleneck`](network::bottleneck) and
-//!   [`filter`](network::filter) stop when either of their sides closes.
+//! - [`filter`](network::filter) stops when either of its sides closes.
 //! - The splits in [`ip`](network::ip) stop when the end they split
 //!   closes, or when all of the ends they returned have closed.
 //! - [`tcp::endpoint`](network::tcp::endpoint) and
@@ -79,8 +79,6 @@
 //!
 //! | Function | Takes | Gives back |
 //! |---|---|---|
-//! | [`delay`](network::delay) | an end | the same packets, later |
-//! | [`bottleneck`](network::bottleneck) | an end | the same packets, at most a given rate, with a queue that drops when full |
 //! | [`filter`](network::filter) | an end, and a callback | the packets the callback keeps |
 //! | [`ip::split_versions`](network::ip::split_versions) | an end | IPv4, IPv6 and other packets, split apart |
 //! | [`ip::split_protocols`](network::ip::split_protocols) | an end | TCP, UDP, ICMP and other packets, split apart |
@@ -118,12 +116,14 @@
 //!
 //! ```
 //! use fictionet::{Attachments, Cx, Result, time::ms};
-//! use fictionet::stdlib::network::{self, ip, tcp};
+//! use fictionet::stdlib::network::{LINK_OUTPUT, Shaper, ip, net::Role, tcp};
 //!
 //! async fn world(fcx: Cx, mut attachments: Attachments) -> Result {
 //!     let budget = fcx.budget(256 << 20); // what the sandbox may hold in the world
 //!     let agent = attachments.get(&fcx, "agent", &budget).await?;
-//!     let link = network::delay(&fcx, ms(50), agent);
+//!     let (link, mine) = fictionet::pair_with_limit(LINK_OUTPUT);
+//!     let ends = vec![(agent.into(), Role::Attachment), (mine, Role::Gateway)];
+//!     fictionet::fabric::add(&fcx, Shaper::delay(ms(50)), ends);
 //!     let (tcp, _udp, _icmp, _other) = ip::split_protocols(&fcx, link);
 //!     let machine = tcp::endpoint(&fcx, tcp, "10.0.0.1".parse()?);
 //!     let mut listener = machine.listen(80)?;
@@ -240,8 +240,8 @@
 //! | [`network::transport`] | What the TCP, UDP and passive TCP observer layers offer above the IP layer: their ports, opening contexts and control messages. |
 //! | [`network::udp`] | UDP sockets, datagram parsing and encoding. |
 //!
-//! [`network`] itself holds the links ([`delay`](network::delay),
-//! [`bottleneck`](network::bottleneck) and [`filter`](network::filter)) and the
+//! [`network`] itself holds the links ([`Shaper`](network::Shaper) and
+//! [`filter`](network::filter)) and the
 //! [`Connection`](network::Connection) traits that TCP, TLS and HTTP share.
 //!
 //! ## Protocol modules

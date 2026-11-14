@@ -922,7 +922,7 @@ impl Host {
     }
 
     /// Delays every packet between each of this host's machines and the
-    /// network by `by`, in each direction ([`delay`](fictionet::stdlib::network::delay)),
+    /// network by `by`, in each direction ([`Shaper::delay`](fictionet::stdlib::network::Shaper::delay)),
     /// so a round trip to the host takes `2 * by` longer. The delay is
     /// set when a machine is made: a host placed at an address that
     /// already has a machine keeps that machine's link as it is.
@@ -1477,24 +1477,52 @@ impl Installation<'_> {
             .collect::<Result<Vec<_>, String>>()?;
         for (mut machine, ports) in prepared {
             if let Some(side) = machine.route.take() {
-                self.wires.route(
-                    self.fcx,
-                    vec![host_prefix(machine.machine.addr)],
-                    self.wire(side, &host),
-                );
+                let route = graph::Role::Route(vec![host_prefix(machine.machine.addr)]);
+                self.join(side, &host, self.wires.router, route);
             }
             machine.commit(world, ports, &host.programs);
         }
         Ok(placed)
     }
 
-    /// The network's end of a new machine's link, through the host's delay
-    /// if it has one.
-    fn wire(&self, side: End, host: &Host) -> End {
+    /// Wires `side`, the network's end of a new machine's link, to `join`
+    /// in `role`: through the host's delay, a [`Shaper`] the network's
+    /// fabric opens joined there, if it has one, and straight there if not.
+    ///
+    /// [`Shaper`]: fictionet::stdlib::network::Shaper
+    fn join(&self, side: End, host: &Host, join: graph::ElementId, role: graph::Role) {
         match host.delay {
-            Some(by) => fictionet::stdlib::network::delay(self.fcx, by, side),
-            None => side,
+            Some(by) => fictionet::fabric::open(
+                self.fcx,
+                self.wires.net,
+                Some((join, role)),
+                vec![(side, graph::Role::Attachment)],
+                fictionet::stdlib::network::Shaper::delay(by).into(),
+            ),
+            None => fictionet::fabric::wire(self.fcx, self.wires.net, join, side, role),
         }
+    }
+
+    /// The network's end of a new machine's link, through the host's
+    /// delay, a [`Shaper`] in the network's fabric, if it has one.
+    ///
+    /// [`Shaper`]: fictionet::stdlib::network::Shaper
+    fn wire(&self, side: End, host: &Host) -> End {
+        let Some(by) = host.delay else {
+            return side;
+        };
+        let (end, mine) = link();
+        fictionet::fabric::open(
+            self.fcx,
+            self.wires.net,
+            None,
+            vec![
+                (side, graph::Role::Attachment),
+                (mine, graph::Role::Gateway),
+            ],
+            fictionet::stdlib::network::Shaper::delay(by).into(),
+        );
+        end
     }
 
     /// Places `host` on the LAN `name`, at its `at` address of the LAN's
@@ -1540,8 +1568,7 @@ impl Installation<'_> {
         let mut machine = Machine::stage(self, addr, world.machines.get(&addr), host);
         let ports = machine.machine.prepare(host)?;
         if let Some(side) = machine.route.take() {
-            self.wires
-                .member(self.fcx, seg.lan, addr, self.wire(side, host));
+            self.join(side, host, seg.lan, graph::Role::Member(addr));
         }
         machine.commit(world, ports, &host.programs);
         Ok(match addr {

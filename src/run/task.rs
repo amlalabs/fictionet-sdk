@@ -66,6 +66,9 @@ pub struct AsyncState {
     /// until the fabric takes it.
     pub(crate) opening:
         BTreeMap<crate::stdlib::network::ElementKey, crate::stdlib::world::net::WorldElem>,
+    /// The run's own fabric, which [`fabric::add`](super::fabric::add)
+    /// puts elements in, once the first is put in.
+    pub(crate) fabric: Option<crate::stdlib::network::net::FabricId>,
 }
 
 impl Network for AsyncState {

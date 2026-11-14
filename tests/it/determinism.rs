@@ -21,7 +21,7 @@ use fictionet::stdlib::services::stack::StreamLimits;
 use fictionet::stdlib::world::net::DEFAULT_MAX_CONNS;
 use fictionet::stdlib::world::net::Net;
 use fictionet::stdlib::{
-    network::{delay, filter},
+    network::{Shaper, filter},
     services::tls,
     web::httpd,
 };
@@ -199,7 +199,7 @@ async fn episode(
         }
         keep
     });
-    let agent = delay(&cx, Duration::from_millis(2), agent);
+    let agent = fictionet_test_support::link(&cx, Shaper::delay(Duration::from_millis(2)), agent);
     let machine = fictionet_test_support::sandbox::machine(&cx, agent, Ipv4Addr::new(10, 0, 0, 2));
     let mut dns = machine.udp.bind(40000)?;
     for (name, expected) in [("echo.test", ECHO), ("localhost", HTTPS)] {
