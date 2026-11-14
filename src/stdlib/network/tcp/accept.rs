@@ -271,8 +271,8 @@ enum SynSaid {
 /// [`Answer::ipv4_options`]. Options the SYN-ACK cannot carry refuse it
 /// with a plain RST.
 #[allow(clippy::too_many_arguments)]
-fn syn_answer(
-    answer: &mut dyn Answer,
+fn syn_answer<A: Answer + ?Sized>(
+    answer: &mut A,
     packet: &[u8],
     ip: &Header,
     t: &[u8],
