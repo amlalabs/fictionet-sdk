@@ -360,6 +360,19 @@ impl Budget {
         Arc::ptr_eq(&self.inner, &other.inner)
     }
 
+    /// A charge of exactly `bytes`, taken whether or not they fit: for
+    /// memory that exists already and has to be counted, such as the copy
+    /// a fork of a world makes of what the original holds, which cannot be
+    /// refused. The count may pass the limit. Until releases bring it back
+    /// under, a charge that needs room finds none.
+    pub fn charge_past_limit(&self, bytes: usize) -> Charge {
+        self.inner.used.fetch_add(bytes, Ordering::SeqCst);
+        Charge {
+            budget: self.clone(),
+            now: bytes,
+        }
+    }
+
     /// A charge of exactly `bytes`, or `None` if they do not fit.
     pub fn charge(&self, bytes: usize) -> Option<Charge> {
         self.charge_within(bytes..=bytes)
@@ -828,6 +841,20 @@ mod tests {
         fn woken(&self) -> usize {
             self.0.load(Ordering::Relaxed)
         }
+    }
+
+    #[test]
+    fn a_charge_past_the_limit_is_counted_and_holds_back_charges_until_released() {
+        let budget = Budget::new(10);
+        let held = budget.charge(8).unwrap();
+        let past = budget.charge_past_limit(5);
+        assert_eq!(budget.used(), 13);
+        assert!(budget.charge(1).is_none());
+        drop(held);
+        assert_eq!(budget.used(), 5);
+        assert!(budget.charge(5).is_some());
+        drop(past);
+        assert_eq!(budget.used(), 0);
     }
 
     #[test]
