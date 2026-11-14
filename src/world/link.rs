@@ -191,6 +191,19 @@ impl End {
     pub(super) fn waited(&self) -> bool {
         self.recv_wait || self.send_wait.is_some() || self.take_wait
     }
+
+    /// Forgets everything the owner waits for here. The packets queued,
+    /// what they count, and whether the end is open stay as they are.
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(
+        ensures final(self).inbox@ == old(self).inbox@, final(self).held == old(self).held,
+            final(self).open == old(self).open,
+            !final(self).recv_wait, final(self).send_wait is None, !final(self).take_wait,
+    ))]
+    pub(super) fn unwait(&mut self) {
+        self.recv_wait = false;
+        self.send_wait = None;
+        self.take_wait = false;
+    }
 }
 
 /// What a link is found by: the proc that owns one of its ends, or the

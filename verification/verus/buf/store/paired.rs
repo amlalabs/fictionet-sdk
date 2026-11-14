@@ -25,7 +25,7 @@ verus! {
 
         /// The rest of the value `id` names, if it is here.
         pub open spec fn rest_at(&self, id: Id<K>) -> Option<R> {
-            self.rest_arena().resolve(crate::arena::id_of::<R>((id.slot_index(), id.slot_generation())))
+            rest_in(self.rest_arena(), id)
         }
 
         /// Both arenas are valid and shaped alike, and the keyed one's
@@ -42,6 +42,58 @@ verus! {
             requires self.paired(),
             ensures self.keyed_arena().valid(), self.rest_arena().valid(),
         {}
+    }
+
+    /// The rest an arena of rests holds at the slot and generation of `id`.
+    pub open spec fn rest_in<K, R, const N: usize>(rests: Arena<R, N>, id: Id<K>) -> Option<R> {
+        rests.resolve(crate::arena::id_of::<R>((id.slot_index(), id.slot_generation())))
+    }
+
+    /// One call of `change` with `id` and `keyed` may turn the rest
+    /// `before` into `after`.
+    #[verifier::prophetic]
+    pub open spec fn changed_by<K, R, F: Fn(Id<K>, &K, &mut R)>(
+        change: F, id: Id<K>, keyed: K, before: R, after: R,
+    ) -> bool {
+        exists|rest: &mut R| *rest == before && *final(rest) == after
+            && #[trigger] call_ensures(change, (id, &keyed, rest), ())
+    }
+
+    /// The ids of `ids` that a walk with the items `left` still to give has
+    /// passed: those before the last `left.len()`.
+    pub open spec fn walked<K, V>(ids: Seq<Id<K>>, left: Seq<V>) -> Seq<Id<K>> {
+        ids.take(ids.len() - left.len())
+    }
+
+    /// A walk that gives its next item has passed that item's id too, and
+    /// what it still gives is the rest of `ids`.
+    pub proof fn walk_step<'a, K>(ids: Seq<Id<K>>, was: Seq<(Id<K>, &'a K)>, now: Seq<(Id<K>, &'a K)>)
+        requires walked(ids, was) + super::super::indexed::verus_proofs::found_ids(was) == ids,
+            was.len() > 0, now == was.drop_first(),
+        ensures walked(ids, now) == walked(ids, was).push(was[0].0),
+            walked(ids, now) + super::super::indexed::verus_proofs::found_ids(now) == ids,
+            ids[walked(ids, was).len() as int] == was[0].0,
+    {
+        let found = super::super::indexed::verus_proofs::found_ids(was);
+        assert(ids.len() == walked(ids, was).len() + found.len());
+        assert(ids[walked(ids, was).len() as int] == found[0]);
+        assert(walked(ids, now) =~= walked(ids, was).push(was[0].0));
+        assert(walked(ids, now) + super::super::indexed::verus_proofs::found_ids(now) =~= ids);
+    }
+
+    /// Where `ids` repeats no id, a walk has not yet passed the id of the
+    /// next item it gives.
+    pub proof fn not_walked<'a, K>(ids: Seq<Id<K>>, was: Seq<(Id<K>, &'a K)>)
+        requires walked(ids, was) + super::super::indexed::verus_proofs::found_ids(was) == ids,
+            was.len() > 0, ids.no_duplicates(),
+        ensures !walked(ids, was).contains(was[0].0),
+    {
+        let passed = walked(ids, was);
+        let at = passed.len() as int;
+        assert(ids[at] == was[0].0);
+        assert forall|j: int| 0 <= j < at implies #[trigger] passed[j] != was[0].0 by {
+            assert(passed[j] == ids[j]);
+        }
     }
 
     /// Every id other than `id` names, in the other arena, a slot or a
