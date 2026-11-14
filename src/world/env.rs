@@ -324,6 +324,23 @@ impl<'w, S, P> Env<'w, S, P> {
         }
     }
 
+    /// Waits for the other end of `end`'s link to take a packet from its
+    /// queue: a take there readies this proc, as a close of the link does.
+    /// It is the wait a refused send declares, with no packet refused, for
+    /// a proc that holds back what it would send until the other end takes
+    /// what it sent before. It keeps any other wait at `end`, such as one
+    /// for a packet sent to it.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ForeignEnd`] if `end` belongs to another proc: no wait is
+    /// declared.
+    pub fn wait_taken(&mut self, end: LinkEnd) {
+        if self.mine(end) {
+            self.core.wait_taken(self.me, end);
+        }
+    }
+
     /// The proc that waits to receive at `end`, if one does: for an async
     /// run, which wakes that proc's task when it sends to the end.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_verify)]
