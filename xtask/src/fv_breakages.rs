@@ -9,6 +9,11 @@
 //! // input: seed-<n>
 //! ```
 //!
+//! `<line>` may instead be the name of the function that holds the text,
+//! which survives edits elsewhere in the file. `cargo xtask fv breakages
+//! --place [target]...` finds where every record applies and builds
+//! nothing: run it before merging a change to `fv/` or the code it covers.
+//!
 //! It works on a copy of the tree, never the live one. For each record it
 //! replaces `<old>` with `<new>` on that line, or, if the text has moved, on
 //! the one line of the file that holds it. It builds the target for this
@@ -32,10 +37,9 @@ struct Record {
     target: String,
     /// Where the record is, for the report.
     at: String,
-    path: String,
-    line: usize,
-    old: String,
-    new: String,
+    /// The change: the `mutant:` line, then any `and:` lines that go with
+    /// it, all applied in one build.
+    edits: Vec<Edit>,
     input: String,
     /// The message of the check below the record, which its run must
     /// print: a panic of another check does not count.
@@ -46,7 +50,158 @@ struct Record {
 /// text is on several lines of the file.
 const NEAR: usize = 40;
 
+/// One line's change.
+struct Edit {
+    path: String,
+    /// Where the record says the text is: a line number, or the name of
+    /// the function that holds it, which survives edits around it.
+    place: Place,
+    old: String,
+    new: String,
+}
+
+enum Place {
+    Line(usize),
+    Function(String),
+}
+
+impl std::fmt::Display for Place {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Place::Line(n) => write!(f, "{n}"),
+            Place::Function(name) => write!(f, "{name}"),
+        }
+    }
+}
+
+/// The line, from 1, of `lines` that `e` changes, or why there is none.
+/// A line number is taken if the text is on it, else the one line of the
+/// file that has the text, or the one within NEAR lines of the number. A
+/// function name is the one line of that function that has the text.
+fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String> {
+    let has = |i: usize| lines[i].contains(&e.old);
+    let (range, near) = match &e.place {
+        Place::Line(n) => {
+            if lines
+                .get(n.wrapping_sub(1))
+                .is_some_and(|l| l.contains(&e.old))
+            {
+                return Ok((*n, false));
+            }
+            (0..lines.len(), Some(*n))
+        }
+        Place::Function(name) => {
+            let start = lines
+                .iter()
+                .position(|l| {
+                    let l = l.trim_start();
+                    // Any visibility: `pub`, `pub(crate)`, `pub(super)`.
+                    let l = match l.strip_prefix("pub") {
+                        Some(r) if r.starts_with(' ') => r.trim_start(),
+                        Some(r) if r.starts_with('(') => {
+                            r.split_once(')').map_or(l, |(_, r)| r.trim_start())
+                        }
+                        _ => l,
+                    };
+                    let l = ["const ", "async ", "unsafe "]
+                        .iter()
+                        .fold(l, |l, q| l.strip_prefix(q).unwrap_or(l));
+                    l.strip_prefix("fn ")
+                        .and_then(|r| r.strip_prefix(name.as_str()))
+                        .is_some_and(|r| r.starts_with('(') || r.starts_with('<'))
+                })
+                .ok_or_else(|| format!("no function `{name}` in {}", e.path))?;
+            // The function runs until its braces close.
+            let mut depth = 0i32;
+            let mut end = lines.len();
+            let mut opened = false;
+            for (i, l) in lines.iter().enumerate().skip(start) {
+                for c in l.chars() {
+                    match c {
+                        '{' => {
+                            depth += 1;
+                            opened = true;
+                        }
+                        '}' => depth -= 1,
+                        _ => {}
+                    }
+                }
+                if opened && depth <= 0 {
+                    end = i + 1;
+                    break;
+                }
+            }
+            (start..end, None)
+        }
+    };
+    let found: Vec<usize> = range.filter(|&i| has(i)).map(|i| i + 1).collect();
+    let found = match near {
+        Some(n) if found.len() > 1 => {
+            let close: Vec<usize> = found
+                .iter()
+                .copied()
+                .filter(|&l| l.abs_diff(n) <= NEAR)
+                .collect();
+            if close.len() == 1 { close } else { found }
+        }
+        _ => found,
+    };
+    match found[..] {
+        [one] => Ok((one, matches!(e.place, Place::Line(n) if n != one))),
+        [] => Err(format!("`{}` is not in {} at {}", e.old, e.path, e.place)),
+        _ => Err(format!(
+            "`{}` is on several lines of {} at {}: {found:?}",
+            e.old, e.path, e.place
+        )),
+    }
+}
+
+/// `--place`: reads every record and finds where it applies, building
+/// nothing. A lane runs it before it merges.
+pub fn place_all(root: &Path, only: &[String]) -> Result {
+    let records = records(&root.join("fv").join("src"))?;
+    let mut bad = Vec::new();
+    let mut n = 0;
+    for r in records
+        .iter()
+        .filter(|r| only.is_empty() || only.contains(&r.target))
+    {
+        n += 1;
+        for e in &r.edits {
+            let text = match std::fs::read_to_string(root.join(&e.path)) {
+                Ok(t) => t,
+                Err(_) => {
+                    bad.push(format!("{}: no file {}", r.at, e.path));
+                    continue;
+                }
+            };
+            let lines: Vec<&str> = text.split_inclusive('\n').collect();
+            if let Err(why) = place(e, &lines) {
+                bad.push(format!("{}: {why}", r.at));
+            }
+        }
+        if r.expect.is_none() {
+            bad.push(format!(
+                "{}: no check message below the record to match",
+                r.at
+            ));
+        }
+    }
+    println!("{n} records: {} do not place or have no message", bad.len());
+    for b in &bad {
+        println!("  {b}");
+    }
+    if bad.is_empty() {
+        Ok(())
+    } else {
+        Err("some breakage records do not place".into())
+    }
+}
+
 pub fn run(live: &Path, only: &[String]) -> Result {
+    if only.first().map(String::as_str) == Some("--place") {
+        return place_all(live, &only[1..]);
+    }
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| live.join("fv").join("target"));
@@ -96,54 +251,45 @@ pub fn run(live: &Path, only: &[String]) -> Result {
     let (mut held, mut missed, mut stale, mut broken, mut moved) =
         (0, Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for r in &records {
-        let file = root.join(&r.path);
-        let Ok(text) = std::fs::read_to_string(&file) else {
-            stale.push(format!("{}: no file {}", r.at, r.path));
-            continue;
-        };
-        let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
-        // The record's text decides where it applies: its own line if the
-        // text is there, else the one line of the file that has it.
-        let at = if lines
-            .get(r.line.wrapping_sub(1))
-            .is_some_and(|l| l.contains(&r.old))
-        {
-            r.line
-        } else {
-            let found: Vec<usize> = (0..lines.len())
-                .filter(|&i| lines[i].contains(&r.old))
-                .map(|i| i + 1)
-                .collect();
-            let near: Vec<usize> = found
-                .iter()
-                .copied()
-                .filter(|&l| l.abs_diff(r.line) <= NEAR)
-                .collect();
-            let found = if found.len() > 1 && near.len() == 1 {
-                near
-            } else {
-                found
+        // Each edit's text decides where it applies: its own line if the
+        // text is there, else the one line of the file (or the one within
+        // NEAR lines of the record's) that has it.
+        let mut originals: Vec<(PathBuf, String)> = Vec::new();
+        let mut placed = true;
+        for e in &r.edits {
+            let file = root.join(&e.path);
+            let text = match originals.iter().find(|(f, _)| *f == file) {
+                Some(_) => std::fs::read_to_string(&file)?,
+                None => match std::fs::read_to_string(&file) {
+                    Ok(t) => {
+                        originals.push((file.clone(), t.clone()));
+                        t
+                    }
+                    Err(_) => {
+                        stale.push(format!("{}: no file {}", r.at, e.path));
+                        placed = false;
+                        break;
+                    }
+                },
             };
-            match found[..] {
-                [one] => {
-                    moved.push(format!("{}: {}:{} is now line {one}", r.at, r.path, r.line));
-                    one
+            let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
+            let at = match place(e, &lines) {
+                Ok((at, moved_here)) => {
+                    if moved_here {
+                        moved.push(format!("{}: {}:{} is now line {at}", r.at, e.path, e.place));
+                    }
+                    at
                 }
-                [] => {
-                    stale.push(format!("{}: `{}` is not in {}", r.at, r.old, r.path));
-                    continue;
+                Err(why) => {
+                    stale.push(format!("{}: {why}", r.at));
+                    placed = false;
+                    break;
                 }
-                _ => {
-                    stale.push(format!(
-                        "{}: `{}` is on several lines of {}: {found:?}",
-                        r.at, r.old, r.path
-                    ));
-                    continue;
-                }
-            }
-        };
-        let changed = lines[at - 1].replacen(&r.old, &r.new, 1);
-        lines[at - 1] = &changed;
+            };
+            let changed = lines[at - 1].replacen(&e.old, &e.new, 1);
+            lines[at - 1] = &changed;
+            std::fs::write(&file, lines.concat())?;
+        }
         let one = target_dir.join("fv-breakage-one");
         if one.exists() {
             std::fs::remove_dir_all(&one)?;
@@ -155,27 +301,35 @@ pub fn run(live: &Path, only: &[String]) -> Result {
             seeds.join(&r.target).join(&r.input)
         };
         let name = input.file_name().ok_or("an input has no name")?;
-        if std::fs::copy(&input, one.join(&r.target).join(name)).is_err() {
+        if placed && std::fs::copy(&input, one.join(&r.target).join(name)).is_err() {
             stale.push(format!("{}: no input {}", r.at, r.input));
-            continue;
+            placed = false;
         }
-        std::fs::write(&file, lines.concat())?;
         // A change that does not compile breaks nothing: it is reported,
         // not counted as firing.
-        let built = cargo(&fv)
-            .args(["build", "--release", "--quiet", "--example", "check"])
-            .status();
-        let run = match built {
-            Ok(b) if b.success() => Some(
-                cargo(&fv)
-                    .args(["run", "--release", "--quiet", "--example", "check", "--"])
-                    .arg(&one)
-                    .arg(&r.target)
-                    .output(),
-            ),
-            _ => None,
+        let run = if placed {
+            let built = cargo(&fv)
+                .args(["build", "--release", "--quiet", "--example", "check"])
+                .status();
+            match built {
+                Ok(b) if b.success() => Some(
+                    cargo(&fv)
+                        .args(["run", "--release", "--quiet", "--example", "check", "--"])
+                        .arg(&one)
+                        .arg(&r.target)
+                        .output(),
+                ),
+                _ => None,
+            }
+        } else {
+            None
         };
-        std::fs::write(&file, &text)?;
+        for (file, text) in &originals {
+            std::fs::write(file, text)?;
+        }
+        if !placed {
+            continue;
+        }
         match run {
             None => broken.push(format!("{}: the change does not compile", r.at)),
             // Fired: the target stopped on a broken property.
@@ -247,9 +401,22 @@ fn records(src: &Path) -> Result<Vec<Record>> {
                     Some(r) => waiting.push(r),
                     None => errors.push(format!("{at}: a mutant line that does not parse")),
                 }
+            } else if let Some(rest) = line.split("// and: ").nth(1) {
+                match (parse(target, &at, rest), waiting.last_mut()) {
+                    (Some(r), Some(last)) => last.edits.extend(r.edits),
+                    (None, _) => errors.push(format!("{at}: an and line that does not parse")),
+                    (_, None) => {
+                        errors.push(format!("{at}: an and line with no mutant line before it"))
+                    }
+                }
             } else if let Some(input) = line.split("input: ").nth(1) {
                 let input = input.trim().to_string();
                 let expect = message_below(&lines[n + 1..]);
+                if expect.is_none() && !waiting.is_empty() {
+                    errors.push(format!(
+                        "{at}: no check message of {MIN_MESSAGE} or more characters before the check's `);`"
+                    ));
+                }
                 for mut r in waiting.drain(..) {
                     r.input.clone_from(&input);
                     r.expect.clone_from(&expect);
@@ -271,24 +438,37 @@ fn records(src: &Path) -> Result<Vec<Record>> {
     }
 }
 
-/// The first string literal in the lines below a record, up to its first
-/// `{`: the text the check prints when it fails. `None` when there is none
-/// within a few lines.
+/// The text the check below a record prints when it fails: the last
+/// string literal before the statement's closing `);`, up to its first
+/// `{`. `None` when there is none, or it is too short to tell one check
+/// from another.
 fn message_below(lines: &[&str]) -> Option<String> {
-    for line in lines.iter().take(12) {
-        let line = line.trim_start();
-        if line.starts_with("//") {
+    let mut last: Option<String> = None;
+    for line in lines.iter().take(20) {
+        let code = line.trim_start();
+        if code.starts_with("//") {
             continue;
         }
-        if let Some((_, rest)) = line.split_once('"') {
-            let text = rest.split(['"', '{']).next().unwrap_or("").trim_end();
+        let mut rest = code;
+        while let Some((_, after)) = rest.split_once('"') {
+            let Some((literal, tail)) = after.split_once('"') else {
+                break;
+            };
+            let text = literal.split('{').next().unwrap_or("").trim_end();
             if !text.is_empty() {
-                return Some(text.to_string());
+                last = Some(text.to_string());
             }
+            rest = tail;
+        }
+        if code.contains(");") {
+            break;
         }
     }
-    None
+    last.filter(|t| t.len() >= MIN_MESSAGE)
 }
+
+/// The shortest check message a record may be matched by.
+const MIN_MESSAGE: usize = 12;
 
 /// `<path>:<line> `<old>` -> `<new>``.
 fn parse(target: &str, at: &str, rest: &str) -> Option<Record> {
@@ -300,10 +480,16 @@ fn parse(target: &str, at: &str, rest: &str) -> Option<Record> {
     Some(Record {
         target: target.to_string(),
         at: at.to_string(),
-        path: path.to_string(),
-        line: line.parse().ok()?,
-        old: old.to_string(),
-        new: new.to_string(),
+        edits: vec![Edit {
+            path: path.to_string(),
+            place: match line.parse() {
+                Ok(n) => Place::Line(n),
+                Err(_) if !line.is_empty() => Place::Function(line.to_string()),
+                Err(_) => return None,
+            },
+            old: old.to_string(),
+            new: new.to_string(),
+        }],
         input: String::new(),
         expect: None,
     })

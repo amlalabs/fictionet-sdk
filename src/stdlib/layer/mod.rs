@@ -263,7 +263,7 @@ pub use charged::{ChargedBytesKey, ChargedDequeKey, ChargedSegmentsKey, ChargedV
 pub use children::{ChildrenControl, ChildrenKey};
 pub use children::{ChildReport, ChildWork, Children, Overrun};
 pub use choice::Later;
-pub use driver::{Driver, DriverError, Observations};
+pub use driver::{Driver, DriverError, Observations, Within};
 pub use env::{Discard, Env, Observe};
 pub use fictionet::world::NotAfterNow;
 pub use framed::{
@@ -445,8 +445,9 @@ pub trait Layer: Sized {
     type Report;
     /// The layer's timer names. Use `()` for a layer with none. The stack's
     /// timers are kept in order of name as well as of time, so a name is
-    /// ordered, and they go wherever the stack runs, so a name can be sent.
-    type Timer: Clone + Ord + Send;
+    /// ordered and copied, and they go wherever the stack runs, so a name
+    /// can be sent.
+    type Timer: Copy + Ord + Send;
     /// Work the layer asks the world to do, such as a lookup or an
     /// application handler.
     type Work;

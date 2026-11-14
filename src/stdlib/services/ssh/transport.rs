@@ -34,8 +34,9 @@ pub struct Opening<'a> {
     pub limits: stack::StreamLimits,
     /// Simulation time at arrival.
     pub now: Instant,
-    /// Absolute authentication deadline.
-    pub login_deadline: Instant,
+    /// Absolute authentication deadline, or `None` when authentication
+    /// has no time limit.
+    pub login_deadline: Option<Instant>,
 }
 
 /// Peer metadata, observed before transport negotiation accepts or rejects it.

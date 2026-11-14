@@ -87,10 +87,12 @@ use fictionet::{Cx, Entropy, Error, Interface, Packet};
 mod applications;
 mod engine;
 mod factory;
+mod proc;
 
 pub(crate) use applications::Application;
 pub use engine::{Bindings, TcpLayer, Verdict};
 pub use factory::{EndpointState, Factory, Opening, Stack};
+pub use proc::ConnectionProc;
 
 /// The MTU the endpoint assumes. Segments it sends are at most the smaller
 /// of this and what the peer's MSS option allows.
@@ -612,6 +614,19 @@ pub const SEGMENT_OPTIONS_ROOM: usize = stcp::SEGMENT_OPTIONS_ROOM;
 
 /// A [`Segments`] as smoltcp asks for it.
 struct SegmentsOnWire(Box<dyn Segments>);
+
+/// The options print as their room: what they are is the listener's.
+impl std::fmt::Debug for SegmentsOnWire {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Segments")
+            .field("room", &self.0.room())
+            .finish()
+    }
+}
+
+/// A socket of the engine: its connections' segment options are a
+/// listener's [`Segments`], whatever they are.
+type EngineSocket = stcp::Socket<SegmentsOnWire>;
 
 impl stcp::SegmentOptions for SegmentsOnWire {
     fn room(&self) -> usize {
