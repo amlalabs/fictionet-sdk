@@ -23,9 +23,12 @@ Open on the current core, each with what it needs:
 - The world selection compiles and verifies its first part: the world's
   `advance` and `deadline`, the core's `fire`, `first_wake`,
   `next_ready` and `ready`, and `Env::wake_at`, each against a contract
-  over the procs' arena (`kept()`, in [world/world.rs](world/world.rs)),
-  with the wake keys' order proved from the instants' and the proc ids'
-  ([world/core.rs](world/core.rs)). `World::step`, `step_one`, and the
+  over the core (`Core::kept()`, in [world/core.rs](world/core.rs)): the
+  procs' and links' paired arenas, the asks' arena and the posts table
+  each keep their own invariant. The wake keys' order is proved from the
+  instants' and the proc ids'; the links' keys' order from the proc ids'
+  and budget ids' ([world/link.rs](world/link.rs)); and the posts table's
+  keys' order from the link ids' and armings'. `World::step`, `step_one`, and the
   core's `install` and `clear_waits` are left out until every call on
   their call graphs has a contract: the core's calls on links, posts,
   asks and waits for room. The proc's own step and cancel have their
@@ -108,6 +111,7 @@ Verus selection, the way the Kani proofs are included:
 | `src/world/budget.rs` | [`world/budget.rs`](world/budget.rs), with the ledger in [`world/ledger.rs`](world/ledger.rs) and the subtree `under` lists in [`world/subtree.rs`](world/subtree.rs) |
 | `src/world/mod.rs` | [`world/world.rs`](world/world.rs) |
 | `src/world/core.rs` | [`world/core.rs`](world/core.rs) |
+| `src/world/link.rs` | [`world/link.rs`](world/link.rs) |
 | `src/world/env.rs` | [`world/env.rs`](world/env.rs) |
 
 Each proof module holds the views, the specification functions, the
@@ -146,8 +150,8 @@ selection's packages first:
 | `store` (normal containers, with `Keys` and `Places`) | 5.310 s | 36 verified, no errors. | 12 | 2 |
 | `fixed` (array containers) | 13.101 s | 45 verified, no errors; partial method coverage. | 9 | 10 |
 | `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 24.242 s | 266 verified, no errors. | 15 | 5 |
-| `budget` | 119.848 s | 166 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (297 verified, no errors). | 17 | 7 |
-| `world` | 229.199 s | 190 verified, no errors, for the first part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (297 verified, no errors). | 19 | 11 |
+| `budget` | 123.127 s | 175 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (300 verified, no errors). | 20 | 5 |
+| `world` | 163.356 s | 206 verified, no errors, for the first part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (300 verified, no errors). | 22 | 9 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
