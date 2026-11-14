@@ -214,6 +214,18 @@ impl Cx {
         }
     }
 
+    /// A context for the job of a step that is not a task, in `region`,
+    /// a region made for it: a lease of its own tells when the contexts
+    /// the job lent out are gone, as [`job_context`](Cx::job_context)'s
+    /// does.
+    pub(crate) fn for_job(run: Arc<RunShared>, region: Arc<RegionKey>) -> Cx {
+        Cx {
+            run,
+            region,
+            job_lease: Some(ContextLease::new(None)),
+        }
+    }
+
     /// The context of a job whose tasks have all ended, kept for the
     /// runner's next job ([`job_context`](Cx::job_context)) when nothing
     /// else holds its region or its lease: no task, no context the job
