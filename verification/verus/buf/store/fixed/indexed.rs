@@ -3,10 +3,20 @@
 //! the values that name a key, in id order. The contracts sit on the
 //! methods in `buf/src/store/fixed/indexed.rs`.
 
-use vstd::prelude::*;
+use core::cmp::Ordering;
 
+use vstd::prelude::*;
+use vstd::std_specs::cmp::{OrdSpec, PartialOrdSpec};
+
+use super::super::super::indexed::verus_proofs::{
+    below, compares, found_pairs, here, here_all, here_front, keyed, keyed_contains, keyed_within,
+    keys_and_ids_ordered, least_unique, listed_here, named, named_next, order_laws, ordered,
+    pairs_of, pairs_of_contains, resolved_found, sorted, within,
+};
+pub(super) use super::super::super::indexed::verus_proofs::{least_of, least_with};
 use super::super::super::indexed::{Keys, Places};
-use super::{IndexedArena, Matching};
+use super::{IndexedArena, Matching, Range};
+use crate::arena::{id_of, id_of_names};
 use crate::{Arena, Id};
 
 verus! {
@@ -133,5 +143,249 @@ verus! {
             let remaining = named_in(self.scanned(), self.key());
             if 0 <= index < remaining.len() { Some(remaining[index]) } else { None }
         }
+    }
+
+    /// The pairs of `set` after `last`, or all of them when none was given
+    /// yet.
+    pub open spec fn after<K: Ord, I: Ord>(set: Set<(K, I)>, last: Option<(K, I)>) -> Set<(K, I)> {
+        match last {
+            Some(last) => set.filter(|pair: (K, I)| below(last, pair)),
+            None => set,
+        }
+    }
+
+    impl<'a, T: Keys, const N: usize> Range<'a, T, N> {
+        /// The pairs the values name within the bounds, after the last one
+        /// given: what the walk has still to give.
+        pub open(super) spec fn left_pairs(&self) -> Set<(T::Key, Id<T>)> {
+            after(keyed_within(pairs_of(*self.values), self.low, self.high), self.last)
+        }
+
+        /// Those pairs, in order.
+        pub open(super) spec fn listed(&self) -> Seq<(T::Key, Id<T>)> {
+            sorted(self.left_pairs())
+        }
+
+        /// The arena is valid and keys obey their order laws.
+        pub open(super) spec fn laws(&self) -> bool {
+            self.values.valid() && ordered::<T::Key>()
+        }
+
+        /// The pairs left whose id is in a slot below `index`.
+        pub open(super) spec fn before_slot(&self, index: int) -> Set<(T::Key, Id<T>)> {
+            self.left_pairs().filter(|pair: (T::Key, Id<T>)| pair.1.slot_index() < index)
+        }
+
+        /// The pairs left a scan has looked at: those in slots below
+        /// `index`, and those of `id`, in slot `index`, from the first
+        /// `place` places of its keys.
+        pub open(super) spec fn seen(&self, index: int, id: Id<T>, keys: T::Keys, place: int) -> Set<(T::Key, Id<T>)> {
+            self.before_slot(index) + self.left_pairs().intersect(keyed(keys, id, place))
+        }
+
+        /// Under the laws, pairs and the exec comparisons of pairs obey
+        /// their order.
+        pub(super) proof fn orders(&self)
+            ensures self.laws() ==> ordered::<(T::Key, Id<T>)>() && ordered::<Id<T>>(),
+                self.laws() ==> <(T::Key, Id<T>) as PartialOrdSpec>::obeys_partial_cmp_spec()
+                    && <T::Key as PartialOrdSpec>::obeys_partial_cmp_spec(),
+                self.laws() ==> forall|a: (T::Key, Id<T>), b: (T::Key, Id<T>)|
+                    #[trigger] a.partial_cmp_spec(&b) == Some(a.cmp_spec(&b)),
+                self.laws() ==> forall|a: T::Key, b: T::Key| #[trigger] a.partial_cmp_spec(&b) == Some(a.cmp_spec(&b)),
+                self.laws() ==> forall|a: (T::Key, Id<T>), b: (T::Key, Id<T>)| #[trigger] a.cmp_spec(&b) == Ordering::Less
+                    <==> b.cmp_spec(&a) == Ordering::Greater,
+                self.laws() ==> forall|a: (T::Key, Id<T>), b: (T::Key, Id<T>)| #[trigger] a.cmp_spec(&b) == Ordering::Equal
+                    <==> a == b,
+        {
+            if self.laws() {
+                keys_and_ids_ordered::<T>();
+                compares::<(T::Key, Id<T>)>();
+                compares::<T::Key>();
+                order_laws::<(T::Key, Id<T>)>();
+            }
+        }
+
+        /// `pair` is within the bounds, after the last pair given, and
+        /// before `least`.
+        pub open(super) spec fn beats(&self, pair: (T::Key, Id<T>), least: Option<(T::Key, Id<T>)>) -> bool {
+            &&& within(self.low, self.high, pair.0)
+            &&& match self.last { Some(last) => below(last, pair), None => true }
+            &&& match least { Some(best) => below(pair, best), None => true }
+        }
+
+        /// Before the first slot, the scan has seen nothing.
+        pub(super) proof fn nothing_before(&self)
+            ensures least_of(None, self.before_slot(0)),
+        {
+            assert(self.before_slot(0) =~= Set::empty());
+        }
+
+        /// A slot not yet looked at adds nothing before its first place.
+        pub(super) proof fn slot_start(&self, index: int, id: Id<T>, keys: T::Keys)
+            ensures self.seen(index, id, keys, 0) == self.before_slot(index),
+        {
+            broadcast use keyed_contains;
+            assert(self.seen(index, id, keys, 0) =~= self.before_slot(index));
+        }
+
+        /// Place `place` of the keys of `id`'s value adds its pair when the
+        /// pair is left: when its key is within the bounds and it comes
+        /// after the last pair given.
+        pub(super) proof fn place_step(&self, index: int, id: Id<T>, value: T, place: int)
+            requires self.laws(), self.values.resolve(id) == Some(value), 0 <= place < value.spec_keys().spec_count(),
+            ensures ({
+                let keys = value.spec_keys();
+                match keys.spec_place(place) {
+                    None => self.seen(index, id, keys, place + 1) == self.seen(index, id, keys, place),
+                    Some(key) => {
+                        &&& self.left_pairs().contains((key, id)) == (within(self.low, self.high, key)
+                            && match self.last { Some(last) => below(last, (key, id)), None => true })
+                        &&& self.seen(index, id, keys, place + 1) == if self.left_pairs().contains((key, id)) {
+                            self.seen(index, id, keys, place).insert((key, id))
+                        } else {
+                            self.seen(index, id, keys, place)
+                        }
+                    },
+                }
+            }),
+        {
+            broadcast use keyed_contains;
+            let keys = value.spec_keys();
+            assert forall|pair: (T::Key, Id<T>)| keyed(keys, id, place + 1).contains(pair) <==>
+                keyed(keys, id, place).contains(pair) || (pair.1 == id && keys.spec_place(place) == Some(pair.0)) by {
+                named_next(keys, pair.0, place);
+            }
+            if let Some(key) = keys.spec_place(place) {
+                pairs_of_contains(*self.values, (key, id));
+                assert(named(keys, key, keys.spec_count() as int));
+                assert(self.seen(index, id, keys, place + 1) =~= if self.left_pairs().contains((key, id)) {
+                    self.seen(index, id, keys, place).insert((key, id))
+                } else {
+                    self.seen(index, id, keys, place)
+                });
+            } else {
+                assert(self.seen(index, id, keys, place + 1) =~= self.seen(index, id, keys, place));
+            }
+        }
+
+        /// Once every place of the value in slot `index` is looked at, the
+        /// scan has seen every pair left below the next slot.
+        pub(super) proof fn slot_done(&self, index: int, id: Id<T>, value: T)
+            requires self.laws(), self.values.resolve(id) == Some(value), id.slot_index() == index,
+            ensures self.seen(index, id, value.spec_keys(), value.spec_keys().spec_count() as int)
+                == self.before_slot(index + 1),
+        {
+            broadcast use keyed_contains, id_of_names;
+            let keys = value.spec_keys();
+            let all = keyed(keys, id, keys.spec_count() as int);
+            self.values.generation_resolves(id);
+            assert forall|pair: (T::Key, Id<T>)| self.left_pairs().contains(pair) && pair.1.slot_index() == index
+                implies all.contains(pair) by {
+                pairs_of_contains(*self.values, pair);
+                self.values.generation_resolves(pair.1);
+                assert(id_of::<T>((pair.1.slot_index(), pair.1.slot_generation())) == pair.1);
+                assert(id_of::<T>((id.slot_index(), id.slot_generation())) == id);
+            }
+            assert(self.seen(index, id, keys, keys.spec_count() as int) =~= self.before_slot(index + 1));
+        }
+
+        /// A slot that holds no value adds no pair.
+        pub(super) proof fn slot_empty(&self, index: usize)
+            requires self.laws(), self.values.generation_at(index) is None,
+            ensures self.before_slot(index + 1) == self.before_slot(index as int),
+        {
+            assert forall|pair: (T::Key, Id<T>)| self.left_pairs().contains(pair) implies pair.1.slot_index() != index by {
+                pairs_of_contains(*self.values, pair);
+                self.values.generation_resolves(pair.1);
+            }
+            assert(self.before_slot(index + 1) =~= self.before_slot(index as int));
+        }
+
+        /// Every pair left is in a slot below the last.
+        pub(super) proof fn scanned_all(&self)
+            requires self.laws(),
+            ensures self.before_slot(self.values.slot_view().len() as int) == self.left_pairs(),
+        {
+            assert forall|pair: (T::Key, Id<T>)| self.left_pairs().contains(pair)
+                implies pair.1.slot_index() < self.values.slot_view().len() by {
+                pairs_of_contains(*self.values, pair);
+                self.values.generation_resolves(pair.1);
+            }
+            assert(self.before_slot(self.values.slot_view().len() as int) =~= self.left_pairs());
+        }
+
+        /// No pair is left: the walk gives nothing more.
+        pub(super) proof fn none_left(&self)
+            requires least_of(None, self.left_pairs()),
+            ensures here(self.values, self.listed()).len() == 0,
+        {
+            assert(self.listed() == Seq::<(T::Key, Id<T>)>::empty());
+        }
+
+        /// The least pair left is the next the walk gives, with its value,
+        /// and once it is the last pair given the rest are left.
+        pub(super) proof fn took_least(&self, after: Self, least: (T::Key, Id<T>))
+            requires self.laws(), least_of(Some(least), self.left_pairs()),
+                after.values == self.values, after.low == self.low, after.high == self.high,
+                after.last == Some(least),
+            ensures (*self.values).resolve(least.1) is Some,
+                here(self.values, self.listed()).len() > 0,
+                here(self.values, self.listed())[0]
+                    == (least.0, least.1, &(*self.values).resolve(least.1)->Some_0),
+                here(after.values, after.listed()) == here(self.values, self.listed()).drop_first(),
+                after.listed().len() < self.listed().len(),
+        {
+            let left = self.left_pairs();
+            self.orders();
+            order_laws::<(T::Key, Id<T>)>();
+            least_unique(left, least);
+            assert(after.left_pairs() =~= left.remove(least)) by {
+                assert forall|pair: (T::Key, Id<T>)| after.left_pairs().contains(pair) implies left.contains(pair) by {
+                    if let Some(last) = self.last {
+                        assert(below(last, least));
+                    }
+                }
+            }
+            assert(self.listed() == seq![least] + sorted(left.remove(least)));
+            assert(self.listed().drop_first() =~= after.listed());
+            pairs_of_contains(*self.values, least);
+            here_front(self.values, self.listed());
+        }
+    }
+
+    impl<'a, T: Keys, const N: usize> vstd::std_specs::iter::IteratorSpecImpl for Range<'a, T, N> {
+        open(super) spec fn obeys_prophetic_iter_laws(&self) -> bool {
+            self.laws()
+        }
+
+        open(super) spec fn remaining(&self) -> Seq<Self::Item> {
+            here(self.values, self.listed())
+        }
+
+        open(super) spec fn produces(&self) -> Seq<bool> {
+            Seq::new(here(self.values, self.listed()).len(), |i: int| true)
+        }
+
+        open(super) spec fn decrease(&self) -> Option<nat> {
+            Some(self.listed().len())
+        }
+
+        open(super) spec fn peek(&self, index: int) -> Option<Self::Item> {
+            let remaining = here(self.values, self.listed());
+            if 0 <= index < remaining.len() { Some(remaining[index]) } else { None }
+        }
+    }
+
+    /// A walk that has given nothing yet lists every pair the values name
+    /// within its bounds, each with its value.
+    pub(super) proof fn range_lists<'a, T: Keys, const N: usize>(range: Range<'a, T, N>)
+        requires range.laws(), range.last is None,
+        ensures found_pairs(here(range.values, range.listed()))
+                == sorted(keyed_within(pairs_of(*range.values), range.low, range.high)),
+            resolved_found(*range.values, here(range.values, range.listed())),
+    {
+        keys_and_ids_ordered::<T>();
+        listed_here(*range.values, range.low, range.high);
+        here_all(range.values, range.listed());
     }
 }

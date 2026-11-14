@@ -640,6 +640,15 @@ verus! {
                     && !self.free@.contains(id.index))
         }
 
+        /// An id resolves exactly when its slot holds a value at its
+        /// generation, and only slots below the last hold one.
+        pub proof fn generation_resolves(&self, id: Id<T>)
+            ensures self.resolve(id) is Some <==> self.generation_at(id.slot_index()) == Some(id.slot_generation()),
+                forall|index: usize| #[trigger] self.generation_at(index) is Some ==> index < self.slot_view().len(),
+                self.valid() ==> self.slot_view().len() <= u32::MAX,
+        {
+        }
+
         pub proof fn retired_does_not_resolve(&self, id: Id<T>)
             requires self.retired(id),
             ensures self.resolve(id).is_none(),
