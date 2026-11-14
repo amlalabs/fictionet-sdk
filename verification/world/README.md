@@ -213,6 +213,47 @@ A proc that breaks a rule of its calls is ended (MisstepEnds). In the
 world the mutations run in, a free proc may give its charge back twice,
 which is `Misstep::ForeignCharge`.
 
+### The buffer table
+
+`world-core` also runs the world's buffer table (`src/world/buffers.rs`)
+under two holders, in `explore/src/world_core/buffers.rs`. The world has
+two budget nodes with a holder proc in each: the first has room for a
+receive window of two bytes and two blocks of two bytes, the second for
+one block. The first holder owns the window and a pool that keeps one
+block. At each choice one holder makes one call on the real table,
+through `World::enter`: keep a block, take one from the pool, take in a
+byte the peer sent (into the window, or into its node and then the
+window), split a piece, hand a piece to the other holder, which admits
+it or lets it go if refused, let a piece go, write a piece's bytes in
+place, take the window's returned credit, close the window or the pool,
+or retire, which drops what the holder holds. Once, the world is forked
+and the fork left alone. The bound: seven calls in all, and at most
+three things held at once.
+
+On every state: no node holds more than its limit (WithinLimit); each
+node holds exactly the buffers, windows and pooled blocks the table says
+it pays for, and each piece held is paid for by its holder's node or a
+window (OnePayer); no holder holds bytes nothing pays for (Paid); the
+table's count of pieces is the pieces held, each names a buffer, and a
+window pays for exactly the buffers that name it (Tracks); the bytes the
+peer may send, the credit live buffers owe and the credit returned and
+not taken add up to the window (CreditOnce); the fork's nodes, table and
+bytes read as they did when it was made (NoSharedWrite); and once
+nothing is held and the window and pool are closed, the table is empty
+and every node holds nothing (Empties).
+
+Holds: 2,308,474 states, 5,476,146 transitions, depth 7, 93 s, within
+the explorer's larger ceiling of 40,000,000 states. Three controls, each
+a holder written wrongly in the exploration against the same table: one
+that lets the old piece go before it pays for its copy (Paid), one that
+keeps a piece it did not admit (OnePayer), and a window owner that
+counts credit as back at hand-off and again at release (CreditOnce).
+WithinLimit, Tracks, NoSharedWrite and Empties have no control of their
+own here. The explorer's key does not place buffers afresh by what they
+are, as it places held charges, so two states that differ only in which
+slot a buffer sits in are kept apart: that costs states and merges
+nothing wrongly.
+
 ### What Holds does not check
 
 The Holds run is the free procs alone. These properties are checked only
