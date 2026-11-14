@@ -25,6 +25,9 @@
 //! * Every count and loop that the input chooses has a bound.
 
 #![forbid(unsafe_op_in_unsafe_fn)]
+// A failure reason is a `&'static str` without the `reasons` feature and a
+// `String` with it, so code that copies a verdict clones it in both builds.
+#![cfg_attr(not(feature = "reasons"), allow(clippy::clone_on_copy))]
 
 #[macro_use]
 mod ensure;
@@ -44,6 +47,7 @@ pub mod quic;
 pub mod sandbox;
 pub mod seed;
 pub mod spec;
+pub mod ssh;
 pub mod tcp_seq;
 pub mod tcp_stream;
 pub mod tls;
@@ -62,6 +66,11 @@ pub struct Target {
 
 /// Every fuzz target, as `fuzz_targets/` and `Cargo.toml` name them.
 pub const TARGETS: &[Target] = &[
+    Target {
+        name: "ssh",
+        run: ssh::run,
+        seeds: ssh::seeds,
+    },
     Target {
         name: "checksum",
         run: checksum::run,

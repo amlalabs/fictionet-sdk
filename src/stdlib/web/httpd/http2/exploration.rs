@@ -481,6 +481,9 @@ pub struct Http2Flow {
     pub streams: Vec<Http2StreamFlow>,
     /// Events waiting for the children to take them.
     pub events: usize,
+    /// The output not yet written has reached the most the connection
+    /// queues before it stops reading and framing heads.
+    pub output_backlogged: bool,
     /// The request bytes all streams hold within the receive windows, as
     /// the connection counts them.
     pub held: u64,
@@ -528,6 +531,7 @@ impl Http2 {
                 })
                 .collect(),
             events: self.up.len(),
+            output_backlogged: self.unwritten_bytes >= OUT_LIMIT,
             held: self.windowed_bytes,
             draining: self.draining,
         }

@@ -69,7 +69,7 @@ use fictionet::world::{AskId, Env, LinkEnd, Step, World};
 use fictionet_buf::{Fifo, Fork, Table};
 
 use super::route::Prefix;
-use super::state::{NetState, Network};
+use super::state::{MachineId, NetState, Network};
 
 pub use lan::Lan;
 pub use router::Router;
@@ -107,12 +107,8 @@ pub enum Hop {
     /// Out of the net, on a link end the net holds.
     End(LinkEnd),
     /// To a machine.
-    Machine(MachineNode),
+    Machine(MachineId),
 }
-
-/// One machine of a fabric, named by [`Fabric::add_machine`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
-pub struct MachineNode(u32);
 
 /// A node of a fabric: an element or a machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
@@ -120,7 +116,7 @@ pub enum Node {
     /// An element.
     Element(ElementId),
     /// A machine.
-    Machine(MachineNode),
+    Machine(MachineId),
 }
 
 /// What a fabric reports in the world's state
@@ -182,6 +178,31 @@ impl Out {
     }
 }
 
+/// What a machine sends in one call, and when it asks to be woken. A
+/// machine has one wire and no plugs, so what it sends has no plug to
+/// name.
+#[derive(Default)]
+pub struct MachineOut {
+    /// Each packet sent, in order.
+    sent: Vec<Packet>,
+    /// When the machine asks to be woken, the earliest asked.
+    wake: Option<Instant>,
+}
+
+impl MachineOut {
+    /// Sends `packet` in through the machine's wire.
+    pub fn send(&mut self, packet: Packet) {
+        self.sent.push(packet);
+    }
+
+    /// Asks the fabric to call [`Machine::on_wake`] at `at`, or earlier if
+    /// asked for an earlier time in the same call.
+    pub fn wake_at(&mut self, at: Instant) {
+        let wake = self.wake.get_or_insert(at);
+        *wake = (*wake).min(at);
+    }
+}
+
 /// A part of a net that forwards packets: given each packet that comes in
 /// at one of its plugs, it sends what it lets through out of its plugs.
 pub trait Element {
@@ -213,38 +234,49 @@ pub trait Element {
 /// ([`NetState::connection`]) and sends the packet to that connection's
 /// inbox, and it spawns the proc of a connection it accepts.
 ///
-/// A machine has one plug, its wire into the fabric
-/// ([`Fabric::attach`]): what it sends out of any plug of its [`Out`]
-/// goes in there. The fabric makes the machine an inbox when it first
-/// runs, and gives the machine its post end ([`Machine::opened`]). Its
-/// connections post the packets they send there, and the fabric reads it
-/// and sends each packet in through the machine's wire, as it does a
-/// packet the machine sends itself.
-pub trait Machine<S, P> {
-    /// The fabric made the machine's inbox, whose post end is `post`: what
-    /// its connections send goes there.
-    fn opened(&mut self, post: LinkEnd);
+/// A machine is named by its [`MachineId`] in the world's [`NetState`],
+/// and what it is, such as its addresses and what listens on it, is in
+/// the world's state. The fabric makes the machine from that state when
+/// it is attached ([`Machine::open`]), so attaching one, before the
+/// fabric runs or as a [`Change::Attach`] while it runs, carries only
+/// ids, and a fork attaches the same machine.
+///
+/// A machine has one wire into the fabric, a plug of the element it is
+/// attached to: what it sends ([`MachineOut::send`]) goes in there. The
+/// fabric makes each machine an inbox as it opens it, and gives the
+/// machine its post end. Its connections post the packets they send
+/// there, and the fabric reads it and sends each packet in through the
+/// machine's wire, as it does a packet the machine sends itself. A machine
+/// that is detached ([`Change::Detach`]), or whose plug its element gives
+/// up, is dropped, and its inbox closes.
+pub trait Machine<S, P>: Sized {
+    /// The machine `machine`, made from the world's state as the fabric
+    /// attaches it. Its connections post what they send to `post`. `None`
+    /// when the world has no such machine of this type: the attach is
+    /// refused.
+    fn open(env: &mut Env<'_, S, P>, machine: MachineId, post: LinkEnd) -> Option<Self>;
 
     /// Takes `packet`, which the fabric sent to the machine.
-    fn arrive(&mut self, env: &mut Env<'_, S, P>, packet: Packet, out: &mut Out);
+    fn arrive(&mut self, env: &mut Env<'_, S, P>, packet: Packet, out: &mut MachineOut);
 
     /// Called at the time the machine last asked for with
-    /// [`Out::wake_at`].
-    fn on_wake(&mut self, env: &mut Env<'_, S, P>, out: &mut Out) {
+    /// [`MachineOut::wake_at`].
+    fn on_wake(&mut self, env: &mut Env<'_, S, P>, out: &mut MachineOut) {
         let _ = (env, out);
     }
 }
 
-/// No machine: the machine type of a fabric of elements alone.
+/// No machine: the machine type of a fabric of elements alone. It refuses
+/// every attach.
 #[derive(Debug, PartialEq, Eq, Hash)]
 pub enum NoMachine {}
 
 impl<S, P> Machine<S, P> for NoMachine {
-    fn opened(&mut self, _: LinkEnd) {
-        match *self {}
+    fn open(_: &mut Env<'_, S, P>, _: MachineId, _: LinkEnd) -> Option<NoMachine> {
+        None
     }
 
-    fn arrive(&mut self, _: &mut Env<'_, S, P>, _: Packet, _: &mut Out) {
+    fn arrive(&mut self, _: &mut Env<'_, S, P>, _: Packet, _: &mut MachineOut) {
         match *self {}
     }
 }
@@ -320,6 +352,24 @@ pub enum Change {
         /// What the end is to the element.
         role: Role,
     },
+    /// Make machine `machine` from the world's state ([`Machine::open`])
+    /// and attach it to `element` in `role`. Nothing happens when the
+    /// fabric has no element `element`, the machine is attached already,
+    /// the element refuses the role, or the world has no such machine.
+    Attach {
+        /// The machine, as the world's state names it.
+        machine: MachineId,
+        /// The element.
+        element: ElementId,
+        /// What the machine is to the element.
+        role: Role,
+    },
+    /// Drop machine `machine`: its plug is unwired, and its inbox closes,
+    /// so what its connections send from then on goes nowhere.
+    Detach {
+        /// The machine.
+        machine: MachineId,
+    },
     /// End the net: it forgets itself in the world's state and finishes,
     /// and every end it holds closes as it retires.
     Stop,
@@ -330,7 +380,7 @@ impl Change {
     fn into_end(self) -> Option<LinkEnd> {
         match self {
             Change::Plug { end, .. } => Some(end),
-            Change::Stop => None,
+            Change::Attach { .. } | Change::Detach { .. } | Change::Stop => None,
         }
     }
 }
@@ -402,14 +452,17 @@ struct Graph<E, M> {
     wakes: Table<(Instant, Node), ()>,
     /// The time each node asked to be woken at, by node.
     wake_of: Table<Node, Instant>,
-    machines: Table<MachineNode, M>,
-    /// The id the next machine gets.
-    next_machine: u32,
+    /// Each machine the fabric has opened.
+    machines: Table<MachineId, M>,
     /// Where what each attached machine sends goes.
-    wire_of: Table<MachineNode, Hop>,
-    /// The read end of each machine's inbox, once the net has run, and
-    /// its machine.
-    inboxes: Table<LinkEnd, MachineNode>,
+    wire_of: Table<MachineId, Hop>,
+    /// The read end of each open machine's inbox.
+    inbox_of: Table<MachineId, LinkEnd>,
+    /// Each open machine's inbox, by its read end.
+    inboxes: Table<LinkEnd, MachineId>,
+    /// The machines attached before the net ran, which it opens in its
+    /// first step.
+    unopened: Vec<MachineId>,
     /// The read end of the door inbox, once the net has run.
     door: Option<LinkEnd>,
     /// The ask the world's owner answers to ring the net.
@@ -430,7 +483,7 @@ enum Work {
     /// In at a plug of an element, having passed this many nodes.
     Element(ElementId, Plug, Packet, u32),
     /// To a machine, having passed this many nodes.
-    Machine(MachineNode, Packet, u32),
+    Machine(MachineId, Packet, u32),
 }
 
 /// The network proc: elements and machines, the table of where each plug
@@ -455,37 +508,24 @@ impl<E: Element, M> Fabric<E, M> {
         Fabric(Box::new(Graph::new()))
     }
 
-    /// Adds `machine`, attached to nothing yet.
-    pub fn add_machine(&mut self, machine: M) -> MachineNode {
-        let id = MachineNode(self.0.next_machine);
-        self.0.next_machine = self
-            .0
-            .next_machine
-            .checked_add(1)
-            .expect("a fabric has fewer than 2^32 machines");
-        self.0.machines.insert(id, machine);
-        id
-    }
-
-    /// The machine `id`, if the fabric has it.
-    pub fn machine(&self, id: MachineNode) -> Option<&M> {
+    /// The machine `id`, once the fabric has opened it.
+    pub fn machine(&self, id: MachineId) -> Option<&M> {
         self.0.machines.get(&id)
     }
 
-    /// Attaches `machine` to `element` in `role`: packets the element
-    /// sends out of the plug it gives the machine go to the machine, and
-    /// what the machine sends goes in at that plug. False, and the machine
-    /// is not attached, when the element refuses the role.
+    /// Attaches machine `machine` of the world's state to `element` in
+    /// `role`: packets the element sends out of the plug it gives the
+    /// machine go to the machine, and what the machine sends goes in at
+    /// that plug. The fabric makes the machine ([`Machine::open`]) in its
+    /// first step, and unwires it then if the world has no such machine.
+    /// False, and the machine is not attached, when the element refuses
+    /// the role.
     ///
     /// # Panics
     ///
-    /// If the fabric has no element `element` or machine `machine`, or the
-    /// machine is attached already.
-    pub fn attach(&mut self, machine: MachineNode, element: ElementId, role: Role) -> bool {
-        assert!(
-            self.0.machines.get(&machine).is_some(),
-            "a fabric attaches only its own machines"
-        );
+    /// If the fabric has no element `element`, or the machine is attached
+    /// already.
+    pub fn attach(&mut self, machine: MachineId, element: ElementId, role: Role) -> bool {
         assert!(
             self.0.wire_of.get(&machine).is_none(),
             "a machine is attached once"
@@ -495,6 +535,7 @@ impl<E: Element, M> Fabric<E, M> {
             return false;
         };
         self.0.wire_of.insert(machine, Hop::Element(element, plug));
+        self.0.unopened.push(machine);
         self.0.unplug_before_run(element, out);
         true
     }
@@ -564,9 +605,10 @@ impl<E: Element, M> Graph<E, M> {
             wakes: Table::default(),
             wake_of: Table::default(),
             machines: Table::default(),
-            next_machine: 0,
             wire_of: Table::default(),
+            inbox_of: Table::default(),
             inboxes: Table::default(),
+            unopened: Vec::new(),
             door: None,
             ask: None,
             work: Fifo::default(),
@@ -697,12 +739,35 @@ impl<E: Element, M> Graph<E, M> {
                 }
                 None
             }
-            Hop::Machine(machine) => {
-                // The machine is attached to nothing: what it sends is
-                // dropped until it is attached again.
-                self.wire_of.remove(&machine);
-                None
+            Hop::Machine(machine) => self.drop_machine(machine),
+        }
+    }
+
+    /// Drops machine `machine`, which its element no longer has a plug
+    /// for, and returns the read end of its inbox, for the net to close.
+    fn drop_machine(&mut self, machine: MachineId) -> Option<LinkEnd> {
+        self.wire_of.remove(&machine);
+        self.machines.remove(&machine);
+        self.unopened.retain(|&left| left != machine);
+        if let Some(at) = self.wake_of.remove(&Node::Machine(machine)) {
+            self.wakes.remove(&(at, Node::Machine(machine)));
+        }
+        let inbox = self.inbox_of.remove(&machine)?;
+        self.inboxes.remove(&inbox);
+        Some(inbox)
+    }
+
+    /// Detaches machine `machine` while the net runs: its element is told
+    /// its plug closed, and the machine is dropped with its inbox.
+    fn detach<S, P>(&mut self, env: &mut Env<'_, S, P>, machine: MachineId) {
+        if let Some(Hop::Element(element, plug)) = self.wire_of.get(&machine).copied() {
+            self.graph.remove(&(element, plug));
+            if let Some(e) = self.elements.get_mut(&element) {
+                e.closed(plug);
             }
+        }
+        if let Some(inbox) = self.drop_machine(machine) {
+            env.close(inbox);
         }
     }
 
@@ -734,28 +799,26 @@ impl<E: Element, M> Graph<E, M> {
         for plug in std::mem::take(&mut out.unplugged) {
             self.unplug(env, element, plug);
         }
-        self.keep_wake(Node::Element(element), out);
+        self.keep_wake(Node::Element(element), out.wake.take());
     }
 
     /// What `machine` sent and asked for in its last call, as
     /// [`take_out`](Self::take_out) does: the packets go in through its
-    /// wire, whatever plug they were sent out of. A machine has no plugs to
-    /// unplug.
+    /// wire.
     fn take_machine_out<S, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
-        machine: MachineNode,
-        out: &mut Out,
+        machine: MachineId,
+        out: &mut MachineOut,
         hops: u32,
     ) {
         let wire = self.wire_of.get(&machine).copied();
-        for (_, packet) in out.sent.drain(..) {
+        for packet in out.sent.drain(..) {
             if let Some(hop) = wire {
                 self.send(env, hop, packet, hops);
             }
         }
-        out.unplugged.clear();
-        self.keep_wake(Node::Machine(machine), out);
+        self.keep_wake(Node::Machine(machine), out.wake.take());
     }
 
     /// Sends `packet`, which has passed `hops` nodes, to `hop`: on the work
@@ -774,8 +837,8 @@ impl<E: Element, M> Graph<E, M> {
 
     /// Keeps the wake `node` asked for in its last call, in place of the
     /// one it asked for before.
-    fn keep_wake(&mut self, node: Node, out: &mut Out) {
-        if let Some(at) = out.wake.take() {
+    fn keep_wake(&mut self, node: Node, wake: Option<Instant>) {
+        if let Some(at) = wake {
             if let Some(old) = self.wake_of.insert(node, at) {
                 self.wakes.remove(&(old, node));
             }
@@ -793,6 +856,7 @@ impl<E: Element, M> Graph<E, M> {
         M: Machine<S, P>,
     {
         let now = env.now();
+        let mut machine_out = MachineOut::default();
         while let Some(work) = self.work.pop_front() {
             let wires = self.graph.len() + self.wire_of.len();
             match work {
@@ -810,8 +874,8 @@ impl<E: Element, M> Graph<E, M> {
                 }
                 Work::Machine(machine, packet, hops) => {
                     if let Some(m) = self.machines.get_mut(&machine) {
-                        m.arrive(env, packet, out);
-                        self.take_machine_out(env, machine, out, hops + 1);
+                        m.arrive(env, packet, &mut machine_out);
+                        self.take_machine_out(env, machine, &mut machine_out, hops + 1);
                     }
                 }
             }
@@ -824,9 +888,9 @@ impl<E: Element, M> Graph<E, M> {
         env.state().network().report(fabric, event);
     }
 
-    /// Takes the ends wired before the net ran, makes each machine's inbox
-    /// and its own door inbox and ask, and says where the door is in the
-    /// world's state.
+    /// Takes the ends wired before the net ran, opens the machines
+    /// attached before it ran, makes its own door inbox and ask, and says
+    /// where the door is in the world's state.
     fn open<S: Network, P>(&mut self, env: &mut Env<'_, S, P>)
     where
         M: Machine<S, P>,
@@ -837,13 +901,8 @@ impl<E: Element, M> Graph<E, M> {
         for end in std::mem::take(&mut self.unplugged) {
             close_unowned(env, end);
         }
-        let machines: Vec<MachineNode> = self.machines.iter().map(|(&id, _)| id).collect();
-        for id in machines {
-            let (read, post) = env.inbox(None);
-            if let Some(machine) = self.machines.get_mut(&id) {
-                machine.opened(post);
-            }
-            self.inboxes.insert(read, id);
+        for machine in std::mem::take(&mut self.unopened) {
+            self.open_machine(env, machine);
         }
         let (read, post) = env.inbox(None);
         let ask = env.ask();
@@ -858,9 +917,33 @@ impl<E: Element, M> Graph<E, M> {
         door.ask = Some(ask);
     }
 
+    /// Makes machine `machine`, which is wired already, from the world's
+    /// state, with an inbox for its connections. A machine the world does
+    /// not have is unwired.
+    fn open_machine<S, P>(&mut self, env: &mut Env<'_, S, P>, machine: MachineId)
+    where
+        M: Machine<S, P>,
+    {
+        let (read, post) = env.inbox(None);
+        match M::open(env, machine, post) {
+            Some(opened) => {
+                self.machines.insert(machine, opened);
+                self.inbox_of.insert(machine, read);
+                self.inboxes.insert(read, machine);
+            }
+            None => {
+                env.close(read);
+                self.detach(env, machine);
+            }
+        }
+    }
+
     /// Empties the door inbox, notes an answer to the ask, and applies the
     /// changes queued for the net. True when one of them stops it.
-    fn apply<S: Network, P>(&mut self, env: &mut Env<'_, S, P>, out: &mut Out) -> bool {
+    fn apply<S: Network, P>(&mut self, env: &mut Env<'_, S, P>, out: &mut Out) -> bool
+    where
+        M: Machine<S, P>,
+    {
         if let Some(door) = self.door {
             while let Ok(Some(ring)) = env.recv(door) {
                 drop(ring);
@@ -890,6 +973,22 @@ impl<E: Element, M> Graph<E, M> {
                     }
                     self.take_out(env, element, out, 0);
                 }
+                Change::Attach {
+                    machine,
+                    element,
+                    role,
+                } => {
+                    if self.elements.get(&element).is_none() || self.wire_of.get(&machine).is_some()
+                    {
+                        continue;
+                    }
+                    if let Some(plug) = self.wire(element, Hop::Machine(machine), role, out) {
+                        self.wire_of.insert(machine, Hop::Element(element, plug));
+                        self.open_machine(env, machine);
+                    }
+                    self.take_out(env, element, out, 0);
+                }
+                Change::Detach { machine } => self.detach(env, machine),
                 Change::Stop => return true,
             }
         }
@@ -946,8 +1045,9 @@ impl<E: Element, M> Graph<E, M> {
                 }
                 Node::Machine(machine) => {
                     if let Some(m) = self.machines.get_mut(&machine) {
-                        m.on_wake(env, &mut out);
-                        self.take_machine_out(env, machine, &mut out, 0);
+                        let mut machine_out = MachineOut::default();
+                        m.on_wake(env, &mut machine_out);
+                        self.take_machine_out(env, machine, &mut machine_out, 0);
                     }
                 }
             }
@@ -957,13 +1057,18 @@ impl<E: Element, M> Graph<E, M> {
         let mut more = false;
         // What the machines' connections sent, each packet in through its
         // machine's wire.
-        let inboxes: Vec<(LinkEnd, MachineNode)> =
+        let inboxes: Vec<(LinkEnd, MachineId)> =
             self.inboxes.iter().map(|(&end, &m)| (end, m)).collect();
         for (inbox, machine) in inboxes {
             let mut taken = 0;
             loop {
                 if taken == TURN {
                     more = true;
+                    break;
+                }
+                // A packet followed in this loop can unplug the machine,
+                // which closes its inbox.
+                if self.inboxes.get(&inbox).is_none() {
                     break;
                 }
                 let Ok(Some(packet)) = env.recv(inbox) else {
@@ -983,6 +1088,11 @@ impl<E: Element, M> Graph<E, M> {
             loop {
                 if taken == TURN {
                     more = true;
+                    break;
+                }
+                // A packet followed in this loop can unplug the end, which
+                // closes it.
+                if self.ends.get(&end).is_none() {
                     break;
                 }
                 match env.recv(end) {

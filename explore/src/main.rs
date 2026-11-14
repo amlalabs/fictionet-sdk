@@ -10,6 +10,7 @@
 //! it took and the path to anything it found, and fails if any exploration
 //! found other than what it expects.
 
+use std::collections::HashSet;
 use std::fmt::Debug;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -22,7 +23,7 @@ use fictionet::world::Mutation;
 use fictionet_buf::budget_protocol::WakeMutation;
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::budget_retry::{self, BudgetRetry, Case, Swap};
-use fictionet_explore::budget_wake::{BudgetWake, Case as WakeCase, Owed};
+use fictionet_explore::budget_wake::{BudgetWake, Case as WakeCase, Owed, Steps};
 use fictionet_explore::children::{self, ChildrenOverMux};
 
 use fictionet::stdlib::network::tcp::ConnectionMutation;
@@ -413,9 +414,27 @@ impl Exploration {
                 use fictionet_explore::tls_layer::{self, LeadsTo, Property, Setup, TlsLayerModel};
                 let tls13 = &rustls::version::TLS13;
                 let mut failures = 0;
-                // The large baselines first, in their two parts, past the
-                // usual ceiling; then the live bounds, with the key audited
-                // and the split checked state by state.
+                // The live bounds first, with the key audited and the split
+                // checked state by state; then the large baselines, in their
+                // two parts, past the usual ceiling.
+                for version in [&rustls::version::TLS12, tls13] {
+                    failures += usize::from(!audited(
+                        &format!("TLS layer {:?}, Layer_live_base", version.version),
+                        &TlsLayerModel::new(version, Setup::LIVE),
+                        Expect::Holds,
+                    ));
+                    // The split the large baselines run in, checked state by
+                    // state at the bounds whose whole graph closes.
+                    let began = Instant::now();
+                    let split = tls_layer::split(version, Setup::LIVE);
+                    let mark = if split.exact { "ok" } else { "FAILED" };
+                    println!(
+                        "{mark}: TLS layer {:?}, Layer_live_base, the whole graph's states are the parts' together, in {:.2?}: {split:?}",
+                        version.version,
+                        began.elapsed()
+                    );
+                    failures += usize::from(!split.exact);
+                }
                 for version in [&rustls::version::TLS12, tls13] {
                     for (name, setup) in [
                         ("Layer_base", Setup::BASE),
@@ -450,24 +469,6 @@ impl Exploration {
                     Expect::Holds,
                     LARGE,
                 ));
-                for version in [&rustls::version::TLS12, tls13] {
-                    failures += usize::from(!audited(
-                        &format!("TLS layer {:?}, Layer_live_base", version.version),
-                        &TlsLayerModel::new(version, Setup::LIVE),
-                        Expect::Holds,
-                    ));
-                    // The split the large baselines run in, checked state by
-                    // state at the bounds whose whole graph closes.
-                    let began = Instant::now();
-                    let split = tls_layer::split(version, Setup::LIVE);
-                    let mark = if split.exact { "ok" } else { "FAILED" };
-                    println!(
-                        "{mark}: TLS layer {:?}, Layer_live_base, the whole graph's states are the parts' together, in {:.2?}: {split:?}",
-                        version.version,
-                        began.elapsed()
-                    );
-                    failures += usize::from(!split.exact);
-                }
                 for (mutation, setup, property) in [
                     (
                         TlsMutation::LoudAfterClose,
@@ -1534,14 +1535,15 @@ impl Exploration {
                     case,
                     mutation,
                     spurious,
+                    steps: Steps::Reduced,
                 };
                 // The protocol as it ships, on a count whose weak
                 // compare-exchange never fails spuriously and on one where
-                // it fails once. FourRunners has over four million states,
-                // and a spurious failure would take it past the 6 GB the
-                // explorer runs in, so it runs once (an open case).
+                // it fails once. ThreeRunnersTwice has over fourteen million
+                // states, and a spurious failure would take it past the 6 GB
+                // the explorer runs in, so it runs once (an open case).
                 let cases = WakeCase::ALL.into_iter().flat_map(|case| {
-                    let spurious: &[bool] = if case == WakeCase::FourRunners {
+                    let spurious: &[bool] = if case == WakeCase::ThreeRunnersTwice {
                         &[false]
                     } else {
                         &[false, true]
@@ -1578,7 +1580,34 @@ impl Exploration {
                         Expect::ClockStill,
                     ),
                 ];
-                cases.chain(controls).filter(|met| !met).count()
+                // The reduction drops orders that cannot differ, and with
+                // them no place a run can stop.
+                let same_endings = {
+                    let began = Instant::now();
+                    let endings = |steps| {
+                        BudgetWake {
+                            steps,
+                            ..wake(WakeCase::ThreeRunners, WakeMutation::None, false)
+                        }
+                        .endings(LARGE.states)
+                    };
+                    let (every, reduced) = (endings(Steps::Every), endings(Steps::Reduced));
+                    let met = every.is_some() && every == reduced;
+                    let mark = if met { "ok" } else { "FAILED" };
+                    let count = |endings: &Option<HashSet<_>>| endings.as_ref().map(HashSet::len);
+                    println!(
+                        "{mark}: the budget's wake, ThreeRunners, the same endings with every operation a step ({:?}) and with the reduction ({:?}), in {:.2?}",
+                        count(&every),
+                        count(&reduced),
+                        began.elapsed()
+                    );
+                    met
+                };
+                cases
+                    .chain(controls)
+                    .chain([same_endings])
+                    .filter(|met| !met)
+                    .count()
             }
             Exploration::Runners => {
                 let family: usize = Kind::ALL
@@ -2464,8 +2493,19 @@ fn http2_flow_rules() -> usize {
 
     let mut failures = 0;
 
-    // Http2Rfc_base's alphabet with four client frames, explored once from
+    // Http2Rfc_base: its alphabet with the values the peer chooses small,
+    // five client frames, explored once from each path of its first two
+    // choices; the same frames at full scale, four client frames, once from
     // each first choice; and the receive windows at their edges.
+    let small = layer::rfc::small(5, C::Correct, Rule::ALL);
+    failures += usize::from(!in_pieces(
+        "Http2 flow and SETTINGS rules, small values, five client frames, from the paths of \
+         the first two choices",
+        &small,
+        prefixes(&small, 2),
+        LARGE,
+        None,
+    ));
     let base = layer::rfc::base(4, C::Correct, Rule::ALL);
     failures += usize::from(!in_pieces(
         "Http2 flow and SETTINGS rules, four client frames, from each first choice",
@@ -2521,7 +2561,7 @@ fn http2_flow_rules() -> usize {
     ] {
         let rules = std::slice::from_ref(rule_static(rule));
         let model = match frames {
-            Some(frames) => layer::rfc::base(frames, control, rules),
+            Some(frames) => layer::rfc::small(frames, control, rules),
             None => layer::rfc::windows(control, rules),
         };
         let model = layer::Connection {
