@@ -4554,7 +4554,7 @@ mod tests {
                 .insert("localhost", 1, vec![0; token_len].into());
             let mut endpoint =
                 crate::Endpoint::new(Arc::new(EndpointConfig::default()), None, true, None);
-            let now = Instant::now();
+            let now = crate::time::TEST_START;
             let (_, mut conn) = endpoint
                 .connect(
                     now,
