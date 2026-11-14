@@ -241,20 +241,15 @@ pub struct State {
     may_take: bool,
 }
 
+/// HTTP/1 under the switch to what it hands on to.
+type Http1SwitchKey =
+    SwitchKey<Http1Key<(), Http2ServerKey<()>>, Http2ServerKey<()>, Http1EventKey, Infallible>;
+
 /// What a switch holds of a version.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum VersionsKey {
     /// HTTP/1, under the switch to what it hands on to.
-    Http1(
-        Box<
-            SwitchKey<
-                Http1Key<(), Http2ServerKey<()>>,
-                Http2ServerKey<()>,
-                Http1EventKey,
-                Infallible,
-            >,
-        >,
-    ),
+    Http1(Box<Http1SwitchKey>),
     /// HTTP/2 with prior knowledge.
     Http2(Box<Http2ServerKey<()>>),
 }
@@ -542,7 +537,6 @@ impl Model for Bytes {
                 }
             }
         }
-        drop(env);
         state.timers = timers;
     }
 

@@ -21,8 +21,10 @@ harness stopped before it finishes has no verdict and is never a proof.
 For a replacement lane with a short proof budget, use
 `cargo xtask kani --memory-gib 4 --timeout-secs 60 <package> lib|tests <harness>`,
 one harness at a time. It builds the harness first, in a scope of its
-own capped by `--build-memory-gib` (16 by default), and then limits the
-proof to sixty seconds and four GiB. The codec, observer and dissector replacements use
+own capped by `--build-memory-gib` (16 by default), and then checks it
+in four GiB, with sixty seconds for the solver. Kani's work before the
+solver has no time limit; xtask prints its time beside the solver's, so a
+slow one shows. The codec, observer and dissector replacements use
 these limits and record timeouts as open proofs. Their Rust exploration
 commands are in the area table below.
 
@@ -65,7 +67,7 @@ does not prove it.
 | Prover's form | Seen by | Ships | Switch | Tied by |
 | --- | --- | --- | --- | --- |
 | The array containers `Seq`, `Fifo`, `Table` of a fixed number of places (`buf/src/store/fixed.rs`), with the proof sizes in `src/world/core.rs` | Kani | The standard containers, `Vec`, `VecDeque`, `BTreeMap` (`buf/src/store/grown.rs`) | `buf/src/store.rs`, `cfg(kani)` | The comparison tests in `buf/src/store/tests.rs`: every sequence of six calls, at two sizes. Verus proves both forms against the same contracts (`verus/README.md`), but not that they agree on calls past a full array |
-| The scan form of `IndexedArena` and `IndexedTable`, which keeps the values alone and scans them (`buf/src/store/fixed/indexed.rs`) | Kani and Verus | The tree form, with a set of key and id pairs beside the values (`buf/src/store/grown/indexed.rs`) | `buf/src/store.rs`, `cfg(any(kani, verus_keep_ghost))` | The comparison tests in `buf/src/store/indexed/tests.rs`: every sequence of five calls, at two sizes. A Verus proof that the tree form returns what the scan form does is open |
+| The scan form of `IndexedArena` and `IndexedTable`, which keeps the values alone and scans them (`buf/src/store/fixed/indexed.rs`) | Kani and Verus | The tree form, with a set of key and id pairs beside the values (`buf/src/store/grown/indexed.rs`) | `buf/src/store.rs`, `cfg(any(kani, verus_keep_ghost))` | The comparison tests in `buf/src/store/indexed/tests.rs`: every sequence of five calls, at two sizes. Verus proves the tree form's set of pairs on a trusted `BTreeSet::range` contract (`verus/README.md`); a Verus proof that the tree form returns what the scan form does is open |
 | `Budget`'s update in one pass, a load and then a store (`update_in_one_pass`, `buf/src/budget.rs`) | Kani | `AtomicUsize::try_update`, whose loop retries when another thread changed the count between its load and its compare-and-swap | `buf/src/budget.rs`, `cfg(kani)` | `one_pass_update_matches_try_update` in `buf/src/budget.rs`, which compares the two on one thread. The retry under other threads has no check yet |
 | `Mutex::lock` as a lock taken when no other thread exists (`lock_alone`, `buf/src/sync.rs`) | Kani | `std`'s `Mutex::lock`, which waits for another thread to let go | `buf/src/sync.rs`, `cfg(kani)` | `locking_alone_gives_what_lock_gives` and `locking_alone_a_held_lock_fails` in `buf/src/sync.rs` |
 

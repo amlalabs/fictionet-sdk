@@ -51,8 +51,21 @@ With no selection, the runner attempts them all and fails if any fails.
 Each selection has a separate build directory beneath `CARGO_TARGET_DIR`.
 This matters: Cargo Verus reused another selection's cached diagnostics
 when the selections shared a directory. Results from that reuse are not
-counted as proofs. The times below come from runs that actually selected
-the named modules.
+counted as proofs. A build Cargo finds fresh runs no Verus at all, so
+the runner first cleans the checked packages out of the selection's
+directory, and every run verifies.
+
+For each selection the runner prints Verus's own count of verified items
+and errors, one line for each crate Verus checked, and fails a run that
+reports none. It then prints what the selection rests on without proof:
+each axiom, standard-library contract, opaque type and external body in
+the sources the selection compiles, and each `assume` or `admit` in their
+Verus code. Last, it lists the items the selection leaves out
+(`verifier::external`): they have no contract, and verified code cannot
+call them, so no result rests on them. It finds both lists by reading the
+sources from the crate roots through every module whose `cfg` holds for
+the selection. A `verifier::` attribute it does not know fails the run, so
+code cannot be left unproved by an attribute the lists do not show.
 
 The container selections use Cargo Verus focus mode on `fictionet-buf`.
 An `arena` run checks Arena bodies using Seq contracts; it does not recheck
@@ -89,6 +102,8 @@ Verus selection, the way the Kani proofs are included:
 | `buf/src/store/fixed.rs` | [`buf/store/fixed.rs`](buf/store/fixed.rs) |
 | `buf/src/arena.rs` | [`buf/arena.rs`](buf/arena.rs) |
 | `buf/src/store/fixed/indexed.rs`, the scan form | [`buf/store/fixed/indexed.rs`](buf/store/fixed/indexed.rs) |
+| `buf/src/store/grown/indexed.rs`, the tree form | [`buf/store/grown/indexed.rs`](buf/store/grown/indexed.rs) |
+| `buf/src/store/indexed.rs`, the ordering both forms are proved against | [`buf/store/indexed.rs`](buf/store/indexed.rs) |
 | `src/time.rs` | [`time.rs`](time.rs) |
 | `src/packet.rs` | [`packet.rs`](packet.rs) |
 | `src/world/budget.rs` | [`world/budget.rs`](world/budget.rs), with the ledger in [`world/ledger.rs`](world/ledger.rs) |
@@ -122,22 +137,22 @@ Times are measured for complete module proof runs, not estimated per-method
 times. Runner wall time includes Cargo work and contention with other builds.
 The solver time is Verus's aggregate SMT time.
 
-The container selections as run at `828428f2d`, when Verus began to see the
-scan form of the indexed containers, and the budget and world selections
-as last run, at `5aa4fc2f5`:
+Every selection as last run, on 2026-11-13, with the runner cleaning each
+selection's packages first:
 
-| Selection | Runner wall time | Result |
-| --- | ---: | --- |
-| `store` (normal containers, with `Keys` and `Places`) | 13.007 s | 34 verified, no errors. |
-| `fixed` (array containers) | 18.258 s | 45 verified, no errors; partial method coverage. |
-| `arena` (`Arena`, and the scan form of `IndexedArena`) | 3.765 s | 66 verified, no errors. |
-| `budget` | 23.175 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (93 verified, no errors). |
-| `world` | 25.375 s | Does not compile under Verus: open, see above. |
+| Selection | Runner wall time | Result | Trusted items | Left out |
+| --- | ---: | --- | ---: | ---: |
+| `store` (normal containers, with `Keys` and `Places`) | 6.033 s | 34 verified, no errors. | 9 | 2 |
+| `fixed` (array containers) | 8.515 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
+| `arena` (`Arena`, and both forms of `IndexedArena`) | 10.253 s | 185 verified, no errors. | 12 | 2 |
+| `budget` | 38.642 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (217 verified, no errors). | 15 | 2 |
+| `world` | 36.448 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's. | 15 | 2 |
 
-These runs reused the build directories of earlier runs in this lane. The
-last budget run on the arena-based tree, at `5375c5986`, reported 99
-verified, no errors, with the ledger theorems; it is not a result about the
-current core.
+The trusted items are those in "Trust boundary" below that the selection
+compiles; the budget and world selections add the two `Duration`
+contracts and the opaque packet. The last budget run on the arena-based
+tree, at `5375c5986`, reported 99 verified, no errors, with the ledger
+theorems; it is not a result about the current core.
 
 The count is a diagnostic, not a measure of correctness coverage. The
 contracts and exclusions below define what was checked.
@@ -204,7 +219,10 @@ the normal generation history, and exclude switching to a different arena.
 and sets generations to zero. It does not preserve the retirement invariant.
 Iteration is verified to cover all and only live slots, in increasing index
 order, with the correct identities and values. Its `next` and size bound
-are also checked. The empty default constructor has the constructor contract.
+are also checked. The walk behind it, `scan`, needs only that the slots fit
+an id's 32-bit index (`fits`), which a valid arena meets, so it also
+walks a renumbered arena.
+The empty default constructor has the constructor contract.
 `Fork`, `Audit`, hashing, formatting and the unrelated buffer types are not
 covered by these Arena proofs.
 
@@ -264,21 +282,58 @@ trait implementations are outside the checked fixed-method coverage.
 
 Verus sees the scan form of `IndexedArena` (`buf/src/store/fixed/indexed.rs`),
 which keeps the values in an `Arena` and nothing beside them. Its `new`,
-`insert`, `get`, `replace`, `remove`, `iter` and `len` carry the `Arena`'s
-own contracts, restated over its values as an arena (`arena()`). `matching`
+`insert`, `get`, `replace`, `remove`, `iter`, `len`, `is_empty`,
+`live_generation` and `renumber` carry the `Arena`'s own contracts,
+restated over its values as an arena (`arena()`). `matching`
 is proved to yield exactly the values whose keys name the key, in id
 order, for keys whose equality obeys its specification: one pass over the
 arena's values through `ArenaIter::advance`, whose contract holds from any
 position. `Keys` and `Places` state their results as specifications, and
 Verus checks each `keys` implementation in the world against its
-specification. `first` and `range` have no contract yet: they are marked
-`verifier::external`, which gives them no contract and keeps them out of
-verified callers.
+specification. `range` and `first` carry the tree form's contracts, stated
+over the same specifications (`buf/store/indexed.rs`): `range` gives the
+pairs the values name within its bounds, by key and then id, each with
+its value, and `first` the least of them. Each step of `Range` scans
+every slot for the least pair left after the last one it gave; the proof
+keeps the least pair seen so far through the scan of slots and of each
+value's keys.
 
 This is not the shipping form. The tree form, which keeps a set of key and
 id pairs beside the values, ships, and is tied to the scan form by the
-comparison tests in `buf/src/store/indexed/tests.rs`. A proof that the tree
-form returns what the scan form does is open.
+comparison tests in `buf/src/store/indexed/tests.rs`. Its set of pairs is
+proved (`buf/store/grown/indexed.rs`): adding, taking out and rekeying an
+id change the pairs held by exactly that id's keys, `range` gives the
+pairs held within its bounds, by key and then id, and `first` gives the
+least pair held. These rest on the `BTreeSet::range` contract under
+"Trust boundary".
+
+The tree form's `IndexedArena` keeps an invariant (`indexed()`): its set
+holds exactly the pairs of key and id that its live values name
+(`pairs_of`), and no bound. `new`, `insert`, `replace` and `remove` keep
+it, with the same `Arena` contracts as the scan form. On it, `range` is
+proved to give the pairs the values name within its bounds, by key and
+then id, each with its value; `first` the least of them; and `matching`
+the ids of the values that name its key, in id order, each with its
+value. The walk behind `range` gives each pair of the set whose id names
+a value here; the invariant makes that every pair, so it passes none
+over: the skip in `Found::next` is dead code, by that proof.
+
+Both forms now carry the same contracts for `range`, `first` and
+`matching`, over the same specifications, and the scan form proves its
+pass of `matching` gives the ids the tree form names (`named_in_ids`, in
+`buf/store/fixed/indexed.rs`). Each contract fixes its result: a list in
+order of exactly a set's elements is that set's one listing
+(`sorted_unique`), and each value is the one its id names.
+
+The tree form's `renumber` keeps the invariant too: it renumbers the
+values, then rebuilds the set by a walk of the renumbered arena, and the
+set it builds is the pairs the renumbered values name. The queries'
+contracts need a valid arena, which a renumbered one is not: as its
+documentation says, it is not an arena to go on with. Still open:
+`Fork` and `IndexedTable` in the tree form. Until those are
+done, that the tree form returns what the scan form does is proved for
+the calls above, from a state that `new`, `insert`, `replace` and
+`remove` reach.
 
 ## Instant
 
@@ -367,8 +422,13 @@ iteration; and ordered-map construction, length, emptiness, insertion,
 lookup, mutable lookup, removal and iteration. They also use vstd's Option,
 array, slice, iterator, arithmetic and comparison contracts where referenced.
 
-The pinned vstd lacks six standard-library contracts used here. The source
-adds explicit `external_fn_specification` declarations for:
+Beyond vstd, the proofs trust the items below and nothing else. The
+runner prints, for each selection, the ones it compiles. There is no
+`assume` and no `admit` in any selection.
+
+The pinned vstd lacks seven standard-library contracts used here, and the
+source adds them as `external_fn_specification` declarations
+(`buf/store/grown.rs`):
 
 - `Vec::capacity`: the capacity observation, at least the vector length.
 - `VecDeque::is_empty`: true exactly when the sequence view is empty.
@@ -378,21 +438,62 @@ adds explicit `external_fn_specification` declarations for:
   removed, or an unchanged empty map.
 - `std::mem::replace`: returns the old destination and replaces it with the
   supplied value. The fixed table uses this when replacing an existing value.
+- `BTreeSet::range`, in two contracts with the range itself as an opaque
+  type: the range starts with exactly the set's elements within the
+  bounds left to give, each once, in increasing order (`set_range`), and
+  each `next` gives the first element left and leaves the rest, or gives
+  nothing once none is left (`set_range_next`). Its precondition is the
+  standard library's own: the bounds must not cross. The tree form's index
+  of pairs is proved on this contract, so what its `range` and `first`
+  return rests on it. That `next` never panics is not part of the
+  contract: this Verus release refuses an unwind specification on a
+  contract for a trait method's implementation, which `next` is.
 
-These are additional trusted standard-library assumptions, not newly proved
+The world and budget selections add two more, for `Duration`
+(`time.rs`): it is equal, and it orders, as its length. They also read
+the packet type as opaque (`packet.rs`).
+
+These are trusted standard-library assumptions, not proved
 standard-library functions. No Fictionet collection operation is given an
 assumed behavioral contract.
 
 Verus cannot represent the function-pointer type inside the identifier's
 phantom marker. A private zero-sized `IdType<T>` retains the original
-`PhantomData<fn() -> T>` representation, variance and auto traits. Its datatype
-representation and its zero-sized constructor are trusted. Neither supplies
-identifier equality or slot behavior. Identifier reasoning uses the index
-and generation fields, not an assumed equality of opaque markers.
+`PhantomData<fn() -> T>` representation, variance and auto traits. It is an
+opaque type to Verus, and its zero-sized constructor is an external body.
+One axiom, `one_marker` (`buf/arena.rs`), says the marker has one value:
+it has no size, which `IdType::new` asserts at compile time, but Verus
+cannot see that through the opaque type. Two ids with the same index and
+generation are then the same id, which the tree form needs to put ids in
+a set.
+
+One check rests on the order in which Verus states facts to the solver,
+in Verus 0.2026.11.02.8bf68ee. `Id`'s `Ord::cmp` is checked against the
+order's specification (`cmp_spec`, in `buf/arena.rs`), and Verus
+gives the solver that specification only when it happens to emit it
+before the check: nothing in its dependency graph orders the two, and
+naming the specification from `cmp` is refused as a cycle. Verus picks
+the order from that graph. `Id`'s `partial_cmp` writes its comparison
+out rather than calling `cmp`, because the call led Verus to check
+`cmp` first; Verus proves both give `id_order`. A different order can
+only make the check fail, never pass it wrongly. A minimal reproduction
+is kept for the Verus developers.
 
 Functions marked `verifier::external` have no verified or assumed contract;
-they are open and unavailable to verified callers. This is different from
-the explicitly trusted standard-library specifications above.
+verified callers cannot call them, so no result rests on them. This is
+different from the trusted items above. These remain, each open:
+
+- The fixed `Seq::new`, `Seq::with_capacity` and `Fifo::new`: this Verus
+  release does not support the array expression `[const { None }; N]`
+  (see "Array containers").
+- `Seq::partition_point`, in both forms: its predicate is a generic
+  `FnMut`, which has no specification here.
+- The fixed `Seq::iter` and `Fifo::iter`: they are built from standard
+  iterator adapters (`map_while`, `filter`) that vstd does not specify.
+- The normal `Table::range`: it returns the standard map's range, whose
+  contract vstd lacks.
+`IndexedTable`, in both forms, is not under Verus at all yet: it has no
+contracts, and verified code does not call it.
 
 ## Toolchain
 

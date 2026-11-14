@@ -32,8 +32,11 @@ impl<T> Copy for IdType<T> {}
 #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> IdType<T> {
     /// Constructs only the zero-sized marker, with no identifier semantics.
+    /// The marker has no size, so it has one value; the Verus proofs
+    /// trust that, and the assertion has the compiler check it.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external_body)]
     const fn new() -> Self {
+        const { assert!(std::mem::size_of::<Self>() == 0) };
         IdType(PhantomData)
     }
 }
@@ -119,17 +122,32 @@ impl<T> PartialEq for Id<T> {
     }
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> Eq for Id<T> {}
 
+/// The comparison is written out, not taken from `cmp`. Verus checks
+/// `cmp` against the order's specification only if it reads the
+/// specification first, and a call from here to `cmp` led it to read
+/// `cmp` first (`verification/verus/README.md`, "Trust boundary"). Verus
+/// proves that both give the order of `id_order`, so they agree.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+#[allow(clippy::non_canonical_partial_ord_impl)]
 impl<T> PartialOrd for Id<T> {
     fn partial_cmp(&self, other: &Id<T>) -> Option<Ordering> {
-        Some(self.cmp(other))
+        let ordering = (self.index, self.generation).cmp(&(other.index, other.generation));
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::pair_order(*self, *other, ordering); }
+        Some(ordering)
     }
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> Ord for Id<T> {
     fn cmp(&self, other: &Id<T>) -> Ordering {
-        (self.index, self.generation).cmp(&(other.index, other.generation))
+        let ordering = (self.index, self.generation).cmp(&(other.index, other.generation));
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::pair_order(*self, *other, ordering); }
+        ordering
     }
 }
 
@@ -468,7 +486,7 @@ impl<T, const N: usize> Arena<T, N> {
     /// The same iteration as [`iter`](Self::iter), as a type the crate's
     /// other containers can keep.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        requires self.valid(),
+        requires self.fits(),
         ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
             vstd::std_specs::iter::IteratorSpec::decrease(&result).is_some(),
             self.iteration_from(vstd::std_specs::iter::IteratorSpec::remaining(&result), 0)
@@ -608,3 +626,6 @@ mod proofs;
 #[cfg(all(verus_keep_ghost, verus_arena))]
 #[path = "../../verification/verus/buf/arena.rs"]
 mod verus_proofs;
+
+#[cfg(all(verus_keep_ghost, verus_arena))]
+pub(crate) use verus_proofs::{id_of, id_of_names, ids_concrete, ids_ordered, valid_fits};
