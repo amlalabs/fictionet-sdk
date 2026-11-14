@@ -161,6 +161,7 @@ use fictionet::Packet;
 use fictionet::stdlib::network::ElementKey;
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
+use fictionet::world::Room;
 use std::collections::{BTreeMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::AtomicU64;
@@ -1140,7 +1141,14 @@ pub struct UnreachableAnswer {
 }
 
 impl graph::Element for UnreachableAnswer {
-    fn forward(&mut self, now: Instant, from: graph::Plug, packet: Packet, out: &mut graph::Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: graph::Plug,
+        packet: Packet,
+        _: &mut Room<'_>,
+        out: &mut graph::Out,
+    ) {
         self.hooks.refused(now, &packet, Refusal::NoRoute);
         if let Some(report) = &self.report
             && let Some(header) = crate::stdlib::network::ip::Header::parse(&packet)
@@ -1186,19 +1194,26 @@ pub enum WorldElem {
 }
 
 impl graph::Element for WorldElem {
-    fn forward(&mut self, now: Instant, from: graph::Plug, packet: Packet, out: &mut graph::Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: graph::Plug,
+        packet: Packet,
+        room: &mut Room<'_>,
+        out: &mut graph::Out,
+    ) {
         match self {
-            WorldElem::Std(e) => e.forward(now, from, packet, out),
-            WorldElem::Unreachable(e) => e.forward(now, from, packet, out),
-            WorldElem::Sandbox(e) => e.forward(now, from, packet, out),
+            WorldElem::Std(e) => e.forward(now, from, packet, room, out),
+            WorldElem::Unreachable(e) => e.forward(now, from, packet, room, out),
+            WorldElem::Sandbox(e) => e.forward(now, from, packet, room, out),
         }
     }
 
-    fn on_wake(&mut self, now: Instant, out: &mut graph::Out) {
+    fn on_wake(&mut self, now: Instant, room: &mut Room<'_>, out: &mut graph::Out) {
         match self {
-            WorldElem::Std(e) => e.on_wake(now, out),
-            WorldElem::Unreachable(e) => e.on_wake(now, out),
-            WorldElem::Sandbox(e) => e.on_wake(now, out),
+            WorldElem::Std(e) => e.on_wake(now, room, out),
+            WorldElem::Unreachable(e) => e.on_wake(now, room, out),
+            WorldElem::Sandbox(e) => e.on_wake(now, room, out),
         }
     }
 

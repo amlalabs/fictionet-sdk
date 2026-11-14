@@ -10,6 +10,7 @@ use fictionet::stdlib::network::{ip, udp};
 use fictionet::stdlib::protocols::dhcp;
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
+use fictionet::world::Room;
 use fictionet::{Attachment, Cx, Packet};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -746,7 +747,14 @@ impl SandboxFilter {
 }
 
 impl Element for SandboxFilter {
-    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: Plug,
+        packet: Packet,
+        _: &mut Room<'_>,
+        out: &mut Out,
+    ) {
         self.seen = now;
         if Some(from) == self.sandbox {
             self.sent(now, packet, out);
@@ -755,7 +763,7 @@ impl Element for SandboxFilter {
         }
     }
 
-    fn on_wake(&mut self, now: Instant, out: &mut Out) {
+    fn on_wake(&mut self, now: Instant, _: &mut Room<'_>, out: &mut Out) {
         self.seen = now;
         if let Kind::Subnet { reassembly, .. } = &mut self.kind {
             reassembly.expire(now);

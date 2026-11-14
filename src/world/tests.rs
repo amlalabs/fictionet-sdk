@@ -1138,6 +1138,54 @@ fn a_refused_charge_waits_until_room_frees() {
     assert_eq!(world.deadline(), Some(at(20)));
 }
 
+/// Tries to charge `need` bytes with `try_charge`, and, when it is
+/// refused, looks again at `again`. Notes its tag when it gets its charge,
+/// which it then holds.
+fn trier(tag: u32, need: usize, again: Instant) -> Proc<Log> {
+    let mut held = None;
+    script(move |env| {
+        if held.is_some() {
+            return Poll::Pending;
+        }
+        match env.room().try_charge(need) {
+            Some(charge) => {
+                note(env, tag);
+                held = Some(charge);
+            }
+            None => env.wake_at(again).unwrap(),
+        }
+        Poll::Pending
+    })
+}
+
+/// A charge tried with `try_charge` that does not fit is refused and
+/// declares no wait: the room the holder frees at 10 does not ready the
+/// trier, which gets its charge only when it looks again at 20.
+#[test]
+fn a_tried_charge_that_does_not_fit_is_refused_and_waits_for_nothing() {
+    let mut world = logged();
+    world.spawn(
+        None,
+        in_budget(100, vec![charger(1, 60, at(10)), trier(2, 60, at(20))]),
+    );
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.state().0, [(1, at(0))], "refused at the limit");
+    assert_eq!(world.deadline(), Some(at(10)));
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
+    assert_eq!(
+        world.state().0,
+        [(1, at(0))],
+        "the freed room readied no one"
+    );
+    assert_eq!(world.deadline(), Some(at(20)));
+    assert_eq!(world.step(at(20)), Ok(Turn::Settled));
+    assert_eq!(
+        world.state().0,
+        [(1, at(0)), (2, at(20))],
+        "the next try fits in the freed room"
+    );
+}
+
 /// The view's room fit says what the core does: a proc waiting for room
 /// whose charge the view says fits is ready, and a proc stepped while it
 /// waits takes its charge exactly when the view said it fits.
