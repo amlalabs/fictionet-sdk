@@ -55,9 +55,18 @@ pub trait Listener {
         tcp::ROOM
     }
 
-    /// The post end of the program's inbox, which the machine rings with
-    /// an empty packet for each connection it accepts.
+    /// The post end of the program's inbox. Each connection whose
+    /// handshake is done puts an empty packet there, which waits until the
+    /// program takes the connection ([`TakeAccepted`](fictionet::stdlib::network::TakeAccepted)),
+    /// so the program's node pays for each connection it has not taken.
     fn post(&self) -> LinkEnd;
+
+    /// The most connections whose handshake is done that wait for the
+    /// program to take them, as Linux's listen backlog. While that many
+    /// wait, the machine answers a SYN as [`Settings::reset_full_queue`]
+    /// says, with a RST or not at all, and drops an ACK that would finish
+    /// a handshake, so the peer sends it again.
+    fn backlog(&self) -> usize;
 
     /// The TCP settings of each connection. Default the core's. A
     /// `timestamp_clock` gives connections whose exploration key cannot be
@@ -93,7 +102,9 @@ pub trait Programs<P>: Sized {
 ///   ([`ConnectionProc`]) in the program's node. Once its handshake is
 ///   done, its [`Accepted`](fictionet::stdlib::network::Accepted) is queued
 ///   in the world's network state and the program is rung. One whose
-///   handshake never finishes ends by its own timer.
+///   handshake never finishes ends by its own timer. While the listener's
+///   backlog is full ([`Listener::backlog`]), a SYN opens nothing and an
+///   ACK that would finish a handshake is dropped.
 /// - Any other segment for a listened port with ACK gets a RST, and the
 ///   rest are dropped. A segment for a port with no listener gets a RST,
 ///   unless it is one.
@@ -216,7 +227,24 @@ impl<L: Listener> EndHost<L> {
             local: header.dst,
             remote: SocketAddr::new(header.src, remote),
         };
+        // The connections done with their handshake that wait for the
+        // program to take them.
+        let waiting = env.state().network().accepted(&flow.port);
         if let Some(to) = env.state().network().connection(&flow) {
+            // An ACK that would finish a handshake while the listener's
+            // backlog is full is dropped. The connection sends its SYN-ACK
+            // again, and the handshake finishes once the program has taken
+            // one, or is given up.
+            let finishing = flags & 0x16 == 0x10 && env.state().network().handshaking(&flow);
+            if finishing
+                && env
+                    .state()
+                    .listeners()
+                    .get(&flow.port)
+                    .is_some_and(|listened| waiting >= listened.listener().backlog())
+            {
+                return;
+            }
             // A segment the connection has no room for is dropped, and the
             // peer sends it again.
             let _ = env.send(to, packet);
@@ -245,6 +273,13 @@ impl<L: Listener> EndHost<L> {
         }
         let lease = listened.lease();
         let listener = listened.listener();
+        // A SYN while the backlog is full opens nothing.
+        if waiting >= listener.backlog() {
+            if listener.settings().reset_full_queue {
+                self.refuse(env, &packet, out);
+            }
+            return;
+        }
         let ring = listener.post();
         let (stack, node, room, settings, wire) = (
             listener.stack(&flow),

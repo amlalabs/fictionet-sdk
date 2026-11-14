@@ -628,44 +628,33 @@ where
         // handshake this ACK completed. One it refuses or drops is
         // forgotten without a word of its own, and its stack never runs
         // again: the program never hears of it.
-        if completed && let Some(handshaking) = self.handshaking.as_mut() {
-            let said = handshaking.completed::<S, O>(
+        let said = match self.handshaking.as_mut() {
+            Some(handshaking) if completed => handshaking.completed::<S, O>(
                 env.state(),
                 &self.flow.port,
                 self.remote,
                 segment_options(t),
                 repr.payload.len(),
-            );
-            match said {
-                AckSaid::Take(None) => {}
-                AckSaid::Take(Some(options)) => {
-                    // The reply was written before the options, so it
-                    // goes before them.
-                    if let Some((ip, tcp)) = reply.take() {
-                        let mut ids = || env.state().network().next_ipv4_id(machine);
-                        let _ = self
-                            .output
-                            .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
-                    }
-                    let irs = handshaking.handshake().irs;
-                    self.socket.set_segment_options(options);
-                    self.socket
-                        .process_handshake_data(irs.wrapping_add(1), tcp.options());
-                }
-                refused => {
-                    if let AckSaid::Reset(options) = refused {
-                        let (ip, tcp) = stcp::Socket::rst_reply_with(&ip_repr, &repr, &options);
-                        let mut ids = || env.state().network().next_ipv4_id(machine);
-                        let _ = self
-                            .output
-                            .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
-                    }
-                    self.socket.forget();
-                    self.closed = true;
-                    self.broken = true;
-                    return;
-                }
+            ),
+            _ => AckSaid::Take(None),
+        };
+        let options = match said {
+            AckSaid::Take(options) => options,
+            refused => return self.refuse_handshake(env, &ip_repr, &repr, refused),
+        };
+        // The handshake of a connection a machine accepted is done: the
+        // program that listens hears of it now. Its ring waits in the
+        // program's inbox, and so counts on the program's node, for as long
+        // as the connection waits to be taken. A program with no room for
+        // one more has the connection refused with a RST.
+        if completed && let Some((accepted, ring)) = env.state().network().established(&self.flow) {
+            if env.send(ring, Packet::new(Vec::new())).is_err() {
+                return self.refuse_handshake(env, &ip_repr, &repr, AckSaid::Reset(Vec::new()));
             }
+            env.state().network().queue_accepted(accepted);
+            // What the program takes the connection through, if anything,
+            // goes to it in the step of the ring that tells it.
+            self.wake.established(env, &accepted);
         }
         if let Some((ip, tcp)) = reply {
             let mut ids = || env.state().network().next_ipv4_id(machine);
@@ -673,15 +662,18 @@ where
                 .output
                 .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
         }
-        // The handshake of a connection a machine accepted is done: the
-        // program that listens hears of it now.
-        if completed && let Some((accepted, ring)) = env.state().network().established(&self.flow) {
-            // What the program takes the connection through, if anything,
-            // goes to it before the ring that tells it.
-            self.wake.established(env, &accepted);
-            // The ring is only a wake: one the inbox has no room for is
-            // dropped, and the connection waits in the queue all the same.
-            let _ = env.send(ring, Packet::new(Vec::new()));
+        // The reply was written before the answer's options, so it goes
+        // before them.
+        if let Some(options) = options {
+            let irs = self
+                .handshaking
+                .as_ref()
+                .expect("only an answer gives options")
+                .handshake()
+                .irs;
+            self.socket.set_segment_options(options);
+            self.socket
+                .process_handshake_data(irs.wrapping_add(1), tcp.options());
         }
         if flags & 1 != 0
             && before != after
@@ -693,6 +685,30 @@ where
             // An accepted FIN is acknowledged at once.
             self.socket.set_ack_delay(None);
         }
+    }
+
+    /// Gives up the connection whose handshake the segment `repr` completed,
+    /// as `refused` says: with a RST in answer to it, or without a word. Its
+    /// stack never runs again, and the program never hears of it.
+    fn refuse_handshake<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        ip_repr: &IpRepr,
+        repr: &TcpRepr,
+        refused: AckSaid<O>,
+    ) {
+        if let AckSaid::Reset(options) = refused {
+            let machine = self.flow.port.machine;
+            let blocks = env.state().network().blocks().clone();
+            let mut ids = || env.state().network().next_ipv4_id(machine);
+            let (ip, tcp) = stcp::Socket::rst_reply_with(ip_repr, repr, &options);
+            let _ = self
+                .output
+                .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
+        }
+        self.socket.forget();
+        self.closed = true;
+        self.broken = true;
     }
 
     /// The next event for the stack: one it refused, what the socket took
