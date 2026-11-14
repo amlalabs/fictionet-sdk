@@ -5,7 +5,6 @@
 
 use std::convert::Infallible;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::Arc;
 use std::task::Poll;
 
 use fictionet::stdlib::layer::{
@@ -25,12 +24,14 @@ use fictionet_buf::Table;
 
 use super::super::engine::{Sequences, new_socket};
 use super::super::proc::{Parts, open, own_blocks};
-use super::super::{Answer, Answered, BUFFER, Settings, Wire};
+use super::super::{Answer, Answered, Answers, BUFFER, Settings, Wire};
 use super::ROOM;
 use fictionet::SeededEntropy;
 use fictionet::stdlib::network::ip::{self, Header, protocol};
 
 mod answers;
+
+use answers::Says;
 
 /// The client's address, and the server's.
 const CLIENT: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
@@ -168,7 +169,8 @@ impl Layer for Http {
 struct Site {
     node: BudgetId,
     post: LinkEnd,
-    answer: Option<Arc<dyn Answer>>,
+    /// Its say in each handshake, its own, if it has one.
+    answer: Option<Says>,
 }
 
 impl Listener for Site {
@@ -178,10 +180,6 @@ impl Listener for Site {
 
     fn stack(&self, _: &Flow) -> Option<Http> {
         Some(Http::new(None))
-    }
-
-    fn answer(&self) -> Option<Arc<dyn Answer>> {
-        self.answer.clone()
     }
 
     fn node(&self) -> Option<BudgetId> {
@@ -212,9 +210,9 @@ struct Web {
     returned: Vec<Packet>,
     /// The datagrams the server's UDP socket received.
     received: Vec<Packet>,
-    /// What the program listens with its say in each handshake, if
-    /// anything.
-    answer: Option<Arc<dyn Answer>>,
+    /// The say in each handshake the program listens with, until it
+    /// listens, if it has one.
+    answer: Option<Says>,
 }
 
 impl Network for Web {
@@ -226,6 +224,13 @@ impl Network for Web {
 impl Listeners<Site> for Web {
     fn listeners(&mut self) -> &mut Table<Port, Listened<Site>> {
         &mut self.listeners
+    }
+}
+
+/// Each listener's answer is its own.
+impl Answers for Web {
+    fn answer(&mut self, port: &Port) -> Option<&mut dyn Answer> {
+        Some(self.listening(port)?.answer.as_mut()?)
     }
 }
 
@@ -295,7 +300,7 @@ impl Step<Web, Proc<Kinds>> for Own {
                 };
                 let read = *inbox.get_or_insert_with(|| {
                     let (read, post) = env.inbox(None);
-                    let answer = env.state().answer.clone();
+                    let answer = env.state().answer.take();
                     let site = Site {
                         node: *node,
                         post,
@@ -515,7 +520,7 @@ fn site() -> World<Web, Proc<Kinds>> {
 }
 
 /// The world of [`site`], whose program listens with `answer`.
-fn answering(answer: Option<Arc<dyn Answer>>) -> World<Web, Proc<Kinds>> {
+fn answering(answer: Option<Says>) -> World<Web, Proc<Kinds>> {
     let mut network = NetState::default();
     let (server, client) = (network.add_machine(), network.add_machine());
     let mut world = World::new(Web {

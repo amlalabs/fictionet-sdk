@@ -8,7 +8,7 @@ use fictionet::stdlib::layer::Layer;
 use fictionet::stdlib::network::icmp;
 use fictionet::stdlib::network::ip::{self, Header};
 use fictionet::stdlib::network::tcp::{
-    self, Answering, Attempt, ConnectionProc, Keys, Settings, Wire,
+    self, Attempt, ConnectionProc, Keys, SegmentsIn, Settings, Wire,
 };
 use fictionet::stdlib::network::{Flow, Listeners, MachineId, Network, Port, Protocol};
 use fictionet::world::{BudgetId, Env, LinkEnd};
@@ -23,10 +23,12 @@ use super::{Machine, MachineOut};
 pub trait Listener {
     /// The stack above each connection.
     type Stack: Layer;
-    /// The options each connection puts on its segments, and so what the
-    /// listener's say in its handshakes is: [`NoSegments`](tcp::NoSegments)
-    /// for none, [`Answered`](tcp::Answered) for an [`Answer`](tcp::Answer).
-    type Segments: Answering;
+    /// The options each connection puts on its segments, and so whether the
+    /// listener has a say in its handshakes: [`NoSegments`](tcp::NoSegments)
+    /// for none, [`Answered`](tcp::Answered) for an [`Answer`](tcp::Answer)
+    /// the listener owns, which the world's state hands out by port
+    /// ([`Answers`](tcp::Answers)).
+    type Segments;
     /// What gets each connection's proc stepped again when a layer of its
     /// stack is woken: `()` in a world that forks, the run's
     /// [`RunWake`](fictionet::RunWake) in a run.
@@ -37,14 +39,6 @@ pub trait Listener {
     /// does. A run's listener puts its program's job region in it, so the
     /// connection's work runs in the program's region.
     fn stack(&self, flow: &Flow) -> Option<Self::Stack>;
-
-    /// The listener's say in a new connection's handshake, which the
-    /// machine asks of the SYN and the connection's proc of the rest, as
-    /// [`Answer`](tcp::Answer) says. Default none: every SYN gets the
-    /// socket's own SYN-ACK and every handshake is taken.
-    fn answer(&self) -> Option<<Self::Segments as Answering>::Answer> {
-        None
-    }
 
     /// The program's node, where each connection's proc and inbox count.
     /// It must be the network proc's node or under it, as a node the
@@ -160,6 +154,7 @@ where
     S: Listeners<L> + Programs<P>,
     P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
     L: Listener,
+    L::Segments: SegmentsIn<S>,
 {
     fn open(env: &mut Env<'_, S, P>, machine: MachineId, post: LinkEnd) -> Option<Self> {
         let mut entropy = S::start(env, machine)?;
@@ -204,6 +199,7 @@ impl<L: Listener> EndHost<L> {
         out: &mut MachineOut,
     ) where
         S: Listeners<L>,
+        L::Segments: SegmentsIn<S>,
         P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
     {
         let Some((number, remote, flags)) = ports(header, &packet) else {
@@ -247,11 +243,10 @@ impl<L: Listener> EndHost<L> {
         }
         let listener = listened.listener();
         let ring = listener.post();
-        let (stack, node, room, answer, settings, wire) = (
+        let (stack, node, room, settings, wire) = (
             listener.stack(&flow),
             listener.node(),
             listener.room(),
-            listener.answer(),
             listener.settings(),
             listener.wire(),
         );
@@ -264,7 +259,6 @@ impl<L: Listener> EndHost<L> {
             node: node.unwrap_or(self.node),
             room,
             stack,
-            answer,
             settings,
             wire,
             entropy: self.connection_entropy(),

@@ -20,7 +20,7 @@ use smoltcp::wire::{IpRepr, TcpPacket, TcpRepr, TcpSum};
 
 use super::accept::{AckSaid, Handshaking};
 use super::engine::{DATA_MAX, Output, PACKET_SLOT, Sequences, echo_congestion, smol, unsmol};
-use super::{Answering, ClosedPort, EGRESS_PACKETS, Handshake, Settings, segment_options};
+use super::{ClosedPort, EGRESS_PACKETS, Handshake, SegmentsIn, Settings, segment_options};
 
 #[cfg(feature = "explore")]
 pub mod exploration;
@@ -68,10 +68,10 @@ pub mod exploration;
 ///
 /// What it holds is about a kilobyte, so it keeps it behind one `Box`, and
 /// the proc slot stays the size of a pointer for this arm.
-pub struct ConnectionProc<C: Layer, O: Answering, W = ()>(Box<Connection<C, O, W>>);
+pub struct ConnectionProc<C: Layer, O, W = ()>(Box<Connection<C, O, W>>);
 
 /// What a connection proc holds.
-struct Connection<C: Layer, O: Answering, W> {
+struct Connection<C: Layer, O, W> {
     socket: stcp::Socket<O>,
     /// The socket's clock and MTU, and the initial sequence numbers it no
     /// longer draws once its handshake is done.
@@ -139,7 +139,7 @@ struct Connection<C: Layer, O: Answering, W> {
     /// What a layer of its stack wakes, to have the proc step it again.
     wake: W,
     /// Its handshake and its listener's answer, when the listener has one.
-    handshaking: Option<Box<Handshaking<O>>>,
+    handshaking: Option<Box<Handshaking>>,
     /// The rule of the proc an exploration takes out, to show its check
     /// finds it.
     #[cfg(feature = "explore")]
@@ -178,7 +178,7 @@ pub(super) fn own_blocks() -> (Budget, Pool) {
 
 /// What a connection proc is made of, once its handshake is done or in a
 /// test that makes its socket.
-pub(super) struct Parts<C, O: Answering> {
+pub(super) struct Parts<C, O> {
     /// The connection's socket, established or further on, whose stores
     /// take their blocks from `budget` and a pool drawn from it.
     pub(super) socket: stcp::Socket<O>,
@@ -197,7 +197,7 @@ pub(super) struct Parts<C, O: Answering> {
     /// The connection's own budget, with no limit.
     pub(super) budget: Budget,
     /// Its handshake and its listener's answer, when the listener has one.
-    pub(super) handshaking: Option<Box<Handshaking<O>>>,
+    pub(super) handshaking: Option<Box<Handshaking>>,
 }
 
 /// Opens the connection proc of `parts`, in the step of `env`'s proc, which
@@ -208,7 +208,7 @@ pub(super) struct Parts<C, O: Answering> {
 /// it, and what waits for it counts against its node.
 ///
 /// Refused, with nothing made, when another connection holds the flow.
-pub(super) fn open<S, P, C, O: Answering, W: Default>(
+pub(super) fn open<S, P, C, O, W: Default>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
     room: usize,
@@ -227,7 +227,7 @@ where
 
 /// Opens a connection proc on `flow` as [`open`] does, made by `make` from
 /// the read end of its inbox, the post end its flow holds, and the time.
-fn open_with<S, P, C, O: Answering, W>(
+fn open_with<S, P, C, O, W>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
     room: usize,
@@ -250,7 +250,7 @@ where
     Ok(id)
 }
 
-impl<C: Layer, O: Answering, W> ConnectionProc<C, O, W> {
+impl<C: Layer, O, W> ConnectionProc<C, O, W> {
     /// The connection proc of `parts`, reading its inbox at `from_net`,
     /// whose post end `post` holds its flow, made at `now`.
     fn new(parts: Parts<C, O>, from_net: LinkEnd, post: LinkEnd, now: Instant) -> Self
@@ -328,7 +328,7 @@ impl<C: Layer, O: Answering, W> ConnectionProc<C, O, W> {
     }
 }
 
-impl<C: Layer, O: Answering, W> ConnectionProc<C, O, W> {
+impl<C: Layer, O: stcp::SegmentOptions, W> ConnectionProc<C, O, W> {
     /// Where the connection is among TCP's states.
     pub fn state(&self) -> TcpState {
         self.0.socket.state()
@@ -340,7 +340,7 @@ where
     S: Network,
     C: Layer<Lower = ByteStream, Upper = Top>,
     C::Work: LayerWork<S, P, Output = C::Done>,
-    O: Answering,
+    O: SegmentsIn<S>,
     W: ConnectionWake<S, P>,
 {
     type Output = ();
@@ -435,7 +435,7 @@ where
     }
 }
 
-impl<C: Layer, O: Answering, W> Connection<C, O, W> {
+impl<C: Layer, O, W> Connection<C, O, W> {
     /// Calls the stack with an environment for the step of `world`, which
     /// reaches the proc's node: what a layer charges there is the
     /// connection's, and waits as the proc does. A layer's waker wakes the
@@ -476,7 +476,7 @@ impl<C: Layer, O: Answering, W> Connection<C, O, W> {
 impl<C, O, W> Connection<C, O, W>
 where
     C: Layer<Lower = ByteStream, Upper = Top>,
-    O: Answering,
+    O: stcp::SegmentOptions,
 {
     /// The bytes it holds: everything drawn on its own budget, which is
     /// what its socket keeps, what waits between the socket and the stack,
@@ -513,7 +513,10 @@ where
     /// Takes one segment the network sent this connection. One that
     /// carries bytes is charged for first: refused, it is dropped, and the
     /// peer sends it again.
-    fn ingress<S: Network, P>(&mut self, packet: Packet, env: &mut Env<'_, S, P>) {
+    fn ingress<S: Network, P>(&mut self, packet: Packet, env: &mut Env<'_, S, P>)
+    where
+        O: SegmentsIn<S>,
+    {
         // With the output allowance used up the segment is dropped, as no
         // reply to it could leave: the peer sends it again.
         if self.output.full() {
@@ -609,7 +612,13 @@ where
         // forgotten without a word of its own, and its stack never runs
         // again: the program never hears of it.
         if completed && let Some(handshaking) = self.handshaking.as_mut() {
-            let said = handshaking.completed(self.remote, segment_options(t), repr.payload.len());
+            let said = handshaking.completed::<S, O>(
+                env.state(),
+                &self.flow.port,
+                self.remote,
+                segment_options(t),
+                repr.payload.len(),
+            );
             match said {
                 AckSaid::Take(None) => {}
                 AckSaid::Take(Some(options)) => {
@@ -621,6 +630,7 @@ where
                 refused => {
                     if let AckSaid::Reset(options) = refused {
                         let (ip, tcp) = stcp::Socket::rst_reply_with(&ip_repr, &repr, &options);
+                        let mut ids = || env.state().network().next_ipv4_id(machine);
                         let _ = self
                             .output
                             .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
@@ -921,7 +931,10 @@ where
     /// Writes every segment the socket has to send, while the output has
     /// room, with IPv4 identifications from the machine's counter when it
     /// shares one, marking congestion for the peer while it is echoed.
-    fn egress<S: Network, P>(&mut self, env: &mut Env<'_, S, P>) {
+    fn egress<S: Network, P>(&mut self, env: &mut Env<'_, S, P>)
+    where
+        O: SegmentsIn<S>,
+    {
         loop {
             let (sent, mut emitted) = self.dispatch(stcp::DispatchMode::All, env);
             // Data may wait for memory while an ACK or a probe still leaves.
@@ -933,7 +946,7 @@ where
             }
         }
         let (echo, local, remote) = (self.ecn && self.congestion_echo, self.local, self.remote);
-        let handshaking = &mut self.handshaking;
+        let (handshaking, port) = (&mut self.handshaking, self.flow.port);
         self.output.ready_sent(|packet| {
             // Every segment but a RST echoes the congestion.
             if echo
@@ -942,9 +955,11 @@ where
             {
                 echo_congestion(packet, ip.payload, local.ip(), remote.ip());
             }
-            // The listener's answer sees each SYN-ACK.
+            // The listener's answer sees each SYN-ACK sent again.
             if let Some(handshaking) = handshaking {
-                handshaking.sent(packet);
+                handshaking.sent(packet, |handshake| {
+                    O::answer(env.state(), &port)?.retransmit_ipv4_options(handshake)
+                });
             }
         });
     }
@@ -1020,8 +1035,7 @@ where
     C: Layer + Fork,
     C::Timer: Fork,
     C::Work: Fork,
-    O: Answering + Fork,
-    O::Answer: Fork,
+    O: Fork,
     W: Fork,
 {
     fn fork(&self) -> ConnectionProc<C, O, W> {
@@ -1120,7 +1134,7 @@ impl<C, O, W> PartialEq for ConnectionProc<C, O, W>
 where
     C: Layer + PartialEq,
     C::Work: PartialEq,
-    O: Answering,
+    O: stcp::SegmentOptions,
 {
     fn eq(&self, other: &ConnectionProc<C, O, W>) -> bool {
         let (a, b) = (&*self.0, &*other.0);
@@ -1162,7 +1176,7 @@ impl<C, O, W> Eq for ConnectionProc<C, O, W>
 where
     C: Layer + Eq,
     C::Work: Eq,
-    O: Answering,
+    O: stcp::SegmentOptions,
 {
 }
 
@@ -1172,7 +1186,7 @@ where
     C: Layer + std::hash::Hash,
     C::Timer: std::hash::Hash,
     C::Work: std::hash::Hash,
-    O: Answering,
+    O: stcp::SegmentOptions,
 {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         let c = &*self.0;
@@ -1211,7 +1225,7 @@ impl<C, O, W> fictionet::world::Rebase for ConnectionProc<C, O, W>
 where
     C: Layer + fictionet::world::Rebase,
     C::Work: fictionet::world::Rebase,
-    O: Answering,
+    O: stcp::SegmentOptions,
 {
     fn rebase(&mut self, basis: &mut fictionet::world::Basis) {
         let c = &mut *self.0;

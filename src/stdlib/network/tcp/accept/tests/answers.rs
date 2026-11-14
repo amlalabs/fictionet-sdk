@@ -6,7 +6,6 @@ use fictionet::stdlib::network::ip::{Ipv4Option, Ipv4Reply};
 use fictionet::stdlib::network::tcp::{
     self, AckAnswer, Handshake, Received, SegmentVerdict, Segments, Sent, Syn, SynAnswer, TcpOption,
 };
-use fictionet::sync::Mutex;
 
 use super::*;
 
@@ -20,7 +19,7 @@ fn mark(n: u8) -> TcpOption {
 
 /// An answer that says the same of every handshake, and keeps each
 /// handshake it was asked about at a SYN-ACK sent again and at the ACK.
-struct Says {
+pub(super) struct Says {
     syn: SynAnswer,
     ipv4: Option<Ipv4Reply>,
     /// The IPv4 options of a SYN-ACK sent again.
@@ -28,8 +27,10 @@ struct Says {
     ack: AckAnswer,
     /// The connections it takes carry [`mark`]`(7)` on their segments.
     stamp: bool,
-    resent: Mutex<Vec<Handshake>>,
-    acked: Mutex<Vec<Handshake>>,
+    /// The handshakes it was asked about at each SYN-ACK sent again.
+    resent: Vec<Handshake>,
+    /// The handshakes it was asked about at the ACK that completed them.
+    acked: Vec<Handshake>,
 }
 
 impl Says {
@@ -41,42 +42,48 @@ impl Says {
             again: None,
             ack: AckAnswer::Accept,
             stamp: false,
-            resent: Mutex::new(Vec::new()),
-            acked: Mutex::new(Vec::new()),
+            resent: Vec::new(),
+            acked: Vec::new(),
         }
-    }
-
-    /// The handshakes it was asked about at each SYN-ACK sent again.
-    fn resent(&self) -> Vec<Handshake> {
-        self.resent.lock().clone()
-    }
-
-    /// The handshakes it was asked about at the ACK that completed them.
-    fn acked(&self) -> Vec<Handshake> {
-        self.acked.lock().clone()
     }
 }
 
+/// The answer the program of `world` listens with, which its listener
+/// owns.
+fn answer_of(world: &World<Web, Proc<Kinds>>) -> &Says {
+    let port = Port {
+        machine: world.state().server,
+        protocol: Protocol::Tcp,
+        number: WEB,
+    };
+    world
+        .state()
+        .listeners
+        .get(&port)
+        .and_then(|listened| listened.listener().answer.as_ref())
+        .expect("the program listens with an answer")
+}
+
 impl tcp::Answer for Says {
-    fn syn(&self, _: &Syn<'_>) -> SynAnswer {
+    fn syn(&mut self, _: &Syn<'_>) -> SynAnswer {
         self.syn.clone()
     }
 
-    fn ipv4_options(&self, _: &Syn<'_>) -> Option<Ipv4Reply> {
+    fn ipv4_options(&mut self, _: &Syn<'_>) -> Option<Ipv4Reply> {
         self.ipv4.clone()
     }
 
-    fn retransmit_ipv4_options(&self, handshake: &Handshake) -> Option<Vec<Ipv4Option>> {
-        self.resent.lock().push(handshake.clone());
+    fn retransmit_ipv4_options(&mut self, handshake: &Handshake) -> Option<Vec<Ipv4Option>> {
+        self.resent.push(handshake.clone());
         self.again.clone()
     }
 
-    fn ack(&self, handshake: &Handshake) -> AckAnswer {
-        self.acked.lock().push(handshake.clone());
+    fn ack(&mut self, handshake: &Handshake) -> AckAnswer {
+        self.acked.push(handshake.clone());
         self.ack.clone()
     }
 
-    fn segments(&self, _: &Handshake) -> Option<Box<dyn Segments>> {
+    fn segments(&mut self, _: &Handshake) -> Option<Box<dyn Segments>> {
         self.stamp.then(|| Box::new(Stamp) as Box<dyn Segments>)
     }
 }
@@ -145,7 +152,7 @@ fn ends(port: u16) -> (SocketAddr, SocketAddr) {
 
 #[test]
 fn an_answer_puts_its_options_on_the_syn_ack_and_refreshes_the_ipv4_ones_it_sends_again() {
-    let says = Arc::new(Says {
+    let says = Says {
         syn: SynAnswer::Accept(vec![mark(1)]),
         ipv4: Some(Ipv4Reply {
             options: vec![Ipv4Option::RouterAlert(0)],
@@ -153,8 +160,8 @@ fn an_answer_puts_its_options_on_the_syn_ack_and_refreshes_the_ipv4_ones_it_send
         }),
         again: Some(vec![Ipv4Option::StreamId(7)]),
         ..Says::takes()
-    });
-    let mut world = answering(Some(says.clone()));
+    };
+    let mut world = answering(Some(says));
     let (from, to) = ends(50_100);
     send(&mut world, vec![segment(from, to, 1000, 0x02)]);
     // The scanner never answers, so the server sends its SYN-ACK again.
@@ -176,7 +183,7 @@ fn an_answer_puts_its_options_on_the_syn_ack_and_refreshes_the_ipv4_ones_it_send
         assert_eq!(again.ipv4, [Ipv4Option::StreamId(7)]);
     }
     // The answer saw the handshake as it was each time it was asked.
-    let asked = says.resent();
+    let asked = answer_of(&world).resent.clone();
     assert_eq!(asked.len(), syn_acks.len() - 1);
     for handshake in asked {
         assert_eq!(handshake.irs, 1000);
@@ -192,10 +199,10 @@ fn an_answer_puts_its_options_on_the_syn_ack_and_refreshes_the_ipv4_ones_it_send
 
 #[test]
 fn an_answer_that_refuses_a_syn_resets_it_with_its_options() {
-    let says = Arc::new(Says {
+    let says = Says {
         syn: SynAnswer::Refuse(vec![mark(2)]),
         ..Says::takes()
-    });
+    };
     let mut world = answering(Some(says));
     let before = world.live();
     let (from, to) = ends(50_101);
@@ -217,13 +224,13 @@ fn an_answer_that_refuses_a_syn_resets_it_with_its_options() {
 
 #[test]
 fn a_syn_ack_too_full_for_the_answers_options_is_a_plain_reset() {
-    let says = Arc::new(Says {
+    let says = Says {
         syn: SynAnswer::Accept(vec![TcpOption::Unknown {
             kind: 253,
             data: vec![0; 40],
         }]),
         ..Says::takes()
-    });
+    };
     let mut world = answering(Some(says));
     let (from, to) = ends(50_102);
     send(&mut world, vec![segment(from, to, 1000, 0x02)]);
@@ -242,10 +249,10 @@ fn a_syn_ack_too_full_for_the_answers_options_is_a_plain_reset() {
 
 #[test]
 fn an_answer_with_no_ipv4_reply_drops_the_syn() {
-    let says = Arc::new(Says {
+    let says = Says {
         ipv4: None,
         ..Says::takes()
-    });
+    };
     let mut world = answering(Some(says));
     let before = world.live();
     let (from, to) = ends(50_103);
@@ -264,7 +271,7 @@ fn an_answer_with_no_ipv4_reply_drops_the_syn() {
 /// A world whose program listens with `says`, after the scanner from
 /// `port` sent a SYN and the ACK of its SYN-ACK; the ACK's acknowledgment
 /// number; and how many procs the world had before the SYN.
-fn handshake(says: Arc<Says>, port: u16) -> (World<Web, Proc<Kinds>>, u32, usize) {
+fn handshake(says: Says, port: u16) -> (World<Web, Proc<Kinds>>, u32, usize) {
     let mut world = answering(Some(says));
     let before = world.live();
     let (from, to) = ends(port);
@@ -281,11 +288,11 @@ fn handshake(says: Arc<Says>, port: u16) -> (World<Web, Proc<Kinds>>, u32, usize
 
 #[test]
 fn an_answer_that_refuses_the_ack_resets_it_with_its_options_and_the_program_never_hears() {
-    let says = Arc::new(Says {
+    let says = Says {
         ack: AckAnswer::Refuse(vec![mark(3)]),
         ..Says::takes()
-    });
-    let (world, ack, before) = handshake(says.clone(), 50_104);
+    };
+    let (world, ack, before) = handshake(says, 50_104);
     let sent = from_server(&world.state().stray);
     assert_eq!(sent.len(), 1, "one RST and nothing else");
     assert!(sent[0].is(0x04), "a RST in answer to an ACK");
@@ -297,7 +304,7 @@ fn an_answer_that_refuses_the_ack_resets_it_with_its_options_and_the_program_nev
     );
     assert!(world.state().accepted.is_empty());
     assert_eq!(world.live(), before, "the connection's proc ended");
-    let asked = says.acked();
+    let asked = answer_of(&world).acked.clone();
     assert_eq!(asked.len(), 1);
     assert_eq!((asked[0].irs, asked[0].iss), (1000, ack.wrapping_sub(1)));
     assert_eq!(asked[0].ack_payload, 0);
@@ -305,11 +312,11 @@ fn an_answer_that_refuses_the_ack_resets_it_with_its_options_and_the_program_nev
 
 #[test]
 fn an_answer_that_drops_the_ack_forgets_the_connection_without_a_word() {
-    let says = Arc::new(Says {
+    let says = Says {
         ack: AckAnswer::Drop,
         ..Says::takes()
-    });
-    let (world, _, before) = handshake(says.clone(), 50_105);
+    };
+    let (world, _, before) = handshake(says, 50_105);
     assert!(world.state().stray.is_empty(), "nothing answers the ACK");
     assert_eq!(
         world.state().network.connection(&scanned(&world, 50_105)),
@@ -317,17 +324,21 @@ fn an_answer_that_drops_the_ack_forgets_the_connection_without_a_word() {
     );
     assert!(world.state().accepted.is_empty());
     assert_eq!(world.live(), before);
-    assert_eq!(says.acked().len(), 1, "the answer was asked at the ACK");
+    assert_eq!(
+        answer_of(&world).acked.len(),
+        1,
+        "the answer was asked at the ACK"
+    );
 }
 
 #[test]
 fn a_connection_an_answer_takes_carries_its_options_from_the_handshake_on() {
-    let says = Arc::new(Says {
+    let says = Says {
         syn: SynAnswer::Accept(vec![mark(1)]),
         stamp: true,
         ..Says::takes()
-    });
-    let world = dial_into(answering(Some(says.clone())), WEB);
+    };
+    let world = dial_into(answering(Some(says)), WEB);
     let heard = &client(&world)
         .expect("the client keeps its connection")
         .heard;
@@ -343,7 +354,7 @@ fn a_connection_an_answer_takes_carries_its_options_from_the_handshake_on() {
     for segment in rest.iter().filter(|s| s.flags & 0x04 == 0) {
         assert!(segment.options.contains(&mark(7)), "{segment:?}");
     }
-    let asked = says.acked();
+    let asked = answer_of(&world).acked.clone();
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].iss, syn_ack.seq);
     assert_eq!(asked[0].syn_ack.as_deref(), Some(&[mark(1)][..]));
