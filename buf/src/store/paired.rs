@@ -277,6 +277,8 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
         let ids = verus_exec_expr!(Ghost(super::indexed::verus_proofs::named_ids(before@.keyed_arena(), key)));
         let rest = &mut self.rest;
         let mut found = self.keyed.matching(key);
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        let mut was = verus_exec_expr!(Ghost(found));
         #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
             invariant
                 super::indexed::verus_proofs::ordered::<K::Key>(), before@.paired(),
@@ -291,15 +293,11 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
                 forall|id: Id<K>| #[trigger] verus_proofs::walked(ids@, IteratorSpec::remaining(&found)).contains(id) ==>
                     verus_proofs::changed_by(change, id, before@.keyed_arena().resolve(id).unwrap(),
                         before@.rest_at(id).unwrap(), verus_proofs::rest_in(*rest, id).unwrap()),
+            invariant_except_break was@ == found,
             ensures IteratorSpec::remaining(&found).len() == 0,
             decreases IteratorSpec::decrease(&found).unwrap(),
         ))]
-        loop {
-            #[cfg(all(verus_keep_ghost, verus_arena))]
-            let was = verus_exec_expr!(Ghost(found));
-            let Some((id, keyed)) = found.next() else {
-                break;
-            };
+        while let Some((id, keyed)) = found.next() {
             let at = rest_of(id);
             #[cfg(all(verus_keep_ghost, verus_arena))]
             proof! {
@@ -331,6 +329,10 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
                         assert(verus_proofs::walked(ids@, IteratorSpec::remaining(&was@)).contains(done));
                     }
                 }
+            }
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            {
+                was = verus_exec_expr!(Ghost(found));
             }
         }
         #[cfg(all(verus_keep_ghost, verus_arena))]
