@@ -388,7 +388,7 @@ impl Tree {
                 // mutant: src/world/budget.rs:count `at = node.parent;` -> `at = None;`
                 // Retiring a node takes out that node and those under it,
                 // and no other.
-                // mutant: src/world/budget.rs:retire `let gone = self.under(id);` -> `let gone = self.under(self.parent(id).unwrap_or(id));`
+                // mutant: src/world/core.rs:Core::retire_budget `let gone = self.budgets.under(node);` -> `let gone = self.budgets.under(parent.unwrap_or(node));`
                 // input: seed-1
                 assert_eq!(rooms[n], self.room(n), "Tracks: node {n}'s room");
             }
@@ -425,7 +425,7 @@ impl Tree {
                 };
                 if !charged {
                     // A refused charge changes nothing.
-                    // mutant: src/world/budget.rs:charge `return None;` -> `self.count(id, 1); return None;`
+                    // mutant: src/world/core.rs:Core::charge `return None;` -> `self.budgets.count_at_root(self.root, 1); return None;`
                     // input: seed-1
                     assert_eq!(self.rooms(), before, "a refused charge changed a count");
                 }
@@ -663,7 +663,7 @@ impl Flat {
         }
         for (b, (budget, limit)) in self.budgets.iter().enumerate() {
             // Within its limit.
-            // mutant: buf/src/budget.rs:release `self.inner.used.fetch_sub(bytes, Ordering::SeqCst) - bytes` -> `self.inner.used.fetch_add(bytes, Ordering::SeqCst) + bytes`
+            // mutant: buf/src/budget/protocol.rs:release `let used = shared.used().fetch_sub(bytes) - bytes;` -> `let used = shared.used().fetch_sub(0usize.wrapping_sub(bytes)).wrapping_add(bytes);`
             // input: seed-3
             assert!(
                 budget.used() <= *limit,
@@ -714,13 +714,13 @@ impl Flat {
                 };
                 if charge.is_none() {
                     // A refused charge changes nothing.
-                    // mutant: buf/src/budget.rs:take_with `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
+                    // mutant: buf/src/budget/protocol.rs:take_with `let refused = record.refused().fetch_add_one() + 1;` -> `let refused = record.refused().fetch_add_one() + 1; shared.used().fetch_sub(usize::MAX);`
                     // input: seed-11
                     assert_eq!(self.counts(), before, "a refused charge changed a count");
                 }
                 // A charge is made exactly when the start of what it wants
                 // fits, and takes as much of it as there is room for.
-                // mutant: buf/src/budget.rs:take `(take >= *want.start())` -> `(take > *want.start())`
+                // mutant: buf/src/budget/changes.rs:within `(take >= least)` -> `(take > least)`
                 // input: seed-3
                 assert_eq!(
                     charge.as_ref().map(Charge::bytes),
@@ -751,7 +751,7 @@ impl Flat {
                 };
                 if made.is_none() {
                     // A refused container changes nothing.
-                    // mutant: buf/src/budget.rs:take_with `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
+                    // mutant: buf/src/budget/protocol.rs:take_with `let refused = record.refused().fetch_add_one() + 1;` -> `let refused = record.refused().fetch_add_one() + 1; shared.used().fetch_sub(usize::MAX);`
                     // input: seed-8
                     assert_eq!(self.counts(), before, "a refused container changed a count");
                 }
@@ -809,7 +809,7 @@ impl Flat {
                         "a refused growth changed its holder"
                     );
                     // and not a count.
-                    // mutant: buf/src/budget.rs:take_with `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
+                    // mutant: buf/src/budget/protocol.rs:take_with `let refused = record.refused().fetch_add_one() + 1;` -> `let refused = record.refused().fetch_add_one() + 1; shared.used().fetch_sub(usize::MAX);`
                     // input: seed-9
                     assert_eq!(self.counts(), before, "a refused growth changed a count");
                 }
@@ -929,7 +929,7 @@ impl Flat {
                 };
                 if moved.is_none() {
                     // A refused transfer changes nothing.
-                    // mutant: buf/src/budget.rs:take_with `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
+                    // mutant: buf/src/budget/protocol.rs:take_with `let refused = record.refused().fetch_add_one() + 1;` -> `let refused = record.refused().fetch_add_one() + 1; shared.used().fetch_sub(usize::MAX);`
                     // input: seed-7
                     assert_eq!(self.counts(), before, "a refused transfer changed a count");
                 }
@@ -949,7 +949,7 @@ impl Flat {
                     let got = self.budgets[b].0.take(0..=amount);
                     // A take with no charge takes as much as there is
                     // room for, and counts it.
-                    // mutant: buf/src/budget.rs:take `let take = (*want.end()).min(room);` -> `let take = (*want.end()).min(room).saturating_sub(1);`
+                    // mutant: buf/src/budget/changes.rs:within `let take = most.min(room);` -> `let take = most.min(room).saturating_sub(1);`
                     // input: seed-10
                     assert_eq!(got, Some(amount.min(room)), "a take of up to {amount}");
                     self.taken[b] += got.unwrap_or(0);

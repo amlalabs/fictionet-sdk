@@ -8,6 +8,7 @@
 //! intentionally declines binary messages. Payload equality is covered by the
 //! transport regressions; this exploration checks close ordering and completion.
 
+use crate::lab::{IdlePoint, LabRun, LabState};
 use crate::{Bounds, Model, Report, StateKey, explore};
 use fictionet::stdlib::{
     codec::Wire,
@@ -18,9 +19,9 @@ use fictionet::world::Env;
 use fictionet::{AsyncState, BoxedConnection, Cx, RunProc, Seed};
 use std::{
     future::Future,
-    pin::Pin,
+    sync::atomic::{AtomicBool, Ordering},
     sync::{Arc, Mutex},
-    task::{Context, Poll, Waker},
+    task::{Poll, Waker},
 };
 
 #[path = "../../tests/support/websocket_echo.rs"]
@@ -81,20 +82,32 @@ struct Io {
     dropped: bool,
     reads: usize,
 }
-struct Pipe(Arc<Mutex<Io>>);
+/// The handler's connection: what the explorer feeds and allows, and the
+/// waker of the handler's task while a read or write waits.
+struct Pipe {
+    io: Arc<Mutex<Io>>,
+    waiter: Arc<Mutex<Option<Waker>>>,
+}
+impl Pipe {
+    /// Waits for the explorer's next move.
+    fn wait(&self, env: &mut Env<'_, AsyncState, RunProc>) {
+        *self.waiter.lock().unwrap() = Some(env.task_waker());
+    }
+}
 impl Drop for Pipe {
     fn drop(&mut self) {
-        self.0.lock().unwrap().dropped = true;
+        self.io.lock().unwrap().dropped = true;
     }
 }
 impl Connection<AsyncState, RunProc> for Pipe {
     fn poll_read(
         &mut self,
-        _: &mut Env<'_, AsyncState, RunProc>,
+        env: &mut Env<'_, AsyncState, RunProc>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        let mut io = self.0.lock().unwrap();
+        let mut io = self.io.lock().unwrap();
         if io.incoming.is_empty() {
+            self.wait(env);
             return Poll::Pending;
         }
         let n = buf.len().min(io.incoming.len());
@@ -105,12 +118,13 @@ impl Connection<AsyncState, RunProc> for Pipe {
     }
     fn poll_write(
         &mut self,
-        _: &mut Env<'_, AsyncState, RunProc>,
+        env: &mut Env<'_, AsyncState, RunProc>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        let mut io = self.0.lock().unwrap();
+        let mut io = self.io.lock().unwrap();
         io.pending_write = data.len();
         if io.credit == 0 {
+            self.wait(env);
             return Poll::Pending;
         }
         let n = data.len().min(io.credit);
@@ -136,20 +150,78 @@ pub struct Key {
     ended: bool,
 }
 pub struct State {
-    future: Pin<Box<dyn Future<Output = fictionet::Result>>>,
+    /// The lab the handler runs in, as a task of its own, since a
+    /// connection is called with the `Env` of the task that steps it.
+    lab: LabRun,
+    /// Where the lab's other task waits, so that the lab does not end
+    /// while the handler waits for the explorer.
+    idle: IdlePoint,
+    /// The handler returned.
+    done: Arc<AtomicBool>,
+    waiter: Arc<Mutex<Option<Waker>>>,
     io: Arc<Mutex<Io>>,
     path: Vec<Choice>,
     ended: bool,
 }
 impl State {
+    /// A lab that runs `handler` on a pipe the explorer feeds, moved on
+    /// until every task waits.
+    fn start<F, Fut>(handler: F) -> State
+    where
+        F: FnOnce(Cx, BoxedConnection) -> Fut + Send + 'static,
+        Fut: Future<Output = fictionet::Result> + Send + 'static,
+    {
+        let io = Arc::new(Mutex::new(Io::default()));
+        let waiter = Arc::new(Mutex::new(None));
+        let conn: BoxedConnection = Box::new(Pipe {
+            io: io.clone(),
+            waiter: waiter.clone(),
+        });
+        let (idle, done) = (IdlePoint::default(), Arc::new(AtomicBool::new(false)));
+        let world = {
+            let (idle, done) = (idle.clone(), done.clone());
+            move |cx: Cx| async move {
+                let returned = done.clone();
+                let _handler = cx.spawn(move |cx| async move {
+                    // Only that the handler returned is checked, as it was
+                    // when the future was polled by hand: an error ends it
+                    // like a return.
+                    let _ = handler(cx, conn).await;
+                    returned.store(true, Ordering::Release);
+                    Ok(())
+                });
+                while !done.load(Ordering::Acquire) {
+                    idle.wait(&cx).await?;
+                }
+                Ok(())
+            }
+        };
+        let mut state = State {
+            lab: LabRun::new(Seed::from_u64(0), world),
+            idle,
+            done,
+            waiter,
+            io,
+            path: Vec::new(),
+            ended: false,
+        };
+        state.poll();
+        state
+    }
+
+    /// Wakes the handler if it waits on the pipe, and turns the lab until
+    /// every task waits again or the lab has stopped. A handler that waits
+    /// on something other than the pipe, such as a future that never
+    /// ends, stalls the lab, and stays where it was.
     fn poll(&mut self) {
-        if !self.ended {
-            self.ended = self
-                .future
-                .as_mut()
-                .poll(&mut Context::from_waker(Waker::noop()))
-                .is_ready();
+        if let Some(waker) = self.waiter.lock().unwrap().take() {
+            waker.wake();
         }
+        self.idle.clear();
+        while !self.idle.reached() && self.lab.state() == LabState::Running {
+            self.lab.turn();
+        }
+        self.ended = self.done.load(Ordering::Acquire);
     }
 }
 impl StateKey for State {
@@ -185,34 +257,13 @@ pub struct Echo {
     pub style: Style,
 }
 
-fn context() -> Cx {
-    let slot = Arc::new(Mutex::new(None));
-    let saved = slot.clone();
-    fictionet::block_on(fictionet::lab(Seed::from_u64(0), move |cx| async move {
-        *saved.lock().unwrap() = Some(cx);
-        Ok(())
-    }))
-    .unwrap();
-    slot.lock().unwrap().take().unwrap()
-}
-
 impl Model for Echo {
     type State = State;
     type Choice = Choice;
     type Violation = Violation;
     fn start(&self) -> State {
-        let io = Arc::new(Mutex::new(Io::default()));
-        let conn = Box::new(Pipe(io.clone()));
-        let cx = context();
         let style = self.style;
-        let mut state = State {
-            future: Box::pin(async move { handler::echo(&cx, conn, style).await }),
-            io,
-            path: Vec::new(),
-            ended: false,
-        };
-        state.poll();
-        state
+        State::start(move |cx, conn| async move { handler::echo(&cx, conn, style).await })
     }
     fn choices(&self, state: &State, out: &mut Vec<Choice>) {
         if state.ended {
@@ -424,18 +475,8 @@ pub mod controls {
         type Choice = Choice;
         type Violation = Violation;
         fn start(&self) -> State {
-            let io = Arc::new(Mutex::new(Io::default()));
-            let conn = Box::new(Pipe(io.clone()));
-            let cx = context();
             let wrong_part = self.wrong;
-            let mut state = State {
-                future: Box::pin(async move { wrong(&cx, conn, wrong_part).await }),
-                io,
-                path: Vec::new(),
-                ended: false,
-            };
-            state.poll();
-            state
+            State::start(move |cx, conn| async move { wrong(&cx, conn, wrong_part).await })
         }
         fn choices(&self, state: &State, out: &mut Vec<Choice>) {
             Echo {
