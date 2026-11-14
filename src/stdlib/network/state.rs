@@ -7,6 +7,7 @@ use std::task::Poll;
 use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
 use fictionet_buf::{Fork, Table};
 
+use super::blocks::PacketBlocks;
 use super::net::{AttachRefused, Door, FabricId};
 
 /// The stdlib's part of a world's state: what its network procs share.
@@ -47,6 +48,8 @@ pub struct NetState {
     idle: u64,
     /// How many machine attaches the fabrics refused, by why.
     refused_attaches: Table<AttachRefused, u64>,
+    /// The blocks the procs write the packets they post in.
+    blocks: PacketBlocks,
 }
 
 impl NetState {
@@ -206,6 +209,11 @@ impl NetState {
     /// How many machine attaches the fabrics refused for `why`.
     pub fn refused_attaches(&self, why: AttachRefused) -> u64 {
         self.refused_attaches.get(&why).copied().unwrap_or(0)
+    }
+
+    /// The blocks the procs write the packets they post in.
+    pub(crate) fn blocks(&self) -> &PacketBlocks {
+        &self.blocks
     }
 }
 
