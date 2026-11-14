@@ -61,6 +61,11 @@ pub struct AsyncState {
     /// its work ([`TaskWorks`](super::TaskWorks)): the runner's region, not
     /// that of the task that polls the runner.
     pub(crate) job_parent: Option<super::JobRegion>,
+    /// What the run's fabrics open as their own elements, each under the
+    /// key a task rang it in with ([`fabric::open`](super::fabric::open)),
+    /// until the fabric takes it.
+    pub(crate) opening:
+        BTreeMap<crate::stdlib::network::ElementKey, crate::stdlib::world::net::WorldElem>,
 }
 
 impl Network for AsyncState {
@@ -708,7 +713,7 @@ impl Procs for AsyncProcs {
     /// A run's sockets run any stack that asks the world for no work, as
     /// its connections do.
     type Socket = Boxed<Datagrams<SocketAddr>, Top, Infallible>;
-    type Element = crate::stdlib::network::net::Elem;
+    type Element = crate::stdlib::world::net::WorldElem;
     type Machine = crate::stdlib::network::net::NoMachine;
 }
 
