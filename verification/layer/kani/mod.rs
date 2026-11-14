@@ -537,9 +537,11 @@ fn bytes_keep_their_cover(start: usize, grown: usize) {
     };
     assert_eq!(bytes.charged(), bytes.capacity());
     assert_eq!(budget.used(), start);
+    // Growing moves the bytes to a new allocation, and the old one stays
+    // charged until they have moved: both are charged at once.
     assert_eq!(
         bytes.grow_to(grown),
-        grown <= start || grown <= limit as usize
+        grown <= start || start + grown <= limit as usize
     );
     assert_eq!(bytes.charged(), bytes.capacity());
     assert_eq!(budget.used(), bytes.charged());
@@ -588,7 +590,8 @@ fn a_refused_growth_changes_nothing() {
     if let Some(mut bytes) = ChargedBytes::with_capacity(&budget, 2) {
         let (pointer, used) = (bytes.as_ptr(), budget.used());
         let grew = bytes.grow_to(4);
-        assert_eq!(grew, 2 <= room - 2);
+        // Two bytes more, and the two that move charged until they have.
+        assert_eq!(grew, 2 + 2 <= room - 2);
         if !grew {
             assert_eq!(bytes.as_ptr(), pointer);
             assert_eq!(bytes.capacity(), 2);

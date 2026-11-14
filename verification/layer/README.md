@@ -198,7 +198,9 @@ checks carry that model's properties:
 
 - `WithinLimit` and no charge lost or counted twice: checked on every
   state.
-- `StarvedNeverWaits`: checked on every state.
+- A need past the limit is refused as any other is and sleeps; no
+  release meets it (the `PastLimit` case), and `NoSpin` below catches a
+  runner woken over and over for it.
 - `AllServed` and `WakeWhenRoom`: a run that stops with a runner asleep
   while its need fits is a deadlock, which the controls name a lost wake.
   Runners that keep their bytes for good are among the choices, as the
@@ -208,10 +210,25 @@ checks carry that model's properties:
 
 Its controls: without the last try a wake is lost; an asker that ignores
 a wake since its mark loses one; an asker that wakes itself at once
-instead of waiting spins. Every case also runs with a weak
-compare-exchange that fails spuriously once, except four runners, whose
-2,447,101 states would pass the 6 GB the explorer runs in with it. That
-case is open. Counts and the room check that went are in
+instead of waiting spins.
+
+Operations that give the same in every order with the other runners' (a
+runner's own view, and the list, the read of the wakes and the unlock
+while it holds the lock) are made at once rather than as steps of their
+own. Three runners reach the same 17 places to stop with every operation
+a step and with that reduction.
+
+Its bounds against the model's: the model ran four runners on a limit
+of 3, needing 3, 1, 2 and 4, each charging twice. The exploration runs
+those four once each (116,783 states), and the three that fit the limit
+twice each (14,555,530 states), both holding. Four runners twice each
+is open: it passes the 6 GB the explorer runs in before it closes (it
+reached 5.3 GB under a 22-million-state ceiling with no verdict), and it
+is estimated at about 50 million states. Every case runs again with a
+weak compare-exchange that fails spuriously once, except three runners
+twice, which would pass 6 GB with it; that case is open too, estimated at
+about 70 million states. Both are for the explorer after its move to
+Stateright. Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
 
 ## The memory models
@@ -303,8 +320,7 @@ gave places back by making each new table before the old one went.
 `Budget`'s own rule says the limit holds at every moment, not only when
 someone checks. Now a growth takes the old allocation's bytes with the new
 ones, in one step (`Charge::grow_by_units_moving`, `Charge::grow_to_moving`),
-so starvation names the held charge, growth and move together as its
-need. A retry waits only for the additional growth and move charge,
+so a refusal notes the growth and move together as its need. A retry waits only for the additional growth and move charge,
 which gives the moving bytes back once the items have moved. A shrink
 moves the items too: it charges the smaller allocation first with
 `Budget::try_charge`, which records no refusal, and

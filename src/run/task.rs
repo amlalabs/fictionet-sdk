@@ -646,6 +646,7 @@ impl Procs for AsyncProcs {
     /// its connections do.
     type Socket = Boxed<Datagrams<SocketAddr>, Top, Infallible>;
     type Element = crate::stdlib::network::net::Elem;
+    type Machine = crate::stdlib::network::net::NoMachine;
 }
 
 impl From<Async> for RunProc {

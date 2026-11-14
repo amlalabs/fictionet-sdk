@@ -1662,6 +1662,7 @@ mod tests {
         type Segments = NoSegments;
         type Socket = fictionet::stdlib::NoStack<fictionet::stdlib::layer::Datagrams<SocketAddr>>;
         type Element = fictionet::stdlib::network::net::Elem;
+        type Machine = fictionet::stdlib::network::net::NoMachine;
     }
 
     /// A world with its cable, then the opener `opener`, each stepped once.
