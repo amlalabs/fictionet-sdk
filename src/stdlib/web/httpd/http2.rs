@@ -2887,7 +2887,7 @@ impl Layer for Http2 {
     type Report = Report;
     type Timer = Timer;
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn report_bytes(_: &Report) -> Option<usize> {
@@ -3060,12 +3060,18 @@ impl Layer for Http2 {
     fn advance(&mut self, env: &mut Env<'_, Report, Timer>) -> Result<bool, Infallible> {
         let mut moved = false;
         if self.phase == Phase::Opening {
+            // Its SETTINGS go out, or its end.
             self.open(env);
+            env.made_output();
             moved = true;
         }
         #[cfg(feature = "explore")]
         if self.phase == Phase::Closing && self.control == Http2Control::ReadsWhileClosing {
-            return Ok(self.read(env).0 || moved);
+            let read = self.read(env).0;
+            if read {
+                env.took_input();
+            }
+            return Ok(read || moved);
         }
         if self.phase != Phase::Open {
             return Ok(moved);
@@ -3076,10 +3082,14 @@ impl Layer for Http2 {
             self.shutdown_ping = Some(opaque);
             self.goaway(env, ErrorCode::NoError, wire::MAX_WINDOW);
             self.control(env, 6, 0, &opaque);
+            env.made_output();
             moved = true;
         }
         let (read, drained) = self.read(env);
-        moved |= read;
+        if read {
+            env.took_input();
+            moved = true;
+        }
         // The batch is over once every byte of it is read and handed up,
         // and every child it opened has granted its first credit.
         if drained
@@ -3088,10 +3098,17 @@ impl Layer for Http2 {
             && self.uncredited == 0
             && self.phase == Phase::Open
         {
-            moved |= self.release(env);
+            // The batch of input is done with, and its credit goes back.
+            if self.release(env) {
+                env.took_input();
+                moved = true;
+            }
         }
         if self.phase == Phase::Open {
-            moved |= self.send(env);
+            if self.send(env) {
+                env.made_output();
+                moved = true;
+            }
             // Which responses now wait for the client's window, and since
             // when: after every event, command and frame sent.
             let now = env.now();
@@ -3100,19 +3117,24 @@ impl Layer for Http2 {
                     stream.response.note_stall(self.send_window, now);
                 }
             }
-            moved |= self.settle_stalls(env);
+            if self.settle_stalls(env) {
+                env.made_output();
+                moved = true;
+            }
         }
         let drained = self.streams.is_empty();
         #[cfg(feature = "explore")]
         let drained = drained || self.control == Http2Control::ClosesDrainingAtOnce;
         if self.phase == Phase::Open && self.draining && drained {
             self.close(env);
+            env.made_output();
             moved = true;
         }
         if self.phase == Phase::Open && drained && self.peer_ended && self.input.is_none() {
             // The client sent everything: what is queued goes out, and the
             // connection ends with no GOAWAY.
             self.close(env);
+            env.made_output();
             moved = true;
         }
         if self.streams.is_empty() {
@@ -3547,7 +3569,6 @@ mod tests {
     use fictionet::stdlib::network::ConnInfo;
     use fictionet::stdlib::network::{ConnError, Connection};
     use fictionet::stdlib::protocols::http2::Frame;
-    use fictionet::stdlib::services::stack::Polling;
     use fictionet::sync::Mutex;
     use fictionet::world::Env as WorldEnv;
     use http::{HeaderName, Method, StatusCode, Version};
@@ -3739,7 +3760,6 @@ mod tests {
             fictionet::Seed::from_u64(1),
             Responder::new(NotFound).http2(&ScopeSource::default()),
         )
-        .with_worker(Polling::new())
     }
 
     /// The client sends `bytes`; what the server wrote back.
@@ -3922,7 +3942,7 @@ mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -3974,7 +3994,7 @@ mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -4461,7 +4481,7 @@ mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = ();
 
         fn advance(&mut self, _: &mut Env<'_, Infallible>) -> Result<bool, ()> {
@@ -4701,7 +4721,7 @@ mod tests {
         type Report = ();
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -5983,7 +6003,7 @@ mod tests {
                     .date(start)
                     .http2(fcx.child_scopes());
                 let mut harness = Harness::new(fictionet::Seed::from_u64(7), server)
-                    .with_worker(Polling::in_world(fcx.clone()));
+                    .with_worker(fictionet::TaskWorks::new(&fcx));
                 harness.push(&client_preface()).unwrap();
                 harness.take_output();
                 harness.withhold();

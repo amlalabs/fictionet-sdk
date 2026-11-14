@@ -257,7 +257,7 @@ impl Layer for Grpc {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -347,11 +347,16 @@ impl Layer for Grpc {
     }
 
     fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+        // Whole messages read from the bytes, or the call's end.
         let mut moved = self.messages();
+        if moved {
+            env.took_input();
+        }
         if self.next.is_none()
             && let Some(message) = self.message.take()
         {
             self.send(env, message);
+            env.made_output();
             moved = true;
         }
         Ok(moved)

@@ -1,7 +1,6 @@
 use crate::stdlib::web::Response;
 use std::collections::VecDeque;
 use std::convert::Infallible;
-use std::future::Future;
 use std::io::Write as _;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -15,24 +14,26 @@ use http::{HeaderValue, StatusCode, Version};
 use fictionet::stdlib::codec::{Fail, base64};
 use fictionet::stdlib::layer::{
     Admit, Armed, Budget, ByteStream, Charge, ChargedBytes, Chunk, CommandOf, Env, Handoff,
-    Handover, Layer, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch, Top,
-    WorkOwner,
+    Handover, Layer, LayerWork, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch,
+    Top, WorkOwner,
 };
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http1::{self, Event as H1, RequestError};
 use fictionet::stdlib::protocols::http2::{DEFAULT_FRAME_SIZE, MAX_WINDOW, Setting};
-use fictionet::stdlib::services::stack::{Job, Tunnel};
+use fictionet::stdlib::services::stack::Tunnel;
 use fictionet::stdlib::web::Head;
 use fictionet::time::Instant;
-use fictionet::{Cx, Error};
+use fictionet::world::{Env as WorldEnv, Step};
+use fictionet::{Error, Spawn};
 
 use super::AltSvc;
+use super::answering::{Answer, Answering};
 use super::handlers::status_only;
 use super::http2::{Http2Server, Responder};
 use super::response::{Asked, Dates, ResponsePolicy};
 use super::sites::no_host;
 use super::{
-    Body, ClientEnd, Delivery, Exchange, Handler, Later, Limits, PIECE, Received, Reply, Reset,
+    Body, ClientEnd, Delivery, Exchange, Handler, Limits, PIECE, Received, Reply, Reset,
     UpgradeHandler,
 };
 use crate::stdlib::web::{Request, Site};
@@ -767,6 +768,7 @@ impl Http1 {
         self.next = None;
         self.phase = Phase::Closing;
         self.out.push_back(StreamCommand::End);
+        env.made_output();
     }
 
     /// The connection holds more than its budget allows: nothing more is
@@ -944,11 +946,7 @@ impl Http1 {
                 self.work = Some(Work {
                     generation: self.generation,
                     lease: self.work_owner.own(()),
-                    budget: env.budget().clone(),
-                    op: Op::Make {
-                        later: Some(later),
-                        making: None,
-                    },
+                    op: Answering::make(later, Some(env.budget().clone())),
                 });
                 Stage::Making
             }
@@ -1074,8 +1072,7 @@ impl Http1 {
                 self.work = Some(Work {
                     generation: self.generation,
                     lease: self.work_owner.own(()),
-                    budget: env.budget().clone(),
-                    op: Op::Frame(Some(body)),
+                    op: Answering::frame(body, Some(env.budget().clone())),
                 });
                 r.stage = Stage::Polling;
                 self.responding = Some(r);
@@ -1507,14 +1504,32 @@ impl Layer for Http1 {
     }
 
     fn advance(&mut self, env: &mut Env<'_, Report, Timer>) -> Result<bool, Self::Error> {
-        let moved = match self.phase {
-            Phase::Opening => {
-                self.open(env);
-                true
+        let mut moved = false;
+        if self.phase == Phase::Opening {
+            self.open(env);
+            // Opening pays for the connection and arms the head's
+            // deadline, which is no change. One that found no room closed,
+            // which is, and one that opened reads at once.
+            moved = self.phase == Phase::Closing;
+        }
+        moved |= match self.phase {
+            Phase::Reading => {
+                // An item of the request read, or the end of the input.
+                let read = self.read(env);
+                if read {
+                    env.took_input();
+                }
+                read
             }
-            Phase::Reading => self.read(env),
-            Phase::Answering => self.respond(env),
-            Phase::Switching | Phase::Closing | Phase::Closed => false,
+            Phase::Answering => {
+                // A piece of the response, or work to make the next one.
+                let responded = self.respond(env);
+                if responded {
+                    env.made_output();
+                }
+                responded
+            }
+            Phase::Opening | Phase::Switching | Phase::Closing | Phase::Closed => false,
         };
         Ok(moved)
     }
@@ -1562,43 +1577,13 @@ impl Handoff for Http1 {
     }
 }
 
-/// A handler's answer on its way.
-type Making = Pin<Box<dyn Future<Output = Result<Response, Error>> + Send>>;
-
 /// Work [`Http1`] asks the world to do for a response: make a handler's
-/// async answer, or poll a streamed body for its next frame.
+/// async answer, or take a streamed body's next frame.
 #[derive(Audit)]
 pub struct Work {
     generation: u64,
     lease: OwnedWork<()>,
-    op: Op,
-    budget: Budget,
-}
-
-enum Op {
-    Make {
-        later: Option<Later>,
-        making: Option<Making>,
-    },
-    Frame(Option<Body>),
-}
-
-/// A handler's answer to come, and the future making it, may keep the
-/// request's bytes. The audit cannot see into either, and names them.
-impl Audit for Op {
-    fn audit(&self, held: &mut fictionet_buf::Held) {
-        match self {
-            Op::Make { later, making } => {
-                if later.is_some() {
-                    held.unseen::<Later>();
-                }
-                if making.is_some() {
-                    held.unseen::<Making>();
-                }
-            }
-            Op::Frame(body) => body.audit(held),
-        }
-    }
+    op: Answering,
 }
 
 /// The result of [`Work`].
@@ -1607,66 +1592,26 @@ pub struct Done {
     answer: Answer,
 }
 
-enum Answer {
-    Made(Result<Response, Error>),
-    /// The body back, with its next frame or its end.
-    Frame(Body, Option<Result<Chunk, Error>>),
-}
+impl<S: Spawn, P> Step<S, P> for Work {
+    type Output = Done;
 
-impl Job for Work {
-    type Done = Done;
-
-    fn cancelled(&self) -> bool {
-        self.lease.cancelled()
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Done> {
+        let answer = ready!(self.op.step(env));
+        Poll::Ready(Done {
+            generation: self.generation,
+            answer,
+        })
     }
 
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Done> {
-        let generation = self.generation;
-        let answer = match &mut self.op {
-            Op::Make { later, making } => {
-                if let Some(later) = later.take() {
-                    *making = Some(match fcx {
-                        Some(fcx) => later(fcx.clone()),
-                        None => Box::pin(std::future::ready(Err(Error::msg(
-                            "this answer needs a Cx: run the harness's work with one",
-                        )))),
-                    });
-                }
-                let made = match making {
-                    Some(making) => ready!(making.as_mut().poll(cx)),
-                    None => Err(Error::msg("this answer was already made")),
-                };
-                *making = None;
-                let made = made.and_then(|mut response| {
-                    // A body all there now goes out with the head, without
-                    // work of its own.
-                    response.body.settle(cx, &self.budget)?;
-                    if !response.fields.repay(&self.budget) || !response.body.admit(&self.budget) {
-                        return Err(Error::msg(
-                            "the response body exceeds the connection budget",
-                        ));
-                    }
-                    Ok(response)
-                });
-                Answer::Made(made)
-            }
-            Op::Frame(body) => {
-                let frame = match body {
-                    Some(body) => ready!(body.poll_next(cx)),
-                    None => None,
-                };
-                let frame = frame.map(|frame| {
-                    frame.and_then(|mut data| {
-                        if !data.repay(&self.budget) {
-                            return Err(Error::msg("the body frame exceeds the connection budget"));
-                        }
-                        Ok(data)
-                    })
-                });
-                Answer::Frame(body.take().unwrap_or_default(), frame)
-            }
-        };
-        Poll::Ready(Done { generation, answer })
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        self.op.cancel(env);
+    }
+}
+
+/// Work for a response that is gone is cancelled.
+impl<S: Spawn, P> LayerWork<S, P> for Work {
+    fn ended(&self) -> bool {
+        self.lease.cancelled()
     }
 }
 
@@ -1967,8 +1912,8 @@ mod router_tests {
     use super::*;
 
     use fictionet::stdlib::layer::{Budget, Harness};
-    use fictionet::stdlib::services::stack::Polling;
     use fictionet::sync::Mutex;
+    use fictionet::{Seed, TaskWorks, block_on, lab};
 
     #[test]
     fn observing_keep_alive_preserves_service_capacity() {
@@ -2142,7 +2087,7 @@ mod router_tests {
         let reserved = retained.load(Ordering::Relaxed);
         assert!(reserved > 0);
         drop(h);
-        assert!(work.cancelled());
+        assert!(work.lease.cancelled());
         assert_eq!(budget.used(), reserved);
         drop(work);
         kept.lock().take();
@@ -2151,26 +2096,25 @@ mod router_tests {
 
     #[test]
     fn completed_body_work_keeps_its_reservation_until_delivery() {
-        let budget = Budget::new(2 * PIECE);
-        let owner = WorkOwner::new();
-        let mut work = Work {
-            generation: 0,
-            lease: owner.own(()),
-            budget: budget.clone(),
-            op: Op::Frame(Some(Body::from(vec![b'x'; PIECE + 1]))),
-        };
-        let mut cx = Context::from_waker(std::task::Waker::noop());
-        let Poll::Ready(done) = work.poll(None, &mut cx) else {
-            panic!("full body is ready")
-        };
-        drop(work);
-        assert_eq!(budget.used(), PIECE + 1);
-        let Answer::Frame(_, Some(Ok(frame))) = &done.answer else {
-            panic!("a frame")
-        };
-        assert_eq!(frame.len(), PIECE + 1);
-        drop(done);
-        assert_eq!(budget.used(), 0);
+        block_on(lab(Seed::from_u64(13), |fcx| async move {
+            let budget = Budget::new(2 * PIECE);
+            let owner = WorkOwner::new();
+            let work = Work {
+                generation: 0,
+                lease: owner.own(()),
+                op: Answering::frame(Body::from(vec![b'x'; PIECE + 1]), Some(budget.clone())),
+            };
+            let done = fcx.run(work).await;
+            assert_eq!(budget.used(), PIECE + 1);
+            let Answer::Frame(_, Some(Ok(frame))) = &done.answer else {
+                panic!("a frame")
+            };
+            assert_eq!(frame.len(), PIECE + 1);
+            drop(done);
+            assert_eq!(budget.used(), 0);
+            Ok(())
+        }))
+        .unwrap();
     }
 
     #[test]
@@ -2278,8 +2222,7 @@ mod router_tests {
                     move |observation| collect.lock().push(observation),
                     |_| panic!("unexpected observation loss"),
                 )),
-            )
-            .with_worker(Polling::new());
+            );
             let mut request = format!(
                 "POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: {length}\r\n\r\n"
             )
@@ -2329,20 +2272,27 @@ mod router_tests {
                 Reply::Now(Response::new(Body::Stream(Box::pin(Waiting))))
             }
         }
-        let mut harness = Harness::new(
-            fictionet::Seed::from_u64(1),
-            Http1::new(Wait).observe(super::super::Observe::new(
-                256 * 1024,
-                move |observation| collect.lock().push(observation),
-                |_| panic!("unexpected observation loss"),
-            )),
-        )
-        .with_worker(Polling::new());
-        harness
-            .push(b"GET /slow HTTP/1.1\r\nHost: example.test\r\n\r\n")
-            .unwrap();
-        assert!(seen.lock().is_empty());
-        drop(harness);
+        let watched = seen.clone();
+        block_on(lab(Seed::from_u64(1), |fcx| async move {
+            let mut harness = Harness::new(
+                fictionet::Seed::from_u64(1),
+                Http1::new(Wait).observe(super::super::Observe::new(
+                    256 * 1024,
+                    move |observation| collect.lock().push(observation),
+                    |_| panic!("unexpected observation loss"),
+                )),
+            )
+            .with_worker(TaskWorks::new(&fcx));
+            harness
+                .push(b"GET /slow HTTP/1.1\r\nHost: example.test\r\n\r\n")
+                .unwrap();
+            fcx.idle().await?;
+            harness.settle().unwrap();
+            assert!(watched.lock().is_empty());
+            drop(harness);
+            Ok(())
+        }))
+        .unwrap();
         let seen = seen.lock();
         let [observation] = seen.as_slice() else {
             panic!("one cancellation per request");
@@ -2366,8 +2316,7 @@ mod router_tests {
             fictionet::Seed::from_u64(0),
             Http1::new(Big),
             budget.clone(),
-        )
-        .with_worker(Polling::new());
+        );
         h.settle().unwrap();
         let base = budget.used();
         h.withhold();
@@ -2396,7 +2345,6 @@ mod tests {
     use std::time::Duration;
 
     use fictionet::stdlib::layer::Harness;
-    use fictionet::stdlib::services::stack::Polling;
     use fictionet::sync::Mutex;
 
     /// Records the data frames of each request body until it ends or fails.
@@ -2428,8 +2376,7 @@ mod tests {
             let mut h = Harness::new(
                 fictionet::Seed::from_u64(0),
                 Http1::new(Frames(seen.clone())),
-            )
-            .with_worker(Polling::new());
+            );
             let mut request =
                 b"POST /u HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
             request.extend_from_slice(rest);
@@ -2500,8 +2447,7 @@ mod tests {
                 let mut h = Harness::new(
                     fictionet::Seed::from_u64(0),
                     Http1::new(Paths(seen.clone())),
-                )
-                .with_worker(Polling::new());
+                );
                 h.push(&wire[..cut]).unwrap();
                 h.push(&wire[cut..]).unwrap();
                 let (responses, error) =
@@ -2522,16 +2468,33 @@ mod tests {
         }
     }
 
-    /// A body that waits until `open` is set, then sends `done`.
+    /// A gate a body waits at, with the waker of what waits.
+    #[derive(Default)]
+    struct Opened {
+        open: AtomicBool,
+        waiting: Mutex<Option<std::task::Waker>>,
+    }
+
+    impl Opened {
+        fn open(&self) {
+            self.open.store(true, Ordering::Relaxed);
+            if let Some(waker) = self.waiting.lock().take() {
+                waker.wake();
+            }
+        }
+    }
+
+    /// A body that waits until its gate opens, then sends `done`.
     #[derive(fictionet_buf::Audit)]
-    struct Gate(Arc<AtomicBool>, bool);
+    struct Gate(#[audit(skip)] Arc<Opened>, bool);
 
     impl super::super::BodyStream for Gate {
         fn poll_next(
             mut self: Pin<&mut Self>,
-            _: &mut Context<'_>,
+            cx: &mut Context<'_>,
         ) -> Poll<Option<Result<Chunk, Error>>> {
-            if !self.0.load(Ordering::Relaxed) {
+            if !self.0.open.load(Ordering::Relaxed) {
+                *self.0.waiting.lock() = Some(cx.waker().clone());
                 return Poll::Pending;
             }
             if self.1 {
@@ -2542,7 +2505,7 @@ mod tests {
         }
     }
 
-    struct Slow(Arc<AtomicBool>);
+    struct Slow(Arc<Opened>);
 
     impl Handler for Slow {
         fn call(&self, request: fictionet::stdlib::web::Request, _: &mut Exchange<'_>) -> Reply {
@@ -2557,20 +2520,36 @@ mod tests {
 
     #[test]
     fn a_pipelined_request_survives_a_response_slower_than_the_head_timeout() {
-        let open = Arc::new(AtomicBool::new(false));
-        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Slow(open.clone())))
-            .with_worker(Polling::new());
-        h.push(b"GET /slow HTTP/1.1\r\nHost: a\r\n\r\nGET /next HTTP/1.1\r\nHost: a\r\n\r\n")
-            .unwrap();
-        // The first response takes longer than the 30-second head timeout,
-        // while the second request already waits in the buffer.
-        h.advance(Duration::from_secs(31)).unwrap();
-        open.store(true, Ordering::Relaxed);
-        h.settle().unwrap();
-        let out = String::from_utf8_lossy(h.output()).into_owned();
-        assert_eq!(out.matches("HTTP/1.1 200 OK\r\n").count(), 2, "{out:?}");
-        assert!(out.ends_with("\r\n\r\nnext"), "{out:?}");
-        assert!(!h.ended());
+        use fictionet::{Seed, TaskWorks, block_on, lab};
+        block_on(lab(Seed::from_u64(0), |fcx| async move {
+            let open = Arc::new(Opened::default());
+            let mut h = Harness::new(Seed::from_u64(0), Http1::new(Slow(open.clone())))
+                .with_worker(TaskWorks::new(&fcx));
+            h.push(b"GET /slow HTTP/1.1\r\nHost: a\r\n\r\nGET /next HTTP/1.1\r\nHost: a\r\n\r\n")
+                .unwrap();
+            // The first response takes longer than the 30-second head
+            // timeout, while the second request already waits in the
+            // buffer.
+            fcx.sleep(Duration::from_secs(31)).await?;
+            h.settle().unwrap();
+            open.open();
+            // Each frame of the body is taken by work of its own: the run
+            // moves until no work is left.
+            loop {
+                fcx.idle().await?;
+                h.settle().unwrap();
+                if h.jobs() == 0 {
+                    break;
+                }
+            }
+            let out = String::from_utf8_lossy(h.output()).into_owned();
+            assert_eq!(out.matches("HTTP/1.1 200 OK\r\n").count(), 2, "{out:?}");
+            assert!(out.ends_with("\r\n\r\nnext"), "{out:?}");
+            assert!(!h.ended());
+            fcx.cancel();
+            Ok(())
+        }))
+        .unwrap();
     }
 
     struct Hello;
@@ -2656,8 +2635,7 @@ mod tests {
 
     #[test]
     fn a_successful_connect_answer_has_no_body_framing() {
-        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Hello))
-            .with_worker(Polling::new());
+        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Hello));
         h.push(b"CONNECT a.test:443 HTTP/1.1\r\nHost: a.test:443\r\n\r\n")
             .unwrap();
         // After a 2xx to CONNECT every byte is tunnel data, so the answer
@@ -2688,8 +2666,7 @@ mod tests {
     /// `verification/http/tla/Pipeline.tla` (`NoHttpAfter101`).
     #[test]
     fn a_101_without_an_upgrade_handler_closes() {
-        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Bare101))
-            .with_worker(Polling::new());
+        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Bare101));
         h.push(
             b"GET /a HTTP/1.1\r\nHost: a\r\nConnection: upgrade\r\nUpgrade: websocket\r\n\r\n\
               GET /b HTTP/1.1\r\nHost: a\r\n\r\n",
@@ -2721,8 +2698,7 @@ mod tests {
         let input = b"GET /a HTTP/1.1\r\nHost: a\r\n\r\nGET /b HTTP/1.1\r\nHost: a\r\n\r\n";
         let whole = {
             let calls = Arc::new(AtomicUsize::new(0));
-            let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Count(calls)))
-                .with_worker(Polling::new());
+            let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Count(calls)));
             h.push(input).unwrap();
             h.output().to_vec()
         };
@@ -2731,8 +2707,7 @@ mod tests {
             let mut h = Harness::new(
                 fictionet::Seed::from_u64(0),
                 Http1::new(Count(calls.clone())),
-            )
-            .with_worker(Polling::new());
+            );
             h.withhold();
             h.push(input).unwrap();
             assert_eq!(calls.load(Ordering::Relaxed), 1);

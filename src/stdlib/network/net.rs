@@ -56,6 +56,7 @@
 //! and implements [`Element`] for it, so the net calls each element with
 //! no erasure.
 
+mod host;
 mod lan;
 mod router;
 #[cfg(test)]
@@ -72,6 +73,7 @@ use fictionet_buf::{Fifo, Fork, Table};
 use super::route::Prefix;
 use super::state::{MachineId, NetState, Network};
 
+pub use host::{EndHost, Listener, Programs};
 pub use lan::Lan;
 pub use router::Router;
 /// The most packets the net takes from one end in one step, and about the

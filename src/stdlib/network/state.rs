@@ -5,7 +5,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::task::Poll;
 
 use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
-use fictionet_buf::{Fork, Table};
+use fictionet_buf::{Fifo, Fork, Table};
 
 use super::net::{AttachRefused, Door, FabricId};
 
@@ -50,6 +50,9 @@ pub struct NetState {
     full: u64,
     /// How many machine attaches the fabrics refused, by why.
     refused_attaches: Table<AttachRefused, u64>,
+    /// The connections a machine accepted on each listened port, which the
+    /// program that listens has not taken yet.
+    accepted: Table<Port, Fifo<Accepted>>,
 }
 
 impl NetState {
@@ -221,6 +224,30 @@ impl NetState {
     pub fn refused_attaches(&self, why: AttachRefused) -> u64 {
         self.refused_attaches.get(&why).copied().unwrap_or(0)
     }
+
+    /// Queues `accepted` for the program that listens on its port.
+    pub(super) fn queue_accepted(&mut self, accepted: Accepted) {
+        let port = accepted.flow.port;
+        match self.accepted.get_mut(&port) {
+            Some(queue) => queue.push_back(accepted),
+            None => {
+                let mut queue = Fifo::default();
+                queue.push_back(accepted);
+                self.accepted.insert(port, queue);
+            }
+        }
+    }
+
+    /// The oldest connection accepted on `port` that the program that
+    /// listens there has not taken, taken now.
+    pub fn take_accepted(&mut self, port: &Port) -> Option<Accepted> {
+        let queue = self.accepted.get_mut(port)?;
+        let accepted = queue.pop_front();
+        if queue.is_empty() {
+            self.accepted.remove(port);
+        }
+        accepted
+    }
 }
 
 /// A world state that holds the stdlib's network state.
@@ -230,11 +257,121 @@ impl NetState {
 /// proc type by `From` of the procs it spawns, as [`Bind`] does. So it
 /// runs in any world whose state has a [`NetState`]: the async world of
 /// [`run`](crate::run) and [`lab`](crate::lab), whose state implements
-/// it with a field, and a world that forks alike. It is the stdlib's one
-/// state trait: what a new stdlib proc shares goes in [`NetState`].
+/// it with a field, and a world that forks alike. It is the state trait
+/// for the network: what a new stdlib proc shares goes in [`NetState`].
+/// [`Listeners`] adds the listeners of a world that runs programs on
+/// machines.
 pub trait Network {
     /// The stdlib's network state.
     fn network(&mut self) -> &mut NetState;
+}
+
+/// A world state that keeps listeners of the world's type `L`: what a
+/// program on a machine asked for with [`Listen`], by port. A machine
+/// finds the listener for a SYN here. The type is the world's, so a
+/// listener holds what the world's programs need, such as the job region
+/// a run's program puts in each connection's stack.
+pub trait Listeners<L>: Network {
+    /// The listeners, by port.
+    fn listeners(&mut self) -> &mut Table<Port, Listened<L>>;
+}
+
+/// A listener on a port, with the lease that holds the port. It counts
+/// only while that lease holds the port: a machine forgets one whose
+/// lease has ended, so a program that ends listens no more.
+#[derive(Fork, PartialEq, Eq, Hash)]
+pub struct Listened<L> {
+    lease: ProcId,
+    listener: L,
+}
+
+impl<L> Listened<L> {
+    /// The listener.
+    pub fn listener(&self) -> &L {
+        &self.listener
+    }
+
+    /// The lease that held its port when it was made. It counts while
+    /// [`NetState::holder`] of its port is this lease.
+    pub fn lease(&self) -> ProcId {
+        self.lease
+    }
+}
+
+/// A step that listens on a port, done at once: it takes the port as
+/// [`Bind`] does, and keeps `L` for it in the world's [`Listeners`]. The
+/// listener counts as long as the port is held: until the end the step
+/// gives back closes.
+#[derive(Fork)]
+pub struct Listen<L> {
+    port: Port,
+    listener: Option<L>,
+}
+
+impl<L> Listen<L> {
+    /// A listen on `port` with `listener`.
+    pub fn new(port: Port, listener: L) -> Listen<L> {
+        Listen {
+            port,
+            listener: Some(listener),
+        }
+    }
+}
+
+impl<S: Listeners<L>, P: From<Lease>, L> Step<S, P> for Listen<L> {
+    type Output = Result<LinkEnd, InUse>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<LinkEnd, InUse>> {
+        let Poll::Ready(bound) = Bind::new(self.port).step(env) else {
+            unreachable!("a bind is done at once")
+        };
+        if bound.is_ok() {
+            let lease = env
+                .state()
+                .network()
+                .holder(&self.port)
+                .expect("the bind took the port");
+            let listener = self.listener.take().expect("a listen is stepped once");
+            env.state()
+                .listeners()
+                .insert(self.port, Listened { lease, listener });
+        }
+        Poll::Ready(bound)
+    }
+}
+
+/// A connection a machine accepted on a listened port, for the program
+/// that listens there: its flow, which names the machine and the port, and
+/// its proc. Plain ids, so it forks with the world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+pub struct Accepted {
+    /// The connection's flow.
+    pub flow: Flow,
+    /// The connection's proc.
+    pub proc: ProcId,
+}
+
+/// A step that takes the oldest connection accepted on a port that the
+/// program has not taken, done at once: what a program does when its
+/// inbox rings ([`NetState::take_accepted`]).
+#[derive(Clone, Copy, Debug, Fork)]
+pub struct TakeAccepted {
+    port: Port,
+}
+
+impl TakeAccepted {
+    /// A take of the connections accepted on `port`.
+    pub fn new(port: Port) -> TakeAccepted {
+        TakeAccepted { port }
+    }
+}
+
+impl<S: Network, P> Step<S, P> for TakeAccepted {
+    type Output = Option<Accepted>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Option<Accepted>> {
+        Poll::Ready(env.state().network().take_accepted(&self.port))
+    }
 }
 
 /// One machine on the network, named by [`NetState::add_machine`].
@@ -351,9 +488,12 @@ pub struct Lease {
 }
 
 impl Lease {
-    /// Gives the port back.
+    /// Gives the port back, with the connections accepted on it that no
+    /// program took.
     fn give_back<S: Network, P>(&self, env: &mut Env<'_, S, P>) {
-        env.state().network().ports.remove(&self.port);
+        let network = env.state().network();
+        network.ports.remove(&self.port);
+        network.accepted.remove(&self.port);
     }
 }
 

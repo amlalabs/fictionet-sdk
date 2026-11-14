@@ -207,15 +207,20 @@ where
         match self.tls().handshake() {
             Handshake::Pending => return lower.map_err(Side::Lower),
             Handshake::Failed => {
-                moved |= self
+                let mut dropped = self
                     .chain
                     .retain_events(|event| !matches!(event, StreamEvent::Data(_)));
                 let driven = self.chain.lower_mut();
                 for slot in [&mut driven.event, &mut driven.urgent] {
                     if matches!(slot, Some(StreamEvent::Data(_))) {
                         *slot = None;
-                        moved = true;
+                        dropped = true;
                     }
+                }
+                // Plaintext from a failed handshake is input dropped.
+                if dropped {
+                    env.took_input();
+                    moved = true;
                 }
             }
             Handshake::Established { .. } => {
@@ -224,6 +229,8 @@ where
                         self.refused = true;
                         // A refused connection has nothing left to time.
                         env.disarm_where(|_| true);
+                        // Its reset is the output.
+                        env.made_output();
                         return Ok(true);
                     };
                     // The chain calls the `Later` one level down, on its upper side.
@@ -243,6 +250,8 @@ where
                     {
                         self.make = self.spare.take();
                     }
+                    // The handshake's result is taken: the layer above is made.
+                    env.took_input();
                     moved = true;
                 }
             }
@@ -320,6 +329,10 @@ impl<T: Negotiation> Driven<T> {
         if self.event.is_none() {
             self.event = self.tls.take_event();
             moved |= self.event.is_some();
+        }
+        // An event taken from the TLS layer is input this one took.
+        if moved {
+            env.took_input();
         }
         advanced.map(|progress| progress || moved)
     }
@@ -547,6 +560,9 @@ mod tests {
             let failed = std::mem::take(&mut self.fail_on_advance);
             if failed {
                 self.state = Handshake::Failed;
+                // It stands for a handshake that read the hello and refused
+                // it.
+                env.took_input();
             }
             self.keep_deadline(env);
             if failed && std::mem::take(&mut self.fail_with_error) {
@@ -608,7 +624,7 @@ mod tests {
         type Report = Infallible;
         type Timer = Infallible;
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(

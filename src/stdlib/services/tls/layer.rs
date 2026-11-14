@@ -5,7 +5,7 @@ use std::io;
 use std::ops::Range;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
+use std::task::Poll;
 
 use rustls::ServerConfig;
 use rustls::server::{
@@ -15,12 +15,12 @@ use rustls::unbuffered::{ConnectionState, EncryptError, UnbufferedStatus};
 
 use super::budget::{Lent, TlsBudget};
 use super::{HandshakeError, RunClock, SessionStore};
-use fictionet::Cx;
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Charge, Chunk, Env, Layer, StreamCommand, StreamEvent,
+    Admit, Budget, ByteStream, Charge, Chunk, Env, Layer, LayerWork, StreamCommand, StreamEvent,
 };
-use fictionet::stdlib::services::stack::Job;
 use fictionet::time::Instant;
+use fictionet::world::{Env as WorldEnv, Step as WorldStep};
+use fictionet::{Cx, Spawn, Spawned};
 use fictionet_buf::Audit;
 
 /// The most plaintext one record carries (RFC 8446 section 5.1, RFC 5246
@@ -289,15 +289,21 @@ enum Select {
 /// [`Hello`]. Its result is the config, or `None` to refuse the name the
 /// client asked for with `unrecognized_name`.
 ///
-/// Whatever runs the layer polls it as a [`Job`], or, in a
-/// [`Harness`](fictionet::stdlib::layer::Harness) that does not, the test
+/// A layer with one config has it at once. One that picks with the world's
+/// context runs its code as a task of the run ([`Spawned`]). In a
+/// [`Harness`](fictionet::stdlib::layer::Harness) with no worker, the test
 /// reads the hello here and completes the work itself.
 #[derive(Audit)]
 pub struct Pick {
     hello: Arc<Hello>,
-    select: Select,
     #[audit(skip)]
-    picking: Option<Picking>,
+    way: Way,
+}
+
+/// How a [`Pick`] gets its config.
+enum Way {
+    Config(Arc<ServerConfig>),
+    With(Spawned<Option<SelectedConfig>>),
 }
 
 impl Pick {
@@ -307,27 +313,26 @@ impl Pick {
     }
 }
 
-impl Job for Pick {
-    type Done = Option<SelectedConfig>;
+impl<S: Spawn, P> WorldStep<S, P> for Pick {
+    type Output = Option<SelectedConfig>;
 
-    /// A layer that picks with the world's context refuses the name when
-    /// there is no world to pick in.
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Self::Done> {
-        let picking = match (&self.select, &mut self.picking, fcx) {
-            (Select::Config(config), _, _) => return Poll::Ready(Some(config.clone().into())),
-            (Select::With(_), Some(picking), _) => picking,
-            (Select::With(select), picking @ None, Some(fcx)) => {
-                picking.insert(select(fcx.clone(), self.hello.clone()))
-            }
-            (Select::With(_), None, None) => return Poll::Ready(None),
-        };
-        let result = picking.as_mut().poll(cx);
-        if result.is_ready() {
-            self.picking = None;
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Option<SelectedConfig>> {
+        match &mut self.way {
+            Way::Config(config) => Poll::Ready(Some(config.clone().into())),
+            // A pick whose code was cancelled picks nothing, which refuses the
+            // name.
+            Way::With(picking) => picking.step(env).map(|picked| picked.ok().flatten()),
         }
-        result
+    }
+
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        if let Way::With(picking) = self.way {
+            picking.cancel(env);
+        }
     }
 }
+
+impl<S: Spawn, P> LayerWork<S, P> for Pick {}
 
 /// Server TLS over an ordered stream, exposing a decrypted ordered stream.
 ///
@@ -1572,6 +1577,7 @@ impl TlsLayer {
             if self.below.is_none() && !self.reset_sent {
                 self.below = Some(StreamCommand::Reset);
                 self.reset_sent = true;
+                env.made_output();
                 return Ok(true);
             }
             return Ok(false);
@@ -1583,6 +1589,8 @@ impl TlsLayer {
                 return Ok(false);
             }
             if self.failed {
+                // The hello was read, and refused.
+                env.took_input();
                 return Ok(true);
             }
         }
@@ -1613,6 +1621,7 @@ impl TlsLayer {
                 _charge: charge,
             }));
             self.work = true;
+            env.made_output();
             return Ok(true);
         }
         // Memory freed since the budget had no room for the server's
@@ -1626,6 +1635,8 @@ impl TlsLayer {
             if !self.connect(config) {
                 return Ok(false);
             }
+            // The config the pick gave is in, and the flight it makes.
+            env.took_input();
             moved = true;
         }
         // At most one charged chunk each way is retained by this layer.
@@ -1640,18 +1651,24 @@ impl TlsLayer {
                 // The kept alert has nothing left to write.
                 return Ok(moved);
             }
+            // An answer with no bytes writes nothing, and the rest of the
+            // step goes on.
             if !bytes.is_empty() {
                 if !without!(self, UncountedAlert) {
                     self.ciphertext_emitted += bytes.len() as u64;
                 }
                 self.below = Some(StreamCommand::Write(bytes));
+                env.made_output();
+                return Ok(true);
             }
-            return Ok(true);
         }
         // Records rustls queued, records held back for the slots, a write
-        // or a close waiting for memory.
-        if self.below.is_none() || self.pending {
-            moved |= self.pump(env.budget())?;
+        // or a close waiting for memory. Each record it reads or writes
+        // uses up input: bytes from below, plaintext from above, or a
+        // handshake message rustls was given.
+        if (self.below.is_none() || self.pending) && self.pump(env.budget())? {
+            env.took_input();
+            moved = true;
         }
         if self.above.is_none()
             && !self.ended
@@ -1662,6 +1679,7 @@ impl TlsLayer {
         {
             self.ended = true;
             self.above = Some(StreamEvent::Ended);
+            env.made_output();
             return Ok(true);
         }
         if self.closing
@@ -1670,6 +1688,7 @@ impl TlsLayer {
         {
             self.end_sent = true;
             self.below = Some(StreamCommand::End);
+            env.made_output();
             return Ok(true);
         }
         if self.failed
@@ -1753,11 +1772,15 @@ impl Layer for TlsLayer {
         if !std::mem::take(&mut self.work) {
             return None;
         }
-        Some(Pick {
-            hello: self.hello.clone()?,
-            select: self.select.clone(),
-            picking: None,
-        })
+        let hello = self.hello.clone()?;
+        let way = match &self.select {
+            Select::Config(config) => Way::Config(config.clone()),
+            Select::With(select) => {
+                let (select, asked) = (select.clone(), hello.clone());
+                Way::With(Spawned::new(move |fcx| select(fcx, asked)))
+            }
+        };
+        Some(Pick { hello, way })
     }
 }
 
