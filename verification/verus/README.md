@@ -64,7 +64,8 @@ Verus code. Last, it lists the items the selection leaves out
 (`verifier::external`): they have no contract, and verified code cannot
 call them, so no result rests on them. It finds both lists by reading the
 sources from the crate roots through every module whose `cfg` holds for
-the selection.
+the selection. A `verifier::` attribute it does not know fails the run, so
+code cannot be left unproved by an attribute the lists do not show.
 
 The container selections use Cargo Verus focus mode on `fictionet-buf`.
 An `arena` run checks Arena bodies using Seq contracts; it does not recheck
@@ -141,11 +142,11 @@ selection's packages first:
 
 | Selection | Runner wall time | Result | Trusted items | Left out |
 | --- | ---: | --- | ---: | ---: |
-| `store` (normal containers, with `Keys` and `Places`) | 1.771 s | 34 verified, no errors. | 9 | 2 |
-| `fixed` (array containers) | 2.321 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
-| `arena` (`Arena`, and both forms of `IndexedArena`) | 13.952 s | 185 verified, no errors. | 12 | 2 |
-| `budget` | 17.642 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (186 verified, no errors). | 15 | 5 |
-| `world` | 16.344 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's. | 15 | 5 |
+| `store` (normal containers, with `Keys` and `Places`) | 6.033 s | 34 verified, no errors. | 9 | 2 |
+| `fixed` (array containers) | 8.515 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
+| `arena` (`Arena`, and both forms of `IndexedArena`) | 10.253 s | 185 verified, no errors. | 12 | 2 |
+| `budget` | 38.642 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (217 verified, no errors). | 15 | 2 |
+| `world` | 36.448 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's. | 15 | 2 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
