@@ -143,7 +143,7 @@ selection's packages first:
 | --- | ---: | --- | ---: | ---: |
 | `store` (normal containers, with `Keys` and `Places`) | 1.771 s | 34 verified, no errors. | 9 | 2 |
 | `fixed` (array containers) | 2.321 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
-| `arena` (`Arena`, and both forms of `IndexedArena`) | 3.539 s | 154 verified, no errors. | 12 | 5 |
+| `arena` (`Arena`, and both forms of `IndexedArena`) | 6.003 s | 175 verified, no errors. | 12 | 3 |
 | `budget` | 17.642 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (186 verified, no errors). | 15 | 5 |
 | `world` | 16.344 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's. | 15 | 5 |
 
@@ -286,9 +286,13 @@ order, for keys whose equality obeys its specification: one pass over the
 arena's values through `ArenaIter::advance`, whose contract holds from any
 position. `Keys` and `Places` state their results as specifications, and
 Verus checks each `keys` implementation in the world against its
-specification. `first` and `range` have no contract yet: they are marked
-`verifier::external`, which gives them no contract and keeps them out of
-verified callers.
+specification. `range` and `first` carry the tree form's contracts, stated
+over the same specifications (`buf/store/indexed.rs`): `range` gives the
+pairs the values name within its bounds, by key and then id, each with
+its value, and `first` the least of them. Each step of `Range` scans
+every slot for the least pair left after the last one it gave; the proof
+keeps the least pair seen so far through the scan of slots and of each
+value's keys.
 
 This is not the shipping form. The tree form, which keeps a set of key and
 id pairs beside the values, ships, and is tied to the scan form by the
@@ -309,9 +313,8 @@ the ids of the values that name its key, in id order, each with its
 value. The walk behind `range` gives each pair of the set whose id names
 a value here; the invariant makes that every pair, so it passes none
 over. Still open: `renumber`, `Fork` and `IndexedTable`, which have no
-contracts in the tree form yet; contracts for the scan form's `first`
-and `range`; and the lemma that the two forms' `matching` contracts
-name the same ids. Until those are done, that the tree form returns what
+contracts in the tree form yet, and the lemma that the two forms'
+`matching` contracts name the same ids. Until those are done, that the tree form returns what
 the scan form does is not proved.
 
 ## Instant
@@ -471,9 +474,6 @@ different from the trusted items above. These remain, each open:
   iterator adapters (`map_while`, `filter`) that vstd does not specify.
 - The normal `Table::range`: it returns the standard map's range, whose
   contract vstd lacks.
-- The scan form's `IndexedArena::first` and `range`: their iterator,
-  `Range`, has no specification yet. Giving them one is the next step of
-  the proof that the tree form returns what the scan form does.
 - The tree form's `IndexedArena::renumber`: it rebuilds the set of pairs
   by a walk of the renumbered arena, whose ids no longer meet the arena's
   invariant, so its contract needs a weaker invariant first.
