@@ -7,11 +7,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use fictionet::prelude::*;
 use fictionet::time::ms;
 use fictionet::{
-    AttachError, Cancelled, Interface, JoinError, Packet, RecvError, Seed, attachments, block_on,
-    lab, pair, run,
+    AttachError, Cancelled, JoinError, Packet, RecvError, Seed, attachments, block_on, lab, pair,
+    run,
 };
 
 #[derive(Debug)]
@@ -152,7 +151,7 @@ fn cancellation_ends_every_wait() {
             let r2 = r.clone();
             fcx.spawn(move |fcx| async move {
                 let _b = b;
-                let res = a.recv(&fcx).await;
+                let res = fcx.recv(&mut a).await;
                 r2.lock().unwrap().push(format!("recv {res:?}"));
                 Ok(())
             });
@@ -200,9 +199,7 @@ fn cancellation_ends_every_wait() {
             let (port, _other) = pair();
             let r8 = r.clone();
             fcx.spawn(move |fcx| async move {
-                let mut ports = fictionet::stdlib::network::ports::Ports::new(vec![
-                    Box::new(port) as Box<dyn Interface>
-                ]);
+                let mut ports = fictionet::stdlib::network::ports::Ports::new(vec![port]);
                 let res = ports.next(&fcx, None, |_| std::task::Poll::Pending).await;
                 r8.lock().unwrap().push(format!("ports {:?}", res.err()));
                 Ok(())
@@ -339,7 +336,7 @@ fn a_busy_task_cannot_starve_another() {
                 b.send(Packet::new(vec![0]));
                 let mut n = 0u32;
                 while !st.load(Ordering::SeqCst) {
-                    let p = a.recv(&fcx).await?;
+                    let p = fcx.recv(&mut a).await?;
                     a.send(p.clone());
                     std::mem::swap(&mut a, &mut b);
                     s.fetch_add(1, Ordering::SeqCst);
@@ -377,30 +374,12 @@ fn cable_delivers_in_order_then_closed() {
             b.send(Packet::new(vec![9]));
             drop(a);
             for i in 0..3u8 {
-                assert_eq!(b.recv(&fcx).await, Ok(Packet::new(vec![i])));
+                assert_eq!(fcx.recv(&mut b).await, Ok(Packet::new(vec![i])));
             }
-            assert_eq!(b.recv(&fcx).await, Err(RecvError::Closed));
-            assert_eq!(b.recv(&fcx).await, Err(RecvError::Closed));
+            assert_eq!(fcx.recv(&mut b).await, Err(RecvError::Closed));
+            assert_eq!(fcx.recv(&mut b).await, Err(RecvError::Closed));
             // Sending into a closed cable loses the packet quietly.
             b.send(Packet::new(vec![1]));
-            Ok(())
-        },
-    )
-    .unwrap();
-}
-
-#[test]
-fn boxed_interfaces_work() {
-    lab_world(
-        Seed::from_u64(1),
-        Duration::from_secs(1),
-        |fcx| async move {
-            let (a, mut b) = pair();
-            let mut list: Vec<Box<dyn Interface>> = vec![Box::new(a)];
-            list[0].send(Packet::new(vec![7]));
-            assert_eq!(b.recv(&fcx).await?, Packet::new(vec![7]));
-            b.send(Packet::new(vec![8]));
-            assert_eq!(list[0].recv(&fcx).await?, Packet::new(vec![8]));
             Ok(())
         },
     )
@@ -439,14 +418,14 @@ fn attacher_name_rules() {
             drop((first, kept));
 
             abc.send(Packet::new(vec![1]));
-            assert_eq!(second.recv(&fcx).await?, Packet::new(vec![1]));
-            second.send(Packet::new(vec![2]));
-            assert_eq!(abc.recv(&fcx).await?, Packet::new(vec![2]));
+            assert_eq!(fcx.recv(second.end()).await?, Packet::new(vec![1]));
+            second.end().send(Packet::new(vec![2]));
+            assert_eq!(fcx.recv(&mut abc).await?, Packet::new(vec![2]));
 
             // Freed when the world's end closes, too.
             assert_eq!(attacher.attach("abc").unwrap_err(), AttachError::Taken);
             drop(second);
-            assert_eq!(abc.recv(&fcx).await, Err(RecvError::Closed));
+            assert_eq!(fcx.recv(&mut abc).await, Err(RecvError::Closed));
             let _again = attacher.attach("abc").unwrap();
 
             // A sandbox can attach while the world waits.
@@ -528,18 +507,25 @@ fn a_sleep_without_end_waits_until_cancelled() {
     assert_eq!(res.unwrap_err().to_string(), "stop");
 }
 
-/// Many waits polled with foreign wakers stay idle until cancellation.
+/// Many waits polled from the world task under one foreign waker. The
+/// task keeps that waker once, however many waits left it, and wakes it
+/// at the start of its next step, so the waker is woken at most once per
+/// step of the world task, not once per wait. After a packet is sent to
+/// one wait's end, the waker is woken at the task's next step, and that
+/// wait is ready while the others stay pending. When another task cancels
+/// the run, the cancel steps the world task, which wakes the waker, and
+/// every wait still open ends with `Cancelled`. This checks
+/// through the task's next step what the per-end wakers once checked: a
+/// receive waited under a foreign waker wakes that waker when it can make
+/// progress, and stays pending otherwise.
 #[test]
-fn many_waits_outside_the_run_stay_idle() {
+fn many_waits_outside_the_run_are_woken_and_cancelled() {
     const WAITERS: usize = 1500;
     block_on(lab(Seed::from_u64(1), |fcx| async move {
-        let mut ends: Vec<_> = (0..WAITERS).map(|_| pair()).collect();
+        let (mut mine, mut far): (Vec<_>, Vec<_>) = (0..WAITERS).map(|_| pair()).unzip();
         let wake = Arc::new(CancellationWake::default());
         let waker = std::task::Waker::from(wake.clone());
-        let mut waits: Vec<_> = ends
-            .iter_mut()
-            .map(|(mine, _)| Box::pin(mine.recv(&fcx)))
-            .collect();
+        let mut waits: Vec<_> = mine.iter_mut().map(|end| Box::pin(fcx.recv(end))).collect();
         for wait in &mut waits {
             assert!(
                 wait.as_mut()
@@ -547,14 +533,47 @@ fn many_waits_outside_the_run_stay_idle() {
                     .is_pending()
             );
         }
+        // One await, so at most one more step of the world task.
         fcx.idle().await?;
-        assert_eq!(wake.0.load(Ordering::SeqCst), 0);
-        fcx.sleep(Duration::from_secs(1)).await?;
-        fcx.idle().await?;
-        assert_eq!(wake.0.load(Ordering::SeqCst), 0);
-        fcx.cancel();
-        assert_eq!(wake.0.load(Ordering::SeqCst), WAITERS as u64);
+        assert!(wake.0.load(Ordering::SeqCst) <= 1);
+
+        // Woken, whatever polls the waits polls them again, and they wait
+        // afresh, which leaves the waker with the task once more.
         for wait in &mut waits {
+            assert!(
+                wait.as_mut()
+                    .poll(&mut std::task::Context::from_waker(&waker))
+                    .is_pending()
+            );
+        }
+        let before = wake.0.load(Ordering::SeqCst);
+        far[0].send(Packet::new(vec![7]));
+        fcx.yield_now().await?;
+        assert!(wake.0.load(Ordering::SeqCst) > before);
+        assert_eq!(
+            waits[0]
+                .as_mut()
+                .poll(&mut std::task::Context::from_waker(&waker)),
+            std::task::Poll::Ready(Ok(Packet::new(vec![7])))
+        );
+        for wait in &mut waits[1..] {
+            assert!(
+                wait.as_mut()
+                    .poll(&mut std::task::Context::from_waker(&waker))
+                    .is_pending()
+            );
+        }
+
+        // Another task cancels the run while this one sleeps; the cancel
+        // steps this task, which wakes the waker.
+        let before = wake.0.load(Ordering::SeqCst);
+        fcx.spawn(|fcx| async move {
+            fcx.cancel();
+            Ok(())
+        });
+        assert!(fcx.sleep(Duration::from_secs(3600)).await.is_err());
+        assert!(wake.0.load(Ordering::SeqCst) > before);
+        for wait in &mut waits[1..] {
             assert_eq!(
                 wait.as_mut()
                     .poll(&mut std::task::Context::from_waker(&waker)),
@@ -582,8 +601,8 @@ fn cancel_stops_the_world_cleanly() {
                 let mut attachments = attachments;
                 let mut sandbox = attachments.get(&fcx, "agent").await?;
                 loop {
-                    let packet = sandbox.recv(&fcx).await?;
-                    sandbox.send(packet);
+                    let packet = fcx.recv(sandbox.end()).await?;
+                    sandbox.end().send(packet);
                 }
             });
             // A task that would sleep for a minute.
@@ -594,7 +613,10 @@ fn cancel_stops_the_world_cleanly() {
                 Ok(())
             });
             agent.send(Packet::new(vec![0x45, 0, 0, 20]));
-            assert_eq!(agent.recv(&fcx).await?, Packet::new(vec![0x45, 0, 0, 20]));
+            assert_eq!(
+                fcx.recv(&mut agent).await?,
+                Packet::new(vec![0x45, 0, 0, 20])
+            );
             fcx.cancel();
             assert!(fcx.is_cancelled());
             Ok(())

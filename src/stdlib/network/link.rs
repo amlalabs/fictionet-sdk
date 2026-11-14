@@ -462,6 +462,78 @@ mod tests {
         }))
         .unwrap();
     }
+
+    /// The task under [`delay`] and [`bottleneck`] takes at most 64
+    /// packets in a row from its input before another ready task runs.
+    /// The `admit` given to [`shape`] runs once per packet taken and logs
+    /// `p`; the world's own task logs `t` once per turn while the 1,000
+    /// packets sent at once are taken. All of this happens at one instant,
+    /// so the clock standing still while the world's task is busy changes
+    /// nothing.
+    #[test]
+    fn a_shaped_link_takes_at_most_64_packets_in_a_row() {
+        let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let taken = log.clone();
+        block_on(fictionet::lab(
+            fictionet::Seed::from_u64(0),
+            move |fcx| async move {
+                let (mut sandbox, inner) = pair();
+                for _ in 0..1000 {
+                    sandbox.send(Packet::new(vec![0x45; 100]));
+                }
+                let _far = shape(&fcx, inner, move |_, now, _| {
+                    taken.lock().unwrap().push('p');
+                    Some(now + Duration::from_secs(1))
+                });
+                while log.lock().unwrap().iter().filter(|c| **c == 'p').count() < 1000 {
+                    log.lock().unwrap().push('t');
+                    fcx.yield_now().await?;
+                }
+                let log = log.lock().unwrap();
+                let longest = log.split(|c| *c == 't').map(<[char]>::len).max();
+                let longest = longest.unwrap_or(0);
+                assert!(longest <= 64, "{longest} packets taken in a row");
+                assert!(longest >= 16, "the test did not load the link ({longest})");
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    /// A delay sends at most 64 packets on in a row when more than that
+    /// come due at once. The 1,000 packets sent at once all come due 1 ms
+    /// later. From then, the world's own task runs every turn and takes
+    /// every packet that has come out since its last turn: no turn's batch
+    /// is over 64.
+    #[test]
+    fn a_delay_sends_at_most_64_due_packets_in_a_row() {
+        block_on(fictionet::lab(
+            fictionet::Seed::from_u64(0),
+            |fcx| async move {
+                let (mut sandbox, inner) = pair();
+                for _ in 0..1000 {
+                    sandbox.send(Packet::new(vec![0x45; 100]));
+                }
+                let mut far = delay(&fcx, Duration::from_millis(1), inner);
+                fcx.sleep(Duration::from_millis(1)).await?;
+                let mut batches = Vec::new();
+                let mut total = 0;
+                while total < 1000 {
+                    let n = drain(&fcx, &mut far).await;
+                    batches.push(n);
+                    total += n;
+                    fcx.yield_now().await?;
+                }
+                assert_eq!(fcx.now().since_start(), Duration::from_millis(1));
+                assert_eq!(total, 1000);
+                let largest = batches.iter().copied().max().unwrap_or(0);
+                assert!(largest <= 64, "{largest} packets sent on in a row");
+                assert!(largest >= 16, "the test did not load the delay ({largest})");
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
 }
 
 /// Copies packets in both directions to a bounded channel chosen by the world.

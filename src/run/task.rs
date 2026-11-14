@@ -472,9 +472,6 @@ impl Step<AsyncState, RunProc> for Async {
             // already, at the send, and this wake finds it queued. The core
             // forgot its waits when it readied it, so it lets go its ends.
             let held = std::mem::take(&mut entry.held);
-            if std::env::var_os("M5_IDLE_DEBUG").is_some() {
-                eprintln!("M5DBG deferred task {seq}");
-            }
             self.waker.wake_by_ref();
             for end in held {
                 AsyncState::let_go_if_held(env, end);

@@ -3,16 +3,17 @@ use divan::{
     counter::{BytesCount, ItemsCount},
 };
 use fictionet::prelude::*;
+use fictionet::stdlib::network::Direction;
 use fictionet::stdlib::{
     self,
     network::{ip, tcp},
 };
-use fictionet::{Cx, End, Interface, Packet, RecvError, pair};
+use fictionet::{Cx, End, Packet, pair};
 use fictionet_test_support::bench::World;
 use std::future::poll_fn;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll};
+use std::task::Poll;
 
 #[global_allocator]
 static ALLOC: divan::AllocProfiler = divan::AllocProfiler::system();
@@ -136,24 +137,16 @@ struct Counts {
     delivered: AtomicU64,
 }
 
-struct Counted<I> {
-    inner: I,
-    counts: Arc<Counts>,
-}
-
-impl<I: Interface> Interface for Counted<I> {
-    fn poll_recv(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<Packet, RecvError>> {
-        let r = self.inner.poll_recv(fcx, cx);
-        if let Poll::Ready(Ok(_)) = r {
-            self.counts.delivered.fetch_add(1, Ordering::Relaxed);
-        }
-        r
-    }
-
-    fn send(&mut self, packet: Packet) {
-        self.counts.sent.fetch_add(1, Ordering::Relaxed);
-        self.inner.send(packet)
-    }
+/// An end in place of `inner` that counts into `counts` every packet the
+/// endpoint on it sends and every packet the network delivers to it.
+fn counted(fcx: &Cx, inner: End, counts: Arc<Counts>) -> End {
+    stdlib::network::filter(fcx, inner, move |_, direction, _| {
+        match direction {
+            Direction::FromInner => counts.delivered.fetch_add(1, Ordering::Relaxed),
+            Direction::ToInner => counts.sent.fetch_add(1, Ordering::Relaxed),
+        };
+        true
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -174,7 +167,7 @@ struct TcpOpts {
     buffer: Option<usize>,
 }
 
-fn endpoint(fcx: &Cx, inner: impl Interface, addr: &str, opts: TcpOpts) -> tcp::Endpoint {
+fn endpoint(fcx: &Cx, inner: End, addr: &str, opts: TcpOpts) -> tcp::Endpoint {
     let addr = addr.parse().unwrap();
     match opts.buffer {
         None => tcp::endpoint(fcx, inner, addr),
@@ -229,24 +222,8 @@ fn tcp_bulk(
             }
         };
         let (ca, cb) = (Arc::new(Counts::default()), Arc::new(Counts::default()));
-        let client = endpoint(
-            &fcx,
-            Counted {
-                inner: a,
-                counts: ca.clone(),
-            },
-            "10.0.0.1",
-            opts,
-        );
-        let server = endpoint(
-            &fcx,
-            Counted {
-                inner: b,
-                counts: cb.clone(),
-            },
-            "10.0.0.2",
-            opts,
-        );
+        let client = endpoint(&fcx, counted(&fcx, a, ca.clone()), "10.0.0.1", opts);
+        let server = endpoint(&fcx, counted(&fcx, b, cb.clone()), "10.0.0.2", opts);
         let mut listener = server.listen(80)?;
         let mut conns = Vec::new();
         for _ in 0..flows + idle {
@@ -324,7 +301,7 @@ fn ping_pong(n: usize) -> World {
         let (mut a, mut b) = pair();
         let echo = fcx.spawn(move |fcx| async move {
             for _ in 0..n {
-                let p = b.recv(&fcx).await?;
+                let p = fcx.recv(&mut b).await?;
                 b.send(p);
             }
             Ok(())
@@ -333,7 +310,7 @@ fn ping_pong(n: usize) -> World {
         checkpoint.wait().await;
         for _ in 0..n {
             a.send(p);
-            p = a.recv(&fcx).await?;
+            p = fcx.recv(&mut a).await?;
         }
         echo.join(&fcx).await?;
         checkpoint.wait().await;
@@ -395,7 +372,7 @@ fn unread(delayed: bool, n: usize, result: Arc<Mutex<Option<u64>>>) -> World {
         // Count what the bottleneck released into its output. A delay
         // releases nothing within the run.
         let mut kept = 0;
-        while let Poll::Ready(Ok(_)) = poll_fn(|t| Poll::Ready(far.poll_recv(&fcx, t))).await {
+        while let Poll::Ready(Ok(_)) = poll_fn(|t| Poll::Ready(fcx.poll_recv(&mut far, t))).await {
             kept += 1;
         }
         *result.lock().unwrap() = Some(kept);
