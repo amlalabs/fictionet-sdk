@@ -208,7 +208,10 @@ checks carry that model's properties:
 
 Its controls: without the last try a wake is lost; an asker that ignores
 a wake since its mark loses one; an asker that wakes itself at once
-instead of waiting spins. Counts and the room check that went are in
+instead of waiting spins. Every case also runs with a weak
+compare-exchange that fails spuriously once, except four runners, whose
+2,447,101 states would pass the 6 GB the explorer runs in with it. That
+case is open. Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
 
 ## The memory models
