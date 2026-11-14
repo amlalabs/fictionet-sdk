@@ -559,6 +559,12 @@ fn ready_in(
     }
 }
 
+/// Whether `need` more bytes fit beside the `held` a queue holds under its
+/// `limit`. A sum past what a count can hold does not fit.
+fn fits_under(held: usize, need: usize, limit: usize) -> bool {
+    held.checked_add(need).is_some_and(|both| both <= limit)
+}
+
 impl Core {
     pub(super) fn new() -> Core {
         let (budgets, root) = Budgets::new(ROOM_SKIP_BOUND);
@@ -1701,7 +1707,7 @@ impl Core {
                 let Some(need) = need.filter(|&need| need <= limit) else {
                     return Ok(Put::Dropped);
                 };
-                if ends.end(to.side).held + need > limit {
+                if !fits_under(ends.end(to.side).held, need, limit) {
                     if without!(self, FullLinkDrops) {
                         return Ok(Put::Dropped);
                     }
@@ -1778,7 +1784,7 @@ impl Core {
         !ends.open()
             || link
                 .limit
-                .is_none_or(|limit| ends.end(from.side.other()).held + need <= limit)
+                .is_none_or(|limit| fits_under(ends.end(from.side.other()).held, need, limit))
     }
 
     /// Closes `end`, and with it the link both ways. The packets queued
