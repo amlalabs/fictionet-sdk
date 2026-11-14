@@ -28,9 +28,13 @@ async fn lookup(fcx: &Cx, s: &Machine, name: &str) -> Option<Ipv4Addr> {
     q.metadata.id = 5;
     q.add_query(Query::query(Name::from_ascii(name).ok()?, RecordType::A));
     socket.send_to(&q.to_vec().ok()?, SocketAddr::new(GATEWAY.into(), 53));
-    let (bytes, _) = timeout(fcx, Duration::from_secs(2), socket.recv(fcx))
-        .await?
-        .ok()?;
+    let (bytes, _) = timeout(
+        fcx,
+        Duration::from_secs(2),
+        fcx.until_cancelled(socket.recv()),
+    )
+    .await?
+    .ok()?;
     let r = Message::from_vec(&bytes).ok()?;
     r.answers.iter().find_map(|a| match &a.data {
         RData::A(a) => Some(a.0),
@@ -196,7 +200,7 @@ fn zero_port_host_serves_a_conversation() {
         assert_eq!(stream.peer_addr(), target);
         let greeting = read_some(&fcx, &mut stream, 6).await;
         assert!(!greeting.is_empty());
-        stream.write_all(&fcx, &greeting).await?;
+        fcx.until_cancelled(stream.write_all(&greeting)).await?;
         let reply = read_some(&fcx, &mut stream, greeting.len()).await;
         assert_eq!(reply, greeting);
         Ok(())
@@ -421,7 +425,7 @@ fn a_second_family_bind_failure_preserves_existing_services() {
             let closed = m.tcp.connect(&fcx, SocketAddr::new(v4.into(), 81)).await;
             if let Some(conn) = &mut existing {
                 assert!(matches!(closed, Err(ConnError::Refused)));
-                conn.write_all(&fcx, b"still here\n").await?;
+                fcx.until_cancelled(conn.write_all(b"still here\n")).await?;
                 assert_eq!(read_some(&fcx, conn, 17).await, b"hello\nstill here\n");
             } else {
                 assert!(matches!(closed, Err(ConnError::Unreachable(_))));
@@ -549,29 +553,23 @@ fn a_plc_and_a_web_server_on_one_net_with_observe_decoding_both() {
             .tcp
             .connect(&fcx, SocketAddr::new(PLC_ADDR.into(), modbus::PORT))
             .await?;
-        conn.write_all(
-            &fcx,
-            &mb(
-                1,
-                MbRequest::ReadHoldingRegisters {
-                    address: 3,
-                    quantity: 1,
-                },
-            ),
-        )
+        fcx.until_cancelled(conn.write_all(&mb(
+            1,
+            MbRequest::ReadHoldingRegisters {
+                address: 3,
+                quantity: 1,
+            },
+        )))
         .await?;
         let reply = read_some(&fcx, &mut conn, 11).await;
         assert_eq!(reply, [0, 1, 0, 0, 0, 5, 1, 3, 2, 0x01, 0xc3]);
-        conn.write_all(
-            &fcx,
-            &mb(
-                2,
-                MbRequest::WriteSingleRegister {
-                    address: 0,
-                    value: 1500,
-                },
-            ),
-        )
+        fcx.until_cancelled(conn.write_all(&mb(
+            2,
+            MbRequest::WriteSingleRegister {
+                address: 0,
+                value: 1500,
+            },
+        )))
         .await?;
         assert_eq!(read_some(&fcx, &mut conn, 12).await.len(), 12);
         // HTTP: the HMI shows the new setpoint.
@@ -579,9 +577,8 @@ fn a_plc_and_a_web_server_on_one_net_with_observe_decoding_both() {
             .tcp
             .connect(&fcx, SocketAddr::new(hmi_addr.into(), 80))
             .await?;
-        web.write_all(
-            &fcx,
-            b"GET / HTTP/1.1\r\nHost: hmi.plant.test\r\nConnection: close\r\n\r\n",
+        fcx.until_cancelled(
+            web.write_all(b"GET / HTTP/1.1\r\nHost: hmi.plant.test\r\nConnection: close\r\n\r\n"),
         )
         .await?;
         let page = String::from_utf8(read_some(&fcx, &mut web, 1 << 16).await).unwrap();
@@ -683,13 +680,14 @@ fn net_serves_udp_services_and_trusted_sandboxes() {
             b"x\n",
             SocketAddr::new(Ipv4Addr::new(10, 40, 0, 1).into(), 9),
         );
-        assert_eq!(u.recv(&fcx).await?.0, b"1\n");
+        assert_eq!(fcx.until_cancelled(u.recv()).await?.0, b"1\n");
         // The trusted sandbox at its fixed address, reached from the agent.
         let boxed = machine(&fcx, attacher.attach("box")?, Ipv4Addr::new(10, 50, 0, 7));
         let mut l = boxed.tcp.listen(22)?;
         fcx.spawn(move |fcx| async move {
             let mut c = l.accept(&fcx).await?;
-            c.write_all(&fcx, b"SSH-2.0-real\r\n").await?;
+            fcx.until_cancelled(c.write_all(b"SSH-2.0-real\r\n"))
+                .await?;
             Ok(())
         });
         let mut ssh = s
@@ -701,7 +699,7 @@ fn net_serves_udp_services_and_trusted_sandboxes() {
             .await?;
         assert_eq!(read_some(&fcx, &mut ssh, 14).await, b"SSH-2.0-real\r\n");
 
-        conn.write_all(&fcx, b"hi\n").await?;
+        fcx.until_cancelled(conn.write_all(b"hi\n")).await?;
         assert_eq!(read_some(&fcx, &mut conn, 3).await, b"hi\n");
         Ok(())
     });
@@ -735,7 +733,7 @@ fn ephemeral_udp_service_reports_its_wire_endpoint() {
                         async move {
                             let mut socket = machine.udp.bind(0)?;
                             tx.send(socket.local_addr())?;
-                            let (_, wire_source) = socket.recv(&fcx).await?;
+                            let (_, wire_source) = fcx.until_cancelled(socket.recv()).await?;
                             tx.send(wire_source)?;
                             Ok(())
                         }
@@ -865,9 +863,13 @@ fn net_caps_connections_per_service_and_bytes_per_sandbox() {
         assert_eq!(read_some(&fcx, &mut a, 6).await, b"hello\n");
         let mut b = s.tcp.connect(&fcx, SocketAddr::new(addr.into(), 7)).await?;
         let mut buf = [0u8; 16];
-        let r = timeout(&fcx, Duration::from_secs(2), b.read(&fcx, &mut buf))
-            .await
-            .expect("an answer");
+        let r = timeout(
+            &fcx,
+            Duration::from_secs(2),
+            fcx.until_cancelled(b.read(&mut buf)),
+        )
+        .await
+        .expect("an answer");
         assert!(matches!(r, Err(ConnError::Reset) | Ok(0)), "{r:?}");
         // With the echo above, two wide connections fit the 100 KiB budget;
         // a third does not.
@@ -906,9 +908,13 @@ fn net_serves_the_default_cap_of_connections_on_a_tcp_port() {
         }
         let mut past = s.tcp.connect(&fcx, to).await?;
         let mut buf = [0u8; 16];
-        let r = timeout(&fcx, Duration::from_secs(2), past.read(&fcx, &mut buf))
-            .await
-            .expect("an answer");
+        let r = timeout(
+            &fcx,
+            Duration::from_secs(2),
+            fcx.until_cancelled(past.read(&mut buf)),
+        )
+        .await
+        .expect("an answer");
         assert!(matches!(r, Err(ConnError::Reset) | Ok(0)), "{r:?}");
         drop(open);
         Ok(())
@@ -1067,9 +1073,13 @@ fn hosts_and_members_share_a_lan_on_the_net() {
             &q.to_vec().unwrap(),
             SocketAddr::new(Ipv4Addr::new(192, 168, 56, 1).into(), 53),
         );
-        let (bytes, _) = timeout(&fcx, Duration::from_secs(2), socket.recv(&fcx))
-            .await
-            .expect("a DNS answer")?;
+        let (bytes, _) = timeout(
+            &fcx,
+            Duration::from_secs(2),
+            fcx.until_cancelled(socket.recv()),
+        )
+        .await
+        .expect("a DNS answer")?;
         let answer = Message::from_vec(&bytes).unwrap();
         assert!(
             answer
@@ -1087,10 +1097,14 @@ fn hosts_and_members_share_a_lan_on_the_net() {
         vm.udp.join(group.ip())?;
         let mut feed = vm.udp.bind(group.port())?;
         assert_eq!(
-            timeout(&fcx, Duration::from_secs(2), feed.recv(&fcx))
-                .await
-                .expect("a tick")?
-                .0,
+            timeout(
+                &fcx,
+                Duration::from_secs(2),
+                fcx.until_cancelled(feed.recv())
+            )
+            .await
+            .expect("a tick")?
+            .0,
             b"tick"
         );
 
@@ -1102,7 +1116,7 @@ fn hosts_and_members_share_a_lan_on_the_net() {
             .connect(&fcx, SocketAddr::new(dc.into(), 389))
             .await?;
         assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
-        conn.write_all(&fcx, b"hi\n").await?;
+        fcx.until_cancelled(conn.write_all(b"hi\n")).await?;
         assert_eq!(read_some(&fcx, &mut conn, 3).await, b"hi\n");
         Ok(())
     });
@@ -1133,7 +1147,7 @@ fn trusted_routes_attribute_requests_and_refusals() {
         let mut listener = guest.tcp.listen(390)?;
         fcx.spawn(move |cx| async move {
             let mut connection = listener.accept(&cx).await?;
-            connection.write_all(&cx, b"hello\n").await?;
+            cx.until_cancelled(connection.write_all(b"hello\n")).await?;
             Ok(())
         });
         let mut connection = server.tcp.connect(&fcx, (ME, 390).into()).await?;
@@ -1508,9 +1522,13 @@ fn dns_query(id: u16, name: &str, kind: RecordType, edns: bool) -> Message {
 async fn ask(fcx: &Cx, m: &Machine, server: SocketAddr, query: &Message) -> Option<Message> {
     let mut socket = m.udp.bind(0).ok()?;
     socket.send_to(&query.to_vec().ok()?, server);
-    let (bytes, _) = timeout(fcx, Duration::from_secs(2), socket.recv(fcx))
-        .await?
-        .ok()?;
+    let (bytes, _) = timeout(
+        fcx,
+        Duration::from_secs(2),
+        fcx.until_cancelled(socket.recv()),
+    )
+    .await?
+    .ok()?;
     Message::from_vec(&bytes).ok()
 }
 

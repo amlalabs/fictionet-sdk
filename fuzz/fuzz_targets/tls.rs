@@ -69,12 +69,14 @@ fuzz_target!(|data: &[u8]| {
         let mut buf = [0u8; 4096];
         // The input is finite and never waits, so reading ends.
         for _ in 0..1000 {
-            match conn.read(&fcx, &mut buf).await {
+            match fcx.until_cancelled(conn.read(&mut buf)).await {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {}
             }
         }
-        let _ = conn.write_all(&fcx, b"HTTP/1.1 200 OK\r\n\r\n").await;
-        let _ = conn.shutdown(&fcx).await;
+        let _ = fcx
+            .until_cancelled(conn.write_all(b"HTTP/1.1 200 OK\r\n\r\n"))
+            .await;
+        let _ = fcx.until_cancelled(conn.shutdown()).await;
     });
 });

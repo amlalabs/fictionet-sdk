@@ -1327,8 +1327,7 @@ impl Session {
         }
         .to_bytes()
         .map_err(|_| Failure::Frame)?;
-        self.conn
-            .write_all(fcx, &bytes)
+        fcx.until_cancelled(self.conn.write_all(&bytes))
             .await
             .map_err(Failure::Net)?;
         let mut received = Vec::new();
@@ -1348,7 +1347,10 @@ impl Session {
                 return Ok(response);
             }
             let mut buf = [0u8; 512];
-            let n = self.conn.read(fcx, &mut buf).await.map_err(Failure::Net)?;
+            let n = fcx
+                .until_cancelled(self.conn.read(&mut buf))
+                .await
+                .map_err(Failure::Net)?;
             if n == 0 {
                 return Err(Failure::Closed);
             }
