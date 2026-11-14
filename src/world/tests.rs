@@ -772,6 +772,54 @@ fn ends_a_proc_makes_are_its_own_until_it_hands_them_on() {
     assert!(!world.core.is_open(kept));
 }
 
+/// A world in which a proc handed one end of a link retires, leaving the
+/// closed end named for it while the other end stays open, and then a
+/// new proc is spawned: the retired proc's end, the new proc, and the
+/// end still open.
+fn retired_owner_then_spawn(world: &mut World<Log, Proc<Log>>) -> (ProcId, ProcId, LinkEnd) {
+    let (handed, open) = world.link(None);
+    let retired = world.spawn(None, script(|_| Poll::Ready(())));
+    world.give(handed, retired);
+    world.step(at(0)).unwrap();
+    assert!(!world.view().is_live(retired));
+    let spawned = world.spawn(None, sleep(ms(5)));
+    (retired, spawned, open)
+}
+
+/// Whether an end of some link still names `id` as its owner.
+fn names_owner(world: &World<Log, Proc<Log>>, id: ProcId) -> bool {
+    world
+        .view()
+        .links()
+        .flat_map(|link| link.ends)
+        .any(|end| end.owner == Some(id))
+}
+
+#[test]
+fn the_ends_of_a_retired_proc_belong_to_no_proc() {
+    let mut world = logged();
+    let (retired, spawned, open) = retired_owner_then_spawn(&mut world);
+    assert_ne!(retired, spawned, "a new proc has an id of its own");
+    assert!(!names_owner(&world, retired));
+    assert!(world.core.owners_hold());
+    // The link goes with both its ends closed.
+    world.close(open);
+    assert!(world.core.owners_hold());
+}
+
+#[cfg(feature = "explore")]
+#[test]
+fn a_reused_id_meets_no_end_of_the_proc_that_had_it() {
+    let mut world = logged();
+    world.set_mutation(super::Mutation::ReusesIds);
+    let (retired, spawned, open) = retired_owner_then_spawn(&mut world);
+    assert_eq!(retired, spawned, "the new proc has the retired one's id");
+    assert!(!names_owner(&world, spawned));
+    assert!(world.core.owners_hold());
+    world.close(open);
+    assert!(world.core.owners_hold());
+}
+
 #[test]
 #[should_panic(expected = "an end that belongs to it")]
 fn a_proc_hands_on_only_its_own_ends() {
