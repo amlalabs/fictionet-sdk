@@ -3577,7 +3577,8 @@ mod tests {
         let budget = Budget::unlimited();
         let entropy = fictionet::SeededEntropy::new(fictionet::Seed::from_u64(0));
         let mut discard = fictionet::stdlib::layer::Discard;
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut discard);
+        let mut timers = fictionet::stdlib::layer::Timetable::new();
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut discard, &mut timers);
         let first = Chunk::unpaid(wire::PREFACE[..4].to_vec());
         let rest = Chunk::unpaid(wire::PREFACE[4..].to_vec());
         assert!(matches!(

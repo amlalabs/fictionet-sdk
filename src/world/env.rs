@@ -249,6 +249,12 @@ impl<'w, S, P> Env<'w, S, P> {
         }
     }
 
+    /// The proc that waits to receive at `end`, if one does: for an async
+    /// run, which wakes that proc's task when it sends to the end.
+    pub(crate) fn recv_waiter(&self, end: LinkEnd) -> Option<ProcId> {
+        self.core.recv_waiter(end)
+    }
+
     /// Sends `packet` from `end` to the other end of its link.
     ///
     /// When the other end's queue has no room for it now, the packet is
@@ -337,8 +343,25 @@ impl<'w, S, P> Env<'w, S, P> {
     /// proc's node, which is what it costs the reader to keep. It closes
     /// with its read end.
     pub fn inbox(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        self.inbox_in(self.budget, limit)
+    }
+
+    /// A new inbox as [`inbox`](Self::inbox) makes, whose queue counts
+    /// against `node`, this proc's node or one under it: for a proc this
+    /// one spawns into `node` with [`spawn_in`](Self::spawn_in) and hands
+    /// the read end with [`give`](Self::give), so what waits for it counts
+    /// against it from the step that made it.
+    ///
+    /// # Panics
+    ///
+    /// If `node` is neither this proc's node nor under it.
+    pub fn inbox_in(&mut self, node: BudgetId, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        assert!(
+            node == self.budget || self.core.budgets.is_under(node, self.budget),
+            "a proc's links are paid for by its own node or one under it"
+        );
         self.declared.worked = true;
-        let (read, post) = self.core.inbox(limit, self.budget);
+        let (read, post) = self.core.inbox(limit, node);
         self.core.give(read, self.me);
         (read, post)
     }
@@ -381,6 +404,24 @@ impl<'w, S, P> Env<'w, S, P> {
     /// If `end` belongs to another proc.
     pub fn take(&mut self, end: LinkEnd) {
         self.core.adopt(end, self.me);
+    }
+
+    /// Makes `end` this proc's from whichever proc it belongs to, ending
+    /// that proc's waits there: for an async run, whose pair ends move
+    /// with their handles from task to task. It goes away with the async
+    /// run, once every proc owns its ends for its whole life.
+    pub(crate) fn take_over(&mut self, end: LinkEnd) {
+        self.core.let_go(end);
+        self.core.adopt(end, self.me);
+    }
+
+    /// Whether `end` belongs to this proc: for an async run, whose tasks
+    /// take a pair's end over from one another.
+    pub(crate) fn holds(&self, end: LinkEnd) -> bool {
+        self.core
+            .links
+            .get(end.link)
+            .is_some_and(|link| link.owner(end.side) == Some(self.me))
     }
 
     /// Hands `end`, which belongs to this proc, to no proc: this proc no

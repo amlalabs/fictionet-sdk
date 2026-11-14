@@ -14,7 +14,7 @@ use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::{Connection, ConnectionExt, tcp};
 use fictionet::stdlib::services::tls::{self, ServerConfig};
 use fictionet::time::ms;
-use fictionet::{Cx, Interface, InterfaceExt, Result};
+use fictionet::{Cx, Result};
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore};
 
@@ -74,7 +74,7 @@ async fn client<C: Connection>(
             tls.process_new_packets(&mut shared)?;
         }
     }
-    drain.recv(fcx).await?;
+    fcx.recv(&mut drain).await?;
     let mut sink = Vec::new();
     loop {
         let n = conn.read(fcx, &mut buf).await?;

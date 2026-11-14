@@ -80,10 +80,10 @@
 //!    After a `refuse`, the world closes the connection. The handshake
 //!    must finish within 10 seconds, or the world closes the connection.
 //! 2. **Both sides send `packet`s,** until either side closes the
-//!    connection. Closing is the detach: the world's
-//!    [`Attachment`](crate::Attachment) reads
-//!    [`RecvError::Closed`](crate::RecvError::Closed), like any
-//!    [`Interface`](crate::Interface) whose other end is gone. Attaching
+//!    connection. Closing is the detach: on the end of the world's
+//!    [`Attachment`](crate::Attachment), [`Cx::recv`](crate::Cx::recv)
+//!    returns [`RecvError::Closed`](crate::RecvError::Closed), as on any
+//!    [`End`](crate::End) whose other end is gone. Attaching
 //!    again with the same name makes a new attachment. A message other
 //!    than `packet` at this point, or a message of an unknown kind, closes
 //!    the connection.

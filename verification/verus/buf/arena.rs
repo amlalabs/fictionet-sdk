@@ -224,8 +224,40 @@ verus! {
     /// is zero-sized, which `IdType::new` asserts at compile time; Verus
     /// rejects the function-pointer type inside it, so it is an opaque type
     /// to Verus and Verus cannot see this itself.
-    pub axiom fn one_marker<T>(first: IdType<T>, second: IdType<T>)
+    pub(super) axiom fn one_marker<T>(first: IdType<T>, second: IdType<T>)
         ensures first == second;
+
+    /// Comparing the slot and generation pairs of two ids orders the ids.
+    pub(super) proof fn pair_order<T>(first: Id<T>, second: Id<T>, ordering: core::cmp::Ordering)
+        requires ordering == vstd::std_specs::cmp::OrdSpec::cmp_spec(
+            &(first.index, first.generation), &(second.index, second.generation)),
+        ensures ordering == id_order(first, second),
+    {
+        assert(vstd::std_specs::cmp::OrdSpec::cmp_spec(&first.index, &second.index)
+            == vstd::std_specs::cmp::OrdSpec::cmp_spec(&(first.index as usize), &(second.index as usize)));
+    }
+
+    /// The id of a slot and generation.
+    pub closed spec fn id_of<T>(slot: (usize, u32)) -> Id<T> {
+        Id { index: slot.0 as u32, generation: slot.1, _of: arbitrary() }
+    }
+
+    /// The id of a slot and generation names them, and every id is the id
+    /// of its own slot and generation.
+    pub broadcast proof fn id_of_names<T>(slot: (usize, u32), id: Id<T>)
+        ensures slot.0 <= u32::MAX ==> (#[trigger] id_of::<T>(slot)).slot_index() == slot.0
+                && id_of::<T>(slot).slot_generation() == slot.1,
+            #[trigger] id_of::<T>((id.slot_index(), id.slot_generation())) == id,
+    {
+        let named = id_of::<T>((id.slot_index(), id.slot_generation()));
+        one_marker(named._of, id._of);
+    }
+
+    /// A valid arena's slots fit the ids' index.
+    pub broadcast proof fn valid_fits<T, const N: usize>(arena: Arena<T, N>)
+        ensures #[trigger] arena.valid() ==> arena.fits(),
+    {
+    }
 
     /// Two ids are the same value exactly when their slots and generations
     /// are the same.
@@ -297,6 +329,22 @@ verus! {
             occupied_projection(self.slots@);
         }
 
+        /// The slots fit the ids' 32-bit index.
+        pub open spec fn fits(&self) -> bool {
+            self.slot_view().len() <= u32::MAX
+        }
+
+        /// An id resolves exactly when the map has its slot and
+        /// generation, to the map's value there.
+        pub proof fn values_resolve(&self, id: Id<T>)
+            requires self.fits(),
+            ensures self.resolve(id).is_some() == self.values().contains_key((id.slot_index(), id.slot_generation())),
+                self.resolve(id).is_some() ==> self.resolve(id).unwrap()
+                    == self.values()[(id.slot_index(), id.slot_generation())],
+        {
+            slot_values_facts(self.slots@);
+        }
+
         pub proof fn values_slots(&self)
             requires self.valid(),
             ensures self.values().len() == self.stored_live(),
@@ -311,8 +359,9 @@ verus! {
 
         /// Every live map key has an identifier with the same semantic identity.
         pub proof fn values_id(&self, key: (usize, u32))
-            requires self.valid(), self.values().contains_key(key),
-            ensures exists|id: Id<T>| id.slot_index() == key.0
+            requires self.fits(), self.values().contains_key(key),
+            ensures key.0 <= u32::MAX,
+                exists|id: Id<T>| id.slot_index() == key.0
                 && id.slot_generation() == key.1
                 && self.resolve(id) == Some(self.values()[key]),
         {
@@ -611,6 +660,15 @@ verus! {
                 || self.slots@[id.index as int].generation == id.generation
                     && self.slots@[id.index as int].value.is_none()
                     && !self.free@.contains(id.index))
+        }
+
+        /// An id resolves exactly when its slot holds a value at its
+        /// generation, and only slots below the last hold one.
+        pub proof fn generation_resolves(&self, id: Id<T>)
+            ensures self.resolve(id) is Some <==> self.generation_at(id.slot_index()) == Some(id.slot_generation()),
+                forall|index: usize| #[trigger] self.generation_at(index) is Some ==> index < self.slot_view().len(),
+                self.valid() ==> self.slot_view().len() <= u32::MAX,
+        {
         }
 
         pub proof fn retired_does_not_resolve(&self, id: Id<T>)

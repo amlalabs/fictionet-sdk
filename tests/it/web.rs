@@ -50,7 +50,7 @@ use fictionet::stdlib::{
     protocols::{dhcp, http1},
     web,
 };
-use fictionet::{Attacher, Cx, End, Interface, Packet};
+use fictionet::{Attacher, Cx, End, Packet};
 use http::{HeaderMap, Request, Response, StatusCode, Version};
 use http_body_util::{BodyExt, Empty, Full};
 use rustls::RootCertStore;

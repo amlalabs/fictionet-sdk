@@ -44,7 +44,7 @@ struct Record {
     input: String,
     /// The message of the check below the record, which its run must
     /// print: a panic of another check does not count.
-    expect: Option<String>,
+    expect: String,
 }
 
 /// How far from its recorded line a record's text may be found when the
@@ -89,7 +89,7 @@ fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String>
             {
                 return Ok((*n, false));
             }
-            (0..lines.len(), Some(*n))
+            ((0..lines.len()).collect(), Some(*n))
         }
         Place::Function(name) => {
             // `Type::method` looks only inside `Type`'s impl blocks.
@@ -104,15 +104,29 @@ fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String>
                     .map(|i| (i, block_end(lines, i)))
                     .collect(),
             };
-            let start = ranges
+            // Every function of that name there, such as `sub` in both
+            // `impl Sub for T` and `impl Sub<usize> for T`: the text must
+            // be on one line of them all.
+            let mut starts: Vec<usize> = ranges
                 .iter()
-                .find_map(|&(from, to)| (from..to).find(|&i| is_fn(lines[i], name)))
-                .ok_or_else(|| format!("no function `{}` in {}", e.place, e.path))?;
-            let end = block_end(lines, start);
-            (start..end, None)
+                .flat_map(|&(from, to)| (from..to).filter(|&i| is_fn(lines[i], name)))
+                .collect();
+            starts.dedup();
+            if starts.is_empty() {
+                return Err(format!("no function `{}` in {}", e.place, e.path));
+            }
+            let range: Vec<usize> = starts
+                .iter()
+                .flat_map(|&start| start..block_end(lines, start))
+                .collect();
+            (range, None)
         }
     };
-    let found: Vec<usize> = range.filter(|&i| has(i)).map(|i| i + 1).collect();
+    let found: Vec<usize> = range
+        .into_iter()
+        .filter(|&i| has(i))
+        .map(|i| i + 1)
+        .collect();
     let found = match near {
         Some(n) if found.len() > 1 => {
             let close: Vec<usize> = found
@@ -239,14 +253,8 @@ pub fn place_all(root: &Path, only: &[String]) -> Result {
                 bad.push(format!("{}: {why}", r.at));
             }
         }
-        if r.expect.is_none() {
-            bad.push(format!(
-                "{}: no check message below the record to match",
-                r.at
-            ));
-        }
     }
-    println!("{n} records: {} do not place or have no message", bad.len());
+    println!("{n} records: {} do not place", bad.len());
     for b in &bad {
         println!("  {b}");
     }
@@ -257,6 +265,29 @@ pub fn place_all(root: &Path, only: &[String]) -> Result {
     }
 }
 
+/// Removes every file under `dir` in the copy at `root` that the live
+/// tree no longer lists, and every directory left empty, so the copy holds
+/// exactly the listed files once rsync has refreshed them.
+fn remove_unlisted(
+    root: &Path,
+    dir: &Path,
+    keep: &std::collections::BTreeSet<PathBuf>,
+) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        let kind = std::fs::symlink_metadata(&path)?.file_type();
+        if kind.is_dir() {
+            remove_unlisted(root, &path, keep)?;
+            if std::fs::read_dir(&path)?.next().is_none() {
+                std::fs::remove_dir(&path)?;
+            }
+        } else if !path.strip_prefix(root).is_ok_and(|rel| keep.contains(rel)) {
+            std::fs::remove_file(&path)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn run(live: &Path, only: &[String]) -> Result {
     if only.first().map(String::as_str) == Some("--place") {
         return place_all(live, &only[1..]);
@@ -265,23 +296,43 @@ pub fn run(live: &Path, only: &[String]) -> Result {
         .map(PathBuf::from)
         .unwrap_or_else(|| live.join("fv").join("target"));
     // A copy of the tree, so that the live one is never changed, whatever
-    // stops this run.
+    // stops this run. One copy per target dir, refreshed in place, of the
+    // files git knows: what .gitignore leaves out (build output, demo
+    // downloads, .env) never enters it.
     let root = target_dir.join("fv-breakage-tree");
     std::fs::create_dir_all(&root)?;
-    let status = Command::new("rsync")
+    let listed = Command::new("git")
+        .arg("-C")
+        .arg(live)
         .args([
-            "-a",
-            "--delete",
-            "--exclude",
-            "/target",
-            "--exclude",
-            "/fv/target",
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
         ])
-        .args(["--exclude", ".git"])
+        .output()?;
+    if !listed.status.success() {
+        return Err("listing the tree's files failed".into());
+    }
+    let keep: std::collections::BTreeSet<PathBuf> = listed
+        .stdout
+        .split(|b| *b == 0)
+        .filter(|p| !p.is_empty())
+        .map(|p| PathBuf::from(String::from_utf8_lossy(p).into_owned()))
+        .collect();
+    remove_unlisted(&root, &root, &keep)?;
+    let mut rsync = Command::new("rsync")
+        .args(["-a", "--from0", "--files-from=-"])
         .arg(format!("{}/", live.display()))
         .arg(&root)
-        .status()?;
-    if !status.success() {
+        .stdin(std::process::Stdio::piped())
+        .spawn()?;
+    std::io::Write::write_all(
+        &mut rsync.stdin.take().ok_or("rsync has no stdin")?,
+        &listed.stdout,
+    )?;
+    if !rsync.wait()?.success() {
         return Err("copying the tree failed".into());
     }
     let fv = root.join("fv");
@@ -394,16 +445,13 @@ pub fn run(live: &Path, only: &[String]) -> Result {
             // Fired: the target stopped on a broken property.
             Some(Ok(out)) if !out.status.success() => {
                 let err = String::from_utf8_lossy(&out.stderr);
-                match &r.expect {
-                    Some(text) if err.contains(text.as_str()) => held += 1,
-                    Some(text) => missed.push(format!(
-                        "{}: {} stopped, but not on its check (`{text}`)",
-                        r.at, r.input
-                    )),
-                    None => missed.push(format!(
-                        "{}: no check message below the record to match",
-                        r.at
-                    )),
+                if err.contains(r.expect.as_str()) {
+                    held += 1;
+                } else {
+                    missed.push(format!(
+                        "{}: {} stopped, but not on its check (`{}`)",
+                        r.at, r.input, r.expect
+                    ));
                 }
             }
             Some(Ok(_)) => missed.push(format!("{}: {} did not fire", r.at, r.input)),
@@ -428,13 +476,21 @@ pub fn run(live: &Path, only: &[String]) -> Result {
     }
 }
 
+/// Cargo in `fv/`, building the release profile for speed of build rather
+/// than size: every record is a rebuild, and the shipped profile's fat LTO
+/// over one codegen unit costs minutes a link. The checks and their
+/// messages are the same; `panic = "abort"` stays.
 fn cargo(fv: &Path) -> Command {
     let mut c = Command::new("cargo");
     c.current_dir(fv)
         .env_remove("RUSTUP_TOOLCHAIN")
         .env_remove("CARGO")
         .env_remove("RUSTC")
-        .env_remove("RUSTFLAGS");
+        .env_remove("RUSTFLAGS")
+        .env("CARGO_PROFILE_RELEASE_LTO", "false")
+        .env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16")
+        .env("CARGO_PROFILE_RELEASE_INCREMENTAL", "true")
+        .env("CARGO_PROFILE_RELEASE_DEBUG", "0");
     c
 }
 
@@ -470,16 +526,19 @@ fn records(src: &Path) -> Result<Vec<Record>> {
                 }
             } else if let Some(input) = line.split("input: ").nth(1) {
                 let input = input.trim().to_string();
-                let expect = message_below(&lines[n + 1..]);
-                if expect.is_none() && !waiting.is_empty() {
-                    errors.push(format!(
-                        "{at}: no check message of {MIN_MESSAGE} or more characters before the check's `);`"
-                    ));
-                }
-                for mut r in waiting.drain(..) {
-                    r.input.clone_from(&input);
-                    r.expect.clone_from(&expect);
-                    out.push(r);
+                match message_below(&lines[n + 1..]) {
+                    Ok(expect) => {
+                        for mut r in waiting.drain(..) {
+                            r.input.clone_from(&input);
+                            r.expect.clone_from(&expect);
+                            out.push(r);
+                        }
+                    }
+                    Err(why) if !waiting.is_empty() => {
+                        errors.push(format!("{at}: {why}"));
+                        waiting.clear();
+                    }
+                    Err(_) => {}
                 }
             }
         }
@@ -498,33 +557,74 @@ fn records(src: &Path) -> Result<Vec<Record>> {
 }
 
 /// The text the check below a record prints when it fails: the last
-/// string literal before the statement's closing `);`, up to its first
-/// `{`. `None` when there is none, or it is too short to tell one check
-/// from another.
-fn message_below(lines: &[&str]) -> Option<String> {
+/// string literal in the check's call, from its first `(` to the `)` that
+/// closes it, up to the literal's first `{`. The check is the first call
+/// past the control flow that leads to it (`if`, `let ... else`, `match`
+/// and its arm's pattern). An error, with why, when the
+/// call does not close within 20 lines, has no literal, or its message is
+/// too short to tell one check from another. There is no fallback.
+fn message_below(lines: &[&str]) -> std::result::Result<String, String> {
     let mut last: Option<String> = None;
+    let mut depth = 0usize;
+    let mut opened = false;
     for line in lines.iter().take(20) {
-        let code = line.trim_start();
+        let mut code = line.trim_start();
         if code.starts_with("//") {
             continue;
         }
-        let mut rest = code;
-        while let Some((_, after)) = rest.split_once('"') {
-            let Some((literal, tail)) = after.split_once('"') else {
-                break;
-            };
-            let text = literal.split('{').next().unwrap_or("").trim_end();
-            if !text.is_empty() {
-                last = Some(text.to_string());
+        if !opened {
+            // The control flow around the check is not the check.
+            if CONTROL.iter().any(|w| code.starts_with(w)) {
+                continue;
             }
-            rest = tail;
+            if let Some((_, arm)) = code.split_once("=>") {
+                code = arm;
+            }
         }
-        if code.contains(");") {
-            break;
+        let mut chars = code.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => {
+                    let mut literal = String::new();
+                    while let Some(c) = chars.next() {
+                        match c {
+                            '\\' => literal.extend(chars.next()),
+                            '"' => break,
+                            c => literal.push(c),
+                        }
+                    }
+                    let text = literal.split('{').next().unwrap_or("").trim_end();
+                    if opened && !text.is_empty() {
+                        last = Some(text.to_string());
+                    }
+                }
+                '(' => {
+                    depth += 1;
+                    opened = true;
+                }
+                ')' if opened => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return match last {
+                            Some(t) if t.len() >= MIN_MESSAGE => Ok(t),
+                            Some(t) => Err(format!(
+                                "the check's message `{t}` is shorter than {MIN_MESSAGE} characters"
+                            )),
+                            None => Err("the check below has no message".to_string()),
+                        };
+                    }
+                }
+                _ => {}
+            }
         }
     }
-    last.filter(|t| t.len() >= MIN_MESSAGE)
+    Err("no check call closing within 20 lines below".to_string())
 }
+
+/// Line starts that lead to a check rather than make it.
+const CONTROL: [&str; 11] = [
+    "if ", "let ", "match ", "while ", "for ", "else", "{", "}", ".", "&&", "||",
+];
 
 /// The shortest check message a record may be matched by.
 const MIN_MESSAGE: usize = 12;
@@ -550,6 +650,6 @@ fn parse(target: &str, at: &str, rest: &str) -> Option<Record> {
             new: new.to_string(),
         }],
         input: String::new(),
-        expect: None,
+        expect: String::new(),
     })
 }

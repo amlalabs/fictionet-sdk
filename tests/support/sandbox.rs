@@ -7,6 +7,7 @@ mod output;
 use output::Output;
 
 use fictionet::stdlib::codec::{Stream, Wire};
+use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::protocols::dns::op::{Message, Query};
 use fictionet::stdlib::protocols::dns::rr::{Name, RecordType};
 use fictionet::stdlib::{
@@ -14,7 +15,7 @@ use fictionet::stdlib::{
     protocols::{dns, http1},
     services::tls,
 };
-use fictionet::{Cx, End, Error, Interface};
+use fictionet::{Cx, End, Error};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
@@ -40,7 +41,7 @@ pub struct Machine {
 }
 
 /// Builds a machine at `addr` on a cable.
-pub fn machine(fcx: &Cx, end: impl Interface, addr: impl Into<IpAddr>) -> Machine {
+pub fn machine(fcx: &Cx, end: impl Into<End>, addr: impl Into<IpAddr>) -> Machine {
     let addr = addr.into();
     let (t, u, icmp, _) = ip::split_protocols(fcx, end);
     Machine {
@@ -422,36 +423,33 @@ pub fn watch_dns(
     let (attacher, destination) = fictionet::attachments();
     cx.spawn(move |cx| async move {
         loop {
-            let mut sandbox = attachments.next(&cx).await?;
-            let mut network = attacher.attach(sandbox.name())?;
+            let sandbox = attachments.next(&cx).await?;
+            let network = attacher.attach(sandbox.name())?;
             let question = question.clone();
             cx.spawn(move |cx| async move {
+                // Port 0 is the sandbox, port 1 the network.
+                let mut ports = Ports::new(vec![sandbox.into(), network]);
                 loop {
-                    let (from_sandbox, packet) = poll_fn(|task| {
-                        if let Poll::Ready(packet) = sandbox.poll_recv(&cx, task) {
-                            return Poll::Ready((true, packet));
-                        }
-                        network.poll_recv(&cx, task).map(|packet| (false, packet))
-                    })
-                    .await;
-                    let Ok(packet) = packet else {
+                    let Ok(event) = ports.next(&cx, None, |_| Poll::Pending).await else {
                         break;
                     };
-                    if from_sandbox {
-                        if let Some(header) = ip::Header::parse(&packet)
-                            && header.protocol == ip::protocol::UDP
-                            && let Some(datagram) = udp::Datagram::parse(header.payload(&packet))
-                            && datagram.destination_port() == 53
-                            && let Ok(message) = Message::from_vec(datagram.payload())
-                        {
-                            for query in message.queries {
-                                question(query.name().clone(), query.query_type());
-                            }
+                    let (from, packet) = match event {
+                        Event::Packet(from, packet) => (from, packet),
+                        Event::Closed(_) | Event::Extra => break,
+                        Event::Timer => continue,
+                    };
+                    if from == 0
+                        && let Some(header) = ip::Header::parse(&packet)
+                        && header.protocol == ip::protocol::UDP
+                        && let Some(datagram) = udp::Datagram::parse(header.payload(&packet))
+                        && datagram.destination_port() == 53
+                        && let Ok(message) = Message::from_vec(datagram.payload())
+                    {
+                        for query in message.queries {
+                            question(query.name().clone(), query.query_type());
                         }
-                        network.send(packet);
-                    } else {
-                        sandbox.send(packet);
                     }
+                    ports.send(1 - from, packet);
                 }
                 Ok(())
             });

@@ -289,7 +289,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
         let target = self
             .wakes
             .target()
-            .unwrap_or_else(|| WakeTarget::Task(Waker::noop().clone()));
+            .unwrap_or_else(|| WakeTarget::Task(Arc::default()));
         Waiter::new(target)
     }
 

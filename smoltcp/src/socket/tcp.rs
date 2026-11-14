@@ -1082,13 +1082,15 @@ impl<O: fmt::Debug> fmt::Debug for Hooked<O> {
     }
 }
 
-/// A copy of the connection that goes its own way from here. Its stores
-/// hold copies of the bytes, charged to the stores' budget even past its
-/// limit, and share no chunk with this socket: nothing one does changes
-/// the other. The copy has no wakers: whatever waited on the socket waits
-/// on the original.
-impl<O: Fork> Fork for Socket<O> {
-    fn fork(&self) -> Socket<O> {
+impl<O: Fork> Socket<O> {
+    /// A copy of the connection that goes its own way from here, as a fork
+    /// of a world holds it. Its stores hold copies of the bytes, charged to
+    /// `budget`, which must have room for them all, as a fork's own budget
+    /// with no limit has, and take new blocks from `pool`. It shares no
+    /// chunk, budget or pool with this socket: nothing one does changes the
+    /// other. The copy has no wakers: whatever waited on the socket waits
+    /// on the original.
+    pub fn fork_in(&self, budget: Budget, pool: &Pool) -> Socket<O> {
         Socket {
             #[cfg(feature = "explore")]
             nonzero_listener_reset: self.nonzero_listener_reset,
@@ -1096,9 +1098,9 @@ impl<O: Fork> Fork for Socket<O> {
             timer: self.timer,
             rtte: self.rtte,
             assembler: self.assembler.clone(),
-            rx: self.rx.fork(),
+            rx: self.rx.fork_in(budget.clone(), pool),
             rx_fin_received: self.rx_fin_received,
-            tx: self.tx.fork(),
+            tx: self.tx.fork_in(budget, pool),
             timeout: self.timeout,
             keep_alive: self.keep_alive,
             hop_limit: self.hop_limit,
@@ -6414,11 +6416,13 @@ pub(crate) mod test {
     // Tests for the ESTABLISHED state.
     // =========================================================================================//
 
-    /// `s` and a fork of it, each with a context of its own.
+    /// `s` and a fork of it, each with a context of its own, the fork in a
+    /// budget and pool of its own.
     fn forked(s: TestSocket) -> (TestSocket, TestSocket) {
         let TestSocket { socket, cx } = s;
         let plain: Socket = socket.with_options(None);
-        let copy = plain.fork();
+        let budget = Budget::unlimited();
+        let copy = plain.fork_in(budget.clone(), &Pool::new(&budget, rx::SLOT, 4));
         let original = TestSocket {
             socket: plain.with_options(None),
             cx,
@@ -6456,9 +6460,11 @@ pub(crate) mod test {
         );
         let used = s.rx.budget().used();
         let (mut s, mut fork) = forked(s);
-        // The fork holds copies of the ten bytes, charged as they are made,
-        // and no chunk of the original's.
-        assert_eq!(s.rx.budget().used(), used + 10);
+        // The fork holds copies of the ten bytes, charged to its own budget
+        // as they are made, and no chunk of the original's, whose budget is
+        // as it was.
+        assert_eq!(s.rx.budget().used(), used);
+        assert_eq!(fork.rx.budget().used(), 10);
         for (mine, its) in s.rx.unread().zip(fork.rx.unread()) {
             assert!(!mine.shares(its));
         }
