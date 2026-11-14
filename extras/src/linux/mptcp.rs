@@ -785,6 +785,8 @@ struct Answers {
 }
 
 impl Answer for Answers {
+    type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
     fn syn(&mut self, syn: &Syn<'_>) -> SynAnswer {
         let answer = answer_syn(syn, self.port, &self.tokens, || self.fcx.random_u64());
         let offer = SynOffer::read(syn.options);

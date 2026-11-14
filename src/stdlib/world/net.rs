@@ -1674,7 +1674,7 @@ mod tests {
     }
 
     impl Answers {
-        fn answer() -> Option<Box<dyn tcp::Answer>> {
+        fn answer() -> Option<Box<tcp::DynAnswer>> {
             Some(Box::new(|syn: &tcp::Syn<'_>| {
                 if syn.options.contains(&tcp::TcpOption::Unknown {
                     kind: 253,

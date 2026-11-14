@@ -815,6 +815,8 @@ fn every_refused_attempt_in_a_burst_gets_its_rst() {
 struct RefuseMarkedAcks;
 
 impl Answer for RefuseMarkedAcks {
+    type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
     fn syn(&mut self, _: &tcp::Syn<'_>) -> SynAnswer {
         SynAnswer::Accept(Vec::new())
     }
@@ -913,6 +915,8 @@ impl tcp::Segments for Stamp {
 }
 
 impl Answer for DropOrStamp {
+    type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
     fn syn(&mut self, _: &tcp::Syn<'_>) -> SynAnswer {
         SynAnswer::Accept(Vec::new())
     }
@@ -1289,6 +1293,8 @@ fn ipv4_syn_options_and_source_route_reply_survive_retransmission_and_cookies() 
         consumed: bool,
     }
     impl Answer for RouteReply {
+        type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
         fn syn(&mut self, _syn: &tcp::Syn<'_>) -> SynAnswer {
             SynAnswer::Accept(Vec::new())
         }
@@ -1402,6 +1408,8 @@ fn declining_ipv4_options_drops_the_syn_without_consuming_backlog() {
 
     struct DeclineOptions;
     impl Answer for DeclineOptions {
+        type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
         fn syn(&mut self, _syn: &tcp::Syn<'_>) -> SynAnswer {
             SynAnswer::Accept(Vec::new())
         }

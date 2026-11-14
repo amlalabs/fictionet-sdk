@@ -974,7 +974,7 @@ pub(super) struct Listen {
     /// How many more connections the layer above accepts.
     accept: usize,
     /// Its say in its handshakes: [`Listener::answer`].
-    answer: Option<Box<dyn Answer>>,
+    answer: Option<Box<DynAnswer>>,
 }
 
 impl Listen {
