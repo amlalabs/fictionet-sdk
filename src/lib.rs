@@ -167,6 +167,7 @@ mod alloc;
 mod cost;
 
 mod attach;
+pub mod blocks;
 mod entropy;
 mod error;
 #[cfg(fuzzing)]
