@@ -85,10 +85,17 @@ loaded workstation. These counts describe the run; no test asserts them.
 
 | Exploration | Verdict | States | Transitions | Time |
 | --- | --- | ---: | ---: | ---: |
-| Every order of eleven owner calls | holds within eleven calls | 7,940,524 | 710,328,248 | 1,411 s |
+| Every order of eleven owner calls | holds within eleven calls; awaits a bounded breadth-first key audit | 7,940,524 | 710,328,248 | 1,411 s |
 | `AdmitUnchargedFactory` | `BudgetKept` | 82 | 395 | 0.6 ms |
 | `ForgetExcess` | `BudgetKept` | 483 | 4,200 | 6 ms |
 | `BlameUnchanged` | `BudgetKept` | 29,468 | 462,750 | 0.9 s |
+
+The eleven-call baseline has not completed a key audit. On 2026-11-14,
+a depth-first audit attempt with the same eleven-call ceiling was stopped
+after about 3 minutes 24 seconds, before it reported counts or a verdict.
+Observed resident memory was about 877 MiB under the 6 GiB cap; it did not
+run out of memory. Codec waits on the bounded breadth-first audit from the search work;
+the historical baseline size above is not a measured audited size.
 
 TLC kept 29,167 distinct abstract states. The Rust count is larger because
 each real state holds buffer cursors, capacities and offsets where the model

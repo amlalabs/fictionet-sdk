@@ -8,11 +8,11 @@ use bytes::{Buf, BufMut, Bytes};
 use rand::{Rng, RngExt};
 
 use crate::{
+    Duration, MAX_CID_SIZE, RESET_TOKEN_SIZE, ServerConfig, SystemTime, UNIX_EPOCH,
     coding::{BufExt, BufMutExt},
     crypto::{HandshakeTokenKey, HmacKey, TOKEN_TAG_LEN},
     packet::InitialHeader,
     shared::ConnectionId,
-    Duration, ServerConfig, SystemTime, MAX_CID_SIZE, RESET_TOKEN_SIZE, UNIX_EPOCH,
 };
 
 /// Responsible for limiting clients' ability to reuse validation tokens
@@ -103,7 +103,7 @@ pub mod explore {
     use super::*;
 
     /// The two token payloads authenticated by the transport.
-    #[derive(Clone, Copy, Debug)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum Kind {
         /// A token delivered in NEW_TOKEN.
         Validation,
@@ -525,8 +525,8 @@ mod test {
 
     #[test]
     fn retry_token_sanity() {
-        use crate::cid_generator::{ConnectionIdGenerator, RandomConnectionIdGenerator};
         use crate::MAX_CID_SIZE;
+        use crate::cid_generator::{ConnectionIdGenerator, RandomConnectionIdGenerator};
         use crate::{Duration, UNIX_EPOCH};
 
         use std::net::Ipv6Addr;

@@ -87,7 +87,13 @@ impl Room<'_> {
     ///
     /// [`Misstep::ArmingMaximum`] if it does not fit once the world has
     /// armed the most waits it numbers: `None`, and no wait.
+    /// [`Misstep::ArenaFull`] if the world holds the most charges it
+    /// can: `None`, and no wait.
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
+        if self.core.budgets.charges_full() {
+            self.declared.misstep(Misstep::ArenaFull(Arena::Charges));
+            return None;
+        }
         match self.core.charge(self.me, bytes) {
             Some(charge) => {
                 self.declared.worked |= bytes > 0;
@@ -109,10 +115,11 @@ impl Room<'_> {
     ///
     /// # Missteps
     ///
-    /// [`Misstep::ForeignCharge`] if the charge was given back already, or
-    /// was made in another world: nothing is given back.
+    /// [`Misstep::ForeignCharge`] if the charge was given back already, was
+    /// made in another world, or counts against a node other than this
+    /// proc's own node and the nodes under it: nothing is given back.
     pub fn release(&mut self, charge: Charge) {
-        if !self.core.budgets.returnable(&charge) {
+        if !self.core.budgets.returnable(&charge, self.budget) {
             self.declared.misstep(Misstep::ForeignCharge);
             return;
         }
@@ -632,6 +639,10 @@ impl<'w, S, P> Env<'w, S, P> {
     /// and ends with a step that does not. A charge larger than a node's
     /// whole limit waits until the step's own timer ends the wait, and
     /// holds no one back.
+    ///
+    /// # Missteps
+    ///
+    /// As [`Room::charge`].
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
         self.room().charge(bytes)
     }
