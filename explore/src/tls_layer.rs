@@ -511,6 +511,8 @@ pub struct Key {
     layer: TlsSnapshot,
     client: rustls::explore::Snapshot,
     held: Option<TlsHeld>,
+    /// The world holds the hello work, to answer.
+    pick: bool,
     world: World,
     root: bool,
 }
@@ -524,6 +526,7 @@ impl StateKey for State {
             layer: self.driver.layer().snapshot(self.driver.now()),
             client: self.client.snapshot(),
             held: self.driver.held_command().map(TlsHeld::command),
+            pick: self.pick.is_some(),
             world: self.world.clone(),
             root: self.root,
         }
@@ -1309,18 +1312,20 @@ impl Model for TlsLayerModel {
                 return;
             }
         }
+        let quiescent = choice == Choice::Run && !state.driver.exhausted();
+        if state.key() == before {
+            state.world.stale |= choice.bit();
+        } else {
+            state.world.stale = if quiescent { Choice::Run.bit() } else { 0 };
+        }
+        // An end is recorded as it stands after the step, its stale choices
+        // brought up to date.
         if self.part == Part::Handshake && state.ends_handshake() {
             let mut ends = self.ends.lock().expect("the ends' lock");
             let (seen, starts) = &mut *ends;
             if seen.insert(state.key()) {
                 starts.push(state.fork().expect("an end forks"));
             }
-        }
-        let quiescent = choice == Choice::Run && !state.driver.exhausted();
-        if state.key() == before {
-            state.world.stale |= choice.bit();
-        } else {
-            state.world.stale = if quiescent { Choice::Run.bit() } else { 0 };
         }
     }
 
