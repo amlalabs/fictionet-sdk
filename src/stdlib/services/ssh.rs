@@ -969,17 +969,16 @@ impl<H: Handler> Server<H> {
         )
         .sessions();
         Box::pin(async move {
-            let protocol_end = Arc::new(Mutex::new(Ended::Eof));
-            let reported = protocol_end.clone();
+            let mut protocol_end = Ended::Eof;
             let result =
-                stack::stream(&fcx, arrival.conn, &info, layer, budget, limits, move |report| {
+                stack::stream(&fcx, arrival.conn, &info, layer, budget, limits, |report| {
                     if let crate::stdlib::layer::Side::Lower(reason) = report {
-                        *reported.lock() = reason;
+                        protocol_end = reason;
                     }
                 })
                 .await;
             let end = match result {
-                Ok(stack::StreamEnd::Finished) => *protocol_end.lock(),
+                Ok(stack::StreamEnd::Finished) => protocol_end,
                 Ok(stack::StreamEnd::Idle) => Ended::Idle,
                 Ok(stack::StreamEnd::Budget(starved)) => Ended::Budget(starved),
                 Ok(stack::StreamEnd::Conn(error)) => Ended::Conn(error),
@@ -990,7 +989,8 @@ impl<H: Handler> Server<H> {
                 Err(
                     stack::StackError::Layer(_)
                     | stack::StackError::Timer { .. }
-                    | stack::StackError::Unmoved { .. },
+                    | stack::StackError::Unmoved { .. }
+                    | stack::StackError::Panicked(_),
                 ) => Ended::Failed,
             };
             handler.observe(

@@ -14,7 +14,7 @@
 //!   one conversation for the socket's whole life.
 //!
 //! Each is a step, [`StreamRunner`] and [`DatagramRunner`], which the
-//! functions run as a child proc of the caller's region. Both drive the
+//! functions run in a region of their own ([`InRegion`]). Both drive the
 //! stack with a [`Driver`]: the world's time, the world's entropy, and
 //! timers when the stack names them. Both step the stack's
 //! [`Work`](Layer::Work) in a [`Works`] table with their own `Env` and give
@@ -75,9 +75,8 @@ pub use open::{OpenedSnapshot, WriteMutation};
 pub use session::{Session, SessionTimer, SessionWork};
 pub use tunnel::{Takeover, Tunnel};
 
-use std::future::{Future, poll_fn};
 use std::net::SocketAddr;
-use std::pin::pin;
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::Poll;
@@ -88,10 +87,11 @@ use fictionet::stdlib::layer::{
     DriverError, Layer, LayerWork, NotAfterNow, Starved, Top, Works,
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket, Transport};
+use fictionet::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet::world::{Env, Step};
 use fictionet::{
-    Cancelled, Cx, Entropy, RecvError, RunConnection, RunDatagramSocket, RunWork, Spawned, Waking,
+    Cancelled, Cx, Entropy, InRegion, RecvError, RunConnection, RunDatagramSocket, RunWork, Waking,
 };
 
 use fictionet_buf::Audit;
@@ -217,6 +217,10 @@ pub enum StackError<E> {
         /// The type name of the stack, for the report.
         layer: &'static str,
     },
+    /// The stack panicked while it ran ([`Guarded`]): it ends its own
+    /// connection, and the note says which stack, for which connection,
+    /// with the original payload.
+    Panicked(Box<PanicNote>),
     /// The run's [region](fictionet::Cx#regions) was cancelled.
     Cancelled,
 }
@@ -229,6 +233,7 @@ impl<E: core::fmt::Display> core::fmt::Display for StackError<E> {
             StackError::Unmoved { layer } => {
                 write!(f, "{layer} reported a change with nothing moved")
             }
+            StackError::Panicked(note) => note.fmt(f),
             StackError::Cancelled => f.write_str("cancelled"),
         }
     }
@@ -238,7 +243,7 @@ impl<E: core::error::Error + 'static> core::error::Error for StackError<E> {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             StackError::Layer(e) => Some(e),
-            StackError::Timer { .. } | StackError::Unmoved { .. } => None,
+            StackError::Timer { .. } | StackError::Unmoved { .. } | StackError::Panicked(_) => None,
             StackError::Cancelled => Some(&Cancelled),
         }
     }
@@ -260,16 +265,18 @@ impl<E> From<Cancelled> for StackError<E> {
     }
 }
 
-/// Context attached to a panic while a stack runner is polled.
-/// The runner resumes unwinding with this value and the original payload.
-/// An integrator that catches the panic can inspect or log it at the edge.
+/// A panic of a stack while its runner ran ([`Guarded`]), with what the
+/// runner knows of it: the runner ends with it as
+/// [`StackError::Panicked`].
 pub struct PanicNote {
     /// The type of the stack that was running.
     pub service: &'static str,
     /// The connection or datagram socket served by the stack.
     pub conn: ConnInfo,
-    /// The original panic payload, preserved for the caller.
-    pub payload: Box<dyn std::any::Any + Send>,
+    /// The original panic payload. It is behind a lock so that the note,
+    /// and the [`StackError`] that carries it, can be shared between
+    /// threads as any error can: a payload is only `Send`.
+    pub payload: Mutex<Box<dyn std::any::Any + Send>>,
 }
 
 impl std::fmt::Display for PanicNote {
@@ -295,19 +302,71 @@ impl std::fmt::Debug for PanicNote {
     }
 }
 
-async fn note_panics<F: Future>(service: &'static str, conn: &ConnInfo, future: F) -> F::Output {
-    let mut future = pin!(future);
-    poll_fn(|cx| {
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.as_mut().poll(cx)))
-            .unwrap_or_else(|payload| {
-                std::panic::resume_unwind(Box::new(PanicNote {
-                    service,
-                    conn: conn.clone(),
-                    payload,
-                }))
-            })
-    })
-    .await
+/// A step that turns a panic of the step it guards into an error: a
+/// [`PanicNote`] with the type of the stack that was running, the
+/// connection or socket it served, and the original payload.
+///
+/// Once the guarded step has panicked it is not stepped again: it is
+/// cancelled, so that it gives back what it holds, and a panic while it is
+/// cancelled is dropped. A stack that panics then ends its own connection,
+/// as one that gives up does, and the run goes on.
+pub struct Guarded<T> {
+    step: Option<T>,
+    service: &'static str,
+    conn: ConnInfo,
+}
+
+impl<T> Guarded<T> {
+    /// Guards `step`, which runs a stack of type `service` for `conn`.
+    pub fn new(service: &'static str, conn: ConnInfo, step: T) -> Guarded<T> {
+        Guarded {
+            step: Some(step),
+            service,
+            conn,
+        }
+    }
+}
+
+impl<S, P, T: Step<S, P>> Step<S, P> for Guarded<T> {
+    type Output = Result<T::Output, PanicNote>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        let step = self
+            .step
+            .as_mut()
+            .expect("a guarded step is not stepped after it is done");
+        let payload = match std::panic::catch_unwind(AssertUnwindSafe(|| step.step(env))) {
+            Ok(polled) => return polled.map(Ok),
+            Err(payload) => payload,
+        };
+        if let Some(step) = self.step.take() {
+            let _ = std::panic::catch_unwind(AssertUnwindSafe(|| step.cancel(env)));
+        }
+        Poll::Ready(Err(PanicNote {
+            service: self.service,
+            conn: self.conn.clone(),
+            payload: Mutex::new(payload),
+        }))
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        if let Some(step) = self.step {
+            step.cancel(env);
+        }
+    }
+}
+
+/// What a guarded runner gives: how it ended, or the note of its panic.
+type Guarding<T, E> = Result<Result<T, StackError<E>>, PanicNote>;
+
+/// How a guarded runner run in a region of its own ended, as the runners'
+/// functions give it.
+fn settle<T, E>(ran: Result<Guarding<T, E>, Cancelled>) -> Result<T, StackError<E>> {
+    match ran {
+        Ok(Ok(ended)) => ended,
+        Ok(Err(note)) => Err(StackError::Panicked(Box::new(note))),
+        Err(Cancelled) => Err(StackError::Cancelled),
+    }
 }
 
 /// Counts one open connection of a listener until dropped, so a listener
@@ -357,9 +416,9 @@ impl Drop for Counted {
 /// resets it or gives up on it, `limits` give up on it, or a charge needs
 /// more than the budget's whole limit ([`StreamEnd::Budget`]). A cancel of the
 /// run's region wins over any of these but the stack giving up
-/// ([`StackError::Cancelled`]). A panic while polling the runner resumes
-/// unwinding with the stack type, `info` and its original payload in a
-/// [`PanicNote`]. Dropping the run drops the stack and its work.
+/// ([`StackError::Cancelled`]). A panic of the stack ends the run
+/// with [`StackError::Panicked`], whose note has the stack type, `info`
+/// and the original payload. Dropping the run drops the stack and its work.
 pub async fn stream<L, C>(
     fcx: &Cx,
     conn: C,
@@ -367,12 +426,10 @@ pub async fn stream<L, C>(
     stack: L,
     budget: Budget,
     limits: StreamLimits,
-    report: impl FnMut(L::Report) + Send + 'static,
+    report: impl FnMut(L::Report) + Send,
 ) -> Result<StreamEnd, StackError<L::Error>>
 where
-    L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-    L::Error: Send + 'static,
-    L::Report: Send,
+    L: Layer<Lower = ByteStream, Upper = Top>,
     L::Work: RunWork<Output = L::Done>,
     C: RunConnection,
 {
@@ -400,12 +457,10 @@ pub async fn stream_explored<L, C>(
     stack: L,
     budget: Budget,
     limits: (StreamLimits, Option<StreamMutation>, StreamProbe),
-    report: impl FnMut(L::Report) + Send + 'static,
+    report: impl FnMut(L::Report) + Send,
 ) -> Result<StreamEnd, StackError<L::Error>>
 where
-    L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-    L::Error: Send + 'static,
-    L::Report: Send,
+    L: Layer<Lower = ByteStream, Upper = Top>,
     L::Work: RunWork<Output = L::Done>,
     C: RunConnection,
 {
@@ -430,25 +485,22 @@ async fn run_stream<L, C>(
     stack: L,
     budget: Budget,
     limits: StreamLimits,
-    report: impl FnMut(L::Report) + Send + 'static,
+    report: impl FnMut(L::Report) + Send,
     #[cfg(feature = "explore")] explored: (Option<StreamMutation>, Option<StreamProbe>),
 ) -> Result<StreamEnd, StackError<L::Error>>
 where
-    L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
+    L: Layer<Lower = ByteStream, Upper = Top>,
     L::Work: RunWork<Output = L::Done>,
-    L::Error: Send + 'static,
-    L::Report: Send,
     C: RunConnection,
 {
-    let info = info.clone();
-    in_child(fcx, move |fcx| async move {
-        let entropy = Arc::new(fcx.clone());
-        let stream = StreamRunner::new(entropy, conn, stack, budget, limits, report);
-        #[cfg(feature = "explore")]
-        let stream = stream.explored(explored.0, explored.1);
-        note_panics(std::any::type_name::<L>(), &info, fcx.run(stream)).await
-    })
-    .await
+    let entropy = Arc::new(fcx.clone());
+    let stream = StreamRunner::new(entropy, conn, stack, budget, limits, report);
+    #[cfg(feature = "explore")]
+    let stream = stream.explored(explored.0, explored.1);
+    let guarded = Guarded::new(std::any::type_name::<L>(), info.clone(), stream);
+    let child: InRegion<_, Guarding<StreamEnd, L::Error>> =
+        InRegion::new(fcx.job_region(), guarded);
+    settle(fcx.run(child).await)
 }
 
 /// A stack running over a connection, as a step: what [`stream`] runs.
@@ -626,21 +678,19 @@ pub enum DatagramEnd {
 /// and sends what it still has. The stack's work runs, and a refused
 /// charge is tried again, as in [`stream`]; a charge that needs more than
 /// the whole limit ends the run with [`DatagramEnd::Budget`] within the
-/// round it was refused in. A panic while polling the runner resumes
-/// unwinding with the stack type, socket identity and original payload
-/// in a [`PanicNote`].
+/// round it was refused in. A panic of the stack ends the run with
+/// [`StackError::Panicked`], whose note has the stack type, the socket's
+/// address and the original payload.
 pub async fn datagrams<L, D>(
     fcx: &Cx,
     socket: D,
     local: SocketAddr,
     stack: L,
     budget: Budget,
-    report: impl FnMut(DatagramReport<L::Report>) + Send + 'static,
+    report: impl FnMut(DatagramReport<L::Report>) + Send,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
-    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
-    L::Error: Send + 'static,
-    L::Report: Send,
+    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: RunWork<Output = L::Done>,
     D: RunDatagramSocket,
 {
@@ -665,12 +715,10 @@ pub async fn datagrams_mutated<L, D>(
     local: SocketAddr,
     stack: L,
     budget: (Budget, DatagramMutation),
-    report: impl FnMut(DatagramReport<L::Report>) + Send + 'static,
+    report: impl FnMut(DatagramReport<L::Report>) + Send,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
-    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
-    L::Error: Send + 'static,
-    L::Report: Send,
+    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: RunWork<Output = L::Done>,
     D: RunDatagramSocket,
 {
@@ -694,12 +742,10 @@ pub async fn datagrams_recreated<L, D>(
     local: SocketAddr,
     stack: (L, fn(&L) -> L),
     budget: Budget,
-    report: impl FnMut(DatagramReport<L::Report>) + Send + 'static,
+    report: impl FnMut(DatagramReport<L::Report>) + Send,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
-    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
-    L::Error: Send + 'static,
-    L::Report: Send,
+    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: RunWork<Output = L::Done>,
     D: RunDatagramSocket,
 {
@@ -718,20 +764,23 @@ where
 #[cfg(feature = "explore")]
 type DatagramMutationParts<L> = (Option<DatagramMutation>, Option<fn(&L) -> L>);
 
+/// How an exploration starts a fresh conversation for each datagram: a
+/// stack made from the old one, drawing from this entropy.
+#[cfg(feature = "explore")]
+type Recreate<L> = (fn(&L) -> L, Arc<dyn Entropy>);
+
 async fn datagrams_inner<L, D>(
     fcx: &Cx,
     socket: D,
     local: SocketAddr,
     stack: L,
     budget: Budget,
-    report: impl FnMut(DatagramReport<L::Report>) + Send + 'static,
+    report: impl FnMut(DatagramReport<L::Report>) + Send,
     #[cfg(feature = "explore")] mutation: DatagramMutationParts<L>,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
-    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
+    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: RunWork<Output = L::Done>,
-    L::Error: Send + 'static,
-    L::Report: Send,
     D: RunDatagramSocket,
 {
     let info = ConnInfo {
@@ -739,14 +788,14 @@ where
         transport: Transport::Udp,
         ..ConnInfo::default()
     };
-    in_child(fcx, move |fcx| async move {
-        let entropy: Arc<dyn Entropy> = Arc::new(fcx.clone());
-        let runner = DatagramRunner::new(entropy.clone(), socket, stack, budget, report);
-        #[cfg(feature = "explore")]
-        let runner = runner.explored(mutation.0, mutation.1.map(|fresh| (fresh, entropy)));
-        note_panics(std::any::type_name::<L>(), &info, fcx.run(runner)).await
-    })
-    .await
+    let entropy: Arc<dyn Entropy> = Arc::new(fcx.clone());
+    let runner = DatagramRunner::new(entropy.clone(), socket, stack, budget, report);
+    #[cfg(feature = "explore")]
+    let runner = runner.explored(mutation.0, mutation.1.map(|fresh| (fresh, entropy)));
+    let guarded = Guarded::new(std::any::type_name::<L>(), info, runner);
+    let child: InRegion<_, Guarding<DatagramEnd, L::Error>> =
+        InRegion::new(fcx.job_region(), guarded);
+    settle(fcx.run(child).await)
 }
 
 /// A stack running over a datagram socket, as a step: what [`datagrams`]
@@ -778,7 +827,7 @@ struct Conversing<L: Layer<Lower = Datagrams<SocketAddr>>, D, R> {
     mutation: Option<DatagramMutation>,
     /// Makes a fresh stack from the old one for each datagram received.
     #[cfg(feature = "explore")]
-    recreate: Option<(fn(&L) -> L, Arc<dyn Entropy>)>,
+    recreate: Option<Recreate<L>>,
 }
 
 impl<L, D, R> DatagramRunner<L, D, R>
@@ -820,7 +869,7 @@ where
     pub fn explored(
         mut self,
         mutation: Option<DatagramMutation>,
-        recreate: Option<(fn(&L) -> L, Arc<dyn Entropy>)>,
+        recreate: Option<Recreate<L>>,
     ) -> DatagramRunner<L, D, R> {
         self.0.mutation = mutation;
         self.0.recreate = recreate;
@@ -1030,21 +1079,6 @@ where
         self.0.works.cancel(env);
         self.0.wake.forget(env);
     }
-}
-
-/// Runs `run` as a child proc of `fcx`'s region ([`Spawned::child`]), with
-/// a context for a [region](fictionet::Cx#regions) of its own, which is
-/// stopped once `run` returns: work a stack spawned does not outlive its
-/// run, and its failures stay its own.
-async fn in_child<T, E, F, Fut>(fcx: &Cx, run: F) -> Result<T, StackError<E>>
-where
-    T: Send + 'static,
-    E: Send + 'static,
-    F: FnOnce(Cx) -> Fut + Send + 'static,
-    Fut: Future<Output = Result<T, StackError<E>>> + Send + 'static,
-{
-    let child = Spawned::child(run).within(fcx.job_region());
-    fcx.run(child).await.unwrap_or(Err(StackError::Cancelled))
 }
 
 #[cfg(test)]
