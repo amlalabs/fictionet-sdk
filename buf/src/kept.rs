@@ -111,6 +111,13 @@ impl Bytes {
         Arc::ptr_eq(&self.block, &other.block)
     }
 
+    /// Whether this is the one view of its block: no other piece, no
+    /// view handed to a reader, and no fork of a world shares it. Only
+    /// then are its bytes written in place.
+    pub fn alone(&self) -> bool {
+        Arc::strong_count(&self.block) == 1
+    }
+
     /// The whole block, to write, if this is the one view of it.
     fn sole(&mut self) -> Option<&mut [u8]> {
         Arc::get_mut(&mut self.block)

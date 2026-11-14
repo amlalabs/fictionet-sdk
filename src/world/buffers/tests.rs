@@ -182,6 +182,22 @@ fn a_window_pays_once_and_its_credit_returns_at_the_last_release() {
 }
 
 #[test]
+fn credit_a_buffer_owes_returns_when_its_payer_retires() {
+    let (mut world, [a, b], [receiver, handler]) = two(100);
+    let window = as_proc(&mut world, a, |env| env.room().window(40)).unwrap();
+    let kept = as_proc(&mut world, a, |env| env.room().copy_in(window, &[5; 30])).unwrap();
+    let kept = as_proc(&mut world, b, |env| env.room().admit(kept)).unwrap();
+    // The handler ends in the middle of things, and its piece is dropped.
+    world.cancel(b);
+    drop(kept);
+    let before = world.part(a).unwrap().stepped;
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    assert_eq!((used(&world, receiver), used(&world, handler)), (40, 0));
+    assert!(world.part(a).unwrap().stepped > before);
+    assert_eq!(as_proc(&mut world, a, |env| env.room().credit(window)), 30);
+}
+
+#[test]
 fn a_closed_window_pays_until_the_last_buffer_in_it_goes() {
     let (mut world, [a, b], [receiver, _]) = two(100);
     let window = as_proc(&mut world, a, |env| env.room().window(40)).unwrap();

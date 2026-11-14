@@ -2308,7 +2308,7 @@ impl Core {
         let retired = self.budgets.end_waits(&gone);
         self.budgets.let_go_of_all(&gone);
         self.budgets.retire(node, &gone);
-        self.buffers.retired(&self.budgets);
+        self.retire_buffers();
         // Their procs try again, against the root.
         for at in 0..retired.waiters.len() {
             self.ready(*retired.waiters.get(at).expect("within the length"));
