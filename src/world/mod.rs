@@ -118,7 +118,11 @@
 //! Memory is counted in a tree of [budget nodes](BudgetId), plain
 //! integers in the core. A proc charges its node with [`Env::charge`], or
 //! with the [`charge`] step, which waits until the bytes fit; a charge is
-//! a node and a byte count, given back with [`Env::release`]. The
+//! a node and a byte count, given back with [`Env::release`]. A charge
+//! that fits goes through, and one that does not waits alone, as a packet
+//! sent on a link whose paying node is full does; a release readies the
+//! waits that now fit, oldest first, and a wait passed over too often
+//! holds its node's reservation ([`World::with_room_skip_bound`]). The
 //! queues of an attachment count their frames against the node that pays
 //! for it, so the world holds no more of a sandbox's frames than that
 //! node has room for. A fork of a world forks the tree with its counts.
@@ -196,7 +200,7 @@ pub use self::primitives::{Charging, Recv, SendPacket, Sleep, charge, recv, send
 pub use self::real::{Bell, Real, RealError};
 pub use self::real::{RealClock, turn};
 pub use self::step::Step;
-pub use self::view::{AskView, EndView, LinkView, ProcView, View};
+pub use self::view::{AskView, EndView, LinkView, PostView, ProcView, RoomView, View};
 pub use fictionet_derive::steps;
 
 use self::core::{Core, PROCS};
@@ -251,8 +255,13 @@ impl std::fmt::Display for WorldError {
 
 impl std::error::Error for WorldError {}
 
+/// The room skip bound a world has unless it is built with another, by
+/// [`World::with_room_skip_bound`].
+pub const ROOM_SKIP_BOUND: usize = 4;
+
 impl<S, P> World<S, P> {
-    /// An empty world with state `state`, its clock at zero.
+    /// An empty world with state `state`, its clock at zero, and the room
+    /// skip bound [`ROOM_SKIP_BOUND`].
     pub fn new(state: S) -> World<S, P> {
         World {
             core: Core::new(),
@@ -261,9 +270,48 @@ impl<S, P> World<S, P> {
         }
     }
 
+    /// The world, with `skips` as its room skip bound: how many charges
+    /// may pass the oldest wait for room in a node before that wait holds
+    /// the node's reservation. Set it where the world is built, before any
+    /// proc waits.
+    ///
+    /// A charge that fits goes through, and one that does not waits, so a
+    /// large charge under steady small ones could wait until its own timer
+    /// ends it. The bound is the count of passes after which it does not:
+    /// once charges of other procs, or packets of theirs counted against
+    /// the node, none of whose own waits is older, have gone through a
+    /// node with a limit `skips` times while the oldest wait under it that
+    /// it had no room for waited, that wait holds the node's one
+    /// reservation. Then no bytes of another proc may go through the node
+    /// into the room the wait needs, while bytes that leave that room
+    /// still go through. The reservation goes when its wait is served or
+    /// ends: its proc's step does not ask for that room again, or its proc
+    /// retires. With `0`, the oldest such wait holds the reservation as
+    /// soon as it waits. A count, not a time, so that a world with no
+    /// traffic reserves nothing, and a run's reservations follow from its
+    /// calls alone.
+    ///
+    /// A reservation stands until its wait ends, and nothing else ends it.
+    /// So a proc that waits for room with no timer of its own, at a node
+    /// where room frees only when another proc's charge goes through,
+    /// holds that node for good once it has the reservation: give every
+    /// wait for room a timer ([`timeout`]) where that can happen.
+    pub fn with_room_skip_bound(mut self, skips: usize) -> World<S, P> {
+        self.core.budgets.set_skips(skips);
+        self
+    }
+
     /// The world's state.
     pub fn state(&self) -> &S {
         &self.state
+    }
+
+    /// The part of a proc that has not retired, read only.
+    pub fn part(&self, id: ProcId) -> Option<&P> {
+        self.core
+            .is_live(id)
+            .then(|| self.parts.get(id.index()))??
+            .as_ref()
     }
 
     /// The world's state, to change. A proc whose wait the change ends

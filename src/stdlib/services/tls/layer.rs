@@ -177,6 +177,10 @@ pub struct TlsLayer {
     /// handed to it on every call.
     #[audit(skip)]
     shared: rustls::RunState,
+    /// Pays for the place a picked session store takes in `shared`, for
+    /// as long as it is there. Declared after `shared`, so the place is
+    /// freed before its charge is given back.
+    sessions_paid: Option<Charge>,
     #[audit(skip)]
     clock: RunClock,
     // rustls keeps the buffers it charged in its own state: what the
@@ -190,6 +194,10 @@ pub struct TlsLayer {
     /// for the server's flight.
     #[audit(skip)]
     unpaid_config: Option<Arc<ServerConfig>>,
+    /// The session store picked with `unpaid_config`, kept while the
+    /// budget has no room for its place in the run state.
+    #[audit(skip)]
+    unpaid_sessions: Option<SessionStore>,
     #[audit(skip)]
     tls: Option<UnbufferedServerConnection>,
     /// What rustls holds of the budget, from the first byte.
@@ -365,6 +373,8 @@ impl TlsLayer {
             acceptor: None,
             accepted: None,
             unpaid_config: None,
+            unpaid_sessions: None,
+            sessions_paid: None,
             tls: None,
             input: None,
             pending: false,
@@ -519,6 +529,7 @@ impl TlsLayer {
         self.acceptor = None;
         self.accepted = None;
         self.unpaid_config = None;
+        self.unpaid_sessions = None;
         self.tls = None;
         self.input = None;
         self.pending = false;
@@ -562,6 +573,22 @@ impl TlsLayer {
     /// what parsing it holds.
     fn hello_waits(&self) -> bool {
         self.acceptor.as_ref().is_some_and(Acceptor::wants_budget)
+    }
+
+    /// Puts the session store the pick carried into the run state, its
+    /// place paid for first. `false` if the budget had no room: the store
+    /// is kept to try again when memory frees.
+    fn install_sessions(&mut self, budget: &Budget) -> bool {
+        let Some(sessions) = self.unpaid_sessions.take() else {
+            return true;
+        };
+        let Some(charge) = budget.charge(size_of::<SessionStore>()) else {
+            self.unpaid_sessions = Some(sessions);
+            return false;
+        };
+        self.shared.server_sessions = Box::new(sessions);
+        self.sessions_paid = Some(charge);
+        true
     }
 
     /// Answers the client's hello with `config`. `false` if the budget had
@@ -1111,7 +1138,11 @@ impl TlsLayer {
         }
     }
 
-    fn done(&mut self, config: Option<SelectedConfig>) -> Result<(), HandshakeError> {
+    fn done(
+        &mut self,
+        env: &mut Env<'_, ()>,
+        config: Option<SelectedConfig>,
+    ) -> Result<(), HandshakeError> {
         if self.failed || self.reset {
             // A pick that finished after the handshake gave up.
             return Ok(());
@@ -1128,10 +1159,12 @@ impl TlsLayer {
             self.fail(HandshakeError::Rejected);
             return Ok(());
         };
-        // Without room for the flight, `advance` tries again when memory
-        // frees.
-        if let Some(sessions) = config.sessions {
-            self.shared.server_sessions = Box::new(sessions);
+        // Without room for the store's place or the flight, `advance`
+        // tries again when memory frees.
+        self.unpaid_sessions = config.sessions;
+        if !self.install_sessions(env.budget()) {
+            self.unpaid_config = Some(config.config);
+            return Ok(());
         }
         self.connect(config.config);
         Ok(())
@@ -1189,6 +1222,10 @@ impl TlsLayer {
         // flight.
         let mut moved = false;
         if let Some(config) = self.unpaid_config.take() {
+            if !self.install_sessions(env.budget()) {
+                self.unpaid_config = Some(config);
+                return Ok(false);
+            }
             if !self.connect(config) {
                 return Ok(false);
             }
@@ -1274,7 +1311,7 @@ impl Layer for TlsLayer {
     }
 
     fn on_done(&mut self, env: &mut Env<'_, ()>, config: Self::Done) -> Result<(), HandshakeError> {
-        self.timed(env, |layer, _| layer.done(config))
+        self.timed(env, |layer, env| layer.done(env, config))
     }
 
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, HandshakeError> {

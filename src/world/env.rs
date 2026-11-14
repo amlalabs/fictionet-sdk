@@ -1,6 +1,7 @@
 //! [`Env`]: what a step reaches the world through.
 
-use super::core::{Core, Declared, Put, SPAWNED, Taken};
+use super::budget::Want;
+use super::core::{Core, Declared, Put, Refused, SPAWNED, Taken};
 use fictionet_buf::Fifo;
 
 use super::{AskId, BudgetId, Charge, Closed, LinkEnd, ProcId};
@@ -122,6 +123,15 @@ impl<'w, S, P> Env<'w, S, P> {
         self.declared.again = true;
     }
 
+    /// Whether this step has done work that permits [`Self::again`].
+    /// Taking or queuing a packet, creating a resource, handing on or
+    /// closing an end, consuming an answer, and taking or releasing a
+    /// charge count as work. A timer firing or a dropped send alone does
+    /// not.
+    pub fn worked(&self) -> bool {
+        self.declared.worked
+    }
+
     /// The world's state.
     pub fn state(&mut self) -> &mut S {
         &mut *self.state
@@ -173,24 +183,47 @@ impl<'w, S, P> Env<'w, S, P> {
     ///
     /// When the other end's queue has no room for it now, the packet is
     /// handed back and a wait for room for it is declared: room under the
-    /// link's limit, or, toward an attachment, room in the budget node
-    /// that pays for the attachment. A packet sent into a closed link is
-    /// dropped, and so is a packet larger than the link's whole limit,
-    /// which could never fit: both count as sent.
+    /// link's limit, or room in the budget node that pays for the link,
+    /// which the packet waits for as a charge does
+    /// ([`charge`](Self::charge)), by the same rule for reservations. A
+    /// packet sent into a closed link is dropped, and so is a packet larger
+    /// than the link's whole limit, which could never fit: both count as
+    /// sent.
+    ///
+    /// `end` may also be the post end of an inbox ([`inbox`](Self::inbox)),
+    /// which any proc sends through. A post the inbox has no room for
+    /// waits on this proc, in the inbox's line of posters, and the proc
+    /// is readied, oldest poster first, when the reader takes from it.
     ///
     /// # Panics
     ///
-    /// If `end` does not belong to this proc.
+    /// If `end` does not belong to this proc, and is no inbox's post end.
     pub fn send(&mut self, end: LinkEnd, packet: Packet) -> Result<(), Packet> {
-        self.mine(end);
-        match self.core.put(end, packet) {
+        let post = self.core.is_post(end);
+        if !post {
+            self.mine(end);
+        }
+        match self.core.put(self.me, end, packet) {
             Ok(Put::Queued) => {
                 self.declared.worked = true;
                 Ok(())
             }
             Ok(Put::Dropped) => Ok(()),
-            Err((packet, need)) => {
-                self.core.wait_send(self.me, end, need);
+            Err(Refused::Link { packet, need }) => {
+                if post {
+                    self.core.wait_post(self.me, end, need);
+                } else {
+                    self.core.wait_send(self.me, end, need);
+                }
+                Err(packet)
+            }
+            Err(Refused::Room {
+                packet,
+                need,
+                want,
+                through,
+            }) => {
+                self.core.wait_room(self.me, want, through, need);
                 Err(packet)
             }
         }
@@ -203,11 +236,41 @@ impl<'w, S, P> Env<'w, S, P> {
     /// room. Both ends belong to this proc until it hands them on with
     /// [`give`](Self::give).
     pub fn link(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        self.link_in(self.budget, limit)
+    }
+
+    /// A new link as [`link`](Self::link) makes, whose queues count
+    /// against `node`, this proc's node or one under it, such as the node
+    /// of a proc it spawns into it with [`spawn_in`](Self::spawn_in): what
+    /// waits in a link to a connection counts against the connection.
+    ///
+    /// # Panics
+    ///
+    /// If `node` is neither this proc's node nor under it.
+    pub fn link_in(&mut self, node: BudgetId, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        assert!(
+            node == self.budget || self.core.budgets.is_under(node, self.budget),
+            "a proc's links are paid for by its own node or one under it"
+        );
         self.declared.worked = true;
-        let (a, b) = self.core.link(limit, Some(self.budget));
+        let (a, b) = self.core.link(limit, Some(node));
         self.core.give(a, self.me);
         self.core.give(b, self.me);
         (a, b)
+    }
+
+    /// A new inbox that this proc reads and any proc may send to: its read
+    /// end, which belongs to this proc, and its post end, which belongs to
+    /// no proc and which others send through with [`send`](Self::send).
+    /// It holds at most `limit` bytes if there is a limit, counting each
+    /// packet as a link does, and what it holds counts against this
+    /// proc's node, which is what it costs the reader to keep. It closes
+    /// with its read end.
+    pub fn inbox(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        self.declared.worked = true;
+        let (read, post) = self.core.inbox(limit, self.budget);
+        self.core.give(read, self.me);
+        (read, post)
     }
 
     /// Closes `end`, and the link with it. The end stays this proc's: it
@@ -285,11 +348,22 @@ impl<'w, S, P> Env<'w, S, P> {
     /// A charge of `bytes` to this proc's budget node, the only node a
     /// proc charges. `None` when it or a node above it has no room, which
     /// declares a wait for room for `bytes`: the proc is readied once that
-    /// many bytes fit, and not before. Room goes to the procs that wait for
-    /// it in the order they came: while an older proc waits for room this
-    /// charge competes for, this charge waits behind it, even if it would
-    /// fit. A charge larger than a node's whole limit waits until the
-    /// step's own timer ends the wait, and holds no one back.
+    /// many bytes go through, and not before.
+    ///
+    /// A charge that fits goes through, even while older procs wait for
+    /// more room than is left: the proc that asked for too much waits
+    /// alone. A release readies the waits whose bytes now go through,
+    /// oldest first. Against starvation, once charges have passed the
+    /// oldest wait a node with a limit has no room for as many times as
+    /// the world's room skip bound
+    /// ([`World::with_room_skip_bound`](super::World::with_room_skip_bound)),
+    /// that wait holds the node's reservation: a charge through the node
+    /// that would eat into the room it needs is refused, and one that
+    /// leaves that room goes through, until the wait is served or its proc
+    /// ends. A wait keeps its age across steps while each step asks again,
+    /// and ends with a step that does not. A charge larger than a node's
+    /// whole limit waits until the step's own timer ends the wait, and
+    /// holds no one back.
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
         match self.core.charge(self.me, bytes) {
             Some(charge) => {
@@ -297,8 +371,8 @@ impl<'w, S, P> Env<'w, S, P> {
                 Some(charge)
             }
             None => {
-                self.core.wait_room(self.me, bytes, self.declared.room);
-                self.declared.room = true;
+                self.core
+                    .wait_room(self.me, Want::Charge, self.budget, bytes);
                 None
             }
         }

@@ -14,8 +14,9 @@ use http::{HeaderValue, StatusCode, Version};
 
 use fictionet::stdlib::codec::{Fail, base64};
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Charge, ChargedBytes, Chunk, CommandOf, Env, Handoff, Handover,
-    Layer, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch, Top, WorkOwner,
+    Admit, Armed, Budget, ByteStream, Charge, ChargedBytes, Chunk, CommandOf, Env, Handoff,
+    Handover, Layer, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch, Top,
+    WorkOwner,
 };
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http1::{self, Event as H1, RequestError};
@@ -57,7 +58,7 @@ pub enum Timer {
     /// Waiting for the request body.
     Body,
 }
-
+/// When each of a head and a body is due, while it is waited for.
 /// A time for each of a head and a body.
 #[derive(Clone, Copy, Debug, Default)]
 struct Waits {
@@ -235,11 +236,9 @@ pub struct Http1 {
     /// When the head and the body waited for now are due, if they are.
     #[audit(skip)]
     due: Waits,
-    /// When each timer is armed for, as this layer last armed it: no later
-    /// than what it is waited for, if that is waited for. Firing takes a
-    /// timer out, and so clears its time here.
-    #[audit(skip)]
-    armed: Waits,
+    /// The head and body deadlines' timers.
+    head_timer: Armed,
+    body_timer: Armed,
     stream: http1::RequestStream,
     /// Bytes past the end of HTTP, kept for what comes next.
     after: ChargedBytes,
@@ -288,7 +287,8 @@ impl Http1 {
             h2c: None,
             first_head_deadline: None,
             due: Waits::default(),
-            armed: Waits::default(),
+            head_timer: Armed::default(),
+            body_timer: Armed::default(),
             stream: http1::RequestStream::new(http1::RequestEvents::with_limits(opts.head)),
             after: ChargedBytes::new(&Budget::unlimited()),
             charge: None,
@@ -404,19 +404,23 @@ impl Http1 {
     /// start, can have come by the time HTTP/1 opens, and so has one of no
     /// time at all.
     ///
-    /// The timer is armed only when it has no time or a later one than
-    /// `at`: one armed for an earlier time stays, fires, finds the wait
-    /// not run out, and arms `at` then. Each request moves the head
-    /// deadline later, and this keeps that from re-arming every time.
+    /// The timer has only to fire no later than `at` ([`Armed`]): one
+    /// armed for an earlier time stays, fires, finds the wait not run out,
+    /// and arms `at` then. Each request moves the head deadline later, and
+    /// this keeps that from re-arming every time.
     fn set(&mut self, env: &mut Env<'_, Report, Timer>, timer: Timer, at: Instant) {
         if at <= env.now() {
             return self.close(env, Closing::Timeout(timer));
         }
         *self.due.get(timer) = Some(at);
-        let armed = self.armed.get(timer);
-        if armed.is_none_or(|armed| armed > at) {
-            let _ = env.arm(timer, at);
-            *armed = Some(at);
+        let _ = self.timer(timer).by(env, timer, at);
+    }
+
+    /// The timer for `timer`'s wait.
+    fn timer(&mut self, timer: Timer) -> &mut Armed {
+        match timer {
+            Timer::Head => &mut self.head_timer,
+            Timer::Body => &mut self.body_timer,
         }
     }
 
@@ -428,9 +432,9 @@ impl Http1 {
 
     /// Disarms both timers.
     fn disarm_all(&mut self, env: &mut Env<'_, Report, Timer>) {
-        env.disarm_where(|_| true);
+        self.head_timer.disarm(env, &Timer::Head);
+        self.body_timer.disarm(env, &Timer::Body);
         self.due = Waits::default();
-        self.armed = Waits::default();
     }
 
     /// Queues bytes whose allocation was reserved before encoding.
@@ -1121,7 +1125,7 @@ impl Layer for Http1 {
         timer: Timer,
     ) -> Result<(), Self::Error> {
         // The driver took the timer out to fire it.
-        *self.armed.get(timer) = None;
+        self.timer(timer).fired();
         match *self.due.get(timer) {
             Some(at) if at <= env.now() => self.close(env, Closing::Timeout(timer)),
             Some(at) => self.set(env, timer, at),
