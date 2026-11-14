@@ -21,7 +21,7 @@ trait Bytes {
     fn recv_slice(&mut self, data: &mut [u8]) -> Result<usize, stcp::RecvError>;
 }
 
-impl Bytes for stcp::Socket {
+impl Bytes for EngineSocket {
     fn send_slice(&mut self, data: &[u8]) -> Result<usize, stcp::SendError> {
         let n = data.len().min(self.send_capacity() - self.send_queue());
         let chunk = Chunk::unpaid(data[..n].to_vec());

@@ -91,8 +91,8 @@ use std::task::Poll;
 
 use fictionet::time::{Instant, ms};
 use fictionet::world::{
-    AskId, Basis, Charge, Charging, Elapsed, Env, LinkEnd, Mutation, ProcId, Rebase, Recv, Sleep,
-    Step, Timeout, View, World, charge, recv, sleep, timeout,
+    AskId, Basis, BudgetId, Charge, Charging, Elapsed, Env, LinkEnd, Mutation, ProcId, Rebase,
+    Recv, Sleep, Step, Timeout, View, World, charge, recv, sleep, timeout,
 };
 use fictionet::{PACKET_COST, Packet};
 use fictionet_buf::Fork;
@@ -126,6 +126,16 @@ impl Bound {
         procs: 3,
         spawns: 2,
         steps: 5,
+    };
+
+    /// The bound the core's mutations and the run that keeps every rule
+    /// go in: two procs on the link, one spawn and four steps, enough for
+    /// one proc to fill the link and send again while the other sleeps,
+    /// and then for the other to read.
+    pub const MUTATIONS: Bound = Bound {
+        procs: 2,
+        spawns: 1,
+        steps: 4,
     };
 
     /// The bound the controls run in: enough for the free procs to arm
@@ -211,7 +221,7 @@ pub enum Variant {
 /// Each rule the core's [`Mutation`]s take out, with the property the free
 /// procs break without it, and the deleted model's control that took out
 /// the same rule.
-pub const CONTROLS: [(Mutation, Property, &str); 11] = [
+pub const CONTROLS: [(Mutation, Property, &str); 15] = [
     (
         Mutation::DeadlineIgnoresReady,
         Property::OuterIsWoken,
@@ -266,6 +276,26 @@ pub const CONTROLS: [(Mutation, Property, &str); 11] = [
         Mutation::RecvForgetsWait,
         Property::NoLostWake,
         "Cable norecheck",
+    ),
+    (
+        Mutation::FullLinkDrops,
+        Property::Delivered,
+        "a send to a full link dropped without a refusal",
+    ),
+    (
+        Mutation::TakeSkipsSender,
+        Property::RoomFits,
+        "a waiter not rechecked when room frees",
+    ),
+    (
+        Mutation::CancelsSiblings,
+        Property::CancelIsolated,
+        "RegionTree without_errorisolation",
+    ),
+    (
+        Mutation::CountsOwnOnly,
+        Property::Counts,
+        "RegionTree without_ancestorcounts",
     ),
 ];
 
@@ -328,6 +358,10 @@ pub struct Seen {
     /// The tree's procs that were cancelled, in the order their cancels
     /// came: the branch and the two twigs note theirs.
     pub ended: Vec<Role>,
+    /// The end the free proc being stepped sent a packet from, if the core
+    /// said it went. The lab takes it as the step returns, so no state
+    /// holds it.
+    pub sent: Option<LinkEnd>,
 }
 
 /// A proc of the tree, by where it is in it.
@@ -1010,6 +1044,24 @@ pub enum Broken {
         /// The retired owner.
         owner: ProcId,
     },
+    /// A proc was told its packet went, on a link open both ways, and it
+    /// is not queued at the other end.
+    Lost {
+        /// The proc.
+        sender: ProcId,
+    },
+    /// A budget node holds less than a node under it, or more than its
+    /// limit.
+    Counts {
+        /// The node.
+        node: BudgetId,
+    },
+    /// A proc of the tree was cancelled while its parent lives, and its
+    /// parent did not end it.
+    CancelIsolated {
+        /// The proc.
+        role: Role,
+    },
 }
 
 /// The properties a state may break.
@@ -1041,6 +1093,12 @@ pub enum Property {
     CancelSeen,
     /// See the module.
     EndsClose,
+    /// See the module.
+    Delivered,
+    /// See the module.
+    Counts,
+    /// See the module.
+    CancelIsolated,
 }
 
 impl Broken {
@@ -1060,6 +1118,9 @@ impl Broken {
             Broken::Monotonic { .. } => Property::Monotonic,
             Broken::CancelSeen { .. } => Property::CancelSeen,
             Broken::EndsClose { .. } => Property::EndsClose,
+            Broken::Lost { .. } => Property::Delivered,
+            Broken::Counts { .. } => Property::Counts,
+            Broken::CancelIsolated { .. } => Property::CancelIsolated,
         }
     }
 }
@@ -1303,15 +1364,26 @@ impl Model for WorldCore {
     fn apply(&self, lab: &mut Lab, choice: Choice) {
         match choice {
             Choice::Act(action) => {
+                // A send: its proc, the end it sends from, and what waits
+                // at the other end before it.
+                let sending = front_free(lab).and_then(|(id, free)| {
+                    let from = free.sends_from(action)?;
+                    Some((id, from, queued_at(&lab.world.view(), from.other())))
+                });
                 lab.world.state_mut().action = Some(action);
-                self.step(lab);
+                let sent = self.step(lab);
                 assert_eq!(
                     lab.world.state().action,
                     None,
                     "the free proc at the front took its action"
                 );
+                if let Some((sender, from, before)) = sending {
+                    note_delivered(lab, sender, from, before, sent);
+                }
             }
-            Choice::Next => self.step(lab),
+            Choice::Next => {
+                self.step(lab);
+            }
             Choice::Advance(at) => {
                 if let Some(&(proc, wake)) = lab.fired.first() {
                     lab.broken.get_or_insert(Broken::WakeNotDelivered {
@@ -1357,6 +1429,7 @@ impl Model for WorldCore {
         outer_is_woken(lab, &view)?;
         wake_once(lab, &view)?;
         ends_close(&view)?;
+        counts(&view)?;
         links(&view)?;
         reads(lab, &view)?;
         posts(&view)?;
@@ -1388,9 +1461,14 @@ impl Model for WorldCore {
 impl WorldCore {
     /// Steps the proc at the front of the ready queue, and notes that a
     /// wake it was readied for is delivered, as is the wake of a proc
-    /// that was cancelled before it was stepped.
-    fn step(&self, lab: &mut Lab) {
-        if let Some(id) = lab.world.step_one() {
+    /// that was cancelled before it was stepped. Returns the end the proc
+    /// says it sent a packet from, if it says one went.
+    fn step(&self, lab: &mut Lab) -> Option<LinkEnd> {
+        // What a free proc says it sent, the lab takes at once: it is never
+        // part of a state.
+        let stepped = lab.world.step_one();
+        let sent = lab.world.state_mut().sent.take();
+        if let Some(id) = stepped {
             lab.fired.retain(|&(proc, _)| proc != id);
             // Its step took out the wake it had, and armed any it has now.
             lab.armed.retain(|&proc| proc != id);
@@ -1401,6 +1479,7 @@ impl WorldCore {
         let view = lab.world.view();
         lab.fired.retain(|&(proc, _)| view.is_live(proc));
         lab.armed.retain(|&proc| view.is_live(proc));
+        sent
     }
 }
 
@@ -1444,6 +1523,63 @@ fn outer_is_woken(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
             ready,
             deadline: lab.world.deadline(),
         });
+    }
+    Ok(())
+}
+
+/// The free proc at the front of the ready queue, which the next step
+/// steps, if the proc there is free.
+fn front_free(lab: &Lab) -> Option<(ProcId, &Free)> {
+    let view = lab.world.view();
+    let id = view.ready().find(|&id| view.is_live(id))?;
+    match lab.world.part(id)? {
+        Part::Free(free) => Some((id, free)),
+        _ => None,
+    }
+}
+
+/// How many packets wait at `end`, or `None` if its link is not open both
+/// ways.
+fn queued_at(view: &View<'_>, end: LinkEnd) -> Option<usize> {
+    let link = view
+        .links()
+        .find(|link| link.ends.iter().any(|at| at.end == Some(end)))?;
+    let at = link.ends.iter().find(|at| at.end == Some(end))?;
+    link.ends.iter().all(|end| end.open).then_some(at.queued)
+}
+
+/// Delivered, after `sender`'s step that sent from `from` with `before`
+/// packets waiting at the other end, and `sent` the end the proc says it
+/// sent from: if the core told it its packet went, and the link is open
+/// both ways, one more waits there.
+fn note_delivered(
+    lab: &mut Lab,
+    sender: ProcId,
+    from: LinkEnd,
+    before: Option<usize>,
+    sent: Option<LinkEnd>,
+) {
+    let told = sent == Some(from);
+    let after = queued_at(&lab.world.view(), from.other());
+    if let (true, Some(before), Some(after)) = (told, before, after)
+        && after != before + 1
+    {
+        lab.broken.get_or_insert(Broken::Lost { sender });
+    }
+}
+
+/// Counts: every budget node holds at least what each node under it
+/// holds, and no more than its limit.
+fn counts(view: &View<'_>) -> Result<(), Broken> {
+    let nodes: Vec<_> = view.nodes().collect();
+    for node in &nodes {
+        let under = nodes
+            .iter()
+            .filter(|other| other.parent == Some(node.id))
+            .any(|other| other.used > node.used);
+        if under || node.used > node.limit {
+            return Err(Broken::Counts { node: node.id });
+        }
     }
     Ok(())
 }
@@ -1686,6 +1822,15 @@ fn tree(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
             && !seen.ended.contains(&role)
         {
             return Err(Broken::CancelSeen { role });
+        }
+    }
+    // A cancel reaches only the subtree of the proc ended: of the twigs,
+    // each is cancelled only once its parent has retired. The branch is
+    // the one proc the root ends while it lives.
+    for role in [Role::BranchTwig, Role::RootTwig] {
+        let parent = role.parent().expect("a twig has a parent");
+        if seen.ended.contains(&role) && seen.tree[parent.at()].is_some_and(|id| view.is_live(id)) {
+            return Err(Broken::CancelIsolated { role });
         }
     }
     for child in [Role::Branch, Role::BranchTwig, Role::RootTwig] {

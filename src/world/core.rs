@@ -135,9 +135,17 @@ pub(super) struct Poster {
 }
 
 /// A wait to post is found by the proc that waits.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Keys for Poster {
     type Key = ProcId;
     type Keys = [Option<ProcId>; 1];
+
+    #[cfg(verus_keep_ghost)]
+    verus! {
+        open spec fn spec_keys(&self) -> Self::Keys {
+            [Some(self.by)]
+        }
+    }
 
     fn keys(&self) -> Self::Keys {
         [Some(self.by)]
@@ -155,9 +163,26 @@ pub(super) enum ProcKey {
 
 /// A proc is found by its [`ProcKeyed::wake`] and its parent, which stay
 /// the one copy of each: a proc has one wake at most, as it has one slot.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Keys for ProcKeyed {
     type Key = ProcKey;
     type Keys = [Option<ProcKey>; 2];
+
+    #[cfg(verus_keep_ghost)]
+    verus! {
+        open spec fn spec_keys(&self) -> Self::Keys {
+            [
+                match self.wake {
+                    Some(wake) => Some(ProcKey::Wake(wake.at, wake.arming)),
+                    None => None,
+                },
+                match self.parent {
+                    Some(parent) => Some(ProcKey::Parent(parent)),
+                    None => None,
+                },
+            ]
+        }
+    }
 
     fn keys(&self) -> Self::Keys {
         [
@@ -1134,7 +1159,7 @@ impl Core {
         let freed = self.budgets.uncount_held(payer, held);
         if inbox {
             self.ready_posters(at.link);
-        } else {
+        } else if !without!(self, TakeSkipsSender) {
             self.ready_sender(at);
         }
         if freed {
@@ -1190,6 +1215,9 @@ impl Core {
                     return Ok(Put::Dropped);
                 };
                 if ends.end(to.side).held + need > limit {
+                    if without!(self, FullLinkDrops) {
+                        return Ok(Put::Dropped);
+                    }
                     return Err(Refused::Link { packet, need });
                 }
                 need
