@@ -143,7 +143,7 @@ selection's packages first:
 | --- | ---: | --- | ---: | ---: |
 | `store` (normal containers, with `Keys` and `Places`) | 1.771 s | 34 verified, no errors. | 9 | 2 |
 | `fixed` (array containers) | 2.321 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
-| `arena` (`Arena`, and both forms of `IndexedArena`) | 6.003 s | 175 verified, no errors. | 12 | 3 |
+| `arena` (`Arena`, and both forms of `IndexedArena`) | 22.395 s | 177 verified, no errors. | 12 | 3 |
 | `budget` | 17.642 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (186 verified, no errors). | 15 | 5 |
 | `world` | 16.344 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's. | 15 | 5 |
 
@@ -312,10 +312,18 @@ then id, each with its value; `first` the least of them; and `matching`
 the ids of the values that name its key, in id order, each with its
 value. The walk behind `range` gives each pair of the set whose id names
 a value here; the invariant makes that every pair, so it passes none
-over. Still open: `renumber`, `Fork` and `IndexedTable`, which have no
-contracts in the tree form yet, and the lemma that the two forms'
-`matching` contracts name the same ids. Until those are done, that the tree form returns what
-the scan form does is not proved.
+over: the skip in `Found::next` is dead code, by that proof.
+
+Both forms now carry the same contracts for `range`, `first` and
+`matching`, over the same specifications, and the scan form proves its
+pass of `matching` gives the ids the tree form names (`named_in_ids`, in
+`buf/store/fixed/indexed.rs`). Each contract fixes its result: a list in
+order of exactly a set's elements is that set's one listing
+(`sorted_unique`), and each value is the one its id names. Still open:
+`renumber`, `Fork` and `IndexedTable` in the tree form. Until those are
+done, that the tree form returns what the scan form does is proved for
+the calls above, from a state that `new`, `insert`, `replace` and
+`remove` reach.
 
 ## Instant
 
