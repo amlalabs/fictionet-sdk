@@ -817,7 +817,8 @@ impl Connection {
             "a mapped in-order stream neither fails nor falls back"
         );
         let want: Vec<u8> = (0..c.sent).map(stream_byte).collect();
-        // mutant: src/stdlib/protocols/mptcp.rs:deliver `self.next = self.next.advance(count as u64);` -> `self.next = self.next.advance(count as u64 + 1);`
+        // A retransmission that overlaps what arrived keeps its new tail.
+        // mutant: src/stdlib/protocols/mptcp.rs:DataStream::admit `data.slice(skip..data.len()),` -> `data.slice(0..data.len() - skip),`
         // input: seed-8
         ensure_eq!(c.received, want, "RFC 8684 3.3: the stream in order, whole");
         // mutant: src/stdlib/protocols/mptcp.rs:Receiver::received `answer |= fin;` -> `answer |= !fin;`
@@ -832,6 +833,8 @@ impl Connection {
             .wrapping_add(c.sent)
             .wrapping_add(u64::from(c.finished));
         // mutant: src/stdlib/protocols/mptcp.rs:DataStream::ack `self.next.advance(u64::from(self.fin == Some(self.next)))` -> `self.next`
+        // input: seed-8
+        // mutant: src/stdlib/protocols/mptcp.rs:deliver `self.next = self.next.advance(count as u64);` -> `self.next = self.next.advance(count as u64 + 1);`
         // input: seed-8
         ensure_eq!(
             ack,
