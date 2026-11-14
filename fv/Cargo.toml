@@ -33,10 +33,6 @@ bytes = "1"
 # each datagram with it as well as with ring.
 fictionet-buf = { path = "../buf" }
 
-# The explore example drives the same specifications through the explorer.
-[dev-dependencies]
-fictionet-explore = { path = "../explore" }
-
 [features]
 libfuzzer = ["libfuzzer-sys/link_libfuzzer"]
 
