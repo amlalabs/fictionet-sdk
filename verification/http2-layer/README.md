@@ -268,7 +268,9 @@ reader refuses, a malformed PRIORITY, where the client's does, so paths
 that meet in one connection state with the two counts apart, once merged,
 are now two. In these four setups no run is long enough for that count to
 decide anything, so the extra states are the key holding more than these
-setups need, and the verdicts are unchanged. TLC's counts include the last frame and reaction in the
+setups need, and the verdicts are unchanged. A run of H2c at 8a12494ae with
+`run` taken out of the key confirmed it: 290 pieces, 7,772,399 states and
+16,896,779 transitions, the counts of 2026-11-13. TLC's counts include the last frame and reaction in the
 state, which these keys leave out; ours hold the code's whole state.
 
 | Exploration | Verdict | Pieces | States | Transitions | Time |
