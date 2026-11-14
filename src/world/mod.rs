@@ -371,8 +371,8 @@ pub enum Misstep {
     /// It would have armed a wait, for room, to post, or to wake, after
     /// the world had armed the most it numbers: `u64::MAX` of them.
     ArmingMaximum,
-    /// It would have made a proc, a link, an ask or a budget node in an
-    /// arena that holds the most it can.
+    /// It would have made a proc, a link, an ask, a budget node or an
+    /// attachment in an arena that holds the most it can.
     ArenaFull(Arena),
 }
 
@@ -393,6 +393,8 @@ pub enum Arena {
     BudgetNodes,
     /// The charges not given back.
     Charges,
+    /// The attached sandboxes.
+    Attachments,
 }
 
 impl std::fmt::Display for Misstep {
@@ -545,8 +547,9 @@ impl<S, P> World<S, P> {
     /// retires, the world's root pays from then on.
     ///
     /// Fails with [`AttachError::Taken`] if an attachment with that name is
-    /// attached, and with [`AttachError::BadName`] if the name is empty or
-    /// longer than 255 bytes.
+    /// attached, with [`AttachError::BadName`] if the name is empty or
+    /// longer than 255 bytes, and with [`AttachError::ArenaFull`] if the
+    /// links' or the attachments' arena is full.
     ///
     /// # Panics
     ///
