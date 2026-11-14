@@ -243,6 +243,7 @@ impl<L: Listener> EndHost<L> {
             }
             return;
         }
+        let lease = listened.lease();
         let listener = listened.listener();
         let ring = listener.post();
         let (stack, node, room, settings, wire) = (
@@ -262,6 +263,7 @@ impl<L: Listener> EndHost<L> {
             room,
             stack,
             wake,
+            lease,
             settings,
             wire,
             entropy: self.connection_entropy(),

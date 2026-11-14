@@ -210,6 +210,9 @@ struct Web {
     returned: Vec<Packet>,
     /// The datagrams the server's UDP socket received.
     received: Vec<Packet>,
+    /// The node of the program that listens last, and the end that holds
+    /// its port.
+    program: Option<(BudgetId, LinkEnd)>,
     /// The say in each handshake the program listens with, until it
     /// listens, if it has one.
     answer: Option<Says>,
@@ -309,7 +312,9 @@ impl Step<Web, Proc<Kinds>> for Own {
                     let Poll::Ready(held) = Listen::new(web, site).step(env) else {
                         unreachable!("a listen is done at once")
                     };
-                    *port = Some(held.expect("port 80 is free"));
+                    let held = held.expect("port 80 is free");
+                    env.state().program = Some((*node, held));
+                    *port = Some(held);
                     read
                 });
                 while let Ok(Some(_ring)) = env.recv(read) {}
@@ -534,6 +539,7 @@ fn answering(answer: Option<Says>) -> World<Web, Proc<Kinds>> {
         stray: Vec::new(),
         returned: Vec::new(),
         received: Vec::new(),
+        program: None,
         answer,
     });
     let (wired, end) = world.link(None);
