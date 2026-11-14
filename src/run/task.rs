@@ -354,6 +354,28 @@ impl AsyncState {
     }
 }
 
+impl Env<'_, AsyncState, RunProc> {
+    /// The waker of the task being stepped: for a connection or socket of
+    /// a run whose bytes come from outside the world's core, such as a
+    /// socket of the host, a pipe shared between tasks, or a TCP endpoint
+    /// driven by a task of its own. It keeps the waker while it waits, and
+    /// wakes it when it can move on, which readies the task.
+    ///
+    /// # Panics
+    ///
+    /// Where no task of the run is being stepped, such as in a proc of the
+    /// run's world that is not a task.
+    pub fn task_waker(&mut self) -> Waker {
+        let tasks = &self.state().tasks;
+        tasks
+            .current
+            .and_then(|seq| tasks.live.get(&seq)?.proc)
+            .and_then(|proc| tasks.wakers.get(&proc))
+            .cloned()
+            .unwrap_or_else(|| panic!("{}", super::OUTSIDE))
+    }
+}
+
 /// A task of a run: a future, polled as a proc of the run's world. A
 /// caller bounds the steps it runs with [`Cx::run`](crate::Cx::run) by
 /// [`RunStep`](crate::RunStep), not by this proc type.

@@ -4,8 +4,9 @@ use super::{PROTO_UDP, host_prefix, link};
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::ip::{Header, Intake, Reassembly};
+use fictionet::stdlib::network::net::ElementId;
 use fictionet::stdlib::network::ports::{self, Ports};
-use fictionet::stdlib::network::route::{Lan, Prefix, Router};
+use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::{ip, udp};
 use fictionet::stdlib::protocols::dhcp;
 use fictionet::sync::Mutex;
@@ -162,7 +163,7 @@ pub(super) struct Context {
     pub(super) hooks: Arc<Hooks>,
     pub(super) sandbox_budget: usize,
     pub(super) egress: Option<Arc<super::Egress>>,
-    pub(super) router: Router,
+    pub(super) wires: super::Wires,
     pub(super) abort_peers: Arc<PeerAbort>,
 }
 
@@ -241,8 +242,7 @@ impl Context {
         self: &Arc<Self>,
         fcx: &Cx,
         name: &str,
-        _lan: &str,
-        segment: &Lan,
+        segment: ElementId,
         addr: IpAddr,
         mut sandbox: Attachment,
     ) {
@@ -271,7 +271,7 @@ impl Context {
             let mut ports = Ports::new(vec![sandbox, network]);
             carry(&fcx, &mut ports, |_| true).await
         });
-        let _joined = segment.add(addr, outer);
+        self.wires.member(fcx, segment, addr, outer);
     }
 }
 
@@ -582,7 +582,9 @@ impl Filter {
 
     fn bound_now(&mut self, fcx: &Cx, addr: IpAddr, by_dhcp: bool) {
         let (router_side, mine) = link();
-        self.context.router.add(host_prefix(addr), router_side);
+        self.context
+            .wires
+            .route(fcx, vec![host_prefix(addr)], router_side);
         let port = self.ports.add(mine);
         match addr {
             IpAddr::V4(a) => (self.bound, self.route4) = (Some(a), Some(port)),

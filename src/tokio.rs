@@ -33,7 +33,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use crate::Cx;
-use crate::stdlib::network::Connection;
+use crate::stdlib::network::{Connection, poll_unless_cancelled};
 
 /// Adds [`into_tokio`](ConnectionTokioExt::into_tokio) to every
 /// [`Connection`]. Imported by [`prelude`](crate::prelude).
@@ -86,10 +86,9 @@ impl<C: Connection + Unpin> ::tokio::io::AsyncRead for Compat<C> {
         buf: &mut ::tokio::io::ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        match this
-            .inner
-            .poll_read(&this.fcx, cx, buf.initialize_unfilled())
-        {
+        let (inner, fcx) = (&mut this.inner, &this.fcx);
+        let unfilled = buf.initialize_unfilled();
+        match poll_unless_cancelled(fcx, cx, |env| inner.poll_read(env, unfilled)) {
             Poll::Ready(Ok(n)) => {
                 buf.advance(n);
                 Poll::Ready(Ok(()))
@@ -107,22 +106,20 @@ impl<C: Connection + Unpin> ::tokio::io::AsyncWrite for Compat<C> {
         data: &[u8],
     ) -> Poll<std::io::Result<usize>> {
         let this = self.get_mut();
-        this.inner
-            .poll_write(&this.fcx, cx, data)
+        let (inner, fcx) = (&mut this.inner, &this.fcx);
+        poll_unless_cancelled(fcx, cx, |env| inner.poll_write(env, data))
             .map_err(std::io::Error::from)
     }
 
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        this.inner
-            .poll_flush(&this.fcx, cx)
-            .map_err(std::io::Error::from)
+        let (inner, fcx) = (&mut this.inner, &this.fcx);
+        poll_unless_cancelled(fcx, cx, |env| inner.poll_flush(env)).map_err(std::io::Error::from)
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        this.inner
-            .poll_shutdown(&this.fcx, cx)
-            .map_err(std::io::Error::from)
+        let (inner, fcx) = (&mut this.inner, &this.fcx);
+        poll_unless_cancelled(fcx, cx, |env| inner.poll_shutdown(env)).map_err(std::io::Error::from)
     }
 }
