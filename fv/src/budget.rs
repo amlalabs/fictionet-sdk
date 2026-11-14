@@ -352,25 +352,28 @@ impl Tree {
             if node.live {
                 // Within its limit: a node with room past its limit
                 // counts more than its limit (`limit - used` wrapped).
-                // mutant: src/world/budget.rs:216 `.checked_sub(bytes)` -> `.checked_add(bytes)`
+                // mutant: src/world/budget.rs:uncount `.checked_sub(bytes)` -> `.checked_add(bytes)`
                 // input: seed-1
-                assert!(rooms[n] <= node.limit, "node {n} counts past its limit");
+                assert!(
+                    rooms[n] <= node.limit,
+                    "a live node counts past its limit: node {n}"
+                );
                 // A parent counts at least its children: a charge to a
                 // child fits only where it fits the parent.
-                // mutant: src/world/budget.rs:130 `room = room.min(parent.limit - parent.used);` -> `room = room.min(room);`
+                // mutant: src/world/budget.rs:room `room = room.min(parent.limit - parent.used);` -> `room = room.min(room);`
                 // input: seed-1
                 if let Some(p) = node.parent
                     && self.nodes[p].id.is_some()
                 {
                     assert!(
                         rooms[n] <= rooms[p],
-                        "node {n} has more room than its parent"
+                        "a node has more room than its parent: node {n}"
                     );
                 }
             } else {
                 // Empty at the end: a retired node counts nothing and has
                 // no room.
-                // mutant: src/world/budget.rs:251 `if other == id || self.is_under(other, id) {` -> `if self.is_under(other, id) {`
+                // mutant: src/world/budget.rs:retire `self.nodes.remove(node.0);` -> `if node != id { self.nodes.remove(node.0); }`
                 // input: seed-1
                 assert_eq!(rooms[n], 0, "a retired node has room");
             }
@@ -379,7 +382,12 @@ impl Tree {
             if node.id.is_some() {
                 // Tracks: the room the world reports for each node is the
                 // model's, from the charges the procs hold.
-                // mutant: src/world/budget.rs:187 `node.used += bytes;` -> `node.used += bytes + 1;`
+                // A charge counts at its node and at every node above it.
+                // mutant: src/world/budget.rs:count `node.used += bytes;` -> `node.used += bytes + 1;`
+                // mutant: src/world/budget.rs:count `at = node.parent;` -> `at = None;`
+                // Retiring a node takes out that node and those under it,
+                // and no other.
+                // mutant: src/world/budget.rs:retire `let gone = self.under(id);` -> `let gone = self.under(self.parent(id).unwrap_or(id));`
                 // input: seed-1
                 assert_eq!(rooms[n], self.room(n), "Tracks: node {n}'s room");
             }
@@ -416,15 +424,18 @@ impl Tree {
                 };
                 if !charged {
                     // A refused charge changes nothing.
-                    // mutant: src/world/budget.rs:173 `return None;` -> `self.count(id, 1); return None;`
+                    // mutant: src/world/budget.rs:charge `return None;` -> `self.count(id, 1); return None;`
                     // input: seed-1
                     assert_eq!(self.rooms(), before, "a refused charge changed a count");
                 }
                 // A charge is made exactly when it fits the node and every
                 // node above it; the root never refuses.
-                // mutant: src/world/budget.rs:172 `if self.room(id) < bytes {` -> `if self.room(id) <= bytes {`
+                // mutant: src/world/budget.rs:charge `if self.room(id) < bytes {` -> `if self.room(id) <= bytes {`
                 // input: seed-1
-                assert_eq!(charged, fits, "a charge of {bytes} that fits is made");
+                assert_eq!(
+                    charged, fits,
+                    "a charge to a node is made exactly when it fits: {bytes} bytes"
+                );
                 if charged {
                     self.count(node, bytes, true);
                     self.procs[p].charges.push(Some((node, bytes)));
@@ -445,7 +456,7 @@ impl Tree {
                     self.count(at, bytes, false);
                 } else {
                     // A charge against a retired node gives nothing back.
-                    // mutant: src/world/budget.rs:207 `return false;` -> `let root = self.nodes.iter().find(|(_, n)| n.parent.is_none()).map(|(r, _)| BudgetId(r)); if let Some(r) = root { return self.uncount(r, bytes); } return false;`
+                    // mutant: src/world/budget.rs:uncount `return false;` -> `let root = self.nodes.iter().find(|(_, n)| n.parent.is_none()).map(|(r, _)| BudgetId(r)); if let Some(r) = root { return self.uncount(r, bytes); } return false;`
                     // input: seed-2
                     assert_eq!(self.rooms(), before, "a charge to a retired node gave back");
                 }
@@ -653,7 +664,10 @@ impl Flat {
             // Within its limit.
             // mutant: buf/src/budget.rs:485 `self.inner.used.fetch_sub(bytes, Ordering::SeqCst) - bytes` -> `self.inner.used.fetch_add(bytes, Ordering::SeqCst) + bytes`
             // input: seed-3
-            assert!(budget.used() <= *limit, "budget {b} counts past its limit");
+            assert!(
+                budget.used() <= *limit,
+                "a budget counts past its limit: budget {b}"
+            );
             // Tracks: the budget counts what its holders hold, as the
             // model and the containers' allocations say.
             // mutant: buf/src/budget.rs:631 `self.budget.release(freed);` -> `self.budget.release(freed / 2);`
@@ -710,7 +724,7 @@ impl Flat {
                 assert_eq!(
                     charge.as_ref().map(Charge::bytes),
                     (*want.start() <= room).then(|| (*want.end()).min(room)),
-                    "a charge of {want:?} with room {room}"
+                    "a charge is made exactly when the start of what it wants fits: {want:?} with room {room}"
                 );
                 if let Some(charge) = charge {
                     let bytes = charge.bytes();
@@ -802,7 +816,10 @@ impl Flat {
                 // it.
                 // mutant: src/stdlib/layer/charged.rs:355 `size, moving)` -> `size, 0)`
                 // input: seed-6
-                assert_eq!(grew, fits, "a growth by {amount} with room {room}");
+                assert_eq!(
+                    grew, fits,
+                    "a growth is made exactly when it fits: {amount} with room {room}"
+                );
             }
             // Shrink a holder.
             6 => {
@@ -847,7 +864,11 @@ impl Flat {
                     // A split moves bytes the charge holds, and only those.
                     // mutant: buf/src/budget.rs:638 `if bytes > self.now {` -> `if bytes >= self.now {`
                     // input: seed-6
-                    assert_eq!(split.is_some(), amount <= *model, "a split of {amount}");
+                    assert_eq!(
+                        split.is_some(),
+                        amount <= *model,
+                        "a split moves only bytes the charge holds: {amount}"
+                    );
                     if let Some(split) = split {
                         *model -= amount;
                         self.holders.push(Holder::Plain(hb, split, amount));
@@ -949,7 +970,11 @@ impl Flat {
             // Empty at the end.
             // mutant: buf/src/budget.rs:678 `self.budget.release(self.now);` -> `self.budget.release(self.now.saturating_sub(1));`
             // input: seed-5
-            assert_eq!(budget.used(), 0, "budget {b} counts bytes no holder holds");
+            assert_eq!(
+                budget.used(),
+                0,
+                "a retired budget counts bytes no holder holds: budget {b}"
+            );
         }
     }
 }

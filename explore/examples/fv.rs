@@ -4,8 +4,11 @@
 //! target runs.
 //!
 //! ```sh
-//! cargo run --release --example explore -- [states] [depth] [spec]...
+//! cargo run --release -p fictionet-explore --example fv -- [states] [depth] [spec]...
 //! ```
+//!
+//! It lives here, not in `fv/`, so that the fuzz targets and the breakage
+//! runner build `fictionet` without the explorer's `explore` feature.
 
 use fictionet_explore::{Bounds, Model, StateKey, explore};
 use fictionet_fv::spec::Spec;

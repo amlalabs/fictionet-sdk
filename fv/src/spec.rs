@@ -8,7 +8,8 @@
 //!   bytes, with the check after every step. This is what the binary
 //!   proofs are about: halting with status 0 on every input proves the
 //!   check after every step of every sequence the input can spell.
-//! - under the explorer, by the `explore` example: every choice in every
+//! - under the explorer, by the `fv` example of `fictionet-explore`
+//!   (`explore/examples/fv.rs`): every choice in every
 //!   state, within bounds, through `fictionet_explore::Model`, with
 //!   liveness read from the state graph.
 //! - under QEMU, by `cargo xtask fv`, the fuzz target built for riscv64.
