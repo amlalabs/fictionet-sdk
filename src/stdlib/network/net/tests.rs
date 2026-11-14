@@ -524,7 +524,7 @@ impl Element for Prompt {
         true
     }
 
-    fn closed(&mut self, _: fictionet::time::Instant, _: Plug) {}
+    fn closed(&mut self, _: fictionet::time::Instant, _: Plug, _: &Ending) {}
 }
 
 /// A test machine: it opens a connection for a SYN to its listening port,
@@ -669,7 +669,7 @@ impl Element for Eager {
         true
     }
 
-    fn closed(&mut self, _: Instant, _: Plug) {}
+    fn closed(&mut self, _: Instant, _: Plug, _: &Ending) {}
 }
 
 /// An element with one sandbox, its first plug, and an upstream, its
@@ -717,7 +717,7 @@ impl Element for Announcer {
         true
     }
 
-    fn closed(&mut self, _: Instant, _: Plug) {}
+    fn closed(&mut self, _: Instant, _: Plug, _: &Ending) {}
 }
 
 /// An element opened for one sandbox while the fabric runs: it carries
@@ -761,7 +761,7 @@ impl Element for Tap {
         true
     }
 
-    fn closed(&mut self, _: Instant, plug: Plug) {
+    fn closed(&mut self, _: Instant, plug: Plug, _: &Ending) {
         if self.sandbox == Some(plug) {
             self.sandbox = None;
         }
@@ -802,14 +802,14 @@ impl Element for Owned {
         }
     }
 
-    fn closed(&mut self, now: fictionet::time::Instant, plug: Plug) {
+    fn closed(&mut self, now: fictionet::time::Instant, plug: Plug, ending: &Ending) {
         match self {
-            Owned::Std(e) => e.closed(now, plug),
-            Owned::Prompt(e) => e.closed(now, plug),
-            Owned::Nag(e) => e.closed(now, plug),
-            Owned::Tap(e) => e.closed(now, plug),
-            Owned::Eager(e) => e.closed(now, plug),
-            Owned::Announcer(e) => e.closed(now, plug),
+            Owned::Std(e) => e.closed(now, plug, ending),
+            Owned::Prompt(e) => e.closed(now, plug, ending),
+            Owned::Nag(e) => e.closed(now, plug, ending),
+            Owned::Tap(e) => e.closed(now, plug, ending),
+            Owned::Eager(e) => e.closed(now, plug, ending),
+            Owned::Announcer(e) => e.closed(now, plug, ending),
         }
     }
 }
@@ -1363,7 +1363,7 @@ impl Element for Nag {
         true
     }
 
-    fn closed(&mut self, _: fictionet::time::Instant, _: Plug) {}
+    fn closed(&mut self, _: fictionet::time::Instant, _: Plug, _: &Ending) {}
 }
 /// Two routers whose default routes point at each other, once routers
 /// that keep the TTL and once routers that lower it: a packet with no

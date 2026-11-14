@@ -607,8 +607,8 @@ fn handshake_step(
             refuse(&format!("{} is already attached", hello.name));
             return None;
         }
-        Err(crate::AttachError::BadName) => {
-            refuse("name must be 1 to 255 bytes");
+        Err(error) => {
+            refuse(&error.to_string());
             return None;
         }
     };
@@ -644,6 +644,7 @@ fn handshake_step(
         memory_waiter: None,
         buf: vec![0u8; relay::MAX_MESSAGE + 1],
         closed: false,
+        unpaid: 0,
     };
     attacher.deliver(Arrival::from_socket(hello.name, hello.mtu, link));
     None
@@ -658,7 +659,7 @@ const QUEUE_LIMIT: usize = 32 << 20;
 /// MTU of 1500, with room to spare. A longer packet spills into the link's
 /// own buffer and is copied out whole, into storage paid from the same
 /// budget before it is made; with no room, it is dropped.
-const PACKET_SLOT: usize = 2048;
+pub(crate) const PACKET_SLOT: usize = 2048;
 
 /// The most blocks a link keeps for reuse.
 const POOLED: usize = 16;
@@ -681,6 +682,9 @@ pub(crate) struct SocketLink {
     buf: Vec<u8>,
     /// The connection is closed: every `recv` is `Closed`.
     closed: bool,
+    /// Packets too long for a block that the budget had no room to
+    /// copy out whole, dropped as they were read.
+    unpaid: u64,
 }
 
 /// Attaches the sandbox called `name` that came through `link` to the
@@ -804,6 +808,12 @@ impl Socket {
     pub(crate) fn done(&self) -> bool {
         self.ended && self.ingress.is_empty()
     }
+
+    /// How many packets too long for a block the sandbox's budget had no
+    /// room to copy out whole, which were dropped as they were read.
+    pub(crate) fn unpaid(&self) -> u64 {
+        self.link.unpaid
+    }
 }
 
 impl SocketLink {
@@ -876,8 +886,10 @@ impl SocketLink {
                     } else {
                         // Copied out of the link's buffer into storage the
                         // sandbox's budget pays for first. With no room, the
-                        // packet is dropped, as on a congested link.
+                        // packet is dropped, as on a congested link, and
+                        // counted: it is dropped before the world sees it.
                         let Some(mut whole) = Chunk::block(&self.memory, 0, n - 1) else {
+                            self.unpaid += 1;
                             continue;
                         };
                         whole
@@ -1076,6 +1088,7 @@ mod tests {
             memory_waiter: None,
             buf: vec![0u8; relay::MAX_MESSAGE + 1],
             closed: false,
+            unpaid: 0,
         };
         (link, Client(client))
     }

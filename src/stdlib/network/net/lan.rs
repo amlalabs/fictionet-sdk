@@ -8,7 +8,7 @@ use fictionet::time::Instant;
 use fictionet_buf::{Fork, Table};
 
 use super::super::route::Prefix;
-use super::{Element, Out, Plug, Role};
+use super::{Element, Ending, Out, Plug, Role};
 
 /// An IP LAN: an element that joins machines on one subnet, each a plug in
 /// [`Role::Member`] at its address, with one plug in [`Role::Gateway`] as
@@ -119,7 +119,7 @@ impl Element for Lan {
         }
     }
 
-    fn closed(&mut self, _: Instant, plug: Plug) {
+    fn closed(&mut self, _: Instant, plug: Plug, _: &Ending) {
         if let Some(addr) = self.by_plug.remove(&plug) {
             self.by_addr.remove(&addr);
         } else if self.gateway == Some(plug) {
