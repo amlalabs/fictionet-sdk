@@ -43,6 +43,11 @@ pub struct AsyncState {
     /// The wakers left at link ends by receives that found nothing, woken
     /// by the next send to the end or its close.
     pub(crate) at_ends: BTreeMap<LinkEnd, Left>,
+    /// The link ends the task being stepped has taken to use, which it
+    /// lets go when its poll ends. A pair's end belongs to no proc between
+    /// steps, since it moves with its interface from task to task, but
+    /// within a step it is taken once, however many packets go through it.
+    held: Vec<LinkEnd>,
 }
 
 /// A waker left at a link end. It stays there once woken, disarmed, so
@@ -202,6 +207,34 @@ impl AsyncState {
         left.armed = true;
     }
 
+    /// Makes `end` the stepped task's to use until its poll ends, if it is
+    /// not already.
+    pub(crate) fn hold(env: &mut Env<'_, AsyncState, RunProc>, end: LinkEnd) {
+        if !env.state().held.contains(&end) {
+            env.take(end);
+            env.state().held.push(end);
+        }
+    }
+
+    /// Lets go of `end` now, if the stepped task holds it: a wait the core
+    /// noted there, for a packet or for room, would ready the task in this
+    /// same step if the task itself sent or took at the other end. The
+    /// task's waker waits instead.
+    pub(crate) fn let_go(env: &mut Env<'_, AsyncState, RunProc>, end: LinkEnd) {
+        let held = &mut env.state().held;
+        if let Some(at) = held.iter().position(|&left| left == end) {
+            held.swap_remove(at);
+            env.let_go(end);
+        }
+    }
+
+    /// Lets go of every end the stepped task holds: its poll has ended.
+    fn let_go_all(env: &mut Env<'_, AsyncState, RunProc>) {
+        while let Some(end) = env.state().held.pop() {
+            env.let_go(end);
+        }
+    }
+
     /// Wakes the waker left at `end`: a packet was sent to it.
     pub(crate) fn woke_at(&mut self, end: LinkEnd) {
         if let Some(left) = self.at_ends.get_mut(&end)
@@ -315,6 +348,7 @@ impl Async {
         //    region sees it as ended. It may reach the world as it goes.
         let future = self.future.take();
         self.run.lend.lend(env, &self.waker, || drop(future));
+        AsyncState::let_go_all(env);
         // 3. The joiner's result, before the failure cancels the region
         //    the joiner may be waiting in.
         if let Some(join) = env.state().joins.get_mut(&self.seq) {
@@ -387,6 +421,7 @@ impl Step<AsyncState, RunProc> for Async {
         let polled = self.run.lend.lend(env, waker, || {
             future.as_mut().poll(&mut Context::from_waker(waker))
         });
+        AsyncState::let_go_all(env);
         env.state().tasks.current = None;
         match polled {
             Poll::Pending => {
@@ -417,6 +452,7 @@ impl Step<AsyncState, RunProc> for Async {
         env.state().tasks.live.remove(&self.seq);
         let future = self.future.take();
         self.run.lend.lend(env, &self.waker, || drop(future));
+        AsyncState::let_go_all(env);
     }
 }
 
