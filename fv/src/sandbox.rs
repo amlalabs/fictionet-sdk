@@ -54,7 +54,6 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
-use fictionet::prelude::*;
 use fictionet::stdlib::protocols::x509;
 use fictionet::stdlib::services::ca::Ca;
 use fictionet::stdlib::services::tls;
@@ -62,7 +61,7 @@ use fictionet::stdlib::web::httpd::{Body, Exchange, Handler, Reply};
 use fictionet::stdlib::web::{self, Request, Response};
 use fictionet::stdlib::world::net::{Limits, Pools};
 use fictionet::time::ms;
-use fictionet::{Cx, End, Interface, Packet, Seed};
+use fictionet::{Cx, End, Packet, Seed};
 use rustls::RunState;
 use rustls::client::ClientConnection;
 use rustls::pki_types::ServerName;
@@ -965,12 +964,12 @@ struct Sandboxes {
 impl Sandboxes {
     /// Every frame the world sent either sandbox, checked.
     async fn drain(&mut self, fcx: &Cx) {
-        while let Some(Ok(p)) = once(self.a.recv(fcx)).await {
+        while let Some(Ok(p)) = once(fcx.recv(&mut self.a)).await {
             if let Some(f) = read(&p) {
                 self.agent.heard(f);
             }
         }
-        while let Some(Ok(p)) = once(self.b.recv(fcx)).await {
+        while let Some(Ok(p)) = once(fcx.recv(&mut self.b)).await {
             // A frame that is not IP is addressed to no one, and so not to
             // the other sandbox.
             let f = read(&p).unwrap_or(Frame {

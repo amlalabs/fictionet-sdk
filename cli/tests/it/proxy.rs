@@ -195,7 +195,6 @@ impl World {
     fn with_packets(
         answer: impl Fn(&[u8]) -> Vec<fictionet::Packet> + Send + Sync + 'static,
     ) -> World {
-        use fictionet::{Interface, InterfaceExt};
         let answer = Arc::new(answer);
         let dir = temp::dir();
         let sock = dir.join("w.sock").to_str().unwrap().to_owned();
@@ -213,11 +212,12 @@ impl World {
             fictionet::Seed::from_u64(1),
             move |fcx| async move {
                 fcx.spawn(move |fcx| async move {
-                    while let Ok(mut sandbox) = attachments.next(&fcx).await {
+                    while let Ok(sandbox) = attachments.next(&fcx).await {
+                        let mut sandbox = fictionet::End::from(sandbox);
                         let seen = seen2.clone();
                         let answer = answer.clone();
                         fcx.spawn(move |fcx| async move {
-                            while let Ok(p) = sandbox.recv(&fcx).await {
+                            while let Ok(p) = fcx.recv(&mut sandbox).await {
                                 if let Some(addrs) = p.get(12..20) {
                                     seen.0.lock().unwrap().insert(addrs.try_into().unwrap());
                                     seen.1.notify_all();

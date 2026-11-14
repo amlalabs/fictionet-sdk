@@ -9,7 +9,7 @@ use std::net::IpAddr;
 use arbitrary::Arbitrary;
 use fictionet::prelude::*;
 use fictionet::stdlib::network::{icmp, ip, tcp, udp};
-use fictionet::{Interface, Packet, pair};
+use fictionet::{Packet, pair};
 use fictionet_fuzz::{fix_checksums, poll_once, settle, world};
 use libfuzzer_sys::fuzz_target;
 
@@ -57,7 +57,7 @@ fuzz_target!(|steps: Vec<Step>| {
             });
             fcx.spawn(move |fcx| async move {
                 let mut i = i;
-                while let Ok(p) = i.recv(&fcx).await {
+                while let Ok(p) = fcx.recv(&mut i).await {
                     if let Some(r) = icmp::echo_reply(&p, addr) {
                         i.send(r);
                     }
@@ -80,7 +80,7 @@ fuzz_target!(|steps: Vec<Step>| {
         settle(&fcx, 8).await;
         // Drain what the machines sent back.
         for raw in &mut raws {
-            while let Some(Ok(_)) = poll_once(raw.recv(&fcx)).await {}
+            while let Some(Ok(_)) = poll_once(fcx.recv(raw)).await {}
         }
     });
 });
