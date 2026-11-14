@@ -1,3 +1,5 @@
+#[cfg(feature = "explore")]
+use super::StreamMutation;
 use fictionet::stdlib::dissect::{Decoded, KeyLog, Match, Place, Protocol, Registry, Selection};
 use fictionet::stdlib::layer::Termination;
 use fictionet::stdlib::network::Transport;
@@ -12,6 +14,8 @@ use fictionet::stdlib::network::Transport;
 /// returning [`Match::More`] at 64 bytes also rejects it; lower-priority
 /// matchers do not run. Undecided and rejected conversations are not waiting.
 pub struct Conversation {
+    #[cfg(feature = "explore")]
+    mutation: StreamMutation,
     ports: (u16, u16),
     alpn: Option<String>,
     name: Option<String>,
@@ -31,6 +35,8 @@ pub struct Conversation {
 /// A complete exploration key must include those components separately.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SelectionState {
+    #[cfg(feature = "explore")]
+    mutation: StreamMutation,
     ports: (u16, u16),
     alpn: Option<String>,
     name: Option<String>,
@@ -43,9 +49,17 @@ pub struct SelectionState {
 }
 
 impl Conversation {
+    /// Selects a production selection mutation.
+    #[cfg(feature = "explore")]
+    pub fn with_mutation(mut self, mutation: StreamMutation) -> Self {
+        self.mutation = mutation;
+        self
+    }
     /// Copies selection state without copying the registered protocol implementations.
     pub fn selection_state(&self) -> SelectionState {
         SelectionState {
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
             ports: self.ports,
             alpn: self.alpn.clone(),
             name: self.name.clone(),
@@ -61,6 +75,8 @@ impl Conversation {
     /// for a capture with the TLS secrets in `keys`.
     pub fn new(port_a: u16, port_b: u16, registry: Registry, keys: KeyLog) -> Self {
         Self {
+            #[cfg(feature = "explore")]
+            mutation: StreamMutation::Correct,
             ports: (port_a, port_b),
             name: None,
             alpn: None,
@@ -124,6 +140,16 @@ impl Conversation {
         }
     }
 
+    /// Ends captured bytes and marks a message cut short by an unclean end.
+    pub fn end_captured(&mut self, dir: bool, how: Termination, d: &mut Decoded) -> bool {
+        let cut = self.waiting(dir);
+        self.end(dir, how, d);
+        if cut && !how.is_clean() {
+            d.tag("incomplete");
+        }
+        cut
+    }
+
     /// Processes ordered bytes and appends completed messages to `d`.
     /// `place` locates this chunk in the current packet. Earlier prefix bytes
     /// receive reassembly buffers. TLS reads its keys from the
@@ -163,7 +189,13 @@ impl Conversation {
                 // prefix now, including a peer that may never send again.
                 for j in [1 - i, i] {
                     if self.lost_early[j] {
-                        protocol.lost(j != 0);
+                        #[cfg(feature = "explore")]
+                        let tell = self.mutation != StreamMutation::OmitGap;
+                        #[cfg(not(feature = "explore"))]
+                        let tell = true;
+                        if tell {
+                            protocol.lost(j != 0);
+                        }
                     }
                     let held = &mut self.prefix[j];
                     if !held.is_empty() {
@@ -180,7 +212,13 @@ impl Conversation {
                         held.clear();
                     }
                     if self.ended_early[j] {
-                        protocol.end(j != 0, Termination::Fin, d);
+                        #[cfg(feature = "explore")]
+                        let tell = self.mutation != StreamMutation::OmitEarlyEnd;
+                        #[cfg(not(feature = "explore"))]
+                        let tell = true;
+                        if tell {
+                            protocol.end(j != 0, Termination::Fin, d);
+                        }
                     }
                 }
                 protocol.data(dir, bytes, place, d);

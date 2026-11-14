@@ -19,8 +19,35 @@ use rustls::{
     Tls13CipherSuite,
 };
 
+/// Deliberately breaks one record-processing rule during exploration.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TlsMutation {
+    #[default]
+    /// Preserves every production rule.
+    Correct,
+    /// Retries old nonces after authentication fails.
+    CheckSeq,
+    /// Advances the sequence after authentication fails.
+    KeepSeq,
+    /// Omits the application key trial during the handshake.
+    AppAtZero,
+    /// Applies a key update to the opposite direction.
+    UpdateOwn,
+    /// Retains the old sequence after a key update.
+    ResetSeq,
+    /// Omits evidence of an unopened record.
+    MarkUnopened,
+    /// Treats a cut or unopened final record as complete.
+    WholeEnd,
+    /// Forwards plaintext from refused content types or handshake keys.
+    AppDataOnly,
+}
+
 /// One TLS connection: what its hellos said, and its keys.
 struct Tls {
+    #[cfg(feature = "explore")]
+    mutation: TlsMutation,
     registry: Registry,
     /// The capture's TLS secrets.
     key_log: KeyLog,
@@ -82,6 +109,8 @@ pub struct TlsSession {
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TlsSnapshot {
+    #[cfg(feature = "explore")]
+    mutation: TlsMutation,
     ports: (u16, u16),
     client_random: Option<Vec<u8>>,
     client: Option<usize>,
@@ -104,6 +133,8 @@ pub struct TlsSnapshot {
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct TrafficSnapshot {
+    #[cfg(feature = "explore")]
+    mutation: TlsMutation,
     suite: u16,
     phase: TrafficPhase,
     seq: u64,
@@ -141,11 +172,19 @@ impl HandshakeState {
 }
 
 impl TlsSession {
+    /// Selects a production-rule mutation for a bounded exploration.
+    #[cfg(feature = "explore")]
+    pub fn with_mutation(mut self, mutation: TlsMutation) -> Self {
+        self.tls.mutation = mutation;
+        self
+    }
     /// Copies the session state without opening records or consuming output.
     #[doc(hidden)]
     pub fn snapshot(&self) -> TlsSnapshot {
         let tls = &self.tls;
         TlsSnapshot {
+            #[cfg(feature = "explore")]
+            mutation: tls.mutation,
             ports: tls.ports,
             client_random: tls.client_random.clone(),
             client: tls.client,
@@ -155,6 +194,8 @@ impl TlsSession {
             alpn: tls.alpn.clone(),
             keys: std::array::from_fn(|i| {
                 tls.keys[i].as_ref().map(|key| TrafficSnapshot {
+                    #[cfg(feature = "explore")]
+                    mutation: key.mutation,
                     suite: u16::from(key.suite.common.suite),
                     phase: key.phase,
                     seq: key.seq,
@@ -262,6 +303,8 @@ impl Protocol for TlsSession {
             .as_ref()
             .is_some_and(|dir| !dir.waiting() && dir.failed().is_none())
             && !self.tls.unopened[i];
+        #[cfg(feature = "explore")]
+        let whole = whole || self.tls.mutation == TlsMutation::WholeEnd;
         if let Some(dir) = &mut self.dirs[i] {
             // The end comes in a later packet than the bytes, or in none.
             dir.placement().packet(Place::default());
@@ -372,6 +415,8 @@ enum TrafficPhase {
 /// phase replaces the handshake phase; each KeyUpdate replaces this key.
 /// rustls owns the key schedule and record authentication.
 struct DirKeys {
+    #[cfg(feature = "explore")]
+    mutation: TlsMutation,
     suite: &'static Tls13CipherSuite,
     phase: TrafficPhase,
     key: CryptoBox<RecordDecrypter>,
@@ -423,6 +468,8 @@ impl DirKeys {
         }
         let secret = OkmBlock::new(secret);
         Some(Self {
+            #[cfg(feature = "explore")]
+            mutation: TlsMutation::Correct,
             suite,
             phase,
             key: decrypter(suite, &secret),
@@ -436,11 +483,26 @@ impl DirKeys {
         let expander = self.suite.hkdf_provider.expander_for_okm(&self.secret);
         self.secret = derive_next_traffic_secret(&expander);
         self.key = decrypter(self.suite, &self.secret);
+        #[cfg(feature = "explore")]
+        if self.mutation == TlsMutation::ResetSeq {
+            return;
+        }
         self.seq = 0;
     }
 
     fn open(&mut self, body: &[u8]) -> Option<(u8, Vec<u8>, bool)> {
-        let (kind, plain) = open_with(&mut self.key, self.seq, body)?;
+        let opened = open_with(&mut self.key, self.seq, body);
+        #[cfg(feature = "explore")]
+        let opened = if self.mutation == TlsMutation::CheckSeq && opened.is_none() {
+            (0..self.seq).find_map(|seq| open_with(&mut self.key, seq, body))
+        } else {
+            opened
+        };
+        #[cfg(feature = "explore")]
+        if self.mutation == TlsMutation::KeepSeq && opened.is_none() {
+            self.seq = self.seq.checked_add(1)?;
+        }
+        let (kind, plain) = opened?;
         self.seq = self.seq.checked_add(1)?;
         Some((kind, plain, self.phase == TrafficPhase::Application))
     }
@@ -479,6 +541,8 @@ fn handshake_name(kind: HandshakeType) -> &'static str {
 impl Tls {
     fn new(ports: (u16, u16), registry: Registry, key_log: KeyLog) -> Self {
         Self {
+            #[cfg(feature = "explore")]
+            mutation: TlsMutation::Correct,
             ports,
             registry,
             key_log,
@@ -531,11 +595,19 @@ impl Tls {
                         let phase = if handshake && entry.line.label == labels[0] {
                             TrafficPhase::Handshake
                         } else if entry.line.label == labels[1] {
+                            #[cfg(feature = "explore")]
+                            if self.mutation == TlsMutation::AppAtZero && self.keys[i].is_some() {
+                                return None;
+                            }
                             TrafficPhase::Application
                         } else {
                             return None;
                         };
                         let mut key = DirKeys::new(suite, &entry.line.secret, phase)?;
+                        #[cfg(feature = "explore")]
+                        {
+                            key.mutation = self.mutation;
+                        }
                         let opened = key.open(body)?;
                         Some((key, entry.clone(), opened))
                     })
@@ -622,6 +694,10 @@ impl Tls {
                 match opened {
                     None => {
                         self.unopened[i] = true;
+                        #[cfg(feature = "explore")]
+                        if self.mutation == TlsMutation::MarkUnopened {
+                            self.unopened[i] = false;
+                        }
                         l.summary = format!("{version} Application Data, encrypted");
                         let why = if !self.tls13 {
                             "only TLS 1.3 is decrypted; download the capture to decrypt it in Wireshark"
@@ -638,6 +714,9 @@ impl Tls {
                         d.tag("decrypted");
                         let pb = d.buffer("Decrypted TLS", plain.clone());
                         l.note("Decryption", format!("decrypted {} bytes", plain.len()));
+                        let forwarded = inner == 23 && app;
+                        #[cfg(feature = "explore")]
+                        let forwarded = forwarded || self.mutation == TlsMutation::AppDataOnly;
                         match inner {
                             22 => {
                                 let mut hl =
@@ -645,9 +724,16 @@ impl Tls {
                                 let names =
                                     self.handshake_records(i, &plain, pb, 0, d, &mut hl, true);
                                 // A KeyUpdate counts only under the application key.
+                                let update_dir = i;
+                                #[cfg(feature = "explore")]
+                                let update_dir = if self.mutation == TlsMutation::UpdateOwn {
+                                    1 - i
+                                } else {
+                                    update_dir
+                                };
                                 if self.key_update[i].take().is_some()
                                     && app
-                                    && let Some(k) = self.keys[i].as_mut()
+                                    && let Some(k) = self.keys[update_dir].as_mut()
                                 {
                                     k.update();
                                 }
@@ -668,7 +754,7 @@ impl Tls {
                             // the handshake key, and refuses any other
                             // content type, so neither is part of the
                             // stream the protocol inside reads.
-                            23 if app => {
+                            _ if forwarded => {
                                 l.summary = format!(
                                     "{version} Application Data, {} bytes decrypted",
                                     plain.len()

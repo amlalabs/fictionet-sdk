@@ -45,7 +45,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 use fictionet_buf::Fork;
 use ring::aead;
@@ -61,9 +61,8 @@ use rustls::crypto::{
 };
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
 use rustls::server::ServerConnection;
-use rustls::time_provider::TimeProvider;
 use rustls::{
-    ClientConfig, ConnectionTrafficSecrets, ContentType, ProtocolVersion, RootCertStore,
+    ClientConfig, ConnectionTrafficSecrets, ContentType, ProtocolVersion, RootCertStore, RunState,
     ServerConfig, SupportedCipherSuite, Tls13CipherSuite,
 };
 
@@ -138,19 +137,18 @@ pub const NOW: u64 = 1_900_000_000;
 
 /// The random numbers of one run: SplitMix64 from a seed. Not secure;
 /// what matters here is that it repeats.
-#[derive(Debug)]
-pub struct Random(Mutex<u64>);
+#[derive(Debug, Clone)]
+pub struct Random(u64);
 
 impl Random {
-    pub fn new(seed: u64) -> Arc<Random> {
-        Arc::new(Random(Mutex::new(seed)))
+    pub fn new(seed: u64) -> Random {
+        Random(seed)
     }
 
-    pub fn bytes(&self, out: &mut [u8]) {
-        let mut state = self.0.lock().expect("one thread");
+    pub fn bytes(&mut self, out: &mut [u8]) {
         for chunk in out.chunks_mut(8) {
-            *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-            let mut z = *state;
+            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = self.0;
             z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
             z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
             z ^= z >> 31;
@@ -160,26 +158,27 @@ impl Random {
 }
 
 impl SecureRandom for Random {
-    fn fill(&self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
+    fn fill(&mut self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
         self.bytes(buf);
         Ok(())
     }
-}
 
-/// A clock that always says [`NOW`].
-#[derive(Debug)]
-pub struct FixedTime;
-
-impl TimeProvider for FixedTime {
-    fn current_time(&self) -> Option<UnixTime> {
-        Some(UnixTime::since_unix_epoch(std::time::Duration::from_secs(
-            NOW,
-        )))
+    fn fork(&self) -> Box<dyn SecureRandom> {
+        Box::new(self.clone())
     }
 }
 
+/// The run state of one run: its random numbers are `random`'s, and the
+/// time is always [`NOW`].
+pub fn run_state(random: Random) -> RunState {
+    RunState::new(
+        Box::new(random),
+        UnixTime::since_unix_epoch(std::time::Duration::from_secs(NOW)),
+    )
+}
+
 /// A key exchange group. *ring*'s groups draw their private keys from the
-/// provider's random numbers, here [`Random`].
+/// run state's random numbers, here [`Random`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Group {
     X25519,
@@ -195,19 +194,14 @@ impl Group {
     }
 }
 
-/// A *ring* provider whose randomness is `random` and whose groups are
+/// A *ring* provider whose suites are `suites` and whose groups are
 /// `groups`, in that order of preference.
-pub fn provider(
-    random: &Arc<Random>,
-    suites: Vec<SupportedCipherSuite>,
-    groups: &[Group],
-) -> CryptoProvider {
+pub fn provider(suites: Vec<SupportedCipherSuite>, groups: &[Group]) -> CryptoProvider {
     let ring = rustls::crypto::ring::default_provider();
     CryptoProvider {
         cipher_suites: suites,
         kx_groups: groups.iter().map(|&group| group.kx()).collect(),
         signature_verification_algorithms: ring.signature_verification_algorithms,
-        secure_random: random.clone(),
         key_provider: ring.key_provider,
     }
 }
@@ -434,8 +428,8 @@ fn sent(side: Side, record: &[u8]) {
         }
         // RFC 8446 section 6.2, Record.tla FatalEnds: after a fatal error
         // the connection is closed and nothing more is protected.
-        // the code as it is breaks it (close_notify after a received fatal alert)
-        // input: findings/tls/close_notify-after-fatal-alert
+        // mutant: rustls/src/common_state.rs:1151 `self.sending_closed = true;` -> `let _ = ();`
+        // input: seed-21
         assert!(!s.failed, "a record is protected after a fatal error");
         // RFC 8446 section 6.1, Record.tla NoSendAfterClose: close_notify
         // says the sender will send no more messages.
@@ -915,8 +909,15 @@ impl Party {
                     .map(|e| e.next);
                 // RFC 8446 section 6.1, Record.tla NoSendAfterClose:
                 // close_notify says the sender will send no more messages.
-                // the code as it is breaks it (data, and the KeyUpdate reply, after close_notify)
-                // input: seed-14, findings/tls/keyupdate-reply-after-close_notify
+                // Data written after close_notify: rustls refuses it twice
+                // over, in the writer and where it seals, so the mutant
+                // takes two lines:
+                // mutant: rustls/src/conn.rs:394 `match self.core.common_state.sending_closed() {` -> `match false {`
+                // mutant: rustls/src/common_state.rs:836 `if self.sending_closed {` -> `if false {`
+                // input: seed-14
+                // The reply to a KeyUpdate request after close_notify:
+                // mutant: rustls/src/common_state.rs:1391 `Ok(!self.sending_closed && self.queued_key_update_message.is_none())` -> `Ok(self.queued_key_update_message.is_none())`
+                // input: seed-20
                 assert_eq!(
                     on_wire,
                     Some(count),
@@ -926,8 +927,8 @@ impl Party {
         }
         // RFC 8446 section 6.2, Layer.tla: after a fatal error nothing more
         // goes out, whatever the application asks for.
-        // the code as it is breaks it (close_notify in the clear after a received fatal alert)
-        // input: findings/tls/plaintext-close_notify-after-fatal-alert
+        // mutant: rustls/src/common_state.rs:1151 `self.sending_closed = true;` -> `let _ = ();`
+        // input: seed-22
         assert!(
             !(self.silent && !out.is_empty()),
             "bytes are sent after a fatal error"
@@ -955,8 +956,8 @@ impl Party {
         Some((key.as_ref().to_vec(), iv.as_ref().try_into().ok()?, count))
     }
 
-    fn process(&mut self) {
-        let result = self.conn.process_new_packets();
+    fn process(&mut self, shared: &mut RunState) {
+        let result = self.conn.process_new_packets(shared);
         // RFC 8446 section 6.2, Layer.tla: a failure is sticky. Every call
         // after the first error fails too.
         // mutant: rustls/src/conn.rs:1041 `return Err(e);` -> `return Ok(self.common_state.current_io_state());`
@@ -991,7 +992,7 @@ impl Party {
         }
     }
 
-    fn deliver(&mut self, bytes: &[u8]) {
+    fn deliver(&mut self, bytes: &[u8], shared: &mut RunState) {
         let mut rest = bytes;
         for _ in 0..ROUNDS {
             if rest.is_empty() {
@@ -1002,7 +1003,7 @@ impl Party {
             let taken = before - rest.len();
             self.inbound
                 .extend_from_slice(&bytes[bytes.len() - before..][..taken]);
-            self.process();
+            self.process(shared);
             if taken == 0 {
                 break;
             }
@@ -1198,7 +1199,7 @@ const OPS: u8 = Op::Flush as u8 + 1;
 pub fn run(data: &[u8]) {
     with_log(|log| *log = Log::default());
     let mut input = Input::new(data);
-    let random = Random::new(input.u64());
+    let mut shared = run_state(Random::new(input.u64()));
     let config = input.u8();
     let retry = config & 1 == 1;
     let name_ok = config & 2 == 0;
@@ -1206,13 +1207,11 @@ pub fn run(data: &[u8]) {
 
     let mut server_suites = watched_suites(Side::Server).to_vec();
     server_suites.rotate_left(first);
-    let server = ServerConfig::builder_with_details(
-        Arc::new(provider(&random, server_suites, &[Group::X25519])),
-        Arc::new(FixedTime),
-    )
-    .with_protocol_versions(&[&rustls::version::TLS13])
-    .expect("TLS 1.3")
-    .with_no_client_auth();
+    let server =
+        ServerConfig::builder_with_provider(Arc::new(provider(server_suites, &[Group::X25519])))
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .expect("TLS 1.3")
+            .with_no_client_auth();
     let (chain, key) = server_chain();
     let mut server = server.with_single_cert(chain, key).expect("the key fits");
     // Secret extraction lets the harness read rustls's sending key and
@@ -1223,14 +1222,10 @@ pub fn run(data: &[u8]) {
     } else {
         &[Group::X25519, Group::P256]
     };
-    let mut client = ClientConfig::builder_with_details(
-        Arc::new(provider(
-            &random,
-            watched_suites(Side::Client).to_vec(),
-            groups,
-        )),
-        Arc::new(FixedTime),
-    )
+    let mut client = ClientConfig::builder_with_provider(Arc::new(provider(
+        watched_suites(Side::Client).to_vec(),
+        groups,
+    )))
     .with_protocol_versions(&[&rustls::version::TLS13])
     .expect("TLS 1.3")
     .with_root_certificates(roots())
@@ -1240,9 +1235,10 @@ pub fn run(data: &[u8]) {
     let client = ClientConnection::new(
         Arc::new(client),
         ServerName::try_from(name).expect("a name"),
+        &mut shared,
     )
     .expect("a client");
-    let server = ServerConnection::new(Arc::new(server)).expect("a server");
+    let server = ServerConnection::new(Arc::new(server), &mut shared).expect("a server");
 
     let mut parties = [
         Party::new(Side::Client, client.into()),
@@ -1267,7 +1263,7 @@ pub fn run(data: &[u8]) {
                 if n > 0 {
                     let i = input.below(n);
                     let chunk = channels[to].chunks.remove(i).expect("in range");
-                    deliver(&mut parties, to, &chunk, name_ok);
+                    deliver(&mut parties, to, &chunk, name_ok, &mut shared);
                 }
             }
             o if o == Op::DeliverPart as u8 => {
@@ -1277,7 +1273,7 @@ pub fn run(data: &[u8]) {
                     if !later.is_empty() {
                         channels[to].chunks.push_front(later.to_vec());
                     }
-                    deliver(&mut parties, to, now, name_ok);
+                    deliver(&mut parties, to, now, name_ok, &mut shared);
                 }
             }
             o if o == Op::Drop as u8 => {
@@ -1349,10 +1345,10 @@ pub fn run(data: &[u8]) {
                 let _ = parties[side].conn.send_close_notify();
                 parties[side].drain();
             }
-            _ => flush(&mut parties, &mut channels, name_ok),
+            _ => flush(&mut parties, &mut channels, name_ok, &mut shared),
         }
     }
-    flush(&mut parties, &mut channels, name_ok);
+    flush(&mut parties, &mut channels, name_ok, &mut shared);
 }
 
 fn pump(parties: &mut [Party; 2], channels: &mut [Channel; 2], side: usize) {
@@ -1362,8 +1358,14 @@ fn pump(parties: &mut [Party; 2], channels: &mut [Channel; 2], side: usize) {
     }
 }
 
-fn deliver(parties: &mut [Party; 2], to: usize, bytes: &[u8], name_ok: bool) {
-    parties[to].deliver(bytes);
+fn deliver(
+    parties: &mut [Party; 2],
+    to: usize,
+    bytes: &[u8],
+    name_ok: bool,
+    shared: &mut RunState,
+) {
+    parties[to].deliver(bytes, shared);
     let [client, server] = parties;
     let (me, peer) = if to == 0 {
         (&*client, &*server)
@@ -1373,7 +1375,12 @@ fn deliver(parties: &mut [Party; 2], to: usize, bytes: &[u8], name_ok: bool) {
     check(me, peer, name_ok);
 }
 
-fn flush(parties: &mut [Party; 2], channels: &mut [Channel; 2], name_ok: bool) {
+fn flush(
+    parties: &mut [Party; 2],
+    channels: &mut [Channel; 2],
+    name_ok: bool,
+    shared: &mut RunState,
+) {
     for _ in 0..ROUNDS {
         pump(parties, channels, 0);
         pump(parties, channels, 1);
@@ -1382,7 +1389,7 @@ fn flush(parties: &mut [Party; 2], channels: &mut [Channel; 2], name_ok: bool) {
         }
         for to in [0, 1] {
             while let Some(chunk) = channels[to].chunks.pop_front() {
-                deliver(parties, to, &chunk, name_ok);
+                deliver(parties, to, &chunk, name_ok, shared);
             }
         }
     }
@@ -1595,6 +1602,36 @@ pub fn seeds() -> Vec<Vec<u8>> {
             .flush()
             .record(C, CCS, &[1])
             .write(S, 4)
+            .flush()
+            .0,
+        // 20: the server closes, then the client asks it to update its
+        // keys.
+        Script::new(0)
+            .flush()
+            .op(Op::Close, S, &[])
+            .op(Op::KeyUpdate, C, &[])
+            .flush()
+            .0,
+        // 21: an application data record to the client is corrupted, so the
+        // client sends a fatal alert; the server, which received it, then
+        // closes.
+        Script::new(0)
+            .flush()
+            .write(S, 40)
+            .op(Op::Pump, S, &[])
+            .op(Op::Corrupt, C, &[0, 0, 0, 20, 1])
+            .flush()
+            .op(Op::Close, S, &[])
+            .flush()
+            .0,
+        // 22: the ClientHello's message type is corrupted, so the server
+        // sends a fatal alert in the clear; the client, which received
+        // it, then closes.
+        Script::new(0)
+            .op(Op::Pump, C, &[])
+            .op(Op::Corrupt, S, &[0, 0, 0, 5, 7])
+            .flush()
+            .op(Op::Close, C, &[])
             .flush()
             .0,
     ]

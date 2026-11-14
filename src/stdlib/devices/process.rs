@@ -12,14 +12,18 @@
 //! at its next scan.
 //!
 //! Nothing here reads a clock. [`Plant::advance`] takes the time to run to,
-//! and [`drive`] is a small task that passes the world's clock to it.
+//! and [`Clock`] is a step that passes the world's clock to it: [`drive`]
+//! runs one in a task of a run, and a world that forks runs one as a proc.
 
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
 use fictionet::Cx;
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
+use fictionet::world::{Env, Step};
+use fictionet_buf::Fork;
 
 /// A physical process: the state of a plant that devices measure and act
 /// on. Implement it for the world's own plant model.
@@ -115,19 +119,65 @@ impl<P: Process> Plant<P> {
     }
 }
 
-/// Starts a task that keeps `plant` at the world's clock: every step it
-/// advances the plant to [`Cx::now`]. The task ends when the caller's
-/// region is cancelled.
+/// Starts a task that keeps `plant` at the world's clock: it runs a
+/// [`Clock`] on the plant. The task ends when the caller's region is
+/// cancelled.
 pub fn drive<P: Process>(fcx: &Cx, plant: Shared<Plant<P>>) {
-    let step = plant.lock().step();
+    let every = plant.lock().step();
     fcx.spawn(move |fcx| async move {
-        loop {
-            plant.lock().advance(fcx.now());
-            if fcx.sleep(step).await.is_err() {
-                return Ok(());
-            }
-        }
+        // A cancel does not end a step run in a task, and the clock never
+        // finishes, so the task races it with the cancel of its region.
+        let _ = fcx.race(None, fcx.run(Clock::new(plant, every))).await;
+        Ok(())
     });
+}
+
+/// What a [`Clock`] keeps at the world's clock, found through the world's
+/// state `S` or held by the clock itself.
+pub trait Clocked<S> {
+    /// Runs what it keeps up to `to`.
+    fn advance(&mut self, state: &mut S, to: Instant);
+}
+
+/// A shared plant is held by its clock, and the world's state has no part
+/// in it.
+impl<S, P: Process> Clocked<S> for Shared<Plant<P>> {
+    fn advance(&mut self, _: &mut S, to: Instant) {
+        self.lock().advance(to);
+    }
+}
+
+/// A step that keeps a plant at the world's clock: when it is stepped it
+/// advances the plant to the world's time, then waits one period. It runs
+/// until it is cancelled, in any world: in a run's task with
+/// [`Cx::run`], as [`drive`] does, or as a proc of a world that forks,
+/// with the plant in the world's state and `H` a [`Clocked`] that finds
+/// it there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+pub struct Clock<H> {
+    plant: H,
+    every: Duration,
+}
+
+impl<H> Clock<H> {
+    /// A clock that advances `plant` every `every`, which must not be
+    /// zero, starting when it is first stepped.
+    pub fn new(plant: H, every: Duration) -> Clock<H> {
+        assert!(!every.is_zero(), "a plant clock's period must not be zero");
+        Clock { plant, every }
+    }
+}
+
+impl<S, P, H: Clocked<S>> Step<S, P> for Clock<H> {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        let now = env.now();
+        self.plant.advance(env.state(), now);
+        env.wake_at(now + self.every)
+            .expect("a period is not zero, so the next tick is later than now");
+        Poll::Pending
+    }
 }
 
 /// A small example process: a tank filled through an inflow valve and
@@ -211,5 +261,91 @@ impl Process for Tank {
         let outflow = if self.running() { self.outflow } else { 0.0 };
         let level = self.level + (inflow - outflow) * dt.as_secs_f64() / self.area;
         self.level = level.clamp(0.0, self.height);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fictionet::stdlib::network::{NetState, Network};
+    use fictionet::stdlib::{Proc, Procs};
+    use fictionet::time::ms;
+    use fictionet::world::World;
+
+    /// Notes the time of each scan.
+    struct Scans(Shared<Vec<Instant>>);
+
+    impl Wired<Tank> for Scans {
+        fn scan(&mut self, now: Instant, _: &mut Tank) {
+            self.0.lock().push(now);
+        }
+    }
+
+    #[test]
+    fn a_driven_plant_keeps_to_the_clock_of_a_run_until_it_is_cancelled() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(1),
+            |fcx| async move {
+                let scans = shared(Vec::new());
+                let plant = shared(
+                    Plant::new(Tank::default(), ms(50)).device(shared(Scans(scans.clone()))),
+                );
+                drive(&fcx, plant.clone());
+                fcx.sleep(ms(125)).await?;
+                assert_eq!(plant.lock().now(), Instant::ZERO + ms(100));
+                assert_eq!(*scans.lock(), [Instant::ZERO, Instant::ZERO + ms(50)]);
+                // The lab ends only if the clock's task ends with the cancel.
+                fcx.cancel();
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    /// A world's state with the times its plant was advanced to.
+    #[derive(Default, Fork)]
+    struct Line {
+        network: NetState,
+        advanced: Vec<Instant>,
+    }
+
+    impl Network for Line {
+        fn network(&mut self) -> &mut NetState {
+            &mut self.network
+        }
+    }
+
+    /// The procs of a world whose own proc is its plant's clock.
+    struct Clocks;
+
+    impl Procs for Clocks {
+        type Own = Clock<InLine>;
+        type Stack = std::convert::Infallible;
+    }
+
+    /// Finds the plant in a [`Line`].
+    #[derive(Fork)]
+    struct InLine;
+
+    impl Clocked<Line> for InLine {
+        fn advance(&mut self, line: &mut Line, to: Instant) {
+            line.advanced.push(to);
+        }
+    }
+
+    #[test]
+    fn a_clock_runs_as_a_proc_of_a_world_that_forks() {
+        let at = |m| Instant::ZERO + ms(m);
+        let mut world: World<Line, Proc<Clocks>> = World::new(Line::default());
+        world.spawn(None, Proc::Own(Clock::new(InLine, ms(50))));
+        world.step(at(0)).unwrap();
+        world.step(at(50)).unwrap();
+        assert_eq!(world.deadline(), Some(at(100)));
+        let mut fork = world.fork();
+        world.step(at(100)).unwrap();
+        fork.step(at(150)).unwrap();
+        assert_eq!(world.state().advanced, [at(0), at(50), at(100)]);
+        assert_eq!(fork.state().advanced, [at(0), at(50), at(150)]);
+        assert_eq!(fork.deadline(), Some(at(200)));
     }
 }
