@@ -362,3 +362,37 @@ fn a_child_node_bounds_its_own_buffers_and_retiring_it_gives_everything_back() {
     assert_eq!(used(&world, node), 0);
     assert!(world.next_misstep().is_none());
 }
+
+#[test]
+fn a_bare_charge_is_admitted_as_a_piece_is() {
+    let (mut world, [a, b], [from, to]) = two(100);
+    let charge = as_proc(&mut world, a, |env| env.charge(70)).unwrap();
+    let filler = as_proc(&mut world, b, |env| env.charge(40)).unwrap();
+    // No room: the charge comes back as it was, and its payer still pays.
+    let charge = as_proc(&mut world, b, |env| env.room().admit_charge(charge)).unwrap_err();
+    assert_eq!((used(&world, from), used(&world, to)), (70, 40));
+    as_proc(&mut world, b, |env| env.release(filler));
+    let charge = as_proc(&mut world, b, |env| env.room().admit_charge(charge)).unwrap();
+    assert_eq!((used(&world, from), used(&world, to)), (0, 70));
+    // It is the receiver's own now: it admits it again for nothing, and
+    // gives it back itself.
+    as_proc(&mut world, b, |env| {
+        let charge = env.room().admit_charge(charge).unwrap();
+        env.release(charge);
+    });
+    assert_eq!((used(&world, from), used(&world, to)), (0, 0));
+    assert!(world.next_misstep().is_none());
+}
+
+#[test]
+fn a_charge_whose_payer_retired_is_paid_for_afresh() {
+    let (mut world, [a, b], [from, to]) = two(100);
+    let charge = as_proc(&mut world, a, |env| env.charge(20)).unwrap();
+    world.cancel(a);
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    let charge = as_proc(&mut world, b, |env| env.room().admit_charge(charge)).unwrap();
+    assert_eq!((used(&world, from), used(&world, to)), (0, 20));
+    as_proc(&mut world, b, |env| env.release(charge));
+    assert_eq!(used(&world, to), 0);
+    assert!(world.next_misstep().is_none());
+}
