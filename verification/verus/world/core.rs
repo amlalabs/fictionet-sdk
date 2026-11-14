@@ -114,6 +114,16 @@ verus! {
 
     #[cfg(verus_world)]
     impl Core {
+        /// What every call on the core keeps.
+        pub open(in crate::world) spec fn kept(&self) -> bool {
+            self.procs.paired()
+        }
+
+        /// Whether `id` names a proc that has not retired.
+        pub open(in crate::world) spec fn has_proc(&self, id: ProcId) -> bool {
+            self.procs.rest_at(id.0).is_some()
+        }
+
         /// The earliest wake time of any proc: the time of the least key
         /// the procs name, if that key is a wake.
         pub open(in crate::world) spec fn first_wake_spec(&self) -> Option<Instant> {

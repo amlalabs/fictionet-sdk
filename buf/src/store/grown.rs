@@ -359,9 +359,36 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
     /// # Panics
     ///
     /// If `range` starts after it ends.
-    #[cfg_attr(all(verus_keep_ghost, verus_store), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_store), verus_spec(result =>
+        requires vstd::laws_cmp::obeys_cmp::<K>(),
+            !verus_proofs::bounds_cross(vstd::std_specs::range::RangeBoundsSpec::spec_start_bound(&range),
+                vstd::std_specs::range::RangeBoundsSpec::spec_end_bound(&range)),
+        ensures
+            vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result) is Some,
+            verus_proofs::entries_within(self@, vstd::std_specs::iter::IteratorSpec::remaining(&result),
+                vstd::std_specs::range::RangeBoundsSpec::spec_start_bound(&range),
+                vstd::std_specs::range::RangeBoundsSpec::spec_end_bound(&range))
+    ))]
     pub fn range(&self, range: impl RangeBounds<K>) -> impl Iterator<Item = (&K, &V)> {
-        self.0.range(range)
+        #[cfg(all(verus_keep_ghost, verus_store))]
+        proof! { broadcast use vstd::std_specs::btree::axiom_deref_key_ordering_matches; }
+        Within(self.0.range(range))
+    }
+}
+
+/// The entries of a table within a range of keys, lowest key first: the
+/// standard map's range, under a name of this crate's so that the proofs
+/// can say what it gives.
+#[cfg_attr(all(verus_keep_ghost, verus_store), verus_verify)]
+struct Within<'a, K, V>(std::collections::btree_map::Range<'a, K, V>);
+
+#[cfg_attr(all(verus_keep_ghost, verus_store), verus_verify)]
+impl<'a, K, V> Iterator for Within<'a, K, V> {
+    type Item = (&'a K, &'a V);
+
+    fn next(&mut self) -> Option<(&'a K, &'a V)> {
+        self.0.next()
     }
 }
 
