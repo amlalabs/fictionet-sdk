@@ -21,6 +21,7 @@
 //! RSA-2048 key), each group (X25519, P-256, P-384) and both versions.
 
 use super::*;
+use rustls::budget::crypto::CryptoRoom;
 use rustls::client::ClientSessionMemoryCache;
 use rustls::crypto::{GetRandomFailed, SecureRandom};
 use rustls::server::ServerSessionMemoryCache;
@@ -383,4 +384,81 @@ fn connections_stepped_in_turn_send_what_each_sends_alone() {
         Ok(())
     }))
     .unwrap();
+}
+
+/// Each key exchange's secret comes from the stream it is handed, for
+/// every group of the provider: two streams seeded alike give the same key
+/// share, two seeded otherwise give different ones, and two exchanges in
+/// turn from one stream, as two connections of one run make, give
+/// different ones. A secret that ignored the stream would give one key
+/// share for every seed.
+#[test]
+fn key_shares_follow_the_stream_they_are_handed() {
+    for group in tls::crypto_provider().kx_groups {
+        let share = |random: &mut dyn SecureRandom| {
+            let mut room = CryptoRoom::new(None);
+            assert!(room.reserve(group.start_room()));
+            group.start(&mut room, random).unwrap().pub_key().to_vec()
+        };
+        let mut one = fictionet::Stream::new(Seed::from_u64(1));
+        let first = share(&mut one);
+        let alike = share(&mut fictionet::Stream::new(Seed::from_u64(1)));
+        let other = share(&mut fictionet::Stream::new(Seed::from_u64(2)));
+        let next = share(&mut one);
+        let name = group.name();
+        assert!(
+            first == alike,
+            "{name:?}: the same seed gave another key share"
+        );
+        assert!(
+            first != other,
+            "{name:?}: another seed gave the same key share"
+        );
+        assert!(
+            first != next,
+            "{name:?}: one stream gave the same key share twice"
+        );
+    }
+}
+
+/// Connections whose run states come from the SDK's own [`tls::run_state`],
+/// whose stream is `fictionet::Stream` as the provider hands it to rustls,
+/// draw from those streams alone: two runs from one lab seed send the same
+/// bytes, and the second connection of a run, whose run states are drawn
+/// after the first's, sends other bytes than the first.
+#[test]
+fn a_connection_on_the_sdks_run_state_draws_from_its_own_stream() {
+    let transcripts = || {
+        let out = Arc::new(Mutex::new(None));
+        let kept = out.clone();
+        block_on(lab(Seed::from_u64(33), |fcx| async move {
+            let key = ecdsa(&fcx);
+            let start = date(2030, 1, 1);
+            let connect = || {
+                Pair::new(
+                    &key,
+                    server(&key),
+                    tls::run_state(&fcx, start),
+                    client(&key, NamedGroup::X25519, &rustls::version::TLS13),
+                    tls::run_state(&fcx, start),
+                )
+                .finish()
+            };
+            let first = connect();
+            let second = connect();
+            *kept.lock().unwrap() = Some((first, second));
+            Ok(())
+        }))
+        .unwrap();
+        out.lock().unwrap().take().unwrap()
+    };
+    let (first, second) = transcripts();
+    assert!(
+        first != second,
+        "two connections of one run sent the same bytes"
+    );
+    assert!(
+        transcripts() == (first, second),
+        "the same lab seed sent different bytes"
+    );
 }

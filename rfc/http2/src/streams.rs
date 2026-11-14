@@ -1,10 +1,11 @@
 //! RFC 9113's rules for the streams of one connection, as the server sees
 //! them: what each frame the client sends does to a stream, and what the
 //! server may answer. Written from the RFC text, apart from the code: it
-//! never asks an implementation what is allowed. [`http2_layer_streams`]
-//! judges the server's connection `Http2` with it, and
-//! [`http2_session_streams`] the sans-I/O `Session`, through the one entry
-//! point [`Streams::receive`] and the server's own steps beside it.
+//! never asks an implementation what is allowed. The explorer's
+//! `http2_layer_streams` judges the server's connection `Http2` with it,
+//! its `http2_session_streams` the sans-I/O `Session`, and fv's `http2`
+//! the server from the bytes it writes, through the one entry point
+//! [`Streams::receive`] and the server's own steps beside it.
 //!
 //! Stream states (section 5.1): idle, open, half closed (local), half
 //! closed (remote), closed. A closed stream remembers how it closed: the
@@ -37,9 +38,6 @@
 //! breaks. [`Rule::Refines`] is all of them at once with the state
 //! transitions: the reaction is one [`Streams::allowed`] gives, and the
 //! server's own steps are steps the RFC lets a server take.
-//!
-//! [`http2_layer_streams`]: crate::http2_layer_streams
-//! [`http2_session_streams`]: crate::http2_session_streams
 
 /// No GOAWAY sent yet: above every stream identifier.
 pub const NO_GOAWAY: u32 = u32::MAX;
