@@ -15,10 +15,10 @@
 //! `Close.tla`, `Window.tla`):
 //!
 //! * **Packets** (RFC 4253 section 6): every packet the server sends has
-//!   at least four bytes of padding, is at least 16 bytes, is at most
-//!   35,000 bytes, and is a multiple of eight bytes long. In clear the
-//!   length field counts, and a packet is at least 16 bytes. Under the
-//!   AEAD cipher the length field is sealed apart and left out, as OpenSSH
+//!   at least four bytes of padding, is at least 16 bytes with its length
+//!   field, is at most 35,000 bytes, and is a multiple of eight bytes long.
+//!   In clear the length field counts toward the multiple of eight. Under
+//!   the AEAD cipher it is sealed apart and left out of it, as OpenSSH
 //!   frames it.
 //! * **Sequence numbers under the MAC** (section 6.4, strict KEX):
 //!   every packet the server sends opens under the client's own count of
@@ -40,8 +40,9 @@
 //!   world's policy takes (`NoSuccessWithoutProof`); each answer answers
 //!   the oldest request not yet answered, and none comes after SUCCESS
 //!   (`AnsweredInOrder`). SERVICE_ACCEPT answers a SERVICE_REQUEST.
-//! * **Channels** (RFC 4254 sections 5.2 and 5.3): data never past the
-//!   window the client granted nor
+//! * **Channels** (RFC 4254 sections 5.1 to 5.3): one OPEN_CONFIRMATION or
+//!   OPEN_FAILURE per CHANNEL_OPEN, for the channel it names
+//!   (`OneOpenReply`); data never past the window the client granted nor
 //!   longer than its maximum packet (`SendWindow`); nothing at all after
 //!   its CLOSE (`NothingAfterClose`).
 //!
@@ -473,15 +474,17 @@ impl State {
         self.s_seq = self.s_seq.wrapping_add(1);
         let pad = usize::from(body.first().copied().unwrap_or(0));
         let framed = len + if self.opening.is_some() { 0 } else { 4 };
-        // Packets (RFC 4253 section 6): four bytes of padding at least, and
-        // what the cipher frames a multiple of eight. In clear the frame is
-        // the whole packet, which is at least 16 bytes. Under
-        // chacha20-poly1305@openssh.com the length field is sealed apart
-        // from the rest (PROTOCOL.chacha20poly1305), so the frame leaves it
-        // out, as OpenSSH frames it, and a one-byte message is 8 bytes.
+        // Packets (RFC 4253 section 6): four bytes of padding at least, the
+        // whole packet with its length field at least 16 bytes under every
+        // cipher, and what the cipher frames a multiple of eight. In clear
+        // the frame is the whole packet. Under chacha20-poly1305@openssh.com
+        // the length field is sealed apart from the rest
+        // (PROTOCOL.chacha20poly1305), so the frame leaves it out, as
+        // OpenSSH frames it. This judges what the server sends, so the
+        // minimum holds whatever the cipher.
         // mutant: src/stdlib/protocols/ssh/transport/packet.rs:padding `4 + (block` -> `3 + (block`
         // input: seed-1
-        let short = self.opening.is_none() && len + 4 < 16;
+        let short = len + 4 < 16;
         if pad < 4 || pad >= len || short || framed % 8 != 0 {
             self.fail(why!(
                 "RFC 4253 section 6: a packet of {len} bytes with {pad} of padding"
@@ -733,6 +736,15 @@ impl State {
         }
         match msg {
             OPEN_CONFIRMATION | OPEN_FAILURE => {
+                // One reply per open (RFC 4254 section 5.1).
+                // mutant: src/stdlib/services/ssh.rs:Ssh::on_command `if channel.confirmed {` -> `if false {`
+                // input: seed-1
+                if channel.server.is_some() {
+                    self.fail(why!(
+                        "RFC 4254 section 5.1: a second reply to the open of channel {mine}"
+                    ));
+                    return;
+                }
                 let c = self.channel(mine).expect("looked up");
                 if msg == OPEN_CONFIRMATION {
                     c.server = r.u32();
