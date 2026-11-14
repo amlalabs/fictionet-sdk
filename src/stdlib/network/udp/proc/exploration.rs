@@ -71,6 +71,9 @@ pub struct Peer {
     next: usize,
     waiting: bool,
     ended: bool,
+    /// How many more times the talker sends its message again, while it
+    /// waits for its echo.
+    resends: u8,
 }
 
 impl Peer {
@@ -81,6 +84,7 @@ impl Peer {
             next: 0,
             waiting: false,
             ended: false,
+            resends: 0,
         }
     }
 }
@@ -130,12 +134,14 @@ impl Layer for Peer {
 
     fn take_command(
         &mut self,
-        _: &mut LayerEnv<'_, Infallible>,
+        env: &mut LayerEnv<'_, Infallible>,
     ) -> Option<DatagramCommand<SocketAddr>> {
         if self.role == Role::Talk && !self.waiting && self.next < SAID.len() {
             self.waiting = true;
+            self.resends = RESENDS;
             let echo = SocketAddr::new(ECHO.0, ECHO.1);
             self.out.push_back((SAID[self.next].to_vec(), echo, true));
+            let _ = env.arm((), env.now() + TICK);
         }
         if let Some((bytes, to, completion)) = self.out.pop_front() {
             let datagram = Datagram::new(Chunk::unpaid(bytes), to);
@@ -149,6 +155,18 @@ impl Layer for Peer {
             return Some(DatagramCommand::End);
         }
         None
+    }
+
+    /// The talker sends its message again while it waits for its echo, a
+    /// tick after each sending, as many times as it has resends left.
+    fn on_timer(&mut self, env: &mut LayerEnv<'_, Infallible>, (): ()) -> Result<(), Infallible> {
+        if self.waiting && self.resends > 0 && self.next < SAID.len() {
+            self.resends -= 1;
+            let echo = SocketAddr::new(ECHO.0, ECHO.1);
+            self.out.push_back((SAID[self.next].to_vec(), echo, false));
+            let _ = env.arm((), env.now() + TICK);
+        }
+        Ok(())
     }
 
     fn take_event(&mut self) -> Option<Infallible> {
@@ -167,7 +185,7 @@ pub enum Fate {
     Deliver,
     /// It is lost.
     Drop,
-    /// It reaches its socket, and a copy of it stays first on the wire.
+    /// It reaches its socket twice, both copies at once.
     Duplicate,
 }
 
@@ -215,8 +233,8 @@ pub enum Part {
     /// The network. Its first step makes its inbox, of room for one
     /// datagram, and the shared node,
     /// with the squeezer in it. From then on it takes one datagram posted
-    /// to it onto the wire, and hands the first on as the explorer says, once
-    /// a tick.
+    /// to it onto the wire each time it steps, and hands the first on as the
+    /// explorer says, on its tick.
     Wire(Option<LinkEnd>),
     /// The squeezer, in the shared node. Its first step opens the two
     /// sockets, each in a node of its own under the shared one. From then
@@ -320,9 +338,12 @@ impl Step<Net, Part> for Part {
                         made
                     }
                 };
-                // One datagram a tick: a burst waits in the inbox, and past
-                // its room, in the sockets that posted it.
-                if let Ok(Some(packet)) = env.recv(read) {
+                // One datagram each step, while the wire has room for it: a
+                // burst waits in the inbox, and past its room, in the sockets
+                // that posted it.
+                if env.state().wire.len() < WIRE
+                    && let Ok(Some(packet)) = env.recv(read)
+                {
                     env.state().wire.push_back(packet);
                 }
                 let net = env.state();
@@ -330,18 +351,17 @@ impl Step<Net, Part> for Part {
                     && let Some(first) = net.wire.pop_front()
                 {
                     let delivered = match fate {
-                        Fate::Drop => None,
-                        Fate::Deliver => Some(first),
-                        Fate::Duplicate => {
-                            let copy = first.fork();
-                            net.wire.push_front(first);
-                            Some(copy)
-                        }
+                        Fate::Drop => vec![],
+                        Fate::Deliver => vec![first],
+                        Fate::Duplicate => vec![first.fork(), first],
                     };
-                    if let Some(packet) = delivered
-                        && let Some(to) = destination(&packet, &net.machines)
-                        && let Some(post) = net.network.receiver(&to)
-                    {
+                    let posts: Vec<(LinkEnd, Packet)> = (delivered.into_iter())
+                        .filter_map(|packet| {
+                            let to = destination(&packet, &net.machines)?;
+                            Some((net.network.receiver(&to)?, packet))
+                        })
+                        .collect();
+                    for (post, packet) in posts {
                         // A datagram its socket has no room for is lost.
                         let _ = env.send(post, packet);
                     }
@@ -563,6 +583,15 @@ impl Lab {
     }
 }
 
+/// How many times the talker sends a message again while it waits for its
+/// echo.
+const RESENDS: u8 = 2;
+
+/// How many datagrams the wire holds: the network takes no more off its
+/// inbox while it holds this many, so the inbox fills and a socket keeps
+/// what it could not post.
+const WIRE: usize = 2;
+
 /// How many datagrams the explorer may deliver twice in one run, so that
 /// the runs it tries are finite.
 const DUPLICATES: u8 = 2;
@@ -576,7 +605,6 @@ mod tests {
         let lab = Lab { mutation: None };
         let mut state = lab.start();
         assert_eq!(state.world.state().sockets.len(), 2, "both sockets open");
-        lab.apply(&mut state, Move::Wait);
         assert_eq!(
             state.world.state().wire.len(),
             1,
