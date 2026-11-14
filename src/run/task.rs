@@ -12,6 +12,9 @@ use super::region::{Join, RegionId, Regions};
 use super::{RunProc, RunShared};
 use crate::JoinError;
 use crate::cx::is_cancel;
+use crate::stdlib::network::{NetState, Network};
+use crate::stdlib::proc::Procs;
+use crate::stdlib::services::stack::Boxed;
 use crate::time::Instant;
 use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
 
@@ -19,14 +22,16 @@ use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
 pub(crate) type BoxFuture = Pin<Box<dyn Future<Output = crate::Result> + Send>>;
 
 /// The state of the world that [`run`](crate::run) and [`lab`](crate::lab)
-/// run their tasks in, a `World<AsyncState, Async>`. A step that a task
+/// run their tasks in, a `World<AsyncState, Proc<AsyncProcs>>`. A step that a task
 /// runs with [`Cx::run`](crate::Cx::run) is a [`RunStep`](crate::RunStep),
 /// as every step written for any world is, and a caller bounds it by that
 /// name. A step that needs a part of the state names it as a bound, and
 /// the part is a field here.
 ///
-/// Today it holds what the run keeps of its tasks: each task's ask and
-/// waker, the regions, the joins, and the waits for the run to go idle.
+/// It holds what the run keeps of its tasks: each task's ask and waker,
+/// the regions, the joins, and the waits for the run to go idle. And it
+/// holds the stdlib's network state, so stdlib steps bounded by
+/// [`Network`] run in it.
 #[derive(Default)]
 pub struct AsyncState {
     pub(super) tasks: Tasks,
@@ -44,6 +49,15 @@ pub struct AsyncState {
     /// not their task's own, woken by the next send to the end or its
     /// close.
     pub(crate) at_ends: BTreeMap<LinkEnd, Waker>,
+    /// The stdlib's network state, which its steps reach through
+    /// [`Network`].
+    network: NetState,
+}
+
+impl Network for AsyncState {
+    fn network(&mut self) -> &mut NetState {
+        &mut self.network
+    }
 }
 
 /// The run's tasks, as its state keeps them.
@@ -394,6 +408,22 @@ impl Step<AsyncState, RunProc> for Async {
         env.state().tasks.live.remove(&self.seq);
         let future = self.future.take();
         self.run.lend.lend(env, &self.waker, || drop(future));
+    }
+}
+
+/// The open types of the run's [`Proc`](crate::stdlib::Proc): its own
+/// procs are its tasks, and the stack above each of its connections is
+/// [`Boxed`], since a run holds connections with many different stacks.
+pub struct AsyncProcs;
+
+impl Procs for AsyncProcs {
+    type Own = Async;
+    type Stack = Boxed;
+}
+
+impl From<Async> for RunProc {
+    fn from(task: Async) -> RunProc {
+        RunProc::Own(task)
     }
 }
 

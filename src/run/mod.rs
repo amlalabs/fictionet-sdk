@@ -1,6 +1,6 @@
 //! [`run`] and [`lab`]: async world code, run as the procs of a world.
 //!
-//! A run is a `World<AsyncState, Async>`: each task is an [`Async`] proc,
+//! A run is a `World<AsyncState, Proc<AsyncProcs>>`: each task is an [`Async`] proc,
 //! and the future [`run`] returns takes one turn of that world each time
 //! it is polled. The world orders the tasks, keeps the clock, and holds
 //! the links of every [`pair`](crate::pair). A task reaches it through
@@ -23,12 +23,13 @@ mod task;
 
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
-pub use self::task::{Async, AsyncState};
+pub use self::task::{Async, AsyncProcs, AsyncState};
 
-/// The proc type of the run's world, named here and nowhere else:
-/// [`RunStep`](crate::RunStep), the public bound, is a step of a world
-/// with this proc type.
-pub(crate) type RunProc = Async;
+/// The proc type of the run's world, named here and nowhere else: the
+/// stdlib's proc enum, with the run's tasks as its own procs and boxed
+/// stacks above its connections. [`RunStep`](crate::RunStep), the public
+/// bound, is a step of a world with this proc type.
+pub(crate) type RunProc = crate::stdlib::Proc<AsyncProcs>;
 
 /// The world a run's tasks are procs of.
 pub(crate) type RunWorld = World<AsyncState, RunProc>;
@@ -50,7 +51,7 @@ pub enum RunMode {
 ///
 /// `world` is called with the [`Cx`] of a new [region](Cx#regions), and
 /// becomes the first task in it. Every task the world starts with
-/// [`Cx::spawn`] is a proc of one world, a `World<AsyncState, Async>`,
+/// [`Cx::spawn`] is a proc of one world, a `World<AsyncState, Proc<AsyncProcs>>`,
 /// stepped inside this same future, so `run` needs no executor of its own.
 /// With timers, poll it with [`block_on`](crate::block_on) on its own thread; from tokio use `std::thread::spawn(|| fictionet::block_on(fictionet::run(..)))`.
 ///
