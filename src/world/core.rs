@@ -456,8 +456,15 @@ pub(super) struct Declared {
     pub(super) misstep: Option<Misstep>,
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 impl Declared {
     /// Notes that the step broke a rule, unless it broke one before.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        ensures *final(self) == (Declared {
+            misstep: Some(match old(self).misstep { Some(first) => first, None => misstep }),
+            ..*old(self)
+        }),
+    ))]
     pub(super) fn misstep(&mut self, misstep: Misstep) {
         if self.misstep.is_none() {
             self.misstep = Some(misstep);
@@ -602,6 +609,9 @@ impl Core {
 
     /// Whether the world may arm another wait: it numbers at most
     /// `u64::MAX` of them.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == (self.arming < u64::MAX),
+    ))]
     pub(super) fn arming_left(&self) -> bool {
         self.arming < u64::MAX
     }
@@ -1197,13 +1207,24 @@ impl Core {
     /// from its queue: the send-wait with no packet refused. A take there
     /// readies `id`, as a close of the link does. What else it waits for
     /// at `end`, such as a packet sent to it, it still waits for.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core { links: final(self).links, procs: final(self).procs, ..*old(self) }),
+            final(self).links.keyed_arena() == old(self).links.keyed_arena(),
+            final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
+    ))]
     pub(super) fn wait_taken(&mut self, id: ProcId, end: LinkEnd) {
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).take_wait = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
             rest.on_links = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::rest_changed(before@, self.procs, self.ready@, id); }
     }
 
     /// Notes that `id`, refused a packet that needs `need` bytes because
@@ -1507,8 +1528,14 @@ impl Core {
     }
 
     /// Whether `end` is the end of an inbox that any proc posts through.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == self.posts_to(end),
+    ))]
     pub(super) fn is_post(&self, end: LinkEnd) -> bool {
-        end.side == Side::Outside && self.links.get(end.link).is_some_and(|link| link.inbox)
+        match (end.side, self.links.get(end.link)) {
+            (Side::Outside, Some(link)) => link.inbox,
+            _ => false,
+        }
     }
 
     /// Whether `end` is open.
@@ -1584,10 +1611,19 @@ impl Core {
 
     /// Whether `id` may take `end`: it belongs to no proc or to `id`
     /// already, or its link is gone.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == self.takes(id, end),
+    ))]
     pub(super) fn may_take(&self, id: ProcId, end: LinkEnd) -> bool {
-        self.links
-            .get(end.link)
-            .is_none_or(|link| link.owner(end.side).is_none_or(|owner| owner == id))
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); reveal(vstd::laws_eq::obeys_concrete_eq); }
+        match self.links.get(end.link) {
+            Some(link) => match link.owner(end.side) {
+                Some(owner) => owner == id,
+                None => true,
+            },
+            None => true,
+        }
     }
 
     /// Makes `end` belong to no proc, forgetting what its owner waited for
@@ -1626,10 +1662,19 @@ impl Core {
 
     /// Whether `id` may use `end`: it is `id`'s, or its link is gone, so
     /// that it is closed to everyone.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == self.uses(id, end),
+    ))]
     pub(super) fn may_use(&self, id: ProcId, end: LinkEnd) -> bool {
-        self.links
-            .get(end.link)
-            .is_none_or(|link| link.owner(end.side) == Some(id))
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); reveal(vstd::laws_eq::obeys_concrete_eq); }
+        match self.links.get(end.link) {
+            Some(link) => match link.owner(end.side) {
+                Some(owner) => owner == id,
+                None => false,
+            },
+            None => true,
+        }
     }
 
     /// The next packet sent to `at`. It no longer counts against the link

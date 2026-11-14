@@ -48,7 +48,16 @@ Open on the current core, each with what it needs:
      on `end_waits`.
 
   A call that breaks a rule of the env records a `Misstep` and changes
-  nothing in the core; its contract will say so. A call that must hand
+  nothing in the core. The checks each call makes first are proved to
+  say so: `mine`, `in_tree`, `room_in` and `post_taken` change nothing
+  when the rule holds, and when it is broken they change nothing in the
+  core and note the misstep, unless the step noted one before
+  (`unmoved` and `misstepped`, in [world/env.rs](world/env.rs)).
+  `wait_taken`, the wait a send declares with no packet refused, is
+  proved whole on them: it keeps `Core::kept`, and when its end is
+  another proc's it is that proc's misstep and changes nothing in the
+  core. Each call above gets the same clause in its contract as its
+  group lands. A call that must hand
   back an id but made nothing returns `Id::detached()`, whose slot
   index is `u32::MAX`: Verus proves it resolves in no arena that fits
   (`detached_never_resolves`, in [buf/arena.rs](buf/arena.rs)), and
