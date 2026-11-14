@@ -428,7 +428,7 @@ fn sent(side: Side, record: &[u8]) {
         }
         // RFC 8446 section 6.2, Record.tla FatalEnds: after a fatal error
         // the connection is closed and nothing more is protected.
-        // mutant: rustls/src/common_state.rs:1151 `self.sending_closed = true;` -> `let _ = ();`
+        // mutant: rustls/src/common_state.rs:process_alert `self.sending_closed = true;` -> `let _ = ();`
         // input: seed-21
         assert!(!s.failed, "a record is protected after a fatal error");
         // RFC 8446 section 6.1, Record.tla NoSendAfterClose: close_notify
@@ -913,7 +913,7 @@ impl Party {
                 // over, in the writer and where it seals, so the mutant
                 // takes two lines:
                 // mutant: rustls/src/conn.rs:394 `match self.core.common_state.sending_closed() {` -> `match false {`
-                // mutant: rustls/src/common_state.rs:836 `if self.sending_closed {` -> `if false {`
+                // and: rustls/src/common_state.rs:send_appdata_encrypt `if self.sending_closed {` -> `if false {`
                 // input: seed-14
                 // The reply to a KeyUpdate request after close_notify:
                 // mutant: rustls/src/common_state.rs:1391 `Ok(!self.sending_closed && self.queued_key_update_message.is_none())` -> `Ok(self.queued_key_update_message.is_none())`
@@ -927,7 +927,7 @@ impl Party {
         }
         // RFC 8446 section 6.2, Layer.tla: after a fatal error nothing more
         // goes out, whatever the application asks for.
-        // mutant: rustls/src/common_state.rs:1151 `self.sending_closed = true;` -> `let _ = ();`
+        // mutant: rustls/src/common_state.rs:process_alert `self.sending_closed = true;` -> `let _ = ();`
         // input: seed-22
         assert!(
             !(self.silent && !out.is_empty()),
@@ -960,7 +960,7 @@ impl Party {
         let result = self.conn.process_new_packets(shared);
         // RFC 8446 section 6.2, Layer.tla: a failure is sticky. Every call
         // after the first error fails too.
-        // mutant: rustls/src/conn.rs:1041 `return Err(e);` -> `return Ok(self.common_state.current_io_state());`
+        // mutant: rustls/src/conn.rs:1130 `return Err(e);` -> `return Ok(self.common_state.current_io_state());`
         // input: seed-6
         assert!(
             !(self.failed && result.is_ok()),
@@ -1036,7 +1036,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
     if !me.read.is_empty() {
         // Handshake.tla NoDataBeforeFinished: no application data reaches
         // the application before the peer's Finished.
-        // mutant: fv/src/tls.rs:303 `const FINISHED: u8 = 20;` -> `const FINISHED: u8 = 21;`
+        // mutant: fv/src/tls.rs:297 `const FINISHED: u8 = 20;` -> `const FINISHED: u8 = 21;`
         // input: seed-0
         assert!(
             me_log(&|s| s.peer_finished),
@@ -1045,13 +1045,13 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
         if me.side == Side::Client {
             // RFC 8446 sections 4.4.2 and 4.4.3: the client reads only
             // from a server that proved it holds the certificate's key.
-            // mutant: fv/src/tls.rs:302 `const CERTIFICATE_VERIFY: u8 = 15;` -> `const CERTIFICATE_VERIFY: u8 = 16;`
+            // mutant: fv/src/tls.rs:296 `const CERTIFICATE_VERIFY: u8 = 15;` -> `const CERTIFICATE_VERIFY: u8 = 16;`
             // input: seed-0
             assert!(
                 me_log(&|s| s.peer_verify),
                 "plaintext read before CertificateVerify"
             );
-            // mutant: fv/src/tls.rs:1057 `END_DER` -> `CA_DER`
+            // mutant: fv/src/tls.rs:1058 `END_DER` -> `CA_DER`
             // input: seed-0
             assert_eq!(
                 me.conn.peer_certificates(),
@@ -1106,8 +1106,8 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             if server_hellos.len() >= 2 && is_hrr(server_hellos[0]) && is_hrr(server_hellos[1]) {
                 // rustls refuses a repeated HelloRetryRequest twice over, by its state and by the
                 // offered-group rule, so the mutant takes two lines:
-                // mutant: rustls/src/client/hs.rs:1089 `Ok(if supported_versions.tls13 && retryreq.is_none() {` -> `Ok(if supported_versions.tls13 {`
-                // mutant: rustls/src/client/hs.rs:1465 `if req_group == offered_key_share.group() || Some(req_group) == offered_hybrid {` -> `if false {`
+                // mutant: rustls/src/client/hs.rs:1091 `Ok(if supported_versions.tls13 && retryreq.is_none() {` -> `Ok(if supported_versions.tls13 {`
+                // and: rustls/src/client/hs.rs:1467 `if req_group == offered_key_share.group() || Some(req_group) == offered_hybrid {` -> `if false {`
                 // input: seed-12
                 assert!(
                     me.failed,
