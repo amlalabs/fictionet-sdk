@@ -4,7 +4,9 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
+use std::future::poll_fn;
 use std::net::{IpAddr, Ipv4Addr};
+use std::pin::pin;
 
 use std::sync::Arc;
 
@@ -16,6 +18,7 @@ use fictionet::stdlib::network::ConnError;
 use fictionet::stdlib::network::{
     Connection, ConnectionExt, DatagramSocket, DatagramSocketExt, ip, tcp, udp,
 };
+use fictionet::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet::world::Env as WorldEnv;
 use fictionet::{Seed, block_on, lab, pair};
@@ -1771,19 +1774,21 @@ fn check_stream_extraction(command: Option<StreamCommand>, fail: bool) {
             extracted: extracted.clone(),
         };
         let mut live = live::Live::new(
-            &fcx,
+            Arc::new(fcx.clone()),
             ExtractionConnection { fail },
             layer,
             Budget::unlimited(),
             StreamLimits::default(),
         );
         let mut reports = 0;
-        let result = live.poll(
-            &fcx,
-            &mut std::task::Context::from_waker(std::task::Waker::noop()),
-            &mut |event| match event {},
-            &mut |_| reports += 1,
-        );
+        let cx = &mut std::task::Context::from_waker(std::task::Waker::noop());
+        let result = fcx.poll_with(cx, |env| {
+            live.poll(env, &mut |event| match event {}, &mut |_| reports += 1)
+        });
+        let _ = fcx.poll_with(cx, |env| {
+            live.cancel(env);
+            Poll::Ready(())
+        });
         assert!(extracted.load(Ordering::Relaxed) > 0);
         assert_eq!(
             reports,
@@ -1837,7 +1842,7 @@ fn stream_extraction_reports_before_shutdown_failure() {
 struct WaitingDatagrams;
 
 #[test]
-fn runner_panics_carry_the_stack_connection_and_original_payload() {
+fn a_panicking_stack_ends_its_run_with_the_stack_connection_and_original_payload() {
     for datagram in [false, true] {
         let original = Arc::new(());
         let payload = original.clone();
@@ -1851,44 +1856,50 @@ fn runner_panics_carry_the_stack_connection_and_original_payload() {
             ..ConnInfo::default()
         };
         let connection = info.clone();
-        let panic = std::panic::catch_unwind(|| {
-            block_on(lab(Seed::from_u64(1), move |fcx| async move {
-                let extracted = Arc::new(AtomicUsize::new(0));
-                if datagram {
-                    datagrams(
-                        &fcx,
-                        WaitingDatagrams,
-                        server_addr(),
-                        Extraction::<Datagrams<SocketAddr>> {
-                            command: None,
-                            extracted,
-                        },
-                        Budget::unlimited(),
-                        move |_| std::panic::panic_any(payload.clone()),
-                    )
-                    .await?;
-                } else {
-                    stream(
-                        &fcx,
-                        ExtractionConnection { fail: false },
-                        &connection,
-                        Extraction::<ByteStream> {
-                            command: None,
-                            extracted,
-                        },
-                        Budget::unlimited(),
-                        StreamLimits::default(),
-                        move |_| std::panic::panic_any(payload.clone()),
-                    )
-                    .await?;
-                }
-                Ok(())
-            }))
-        })
-        .expect_err("the panic must still unwind out of the run");
-        let note = panic
-            .downcast::<PanicNote>()
-            .expect("runner context missing");
+        let noted = Arc::new(Mutex::new(None));
+        let slot = noted.clone();
+        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+            let extracted = Arc::new(AtomicUsize::new(0));
+            let ended = if datagram {
+                datagrams(
+                    &fcx,
+                    WaitingDatagrams,
+                    server_addr(),
+                    Extraction::<Datagrams<SocketAddr>> {
+                        command: None,
+                        extracted,
+                    },
+                    Budget::unlimited(),
+                    move |_| std::panic::panic_any(payload.clone()),
+                )
+                .await
+                .map(|_| ())
+            } else {
+                stream(
+                    &fcx,
+                    ExtractionConnection { fail: false },
+                    &connection,
+                    Extraction::<ByteStream> {
+                        command: None,
+                        extracted,
+                    },
+                    Budget::unlimited(),
+                    StreamLimits::default(),
+                    move |_| std::panic::panic_any(payload.clone()),
+                )
+                .await
+                .map(|_| ())
+            };
+            let Err(StackError::Panicked(note)) = ended else {
+                panic!("the run ends with the stack's panic: {ended:?}");
+            };
+            *slot.lock() = Some(note);
+            // The world goes on after a stack's panic.
+            fcx.sleep(std::time::Duration::from_millis(1)).await?;
+            Ok(())
+        }))
+        .expect("the run goes on after a stack panics");
+        let note = noted.lock().take().expect("the run ended with a note");
         assert_eq!(note.conn, info);
         assert_eq!(
             note.service,
@@ -1898,8 +1909,9 @@ fn runner_panics_carry_the_stack_connection_and_original_payload() {
                 std::any::type_name::<Extraction<ByteStream>>()
             }
         );
+        let payload = note.payload.lock();
         assert!(Arc::ptr_eq(
-            note.payload.downcast_ref::<Arc<()>>().unwrap(),
+            payload.downcast_ref::<Arc<()>>().unwrap(),
             &original
         ));
     }
@@ -1932,15 +1944,13 @@ fn check_datagram_extraction(command: Option<DatagramCommand<SocketAddr>>) {
             assert!(matches!(event, DatagramReport::Layer(())));
             observed.fetch_add(1, Ordering::Relaxed);
         };
-        let mut running = pin!(run_datagrams(
-            &fcx,
+        let mut running = pin!(fcx.run(DatagramRunner::new(
+            Arc::new(fcx.clone()),
             WaitingDatagrams,
             layer,
             Budget::unlimited(),
             &mut report,
-            #[cfg(feature = "explore")]
-            (None, None),
-        ));
+        )));
         poll_fn(|cx| {
             let result = running.as_mut().poll(cx);
             assert!(extracted.load(Ordering::Relaxed) > 0);
