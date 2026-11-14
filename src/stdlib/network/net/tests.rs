@@ -26,6 +26,8 @@ struct Wired {
     segments: u32,
     /// The keys the world keeps a [`Tap`] under, for the fabric to open.
     taps: Table<ElementKey, ()>,
+    /// The keys the world keeps an [`Eager`] under, for the fabric to open.
+    eager: Table<ElementKey, ()>,
 }
 
 impl Network for Wired {
@@ -626,21 +628,47 @@ enum Parts {
     Conn(Conn),
 }
 
-/// The test's elements: the stdlib's, [`Prompt`], [`Nag`] and [`Tap`].
+/// The test's elements: the stdlib's, [`Prompt`], [`Nag`], [`Tap`] and
+/// [`Eager`].
 #[derive(Fork)]
 enum Owned {
     Std(Elem),
     Prompt(Prompt),
     Nag(Nag),
     Tap(Tap),
+    Eager(Eager),
 }
 
-/// A [`Tap`] for a key the world keeps one under ([`Wired::taps`]).
+/// A [`Tap`] or an [`Eager`] for a key the world keeps one under
+/// ([`Wired::taps`], [`Wired::eager`]).
 impl Open<Wired, Parts> for Owned {
     fn open(env: &mut Env<'_, Wired, Parts>, key: ElementKey) -> Option<Owned> {
-        env.state().taps.get(&key)?;
-        Some(Owned::Tap(Tap::default()))
+        if env.state().taps.get(&key).is_some() {
+            return Some(Owned::Tap(Tap::default()));
+        }
+        env.state().eager.get(&key)?;
+        Some(Owned::Eager(Eager))
     }
+}
+
+/// An element that, as soon as it is given its way out, sends a packet
+/// out of it, and then refuses its sandbox's end: an open of it is
+/// refused after its first plug was accepted and it acted.
+#[derive(Fork)]
+struct Eager;
+
+impl Element for Eager {
+    fn forward(&mut self, _: Instant, _: Plug, _: Packet, _: &mut Out) {}
+
+    fn plug(&mut self, plug: Plug, role: Role, out: &mut Out) -> bool {
+        if role != Role::Gateway {
+            return false;
+        }
+        out.send(plug, packet("10.9.9.9", "10.9.9.10", 64));
+        true
+    }
+
+    fn closed(&mut self, _: Instant, _: Plug) {}
 }
 
 /// An element opened for one sandbox while the fabric runs: it carries
@@ -696,6 +724,7 @@ impl Element for Owned {
             Owned::Prompt(e) => e.forward(now, from, packet, out),
             Owned::Nag(e) => e.forward(now, from, packet, out),
             Owned::Tap(e) => e.forward(now, from, packet, out),
+            Owned::Eager(e) => e.forward(now, from, packet, out),
         }
     }
 
@@ -705,6 +734,7 @@ impl Element for Owned {
             Owned::Prompt(e) => e.on_wake(now, out),
             Owned::Nag(e) => e.on_wake(now, out),
             Owned::Tap(e) => e.on_wake(now, out),
+            Owned::Eager(e) => e.on_wake(now, out),
         }
     }
 
@@ -714,6 +744,7 @@ impl Element for Owned {
             Owned::Prompt(e) => e.plug(plug, role, out),
             Owned::Nag(e) => e.plug(plug, role, out),
             Owned::Tap(e) => e.plug(plug, role, out),
+            Owned::Eager(e) => e.plug(plug, role, out),
         }
     }
 
@@ -723,6 +754,7 @@ impl Element for Owned {
             Owned::Prompt(e) => e.closed(now, plug),
             Owned::Nag(e) => e.closed(now, plug),
             Owned::Tap(e) => e.closed(now, plug),
+            Owned::Eager(e) => e.closed(now, plug),
         }
     }
 }
@@ -872,6 +904,54 @@ fn an_element_opened_while_the_fabric_runs_carries_its_sandbox_both_ways() {
             .iter()
             .any(|end| end.end == Some(stray_end) && end.open)
     }));
+}
+
+/// An open refused after its element took its first plug and sent a
+/// packet out of it leaves nothing behind: the change applied after it,
+/// in the same step, does not send that packet as its own element's.
+#[test]
+fn what_a_refused_element_sent_is_not_sent_as_another_elements() {
+    let mut world = World::<Wired, Parts>::new(Wired::default());
+    let (a, a_end) = attach_part(&mut world, "a");
+    let mut net = Fabric::new();
+    let router = net.add(Owned::Std(Router::new().into()));
+    assert!(net.plug(router, a_end, Role::Fallback));
+    let id = start(&mut world, net);
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    let key = world.state_mut().network().add_element();
+    world.state_mut().eager.insert(key, ());
+    let (_, eager_end) = attach_part(&mut world, "eager");
+    let (_, b_end) = attach_part(&mut world, "b");
+    change(
+        &mut world,
+        id,
+        Change::Open {
+            key,
+            join: router,
+            join_role: Role::Route(Vec::new()),
+            end: eager_end,
+        },
+    );
+    change(
+        &mut world,
+        id,
+        Change::Plug {
+            element: router,
+            end: b_end,
+            role: Role::Route(vec![prefix("10.0.0.2/32")]),
+        },
+    );
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    assert_eq!(
+        world.state_mut().network().refused_opens(OpenRefused::Role),
+        1
+    );
+    let reached: Vec<Packet> = std::iter::from_fn(|| world.egress(a)).collect();
+    assert!(
+        reached.is_empty(),
+        "the refused element's packet went out as the router's: {} packets",
+        reached.len()
+    );
 }
 
 /// A machine attached while the fabric runs is made from the world's
