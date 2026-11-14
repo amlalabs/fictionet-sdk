@@ -3,8 +3,8 @@ use crate::sandbox::{self, Machine, TlsClient};
 use bytes::Bytes;
 use fictionet::stdlib::protocols::dns::op::{MessageType, ResponseCode};
 use fictionet::stdlib::protocols::dns::rr::{RData, RecordType};
-use fictionet::stdlib::{network::Connection, services::tls, web};
-use fictionet::{Attacher, Cx};
+use fictionet::stdlib::{services::tls, web};
+use fictionet::{Attacher, Cx, RunConnection};
 use fictionet_extras::hyper_io::{Exec, Io};
 use http::{Request, Response, StatusCode, Version};
 use http_body_util::{BodyExt, Empty, Full};
@@ -268,7 +268,7 @@ enum Client {
 }
 
 impl Client {
-    async fn new<C: Connection + Unpin>(fcx: &Cx, conn: C, h2: bool) -> Client {
+    async fn new<C: RunConnection + Unpin>(fcx: &Cx, conn: C, h2: bool) -> Client {
         let io = Io {
             fcx: fcx.clone(),
             conn,

@@ -5,7 +5,8 @@
 use std::net::{Ipv4Addr, SocketAddr};
 
 use fictionet::Cx;
-use fictionet::stdlib::network::{Connection, ConnectionExt, DatagramSocketExt, ip};
+use fictionet::RunConnection;
+use fictionet::stdlib::network::{ConnectionExt, DatagramSocketExt, ip};
 use fictionet::stdlib::world::net::Endpoints;
 use honeypot_world::Honeypot;
 
@@ -28,7 +29,7 @@ fn answer(bytes: &mut [u8]) {
     }
 }
 
-async fn read_exact(fcx: &Cx, connection: &mut impl Connection, mut bytes: &mut [u8]) {
+async fn read_exact(fcx: &Cx, connection: &mut impl RunConnection, mut bytes: &mut [u8]) {
     while !bytes.is_empty() {
         let count = fcx.until_cancelled(connection.read(bytes)).await.unwrap();
         assert_ne!(count, 0, "the peer closed before its whole answer");

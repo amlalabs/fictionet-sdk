@@ -1,7 +1,8 @@
 //! A rustls client over a simulated connection.
 
 use fictionet::Cx;
-use fictionet::stdlib::network::{ConnError, Connection, ConnectionExt};
+use fictionet::RunConnection;
+use fictionet::stdlib::network::{ConnError, ConnectionExt};
 use fictionet::stdlib::services::tls::RunClock;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RunState};
@@ -41,7 +42,7 @@ pub struct Client<C> {
     unread: Vec<u8>,
 }
 
-impl<C: Connection> Client<C> {
+impl<C: RunConnection> Client<C> {
     /// Connects with the run state `shared`, whose time moves on with the
     /// world's clock.
     pub async fn connect(
