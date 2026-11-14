@@ -1,6 +1,6 @@
 use std::ops::RangeInclusive;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Weak};
 use std::task::Waker;
 
 use crate::sync::Mutex;
@@ -57,7 +57,11 @@ struct BudgetInner {
     /// The runners waiting for memory. Each is woken once, by the first
     /// release after it registered that leaves room for the least refused
     /// charge. One whose owner dropped it leaves at the next registration.
-    waiters: Mutex<Vec<Arc<dyn Waits>>>,
+    ///
+    /// The list does not own its waiters: a waiter's wakers can reach the
+    /// stack that holds this budget, and an owned waiter would make the
+    /// budget's drop reach its own type again.
+    waiters: Mutex<Vec<Weak<Node>>>,
 }
 
 /// One asker's record on a shared count: a stack's, or one child's.
@@ -83,33 +87,46 @@ struct View {
 /// registration or wake, so a list holds at most the waiters alive at
 /// the last registration.
 pub struct Waiter {
-    inner: Arc<dyn Waits>,
+    inner: Arc<Node>,
     waker: Waker,
 }
 
-/// What the budget's list holds of a [`Waiter`].
-trait Waits: Send + Sync {
-    /// Wakes it, unless its owner dropped it.
-    fn wake(&self);
-    /// Its owner dropped it.
-    fn gone(&self) -> bool;
-    fn leave(&self);
+/// What waking a waiter wakes.
+enum Wakes {
+    /// One waker.
+    One(Waker),
+    /// A first waker, then a second.
+    Both(Waker, Waker),
+}
+
+impl Wakes {
+    fn wake(&self) {
+        match self {
+            Wakes::One(waker) => waker.wake_by_ref(),
+            Wakes::Both(first, then) => {
+                first.wake_by_ref();
+                then.wake_by_ref();
+            }
+        }
+    }
 }
 
 /// A waiter's shared part: what waking it does, and whether its owner
 /// dropped it.
-struct Node<F> {
-    wake: F,
+struct Node {
+    wakes: Wakes,
     gone: AtomicBool,
 }
 
-impl<F: Fn() + Send + Sync> Waits for Node<F> {
+impl Node {
+    /// Wakes it, unless its owner dropped it.
     fn wake(&self) {
         if !self.gone() {
-            (self.wake)();
+            self.wakes.wake();
         }
     }
 
+    /// Its owner dropped it.
     fn gone(&self) -> bool {
         self.gone.load(Ordering::Acquire)
     }
@@ -119,37 +136,43 @@ impl<F: Fn() + Send + Sync> Waits for Node<F> {
     }
 }
 
-/// The waker of a waiter made by [`Waiter::from_fn`] is its node.
-impl<F: Fn() + Send + Sync + 'static> std::task::Wake for Node<F> {
+/// The waker of a waiter made by [`Waiter::chained`] is its node.
+impl std::task::Wake for Node {
     fn wake(self: Arc<Self>) {
-        (self.wake)();
+        self.wakes.wake();
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        (self.wake)();
+        self.wakes.wake();
+    }
+}
+
+/// A listed waiter, woken unless its owner dropped it, or it is gone
+/// altogether.
+fn wake_listed(waiter: &Weak<Node>) {
+    if let Some(node) = waiter.upgrade() {
+        node.wake();
     }
 }
 
 impl Waiter {
     /// A waiter that wakes `waker`.
     pub fn new(waker: Waker) -> Waiter {
-        let wakes = waker.clone();
         Waiter {
             inner: Arc::new(Node {
-                wake: move || wakes.wake_by_ref(),
+                wakes: Wakes::One(waker.clone()),
                 gone: AtomicBool::new(false),
             }),
             waker,
         }
     }
 
-    /// A waiter that calls `wake` when woken, and whose
-    /// [`waker`](Self::waker) calls it too: one allocation for both, for an
-    /// owner that makes the waker only to wait with it, as a child of a
-    /// multiplexing layer does.
-    pub fn from_fn(wake: impl Fn() + Send + Sync + 'static) -> Waiter {
+    /// A waiter that wakes `first`, then `then`, when woken, and whose
+    /// [`waker`](Self::waker) wakes both too: for an owner that makes the
+    /// waker only to wait with it, as a child of a multiplexing layer does.
+    pub fn chained(first: Waker, then: Waker) -> Waiter {
         let node = Arc::new(Node {
-            wake,
+            wakes: Wakes::Both(first, then),
             gone: AtomicBool::new(false),
         });
         Waiter {
@@ -436,15 +459,18 @@ impl Budget {
                 Vec::new()
             };
             drop(waiting);
-            for other in others {
-                other.wake();
+            for other in &others {
+                wake_listed(other);
             }
             waiter.inner.wake();
             return;
         }
-        waiting.retain(|w| !w.gone());
-        if !waiting.iter().any(|w| Arc::ptr_eq(w, &waiter.inner)) {
-            waiting.push(waiter.inner.clone());
+        waiting.retain(|w| w.upgrade().is_some_and(|node| !node.gone()));
+        if !waiting
+            .iter()
+            .any(|w| std::ptr::eq(w.as_ptr(), Arc::as_ptr(&waiter.inner)))
+        {
+            waiting.push(Arc::downgrade(&waiter.inner));
         }
     }
 
@@ -546,8 +572,8 @@ impl Budget {
             self.inner.wakes.fetch_add(1, Ordering::SeqCst);
             std::mem::take(&mut *waiting)
         };
-        for waiter in waiting {
-            waiter.wake();
+        for waiter in &waiting {
+            wake_listed(waiter);
         }
     }
 }
