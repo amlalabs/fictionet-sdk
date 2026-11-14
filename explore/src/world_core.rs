@@ -71,6 +71,9 @@
 //!
 //! - **Delivered.** A proc told its packet went, on a link open both
 //!   ways, finds one more packet waiting at the other end.
+//! - **Paid.** A free proc's paid read takes a packet exactly when it
+//!   gets that packet's charge: one packet fewer waits at its end if it
+//!   holds a charge after the step, and as many as before if not.
 //! - **Rollback.** A step in which a proc says a charge of its was refused
 //!   changes no node's count.
 //! - **FreshIds.** The id of a proc of the tree whose cancel was noted
@@ -253,7 +256,7 @@ pub enum Variant {
 /// Each rule the core's [`Mutation`]s take out, with the property the free
 /// procs break without it, and the deleted model's control that took out
 /// the same rule.
-pub const CONTROLS: [(Mutation, Property, &str); 20] = [
+pub const CONTROLS: [(Mutation, Property, &str); 21] = [
     (
         Mutation::DeadlineIgnoresReady,
         Property::OuterIsWoken,
@@ -323,6 +326,11 @@ pub const CONTROLS: [(Mutation, Property, &str); 20] = [
         Mutation::TakeSkipsTaker,
         Property::NoLostWake,
         "a proc waiting for a take not readied by the take",
+    ),
+    (
+        Mutation::PaidTakeDrops,
+        Property::Paid,
+        "a packet read before there is room to keep it",
     ),
     (
         Mutation::CancelsSiblings,
@@ -1129,6 +1137,12 @@ pub enum Broken {
         /// The proc.
         sender: ProcId,
     },
+    /// A proc's paid read took a packet without its charge, or got a
+    /// charge without a packet.
+    Unpaid {
+        /// The proc.
+        reader: ProcId,
+    },
     /// A budget node holds less than a node under it, or more than its
     /// limit.
     Counts {
@@ -1197,6 +1211,8 @@ pub enum Property {
     /// See the module.
     Delivered,
     /// See the module.
+    Paid,
+    /// See the module.
     Counts,
     /// See the module.
     CancelIsolated,
@@ -1228,6 +1244,7 @@ impl Broken {
             Broken::CancelSeen { .. } => Property::CancelSeen,
             Broken::EndsClose { .. } => Property::EndsClose,
             Broken::Lost { .. } => Property::Delivered,
+            Broken::Unpaid { .. } => Property::Paid,
             Broken::Counts { .. } => Property::Counts,
             Broken::CancelIsolated { .. } => Property::CancelIsolated,
             Broken::Rollback { .. } => Property::Rollback,
@@ -1418,9 +1435,17 @@ impl Model for WorldCore {
             world.set_mutation(mutation);
         }
         let (one, other) = world.link(Some(one_packet()));
+        // In the world the rules are taken out of, the free procs share a
+        // node with room for one packet and a byte, so a paid read can be
+        // refused while another of them holds a charge.
+        let shared = self.extras().then(|| world.budget(one_packet() + 1));
         for at in 0..procs {
             let end = [one, other].get(usize::from(at)).copied();
-            let id = world.spawn(None, Part::Free(Free::new(end)));
+            let free = Part::Free(Free::new(end));
+            let id = match shared {
+                Some(node) => world.spawn_in(node, free),
+                None => world.spawn(None, free),
+            };
             if let Some(end) = end {
                 world.give(end, id);
             }
@@ -1504,6 +1529,12 @@ impl Model for WorldCore {
                     let from = free.sends_from(action)?;
                     Some((id, from, queued_at(&lab.world.view(), from.other())))
                 });
+                // A paid read: its proc, its end, and what waits there
+                // before it.
+                let reading = front_free(lab).and_then(|(id, free)| {
+                    let at = free.reads_paid(action)?;
+                    Some((id, at, waiting_at(&lab.world.view(), at)))
+                });
                 let unchanged = front_free(lab)
                     .is_some_and(|(_, free)| changes_nothing(&lab.world.view(), free, action));
                 lab.world.state_mut().action = Some(action);
@@ -1516,6 +1547,9 @@ impl Model for WorldCore {
                 );
                 if let Some((sender, from, before)) = sending {
                     note_delivered(lab, sender, from, before, sent);
+                }
+                if let Some((reader, at, before)) = reading {
+                    note_paid(lab, reader, at, before);
                 }
             }
             Choice::Next => {
@@ -1778,6 +1812,25 @@ fn note_delivered(
         && after != before + 1
     {
         lab.broken.get_or_insert(Broken::Lost { sender });
+    }
+}
+
+/// How many packets wait at `end`, open or not.
+fn waiting_at(view: &View<'_>, end: LinkEnd) -> usize {
+    view.links()
+        .flat_map(|link| link.ends)
+        .find(|at| at.end == Some(end))
+        .map_or(0, |at| at.queued)
+}
+
+/// Paid, after `reader`'s paid read at `at` with `before` packets waiting
+/// there: it holds a charge now exactly when one packet fewer waits.
+fn note_paid(lab: &mut Lab, reader: ProcId, at: LinkEnd, before: usize) {
+    let holds = matches!(lab.world.part(reader), Some(Part::Free(free)) if free.holds());
+    let after = waiting_at(&lab.world.view(), at);
+    let taken = before.checked_sub(1) == Some(after);
+    if holds != taken || (!holds && after != before) {
+        lab.broken.get_or_insert(Broken::Unpaid { reader });
     }
 }
 
