@@ -73,7 +73,7 @@ pub trait Procs {
     /// The options a listener puts on each of its connections' segments,
     /// such as Multipath TCP's. A world whose listeners put none names
     /// [`NoSegments`](super::network::tcp::NoSegments).
-    type Segments;
+    type Segments: crate::stdlib::network::tcp::Answering;
     /// What gets each TCP connection's proc stepped again when a layer of
     /// its stack is woken ([`ConnectionWake`](super::network::ConnectionWake)).
     /// A world with no async code, as every world that forks, names `()`.

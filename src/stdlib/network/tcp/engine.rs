@@ -618,7 +618,7 @@ struct Slot {
 /// once and keeps its slots. Transport changes and application credit
 /// share the socket set's retained queue.
 pub(super) struct Sockets {
-    set: SocketSet<SegmentsOnWire>,
+    set: SocketSet<Answered>,
     /// One per slot of `set`, empty slots included.
     slots: Vec<Slot>,
     /// How many slots hold a socket.
@@ -1511,24 +1511,8 @@ impl TcpLayer {
                 echo_congestion(packet, ip.payload.clone(), local.ip(), remote.ip());
             }
         }
-        if let Some(options) = refreshed
-            && let Ok(mut bytes) = encode_ipv4_options(&options)
-        {
-            bytes.resize(bytes.len().div_ceil(4) * 4, 0);
-            let header_len = 20 + bytes.len();
-            let Ok(length) = u16::try_from(packet.len() + header_len - ip.payload.start) else {
-                return;
-            };
-            // The header grows, so the packet is written again with the new
-            // options in place of the old.
-            let mut rebuilt = Vec::with_capacity(packet.len() + bytes.len());
-            rebuilt.extend_from_slice(&packet[..20]);
-            rebuilt.extend_from_slice(&bytes);
-            rebuilt.extend_from_slice(&packet[ip.payload.start..]);
-            rebuilt[0] = 0x40 | (header_len / 4) as u8;
-            rebuilt[2..4].copy_from_slice(&length.to_be_bytes());
-            fictionet::stdlib::network::ip::set_header_checksum(&mut rebuilt[..header_len]);
-            *packet = Packet::new(rebuilt);
+        if let Some(options) = refreshed {
+            super::accept::with_ipv4_options(packet, ip.payload.start, &options);
         }
     }
 
@@ -2234,7 +2218,7 @@ impl TcpLayer {
                         .expect("received handshake options fit a TCP header");
                     let irs = handshake.irs;
                     let s = self.sockets.get_mut(h);
-                    s.set_segment_options(SegmentsOnWire(segments));
+                    s.set_segment_options(Answered(segments));
                     s.process_handshake_data(irs.wrapping_add(1), &options);
                 }
                 if arrived.from.port() == 0
