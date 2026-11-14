@@ -1,6 +1,6 @@
 //! Attach's own TCP/IP stack: the sandbox's kernel, in userspace.
 //!
-//! The SDK's stdlib stack runs on the world's interface ([`Link`]):
+//! The SDK's stdlib stack runs on the world's link ([`Link`]):
 //! `ip::split_protocols`, `tcp::endpoint` and `udp::endpoint` at the
 //! sandbox's address. A proxied connection becomes a lookup at the world's
 //! DNS server (UDP from the sandbox's address) and a TCP connection from
@@ -9,7 +9,7 @@
 //! the differences.
 //!
 //! Nothing here opens a socket on the host toward a destination a client
-//! names. Every connection is made of packets on the world's interface.
+//! names. Every connection is made of packets on the world's link.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -133,7 +133,7 @@ impl Drop for Waiting<'_> {
 impl Stack {
     /// Starts the stack at `addr` on `link`, in `fcx`'s region.
     pub(crate) fn new(fcx: &Cx, link: Link, addr: Ipv4Addr, dns: Ipv4Addr) -> Stack {
-        let (tcp_end, udp_end, _icmp, _other) = ip::split_protocols(fcx, link);
+        let (tcp_end, udp_end, _icmp, _other) = ip::split_protocols(fcx, link.spawn(fcx));
         Stack {
             fcx: fcx.clone(),
             tcp: tcp::endpoint(fcx, tcp_end, IpAddr::V4(addr)),
