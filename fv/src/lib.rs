@@ -25,6 +25,9 @@
 //! * Every count and loop that the input chooses has a bound.
 
 #![forbid(unsafe_op_in_unsafe_fn)]
+// A failure reason is a `&'static str` without the `reasons` feature and a
+// `String` with it, so code that copies a verdict clones it in both builds.
+#![cfg_attr(not(feature = "reasons"), allow(clippy::clone_on_copy))]
 
 #[macro_use]
 mod ensure;

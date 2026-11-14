@@ -5,9 +5,9 @@ use std::net::{IpAddr, SocketAddr};
 use std::task::Poll;
 
 use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
-use fictionet_buf::{Fifo, Fork, Table};
+use fictionet_buf::{Fork, Table};
 
-use super::net::{Door, FabricEvent, FabricId};
+use super::net::{AttachRefused, Door, FabricId};
 
 /// The stdlib's part of a world's state: what its network procs share.
 /// A world keeps one in its state and says where with [`Network`].
@@ -40,11 +40,13 @@ pub struct NetState {
     /// What each net that has not ended keeps here: the changes waiting
     /// for it and its doors.
     doors: Table<FabricId, Door>,
-    /// What the fabrics reported, oldest first, until the world's owner
-    /// takes it.
-    fabric_events: Fifo<(FabricId, FabricEvent)>,
     /// How many packets the fabrics dropped for going around a loop.
     looped: u64,
+    /// How many wakes the fabrics dropped because the step they asked for
+    /// did no work.
+    idle: u64,
+    /// How many machine attaches the fabrics refused, by why.
+    refused_attaches: Table<AttachRefused, u64>,
 }
 
 impl NetState {
@@ -166,23 +168,44 @@ impl NetState {
             .unwrap_or_default()
     }
 
-    /// Notes what fabric `fabric` reports.
-    pub(super) fn report(&mut self, fabric: FabricId, event: FabricEvent) {
-        if let FabricEvent::Looped(_) = event {
-            self.looped += 1;
-        }
-        self.fabric_events.push_back((fabric, event));
+    /// Counts a packet a fabric dropped for going around a loop.
+    pub(super) fn count_looped(&mut self) {
+        self.looped += 1;
     }
 
-    /// The oldest report of a fabric the world's owner has not taken, and
-    /// the fabric that made it.
-    pub fn fabric_event(&mut self) -> Option<(FabricId, FabricEvent)> {
-        self.fabric_events.pop_front()
+    /// Counts a wake a fabric dropped because the step it asked for did no
+    /// work.
+    pub(super) fn count_idle(&mut self) {
+        self.idle += 1;
     }
 
-    /// How many packets the fabrics dropped for going around a loop.
+    /// How many packets the fabrics dropped for going around a loop: a
+    /// packet on its way to a node that had passed more nodes than its
+    /// fabric has wires.
     pub fn looped(&self) -> u64 {
         self.looped
+    }
+
+    /// How many wakes the fabrics dropped: a node asked to be woken at a
+    /// time that had come, and the fabric did no work in that step, so
+    /// waking it again would have held the clock still.
+    pub fn idle(&self) -> u64 {
+        self.idle
+    }
+
+    /// Counts a machine attach a fabric refused for `why`.
+    pub(super) fn count_refused_attach(&mut self, why: AttachRefused) {
+        match self.refused_attaches.get_mut(&why) {
+            Some(count) => *count += 1,
+            None => {
+                self.refused_attaches.insert(why, 1);
+            }
+        }
+    }
+
+    /// How many machine attaches the fabrics refused for `why`.
+    pub fn refused_attaches(&self, why: AttachRefused) -> u64 {
+        self.refused_attaches.get(&why).copied().unwrap_or(0)
     }
 }
 

@@ -1041,17 +1041,22 @@ pub struct Seen {
     phase: (bool, bool),
     verdict: Result<(), Why>,
     datagrams: Option<Vec<Datagram>>,
-    buffers: Vec<(
-        Key,
-        bool,
-        Vec<(usize, Vec<u8>, bool)>,
-        Option<usize>,
-        Option<Vec<u8>>,
-        u64,
-    )>,
+    buffers: Vec<SeenBuffer>,
     counted: usize,
     next: Option<u64>,
 }
+
+/// One buffer as the key holds it: its key, whether the first fragment
+/// came, the pieces held (offset, bytes, more), the total length once
+/// known, the header kept, and the deadline counted from now.
+type SeenBuffer = (
+    Key,
+    bool,
+    Vec<(usize, Vec<u8>, bool)>,
+    Option<usize>,
+    Option<Vec<u8>>,
+    u64,
+);
 
 /// IPv4 headers and IPv4 and IPv6 reassembly (RFC 791, RFC 1122, RFC 8200,
 /// RFC 5722).

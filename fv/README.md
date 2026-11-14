@@ -87,7 +87,9 @@ target: records that fired their own check, of records run.
 | `http2` | 27 of 27 | `f8bb7e766` |
 | `quic` | 21 of 21 | `9f80b3578` |
 | `budget` | 27 of 27 | `0ef4ca872` |
+| `http1_framing` | 20 of 20 | `6f2cda9ab` |
 | `tls` | 29 of 30 | `697aaae0a` |
+| `hpack` | 24 of 24 | `6f2cda9ab` |
 | `ssh` | 19 of 19 | `268e3fa63` |
 
 The one `tls` record that did not fire is `tls.rs:442` on seed-14
