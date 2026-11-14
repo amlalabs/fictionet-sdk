@@ -690,7 +690,7 @@ where
                     let tracked = datagram.wants_completion();
                     let (payload, to) = datagram.into_parts();
                     if !datagram_mutation!(mutation, DropSend) {
-                        socket.send_to(&payload, to);
+                        fcx.with_env(|env| socket.send_to(env, &payload, to));
                     }
                     if tracked {
                         completion = Some(DatagramEvent::Sent(1));
@@ -756,7 +756,6 @@ where
         let got = {
             let receive = (input.is_none() || datagram_mutation!(mutation, ReceiveWhileHeld))
                 && !socket_closed;
-            let mut recv = pin!(socket.recv(fcx));
             let mut sleep = pin!(deadline.map(|t| fcx.sleep_until(t)));
             let mut cancelled = pin!(fcx.cancelled());
             poll_fn(|cx| {
@@ -769,7 +768,9 @@ where
                 let done = jobs.poll(Some(fcx), cx, |done| {
                     driver.complete(done).map_err(StackError::Layer)
                 })?;
-                if receive && let Poll::Ready(r) = recv.as_mut().poll(cx) {
+                if receive
+                    && let Poll::Ready(r) = fcx.poll_with(cx, |env| socket.poll_recv(env))
+                {
                     return Poll::Ready(Ok(Some(r)));
                 }
                 let due = sleep

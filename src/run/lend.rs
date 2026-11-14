@@ -129,7 +129,8 @@ impl<S, P> Lend<S, P> {
         };
         // SAFETY: `out` was made in `lend` from an `&mut Env` whose borrow
         // lasts until `lend` returns, and `lend` empties the cell before it
-        // returns. The cell held `out`, and this thread is the one that
+        // returns; or in `lend_again`, likewise, from an `&mut Env` it
+        // holds until it has emptied the cell again. The cell held `out`, and this thread is the one that
         // lent it, so `lend` is further up this thread's stack, waiting for
         // the poll to return: the `Env` is alive, and `lend` touches it no
         // more until then. The pointer was taken out of the cell above, so
@@ -142,6 +143,51 @@ impl<S, P> Lend<S, P> {
         let result = use_env(env);
         drop(back);
         Some(result)
+    }
+
+    /// Puts `env` in the cell for the length of `with`, from inside a
+    /// [`borrow`](Self::borrow) on this thread, which took the lent `Env`
+    /// out: for code handed the `Env` by a step that reaches the world
+    /// through the lend, such as the runner of an opened stack under a
+    /// read of its connection. The cell is empty again when this returns,
+    /// or unwinds, and the borrow puts its own `Env` back when it ends.
+    ///
+    /// # Panics
+    ///
+    /// If no task is being polled on this thread, or the cell holds an
+    /// `Env`: it is lent again only from inside a borrow.
+    pub(crate) fn lend_again<R>(&self, env: &mut Env<'_, S, P>, with: impl FnOnce() -> R) -> R {
+        /// Empties the cell when `with` ends, however it ends.
+        struct Out<'a>(&'a AtomicPtr<()>);
+        impl Drop for Out<'_> {
+            fn drop(&mut self) {
+                self.0.store(null_mut(), Ordering::Release);
+            }
+        }
+        assert!(
+            self.thread.load(Ordering::Acquire) == thread(),
+            "an Env is lent again only while its task is polled"
+        );
+        assert!(
+            self.env.load(Ordering::Acquire).is_null(),
+            "an Env is lent again only from inside a borrow"
+        );
+        // SAFETY of what a borrow inside `with` does with this pointer:
+        // it is made from `env`, an `&mut Env` this call holds until it
+        // returns, and touches no more while `with` runs, so a borrow that
+        // follows it has the only reference to the `Env`. The cell held no
+        // pointer (checked above): the borrow that took the lent `Env` out
+        // is further up this thread's stack, and the only thread that
+        // follows the pointer is this one (checked above). `Out` empties
+        // the cell before this returns or unwinds, so no borrow reaches
+        // `env` after its reference ends, and the outer borrow then puts
+        // back its own pointer when it ends.
+        self.env
+            .store(std::ptr::from_mut(env).cast(), Ordering::Release);
+        let out = Out(&self.env);
+        let result = with();
+        drop(out);
+        result
     }
 
     /// Whether `waker` is the waker of the task being polled now.
