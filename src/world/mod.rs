@@ -200,7 +200,7 @@ pub use self::primitives::{Charging, Recv, SendPacket, Sleep, charge, recv, send
 pub use self::real::{Bell, Real, RealError};
 pub use self::real::{RealClock, turn};
 pub use self::step::Step;
-pub use self::view::{AskView, EndView, LinkView, PostView, ProcView, RoomView, View};
+pub use self::view::{AskView, EndView, LinkView, NodeView, PostView, ProcView, RoomView, View};
 pub use fictionet_derive::steps;
 
 use self::core::{Core, PROCS};
@@ -217,7 +217,7 @@ use vstd::prelude::*;
 /// and their cores are, so a checker can take the world itself as the key
 /// of a state.
 #[derive(Fork, PartialEq, Eq, Hash)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct World<S, P> {
     core: Core,
     state: S,
@@ -228,7 +228,7 @@ pub struct World<S, P> {
 
 /// Why [`World::step`] refused a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub enum WorldError {
     /// The time is earlier than the last step's: a world's clock never
     /// moves back.
@@ -480,6 +480,7 @@ impl<S, P> World<S, P> {
     #[cfg(feature = "explore")]
     pub fn set_mutation(&mut self, mutation: Mutation) {
         self.core.mutation = mutation;
+        self.core.budgets.mutation = mutation;
     }
 }
 
@@ -532,7 +533,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// built on them keeps the guarantee `step` asserts only if it calls
     /// `advance` again once no proc is ready, and not before: time stands
     /// still while procs are ready.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub fn advance(&mut self, now: Instant) -> Result<(), WorldError> {
         if now < self.core.now && !without!(self.core, MovesBack) {
             return Err(WorldError::Backwards {
@@ -549,7 +550,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// and returns its id, or `None` if no proc is ready. Its waits and
     /// its wake are registered, or it retires if it is done, before this
     /// returns, and the procs it spawned are ready behind the others.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub fn step_one(&mut self) -> Option<ProcId> {
         let id = self.core.next_ready()?;
         self.core.clear_waits(id);
@@ -577,6 +578,11 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             let ended = *declared.ended.get(at).expect("within the length");
             self.cancel(ended);
         }
+        // Without its rule, ending a proc under this one ends the rest of
+        // this one's children with it.
+        if !declared.ended.is_empty() && without!(self.core, CancelsSiblings) {
+            self.cancel_children(id);
+        }
         match poll {
             Poll::Pending => self.core.install(id, declared),
             Poll::Ready(()) => self.retire(id),
@@ -598,10 +604,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// takes out its part and its slot, which closes its link ends and
     /// retires its budget node.
     fn retire(&mut self, id: ProcId) {
-        let children = self.core.children(id);
-        for at in 0..children.len() {
-            self.cancel(*children.get(at).expect("within the length"));
-        }
+        self.cancel_children(id);
         if let Some(part) = self.parts.get_mut(id.index()) {
             *part = None;
         }

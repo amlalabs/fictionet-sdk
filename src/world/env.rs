@@ -14,7 +14,7 @@ use vstd::prelude::*;
 /// A wake time that is not later than now:
 /// [`Env::wake_at`] refused it. The time has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct NotAfterNow {
     /// The time asked for.
     pub at: Instant,
@@ -47,7 +47,7 @@ impl std::error::Error for NotAfterNow {}
 /// time, and the world readies the proc when what it waits for comes. So
 /// does [`wake_at`](Self::wake_at). What a step declared is forgotten the
 /// next time it is stepped.
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct Env<'w, S, P> {
     core: &'w mut Core,
     state: &'w mut S,
@@ -151,8 +151,8 @@ impl<'w, S, P> Env<'w, S, P> {
     pub fn queued(&self, end: LinkEnd) -> usize {
         self.core
             .links
-            .get(end.link)
-            .map_or(0, |link| link.end(end.side).held)
+            .rest(end.link)
+            .map_or(0, |ends| ends.end(end.side).held)
     }
 
     /// The next packet sent to `end`. `Ok(None)` when there is none yet,
@@ -450,6 +450,30 @@ impl<'w, S, P> Env<'w, S, P> {
         self.spawn_charging(Some(budget), part.into())
     }
 
+    /// Spawns `part` as a proc under no proc, as
+    /// [`World::spawn`](super::World::spawn) with no parent does, and
+    /// returns its id. It is stepped once this step ends, after the procs
+    /// already ready. For a proc whose life follows something this proc
+    /// hands on, such as a link end.
+    ///
+    /// Its budget node is under the world's root, not under this proc's,
+    /// so what it charges counts against the root alone, and this proc's
+    /// node and its limits never refuse it. No proc cancels it: not this
+    /// proc's retiring, and not [`cancel`](Self::cancel), which ends only
+    /// procs under the caller. It retires when its own step finishes, or
+    /// when the world's owner cancels it ([`World::cancel`](super::World::cancel)).
+    ///
+    /// # Panics
+    ///
+    /// In a step's [`cancel`](super::Step::cancel).
+    pub fn spawn_free(&mut self, part: impl Into<P>) -> ProcId {
+        assert!(!self.cancelling, "a step being cancelled spawns nothing");
+        self.declared.worked = true;
+        let id = self.core.add_proc(None, None);
+        self.spawned.push_back((id, part.into()));
+        id
+    }
+
     fn spawn_charging(&mut self, budget: Option<BudgetId>, part: P) -> ProcId {
         assert!(!self.cancelling, "a step being cancelled spawns nothing");
         self.declared.worked = true;
@@ -481,5 +505,22 @@ impl<'w, S, P> Env<'w, S, P> {
             }
             None => true,
         }
+    }
+
+    /// Waits for the next answer to `id`, which keeps its id: an answer
+    /// that has come is taken, and is true; false while none has come.
+    /// Either way this proc is readied by the next answer. `None` if the
+    /// core keeps no such ask: its answer was read with
+    /// [`answered`](Self::answered), and a new ask is needed.
+    ///
+    /// A proc that waits on one ask again and again, as an async task's
+    /// waker does, keeps one ask this way, where reading each answer and
+    /// asking anew makes and forgets one for every answer.
+    pub fn ask_again(&mut self, id: AskId) -> Option<bool> {
+        let answered = self.core.ask_again(self.me, id)?;
+        if answered {
+            self.declared.worked = true;
+        }
+        Some(answered)
     }
 }

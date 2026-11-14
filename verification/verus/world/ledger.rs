@@ -1,0 +1,587 @@
+//! The budget ledger. A world's holdings are the byte counts that something
+//! holds against a node: a charge a proc holds, or the bytes a link's queue
+//! counted. `tracks` says that the tree is valid, every node lies under the
+//! root, every holding names a live node, and each node's count is exactly
+//! the sum of the holdings in its subtree.
+//!
+//! For every call that changes the tree there is a theorem here: from
+//! `tracks` before the call and the call's proved contract, `tracks` holds
+//! after it, for the holdings the call leaves. A charge adds its holding, a
+//! release takes its holding out, retiring a node drops the holdings of its
+//! subtree, and adding a node leaves the holdings as they were. `tracks`
+//! also gives the numeric conditions that release and retirement require,
+//! so a caller that keeps the ledger never needs them separately.
+
+use vstd::prelude::*;
+
+use super::super::{BudgetId, Budgets, Node};
+use super::{NodeKey, ancestor, held_under, ledger, released_tree, retired_tree, within_limit};
+
+verus! {
+    /// What a holding adds to `id`'s count: its bytes if it is held under
+    /// `id`, nothing otherwise.
+    pub(in crate::world) open(super) spec fn share(nodes: Map<NodeKey, Node>, holding: (NodeKey, nat), id: NodeKey) -> nat {
+        if ancestor(nodes, holding.0, id, nodes.dom().len()) { holding.1 } else { 0 }
+    }
+
+    /// Every parent is live, and no node lies above its own parent.
+    pub(in crate::world) open(super) spec fn parented(nodes: Map<NodeKey, Node>) -> bool {
+        forall|id: NodeKey| #[trigger] nodes.contains_key(id) && nodes[id].parent.is_some() ==>
+            nodes.contains_key(nodes[id].parent.unwrap().identity())
+            && !ancestor(nodes, nodes[id].parent.unwrap().identity(), id, nodes.dom().len())
+    }
+
+    /// The holdings whose node is in `nodes`, in their order.
+    pub(in crate::world) open(super) spec fn kept(nodes: Map<NodeKey, Node>, holdings: Seq<(NodeKey, nat)>) -> Seq<(NodeKey, nat)>
+        decreases holdings.len(),
+    {
+        if holdings.len() == 0 {
+            holdings
+        } else {
+            let rest = kept(nodes, holdings.drop_last());
+            if nodes.contains_key(holdings.last().0) { rest.push(holdings.last()) } else { rest }
+        }
+    }
+
+    /// What the ledger says of one node.
+    pub(in crate::world) open(super) spec fn ledger_node(
+        nodes: Map<NodeKey, Node>, holdings: Seq<(NodeKey, nat)>, root: NodeKey, id: NodeKey,
+    ) -> bool {
+        &&& within_limit(nodes[id])
+        &&& nodes[id].used == held_under(nodes, holdings, id)
+        &&& ancestor(nodes, id, root, nodes.dom().len())
+        &&& if nodes[id].parent.is_some() {
+            let parent = nodes[id].parent.unwrap().identity();
+            nodes.contains_key(parent)
+                && !ancestor(nodes, parent, id, nodes.dom().len())
+        } else {
+            id == root
+        }
+    }
+
+    /// The ledger, node by node.
+    pub(super) proof fn ledger_nodes(nodes: Map<NodeKey, Node>, holdings: Seq<(NodeKey, nat)>, root: NodeKey)
+        ensures ledger(nodes, holdings, root) == (nodes.contains_key(root) && nodes[root].parent.is_none()
+            && forall|id: NodeKey| #[trigger] nodes.contains_key(id) ==> ledger_node(nodes, holdings, root, id)),
+    {
+        if ledger(nodes, holdings, root) {
+            assert forall|id: NodeKey| #[trigger] nodes.contains_key(id) implies
+                ledger_node(nodes, holdings, root, id) by {}
+        }
+        if nodes.contains_key(root) && nodes[root].parent.is_none()
+            && forall|id: NodeKey| #[trigger] nodes.contains_key(id) ==> ledger_node(nodes, holdings, root, id) {
+            assert forall|id: NodeKey| nodes.contains_key(id) implies {
+                &&& within_limit(nodes[id])
+                &&& nodes[id].used == held_under(nodes, holdings, id)
+                &&& ancestor(nodes, id, root, nodes.dom().len())
+                &&& if nodes[id].parent.is_some() {
+                    let parent = nodes[id].parent.unwrap().identity();
+                    nodes.contains_key(parent)
+                        && !ancestor(nodes, parent, id, nodes.dom().len())
+                } else {
+                    id == root
+                }
+            } by {
+                assert(ledger_node(nodes, holdings, root, id));
+            }
+        }
+    }
+
+    impl Budgets {
+        /// The counts are exactly the holdings, over a valid tree under
+        /// `root`, and every holding names a live node.
+        pub(in crate::world) open(super) spec fn tracks(&self, holdings: Seq<(NodeKey, nat)>, root: BudgetId) -> bool {
+            &&& self.valid_tree()
+            &&& ledger(self.node_map(), holdings, root.identity())
+            &&& forall|i: int| 0 <= i < holdings.len() ==> self.node_map().contains_key(#[trigger] holdings[i].0)
+        }
+
+        /// The new tree, with its root and nothing held, keeps the ledger.
+        pub(in crate::world) proof fn new_tracks(empty: Self, tree: Self, root: BudgetId)
+            requires empty.node_map() == Map::<NodeKey, Node>::empty(),
+                tree.storage_valid(), tree.counts_fit(),
+                tree.added_node(empty, root, usize::MAX, None),
+            ensures tree.valid_tree(), tree.tracks(Seq::empty(), root),
+        {
+            let nodes = tree.node_map();
+            assert(nodes.dom().len() == 1) by {
+                assert(nodes.dom() =~= Set::<NodeKey>::empty().insert(root.identity()));
+            }
+            assert(ancestor(nodes, root.identity(), root.identity(), 1));
+        }
+
+        /// A node added under a live parent keeps the ledger: it holds
+        /// nothing, and lies under the root through its parent.
+        pub(in crate::world) proof fn add_tracks(
+            before: Self, after: Self, holdings: Seq<(NodeKey, nat)>, root: BudgetId,
+            id: BudgetId, limit: usize, parent: BudgetId,
+        )
+            requires before.tracks(holdings, root),
+                after.storage_valid(), after.counts_fit(),
+                before.node_map().contains_key(parent.identity()),
+                after.added_node(before, id, limit, Some(parent)),
+            ensures after.valid_tree(), after.tracks(holdings, root),
+        {
+            let b = before.node_map();
+            let a = after.node_map();
+            let k = id.identity();
+            let p = parent.identity();
+            let top = root.identity();
+            let nb = b.dom().len();
+            assert(a.dom() =~= b.dom().insert(k));
+            assert(a.dom().len() == nb + 1);
+            tree_parented(before);
+            ledger_nodes(b, holdings, top);
+            assert forall|x: NodeKey, y: NodeKey| b.contains_key(x) implies
+                ancestor(a, x, y, a.dom().len()) == ancestor(b, x, y, nb) by {
+                add_frame(b, a, k, x, y, a.dom().len());
+                saturated(b, x, y, a.dom().len());
+            }
+            assert forall|x: NodeKey| b.contains_key(x) implies !ancestor(a, x, k, a.dom().len()) by {
+                super::ancestor_live_above(b, x, k, nb);
+            }
+            // The new node lies under the root through its parent.
+            assert(ledger_node(b, holdings, top, p));
+            add_frame(b, a, k, p, top, nb);
+            assert(ancestor(a, k, top, a.dom().len()));
+            after.map_fits();
+            assert forall|at: NodeKey| #[trigger] a.contains_key(at) implies ledger_node(a, holdings, top, at) by {
+                if at == k {
+                    held_none(a, holdings, k);
+                } else {
+                    assert(b.contains_key(at));
+                    assert(ledger_node(b, holdings, top, at));
+                    assert(a[at] == b[at]);
+                    held_same(b, a, holdings, at);
+                    if b[at].parent.is_some() {
+                        assert(b.contains_key(b[at].parent.unwrap().identity()));
+                    }
+                }
+            }
+            ledger_nodes(a, holdings, top);
+            assert forall|at: NodeKey| a.contains_key(at) && a[at].parent.is_some() implies
+                a.contains_key(a[at].parent.unwrap().identity())
+                && !ancestor(a, a[at].parent.unwrap().identity(), at, a.dom().len()) by {
+                assert(ledger_node(a, holdings, top, at));
+            }
+        }
+
+        /// A charge, a queued count or a transfer to the root keeps the
+        /// ledger, with a holding for its bytes when its node is live.
+        pub(in crate::world) proof fn charge_tracks(
+            before: Self, after: Self, holdings: Seq<(NodeKey, nat)>, root: BudgetId,
+            id: BudgetId, bytes: usize,
+        )
+            requires before.tracks(holdings, root), before.charged(after, id, bytes),
+                after.valid_tree(),
+            ensures after.tracks(
+                if before.node_map().contains_key(id.identity()) {
+                    holdings.push((id.identity(), bytes as nat))
+                } else {
+                    holdings
+                }, root),
+        {
+            let b = before.node_map();
+            let a = after.node_map();
+            let k = id.identity();
+            let top = root.identity();
+            let after_holdings = if b.contains_key(k) { holdings.push((k, bytes as nat)) } else { holdings };
+            assert(a.dom() == b.dom());
+            assert forall|key: NodeKey| b.contains_key(key) implies a[key].parent == b[key].parent by {}
+            assert forall|x: NodeKey, y: NodeKey, fuel: nat| ancestor(b, x, y, fuel) == ancestor(a, x, y, fuel) by {
+                super::ancestor_parent_frame(b, a, x, y, fuel);
+            }
+            after.map_fits();
+            ledger_nodes(b, holdings, top);
+            assert forall|at: NodeKey| #[trigger] a.contains_key(at) implies ledger_node(a, after_holdings, top, at) by {
+                assert(ledger_node(b, holdings, top, at));
+                held_same(b, a, holdings, at);
+                if b.contains_key(k) {
+                    held_push(a, holdings, (k, bytes as nat), at);
+                }
+            }
+            ledger_nodes(a, after_holdings, top);
+            assert forall|i: int| 0 <= i < after_holdings.len() implies
+                a.contains_key(#[trigger] after_holdings[i].0) by {
+                if i < holdings.len() {
+                    assert(after_holdings[i] == holdings[i]);
+                }
+            }
+        }
+
+        /// A holding's bytes can be given back: every node above it counts
+        /// at least that much. This is the condition `release` and
+        /// `uncount_held` require.
+        pub(in crate::world) proof fn owned_refundable(
+            &self, holdings: Seq<(NodeKey, nat)>, root: BudgetId, at: int, id: BudgetId, bytes: usize,
+        )
+            requires self.tracks(holdings, root), 0 <= at < holdings.len(),
+                holdings[at] == (id.identity(), bytes as nat),
+            ensures self.refundable(id, bytes),
+        {
+            let nodes = self.node_map();
+            assert forall|above: NodeKey| nodes.contains_key(above)
+                && ancestor(nodes, id.identity(), above, nodes.dom().len()) implies bytes <= nodes[above].used by {
+                held_remove(nodes, holdings, at, above);
+            }
+        }
+
+        /// Giving a holding back keeps the ledger without that holding.
+        pub(in crate::world) proof fn release_tracks(
+            before: Self, after: Self, holdings: Seq<(NodeKey, nat)>, root: BudgetId,
+            at: int, id: BudgetId, bytes: usize,
+        )
+            requires before.tracks(holdings, root), 0 <= at < holdings.len(),
+                holdings[at] == (id.identity(), bytes as nat),
+                before.released(after, id, bytes), after.valid_tree(),
+            ensures after.tracks(holdings.remove(at), root),
+        {
+            let b = before.node_map();
+            let a = after.node_map();
+            let rest = holdings.remove(at);
+            let top = root.identity();
+            assert(a.dom() == b.dom());
+            assert forall|key: NodeKey| b.contains_key(key) implies a[key].parent == b[key].parent by {}
+            assert forall|x: NodeKey, y: NodeKey, fuel: nat| ancestor(b, x, y, fuel) == ancestor(a, x, y, fuel) by {
+                super::ancestor_parent_frame(b, a, x, y, fuel);
+            }
+            after.map_fits();
+            ledger_nodes(b, holdings, top);
+            assert forall|node: NodeKey| #[trigger] a.contains_key(node) implies ledger_node(a, rest, top, node) by {
+                assert(ledger_node(b, holdings, top, node));
+                held_remove(b, holdings, at, node);
+                held_same(b, a, rest, node);
+            }
+            ledger_nodes(a, rest, top);
+            assert forall|i: int| 0 <= i < rest.len() implies a.contains_key(#[trigger] rest[i].0) by {
+                if i < at {
+                    assert(rest[i] == holdings[i]);
+                } else {
+                    assert(rest[i] == holdings[i + 1]);
+                }
+            }
+        }
+
+        /// Giving back bytes against a node that has retired changes
+        /// nothing, and keeps the ledger as it was.
+        pub(in crate::world) proof fn stale_release_tracks(
+            before: Self, after: Self, holdings: Seq<(NodeKey, nat)>, root: BudgetId,
+            id: BudgetId, bytes: usize,
+        )
+            requires before.tracks(holdings, root), !before.node_map().contains_key(id.identity()),
+                before.released(after, id, bytes), after.valid_tree(),
+            ensures after.tracks(holdings, root),
+        {
+            let b = before.node_map();
+            let a = after.node_map();
+            assert forall|node: NodeKey| b.contains_key(node) implies
+                !ancestor(b, id.identity(), node, b.dom().len()) by {}
+            assert(a =~= b);
+        }
+
+        /// A node counts at least what each node under it counts. This is
+        /// the condition `retire` requires.
+        pub(in crate::world) proof fn tracks_retirable(&self, holdings: Seq<(NodeKey, nat)>, root: BudgetId, id: BudgetId)
+            requires self.tracks(holdings, root),
+            ensures self.retirable(id),
+        {
+            self.lookup_map(id);
+            let nodes = self.node_map();
+            tree_parented(*self);
+            if nodes.contains_key(id.identity()) {
+                assert forall|above: NodeKey| nodes.contains_key(above)
+                    && ancestor(nodes, id.identity(), above, nodes.dom().len())
+                    implies nodes[id.identity()].used <= nodes[above].used by {
+                    held_monotone(nodes, holdings, id.identity(), above);
+                }
+            }
+        }
+
+        /// Retiring a node other than the root keeps the ledger, with the
+        /// holdings of the nodes it took out dropped: every node above the
+        /// retired one gave back exactly what they held.
+        pub(in crate::world) proof fn retire_tracks(
+            before: Self, after: Self, holdings: Seq<(NodeKey, nat)>, root: BudgetId, id: BudgetId,
+        )
+            requires before.tracks(holdings, root), id.identity() != root.identity(),
+                retired_tree(before.node_map(), after.node_map(), id.identity()),
+                after.valid_tree(),
+            ensures after.tracks(kept(after.node_map(), holdings), root),
+        {
+            let b = before.node_map();
+            let a = after.node_map();
+            let r = id.identity();
+            let nb = b.dom().len();
+            let left = kept(a, holdings);
+            let top = root.identity();
+            tree_parented(before);
+            tree_parented(after);
+            ledger_nodes(b, holdings, top);
+            assert(a.dom().subset_of(b.dom()));
+            vstd::set_lib::lemma_len_subset(a.dom(), b.dom());
+            // The root stays: it lies under nothing but itself.
+            assert(!ancestor(b, top, r, nb));
+            assert(a.contains_key(top));
+            assert forall|key: NodeKey| a.contains_key(key) implies
+                b.contains_key(key) && !ancestor(b, key, r, nb) && a[key].parent == b[key].parent by {}
+            assert forall|x: NodeKey, y: NodeKey| a.contains_key(x) implies
+                ancestor(a, x, y, a.dom().len()) == ancestor(b, x, y, nb) by {
+                retire_frame(b, a, r, x, y, nb);
+                saturated(a, x, y, nb);
+            }
+            after.map_fits();
+            assert forall|node: NodeKey| #[trigger] a.contains_key(node) implies ledger_node(a, left, top, node) by {
+                assert(ledger_node(b, holdings, top, node));
+                held_kept(b, a, holdings, r, node);
+                if ancestor(b, r, node, nb) {
+                    super::ancestor_live_above(b, r, node, nb);
+                    assert(b.contains_key(r));
+                    assert(ledger_node(b, holdings, top, r));
+                }
+            }
+            ledger_nodes(a, left, top);
+            kept_live(a, holdings);
+        }
+
+        /// The tree's counts, read through the map, are within their limits.
+        pub(in crate::world) proof fn map_fits(&self)
+            requires self.storage_valid(), self.counts_fit(),
+            ensures forall|key: NodeKey| self.node_map().contains_key(key) ==> within_limit(self.node_map()[key]),
+        {
+            self.map_counts_fit();
+        }
+    }
+
+    /// A valid tree's map has live parents and no cycle.
+    pub(super) proof fn tree_parented(tree: Budgets)
+        requires tree.valid_tree(),
+        ensures parented(tree.node_map()),
+    {
+        let nodes = tree.node_map();
+        assert forall|id: NodeKey| #[trigger] nodes.contains_key(id) && nodes[id].parent.is_some() implies
+            nodes.contains_key(nodes[id].parent.unwrap().identity())
+            && !ancestor(nodes, nodes[id].parent.unwrap().identity(), id, nodes.dom().len()) by {}
+    }
+
+    /// Past as many steps as there are nodes, more steps find nothing new.
+    pub(super) proof fn saturated(nodes: Map<NodeKey, Node>, x: NodeKey, y: NodeKey, fuel: nat)
+        requires parented(nodes), nodes.dom().len() <= fuel,
+        ensures ancestor(nodes, x, y, fuel) == ancestor(nodes, x, y, nodes.dom().len()),
+    {
+        Budgets::ancestor_saturated(nodes, x, y, fuel);
+    }
+
+    /// Above is transitive, with the steps added.
+    pub(super) proof fn ancestor_trans(nodes: Map<NodeKey, Node>, x: NodeKey, y: NodeKey, z: NodeKey, first: nat, second: nat)
+        requires ancestor(nodes, x, y, first), ancestor(nodes, y, z, second),
+        ensures ancestor(nodes, x, z, first + second),
+        decreases first,
+    {
+        if x == y {
+            Budgets::ancestor_monotone(nodes, y, z, second, first + second);
+        } else {
+            let up = nodes[x].parent.unwrap().identity();
+            ancestor_trans(nodes, up, y, z, (first - 1) as nat, second);
+        }
+    }
+
+    /// Two nodes above one node lie one above the other: a node's parents
+    /// form one line.
+    pub(super) proof fn ancestor_line(nodes: Map<NodeKey, Node>, x: NodeKey, y: NodeKey, z: NodeKey, first: nat, second: nat)
+        requires ancestor(nodes, x, y, first), ancestor(nodes, x, z, second),
+        ensures ancestor(nodes, y, z, second) || ancestor(nodes, z, y, first),
+        decreases first,
+    {
+        if x != y && x != z {
+            let up = nodes[x].parent.unwrap().identity();
+            ancestor_line(nodes, up, y, z, (first - 1) as nat, (second - 1) as nat);
+            Budgets::ancestor_monotone(nodes, y, z, (second - 1) as nat, second);
+            Budgets::ancestor_monotone(nodes, z, y, (first - 1) as nat, first);
+        }
+    }
+
+    /// Adding a node that no parent names leaves every walk from an old
+    /// node as it was.
+    pub(super) proof fn add_frame(before: Map<NodeKey, Node>, after: Map<NodeKey, Node>, k: NodeKey, x: NodeKey, y: NodeKey, fuel: nat)
+        requires parented(before), !before.contains_key(k), before.contains_key(x),
+            after.dom() == before.dom().insert(k),
+            forall|key: NodeKey| before.contains_key(key) ==> after[key] == before[key],
+        ensures ancestor(after, x, y, fuel) == ancestor(before, x, y, fuel),
+        decreases fuel,
+    {
+        assert(after.contains_key(x));
+        if x != y && fuel > 0 && before[x].parent.is_some() {
+            add_frame(before, after, k, before[x].parent.unwrap().identity(), y, (fuel - 1) as nat);
+        }
+    }
+
+    /// Retiring a subtree leaves every walk from a node outside it as it
+    /// was: a walk from outside never enters it.
+    pub(super) proof fn retire_frame(before: Map<NodeKey, Node>, after: Map<NodeKey, Node>, r: NodeKey, x: NodeKey, y: NodeKey, fuel: nat)
+        requires parented(before), retired_tree(before, after, r), after.contains_key(x),
+        ensures ancestor(after, x, y, fuel) == ancestor(before, x, y, fuel),
+        decreases fuel,
+    {
+        let nb = before.dom().len();
+        assert(before.contains_key(x) && !ancestor(before, x, r, nb));
+        assert(after[x].parent == before[x].parent);
+        if x != y && fuel > 0 && before[x].parent.is_some() {
+            let up = before[x].parent.unwrap().identity();
+            assert(before.contains_key(up));
+            if ancestor(before, up, r, nb) {
+                assert(x != r);
+                assert(ancestor(before, x, r, nb + 1));
+                saturated(before, x, r, nb + 1);
+            }
+            assert(after.contains_key(up));
+            retire_frame(before, after, r, up, y, (fuel - 1) as nat);
+        }
+    }
+
+    /// A holding taken out with the retired subtree lies under a surviving
+    /// node exactly when the retired node does.
+    pub(super) proof fn removed_share(nodes: Map<NodeKey, Node>, r: NodeKey, x: NodeKey, at: NodeKey)
+        requires parented(nodes), ancestor(nodes, x, r, nodes.dom().len()), nodes.contains_key(at),
+            !ancestor(nodes, at, r, nodes.dom().len()),
+        ensures ancestor(nodes, x, at, nodes.dom().len()) == ancestor(nodes, r, at, nodes.dom().len()),
+    {
+        let n = nodes.dom().len();
+        if ancestor(nodes, r, at, n) {
+            ancestor_trans(nodes, x, r, at, n, n);
+            saturated(nodes, x, at, n + n);
+        }
+        if ancestor(nodes, x, at, n) {
+            ancestor_line(nodes, x, r, at, n, n);
+        }
+    }
+
+    /// The share of the last holding is added to the rest.
+    pub(super) proof fn held_push(nodes: Map<NodeKey, Node>, holdings: Seq<(NodeKey, nat)>, holding: (NodeKey, nat), id: NodeKey)
+        ensures held_under(nodes, holdings.push(holding), id) == held_under(nodes, holdings, id) + share(nodes, holding, id),
+    {
+        assert(holdings.push(holding).drop_last() =~= holdings);
+    }
+
+    /// Any one holding's share is part of the count.
+    pub(super) proof fn held_remove(nodes: Map<NodeKey, Node>, holdings: Seq<(NodeKey, nat)>, at: int, id: NodeKey)
+        requires 0 <= at < holdings.len(),
+        ensures held_under(nodes, holdings, id) == held_under(nodes, holdings.remove(at), id) + share(nodes, holdings[at], id),
+        decreases holdings.len(),
+    {
+        let rest = holdings.drop_last();
+        if at == holdings.len() - 1 {
+            assert(holdings.remove(at) =~= rest);
+        } else {
+            held_remove(nodes, rest, at, id);
+            assert(rest[at] == holdings[at]);
+            assert(holdings.remove(at) =~= rest.remove(at).push(holdings.last()));
+            held_push(nodes, rest.remove(at), holdings.last(), id);
+        }
+    }
+
+    /// Counts over two trees agree when every holding's share does.
+    pub(super) proof fn held_same(before: Map<NodeKey, Node>, after: Map<NodeKey, Node>, holdings: Seq<(NodeKey, nat)>, id: NodeKey)
+        requires forall|i: int| 0 <= i < holdings.len() ==>
+            ancestor(before, #[trigger] holdings[i].0, id, before.dom().len())
+                == ancestor(after, holdings[i].0, id, after.dom().len()),
+        ensures held_under(before, holdings, id) == held_under(after, holdings, id),
+        decreases holdings.len(),
+    {
+        if holdings.len() > 0 {
+            let rest = holdings.drop_last();
+            assert forall|i: int| 0 <= i < rest.len() implies
+                ancestor(before, #[trigger] rest[i].0, id, before.dom().len())
+                    == ancestor(after, rest[i].0, id, after.dom().len()) by {
+                assert(rest[i] == holdings[i]);
+            }
+            held_same(before, after, rest, id);
+            assert(holdings[holdings.len() - 1] == holdings.last());
+        }
+    }
+
+    /// Nothing is held under a node that no holding lies under.
+    pub(super) proof fn held_none(nodes: Map<NodeKey, Node>, holdings: Seq<(NodeKey, nat)>, id: NodeKey)
+        requires forall|i: int| 0 <= i < holdings.len() ==>
+            !ancestor(nodes, #[trigger] holdings[i].0, id, nodes.dom().len()),
+        ensures held_under(nodes, holdings, id) == 0,
+        decreases holdings.len(),
+    {
+        if holdings.len() > 0 {
+            let rest = holdings.drop_last();
+            assert forall|i: int| 0 <= i < rest.len() implies
+                !ancestor(nodes, #[trigger] rest[i].0, id, nodes.dom().len()) by {
+                assert(rest[i] == holdings[i]);
+            }
+            held_none(nodes, rest, id);
+            assert(holdings[holdings.len() - 1] == holdings.last());
+        }
+    }
+
+    /// A node counts at least what a node under it counts.
+    pub(super) proof fn held_monotone(nodes: Map<NodeKey, Node>, holdings: Seq<(NodeKey, nat)>, below: NodeKey, above: NodeKey)
+        requires parented(nodes), ancestor(nodes, below, above, nodes.dom().len()),
+        ensures held_under(nodes, holdings, below) <= held_under(nodes, holdings, above),
+        decreases holdings.len(),
+    {
+        if holdings.len() > 0 {
+            let n = nodes.dom().len();
+            let last = holdings.last();
+            held_monotone(nodes, holdings.drop_last(), below, above);
+            if ancestor(nodes, last.0, below, n) {
+                ancestor_trans(nodes, last.0, below, above, n, n);
+                saturated(nodes, last.0, above, n + n);
+            }
+        }
+    }
+
+    /// After a retirement, a surviving node counts what it counted before,
+    /// less what the retired node counted if it lay above it.
+    pub(super) proof fn held_kept(before: Map<NodeKey, Node>, after: Map<NodeKey, Node>, holdings: Seq<(NodeKey, nat)>, r: NodeKey, at: NodeKey)
+        requires parented(before), parented(after), retired_tree(before, after, r), after.contains_key(at),
+            after.dom().len() <= before.dom().len(),
+            forall|i: int| 0 <= i < holdings.len() ==> before.contains_key(#[trigger] holdings[i].0),
+        ensures held_under(after, kept(after, holdings), at) as int
+            == held_under(before, holdings, at) as int
+                - if ancestor(before, r, at, before.dom().len()) { held_under(before, holdings, r) as int } else { 0 },
+        decreases holdings.len(),
+    {
+        if holdings.len() > 0 {
+            let nb = before.dom().len();
+            let rest = holdings.drop_last();
+            let last = holdings.last();
+            assert forall|i: int| 0 <= i < rest.len() implies before.contains_key(#[trigger] rest[i].0) by {
+                assert(rest[i] == holdings[i]);
+            }
+            assert(holdings[holdings.len() - 1] == last);
+            held_kept(before, after, rest, r, at);
+            assert(before.contains_key(at) && !ancestor(before, at, r, nb));
+            if after.contains_key(last.0) {
+                held_push(after, kept(after, rest), last, at);
+                retire_frame(before, after, r, last.0, at, nb);
+                saturated(after, last.0, at, nb);
+            } else {
+                removed_share(before, r, last.0, at);
+            }
+        }
+    }
+
+    /// The holdings kept are holdings of live nodes.
+    pub(super) proof fn kept_live(nodes: Map<NodeKey, Node>, holdings: Seq<(NodeKey, nat)>)
+        ensures forall|i: int| 0 <= i < kept(nodes, holdings).len() ==>
+            nodes.contains_key(#[trigger] kept(nodes, holdings)[i].0),
+        decreases holdings.len(),
+    {
+        if holdings.len() > 0 {
+            kept_live(nodes, holdings.drop_last());
+            let rest = kept(nodes, holdings.drop_last());
+            if nodes.contains_key(holdings.last().0) {
+                assert forall|i: int| 0 <= i < rest.push(holdings.last()).len() implies
+                    nodes.contains_key(#[trigger] rest.push(holdings.last())[i].0) by {
+                    if i < rest.len() {
+                        assert(rest.push(holdings.last())[i] == rest[i]);
+                    }
+                }
+            }
+        }
+    }
+}

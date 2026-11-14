@@ -9,6 +9,14 @@ use vstd::prelude::*;
 use super::{Fifo, Seq, Table};
 
 verus! {
+    /// This trusted standard library contract exchanges a value with its destination.
+    #[verifier::external_fn_specification]
+    pub fn replace_value<T>(destination: &mut T, value: T) -> (previous: T)
+        ensures previous == *old(destination), *final(destination) == value,
+    {
+        std::mem::replace(destination, value)
+    }
+
     /// The standard vector's allocated capacity is an exact observation.
     pub uninterp spec fn vec_capacity<T, A: std::alloc::Allocator>(vec: Vec<T, A>) -> usize;
 
