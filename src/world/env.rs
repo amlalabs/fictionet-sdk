@@ -621,6 +621,15 @@ impl<'w, S, P> Env<'w, S, P> {
         }
     }
 
+    /// Forgets ask `id` of this proc, answered or not: the core keeps it
+    /// no longer, and an answer to it that comes later is dropped. A step
+    /// cancelled while it waits for an answer forgets its ask, so a proc
+    /// that outlives many such steps keeps none of their asks. An ask of
+    /// another proc, or one the core no longer keeps, is passed over.
+    pub fn forget(&mut self, id: AskId) {
+        self.core.forget(self.me, id);
+    }
+
     /// Waits for the next answer to `id`, which keeps its id: an answer
     /// that has come is taken, and is true; false while none has come.
     /// Either way this proc is readied by the next answer. `None` if the
