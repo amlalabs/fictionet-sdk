@@ -166,7 +166,7 @@ use std::time::{Duration, SystemTime};
 
 #[cfg(doc)]
 use fictionet::stdlib::layer::Budget;
-use fictionet::stdlib::network::net::{self as graph, ElementId, NetId, Role};
+use fictionet::stdlib::network::net::{self as graph, ElementId, FabricId, Role};
 use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::{icmp, tcp};
 use fictionet::stdlib::services::dns::WallClock;
@@ -205,11 +205,11 @@ fn link() -> (End, End) {
     fictionet::pair_with_limit(LINK_QUEUE)
 }
 
-/// Where the network wires its ends: its [`graph::Net`], running in the
+/// Where the network wires its ends: its [`graph::Fabric`], running in the
 /// run, and the router in it that every route, LAN and fallback joins.
 #[derive(Clone, Copy)]
 struct Wires {
-    net: NetId,
+    net: FabricId,
     router: ElementId,
 }
 
@@ -218,18 +218,18 @@ impl Wires {
     /// `fcx`'s run. A prefix routed already moves to `end`, and an end
     /// left with no prefix closes.
     fn route(self, fcx: &Cx, prefixes: Vec<Prefix>, end: End) {
-        graph::wire(fcx, self.net, self.router, end, Role::Route(prefixes));
+        graph::run::wire(fcx, self.net, self.router, end, Role::Route(prefixes));
     }
 
     /// Makes `end` the router's way out for packets no route matches.
     fn fallback(self, fcx: &Cx, end: End) {
-        graph::wire(fcx, self.net, self.router, end, Role::Fallback);
+        graph::run::wire(fcx, self.net, self.router, end, Role::Fallback);
     }
 
     /// Makes `end` the member of LAN `lan` at `addr`, which must be an
     /// address the LAN takes ([`graph::Lan::takes`]).
     fn member(self, fcx: &Cx, lan: ElementId, addr: IpAddr, end: End) {
-        graph::wire(fcx, self.net, lan, end, Role::Member(addr));
+        graph::run::wire(fcx, self.net, lan, end, Role::Member(addr));
     }
 }
 
@@ -688,7 +688,7 @@ impl Net {
             None
         };
         let caller = fcx.clone();
-        let mut net = graph::Net::new();
+        let mut net = graph::Fabric::new();
         // Every host is one hop from the sandbox: the router is private.
         let router = net.add(graph::Router::new().keep_ttl());
         let lans = make_lans(
@@ -701,7 +701,7 @@ impl Net {
             &self.members,
         )?;
         let wires = Wires {
-            net: graph::run(fcx, net),
+            net: graph::run::start(fcx, net),
             router,
         };
         let world = Arc::new(Mutex::new(World::new(self.pools)));
@@ -965,7 +965,7 @@ struct LanSeg {
 /// Adds the network's LANs to `net`: each joined to `router` through its
 /// gateway. Checks them and their members.
 fn make_lans(
-    net: &mut graph::Net,
+    net: &mut graph::Fabric,
     router: ElementId,
     subnet: &Subnet,
     subnet6: Option<&Subnet6>,
@@ -1172,7 +1172,7 @@ mod tests {
             fictionet::Seed::random(),
             |fcx| async move {
                 let subnet = Subnet::new("104.18.0.0/16".parse().unwrap()).unwrap();
-                let mut net = graph::Net::new();
+                let mut net = graph::Fabric::new();
                 let router = net.add(graph::Router::new().keep_ttl());
                 let lans = make_lans(
                     &mut net,
@@ -1213,7 +1213,7 @@ mod tests {
                     subnet,
                     subnet6: None,
                     wires: Wires {
-                        net: graph::run(&fcx, net),
+                        net: graph::run::start(&fcx, net),
                         router,
                     },
                     world,
@@ -1311,10 +1311,10 @@ mod tests {
                 // The internet side: a router with the world behind the
                 // attachment, a machine at each client address, and a raw
                 // link for spoofed SYNs, whose SYN-ACKs have no route back.
-                let mut outside = graph::Net::new();
+                let mut outside = graph::Fabric::new();
                 let router = outside.add(graph::Router::new());
                 let internet = Wires {
-                    net: graph::run(&fcx, outside),
+                    net: graph::run::start(&fcx, outside),
                     router,
                 };
                 internet.route(

@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 
 use fictionet::stdlib::layer::{ByteStream, Datagrams};
 use fictionet::stdlib::network::tcp::NoSegments;
-use fictionet::stdlib::network::{NetState, Network, ip};
+use fictionet::stdlib::network::{Flow, MachineId, NetState, Network, Port, Protocol, ip};
 use fictionet::stdlib::{NoStack, Proc, Procs};
 use fictionet::world::{AttachId, Input, LinkEnd, World};
 use fictionet::{Packet, Seed};
@@ -18,6 +18,10 @@ use super::*;
 #[derive(Default, Fork)]
 struct Wired {
     network: NetState,
+    /// The connections a test machine opened.
+    opened: u32,
+    /// The segments its connections took.
+    segments: u32,
 }
 
 impl Network for Wired {
@@ -103,12 +107,12 @@ fn destinations(world: &mut Wiring, id: AttachId) -> Vec<std::net::IpAddr> {
 
 /// A world with three sandboxes on one router: `a` at 10.0.0.1, `b` for
 /// the rest of 10.0.0.0/24, and `c` for everything else.
-fn routed() -> (Wiring, NetId, ElementId, [AttachId; 3]) {
+fn routed() -> (Wiring, FabricId, ElementId, [AttachId; 3]) {
     let mut world = Wiring::new(Wired::default());
     let (a, a_end) = attach(&mut world, "a");
     let (b, b_end) = attach(&mut world, "b");
     let (c, c_end) = attach(&mut world, "c");
-    let mut net = Net::new();
+    let mut net = Fabric::new();
     let router = net.add(Router::new());
     assert!(net.plug(router, a_end, Role::Route(vec![prefix("10.0.0.1/32")])));
     assert!(net.plug(router, b_end, Role::Route(vec![prefix("10.0.0.0/24")])));
@@ -254,7 +258,7 @@ fn a_net_takes_a_turn_from_one_end_at_a_time_and_goes_on_in_the_same_step() {
 /// A world with a LAN of three members and a gateway, each a sandbox.
 fn lan() -> (Wiring, [AttachId; 4]) {
     let mut world = Wiring::new(Wired::default());
-    let mut net = Net::new();
+    let mut net = Fabric::new();
     let lan = net.add(Lan::new(prefix("192.168.56.0/24")));
     let mut ids = Vec::new();
     for (name, role) in [
@@ -308,7 +312,7 @@ fn a_lan_floods_broadcasts_to_its_other_members_and_sends_the_rest_where_it_belo
 #[test]
 fn a_lan_refuses_a_member_that_is_not_a_unicast_address_of_its_subnet() {
     let mut world = Wiring::new(Wired::default());
-    let mut net: Net = Net::new();
+    let mut net: Fabric = Fabric::new();
     let lan = net.add(Lan::new(prefix("192.168.56.0/24")));
     for addr in ["192.168.57.1", "192.168.56.255", "224.0.0.1"] {
         let (_, end) = attach(&mut world, addr);
@@ -321,7 +325,7 @@ fn a_router_and_a_lan_in_one_net_carry_a_packet_through_both_in_one_step() {
     let mut world = Wiring::new(Wired::default());
     let (sandbox, sandbox_end) = attach(&mut world, "sandbox");
     let (pc, pc_end) = attach(&mut world, "pc");
-    let mut net = Net::new();
+    let mut net = Fabric::new();
     let router = net.add(Router::new());
     let lan = net.add(Lan::new(prefix("192.168.56.0/24")));
     assert!(net.join(
@@ -349,7 +353,7 @@ fn a_net_in_an_async_run_forwards_between_tasks_ends() {
         let (mut b, b_net) = fictionet::pair();
         let a_link = fcx.run(a_net.into_link(&fcx)).await;
         let b_link = fcx.run(b_net.into_link(&fcx)).await;
-        let mut net = Net::new();
+        let mut net = Fabric::new();
         let router = net.add(Router::new());
         assert!(net.plug(router, a_link, Role::Route(vec![prefix("10.0.0.1/32")])));
         assert!(net.plug(router, b_link, Role::Fallback));
@@ -377,4 +381,373 @@ fn a_net_in_an_async_run_forwards_between_tasks_ends() {
         Ok(())
     }))
     .unwrap();
+}
+
+/// A LAN joined to a second router: the LAN's old gateway plug goes, and
+/// the first router loses its route to the LAN with it. Each element's
+/// unplugs are applied to that element, so the second router keeps the
+/// plug it just gave the LAN.
+#[test]
+fn a_second_gateway_joined_to_a_lan_replaces_the_first_and_keeps_its_own_wiring() {
+    let mut world = Wiring::new(Wired::default());
+    let (member, member_end) = attach(&mut world, "member");
+    let (old_side, old_end) = attach(&mut world, "old");
+    let (new_side, new_end) = attach(&mut world, "new");
+    let mut net = Fabric::new();
+    let lan = net.add(Lan::new(prefix("192.168.56.0/24")));
+    let old = net.add(Router::new());
+    let new = net.add(Router::new());
+    assert!(net.plug(
+        lan,
+        member_end,
+        Role::Member("192.168.56.10".parse().unwrap())
+    ));
+    assert!(net.plug(old, old_end, Role::Fallback));
+    assert!(net.plug(new, new_end, Role::Fallback));
+    let subnet = || Role::Route(vec![prefix("192.168.56.0/24")]);
+    assert!(net.join(old, subnet(), lan, Role::Gateway));
+    assert!(net.join(new, subnet(), lan, Role::Gateway));
+    start(&mut world, net);
+    world.step(world.now()).unwrap();
+    send(
+        &mut world,
+        member,
+        packet("192.168.56.10", "198.51.100.7", 64),
+    );
+    assert_eq!(destinations(&mut world, new_side).len(), 1);
+    assert!(taken(&mut world, old_side).is_empty());
+    // The old router has no route to the LAN now: a packet for it goes
+    // back out of its fallback.
+    send(
+        &mut world,
+        old_side,
+        packet("198.51.100.7", "192.168.56.10", 64),
+    );
+    assert!(taken(&mut world, member).is_empty());
+    assert_eq!(destinations(&mut world, old_side).len(), 1);
+    send(
+        &mut world,
+        new_side,
+        packet("198.51.100.7", "192.168.56.10", 64),
+    );
+    assert_eq!(destinations(&mut world, member).len(), 1);
+}
+
+/// A join the second element refuses still applies what the first gave
+/// up to take its plug: a route that moved off an end leaves that end with
+/// no route, and the end closes.
+#[test]
+fn a_refused_join_closes_the_end_the_first_element_gave_up() {
+    let mut world = Wiring::new(Wired::default());
+    let (routed, routed_end) = attach(&mut world, "routed");
+    let mut net = Fabric::new();
+    let router = net.add(Router::new());
+    let lan = net.add(Lan::new(prefix("192.168.56.0/24")));
+    assert!(net.plug(router, routed_end, Role::Route(vec![prefix("10.0.0.0/24")])));
+    assert!(!net.join(
+        router,
+        Role::Route(vec![prefix("10.0.0.0/24")]),
+        lan,
+        Role::Fallback,
+    ));
+    start(&mut world, net);
+    world.step(world.now()).unwrap();
+    assert!(
+        !world.wants(routed),
+        "the end left with no route was closed"
+    );
+}
+
+/// A sandbox that detaches leaves no link behind: the net closes its side
+/// of the link when it sees the other side closed.
+#[test]
+fn a_detached_sandbox_leaves_no_link() {
+    let (mut world, _, _, [a, _, _]) = routed();
+    let links = world.view().links().count();
+    world.detach(a);
+    world.step(world.now()).unwrap();
+    assert_eq!(world.view().links().count(), links - 1);
+}
+
+/// An element that holds a packet and asks to be woken at once, at the
+/// time it took it, as a shaper with room does.
+#[derive(Default, Fork)]
+struct Prompt {
+    held: Vec<Packet>,
+}
+
+impl Element for Prompt {
+    fn forward(&mut self, now: Instant, _: Plug, packet: Packet, out: &mut Out) {
+        self.held.push(packet);
+        out.wake_at(now);
+    }
+
+    fn on_wake(&mut self, _: Instant, out: &mut Out) {
+        for packet in self.held.drain(..) {
+            out.send(Plug(1), packet);
+        }
+    }
+
+    fn plug(&mut self, _: Plug, _: Role, _: &mut Out) -> bool {
+        true
+    }
+
+    fn closed(&mut self, _: Plug) {}
+}
+
+/// A test machine: it opens a connection for a SYN to its listening port,
+/// and hands every segment of a flow in the connection table to that
+/// flow's connection. Anything else it drops.
+#[derive(Fork)]
+struct Listener {
+    machine: MachineId,
+    addr: std::net::IpAddr,
+    port: u16,
+    /// Where its connections post what they send.
+    post: Option<LinkEnd>,
+}
+
+/// The flow of a TCP segment for the machine `machine`, and whether it is
+/// a SYN.
+fn flow_of(machine: MachineId, packet: &Packet) -> Option<(Flow, bool)> {
+    let header = ip::Header::parse(packet)?;
+    let tcp = packet.get(header.payload.clone())?;
+    let (src, dst) = (
+        u16::from_be_bytes([*tcp.first()?, *tcp.get(1)?]),
+        u16::from_be_bytes([*tcp.get(2)?, *tcp.get(3)?]),
+    );
+    let flow = Flow {
+        port: Port {
+            machine,
+            protocol: Protocol::Tcp,
+            number: dst,
+        },
+        local: header.dst,
+        remote: SocketAddr::new(header.src, src),
+    };
+    Some((flow, tcp.get(13)? & 0x02 != 0))
+}
+
+impl Machine<Wired, Parts> for Listener {
+    fn opened(&mut self, post: LinkEnd) {
+        self.post = Some(post);
+    }
+
+    fn arrive(&mut self, env: &mut Env<'_, Wired, Parts>, packet: Packet, _: &mut Out) {
+        let Some((flow, syn)) = flow_of(self.machine, &packet) else {
+            return;
+        };
+        if flow.local != self.addr {
+            return;
+        }
+        let to = match env.state().network().connection(&flow) {
+            Some(post) => post,
+            None if syn && flow.port.number == self.port => {
+                let (read, post) = env.inbox(None);
+                env.state()
+                    .network()
+                    .take(flow, post)
+                    .expect("a flow with no connection is free");
+                let to = self.post.expect("the fabric opened the machine");
+                let id = env.spawn(Conn { read, to });
+                env.give(read, id);
+                env.state().opened += 1;
+                post
+            }
+            None => return,
+        };
+        let _ = env.send(to, packet);
+    }
+}
+
+/// A test connection: it answers each segment it takes with the same
+/// segment sent back, posted to its machine.
+#[derive(Fork)]
+struct Conn {
+    read: LinkEnd,
+    to: LinkEnd,
+}
+
+impl Step<Wired, Parts> for Conn {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, Wired, Parts>) -> Poll<()> {
+        while let Ok(Some(segment)) = env.recv(self.read) {
+            env.state().segments += 1;
+            let header = ip::Header::parse(&segment).expect("the machine parsed it");
+            let mut tcp = segment[header.payload.clone()].to_vec();
+            tcp.swap(0, 2);
+            tcp.swap(1, 3);
+            let back = ip::packet(header.dst, header.src, header.protocol, &tcp);
+            let _ = env.send(self.to, back);
+        }
+        Poll::Pending
+    }
+}
+
+/// The procs of a world whose fabric has a listening machine and an
+/// element of the test's own.
+#[derive(Fork)]
+enum Parts {
+    Fabric(Fabric<Owned, Listener>),
+    Conn(Conn),
+}
+
+/// The test's elements: the stdlib's, and [`Prompt`].
+#[derive(Fork)]
+enum Owned {
+    Std(Elem),
+    Prompt(Prompt),
+}
+
+impl Element for Owned {
+    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out) {
+        match self {
+            Owned::Std(e) => e.forward(now, from, packet, out),
+            Owned::Prompt(e) => e.forward(now, from, packet, out),
+        }
+    }
+
+    fn on_wake(&mut self, now: Instant, out: &mut Out) {
+        match self {
+            Owned::Std(e) => e.on_wake(now, out),
+            Owned::Prompt(e) => e.on_wake(now, out),
+        }
+    }
+
+    fn plug(&mut self, plug: Plug, role: Role, out: &mut Out) -> bool {
+        match self {
+            Owned::Std(e) => e.plug(plug, role, out),
+            Owned::Prompt(e) => e.plug(plug, role, out),
+        }
+    }
+
+    fn closed(&mut self, plug: Plug) {
+        match self {
+            Owned::Std(e) => e.closed(plug),
+            Owned::Prompt(e) => e.closed(plug),
+        }
+    }
+}
+
+impl Step<Wired, Parts> for Parts {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, Wired, Parts>) -> Poll<()> {
+        match self {
+            Parts::Fabric(fabric) => fabric.step(env),
+            Parts::Conn(conn) => conn.step(env),
+        }
+    }
+
+    fn cancel(self, env: &mut Env<'_, Wired, Parts>) {
+        match self {
+            Parts::Fabric(fabric) => fabric.cancel(env),
+            Parts::Conn(conn) => conn.cancel(env),
+        }
+    }
+}
+
+impl From<Fabric<Owned, Listener>> for Parts {
+    fn from(fabric: Fabric<Owned, Listener>) -> Parts {
+        Parts::Fabric(fabric)
+    }
+}
+
+impl From<Conn> for Parts {
+    fn from(conn: Conn) -> Parts {
+        Parts::Conn(conn)
+    }
+}
+
+/// Attaches a sandbox called `name` to a world of [`Parts`].
+fn attach_part(world: &mut World<Wired, Parts>, name: &str) -> (AttachId, LinkEnd) {
+    let payer = world.budget(1 << 24);
+    let id = world.attach(name, 1500, payer).unwrap();
+    (id, world.end(id).unwrap())
+}
+
+/// Sends `frame` in from `from` in a world of [`Parts`], steps it, and
+/// returns what came back out to `from`.
+fn exchange(world: &mut World<Wired, Parts>, from: AttachId, frame: Packet) -> Vec<Packet> {
+    world
+        .input(Input::Packet {
+            attachment: from,
+            frame,
+        })
+        .unwrap();
+    world.step(world.now()).unwrap();
+    std::iter::from_fn(|| world.egress(from)).collect()
+}
+
+/// A TCP segment from `src` to `dst`, with `flags`.
+fn segment(src: SocketAddr, dst: SocketAddr, flags: u8) -> Packet {
+    let mut tcp = [0u8; 20];
+    tcp[0..2].copy_from_slice(&src.port().to_be_bytes());
+    tcp[2..4].copy_from_slice(&dst.port().to_be_bytes());
+    tcp[12] = 5 << 4;
+    tcp[13] = flags;
+    ip::packet(src.ip(), dst.ip(), ip::protocol::TCP, &tcp)
+}
+
+/// One SYN opens a connection, and the next segment of its flow reaches
+/// the same connection through the world's connection table. Each answer
+/// the connection posts to its machine goes out through the machine's
+/// wire and the router.
+#[test]
+fn a_machine_opens_a_connection_for_a_syn_and_hands_its_flow_the_next_segment() {
+    let mut world = World::<Wired, Parts>::new(Wired::default());
+    let (sandbox, sandbox_end) = attach_part(&mut world, "sandbox");
+    let machine = world.state_mut().network().add_machine();
+    let server: SocketAddr = "10.0.0.2:80".parse().unwrap();
+    let client: SocketAddr = "192.0.2.1:4000".parse().unwrap();
+    let mut net = Fabric::new();
+    let router = net.add(Owned::Std(Router::new().into()));
+    let listener = net.add_machine(Listener {
+        machine,
+        addr: server.ip(),
+        port: server.port(),
+        post: None,
+    });
+    assert!(net.attach(listener, router, Role::Route(vec![prefix("10.0.0.2/32")])));
+    assert!(net.plug(router, sandbox_end, Role::Fallback));
+    start(&mut world, net);
+    world.step(world.now()).unwrap();
+
+    let back = exchange(&mut world, sandbox, segment(client, server, 0x02));
+    assert_eq!(world.state_mut().opened, 1);
+    assert_eq!(back.len(), 1, "the connection's answer came back");
+    assert_eq!(ip::source(&back[0]), Some(server.ip()));
+
+    let back = exchange(&mut world, sandbox, segment(client, server, 0x10));
+    assert_eq!(world.state_mut().opened, 1, "the flow has its connection");
+    assert_eq!(world.state_mut().segments, 2);
+    assert_eq!(back.len(), 1);
+
+    // A segment of no flow, and not a SYN, opens nothing.
+    let stray: SocketAddr = "192.0.2.1:4001".parse().unwrap();
+    assert!(exchange(&mut world, sandbox, segment(stray, server, 0x10)).is_empty());
+    assert_eq!(world.state_mut().opened, 1);
+}
+
+/// An element that asks, while it forwards, to be woken at the time it
+/// is: the net steps again in the same turn and wakes it, rather than
+/// asking the world for a time that is not after now.
+#[test]
+fn an_element_woken_at_the_time_it_asked_in_runs_in_the_same_turn() {
+    let mut world = World::<Wired, Parts>::new(Wired::default());
+    let (a, a_end) = attach_part(&mut world, "a");
+    let (b, b_end) = attach_part(&mut world, "b");
+    let mut net = Fabric::new();
+    let prompt = net.add(Owned::Prompt(Prompt::default()));
+    assert!(net.plug(prompt, a_end, Role::Gateway));
+    assert!(net.plug(prompt, b_end, Role::Gateway));
+    start(&mut world, net);
+    world.step(world.now()).unwrap();
+    assert!(exchange(&mut world, a, packet("10.0.0.1", "10.0.0.2", 64)).is_empty());
+    assert_eq!(
+        std::iter::from_fn(|| world.egress(b)).count(),
+        1,
+        "the held packet went on at the same time"
+    );
 }
