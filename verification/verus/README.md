@@ -8,21 +8,18 @@ and `IndexedTable`. Verus reads the tree form of the indexed containers,
 the one that ships. The scan form, which Kani reads, is proved against
 the same contracts, so for every call but `Fork` both forms give what the
 same specification fixes ("Indexed containers" below). The budget
-selection verifies on the current core, with the ledger, except
-`retire`; the world does not verify yet.
+selection verifies on the current core, with the ledger and `retire`;
+the world does not verify yet.
 
 Open on the current core, each with what it needs:
 
-- `Budgets::retire` is outside the budget selection. It ends the waits for
-  room that name the retiring nodes (`unwait`, which rewrites node
-  watches) and then gives back and takes out the nodes. The proved part
-  is ready: `under` lists the subtree, each node once (`world/subtree.rs`),
-  and the giving back and taking out are proved against that list. It
-  goes in with `retire` split into `under`, then the ending of the waits,
-  then the retirement, once the core's other changes to retirement have
-  landed. The calls on waits for room (`wait`, `renew`, `settle`,
+- The calls on waits for room (`end_waits`, `wait`, `renew`, `settle`,
   `unwait`, `admits` and the rest) have no contracts yet and are outside
-  the selection too.
+  the budget selection. The core retires a budget node in three calls:
+  `under` lists the subtree, `end_waits` ends the waits for room that
+  name a node in it, and `retire` gives back what the node held and
+  takes the subtree out. `under` and `retire` are proved; `end_waits` is
+  not.
 - The world selection does not compile under Verus. Beyond the budget
   tree, it needs specifications for `PairedArena`, `Poster` and the posts
   table, then every function on `World::step`'s call graph, and the two
@@ -141,7 +138,7 @@ selection's packages first:
 | `store` (normal containers, with `Keys` and `Places`) | 6.050 s | 34 verified, no errors. | 9 | 2 |
 | `fixed` (array containers) | 9.097 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
 | `arena` (`Arena`, and both forms of `IndexedArena` and `IndexedTable`) | 12.839 s | 236 verified, no errors. | 12 | 4 |
-| `budget` | 152.918 s | 154 verified, no errors, with the ledger; `retire` is outside the selection, see above. Its dependency pass verifies `fictionet-buf` (268 verified, no errors). | 15 | 4 |
+| `budget` | 111.640 s | 156 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (268 verified, no errors). | 15 | 4 |
 | `world` | 44.226 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's (268 verified, no errors). | 15 | 4 |
 
 The trusted items are those in "Trust boundary" below that the selection
@@ -387,9 +384,8 @@ contract to `tracks` after it: `add` under a live parent, `charge`,
 `count_held` and `count_at_root` adding a holding, `release` and
 `uncount_held` taking one out, and `retire` of a node other than the root
 dropping its subtree's holdings. `tracks` also gives the numeric conditions
-`release` and `retire` require. These verify on the current core; the
-lemma for `retire` is about its contract, which `retire` itself does not
-yet carry (see "Where it stands").
+`release` and `retire` require. These verify on the current core, and
+each lemma's call carries the contract the lemma is about.
 
 ## Numeric budget updates
 
@@ -425,6 +421,11 @@ The checked contracts establish:
 - `release`, `uncount` and `uncount_held` subtract exactly the returned bytes
   from the old ancestor chain, with the specified zero/stale return behavior.
 - `under` returns exactly the subtree, as a duplicate-free identity list.
+- `retire`, given the list `under` returned, gives back what the node
+  held to the nodes above it and takes out exactly the listed nodes,
+  keeping the tree valid; a node already gone changes nothing. Its loop
+  keeps that the nodes taken so far are the list's prefix and the rest
+  are as the refund left them.
 - `count_at_root` performs the exact root transfer under its root and room
   preconditions. Its runtime root assertion is proved, not assumed.
 
@@ -441,7 +442,7 @@ room. Returning bytes requires every affected ancestor to hold at least
 that amount. These are explicit preconditions, not assumed
 postconditions.
 
-**Still open, besides `retire`:** `tracks` is a lemma per call, not
+**Still open:** `tracks` is a lemma per call, not
 yet an invariant the core keeps, so no theorem says the world's charges
 and queued bytes are the holdings. Numerical refundability does not prove
 that a Charge belongs to this world, is owned by the caller, or is
