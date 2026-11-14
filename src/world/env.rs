@@ -450,6 +450,30 @@ impl<'w, S, P> Env<'w, S, P> {
         self.spawn_charging(Some(budget), part.into())
     }
 
+    /// Spawns `part` as a proc under no proc, as
+    /// [`World::spawn`](super::World::spawn) with no parent does, and
+    /// returns its id. It is stepped once this step ends, after the procs
+    /// already ready. For a proc whose life follows something this proc
+    /// hands on, such as a link end.
+    ///
+    /// Its budget node is under the world's root, not under this proc's,
+    /// so what it charges counts against the root alone, and this proc's
+    /// node and its limits never refuse it. No proc cancels it: not this
+    /// proc's retiring, and not [`cancel`](Self::cancel), which ends only
+    /// procs under the caller. It retires when its own step finishes, or
+    /// when the world's owner cancels it ([`World::cancel`](super::World::cancel)).
+    ///
+    /// # Panics
+    ///
+    /// In a step's [`cancel`](super::Step::cancel).
+    pub fn spawn_free(&mut self, part: impl Into<P>) -> ProcId {
+        assert!(!self.cancelling, "a step being cancelled spawns nothing");
+        self.declared.worked = true;
+        let id = self.core.add_proc(None, None);
+        self.spawned.push_back((id, part.into()));
+        id
+    }
+
     fn spawn_charging(&mut self, budget: Option<BudgetId>, part: P) -> ProcId {
         assert!(!self.cancelling, "a step being cancelled spawns nothing");
         self.declared.worked = true;
