@@ -454,7 +454,12 @@ where
                     Some(end) => return Poll::Ready(Ok(end)),
                     // A peer that reset the connection while nothing was
                     // read or written.
-                    None if live.conn().poll_gone(cx).is_ready() => ConnError::Reset,
+                    None if fcx
+                        .poll_with(cx, |env| live.conn().poll_gone(env))
+                        .is_ready() =>
+                    {
+                        ConnError::Reset
+                    }
                     None => return Poll::Pending,
                 },
             };

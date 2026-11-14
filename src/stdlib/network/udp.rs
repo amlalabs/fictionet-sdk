@@ -55,7 +55,7 @@ pub use wire::{Datagram, Error, encode, encoded_len};
 
 use fictionet::sync::Mutex;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::future::{Future, poll_fn};
+use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::task::{Poll, Waker};

@@ -25,11 +25,12 @@ pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
 pub use self::task::{Async, AsyncProcs, AsyncState};
 
-/// The proc type of the run's world, named here and nowhere else: the
-/// stdlib's proc enum, with the run's tasks as its own procs and boxed
-/// stacks above its connections. [`RunStep`](crate::RunStep), the public
-/// bound, is a step of a world with this proc type.
-pub(crate) type RunProc = crate::stdlib::Proc<AsyncProcs>;
+/// The proc type of the run's world: the stdlib's proc enum, with the
+/// run's tasks as its own procs and boxed stacks above its connections.
+/// [`RunStep`](crate::RunStep) bounds a step of a world with this proc
+/// type, and a connection of a run is a
+/// [`Connection<AsyncState, RunProc>`](crate::stdlib::network::Connection).
+pub type RunProc = crate::stdlib::Proc<AsyncProcs>;
 
 /// The world a run's tasks are procs of.
 pub(crate) type RunWorld = World<AsyncState, RunProc>;
