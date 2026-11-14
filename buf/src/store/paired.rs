@@ -52,7 +52,8 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
     /// An arena with nothing in it.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
         ensures result.paired(), result.keyed_arena().empty_storage(),
-            result.keyed_arena().has_room(), result.rest_arena().empty_storage()
+            result.keyed_arena().has_room(), result.rest_arena().empty_storage(),
+            result.keyed_arena().slot_view().len() == 0, result.rest_arena().slot_view().len() == 0
     ))]
     pub const fn new() -> Self {
         let made = PairedArena {
