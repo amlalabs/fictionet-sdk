@@ -260,6 +260,7 @@ impl End {
     /// # Panics
     ///
     /// Outside the tasks of the run the end's link was made in.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     pub(crate) fn poll_taken(
         &mut self,
         fcx: &Cx,

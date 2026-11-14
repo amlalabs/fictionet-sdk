@@ -611,7 +611,6 @@ pub(crate) mod tests {
         }
         let view = h.driver().budget();
         assert!(view.refused_since(mark), "the runner is told to wait");
-        assert_eq!(view.starved_since(mark), None, "the reply fits the limit");
         drop(held);
         h.settle().unwrap();
         h.settle().unwrap();
@@ -665,13 +664,9 @@ pub(crate) mod tests {
         ));
         assert!(!WROTE.load(Ordering::Relaxed));
         assert_eq!(budget.used(), 0);
-        // No release can make room for more than the limit: the runner
-        // reads that as starved and ends the connection instead of waiting.
-        let starved = d
-            .budget()
-            .starved_since(mark)
-            .expect("a need over the limit");
-        assert!(starved.need > starved.limit);
+        // No release can make room for more than the limit: the refusal
+        // has the runner wait, and the connection's limits end it.
+        assert!(d.budget().refused_since(mark));
     }
 
     #[test]

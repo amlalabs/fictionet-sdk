@@ -403,7 +403,7 @@ pub use run::lab;
 pub use run::run;
 pub use run::{
     Async, AsyncProcs, AsyncState, BoxedConnection, RunConnection, RunDatagramSocket, RunMode,
-    RunProc,
+    RunProc, RunWake,
 };
 pub use run::{
     InRegion, JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks,

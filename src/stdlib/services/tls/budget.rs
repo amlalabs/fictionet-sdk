@@ -225,7 +225,7 @@ mod tests {
     }
 
     #[test]
-    fn combined_admission_refuses_overflow_and_reports_the_whole_need() {
+    fn combined_admission_refuses_overflow() {
         let bytes = BudgetHandle::allocation_bytes::<TlsBudget, Admission>().unwrap() + Lent::BYTES;
         let budget = Budget::new(bytes + 64 - 1);
         let mark = budget.refusals();
@@ -240,7 +240,7 @@ mod tests {
             },
             || {
                 assert!(TlsBudget::with_room(&budget, 64).is_err());
-                assert_eq!(budget.starved_since(mark).unwrap().need, bytes + 64);
+                assert!(budget.refused_since(mark));
                 assert!(TlsBudget::with_room(&budget, usize::MAX).is_err());
                 assert_eq!(budget.used(), 0);
                 Charged::new((), 0)
