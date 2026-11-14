@@ -75,6 +75,10 @@
 //! - **FreshIds.** The id of a proc of the tree whose cancel was noted
 //!   names no live proc.
 //! - **NodesHeld.** Every live proc's budget node is there.
+//! - **MisstepEnds.** A proc the world reports it ended for a misstep,
+//!   such as a free proc that spins, calling `again` having done nothing,
+//!   has retired. Without the rule, a spinning proc keeps the clock still:
+//!   TimeMoves, as a cycle.
 //!
 //! "Ready" is read from the ready queue itself, never from the flag the
 //! core keeps of it. NoLostWake also takes a free proc's own account of
@@ -1130,6 +1134,11 @@ pub enum Broken {
         /// The proc.
         proc: ProcId,
     },
+    /// The world reported a proc ended for a misstep, and it lives.
+    MisstepEnds {
+        /// The proc.
+        proc: ProcId,
+    },
 }
 
 /// The properties a state may break.
@@ -1173,6 +1182,8 @@ pub enum Property {
     FreshIds,
     /// See the module.
     NodesHeld,
+    /// See the module.
+    MisstepEnds,
 }
 
 impl Broken {
@@ -1198,6 +1209,7 @@ impl Broken {
             Broken::Rollback { .. } => Property::Rollback,
             Broken::FreshIds { .. } => Property::FreshIds,
             Broken::NodesHeld { .. } => Property::NodesHeld,
+            Broken::MisstepEnds { .. } => Property::MisstepEnds,
         }
     }
 }
@@ -1575,6 +1587,12 @@ impl WorldCore {
         // lab takes at once: it is never part of a state.
         let sent = lab.world.state_mut().sent.take();
         let refused = std::mem::take(&mut lab.world.state_mut().refused);
+        // A proc the world ended for a misstep has retired.
+        while let Some((proc, _)) = lab.world.take_misstep() {
+            if lab.world.view().is_live(proc) {
+                lab.broken.get_or_insert(Broken::MisstepEnds { proc });
+            }
+        }
         if let Some(id) = stepped
             && refused
             && self.extras()
