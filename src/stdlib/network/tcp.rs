@@ -95,6 +95,8 @@ pub(crate) use applications::Application;
 pub use engine::{Bindings, TcpLayer, Verdict};
 pub use factory::{EndpointState, Factory, Opening, Stack};
 pub use proc::ConnectionProc;
+#[cfg(feature = "explore")]
+pub use proc::{ConnectionMutation, exploration};
 
 /// The MTU the endpoint assumes. Segments it sends are at most the smaller
 /// of this and what the peer's MSS option allows.

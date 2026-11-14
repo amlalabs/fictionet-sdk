@@ -454,7 +454,7 @@ impl Output {
     /// identifications come from the machine's counter when the wire
     /// shares one, and from the socket otherwise.
     #[cfg_attr(
-        not(test),
+        not(any(test, feature = "explore")),
         expect(
             dead_code,
             reason = "until the network proc's listener opens connection procs, only tests do"
