@@ -570,10 +570,13 @@ fn event_key(event: &Option<DatagramEvent<SocketAddr>>) -> EventKey<'_> {
 }
 
 /// Two socket procs are equal when they go on the same: the same port and
-/// ends, the same stack and timers, the same datagram held and packets
-/// unposted, the same counts and random stream, the same bytes drawn on
-/// their own budget, and the same charges.
-impl<C: Layer + PartialEq> PartialEq for SocketProc<C> {
+/// ends, the same stack, timers and work, the same datagram held and
+/// packets unposted, the same counts and random stream, the same bytes
+/// drawn on their own budget, and the same charges.
+impl<C: Layer + PartialEq> PartialEq for SocketProc<C>
+where
+    C::Work: PartialEq,
+{
     fn eq(&self, other: &SocketProc<C>) -> bool {
         let (a, b) = (&*self.0, &*other.0);
         a.port == b.port
@@ -583,6 +586,7 @@ impl<C: Layer + PartialEq> PartialEq for SocketProc<C> {
             && a.to_net == b.to_net
             && a.stack == b.stack
             && a.timers == b.timers
+            && a.works == b.works
             && event_key(&a.up) == event_key(&b.up)
             && a.out == b.out
             && a.sent == b.sent
@@ -596,11 +600,12 @@ impl<C: Layer + PartialEq> PartialEq for SocketProc<C> {
     }
 }
 
-impl<C: Layer + Eq> Eq for SocketProc<C> {}
+impl<C: Layer + Eq> Eq for SocketProc<C> where C::Work: Eq {}
 
 impl<C: Layer + Hash> Hash for SocketProc<C>
 where
     C::Timer: Hash,
+    C::Work: Hash,
 {
     fn hash<H: Hasher>(&self, state: &mut H) {
         let s = &*self.0;
@@ -611,6 +616,7 @@ where
         s.to_net.hash(state);
         s.stack.hash(state);
         s.timers.hash(state);
+        s.works.hash(state);
         event_key(&s.up).hash(state);
         s.out.hash(state);
         s.sent.hash(state);
@@ -624,9 +630,12 @@ where
     }
 }
 
-/// Its ends, its timers' times, its charges' node and its stack's own go
-/// to the basis.
-impl<C: Layer + Rebase> Rebase for SocketProc<C> {
+/// Its ends, its timers' times, its charges' node and its stack's and
+/// work's own go to the basis.
+impl<C: Layer + Rebase> Rebase for SocketProc<C>
+where
+    C::Work: Rebase,
+{
     fn rebase(&mut self, basis: &mut Basis) {
         let s = &mut *self.0;
         s.from_net.rebase(basis);
@@ -634,9 +643,11 @@ impl<C: Layer + Rebase> Rebase for SocketProc<C> {
         s.to_net.rebase(basis);
         s.stack.rebase(basis);
         s.timers.rebase(basis);
+        s.works.rebase(basis);
         s.charges.rebase(basis);
     }
 }
+
 #[cfg(test)]
 mod tests {
     use crate::world::Turn;
@@ -993,6 +1004,7 @@ mod tests {
         type Segments = NoSegments;
         type Socket = Peer;
         type Element = fictionet::stdlib::network::net::Elem;
+        type Machine = fictionet::stdlib::network::net::NoMachine;
     }
 
     /// A client that talks to an echo server.

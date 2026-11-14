@@ -5,12 +5,12 @@
 //! work between it and the world, and nothing else. There is one runner for
 //! byte streams and one for datagrams:
 //!
-//! - [`stream`] reads a [`Connection`] into a stack's [`ByteStream`] and
+//! - [`stream`] reads a [`Connection`](fictionet::stdlib::network::Connection) into a stack's [`ByteStream`] and
 //!   writes what the stack gives back, with the write completions, the ends
 //!   and the resets between them, until the stack is done. [`Opened`] is
 //!   the same runner for a stack with a byte stream above it, such as TLS:
-//!   it is a [`Connection`] that carries the stack's bytes from above.
-//! - [`datagrams`] runs a stack over [`Datagrams`] on a [`DatagramSocket`],
+//!   it is a [`Connection`](fictionet::stdlib::network::Connection) that carries the stack's bytes from above.
+//! - [`datagrams`] runs a stack over [`Datagrams`] on a [`DatagramSocket`](fictionet::stdlib::network::DatagramSocket),
 //!   one conversation for the socket's whole life.
 //!
 //! Both drive the stack with a [`Driver`]: the world's time, the world's
@@ -20,7 +20,7 @@
 //! gives. [`Polling`] does the same work for a
 //! [`Harness`](fictionet::stdlib::layer::Harness), with or without a world.
 //!
-//! Two pieces join stacks to code written against a [`Connection`]:
+//! Two pieces join stacks to code written against a [`Connection`](fictionet::stdlib::network::Connection):
 //! [`Tunnel`] is a layer that hands the rest of a byte stream to such code,
 //! as what runs after a CONNECT does, and [`Boxed`] is any server stack
 //! behind one type, for whatever picks one at run time.
@@ -86,9 +86,9 @@ use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Driver,
     DriverError, Layer, NotAfterNow, Starved, Top,
 };
-use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket, Transport};
+use fictionet::stdlib::network::{ConnError, ConnInfo, Transport};
 use fictionet::sync::Mutex;
-use fictionet::{Cancelled, Cx, RecvError};
+use fictionet::{Cancelled, Cx, RecvError, RunConnection, RunDatagramSocket};
 
 use fictionet_buf::Audit;
 pub(crate) use job::Jobs;
@@ -369,7 +369,7 @@ pub async fn stream<L, C>(
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    C: Connection,
+    C: RunConnection,
 {
     run_stream(
         fcx,
@@ -400,7 +400,7 @@ pub async fn stream_explored<L, C>(
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    C: Connection,
+    C: RunConnection,
 {
     run_stream(
         fcx,
@@ -429,7 +429,7 @@ async fn run_stream<L, C>(
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    C: Connection,
+    C: RunConnection,
 {
     let running = in_region(fcx, move |fcx| async move {
         let mut live = Live::new(&fcx, conn, stack, budget, limits);
@@ -537,7 +537,7 @@ pub async fn datagrams<L, D>(
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    D: DatagramSocket,
+    D: RunDatagramSocket,
 {
     datagrams_inner(
         fcx,
@@ -565,7 +565,7 @@ pub async fn datagrams_mutated<L, D>(
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    D: DatagramSocket,
+    D: RunDatagramSocket,
 {
     datagrams_inner(
         fcx,
@@ -592,7 +592,7 @@ pub async fn datagrams_recreated<L, D>(
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    D: DatagramSocket,
+    D: RunDatagramSocket,
 {
     datagrams_inner(
         fcx,
@@ -621,7 +621,7 @@ async fn datagrams_inner<L, D>(
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    D: DatagramSocket,
+    D: RunDatagramSocket,
 {
     let info = ConnInfo {
         local: Some(local),
@@ -654,7 +654,7 @@ async fn run_datagrams<L, D>(
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    D: DatagramSocket,
+    D: RunDatagramSocket,
 {
     #[cfg(feature = "explore")]
     let (mutation, recreate) = mutation;

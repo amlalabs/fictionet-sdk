@@ -10,12 +10,12 @@ use fictionet::stdlib::protocols::http2::{self, Frame};
 use fictionet::stdlib::services::stack::Polling;
 use fictionet::stdlib::web::httpd::{self, Http2Server, Responder};
 use fictionet::stdlib::{
-    network::{Connection, ConnectionExt, filter},
+    network::{ConnectionExt, filter},
     protocols::hpack,
     services::tls,
     world::net,
 };
-use fictionet::{Cx, Seed};
+use fictionet::{Cx, RunConnection, Seed};
 use fictionet_test_support::sandbox::TlsClient;
 
 const SITE: Ipv4Addr = Ipv4Addr::new(104, 18, 0, 1);
@@ -112,7 +112,7 @@ fn frames(mut bytes: &[u8]) -> Vec<Frame> {
     result
 }
 
-async fn read_frame(cx: &Cx, connection: &mut impl Connection) -> Frame {
+async fn read_frame(cx: &Cx, connection: &mut impl RunConnection) -> Frame {
     let mut bytes = vec![0; 9];
     let mut at = 0;
     while at < bytes.len() {

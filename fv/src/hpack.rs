@@ -934,7 +934,7 @@ fn integer(value: u64, flags: u8, tail: &[u8]) -> Result<(), Why> {
         let flags = flags & !(((1u16 << p) - 1) as u8);
         let expected = rfc::encode_int(p, flags, value);
         let mut out = Vec::new();
-        // mutant: src/stdlib/protocols/prefix_int.rs:96 `out.extend([(rest & 127) as u8 | 128]);` -> `out.extend([(rest & 127) as u8]);`
+        // mutant: src/stdlib/protocols/prefix_int.rs:write `out.extend([(rest & 127) as u8 | 128]);` -> `out.extend([(rest & 127) as u8]);`
         // input: seed-8
         ensure!(
             prefix_int::write(&mut out, p, flags, value).is_ok() && out == expected,

@@ -1,13 +1,14 @@
 use std::collections::VecDeque;
 use std::task::{Context, Poll};
 
-use fictionet::run::RunProc;
+use fictionet::Cx;
+use fictionet::RunConnection;
+use fictionet::run::TaskWaker;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, Layer, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::world::Env;
-use fictionet::{AsyncState, Cx};
 
 use super::live::{Halt, Live};
 use super::{Job, StackError, StreamEnd, StreamLimits};
@@ -144,7 +145,7 @@ where
     L: Layer<Lower = ByteStream, Upper = ByteStream>,
     L::Work: Job<Done = L::Done>,
     L::Error: Into<ConnError>,
-    C: Connection,
+    C: RunConnection,
 {
     /// Runs `stack` over `conn` in the world of `fcx`, charging `budget`,
     /// with no idle or write limit: the connection's user decides how long
@@ -221,14 +222,11 @@ where
     /// connection's error. The runner reaches the world through the lend,
     /// so the step's `Env` is lent to it again for the run, and it waits
     /// on the task's waker.
-    fn pump(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Result<(), ConnError> {
-        let waker = env.task_waker();
+    fn pump<S: TaskWaker<P>, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<(), ConnError> {
+        let waker = env.state().task_waker();
         let mut cx = Context::from_waker(&waker);
         let fcx = self.fcx.clone();
-        let polled = fcx
-            .run
-            .lend
-            .lend_again(env, || self.poll_run(&fcx, &mut cx));
+        let polled = S::lend_again(env, &fcx, || self.poll_run(&fcx, &mut cx));
         match polled {
             Poll::Pending => Ok(()),
             Poll::Ready(Ok(Halt::Conn(e))) => Err(e),
@@ -263,20 +261,21 @@ where
     }
 }
 
-/// An opened stack is a connection of a run: its runner reaches the world
-/// through the lend, so each call lends the step's `Env` to it again, and
-/// the runner waits on the task's waker.
-impl<L, C> Connection for Opened<L, C>
+/// An opened stack is a connection in any world whose state lends the
+/// step's `Env` again to the run it was opened in: its runner and the
+/// connection underneath reach the world through that lend, and the runner
+/// waits on the task's waker.
+impl<L, C, S: TaskWaker<P>, P> Connection<S, P> for Opened<L, C>
 where
     L: Layer<Lower = ByteStream, Upper = ByteStream> + Send + 'static,
     L::Work: Job<Done = L::Done>,
     L::Error: Into<ConnError>,
     L::Report: Send,
-    C: Connection,
+    C: RunConnection,
 {
     fn poll_read(
         &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
         if buf.is_empty() {
@@ -296,7 +295,7 @@ where
 
     fn poll_write(
         &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
+        env: &mut Env<'_, S, P>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
         if without!(self.above, LookFirst) && self.above.unwritten > 0 {
@@ -331,10 +330,7 @@ where
         Poll::Ready(Ok(taken))
     }
 
-    fn poll_flush(
-        &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         self.pump(env)?;
         if self.above.unwritten == 0 {
             Poll::Ready(Ok(()))
@@ -343,10 +339,7 @@ where
         }
     }
 
-    fn poll_shutdown(
-        &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         self.pump(env)?;
         if !self.closing {
             match self
@@ -367,7 +360,14 @@ where
         }
     }
 
-    fn poll_gone(&self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
-        self.live.conn().poll_gone(env)
+    /// Asks the connection underneath, which is the run's, with the
+    /// step's `Env` lent to it again.
+    fn poll_gone(&self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        let waker = env.state().task_waker();
+        let mut cx = Context::from_waker(&waker);
+        S::lend_again(env, &self.fcx, || {
+            self.fcx
+                .poll_with(&mut cx, |env| self.live.conn().poll_gone(env))
+        })
     }
 }

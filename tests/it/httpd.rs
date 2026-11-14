@@ -1432,9 +1432,10 @@ mod live {
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
     use fictionet::Cx;
+    use fictionet::RunConnection;
     use fictionet::stdlib::layer::Budget;
     use fictionet::stdlib::network::ConnError;
-    use fictionet::stdlib::network::{Connection, ConnectionExt, ip, tcp};
+    use fictionet::stdlib::network::{ConnectionExt, ip, tcp};
     use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
 
     const SERVER: Ipv4Addr = Ipv4Addr::new(10, 9, 1, 1);
@@ -1507,7 +1508,7 @@ mod live {
     /// Reads from `conn` until `want` bytes have come.
     async fn read_exactly(
         fcx: &Cx,
-        conn: &mut impl Connection,
+        conn: &mut impl RunConnection,
         want: usize,
     ) -> fictionet::Result<Vec<u8>> {
         let mut got = Vec::new();

@@ -1181,7 +1181,7 @@ mod bailiwick {
                 // RFC 2181 section 5.4.1 (`Resolution.tla`'s `NoPoison`): no
                 // answer carries what the server for `e.t.` said of a name
                 // outside it.
-                // mutant: src/stdlib/services/dns/resolver/resolution.rs:2044 `.filter(|set| bound.zone_of(set.name()))` -> `.filter(|set| bound.zone_of(set.name()) || true)`
+                // mutant: src/stdlib/services/dns/resolver/resolution.rs:answered `let answers: Vec<RecordSet> = answers` -> `let answers: Vec<RecordSet> = answers.iter().map(normalized).collect(); let _bounded: Vec<RecordSet> = answers`
                 // input: seed-12
                 ensure!(
                     poisoned.is_none(),
