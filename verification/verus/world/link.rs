@@ -9,7 +9,7 @@ use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec};
 
 use super::super::budget::Node;
 use super::super::core::{ProcKey, ProcKeyed};
-use super::{BudgetId, End, Ends, LinkKey, ProcId, Side};
+use super::{BudgetId, End, Ends, Link, LinkKey, ProcId, Side};
 
 verus! {
     /// Where the end at `side` sits in a link's two places: the inside
@@ -25,6 +25,13 @@ verus! {
         /// The end at `side`.
         pub open(super) spec fn end_at(&self, side: Side) -> End {
             self.ends[place(side)]
+        }
+    }
+
+    impl Link {
+        /// The proc the end at `side` belongs to, if any.
+        pub open(in crate::world) spec fn owner_at(&self, side: Side) -> Option<ProcId> {
+            self.owners[place(side)]
         }
     }
 
