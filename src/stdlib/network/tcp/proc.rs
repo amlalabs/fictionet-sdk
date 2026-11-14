@@ -1298,7 +1298,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr};
 
     use fictionet::stdlib::layer::{Audit, Chunk};
-    use fictionet::stdlib::network::tcp::{NoSegments, Wire};
+    use fictionet::stdlib::network::tcp::{Answered, NoSegments, Wire};
     use fictionet::stdlib::network::{MachineId, NetState, Port, Protocol};
     use fictionet::stdlib::{Proc, Procs};
     use fictionet::world::World;
@@ -1506,10 +1506,10 @@ mod tests {
 
     /// Hands the segment `from` has to send, if any, to `to`, during a
     /// handshake, where no segment has a reply sent at once.
-    fn hand_over(
-        from: &mut stcp::Socket,
+    fn hand_over<O: stcp::SegmentOptions>(
+        from: &mut stcp::Socket<O>,
         from_cx: &mut smoltcp::iface::Context,
-        to: &mut stcp::Socket,
+        to: &mut stcp::Socket<O>,
         to_cx: &mut smoltcp::iface::Context,
     ) {
         let _ = from.dispatch(from_cx, stcp::DispatchMode::All, |_, (ip, tcp, _)| {
@@ -1524,22 +1524,22 @@ mod tests {
 
     /// One side of a connection whose handshake is done: its socket, with
     /// the budget its stores take blocks from.
-    struct Side {
-        socket: stcp::Socket,
+    struct Side<O = NoSegments> {
+        socket: stcp::Socket<O>,
         budget: Budget,
     }
 
     /// The client's and the server's side of a connection from `client`
     /// to `server` whose handshake is done, at `now`.
-    fn established(
+    fn established<O: stcp::SegmentOptions>(
         sequences: &Sequences,
         client: SocketAddr,
         server: SocketAddr,
         now: Instant,
-    ) -> (Side, Side) {
+    ) -> (Side<O>, Side<O>) {
         let side = || {
             let (budget, pool) = own_blocks();
-            let socket = new_socket(BUFFER, &budget, &pool).with_options::<NoSegments>(None);
+            let socket = new_socket(BUFFER, &budget, &pool).with_options::<O>(None);
             Side { socket, budget }
         };
         let (mut c, mut s) = (side(), side());
@@ -1572,14 +1572,14 @@ mod tests {
 
     /// The parts of the proc of `side`, from `local` to `remote` on
     /// `machine`, posting its segments to `to_net`.
-    fn parts<C>(
-        side: Side,
+    fn parts<C, O>(
+        side: Side<O>,
         (local, remote): (SocketAddr, SocketAddr),
         machine: MachineId,
         to_net: LinkEnd,
         sequences: &Sequences,
         stack: C,
-    ) -> Parts<C, NoSegments> {
+    ) -> Parts<C, O> {
         Parts {
             socket: side.socket,
             sequences: sequences.clone(),
@@ -2333,11 +2333,11 @@ mod tests {
 
     /// Opens a connection proc of its parts in a node of its own, woken by
     /// `W`.
-    struct Start<C, W>(Option<Parts<C, NoSegments>>, std::marker::PhantomData<W>);
+    struct Start<C, O, W>(Option<Parts<C, O>>, std::marker::PhantomData<W>);
 
-    impl<S: Network, P, C: Layer, W: Default> Step<S, P> for Start<C, W>
+    impl<S: Network, P, C: Layer, O, W: Default> Step<S, P> for Start<C, O, W>
     where
-        P: From<ConnectionProc<C, NoSegments, W>>,
+        P: From<ConnectionProc<C, O, W>>,
     {
         type Output = Result<ProcId, InUse>;
 
@@ -2404,7 +2404,7 @@ mod tests {
             let sequences = Sequences::new(&SeededEntropy::new(Seed::from_u64(7)));
             let client = SocketAddr::new(CLIENT, Pair::ECHO.client_port);
             let server = SocketAddr::new(SERVER, ECHO_PORT);
-            let (c, s) = established(&sequences, client, server, fcx.now());
+            let (c, s) = established::<Answered>(&sequences, client, server, fcx.now());
             let [client_machine, server_machine] = fcx.run(Machines).await;
             let (read, to_net) = fcx.run(Inbox).await;
             let stack = |role| -> fictionet::RunBoxed { fictionet::RunBoxed::new(Peer::new(role)) };
@@ -2413,7 +2413,7 @@ mod tests {
                 (s, (server, client), server_machine, Role::Echo),
             ] {
                 let parts = parts(side, ends, machine, to_net, &sequences, stack(role));
-                fcx.run(Start::<_, fictionet::RunWake>(
+                fcx.run(Start::<_, _, fictionet::RunWake>(
                     Some(parts),
                     std::marker::PhantomData,
                 ))
@@ -2511,7 +2511,7 @@ mod tests {
             let sequences = Sequences::new(&SeededEntropy::new(Seed::from_u64(8)));
             let client = SocketAddr::new(CLIENT, Pair::ECHO.client_port);
             let server = SocketAddr::new(SERVER, ECHO_PORT);
-            let (c, s) = established(&sequences, client, server, fcx.now());
+            let (c, s) = established::<Answered>(&sequences, client, server, fcx.now());
             let [client_machine, server_machine] = fcx.run(Machines).await;
             let (read, to_net) = fcx.run(Inbox).await;
             let poke = std::sync::Arc::new(std::sync::Mutex::new(Poke::default()));
@@ -2527,7 +2527,7 @@ mod tests {
             .zip(stacks)
             {
                 let parts = parts(side, ends, machine, to_net, &sequences, stack);
-                fcx.run(Start::<_, fictionet::RunWake>(
+                fcx.run(Start::<_, _, fictionet::RunWake>(
                     Some(parts),
                     std::marker::PhantomData,
                 ))
