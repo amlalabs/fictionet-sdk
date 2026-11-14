@@ -58,7 +58,6 @@ fn the_explorations_reach_what_they_check() {
     budget.apply(&mut state, Choice::Press(id));
     budget.apply(&mut state, Choice::Send(id, Kind::Data));
     assert!(state.mux.held.is_some());
-    assert!(state.driver.layer().waits_for_memory());
     assert_eq!(budget.check(&state), Ok(()));
     budget.apply(&mut state, Choice::Relieve(id));
     assert!(state.mux.held.is_none());

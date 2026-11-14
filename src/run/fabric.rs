@@ -23,14 +23,16 @@ use crate::stdlib::network::net::{
     Change, ElementId, Fabric, FabricId, Listener, Ring, Role, Start,
 };
 use crate::stdlib::network::tcp::NoSegments;
-use crate::stdlib::network::{Accepted, ConnError, Flow, InUse, Listen, MachineId, Network, Port};
+use crate::stdlib::network::{
+    Accepted, ConnError, Flow, InUse, Listen, Listeners, MachineId, Network, Port,
+};
 use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Tunnel;
-use crate::sync::Mutex;
+use crate::stdlib::world::net::WorldElem;
 use crate::world::{BudgetId, Env, LinkEnd, Step};
 use crate::{BoxedConnection, Cx, End, Seed};
 
-/// The fabric of a run: the stdlib's elements, and the run's machines.
+/// The fabric of a run: the world's elements, and the run's machines.
 pub type RunFabric = Fabric<<AsyncProcs as Procs>::Element, <AsyncProcs as Procs>::Machine>;
 
 /// Starts `fabric` in `fcx`'s run, as a step of the task being polled,
@@ -100,6 +102,66 @@ pub fn attach(fcx: &Cx, fabric: FabricId, machine: MachineId, element: ElementId
     );
 }
 
+/// Wires `end`, a task's end in `fcx`'s run, to `element`, which fabric
+/// `fabric` opens as an element of its own ([`Change::Open`]), joined to
+/// `join` in `join_role`, as a step of the task being polled: the run's
+/// world keeps `element` under a new key until the fabric takes it. When
+/// `end`'s far end closes, the element goes. An element the fabric
+/// refuses, or that is opened in a fabric that has ended, goes, and `end`
+/// closes.
+///
+/// # Panics
+///
+/// Outside the tasks of `fcx`'s run, and when another task waits to
+/// receive at `end`.
+pub fn open(
+    fcx: &Cx,
+    fabric: FabricId,
+    join: ElementId,
+    join_role: Role,
+    end: End,
+    element: WorldElem,
+) {
+    let end = now(fcx, end.into_link(fcx));
+    now(
+        fcx,
+        Opening {
+            fabric,
+            join,
+            join_role: Some(join_role),
+            end,
+            element: Some(element),
+        },
+    );
+}
+
+/// The step of [`open`]: keeps the element under a new key, and rings the
+/// fabric with the change that opens it.
+struct Opening {
+    fabric: FabricId,
+    join: ElementId,
+    join_role: Option<Role>,
+    end: LinkEnd,
+    element: Option<WorldElem>,
+}
+
+impl Step<AsyncState, RunProc> for Opening {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
+        let key = env.state().network().add_element();
+        let element = self.element.take().expect("an opening is stepped once");
+        env.state().opening.insert(key, element);
+        let change = Change::Open {
+            key,
+            join: self.join,
+            join_role: self.join_role.take().expect("an opening is stepped once"),
+            end: self.end,
+        };
+        Ring::new(self.fabric, change).step(env)
+    }
+}
+
 /// Takes `step`, which is done in one step, as a step of the task being
 /// polled in `fcx`'s run, and returns its output.
 fn now<T: Step<AsyncState, RunProc>>(fcx: &Cx, mut step: T) -> T::Output {
@@ -111,16 +173,22 @@ fn now<T: Step<AsyncState, RunProc>>(fcx: &Cx, mut step: T) -> T::Output {
 }
 
 /// What makes the stack of each connection a run's listener accepts, from
-/// its flow, or refuses it with `None`.
-type MakeStack = dyn Fn(&Flow) -> Option<RunBoxed> + Send + Sync;
+/// its flow, with the task's end of a bridge to the stack if the task takes
+/// the connection through one, or refuses it with `None`.
+type MakeStack = dyn Fn(&Flow) -> Option<(RunBoxed, Option<BoxedConnection>)> + Send + Sync;
 
 /// What a run's program listens with ([`listen`]): what makes each
-/// connection's stack, and the post end of the inbox the machine rings for
-/// each connection it accepts. A task has no node in the network proc's
+/// connection's stack, the post end of the inbox the machine rings for
+/// each connection it accepts, and the connections handed over for the
+/// task to take ([`Accepting`]). A task has no node in the network proc's
 /// tree, so its connections count in the machine's node.
 pub struct RunListener {
-    make: Arc<MakeStack>,
+    make: Box<MakeStack>,
     post: LinkEnd,
+    /// The task's end of each connection whose handshake is done, by its
+    /// flow, until the task takes it with the flow the network's accepted
+    /// queue gives. So it holds no more than that queue does.
+    handed: BTreeMap<Flow, BoxedConnection>,
 }
 
 impl Listener for RunListener {
@@ -128,8 +196,20 @@ impl Listener for RunListener {
     type Segments = NoSegments;
     type Wake = RunWake;
 
-    fn stack(&self, flow: &Flow) -> Option<RunBoxed> {
-        (self.make)(flow)
+    /// The connection's stack, and a wake that holds the task's end of its
+    /// bridge, if it has one, until the handshake is done: a connection
+    /// that ends in its handshake drops it with its proc, and nothing waits
+    /// for the task meanwhile.
+    fn stack(&self, flow: &Flow) -> Option<(RunBoxed, RunWake)> {
+        let (stack, conn) = (self.make)(flow)?;
+        let wake = match conn {
+            Some(conn) => RunWake::handing(Handover {
+                conn,
+                listener: self.post,
+            }),
+            None => RunWake::default(),
+        };
+        Some((stack, wake))
     }
 
     fn node(&self) -> Option<BudgetId> {
@@ -138,6 +218,28 @@ impl Listener for RunListener {
 
     fn post(&self) -> LinkEnd {
         self.post
+    }
+}
+
+/// The task's end of a connection's bridge, which its wake hands to the
+/// listener that accepted it once the handshake is done
+/// ([`ConnectionWake::established`](crate::stdlib::network::ConnectionWake::established)).
+pub(super) struct Handover {
+    conn: BoxedConnection,
+    /// The post end of the listener's inbox, which names the listener.
+    listener: LinkEnd,
+}
+
+impl Handover {
+    /// Queues the connection on `flow` for the task, with the listener
+    /// that accepted it, if that listener still holds the port. Otherwise
+    /// it is dropped, and the stack under it ends the connection.
+    pub(super) fn hand(self, state: &mut AsyncState, flow: &Flow) {
+        if let Some(listener) = state.listening(&flow.port)
+            && listener.post == self.listener
+        {
+            listener.handed.insert(*flow, self.conn);
+        }
     }
 }
 
@@ -155,11 +257,36 @@ pub fn listen(
     port: Port,
     make: impl Fn(&Flow) -> Option<RunBoxed> + Send + Sync + 'static,
 ) -> Result<Listening, InUse> {
-    let (lease, inbox) = now(
+    listen_with(fcx, port, Box::new(move |flow| Some((make(flow)?, None))))
+}
+
+/// Listens on `port` as [`listen`] does, for a task that takes each
+/// connection as a [`BoxedConnection`] ([`Accepting::accept`]). Each
+/// connection's stack is a bridge whose other end the connection hands the
+/// listener at the end of its handshake.
+///
+/// # Panics
+///
+/// Outside the tasks of `fcx`'s run.
+pub fn accepting(fcx: &Cx, port: Port) -> Result<Accepting, InUse> {
+    let listening = listen_with(
+        fcx,
+        port,
+        Box::new(|_| {
+            let (tunnel, conn) = Tunnel::bridge();
+            Some((RunBoxed::new(tunnel), Some(conn)))
+        }),
+    )?;
+    Ok(Accepting { listening })
+}
+
+/// Listens on `port` with `make`, as [`listen`] and [`accepting`] do.
+fn listen_with(fcx: &Cx, port: Port, make: Box<MakeStack>) -> Result<Listening, InUse> {
+    let (lease, inbox, post) = now(
         fcx,
         RunListen {
             port,
-            make: Some(Arc::new(make)),
+            make: Some(make),
         },
     )?;
     Ok(Listening {
@@ -167,34 +294,18 @@ pub fn listen(
         port,
         lease,
         inbox,
+        post,
     })
-}
-
-/// Listens on `port` as [`listen`] does, for a task that takes each
-/// connection as a [`BoxedConnection`] ([`Accepting::accept`]).
-///
-/// # Panics
-///
-/// Outside the tasks of `fcx`'s run.
-pub fn accepting(fcx: &Cx, port: Port) -> Result<Accepting, InUse> {
-    let waiting: Arc<Mutex<BTreeMap<Flow, BoxedConnection>>> = Arc::default();
-    let bridges = waiting.clone();
-    let listening = listen(fcx, port, move |flow| {
-        let (tunnel, conn) = Tunnel::bridge();
-        bridges.lock().insert(*flow, conn);
-        Some(RunBoxed::new(tunnel))
-    })?;
-    Ok(Accepting { listening, waiting })
 }
 
 /// The step of [`listen`]: makes the inbox, and listens.
 struct RunListen {
     port: Port,
-    make: Option<Arc<MakeStack>>,
+    make: Option<Box<MakeStack>>,
 }
 
 impl Step<AsyncState, RunProc> for RunListen {
-    type Output = Result<(LinkEnd, LinkEnd), InUse>;
+    type Output = Result<(LinkEnd, LinkEnd, LinkEnd), InUse>;
 
     fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
         if env.state().network().held(&self.port) {
@@ -204,6 +315,7 @@ impl Step<AsyncState, RunProc> for RunListen {
         let listener = RunListener {
             make: self.make.take().expect("a listen is stepped once"),
             post,
+            handed: BTreeMap::new(),
         };
         let Poll::Ready(listened) = Listen::new(self.port, listener).step(env) else {
             unreachable!("a listen is done at once")
@@ -220,7 +332,7 @@ impl Step<AsyncState, RunProc> for RunListen {
             AsyncState::hold_to_use(env, end);
             AsyncState::let_go(env, end);
         }
-        Poll::Ready(Ok((lease, inbox)))
+        Poll::Ready(Ok((lease, inbox, post)))
     }
 }
 
@@ -235,6 +347,8 @@ pub struct Listening {
     lease: LinkEnd,
     /// The read end of the inbox the machine rings.
     inbox: LinkEnd,
+    /// Its post end, which names the listener.
+    post: LinkEnd,
 }
 
 impl Listening {
@@ -287,7 +401,17 @@ impl Listening {
 impl Drop for Listening {
     fn drop(&mut self) {
         let ends = [self.lease, self.inbox];
+        let (port, post) = (self.port, self.post);
         let closed = self.run.lend.borrow(|env| {
+            // The listener goes with the connections handed to it and not
+            // taken, whose stacks then end them.
+            let listeners = env.state().listeners();
+            if listeners
+                .get(&port)
+                .is_some_and(|listened| listened.listener().post == post)
+            {
+                listeners.remove(&port);
+            }
             for end in ends {
                 AsyncState::hold(env, end);
                 env.close(end);
@@ -306,37 +430,31 @@ impl Drop for Listening {
 /// [`BoxedConnection`] ([`accepting`]).
 pub struct Accepting {
     listening: Listening,
-    /// The connection of each accepted flow, made with its stack, until a
-    /// task takes it.
-    waiting: Arc<Mutex<BTreeMap<Flow, BoxedConnection>>>,
 }
 
 impl Accepting {
     /// The next connection accepted, with its flow, which names its peer.
-    /// [`ConnError::Cancelled`] once `fcx`'s region is cancelled.
+    /// [`ConnError::Cancelled`] once `fcx`'s region is cancelled. A
+    /// connection that ended after its handshake and before it was taken,
+    /// as by a reset, is given all the same: its reads say how it ended.
     ///
     /// # Panics
     ///
     /// Outside the tasks of the run it listens in.
     pub async fn accept(&mut self, fcx: &Cx) -> Result<(Flow, BoxedConnection), ConnError> {
+        let post = self.listening.post;
         loop {
             let accepted = self.listening.accept(fcx).await?;
-            // A connection that ended before it was taken, as by a reset,
-            // left the connection table: its stack and its connection go.
-            let gone: Vec<Flow> = fcx.run.state(|state| {
-                let network = state.network();
-                self.waiting
-                    .lock()
-                    .keys()
-                    .filter(|flow| network.connection(flow).is_none())
-                    .copied()
-                    .collect()
+            // The connection's end was handed over in the step that queued
+            // it. An accepted connection with none here was handed to no
+            // listener of this one's.
+            let conn = fcx.run.state(|state| {
+                let listener = state
+                    .listening(&accepted.flow.port)
+                    .filter(|listener| listener.post == post)?;
+                listener.handed.remove(&accepted.flow)
             });
-            let mut waiting = self.waiting.lock();
-            for flow in gone {
-                waiting.remove(&flow);
-            }
-            if let Some(conn) = waiting.remove(&accepted.flow) {
+            if let Some(conn) = conn {
                 return Ok((accepted.flow, conn));
             }
         }

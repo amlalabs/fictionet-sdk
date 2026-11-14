@@ -87,7 +87,13 @@ impl Room<'_> {
     ///
     /// [`Misstep::ArmingMaximum`] if it does not fit once the world has
     /// armed the most waits it numbers: `None`, and no wait.
+    /// [`Misstep::ArenaFull`] if the world holds the most charges it
+    /// can: `None`, and no wait.
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
+        if self.core.budgets.charges_full() {
+            self.declared.misstep(Misstep::ArenaFull(Arena::Charges));
+            return None;
+        }
         match self.core.charge(self.me, bytes) {
             Some(charge) => {
                 self.declared.worked |= bytes > 0;
@@ -109,10 +115,11 @@ impl Room<'_> {
     ///
     /// # Missteps
     ///
-    /// [`Misstep::ForeignCharge`] if the charge was given back already, or
-    /// was made in another world: nothing is given back.
+    /// [`Misstep::ForeignCharge`] if the charge was given back already, was
+    /// made in another world, or counts against a node other than this
+    /// proc's own node and the nodes under it: nothing is given back.
     pub fn release(&mut self, charge: Charge) {
-        if !self.core.budgets.returnable(&charge) {
+        if !self.core.budgets.returnable(&charge, self.budget) {
             self.declared.misstep(Misstep::ForeignCharge);
             return;
         }
@@ -256,6 +263,11 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Whether `end` is this proc's to use. If it is not, the step has
     /// misstepped with [`Misstep::ForeignEnd`].
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result == old(self).core.uses(old(self).me, end),
+            result ==> old(self).unmoved(&*final(self)),
+            !result ==> old(self).misstepped(&*final(self), Misstep::ForeignEnd(end)),
+    ))]
     fn mine(&mut self, end: LinkEnd) -> bool {
         let mine = self.core.may_use(self.me, end);
         if !mine {
@@ -266,6 +278,13 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Whether `node` is this proc's budget node or one under it. If it is
     /// not, the step has misstepped with [`Misstep::NodeOutsideTree`].
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result == (node.identity() == old(self).budget.identity()
+                || old(self).core.budgets.parents_reach(
+                    node, old(self).budget, old(self).core.budgets.node_count())),
+            result ==> old(self).unmoved(&*final(self)),
+            !result ==> old(self).misstepped(&*final(self), Misstep::NodeOutsideTree(node)),
+    ))]
     fn in_tree(&mut self, node: BudgetId) -> bool {
         let inside = node == self.budget || self.core.budgets.is_under(node, self.budget);
         if !inside {
@@ -276,6 +295,11 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Whether `full`, the arena found full if any, is none. If it names
     /// one, the step has misstepped with [`Misstep::ArenaFull`].
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result == full.is_none(),
+            result ==> old(self).unmoved(&*final(self)),
+            !result ==> old(self).misstepped(&*final(self), Misstep::ArenaFull(full.unwrap())),
+    ))]
     fn room_in(&mut self, full: Option<Arena>) -> bool {
         match full {
             Some(arena) => {
@@ -353,6 +377,13 @@ impl<'w, S, P> Env<'w, S, P> {
     ///
     /// [`Misstep::ForeignEnd`] if `end` belongs to another proc: no wait is
     /// declared.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
+            !old(self).may_use(end)
+                ==> old(self).misstepped(&*final(self), Misstep::ForeignEnd(end)),
+            old(self).may_use(end) ==> final(self).reached().3 == old(self).reached().3,
+    ))]
     pub fn wait_taken(&mut self, end: LinkEnd) {
         if self.mine(end) {
             self.core.wait_taken(self.me, end);
@@ -560,6 +591,11 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Whether `end` is an inbox's post end, which no proc takes. If it
     /// is, the step has misstepped with [`Misstep::PostEndTaken`].
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result == old(self).core.posts_to(end),
+            !result ==> old(self).unmoved(&*final(self)),
+            result ==> old(self).misstepped(&*final(self), Misstep::PostEndTaken(end)),
+    ))]
     fn post_taken(&mut self, end: LinkEnd) -> bool {
         let post = self.core.is_post(end);
         if post {
@@ -632,6 +668,10 @@ impl<'w, S, P> Env<'w, S, P> {
     /// and ends with a step that does not. A charge larger than a node's
     /// whole limit waits until the step's own timer ends the wait, and
     /// holds no one back.
+    ///
+    /// # Missteps
+    ///
+    /// As [`Room::charge`].
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
         self.room().charge(bytes)
     }

@@ -104,6 +104,75 @@ impl Spawn for AsyncState {
     }
 }
 
+/// A world state whose steps can be woken from outside the core and
+/// stopped by the region they run in: the run's [`AsyncState`]. A step
+/// that hands a [`Waker`] to code that wakes it from outside its calls,
+/// such as a stack whose layers keep their
+/// [`Env::waker`](crate::stdlib::layer::Env::waker), bounds the state by
+/// this.
+pub trait Waking {
+    /// A waker that has the world answer `ask` each time it is woken. The
+    /// step waits for the answer as for any other ([`Env::answered`]).
+    /// After the run has gone, it wakes nothing.
+    fn answering(&mut self, ask: AskId) -> Waker;
+
+    /// Whether the proc stepped now is being stopped: in a run, whether
+    /// the region of the task stepped now is cancelled. A step that runs
+    /// for as long as its owner wants it, such as a stack's runner, ends
+    /// with a cancel then.
+    fn stopping(&mut self) -> bool;
+}
+
+impl Waking for AsyncState {
+    fn answering(&mut self, ask: AskId) -> Waker {
+        match self.run.upgrade() {
+            Some(run) => Waker::from(Arc::new(Answering {
+                ask,
+                queue: run.queue.clone(),
+            })),
+            None => Waker::noop().clone(),
+        }
+    }
+
+    fn stopping(&mut self) -> bool {
+        // A cancel made while the step had the `Env` out, such as by a
+        // connection the step called, waits in the queue: it counts now.
+        if let Some(run) = self.run.upgrade() {
+            let cancels = std::mem::take(&mut run.queue.lock().cancels);
+            for (region, stop) in cancels {
+                self.cancel_region(region, stop);
+            }
+        }
+        // A step run in a region of its own ([`InRegion`]) runs there.
+        let region = match &self.job_parent {
+            Some(parent) => Some(parent.0.id),
+            None => self
+                .tasks
+                .current
+                .and_then(|seq| self.tasks.live.get(&seq))
+                .map(|entry| entry.region),
+        };
+        region.is_some_and(|region| self.regions.is_cancelled(region))
+    }
+}
+
+/// The waker [`Waking::answering`] makes: has the run answer an ask each
+/// time it is woken.
+struct Answering {
+    ask: AskId,
+    queue: Arc<Inbox>,
+}
+
+impl Wake for Answering {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref()
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.queue.answer(self.ask);
+    }
+}
+
 /// The waker of a job's task: has the run answer the ask of the step that
 /// waits for the job's output, once.
 struct Answer {
@@ -240,6 +309,117 @@ impl<T: fictionet_buf::Audit> fictionet_buf::Audit for Spawned<T> {
     fn audit(&self, held: &mut fictionet_buf::Held) {
         if let Some(output) = &*self.output.lock() {
             output.audit(held);
+        }
+    }
+}
+
+/// A step of the run run in a region of its own, inside `parent`, and
+/// stepped in the task that steps it.
+///
+/// The jobs the step starts with no region given go in its region
+/// ([`Spawned`]), and a step that asks whether it is stopped
+/// ([`Waking::stopping`]) asks about that region. A failure there stays
+/// there: it cancels the region, and it then cancels the step and
+/// gives [`Cancelled`]; the region around is not failed. Once the step is
+/// done, the region is stopped, and it gives the step's output once
+/// every task in the region has ended, so the work the step started does
+/// not outlive it. Cancelled, it cancels the step at once, and the
+/// region.
+///
+/// `O` is the step's output, which [`new`](Self::new) names.
+pub struct InRegion<T, O> {
+    step: Option<T>,
+    parent: JobRegion,
+    region: Option<JobRegion>,
+    /// The step's output, kept while its region's tasks end.
+    output: Option<Result<O, Cancelled>>,
+    /// What the region's end wakes.
+    ask: Option<AskId>,
+}
+
+/// Nothing in it is pinned: its step is moved and stepped by `&mut`, and
+/// its output is moved out.
+impl<T: Unpin, O> Unpin for InRegion<T, O> {}
+
+impl<T, O> InRegion<T, O> {
+    /// Runs `step` in a region of its own inside `parent`.
+    pub fn new(parent: JobRegion, step: T) -> InRegion<T, O>
+    where
+        T: Step<AsyncState, RunProc, Output = O>,
+    {
+        InRegion {
+            step: Some(step),
+            parent,
+            region: None,
+            output: None,
+            ask: None,
+        }
+    }
+
+    /// Its region, made inside its parent the first time.
+    fn region(&mut self, state: &mut AsyncState) -> Option<JobRegion> {
+        if self.region.is_none() {
+            let run = state.run.upgrade()?;
+            let id = state.regions.add(Some(self.parent.0.id));
+            self.region = Some(JobRegion(RegionKey::new(id, &state.regions, &run)));
+        }
+        self.region.clone()
+    }
+}
+
+impl<T, O> Step<AsyncState, RunProc> for InRegion<T, O>
+where
+    T: Step<AsyncState, RunProc, Output = O>,
+{
+    type Output = Result<O, Cancelled>;
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
+        let Some(region) = self.region(env.state()) else {
+            return Poll::Ready(Err(Cancelled));
+        };
+        let id = region.0.id;
+        if let Some(mut step) = self.step.take() {
+            if env.state().regions.is_cancelled(id) {
+                step.cancel(env);
+                self.output = Some(Err(Cancelled));
+            } else {
+                let around = env.state().job_parent.replace(region);
+                let polled = step.step(env);
+                env.state().job_parent = around;
+                match polled {
+                    Poll::Pending => {
+                        self.step = Some(step);
+                        return Poll::Pending;
+                    }
+                    Poll::Ready(output) => self.output = Some(Ok(output)),
+                }
+            }
+            env.state().cancel_region(id, true);
+        }
+        // The output waits for the region's tasks to end.
+        let ask = match self.ask {
+            Some(ask) => ask,
+            None => *self.ask.insert(env.ask()),
+        };
+        let _ = env.ask_again(ask);
+        let waker = env.state().answering(ask);
+        if !env.state().regions.poll_done(id, &waker) {
+            return Poll::Pending;
+        }
+        env.forget(ask);
+        self.ask = None;
+        Poll::Ready(self.output.take().unwrap_or(Err(Cancelled)))
+    }
+
+    fn cancel(mut self, env: &mut Env<'_, AsyncState, RunProc>) {
+        if let Some(step) = self.step.take() {
+            step.cancel(env);
+        }
+        if let Some(ask) = self.ask.take() {
+            env.forget(ask);
+        }
+        if let Some(region) = &self.region {
+            env.state().cancel_region(region.0.id, false);
         }
     }
 }

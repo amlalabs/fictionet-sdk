@@ -425,7 +425,7 @@ fn open_sides(env: &mut Env<'_, Net, Part>) {
         };
         let node = env.child_budget(SHARED);
         let id = open_with(env, node, ROOM, at, |from_net, post, now| {
-            let mut side = ConnectionProc::new(parts, from_net, post, now);
+            let mut side = ConnectionProc::new(parts, (), from_net, post, now);
             side.0.mutation = mutation;
             side
         })

@@ -250,6 +250,19 @@ impl End {
         env.recv(end).map_err(|_| RecvError::Closed)
     }
 
+    /// How many packets wait to be taken at this end, as a step of the task
+    /// being polled in `run`'s world. Nothing is taken. The end is the
+    /// task's for the rest of its step, as for a take.
+    pub(crate) fn waiting(
+        &mut self,
+        run: &Arc<RunShared>,
+        env: &mut Env<'_, AsyncState, RunProc>,
+    ) -> usize {
+        let end = self.bind(run, env);
+        AsyncState::hold_to_use(env, end);
+        env.waiting(end)
+    }
+
     /// Ready while fewer than `under` packets this end sent wait at the
     /// other end to be taken. Otherwise it waits for the other end to take
     /// one, in a step of the task polled with `cx`: a take there, or the
@@ -260,6 +273,7 @@ impl End {
     /// # Panics
     ///
     /// Outside the tasks of the run the end's link was made in.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     pub(crate) fn poll_taken(
         &mut self,
         fcx: &Cx,

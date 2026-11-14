@@ -108,6 +108,7 @@
 //! the property it names.
 
 use std::task::Poll;
+use std::time::Duration;
 
 use fictionet::time::{Instant, ms};
 use fictionet::world::{
@@ -255,7 +256,7 @@ pub enum Variant {
 /// Each rule the core's [`Mutation`]s take out, with the property the free
 /// procs break without it, and the deleted model's control that took out
 /// the same rule.
-pub const CONTROLS: [(Mutation, Property, &str); 19] = [
+pub const CONTROLS: [(Mutation, Property, &str); 20] = [
     (
         Mutation::DeadlineIgnoresReady,
         Property::OuterIsWoken,
@@ -320,6 +321,11 @@ pub const CONTROLS: [(Mutation, Property, &str); 19] = [
         Mutation::TakeSkipsSender,
         Property::RoomFits,
         "a waiter not rechecked when room frees",
+    ),
+    (
+        Mutation::TakeSkipsTaker,
+        Property::NoLostWake,
+        "a proc waiting for a take not readied by the take",
     ),
     (
         Mutation::CancelsSiblings,
@@ -978,8 +984,8 @@ pub enum Choice {
     Act(Action),
     /// Steps the fixed proc at the front of the ready queue.
     Next,
-    /// Moves the clock to this time, firing the wakes that are due.
-    Advance(Instant),
+    /// Moves the clock forward by this duration, firing the wakes that are due.
+    Advance(Duration),
     /// Answers this ask.
     Answer(AskId),
     /// Reads the world's clock, as a loop does before a turn, once in a
@@ -1449,12 +1455,15 @@ impl Model for WorldCore {
             if self.hasty()
                 && let Some(at) = view.procs().filter_map(|proc| proc.wake).min()
             {
-                out.push(Choice::Advance(at));
+                out.push(Choice::Advance(
+                    at.since_start() - lab.world.now().since_start(),
+                ));
             }
         } else {
             let deadline = lab.world.deadline();
             if let Some(at) = deadline {
-                out.extend([at, at + ms(1), at + ms(2)].map(Choice::Advance));
+                let after = at.since_start() - lab.world.now().since_start();
+                out.extend([after, after + ms(1), after + ms(2)].map(Choice::Advance));
             }
             if self.extras() {
                 // Between turns, a loop reads the clock; once in a run, it
@@ -1508,7 +1517,8 @@ impl Model for WorldCore {
             Choice::Next => {
                 self.step(lab);
             }
-            Choice::Advance(at) => {
+            Choice::Advance(after) => {
+                let at = lab.world.now() + after;
                 if let Some(&(proc, wake)) = lab.fired.first() {
                     lab.broken.get_or_insert(Broken::WakeNotDelivered {
                         proc,
@@ -1819,12 +1829,34 @@ fn ends_close(view: &View<'_>) -> Result<(), Broken> {
 
 /// NoLostWake by a free proc's own account: one that found its end empty
 /// and waits for a packet there is ready once a packet is queued there or
-/// the link is closed.
+/// the link is closed; and one that waits for the other end of its link to
+/// take a packet it sent is ready once fewer of its packets wait there than
+/// when it began to wait, or the other end is closed.
 fn reads(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
     for proc in view.procs() {
         let Some(Part::Free(free)) = lab.world.part(proc.id) else {
             continue;
         };
+        // A proc that waits for a take is ready once the other end has
+        // taken one of the packets that waited there, or has closed: only
+        // a take lowers what waits there while it waits. Its own end may
+        // be closed already: the other end can still take what it sent.
+        if let Some((at, sent)) = free.taking() {
+            let link = view
+                .links()
+                .find(|link| link.ends.iter().any(|end| end.end == Some(at)));
+            let taken = link.is_none_or(|link| {
+                let far = link
+                    .ends
+                    .iter()
+                    .find(|end| end.end == Some(at.other()))
+                    .expect("a link has both ends");
+                far.queued < sent || !far.open
+            });
+            if taken && !queued(view, proc.id) {
+                return Err(Broken::NoLostWake { reader: proc.id });
+            }
+        }
         let Some(at) = free.reading() else { continue };
         let news = view.links().any(|link| {
             link.ends.iter().enumerate().any(|(side, end)| {

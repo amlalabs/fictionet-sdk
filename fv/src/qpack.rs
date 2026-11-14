@@ -1114,7 +1114,7 @@ impl Qpack {
             // CancellationPreservesCount: the encoder reads each decoder
             // instruction as the RFC does, fails where it must, and keeps
             // the same Known Received Count.
-            // mutant: src/stdlib/protocols/qpack.rs:2001 `let exceeds = k > self.table.insert_count();` -> `let exceeds = k > self.table.insert_count() + 1;`
+            // mutant: src/stdlib/protocols/qpack.rs:Encoder::apply `let exceeds = k > self.table.insert_count();` -> `let exceeds = k > self.table.insert_count() + 1;`
             // input: seed-13
             if code != reference {
                 s.fail(why!(
@@ -1739,13 +1739,13 @@ pub fn seeds() -> Vec<Vec<u8>> {
         seeds.push(s.take());
     }
 
-    // 13: decoder stream bytes from the input: an increment past the
+    // 13: decoder stream bytes from the input: an increment one past the
     // inserts, an acknowledgment of nothing, a zero increment, a cancel.
     cap(&mut s, 220);
     insert(&mut s, 3, 0);
     s.u8(11).bytes(&[0x40, 0x01]);
     to_encoder(&mut s);
-    s.u8(11).bytes(&[0x02]);
+    s.u8(11).bytes(&[0x01]);
     to_encoder(&mut s);
     seeds.push(s.take());
     s.u8(11).bytes(&[0x84]);

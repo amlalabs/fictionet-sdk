@@ -20,12 +20,12 @@ use fictionet_buf::{
 #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 use vstd::prelude::*;
 
+use super::Misstep;
 use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
 use super::basis::{Basis, Lives};
 use super::budget::{BudgetId, Budgets, Promised, Wait, Want};
-use super::link::{Ends, Link, LinkEnd, LinkKey, Side, cost};
-use super::{Misstep, ROOM_SKIP_BOUND};
+use super::link::{Ends, Link, LinkEnd, LinkKey, Queued, Side, cost};
 use crate::time::Instant;
 use crate::{AttachError, Packet};
 
@@ -61,6 +61,19 @@ pub(super) const WAITS: usize = PROCS;
     vstd::prelude::verus_verify
 )]
 pub(super) const NODES: usize = 4;
+
+/// Charges not given back: the room harnesses' two procs hold at most one
+/// each at a time. In each, the waiter holds at most one charge, its three
+/// bytes or the room it waited for, and the other proc charges once, or
+/// a second time only after it gave its first charge back. The step and
+/// `wake_at` harnesses
+/// charge nothing. The explorer runs the grown form, where this number
+/// means nothing.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
+pub(super) const CHARGES: usize = PROCS;
 
 /// Links: no harness makes one, and one keeps the type usable.
 #[cfg_attr(
@@ -448,8 +461,15 @@ pub(super) struct Declared {
     pub(super) misstep: Option<Misstep>,
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 impl Declared {
     /// Notes that the step broke a rule, unless it broke one before.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        ensures *final(self) == (Declared {
+            misstep: Some(match old(self).misstep { Some(first) => first, None => misstep }),
+            ..*old(self)
+        }),
+    ))]
     pub(super) fn misstep(&mut self, misstep: Misstep) {
         if self.misstep.is_none() {
             self.misstep = Some(misstep);
@@ -551,11 +571,23 @@ fn ready_in(
     }
 }
 
+/// Whether `need` more bytes fit beside the `held` a queue holds under its
+/// `limit`. A sum past what a count can hold does not fit.
+fn fits_under(held: usize, need: usize, limit: usize) -> bool {
+    held.checked_add(need).is_some_and(|both| both <= limit)
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 impl Core {
-    pub(super) fn new() -> Core {
-        let (budgets, root) = Budgets::new(ROOM_SKIP_BOUND);
-        Core {
-            now: Instant::ZERO,
+    /// A core at `now` with no procs, links, attachments or asks, and a
+    /// budget tree of its root alone, with `skips` as its room skip bound.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result.kept(), result.now == now,
+    ))]
+    pub(super) fn new(now: Instant, skips: usize) -> Core {
+        let (budgets, root) = Budgets::new(skips);
+        let made = Core {
+            now,
             arming: 0,
             procs: PairedArena::new(),
             ready: Fifo::new(),
@@ -565,9 +597,14 @@ impl Core {
             attachments: Arena::new(),
             asks: IndexedArena::new(),
             posts: IndexedTable::new(),
-        }
+        };
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::new_kept(made); }
+        made
     }
+}
 
+impl Core {
     /// The rule the explorer has taken out, if any, which the budget tree
     /// keeps.
     #[cfg(feature = "explore")]
@@ -588,6 +625,9 @@ impl Core {
 
     /// Whether the world may arm another wait: it numbers at most
     /// `u64::MAX` of them.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == (self.arming < u64::MAX),
+    ))]
     pub(super) fn arming_left(&self) -> bool {
         self.arming < u64::MAX
     }
@@ -863,7 +903,6 @@ impl Core {
             return None;
         }
         let charge = self.budgets.charge(node, bytes)?;
-        self.budgets.note_charge(&charge);
         if bytes > 0 {
             self.budgets.passed(id, node);
         }
@@ -1069,12 +1108,16 @@ impl Core {
             final(self).links.keyed_arena() == old(self).links.keyed_arena(),
     ))]
     fn unwait_at(&mut self, end: LinkEnd) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.links));
         if let Some(ends) = self.links.rest_mut(end.link) {
             let at = ends.end_mut(end.side);
             at.recv_wait = false;
             at.send_wait = None;
             at.take_wait = false;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::queues_unchanged(before@, self.links, end.link); }
     }
 
     /// Registers what `id` declared in a step that returned `Pending`,
@@ -1144,9 +1187,13 @@ impl Core {
             final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
     ))]
     pub(super) fn wait_recv(&mut self, id: ProcId, end: LinkEnd) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let links = verus_exec_expr!(Ghost(self.links));
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).recv_wait = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::queues_unchanged(links@, self.links, end.link); }
         #[cfg(all(verus_keep_ghost, verus_world))]
         let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
@@ -1168,9 +1215,13 @@ impl Core {
     ))]
     pub(super) fn wait_send(&mut self, id: ProcId, end: LinkEnd, need: usize) {
         self.unwait_at(end);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let links = verus_exec_expr!(Ghost(self.links));
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).send_wait = Some(need);
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::queues_unchanged(links@, self.links, end.link); }
         #[cfg(all(verus_keep_ghost, verus_world))]
         let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
@@ -1184,13 +1235,28 @@ impl Core {
     /// from its queue: the send-wait with no packet refused. A take there
     /// readies `id`, as a close of the link does. What else it waits for
     /// at `end`, such as a packet sent to it, it still waits for.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core { links: final(self).links, procs: final(self).procs, ..*old(self) }),
+            final(self).links.keyed_arena() == old(self).links.keyed_arena(),
+            final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
+    ))]
     pub(super) fn wait_taken(&mut self, id: ProcId, end: LinkEnd) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let links = verus_exec_expr!(Ghost(self.links));
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).take_wait = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::queues_unchanged(links@, self.links, end.link); }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
             rest.on_links = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::rest_changed(before@, self.procs, self.ready@, id); }
     }
 
     /// Notes that `id`, refused a packet that needs `need` bytes because
@@ -1316,6 +1382,7 @@ impl Core {
             self.budgets.lives(),
             Lives::of(self.attachments.iter().map(|(id, _)| id)),
             Lives::of(self.asks.iter().map(|(id, _)| id)),
+            self.budgets.charge_lives(),
         )
     }
 
@@ -1493,8 +1560,14 @@ impl Core {
     }
 
     /// Whether `end` is the end of an inbox that any proc posts through.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == self.posts_to(end),
+    ))]
     pub(super) fn is_post(&self, end: LinkEnd) -> bool {
-        end.side == Side::Outside && self.links.get(end.link).is_some_and(|link| link.inbox)
+        match (end.side, self.links.get(end.link)) {
+            (Side::Outside, Some(link)) => link.inbox,
+            _ => false,
+        }
     }
 
     /// Whether `end` is open.
@@ -1570,10 +1643,19 @@ impl Core {
 
     /// Whether `id` may take `end`: it belongs to no proc or to `id`
     /// already, or its link is gone.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == self.takes(id, end),
+    ))]
     pub(super) fn may_take(&self, id: ProcId, end: LinkEnd) -> bool {
-        self.links
-            .get(end.link)
-            .is_none_or(|link| link.owner(end.side).is_none_or(|owner| owner == id))
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); reveal(vstd::laws_eq::obeys_concrete_eq); }
+        match self.links.get(end.link) {
+            Some(link) => match link.owner(end.side) {
+                Some(owner) => owner == id,
+                None => true,
+            },
+            None => true,
+        }
     }
 
     /// Makes `end` belong to no proc, forgetting what its owner waited for
@@ -1612,10 +1694,19 @@ impl Core {
 
     /// Whether `id` may use `end`: it is `id`'s, or its link is gone, so
     /// that it is closed to everyone.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == self.uses(id, end),
+    ))]
     pub(super) fn may_use(&self, id: ProcId, end: LinkEnd) -> bool {
-        self.links
-            .get(end.link)
-            .is_none_or(|link| link.owner(end.side) == Some(id))
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); reveal(vstd::laws_eq::obeys_concrete_eq); }
+        match self.links.get(end.link) {
+            Some(link) => match link.owner(end.side) {
+                Some(owner) => owner == id,
+                None => false,
+            },
+            None => true,
+        }
     }
 
     /// The next packet sent to `at`. It no longer counts against the link
@@ -1626,12 +1717,11 @@ impl Core {
         };
         let (open, payer, inbox) = (ends.open(), link.payer, link.inbox);
         let end = ends.end_mut(at.side);
-        let Some(packet) = end.inbox.pop_front() else {
+        let Some(Queued { packet, counted }) = end.inbox.pop_front() else {
             return if open { Taken::Empty } else { Taken::Closed };
         };
-        let held = cost(&packet).expect("a queued packet was counted");
-        end.held -= held;
-        let freed = self.budgets.uncount_held(payer, held);
+        end.held -= counted;
+        let freed = self.budgets.uncount_held(payer, counted);
         if inbox {
             self.ready_posters(at.link);
         } else if !without!(self, TakeSkipsSender) {
@@ -1658,7 +1748,8 @@ impl Core {
             return;
         };
         let at = ends.end(from.side);
-        if at.take_wait || at.send_wait.is_some_and(|need| self.fits_link(from, need)) {
+        let takes = at.take_wait && !without!(self, TakeSkipsTaker);
+        if takes || at.send_wait.is_some_and(|need| self.fits_link(from, need)) {
             self.ready(owner);
         }
     }
@@ -1692,7 +1783,7 @@ impl Core {
                 let Some(need) = need.filter(|&need| need <= limit) else {
                     return Ok(Put::Dropped);
                 };
-                if ends.end(to.side).held + need > limit {
+                if !fits_under(ends.end(to.side).held, need, limit) {
                     if without!(self, FullLinkDrops) {
                         return Ok(Put::Dropped);
                     }
@@ -1739,7 +1830,7 @@ impl Core {
         };
         let end = ends.end_mut(to.side);
         end.held += counted;
-        end.inbox.push_back(packet);
+        end.inbox.push_back(Queued { packet, counted });
         if let (Some(owner), true) = (link.owner(to.side), end.recv_wait) {
             ready_in(procs, ready, owner);
         }
@@ -1769,7 +1860,7 @@ impl Core {
         !ends.open()
             || link
                 .limit
-                .is_none_or(|limit| ends.end(from.side.other()).held + need <= limit)
+                .is_none_or(|limit| fits_under(ends.end(from.side.other()).held, need, limit))
     }
 
     /// Closes `end`, and with it the link both ways. The packets queued
@@ -1864,7 +1955,7 @@ impl Core {
     /// has retired. The charge must be
     /// [`returnable`](Budgets::returnable).
     pub(super) fn release(&mut self, charge: super::Charge) -> bool {
-        self.budgets.forget_charge(&charge);
+        self.budgets.let_go_of(&charge);
         match self.budgets.release(charge) {
             Some(node) => {
                 self.rooms_freed(node);
@@ -1896,6 +1987,7 @@ impl Core {
             }
         }
         let retired = self.budgets.end_waits(&gone);
+        self.budgets.let_go_of_all(&gone);
         self.budgets.retire(node, &gone);
         // Their procs try again, against the root.
         for at in 0..retired.waiters.len() {

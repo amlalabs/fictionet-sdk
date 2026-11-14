@@ -14,21 +14,19 @@ fn any_outstanding() -> Outstanding {
         output: kani::any(),
         input: kani::any(),
         work: kani::any(),
-        memory: kani::any(),
     }
 }
 
 /// Over symbolic `u8` times, limits and flags, with bytes read or written
 /// or not before each settle: the idle deadline is never earlier than an
 /// idle limit after the first settle that found the stream quiet since it
-/// was last busy, where busy is a byte read or written, or output, input,
-/// work or memory outstanding at a settle; a settle that finds the stream
-/// waiting for memory leaves no idle deadline; and memory never moves the
-/// write deadline, which a twin lifetime that never waits for memory
-/// keeps exactly.
+/// was last busy, where busy is a byte read or written, or output, input
+/// or work outstanding at a settle; and a settle that finds nothing
+/// outstanding leaves the idle clock running, whatever else the stream
+/// waits for.
 #[kani::proof]
 #[kani::unwind(4)]
-fn the_idle_clock_stops_while_memory_waits() {
+fn a_quiet_settle_leaves_the_idle_clock_running() {
     let idle: u8 = kani::any();
     let write: u8 = kani::any();
     let limits = StreamLimits {
@@ -36,7 +34,6 @@ fn the_idle_clock_stops_while_memory_waits() {
         write_timeout: Some(Duration::from_millis(u64::from(write))),
     };
     let mut lifetime = Lifetime::new(limits);
-    let mut twin = Lifetime::new(limits);
     let mut now = Instant::ZERO;
     // The first settle that found the stream quiet since it was last busy.
     let mut quiet_from: Option<Instant> = None;
@@ -46,40 +43,27 @@ fn the_idle_clock_stops_while_memory_waits() {
         let (read, wrote): (bool, bool) = (kani::any(), kani::any());
         if read {
             lifetime.took_input();
-            twin.took_input();
         }
         if wrote {
             lifetime.wrote();
-            twin.wrote();
         }
         let outstanding = any_outstanding();
         lifetime.settle(now, outstanding);
-        twin.settle(
-            now,
-            Outstanding {
-                memory: false,
-                ..outstanding
-            },
-        );
         // A byte moved in the round this settle ends: quiet starts again,
         // at the earliest at this settle.
         if read || wrote {
             quiet_from = None;
         }
-        let busy =
-            outstanding.output || outstanding.input || outstanding.work || outstanding.memory;
+        let busy = outstanding.output || outstanding.input || outstanding.work;
         if busy {
             quiet_from = None;
         } else {
             quiet_from.get_or_insert(now);
-        }
-        if outstanding.memory {
-            assert!(lifetime.idle_from.is_none());
+            assert!(lifetime.idle_from.is_some());
         }
         if let Some((at, Expiry::Idle)) = lifetime.deadline() {
             let quiet = quiet_from.expect("an idle deadline only while quiet");
             assert!(at >= quiet + Duration::from_millis(u64::from(idle)));
         }
-        assert!(lifetime.stalled_since == twin.stalled_since);
     }
 }

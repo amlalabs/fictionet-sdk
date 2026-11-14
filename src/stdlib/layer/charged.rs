@@ -1417,16 +1417,15 @@ mod tests {
     //!   once.
     //! - Views: each budget is charged through two views. A refusal is
     //!   seen only by the view that charged; a runner whose view was not
-    //!   refused waits for nothing; a view is starved exactly when a need
-    //!   since its mark passed the limit, and a starved view's runner is
-    //!   never woken for it.
+    //!   refused waits for nothing; and a need past the limit is noted and
+    //!   waited for as any other, so no release meets it.
 
     use super::*;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::task::{Wake, Waker};
 
-    use fictionet::stdlib::layer::{Refusals, Starved, Waiter};
+    use fictionet::stdlib::layer::{Refusals, Waiter};
     use fictionet::{Entropy, Seed, SeededEntropy};
 
     #[test]
@@ -1484,10 +1483,6 @@ mod tests {
     #[derive(Clone, Copy, Default)]
     struct Record {
         refused: u64,
-        /// `refused` as of the last refusal past the limit, or 0.
-        starved: u64,
-        /// What that refusal needed.
-        need: usize,
     }
 
     /// A mark a runner took before a round, and what the model knew then.
@@ -1580,9 +1575,7 @@ mod tests {
         moved_by_copy: usize,
         overruns: usize,
         /// Refusals of a need past the limit.
-        starved: usize,
-        /// Runners that asked after their view starved, and were not woken.
-        starved_asked: usize,
+        past_limit: usize,
         /// Runners that asked through a view that was not refused while
         /// the other view of the budget was.
         asked_unrefused: usize,
@@ -2203,17 +2196,13 @@ mod tests {
 
         /// Asks runner `runner` to be woken when memory frees on `budget`,
         /// through its view `view`, with a mark it took before a round.
-        /// Only a refusal through that view since the mark counts, and
-        /// one past the limit wakes nothing.
+        /// Only a refusal through that view since the mark counts.
         fn ask(&mut self, budget: usize, view: usize, runner: usize, mark: Mark) {
             let room = self.room(budget);
             let record = self.records[budget][view];
             let waits = &mut self.waits[budget];
             let refused = record.refused != mark.record.refused;
-            let starved = record.starved > mark.record.refused;
-            if refused && starved {
-                self.reached.starved_asked += 1;
-            } else if refused {
+            if refused {
                 if waits.wakes != mark.wakes || waits.wanted == 0 || room >= waits.wanted {
                     self.runners[runner].woken += 1;
                     self.reached.woken_at_once += 1;
@@ -2272,28 +2261,15 @@ mod tests {
                         let record = &mut self.records[b][v];
                         record.refused += 1;
                         if held + need > limit {
-                            record.starved = record.refused;
-                            record.need = held + need;
-                            self.reached.starved += 1;
-                        } else {
-                            let waits = &mut self.waits[b];
-                            if waits.wanted == 0 || need < waits.wanted {
-                                waits.wanted = need;
-                            }
+                            self.reached.past_limit += 1;
+                        }
+                        let waits = &mut self.waits[b];
+                        if waits.wanted == 0 || need < waits.wanted {
+                            waits.wanted = need;
                         }
                         self.reached.refusals += 1;
                         refusing = Some(v);
                     }
-                    let record = self.records[b][v];
-                    let starved = (record.starved > mark.record.refused).then_some(Starved {
-                        need: record.need,
-                        limit,
-                    });
-                    assert_eq!(
-                        self.askers[b][v].starved_since(mark.real),
-                        starved,
-                        "starved exactly when a need since passed the limit"
-                    );
                 }
                 let released = self.budgets[b].used() < used[b] || acted.trimmed == Some(b);
                 assert!(
@@ -2395,12 +2371,10 @@ mod tests {
             reached.moved_in_place += r.moved_in_place;
             reached.moved_by_copy += r.moved_by_copy;
             reached.overruns += r.overruns;
-            reached.starved += r.starved;
-            reached.starved_asked += r.starved_asked;
+            reached.past_limit += r.past_limit;
             reached.asked_unrefused += r.asked_unrefused;
         }
-        assert!(reached.starved > 0);
-        assert!(reached.starved_asked > 0);
+        assert!(reached.past_limit > 0);
         assert!(reached.asked_unrefused > 0);
         assert!(reached.refusals > 0);
         assert!(reached.released_too_little > 0);
