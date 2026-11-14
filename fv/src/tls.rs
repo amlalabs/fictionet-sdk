@@ -1107,7 +1107,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
     if !me.read.is_empty() {
         // Handshake.tla NoDataBeforeFinished: no application data reaches
         // the application before the peer's Finished.
-        // mutant: fv/src/tls.rs:297 `const FINISHED: u8 = 20;` -> `const FINISHED: u8 = 21;`
+        // mutant: fv/src/tls.rs:300 `const FINISHED: u8 = 20;` -> `const FINISHED: u8 = 21;`
         // input: seed-0
         assert!(
             me_log(&|s| s.peer_finished),
@@ -1116,7 +1116,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
         if me.side == Side::Client {
             // RFC 8446 sections 4.4.2 and 4.4.3: the client reads only
             // from a server that proved it holds the certificate's key.
-            // mutant: fv/src/tls.rs:296 `const CERTIFICATE_VERIFY: u8 = 15;` -> `const CERTIFICATE_VERIFY: u8 = 16;`
+            // mutant: fv/src/tls.rs:299 `const CERTIFICATE_VERIFY: u8 = 15;` -> `const CERTIFICATE_VERIFY: u8 = 16;`
             // input: seed-0
             assert!(
                 me_log(&|s| s.peer_verify),
@@ -1223,7 +1223,9 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
                 let early = me.side == Side::Server && !handshake_before;
                 if late || early {
                     // mutant: rustls/src/conn.rs:process_msg `&& !self.common_state.may_receive_application_data` -> `&& true`
-                    // input: seed-8, seed-19
+                    // input: seed-8
+                    // mutant: rustls/src/conn.rs:process_msg `&& !self.common_state.may_receive_application_data` -> `&& true`
+                    // input: seed-19
                     // mutant: rustls/src/conn.rs:process_msg `&& self.common_state.is_tls13()` -> `&& true`
                     // input: seed-9
                     assert!(
