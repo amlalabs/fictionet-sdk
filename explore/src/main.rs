@@ -34,7 +34,9 @@ use fictionet_explore::route::{
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::stream::{self, Stream};
-use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
+use fictionet_explore::tcp_port_zero_binding::{
+    Allocation, Exhaustion, INSTALLATIONS, Preparation,
+};
 use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
 use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
 use fictionet_explore::websocket_echo::{self, Echo, Style};
@@ -412,7 +414,7 @@ impl Exploration {
                     (TlsMutation::KeepCredit, Setup::BASE, Property::ExactlyOnce),
                     (
                         TlsMutation::WriteWhileHandshaking,
-                        Setup::BASE,
+                        Setup::EARLY,
                         Property::NoWriteBeforeHandshake,
                     ),
                     (
@@ -462,7 +464,9 @@ impl Exploration {
                 ] {
                     failures += usize::from(!owes(
                         &format!("TLS layer {mutation:?} (control)"),
-                        &TlsLayerModel::new(tls13, Setup::LIVE).mutated(mutation),
+                        &TlsLayerModel::new(tls13, Setup::LIVE)
+                            .mutated(mutation)
+                            .liveness_only(),
                         owed,
                         tls_layer::owed,
                     ));
@@ -1145,7 +1149,13 @@ impl Exploration {
             Exploration::TcpPortZero => failed([
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
-                check("TCP host preparation", &Preparation, Expect::Holds),
+                check(
+                    "TCP host preparation",
+                    &Preparation {
+                        installations: INSTALLATIONS,
+                    },
+                    Expect::Holds,
+                ),
                 audited(
                     "TCP socket port identity and lifecycle",
                     &SocketLifecycle {
@@ -1398,6 +1408,7 @@ impl Exploration {
                     variant,
                     bound: match variant {
                         Variant::Holds => Bound::HOLDS,
+                        Variant::Without(_) => Bound::MUTATIONS,
                         _ => Bound::CONTROLS,
                     },
                 };

@@ -200,19 +200,19 @@ impl Interface for End {
         if fcx.is_cancelled() {
             return Poll::Ready(Err(RecvError::Cancelled));
         }
-        let run = fcx.run.clone();
+        let run = &fcx.run;
         let polled = run.lend.borrow(|env| {
-            let end = self.bind(&run, env);
-            env.take(end);
-            let taken = env.recv(end);
-            // The end belongs to no proc between uses: it moves with the
-            // interface from task to task, and closes when that is dropped.
-            env.let_go(end);
-            match taken {
+            let end = self.bind(run, env);
+            // The end belongs to the task only for the rest of its step: it
+            // moves with the interface from task to task, and closes when
+            // that is dropped.
+            AsyncState::hold(env, end);
+            match env.recv(end) {
                 Ok(Some(packet)) => Poll::Ready(Ok(packet)),
                 // The waker waits at the end until the next send to it or
                 // its close, as a waker does, however long that is.
                 Ok(None) => {
+                    AsyncState::let_go(env, end);
                     env.state().wait_at(end, cx.waker());
                     Poll::Pending
                 }
@@ -253,11 +253,12 @@ impl Interface for End {
         let (run, end) = self.bound.as_ref().expect("bound above");
         let end = *end;
         let sent = run.lend.borrow(|env| {
-            env.take(end);
+            AsyncState::hold(env, end);
             // A packet the other end's queue has no room for is dropped,
             // as on a congested link: an interface's send never waits.
-            let _ = env.send(end, packet);
-            env.let_go(end);
+            if env.send(end, packet).is_err() {
+                AsyncState::let_go(env, end);
+            }
             env.state().woke_at(end.other());
         });
         if sent.is_none() {
@@ -283,9 +284,9 @@ impl Drop for End {
             return;
         };
         let closed = run.lend.borrow(|env| {
-            env.take(end);
+            AsyncState::hold(env, end);
             env.close(end);
-            env.let_go(end);
+            AsyncState::let_go(env, end);
             env.state().closed_at(end);
         });
         if closed.is_none() {

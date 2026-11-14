@@ -1042,6 +1042,8 @@ mod tests {
         let front = Arc::new(Front {
             resolver: Arc::new(Recursive::new(Config::new(), clock).handle()),
             at: None,
+            #[cfg(feature = "explore")]
+            mutation: DnsMutation::None,
         });
         let local = "192.0.2.1:853".parse().unwrap();
         let peer = "198.51.100.7:40000".parse().unwrap();
