@@ -774,7 +774,7 @@ fn a_machine_attached_while_the_fabric_runs_answers_until_it_is_detached() {
 /// before the fabric runs or while it runs, and its route goes with it.
 #[test]
 fn a_machine_the_world_does_not_have_is_unwired() {
-    let (mut world, sandbox, id, router, _) = listening();
+    let (mut world, sandbox, id, router, listener) = listening();
     let unknown = world.state_mut().network().add_machine();
     change(
         &mut world,
@@ -798,6 +798,29 @@ fn a_machine_the_world_does_not_have_is_unwired() {
         [to.ip()],
         "no route was left for the refused machine"
     );
+    let refused =
+        |world: &mut World<Wired, Parts>, why| world.state_mut().network().refused_attaches(why);
+    assert!(refused(&mut world, AttachRefused::NoMachine) > 0);
+    let new = world.state_mut().network().add_machine();
+    let route = || Role::Route(vec![prefix("10.0.0.8/32")]);
+    for (machine, element, role, why) in [
+        (new, ElementId(u32::MAX), route(), AttachRefused::NoElement),
+        (listener, router, route(), AttachRefused::Attached),
+        (new, router, Role::Gateway, AttachRefused::Role),
+    ] {
+        let before = refused(&mut world, why);
+        change(
+            &mut world,
+            id,
+            Change::Attach {
+                machine,
+                element,
+                role,
+            },
+        );
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+        assert!(refused(&mut world, why) > before, "{why:?} was counted");
+    }
 
     let mut world = Wiring::new(Wired::default());
     let (a, a_end) = attach(&mut world, "a");
@@ -887,9 +910,8 @@ impl Element for Nag {
 /// Two routers whose default routes point at each other, once routers
 /// that keep the TTL and once routers that lower it: a packet with no
 /// route goes around the loop until it has passed more nodes than the
-/// fabric has wires, and is dropped and reported in the step it came in.
+/// fabric has wires, and is dropped and counted in the step it came in.
 /// The fabric lives on.
-/// and the fabric lives on.
 #[test]
 fn a_loop_of_two_routers_drops_the_packet_and_the_fabric_lives_on() {
     for keep_ttl in [true, false] {
@@ -909,21 +931,20 @@ fn a_loop_of_two_routers_drops_the_packet_and_the_fabric_lives_on() {
         assert!(net.plug(one, b_end, Role::Route(vec![prefix("10.0.0.2/32")])));
         start(&mut world, net);
         assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+        let before = world.state_mut().network().looped();
         send(&mut world, a, packet("10.0.0.1", "198.51.100.7", 64));
         send(&mut world, a, packet("10.0.0.1", "10.0.0.2", 64));
         assert_eq!(destinations(&mut world, b).len(), 1, "keep_ttl {keep_ttl}");
-        let network = world.state_mut().network();
-        assert_eq!(network.looped(), 1, "keep_ttl {keep_ttl}");
-        assert!(matches!(
-            network.fabric_event(),
-            Some((_, FabricEvent::Looped(_)))
-        ));
+        assert!(
+            world.state_mut().network().looped() > before,
+            "keep_ttl {keep_ttl}: the looping packet was counted"
+        );
     }
 }
 
 /// An element that asks to be woken at the time it is, again and again,
 /// does not stop the fabric: once a step does no work but wake it, its
-/// wake is dropped and reported.
+/// wake is dropped and counted.
 #[test]
 fn an_element_that_keeps_asking_to_be_woken_now_does_not_stop_the_fabric() {
     let mut world = World::<Wired, Parts>::new(Wired::default());
@@ -938,14 +959,12 @@ fn an_element_that_keeps_asking_to_be_woken_now_does_not_stop_the_fabric() {
     assert!(net.plug(router, b_end, Role::Route(vec![prefix("10.0.0.2/32")])));
     start(&mut world, net);
     assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    let before = world.state_mut().network().idle();
     assert!(exchange(&mut world, c, packet("10.0.0.3", "10.0.0.9", 64)).is_empty());
-    let (_, event) = world
-        .state_mut()
-        .network()
-        .fabric_event()
-        .expect("the idle wake was reported");
-    assert_eq!(event, FabricEvent::Idle(Node::Element(nag)));
-    assert_eq!(world.state_mut().network().fabric_event(), None);
+    assert!(
+        world.state_mut().network().idle() > before,
+        "the idle wake was counted"
+    );
     assert!(exchange(&mut world, a, packet("10.0.0.1", "10.0.0.2", 64)).is_empty());
     assert_eq!(std::iter::from_fn(|| world.egress(b)).count(), 1);
 }
