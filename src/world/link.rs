@@ -161,6 +161,7 @@ impl End {
 /// What a link is found by: the proc that owns one of its ends, or the
 /// budget node that pays for it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) enum LinkKey {
     Owner(ProcId),
     Payer(BudgetId),
@@ -175,7 +176,42 @@ impl Keys for Link {
 
     #[cfg(verus_keep_ghost)]
     verus! {
-        open spec fn spec_keys(&self) -> Self::Keys {
+        closed spec fn spec_keys(&self) -> Self::Keys {
+            self.key_places()
+        }
+    }
+
+    #[allow(
+        clippy::manual_map,
+        reason = "Verus reads a match, and not a closure passed to map"
+    )]
+    #[allow(
+        clippy::let_and_return,
+        reason = "Verus proves the keys equal to their specification before they are returned"
+    )]
+    fn keys(&self) -> Self::Keys {
+        let keys = [
+            match self.owners[0] {
+                Some(owner) => Some(LinkKey::Owner(owner)),
+                None => None,
+            },
+            match self.owners[1] {
+                Some(owner) => Some(LinkKey::Owner(owner)),
+                None => None,
+            },
+            Some(LinkKey::Payer(self.payer)),
+        ];
+        #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+        proof! { assert(keys =~= self.key_places()); }
+        keys
+    }
+}
+
+#[cfg(verus_keep_ghost)]
+verus! {
+    impl Link {
+        /// The keys a link names, as a specification.
+        closed spec fn key_places(&self) -> [Option<LinkKey>; 3] {
             [
                 match self.owners[0] {
                     Some(owner) => Some(LinkKey::Owner(owner)),
@@ -188,15 +224,6 @@ impl Keys for Link {
                 Some(LinkKey::Payer(self.payer)),
             ]
         }
-    }
-
-    fn keys(&self) -> Self::Keys {
-        let [inside, outside] = self.owners;
-        [
-            inside.map(LinkKey::Owner),
-            outside.map(LinkKey::Owner),
-            Some(LinkKey::Payer(self.payer)),
-        ]
     }
 }
 
