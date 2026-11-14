@@ -777,6 +777,19 @@ impl Connection {
             // What the children's commands queued is seen before the
             // transport takes it.
             Self::look(state, seen);
+            // The transport completes every write at once but one that
+            // ends a stream, whose completion is a choice. A completion
+            // otherwise changes only what the connection keeps of its
+            // output and the counts it tells the children, none of which
+            // the connection reads again, unless the output not yet
+            // written reaches the backlog at which it stops reading. That
+            // is checked here, on every run: were it reached, completion
+            // times would bear on what follows and would have to be
+            // choices.
+            assert!(
+                !state.connection.exploration_flow().output_backlogged,
+                "the output reached the connection's backlog: completion times matter"
+            );
             moved |= Self::write(state, seen, self.transport == Acting::Free, false);
             if !moved {
                 return;

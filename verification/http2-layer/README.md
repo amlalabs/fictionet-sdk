@@ -402,13 +402,51 @@ DATA, the client's WINDOW_UPDATE and SETTINGS). The client sends any frame
 of an alphabet, encoded on the wire and delivered with `Layer::on_event`.
 Above the connection, one child per stream takes the events that come up,
 grants a whole window when it opens (as `Children` does for `Respond`),
-returns credit for what it read, and answers with a head, a body piece of
-16,384 bytes and its end. Below, the transport takes every frame at once;
-the completion of a frame that ends a stream waits for the explorer, as
-`Http2Rfc`'s `Written` did: nothing else a completion does bears on these
-rules. With `Acting::Free`, the children taking their events, each child
-reading, answering and ending, and that completion are choices; time moves
-to the next deadline as a choice where an exploration asks for it.
+returns credit for what it read, and answers with a head, a body piece (of
+16,384 bytes at full scale, 2 in the small alphabet) and its end.
+
+The server is stepped as the production driver steps it, and no finer.
+`Driver::run` (`src/stdlib/layer/driver.rs`, `run_in`) fires due timers and
+calls `advance` until nothing moves before it returns; input, commands and
+write completions come between runs. `Chain::advance`
+(`src/stdlib/layer/chain.rs`) hands each event the lower layer has up to
+the upper one in the same run, so `Children` takes `Http2`'s events, and
+grants a new child its window, before the run ends. The harness does the
+same: after every choice it runs the connection until nothing moves, the
+children take every event, and it runs again until nothing moves. The
+orders this rules out are a client frame read while the events of the one
+before still wait for the children, and an `advance` stopped part way. The
+choices are only what the environment chooses: a client frame, a child
+reading, answering or ending, a completion, and time.
+
+The window-edge exploration keeps the children's taking of events as a
+choice. It stands for an order the driver does produce: the transport may
+deliver several client frames in one piece, which one run reads with no
+credit returned between them. Its children never answer, so frames
+delivered apart while the events wait reach the states frames delivered
+together reach.
+
+Completions. The transport takes every frame at once and completes every
+write at once but one that ends a stream (DATA with END_STREAM), whose
+completion is a choice, as `Http2Rfc`'s `Written` was. Any other order of
+completions the transport can produce, later, in parts, between any two
+inputs, reaches the states this covers, because `Http2::written` changes
+only what the connection keeps of its output (`sent`, `taken`,
+`unwritten_bytes`), the bytes it counts as written per stream and the
+`Written` events it tells the children, and of those the connection reads
+again only `unwritten_bytes`, against `OUT_LIMIT`: at that backlog it stops
+reading input (`read`), refuses deliveries (`on_event`), framing (`send`)
+and response heads (`on_command`). The harness checks on every run that the
+output not yet written stays below that backlog (`output_backlogged` in
+`Http2::exploration_flow`); were it reached, the run stops with a message
+and completion times would have to become choices. A stream's end comes
+only with the completion of its END_STREAM frame, which stays a choice, and
+a partial completion of that 9-byte frame is the same as its completion
+coming later. The budget is unlimited, so `over_budget`, which also reads
+`sent` and `taken`, never runs.
+
+Time moves to the next deadline as a choice where an exploration asks for
+it.
 
 The verdict of a client frame is what the connection did while reading it,
 before the children or transport acted: a connection error it reported,
