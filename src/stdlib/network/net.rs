@@ -70,7 +70,7 @@ use std::task::Poll;
 
 use fictionet::Packet;
 use fictionet::time::Instant;
-use fictionet::world::{AskId, Env, LinkEnd, Step, World};
+use fictionet::world::{AskId, Env, LinkEnd, Room, Step, World};
 use fictionet_buf::{Fifo, Fork, Table};
 
 use super::route::Prefix;
@@ -215,12 +215,19 @@ impl MachineOut {
 /// at one of its plugs, it sends what it lets through out of its plugs.
 pub trait Element {
     /// Takes `packet`, which came in at `from`, at time `now`.
-    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out);
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: Plug,
+        packet: Packet,
+        room: &mut Room<'_>,
+        out: &mut Out,
+    );
 
     /// Called at the time the element last asked for with
     /// [`Out::wake_at`], for an element that holds packets.
-    fn on_wake(&mut self, now: Instant, out: &mut Out) {
-        let _ = (now, out);
+    fn on_wake(&mut self, now: Instant, room: &mut Room<'_>, out: &mut Out) {
+        let _ = (now, room, out);
     }
 
     /// Wires `plug` to the element in `role`. False, and the plug is
@@ -351,17 +358,24 @@ pub enum Elem {
 }
 
 impl Element for Elem {
-    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: Plug,
+        packet: Packet,
+        room: &mut Room<'_>,
+        out: &mut Out,
+    ) {
         match self {
-            Elem::Router(router) => router.forward(now, from, packet, out),
-            Elem::Lan(lan) => lan.forward(now, from, packet, out),
+            Elem::Router(router) => router.forward(now, from, packet, room, out),
+            Elem::Lan(lan) => lan.forward(now, from, packet, room, out),
         }
     }
 
-    fn on_wake(&mut self, now: Instant, out: &mut Out) {
+    fn on_wake(&mut self, now: Instant, room: &mut Room<'_>, out: &mut Out) {
         match self {
-            Elem::Router(router) => router.on_wake(now, out),
-            Elem::Lan(lan) => lan.on_wake(now, out),
+            Elem::Router(router) => router.on_wake(now, room, out),
+            Elem::Lan(lan) => lan.on_wake(now, room, out),
         }
     }
 
@@ -1096,7 +1110,7 @@ impl<E: Element, M> Graph<E, M> {
                 }
                 Work::Element(element, plug, packet, hops) => {
                     if let Some(e) = self.elements.get_mut(&element) {
-                        e.forward(now, plug, packet, out);
+                        e.forward(now, plug, packet, &mut env.room(), out);
                         self.take_out(env, element, out, hops + 1);
                     }
                 }
@@ -1350,7 +1364,7 @@ impl<E: Element, M> Graph<E, M> {
             match node {
                 Node::Element(element) => {
                     if let Some(e) = self.elements.get_mut(&element) {
-                        e.on_wake(now, &mut out);
+                        e.on_wake(now, &mut env.room(), &mut out);
                         self.take_out(env, element, &mut out, 0);
                     }
                 }
