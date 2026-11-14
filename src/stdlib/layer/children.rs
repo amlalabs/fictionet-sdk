@@ -4511,12 +4511,19 @@ mod http_children {
                     .unwrap();
             }
             let _ = driver.deliver(MuxEvent::Credit(ids[2], 4096)).unwrap();
+            // The stack runs until the ready child's answer is all written.
+            // When nothing moves, the handlers' code runs.
             let mut response = Vec::new();
-            for _ in 0..32 {
-                driver.run().unwrap();
-                worker.work(&mut driver).unwrap();
-                fcx.idle().await?;
+            let parsed = loop {
+                if let Ok(parsed) =
+                    crate::stdlib::protocols::http1::Response::parse_for(&response, "GET")
+                {
+                    break parsed;
+                }
+                let mut moved = driver.run().unwrap();
+                moved |= worker.work(&mut driver).unwrap();
                 while let Some(command) = driver.take_command() {
+                    moved = true;
                     if let MuxOp::Child(id, StreamCommand::Write(bytes)) = command.into_op() {
                         assert_eq!(id, ids[2]);
                         response.extend_from_slice(&bytes);
@@ -4528,21 +4535,23 @@ mod http_children {
                             .unwrap();
                     }
                 }
-            }
-            let parsed =
-                crate::stdlib::protocols::http1::Response::parse_for(&response, "GET").unwrap();
+                if !moved {
+                    fcx.idle().await?;
+                }
+            };
             assert_eq!(parsed.body, b"ready");
             assert!(!dropped.load(Ordering::Relaxed));
             let _ = driver.deliver(MuxEvent::Closed(ids[1])).unwrap();
             let _ = driver
                 .deliver(MuxEvent::Control(MessageEvent::Message(23)))
                 .unwrap();
-            for _ in 0..8 {
-                driver.run().unwrap();
-                worker.work(&mut driver).unwrap();
-                fcx.idle().await?;
+            // The reset child's work is cancelled, which drops its code.
+            while !dropped.load(Ordering::Relaxed) {
+                let moved = driver.run().unwrap() | worker.work(&mut driver).unwrap();
+                if !moved {
+                    fcx.idle().await?;
+                }
             }
-            assert!(dropped.load(Ordering::Relaxed));
             assert!(matches!(
                 driver.layer_mut().take_event(),
                 Some(MessageEvent::Message(23))

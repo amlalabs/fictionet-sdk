@@ -1239,7 +1239,8 @@ fn an_oversized_datagram_is_dropped_without_ending_the_conversation() {
         }
     }
     for limit in [255, 256] {
-        let mut bytes = Vec::with_capacity(256);
+        // Its storage is one byte past what the budget allows.
+        let mut bytes = Vec::with_capacity(limit + 1);
         bytes.push(1);
         let budget = Budget::new(limit);
         let retained = budget.clone();
