@@ -10,4 +10,7 @@
 - A change to a signature in rustls/, quinn-proto/, smoltcp/ or
   src/world/ ports fv/ in the same commit. fv/ has its own lock and is
   outside the workspace, so check it with
-  `cargo check --manifest-path fv/Cargo.toml --all-targets`.
+  `cargo check --manifest-path fv/Cargo.toml --all-targets`. Before
+  such a change merges, also run `cargo xtask fv breakages --place`,
+  which checks without building that every breakage record still finds
+  its code.
