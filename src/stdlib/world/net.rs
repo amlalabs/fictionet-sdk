@@ -1320,7 +1320,7 @@ mod tests {
                 internet.route(
                     &fcx,
                     vec!["10.40.0.0/16".parse()?],
-                    attacher.attach("internet")?.into(),
+                    attacher.attach("internet")?,
                 );
                 let (raw_side, mut raw) = link();
                 internet.route(&fcx, vec!["192.0.2.1/32".parse()?], raw_side);
