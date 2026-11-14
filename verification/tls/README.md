@@ -214,7 +214,7 @@ The baselines, one line for each deleted base config:
 | | TLS 1.3, `Setup::BASE`, from its 160 established layers, not audited (2,235,827 states), at 5fb4aaf9a | holds | 2,235,827 | 9,191,184 | 25 | 773 s |
 | `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer, key audited, at 5fb4aaf9a | holds | 149,592 | 611,659 | 26 | 482 s |
 | | TLS 1.2, `Setup::BASE`, from its 80 established layers, key audited, at 5fb4aaf9a | holds | 412,574 | 1,657,625 | 24 | 593 s |
-| `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer | rerun pending | | | | |
+| `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer, key audited, at 5fb4aaf9a | holds | 396,456 | 1,635,342 | 27 | 2,434 s |
 | | TLS 1.3, `Setup::REPEAT`, from its 160 established layers | rerun pending | | | | |
 | `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer, key audited, at 5fb4aaf9a | holds | 280,398 | 1,181,561 | 27 | 905 s |
 | | TLS 1.2, `Setup::REPEAT`, from its 80 established layers, key audited, at 5fb4aaf9a | holds | 814,794 | 3,381,144 | 25 | 1,344 s |
