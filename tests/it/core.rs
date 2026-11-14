@@ -184,9 +184,9 @@ fn cancellation_ends_every_wait() {
             let (_attacher, mut attachments) = attachments();
             let r5 = r.clone();
             fcx.spawn(move |fcx| async move {
-                let res = attachments.get(&fcx, "nope").await;
+                let res = attachments.get(&fcx, "nope", &fcx.unlimited_budget()).await;
                 r5.lock().unwrap().push(format!("get {:?}", res.err()));
-                let res = attachments.next(&fcx).await;
+                let res = attachments.next(&fcx, &fcx.unlimited_budget()).await;
                 r5.lock().unwrap().push(format!("next {:?}", res.err()));
                 Ok(())
             });
@@ -409,11 +409,16 @@ fn attacher_name_rules() {
         move |fcx| async move {
             // `get` skips other names, and sandboxes that detached before
             // they were handed out: the first "abc", and the long name.
-            let mut second = attachments.get(&fcx, "abc").await?;
+            let mut second = attachments
+                .get(&fcx, "abc", &fcx.unlimited_budget())
+                .await?;
             assert_eq!(second.name(), "abc");
             assert_eq!(second.mtu(), 1500);
             let kept = attacher.attach("kept").unwrap();
-            let first = attachments.next(&fcx).await.unwrap();
+            let first = attachments
+                .next(&fcx, &fcx.unlimited_budget())
+                .await
+                .unwrap();
             assert_eq!(first.name(), "kept");
             drop((first, kept));
 
@@ -436,7 +441,9 @@ fn attacher_name_rules() {
                 std::mem::forget(end);
                 Ok(())
             });
-            let late = attachments.get(&fcx, "late").await?;
+            let late = attachments
+                .get(&fcx, "late", &fcx.unlimited_budget())
+                .await?;
             assert_eq!(late.name(), "late");
             Ok(())
         },
@@ -599,7 +606,9 @@ fn cancel_stops_the_world_cleanly() {
             // An echo world: it passes the cancel up with `?`.
             fcx.spawn(move |fcx| async move {
                 let mut attachments = attachments;
-                let mut sandbox = attachments.get(&fcx, "agent").await?;
+                let mut sandbox = attachments
+                    .get(&fcx, "agent", &fcx.unlimited_budget())
+                    .await?;
                 loop {
                     let packet = fcx.recv(sandbox.end()).await?;
                     sandbox.end().send(packet);
