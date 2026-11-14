@@ -1,7 +1,7 @@
 //! A rustls client over a simulated connection.
 
 use fictionet::Cx;
-use fictionet::{RunConnection};
+use fictionet::RunConnection;
 use fictionet::stdlib::network::{ConnError, ConnectionExt};
 use fictionet::stdlib::services::tls::RunClock;
 use rustls::pki_types::ServerName;

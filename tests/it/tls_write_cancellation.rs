@@ -1,8 +1,8 @@
 //! A pending TLS write takes nothing, and a flush returns once the
 //! connection underneath took the ciphertext.
 
-use fictionet_test_support::certs;
 use fictionet::{BoxedConnection, RunConnection};
+use fictionet_test_support::certs;
 
 use std::future::{Future, poll_fn};
 use std::io::{ErrorKind, Read};

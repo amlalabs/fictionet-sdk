@@ -68,10 +68,11 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::icmp;
 
+use fictionet::run::TaskWaker;
 use fictionet::stdlib::network::packet::CheckedIpPacket;
 use fictionet::stdlib::network::transport::{Request, Udp, UdpControl, UdpNotice};
 use fictionet::world::Env;
-use fictionet::{Cx, End, Packet, RecvError, TaskWaker};
+use fictionet::{Cx, End, Packet, RecvError};
 
 /// Choices for a machine's UDP that a world passes in with
 /// [`Endpoint::settings`]. The default is what the standards say.
@@ -668,7 +669,7 @@ pub struct Socket {
 /// A socket in any world whose procs are tasks woken by wakers: its
 /// endpoint is driven by a task of its own, and a reader waits on its
 /// task's waker.
-impl<S: TaskWaker, P> fictionet::stdlib::network::DatagramSocket<S, P> for Socket {
+impl<S: TaskWaker<P>, P> fictionet::stdlib::network::DatagramSocket<S, P> for Socket {
     /// The next datagram: its bytes and who sent it.
     /// [`RecvError::Closed`] once the endpoint has stopped and every
     /// datagram already queued for this socket has been received.

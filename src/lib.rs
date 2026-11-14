@@ -401,8 +401,8 @@ pub use packet::{Checksums, Packet};
 pub use run::lab;
 pub use run::run;
 pub use run::{
-    Async, AsyncProcs, AsyncState, BoxedConnection, Relend, RunConnection, RunDatagramSocket,
-    RunMode, RunProc, TaskWaker,
+    Async, AsyncProcs, AsyncState, BoxedConnection, RunConnection, RunDatagramSocket, RunMode,
+    RunProc,
 };
 pub use sys::random_bytes;
 

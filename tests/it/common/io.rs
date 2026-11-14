@@ -1,5 +1,5 @@
+use fictionet::RunConnection;
 use std::time::Duration;
-use fictionet::{RunConnection};
 
 use fictionet::prelude::*;
 use fictionet::stdlib::network::ConnError;

@@ -1134,9 +1134,9 @@ mod tests {
                 );
                 std::future::poll_fn(|cx| {
                     assert!(
-                        region.poll_unless_cancelled(cx, |env| opened
-                            .poll_read(env, &mut [0; 1]))
-                        .is_pending()
+                        region
+                            .poll_unless_cancelled(cx, |env| opened.poll_read(env, &mut [0; 1]))
+                            .is_pending()
                     );
                     Poll::Ready(())
                 })

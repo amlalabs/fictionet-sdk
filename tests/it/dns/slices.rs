@@ -9,8 +9,8 @@
 //! from a complete zone and from zone data signed as it grows, signed by
 //! two implementations of `Sign`.
 
+use fictionet::RunConnection;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use fictionet::{RunConnection};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 

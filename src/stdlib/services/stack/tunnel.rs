@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
 use super::Job;
+use fictionet::run::TaskWaker;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, CommandOf, Env, EventOf, Layer, StreamCommand,
     StreamEvent, Successor, Top,
@@ -13,7 +14,7 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::sync::Mutex;
 use fictionet::world::Env as WorldEnv;
-use fictionet::{BoxedConnection, Cx, TaskWaker};
+use fictionet::{BoxedConnection, Cx};
 use fictionet_buf::Audit;
 
 /// The most bytes each way a tunnel holds before it stops taking more.
@@ -283,7 +284,7 @@ struct TunnelConn {
     shared: Arc<Mutex<Shared>>,
 }
 
-impl<S: TaskWaker, P> Connection<S, P> for TunnelConn {
+impl<S: TaskWaker<P>, P> Connection<S, P> for TunnelConn {
     fn poll_read(
         &mut self,
         env: &mut WorldEnv<'_, S, P>,
@@ -351,10 +352,7 @@ impl<S: TaskWaker, P> Connection<S, P> for TunnelConn {
 
     /// Ready once the stream below has reported every byte written:
     /// leaving the queue is not enough, as the bytes may still wait below.
-    fn poll_flush(
-        &mut self,
-        env: &mut WorldEnv<'_, S, P>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
         let mut shared = self.shared.lock();
         if shared.unwritten == 0 {
             return Poll::Ready(Ok(()));
@@ -369,10 +367,7 @@ impl<S: TaskWaker, P> Connection<S, P> for TunnelConn {
 
     /// Ends the code's writes, and is ready once everything queued before
     /// went down and was reported written, and the end went down after it.
-    fn poll_shutdown(
-        &mut self,
-        env: &mut WorldEnv<'_, S, P>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
         let mut shared = self.shared.lock();
         if !shared.finished {
             shared.finished = true;
@@ -611,12 +606,14 @@ mod tests {
             fcx.until_cancelled(conn.write(b"hello")).await.unwrap();
             let mut cx = Context::from_waker(Waker::noop());
             assert!(
-                fcx.poll_unless_cancelled(&mut cx, |env| conn.poll_shutdown(env)).is_pending()
+                fcx.poll_unless_cancelled(&mut cx, |env| conn.poll_shutdown(env))
+                    .is_pending()
             );
             tunnel.settle().unwrap();
             assert!(!tunnel.ended(), "the end waits behind the bytes");
             assert!(
-                fcx.poll_unless_cancelled(&mut cx, |env| conn.poll_shutdown(env)).is_pending()
+                fcx.poll_unless_cancelled(&mut cx, |env| conn.poll_shutdown(env))
+                    .is_pending()
             );
             tunnel.allow_all().unwrap();
             assert_eq!(tunnel.output(), b"hello");

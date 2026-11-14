@@ -23,7 +23,8 @@ mod task;
 
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
-pub use self::task::{Async, AsyncProcs, AsyncState, Relend, TaskWaker};
+pub(crate) use self::task::TaskWaker;
+pub use self::task::{Async, AsyncProcs, AsyncState};
 
 /// The proc type of the run's world: the stdlib's proc enum, with the
 /// run's tasks as its own procs and boxed stacks above its connections.

@@ -1,5 +1,5 @@
 use super::*;
-use fictionet::{RunConnection};
+use fictionet::RunConnection;
 use fictionet::stdlib::world::net::Limits;
 
 // ---------------------------------------------------------------------------

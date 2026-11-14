@@ -4,9 +4,9 @@ use fictionet::stdlib::layer::Closing;
 use fictionet::stdlib::layer::Env;
 use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::layer::Timetable;
+use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::network::ip::{set_header_checksum, transport_checksum};
 use fictionet::stdlib::network::ports::{Event, Ports};
-use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::test_support::rounds;
 use fictionet::{Packet, Seed, block_on, lab, pair, run};
 

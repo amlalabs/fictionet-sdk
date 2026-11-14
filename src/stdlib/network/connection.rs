@@ -168,10 +168,10 @@ impl<S, P, D: DatagramSocket<S, P> + ?Sized> Step<S, P> for Receiving<'_, D, S, 
 /// used in, as for a [`Step`]. In the world of a [`run`](fictionet::run)
 /// it is a [`RunConnection`](fictionet::RunConnection). A connection that
 /// works in any world, such as one carried on a link, implements
-/// `Connection<S, P>` for every `S` and `P`. A connection whose bytes come
-/// from outside the world's core, such as a TCP endpoint driven by its own
-/// task, implements it for every world whose state is a
-/// [`TaskWaker`](fictionet::TaskWaker), and waits on the task's waker.
+/// `Connection<S, P>` for every `S` and `P`. A connection of a run whose
+/// bytes come from outside the world's core, such as a pipe shared between
+/// tasks, implements it for the run's world, and waits on
+/// [`Env::task_waker`](fictionet::world::Env::task_waker).
 ///
 /// # Using a connection
 ///
