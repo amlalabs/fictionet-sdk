@@ -17,6 +17,19 @@ pub struct View<'w> {
     core: &'w Core,
 }
 
+/// A budget node, as the core keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NodeView {
+    /// The node.
+    pub id: BudgetId,
+    /// The node above it, if it is not the root.
+    pub parent: Option<BudgetId>,
+    /// The most it holds.
+    pub limit: usize,
+    /// What it holds: what was charged to it and to the nodes under it.
+    pub used: usize,
+}
+
 /// What the core keeps of one proc that has not retired.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProcView {
@@ -187,15 +200,15 @@ impl<'w> View<'w> {
 
     /// Every link that is still there: one of whose ends is open.
     pub fn links(&self) -> impl Iterator<Item = LinkView> + 'w {
-        self.core.links.iter().map(|(link, of)| LinkView {
+        self.core.links.iter().map(|(link, of, ends)| LinkView {
             attachment: of.attachment,
             inbox: of.inbox,
             ends: [Side::Inside, Side::Outside].map(|side| {
-                let at = of.end(side);
+                let at = ends.end(side);
                 let outside = of.attachment.is_some() && side == Side::Outside;
                 EndView {
                     end: (!outside).then_some(LinkEnd { link, side }),
-                    owner: at.owner,
+                    owner: of.owner(side),
                     open: at.open,
                     queued: at.inbox.len(),
                     recv_wait: at.recv_wait,
@@ -230,6 +243,19 @@ impl<'w> View<'w> {
             answered: ask.answered,
             waited: ask.waited,
         })
+    }
+
+    /// Every budget node that has not retired.
+    pub fn nodes(&self) -> impl Iterator<Item = NodeView> + 'w {
+        self.core
+            .budgets
+            .nodes()
+            .map(|(id, parent, limit, used)| NodeView {
+                id,
+                parent,
+                limit,
+                used,
+            })
     }
 
     /// The bytes a charge to `node` may take now: the least room of the

@@ -1,10 +1,39 @@
 # Verus verification of the shipping containers and budget updates
 
-The containers and exact numeric budget updates now have checked
-implementation contracts. This is partial coverage, not a proof of all of
-Fictionet. The ownership/holdings lifecycle theorem and world step guarantee
-remain open. The earlier negative adoption trial is
-described in [budget.md](budget.md) and [world.md](world.md).
+## Where it stands
+
+On the current core, the containers verify: the normal and array forms of
+`Seq`, `Fifo` and `Table`, the `Arena`, and the `IndexedArena`'s value
+contracts. The budget tree and the world do not verify on the current
+core. The world core was rebuilt on indexed containers and a room rule
+kept in `Budgets` after the budget proofs below were written. Those proofs
+held on the arena-based tree, at commit `5375c5986`, and have not been
+carried over to the new `Budgets`. Until they are, nothing in this
+directory is a theorem about the budget tree or the world as they ship.
+
+Open on the current core, each with what it needs:
+
+- The budget selection does not compile under Verus. `retire` now finds the
+  subtree through the node index (`under`, through `IndexedArena::matching`)
+  and ends the waits for room that name the retired nodes (`unwait`, which
+  rewrites node watches). Its contract needs the index's correctness, not
+  only the values the index sits beside, and a frame on nodes that allows
+  watches to change. `found`, the waits table (`IndexedTable::new`,
+  `matching`), `Retired`, and `release`'s new contract, which reads a
+  charge's private node, need contracts or specifications.
+- The world selection does not compile under Verus. Beyond the budget
+  tree, it needs specifications for `PairedArena`, `Poster` and the posts
+  table, then every function on `World::step`'s call graph, and the two
+  design points in [world.md](world.md): a proc's step is unverified code,
+  so Verus cannot tell that its `Env` still holds the world's core
+  afterwards, and `step_one`'s `debug_assert!` that a proc which asked to
+  go again did work is a proof obligation about that code.
+- The ledger theorems (`world/ledger.rs`) are stated over the node map and
+  verified on the arena-based tree. They carry over once the budget
+  selection compiles, but are not checked on the current core.
+
+Earlier negative adoption trials are described in [budget.md](budget.md)
+and [world.md](world.md).
 
 ## Running the proofs
 
@@ -53,7 +82,10 @@ Verus selection, the way the Kani proofs are included:
 | `buf/src/store/grown.rs` | [`buf/store/grown.rs`](buf/store/grown.rs) |
 | `buf/src/store/fixed.rs` | [`buf/store/fixed.rs`](buf/store/fixed.rs) |
 | `buf/src/arena.rs` | [`buf/arena.rs`](buf/arena.rs) |
-| `src/world/budget.rs` | [`world/budget.rs`](world/budget.rs) |
+| `buf/src/store/grown/indexed.rs` | [`buf/store/grown/indexed.rs`](buf/store/grown/indexed.rs) |
+| `src/time.rs` | [`time.rs`](time.rs) |
+| `src/packet.rs` | [`packet.rs`](packet.rs) |
+| `src/world/budget.rs` | [`world/budget.rs`](world/budget.rs), with the ledger in [`world/ledger.rs`](world/ledger.rs) |
 | `src/world/mod.rs` and `src/world/env.rs` | [`world/world.rs`](world/world.rs) |
 
 Each proof module holds the views, the specification functions, the
@@ -84,20 +116,21 @@ Times are measured for complete module proof runs, not estimated per-method
 times. Runner wall time includes Cargo work and contention with other builds.
 The solver time is Verus's aggregate SMT time.
 
-| Selection | Runner wall time | Verus time | SMT time | Result |
-| --- | ---: | ---: | ---: | --- |
-| Normal containers | 11.547 s | 2.138 s | 0.129 s | Verus reports 32 verified, no errors. |
-| Array containers | 14.584 s | 4.398 s | 2.353 s | Verus reports 45 verified, no errors; partial method coverage. |
-| Arena | 13.301 s | 3.543 s | 2.089 s | Verus reports 41 verified, no errors. |
-| Numeric budget updates | 82.813 s | 48.678 s | 1.376 s | Verus reports 72 verified, no errors, over verified container dependencies. |
+The run of `cargo xtask verus` on the current core, after main's indexed
+core, room rule and core mutations were merged:
 
-These runs started from empty build directories, so they rebuilt the
-selected proof crates rather than replaying cached diagnostics. The budget
-row's Verus and SMT times describe the ledger crate; its runner time also
-includes the dependency proof. That combined normal-container and Arena
-dependency run reported 73 verified, no errors, with 5.419 s Verus time
-and 3.599 s SMT time. The counts include the lemmas, so they rose when the
-proof steps that were inline became lemmas in the proof modules.
+| Selection | Runner wall time | Result |
+| --- | ---: | --- |
+| `store` (normal containers) | 3.874 s | 32 verified, no errors. |
+| `fixed` (array containers) | 5.341 s | 45 verified, no errors; partial method coverage. |
+| `arena` (`Arena` and `IndexedArena`) | 4.347 s | 59 verified, no errors. |
+| `budget` | 23.175 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (93 verified, no errors). |
+| `world` | 25.375 s | Does not compile under Verus: open, see above. |
+
+These runs reused the build directories of earlier runs in this lane. The
+last budget run on the arena-based tree, at `5375c5986`, reported 99
+verified, no errors, with the ledger theorems; it is not a result about the
+current core.
 
 The count is a diagnostic, not a measure of correctness coverage. The
 contracts and exclusions below define what was checked.
@@ -220,7 +253,45 @@ The fixed queues and tables also have unproved constructors, default
 construction and iterator contracts. The equality, hashing, Fork and Audit
 trait implementations are outside the checked fixed-method coverage.
 
-## Numeric budget updates
+## Indexed arena
+
+`IndexedArena`'s `new`, `insert`, `get`, `replace`, `remove`, `iter` and
+`len` carry the `Arena`'s own contracts, restated over its values as an
+arena (`arena()`), and Verus checks them against the shipping code. The
+set of key and id pairs beside the values is checked to be free of panics
+in `add`, `remove` and `rekey`, which walk a value's keys through `Places`
+in plain loops. What the set answers by key (`matching`, `first`, `range`)
+has no contract yet: those calls are marked `verifier::external`, which
+gives them no contract and keeps them out of verified callers. A keyed
+value changes only through `replace`; the guard that changed it in place
+is gone, since Verus cannot follow a change through a guard whose `Drop`
+puts the index right.
+
+## Instant
+
+An `Instant` is its time since the start, a natural number of nanoseconds
+(`verification/verus/time.rs`), and instants compare as those numbers. Its
+comparisons in `src/time.rs` are written out, with the derived behavior,
+and Verus checks them against that specification. It trusts two standard
+library contracts: `Duration` is equal, and orders, as its length.
+
+## Budget ledger
+
+`world/ledger.rs` states `tracks`: the tree is valid, every node lies
+under the root, every holding names a live node, and each node's count is
+exactly the sum of the holdings in its subtree. For each call that changes
+the tree there is a lemma from `tracks` before the call and the call's
+contract to `tracks` after it: `add` under a live parent, `charge`,
+`count_held` and `count_at_root` adding a holding, `release` and
+`uncount_held` taking one out, and `retire` of a node other than the root
+dropping its subtree's holdings. `tracks` also gives the numeric conditions
+`release` and `retire` require. These verified on the arena-based tree; on
+the current core they are open with the rest of the budget selection.
+
+## Numeric budget updates, on the arena-based tree
+
+This section describes the proofs as they verified at `5375c5986`, before
+the indexed core. They are open on the current core.
 
 Verus checks the actual `src/world/budget.rs` implementation over Arena's
 proved finite map and mutation contracts. Keys are index/generation pairs,
@@ -261,17 +332,12 @@ that amount. Retirement requires that numerical refund condition for the
 retired node's old total. These are explicit preconditions, not assumed
 postconditions.
 
-**Still open:** the `ledger` predicate connecting counts to an actual
-sequence of owned holdings is not established through the whole lifecycle.
-Numerical refundability does not prove that a Charge belongs to this world,
-is owned by the caller, or is returned only once. Creating nodes with valid
-parents, preserving the unique world root, transferring held bytes to that
-root, and forking charges only with their whole world remain caller/ownership
-obligations. `add` accepts arbitrary parents and its current contract does
-not establish that lifecycle theorem. `whole`, `compete`, rebase and Fork
-are outside the verified budget method coverage. The world step theorem
-has not been advanced in this pass; [world.md](world.md) records its original
-open trial.
+**Still open, besides the carry-over:** `tracks` is a lemma per call, not
+yet an invariant the core keeps, so no theorem says the world's charges
+and queued bytes are the holdings. Numerical refundability does not prove
+that a Charge belongs to this world, is owned by the caller, or is
+returned only once. `whole`, `compete`, rebase and Fork are outside the
+verified budget method coverage.
 
 ## Trust boundary
 

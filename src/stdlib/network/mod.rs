@@ -23,4 +23,4 @@ pub use connection::{
     ConnError, ConnInfo, Connection, ConnectionExt, DatagramSocket, Read, Transport,
 };
 pub use link::{Direction, bottleneck, delay, filter, tap};
-pub use state::{Bind, InUse, Lease, NetState, Network, Port, Protocol};
+pub use state::{Bind, Flow, InUse, Lease, MachineId, NetState, Network, Port, Protocol};
