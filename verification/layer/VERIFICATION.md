@@ -1132,10 +1132,10 @@ those bounds is open until they are run again.
 | a runner past the limit beside two others | 4,991 | holds |
 | three runners, needing 3, 1 and 2 | 35,369 | holds |
 | the first four, a weak compare-exchange failing spuriously once | 3,054; 3,493; 17,617; 189,039 | hold |
-| four runners, needing 3, 1, 2 and 4, on the set walk | 5,566,315 | holds for safety and deadlock only; liveness open |
-| four runners, a weak compare-exchange failing spuriously once, on the set walk | 34,480,208 | holds for safety and deadlock only; liveness open |
-| three runners, needing 3, 1 and 2, each charging twice, on the set walk | passes 6 GB | does not finish; open |
-| three runners twice each, a weak compare-exchange failing spuriously once, on the set walk | not reached | open |
+| four runners, needing 3, 1, 2 and 4, on the set walk with the cycle check (6c30249ba) | 5,566,315 | holds: every state checked, no lost wake, no runner woken in a loop |
+| four runners, a weak compare-exchange failing spuriously once, on the set walk with the cycle check (6c30249ba) | 34,480,208 | holds: every state checked, no lost wake, no runner woken in a loop |
+| three runners, needing 3, 1 and 2, each charging twice, on the set walk with the cycle check (6c30249ba) | 14,555,530 | holds: every state checked, no lost wake, no runner woken in a loop |
+| three runners twice each, a weak compare-exchange failing spuriously once, on the set walk with the cycle check (6c30249ba) | 109,172,142 | holds: every state checked, no lost wake, no runner woken in a loop |
 | four runners, each charging twice, as the model ran them, on the set walk | not reached | open |
 | three runners, the places a run stops, every operation a step and with the reduction | 17 and 17 | the same |
 | three runners, every operation a step of its own | 97,727 | holds |

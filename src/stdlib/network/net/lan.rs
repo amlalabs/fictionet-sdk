@@ -115,11 +115,11 @@ impl Element for Lan {
                 }
                 true
             }
-            Role::Route(_) | Role::Fallback => false,
+            Role::Route(_) | Role::Fallback | Role::Attachment => false,
         }
     }
 
-    fn closed(&mut self, plug: Plug) {
+    fn closed(&mut self, _: Instant, plug: Plug) {
         if let Some(addr) = self.by_plug.remove(&plug) {
             self.by_addr.remove(&addr);
         } else if self.gateway == Some(plug) {

@@ -145,9 +145,9 @@ pub(super) struct Ends {
 #[derive(Fork, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct End {
-    /// Packets sent to this end, oldest first.
-    pub(super) inbox: Fifo<Packet, QUEUED>,
-    /// What `inbox` holds, as the [`cost`] of each packet, counted against
+    /// Packets sent to this end, oldest first, each with what it counted.
+    pub(super) inbox: Fifo<Queued, QUEUED>,
+    /// What `inbox` holds, the sum of what its packets counted, against
     /// the link's limit and its paying node.
     pub(super) held: usize,
     /// Whether this end is still open.
@@ -162,6 +162,17 @@ pub(super) struct End {
     /// The owner waits for the other end to take a packet from its queue,
     /// with no packet refused: a take there readies it.
     pub(super) take_wait: bool,
+}
+
+/// A packet queued at an end, with the bytes it counted against the link's
+/// limit and its paying node when it was queued: its [`cost`], or, on a
+/// link with no limit, `usize::MAX` for a packet whose cost a count cannot
+/// hold. Taking it gives back what it counted.
+#[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+pub(super) struct Queued {
+    pub(super) packet: Packet,
+    pub(super) counted: usize,
 }
 
 impl End {

@@ -148,10 +148,6 @@ pub(super) struct Node {
     /// it has no room for has been passed over, or that this wait holds
     /// the node's one reservation.
     watch: Watch,
-    /// For a node with a limit: how many waits for room are under it in
-    /// the index of waits, so that a release where none is costs a look at
-    /// this count.
-    waits: usize,
 }
 
 /// Bytes promised at nodes with a limit, by node: what the readied waits
@@ -536,7 +532,6 @@ impl Budgets {
             parent,
             held_by: 0,
             watch: Watch::Clear,
-            waits: 0,
         }));
         #[cfg(all(verus_keep_ghost, verus_budget))]
         proof! { Self::added(*old(self), *self, id); Self::added_fresh(*old(self), id); }
@@ -1301,17 +1296,7 @@ impl Budgets {
         let limited = self.limited(through);
         for at in 0..limited.len() {
             let node = *limited.get(at).expect("within the length");
-            if self.under.insert((node, armed), ()).is_none()
-                && let Some(&found) = self.nodes.get(node.0)
-            {
-                self.nodes.replace(
-                    node.0,
-                    Node {
-                        waits: found.waits + 1,
-                        ..found
-                    },
-                );
-            }
+            self.under.insert((node, armed), ());
         }
     }
 
@@ -1324,17 +1309,7 @@ impl Budgets {
         let limited = self.limited(through);
         for at in 0..limited.len() {
             let node = *limited.get(at).expect("within the length");
-            if self.under.remove(&(node, armed)).is_some()
-                && let Some(&found) = self.nodes.get(node.0)
-            {
-                self.nodes.replace(
-                    node.0,
-                    Node {
-                        waits: found.waits - 1,
-                        ..found
-                    },
-                );
-            }
+            self.under.remove(&(node, armed));
             let watch = self.watch(node);
             if watch.armed() == Some(armed) {
                 if let Watch::Reserved { .. } = watch {
@@ -1350,8 +1325,7 @@ impl Budgets {
     /// The invariant of the index and the watches: every entry of `under`
     /// names a wait in the queue and a node with a limit at or above that
     /// wait's node, every wait that could fit is under each such node, and
-    /// every node's watch names a wait that is under it, and each node's count
-    /// of waits is the number of entries under it. `place`, `unplace`
+    /// every node's watch names a wait that is under it. `place`, `unplace`
     /// and `note` are the only writers of the two.
     #[cfg(any(test, kani))]
     pub(super) fn waits_hold(&self) -> bool {
@@ -1381,15 +1355,6 @@ impl Budgets {
             {
                 return false;
             }
-            let mut under = 0;
-            for (&(of, _), ()) in self.under.iter() {
-                if of == BudgetId(id) {
-                    under += 1;
-                }
-            }
-            if node.waits != under {
-                return false;
-            }
         }
         true
     }
@@ -1413,14 +1378,12 @@ impl Budgets {
                 break;
             };
             if of.limit < usize::MAX {
-                top = Some((here, of.waits));
+                top = Some(here);
             }
             at = of.parent;
         }
         let mut waiting: Seq<u64, WAITS> = Seq::new();
-        if let Some((top, waits)) = top
-            && waits > 0
-        {
+        if let Some(top) = top {
             for (&(_, armed), ()) in self.under.range((top, 0)..=(top, u64::MAX)) {
                 waiting.push(armed);
             }
@@ -1459,9 +1422,7 @@ impl Budgets {
     /// The age of the oldest wait under `node` that `node` itself has no
     /// room for, other than `me`'s.
     fn oldest_short(&self, node: BudgetId, me: Option<ProcId>) -> Option<u64> {
-        if self.nodes.get(node.0).is_none_or(|node| node.waits == 0) {
-            return None;
-        }
+        self.nodes.get(node.0)?;
         for (&(_, armed), ()) in self.under.range((node, 0)..=(node, u64::MAX)) {
             if let Some(wait) = self.waits.get(&armed)
                 && Some(wait.by) != me
