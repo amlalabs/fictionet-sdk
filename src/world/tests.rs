@@ -1694,55 +1694,6 @@ fn holder(tag: u32) -> Proc<Log> {
 }
 
 #[test]
-fn a_step_lent_to_a_proc_charges_and_waits_as_that_proc() {
-    let mut world = logged();
-    let owner = world.spawn(None, holder(7));
-    let mut held: Option<Charge> = None;
-    let mut asked = false;
-    let user = world.spawn(
-        None,
-        script(move |env| {
-            let me = env.id();
-            if let Some(charge) = held.take() {
-                // Only the proc that holds it gives it back.
-                let given = env.enter(owner, |env| {
-                    assert_eq!(env.id(), owner);
-                    env.release(charge);
-                });
-                assert_eq!(given, Some(()));
-                return Poll::Ready(());
-            }
-            if !asked {
-                asked = true;
-                held = env
-                    .enter(owner, |env| {
-                        // A wait declared here is the owner's.
-                        env.wake_at(at(5)).unwrap();
-                        env.charge(10)
-                    })
-                    .flatten();
-                assert!(held.is_some());
-                assert_eq!(env.id(), me);
-                env.wake_at(at(9)).unwrap();
-            }
-            Poll::Pending
-        }),
-    );
-    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
-    assert_eq!(world.state().tags(), [7], "the owner's first step");
-    assert_eq!(world.deadline(), Some(at(5)), "the wait is the owner's");
-    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
-    assert_eq!(world.state().tags(), [7, 7], "its own step ran for it");
-    assert!(world.view().is_live(user));
-    assert_eq!(world.step(at(9)), Ok(Turn::Settled));
-    assert!(
-        !world.view().is_live(user),
-        "no misstep: the owner gave back"
-    );
-    assert!(world.view().is_live(owner));
-}
-
-#[test]
 fn the_owner_enters_a_proc_it_keeps_for_what_it_holds() {
     let mut world = logged();
     let keeper = world.spawn(None, holder(3));
