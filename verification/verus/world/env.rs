@@ -24,6 +24,11 @@ verus! {
             self.me
         }
 
+        /// The budget node of the proc the step is of.
+        pub open(super) spec fn node_spec(&self) -> BudgetId {
+            self.budget
+        }
+
         /// The earliest wake time the step has asked for.
         pub open(super) spec fn declared_wake(&self) -> Option<Instant> {
             self.declared.wake

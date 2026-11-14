@@ -293,6 +293,17 @@ impl<'w, S, P> Env<'w, S, P> {
         self.me
     }
 
+    /// This proc's budget node: what its charges count against, and the
+    /// node a link, an inbox or a child it makes with no node named counts
+    /// in. A proc names it to put those in its own node where a call takes
+    /// a node.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result == self.node_spec(),
+    ))]
+    pub fn node(&self) -> BudgetId {
+        self.budget
+    }
+
     /// Lends proc `proc` a step inside this one, whose moves `body` makes,
     /// and returns what `body` gives, or `None`, with `body` not called,
     /// if the proc has retired. It is for what outlives the proc that
@@ -440,6 +451,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// How many packets wait to be read at `end`, an end this proc owns or
     /// the other end of one it owns: what it has not read yet, or what it
     /// sent that the other end has not taken. Zero once the link is gone.
+    /// It declares no wait: it takes `&mut self` only to note the misstep.
     ///
     /// # Missteps
     ///
