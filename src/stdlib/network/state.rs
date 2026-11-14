@@ -729,6 +729,7 @@ mod tests {
         type Own = Host;
         type Stack = crate::stdlib::NoStack<crate::stdlib::layer::ByteStream>;
         type Segments = crate::stdlib::network::tcp::NoSegments;
+        type Wake = ();
         type Socket = crate::stdlib::NoStack<crate::stdlib::layer::Datagrams<std::net::SocketAddr>>;
         type Element = crate::stdlib::network::net::Elem;
         type Machine = crate::stdlib::network::net::NoMachine;

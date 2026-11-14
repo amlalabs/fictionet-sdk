@@ -457,13 +457,6 @@ where
             Phase::Then(b) => b.is_terminal(),
         }
     }
-
-    fn waits_for_memory(&self) -> bool {
-        match &self.phase {
-            Phase::First(a) => a.waits_for_memory(),
-            Phase::Then(b) => b.waits_for_memory(),
-        }
-    }
 }
 
 #[cfg(test)]

@@ -198,7 +198,9 @@ checks carry that model's properties:
 
 - `WithinLimit` and no charge lost or counted twice: checked on every
   state.
-- `StarvedNeverWaits`: checked on every state.
+- A need past the limit is refused as any other is and sleeps; no
+  release meets it (the `PastLimit` case), and `NoSpin` below catches a
+  runner woken over and over for it.
 - `AllServed` and `WakeWhenRoom`: a run that stops with a runner asleep
   while its need fits is a deadlock, which the controls name a lost wake.
   Runners that keep their bytes for good are among the choices, as the
@@ -218,13 +220,23 @@ a step and with that reduction.
 
 Its bounds against the model's: the model ran four runners on a limit
 of 3, needing 3, 1, 2 and 4, each charging twice. The exploration runs
-those four once each (116,783 states), and the three that fit the limit
-twice each (14,555,530 states), both holding on the graph walk, which
-also finds any cycle with the clock still. Every case runs again with a
-weak compare-exchange that fails spuriously once. The graph walk keeps
-about 240 bytes a state, so the two largest cases take the set walk
-(`explore_set`), which keeps only a 16-byte fingerprint a state and the
-path it is on.
+those four once each, and the three that fit the limit twice each. Every
+case runs again with a weak compare-exchange that fails spuriously once.
+
+A runner whose need passes the limit is refused and waits like any
+other, and every release that meets a smaller need wakes it to try
+again, in every order with the others. That multiplies the states of
+every case with such a runner: four runners once each went from 116,783
+states to 5,566,315 (618,561 to 34,480,208 with a spurious failure),
+and a runner past the limit beside two others from 335 to 4,991 (862 to
+17,617). The cases without one are unchanged.
+
+The graph walk keeps about 240 bytes a state, so the cases of four
+runners and of three runners twice each take the set walk
+(`explore_set`), which keeps only a 16-byte fingerprint a state, in a
+table of 2^28 places, and the path it is on. The graph walk carries
+every property up to three runners once each and a runner past the
+limit beside two others, with and without a spurious failure.
 
 The set walk checks every state, and every lost wake at a dead end. It
 keeps no graph, but it keeps the fingerprints of the path it is on, and a
@@ -239,19 +251,21 @@ stage in the key fixes. Its control, an asker that wakes itself at once
 instead of waiting, is found on the set walk as a cycle with the clock
 still.
 
-The graph walk also carries liveness below these bounds: three runners
-twice each without a spurious failure (14,555,530 states), and four
-runners once each with one (618,561 states).
+Each verdict below names the commit it ran on and whether it had the
+cycle check.
 
-- Three runners twice each with a spurious failure: holds on the set
-  walk without the cycle check, safety and deadlock only, at 109,172,142
-  states. Liveness open until it runs with the cycle check.
-- Four runners twice each, as the model ran them: holds on the set walk
-  with the cycle check, at 76,293,347 states and 260,602,381 transitions
-  (2,347 s, 4.3 GiB): every state checked, no lost wake, and no runner
-  woken in a loop. Run on 3f3e6c4ce; the model's sources (`buf/`,
-  `explore/src/budget_wake.rs` and `explore/src/search.rs`) are
-  unchanged at 9fd7baa1f.
+- Four runners once each, on 6c30249ba with the cycle check: holds on
+  the set walk at 5,566,315 states and 16,674,219 transitions (97 s):
+  every state checked, no lost wake, no runner woken in a loop.
+- Four runners once each with a spurious failure: holds on the set walk
+  at 34,480,208 states, safety and deadlock only, from before the cycle
+  check. Liveness open.
+- Three runners twice each, with and without a spurious failure, and
+  four runners twice each, as the model ran them: these do not finish
+  under the 6 GB the explorer runs in. Three runners twice each without
+  a spurious failure passes 6 GB on the set walk and is ended there, so
+  the other two are not reached. Safety, deadlock and liveness are open
+  at those bounds.
 
 Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
@@ -345,8 +359,7 @@ gave places back by making each new table before the old one went.
 `Budget`'s own rule says the limit holds at every moment, not only when
 someone checks. Now a growth takes the old allocation's bytes with the new
 ones, in one step (`Charge::grow_by_units_moving`, `Charge::grow_to_moving`),
-so starvation names the held charge, growth and move together as its
-need. A retry waits only for the additional growth and move charge,
+so a refusal notes the growth and move together as its need. A retry waits only for the additional growth and move charge,
 which gives the moving bytes back once the items have moved. A shrink
 moves the items too: it charges the smaller allocation first with
 `Budget::try_charge`, which records no refusal, and
@@ -444,3 +457,20 @@ the deque and the vector, the harnesses prove the refusal, and the unit
 test `a_growth_is_paid_for_while_the_old_places_are_live` the growth.
 With 16-byte items, the deque's tight harness passed once (270.7 s) and
 once ran out of 14 GiB, so its items are `u64`s.
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| children over a mux, RefuseFull | 96 | 175 | 80 | 5.58ms | Holds, key audited | 3353fe6f3 |
+| children over a mux, Queue | 57 | 56 | 0 | 333.51µs | Holds, key audited, no merges | 3353fe6f3 |
+| two budget retries on one count, Needs, CompareExchange | 12 | 14 | 3 | 38.57µs | Holds, key audited | 3353fe6f3 |
+| the budget's wake, TakerAndReleaser, a spurious failure false | 883 | 1,556 | 674 | 95.81ms | Holds, key audited | 3353fe6f3 |
+| the datagram runner | 5,111 | 6,100 | 990 | 95.16ms | Holds, key audited | 3353fe6f3 |
+| urgent edge | 8 | 9 | 2 | 69.17µs | Holds, key audited | 3353fe6f3 |
+
+Queue has no merges; RefuseFull supplies the merging children baseline.

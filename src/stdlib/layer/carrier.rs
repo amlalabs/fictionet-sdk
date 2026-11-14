@@ -1046,7 +1046,6 @@ mod slot_tests {
         let mark = budget.refusals();
         assert_eq!(slots.insert(10).map(|child| child.id()), Err(10));
         assert!(budget.refused_since(mark));
-        assert_eq!(budget.starved_since(mark), None);
         assert_eq!(budget.used(), budget.limit());
         assert_eq!(
             (slots.entries.capacity(), slots.free.capacity()),

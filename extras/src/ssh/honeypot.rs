@@ -496,8 +496,6 @@ pub enum EndReason {
     Failed,
     /// The idle deadline expired.
     Idle,
-    /// The connection needed more than its memory budget.
-    Budget,
     /// The client reset the connection.
     Reset,
     /// TLS or the connection broke.
@@ -517,7 +515,6 @@ impl From<Ended> for EndReason {
             Ended::Closed => EndReason::Closed,
             Ended::Failed => EndReason::Failed,
             Ended::Idle => EndReason::Idle,
-            Ended::Budget(_) => EndReason::Budget,
             Ended::Conn(ConnError::Reset) => EndReason::Reset,
             Ended::Conn(ConnError::Broken) => EndReason::Broken,
             Ended::Conn(ConnError::TimedOut) => EndReason::TimedOut,

@@ -108,6 +108,7 @@
 //! the property it names.
 
 use std::task::Poll;
+use std::time::Duration;
 
 use fictionet::time::{Instant, ms};
 use fictionet::world::{
@@ -983,8 +984,8 @@ pub enum Choice {
     Act(Action),
     /// Steps the fixed proc at the front of the ready queue.
     Next,
-    /// Moves the clock to this time, firing the wakes that are due.
-    Advance(Instant),
+    /// Moves the clock forward by this duration, firing the wakes that are due.
+    Advance(Duration),
     /// Answers this ask.
     Answer(AskId),
     /// Reads the world's clock, as a loop does before a turn, once in a
@@ -1454,12 +1455,15 @@ impl Model for WorldCore {
             if self.hasty()
                 && let Some(at) = view.procs().filter_map(|proc| proc.wake).min()
             {
-                out.push(Choice::Advance(at));
+                out.push(Choice::Advance(
+                    at.since_start() - lab.world.now().since_start(),
+                ));
             }
         } else {
             let deadline = lab.world.deadline();
             if let Some(at) = deadline {
-                out.extend([at, at + ms(1), at + ms(2)].map(Choice::Advance));
+                let after = at.since_start() - lab.world.now().since_start();
+                out.extend([after, after + ms(1), after + ms(2)].map(Choice::Advance));
             }
             if self.extras() {
                 // Between turns, a loop reads the clock; once in a run, it
@@ -1513,7 +1517,8 @@ impl Model for WorldCore {
             Choice::Next => {
                 self.step(lab);
             }
-            Choice::Advance(at) => {
+            Choice::Advance(after) => {
+                let at = lab.world.now() + after;
                 if let Some(&(proc, wake)) = lab.fired.first() {
                     lab.broken.get_or_insert(Broken::WakeNotDelivered {
                         proc,
