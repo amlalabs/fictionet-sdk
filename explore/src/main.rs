@@ -1351,12 +1351,6 @@ impl Exploration {
                         stream::Property::EndAfterWrites,
                         property,
                     ),
-                    breaks(
-                        "the stream runner under a stack that hides its child's wait (control)",
-                        &Stream::control(stream::Wrong::HidesChildWait),
-                        stream::Property::IdleNeedsQuiet,
-                        property,
-                    ),
                     audited(
                         "the stream runner under a stack whose child has no waiter (control)",
                         &Stream::control(stream::Wrong::ChildNeverWakes),
@@ -1403,10 +1397,6 @@ impl Exploration {
                         stream::Property::IdleNeedsQuiet,
                     ),
                     (
-                        StreamMutation::IdleWhileMemory,
-                        stream::Property::IdleNeedsQuiet,
-                    ),
-                    (
                         StreamMutation::OmitReset,
                         stream::Property::ResetHeardOnBreak,
                     ),
@@ -1421,13 +1411,7 @@ impl Exploration {
                     ))
                 })
                 .sum();
-                parts
-                    + mutations
-                    + usize::from(!audited(
-                        "the stream runner ignoring starvation (control)",
-                        &Stream::control(stream::Wrong::Runner(StreamMutation::IgnoreStarvation)),
-                        Expect::Deadlock,
-                    ))
+                parts + mutations
             }
             Exploration::Datagrams => {
                 use fictionet::stdlib::services::stack::DatagramMutation;

@@ -724,11 +724,6 @@ mod tests {
         assert!(jobs.is_empty());
         assert_eq!(driver.layer().extracted, 0, "the work stays with the stack");
         assert!(driver.budget().refused_since(mark), "the runner waits");
-        assert_eq!(
-            driver.budget().starved_since(mark),
-            None,
-            "a release can make room"
-        );
 
         drop(hog);
         assert!(
@@ -740,18 +735,17 @@ mod tests {
         assert_eq!(driver.layer().drops.load(Ordering::Relaxed), 0);
     }
 
-    /// A place larger than the whole limit can never be paid for: the
-    /// stack's view records it starved, for its runner to end on, and no
-    /// work is ever taken.
+    /// A place larger than the whole limit can never be paid for: it is
+    /// refused as any other place is, so the runner waits, and no work is
+    /// taken.
     #[test]
-    fn a_place_past_the_limit_starves() {
+    fn a_place_past_the_limit_is_refused_and_takes_no_work() {
         let mut driver = driver(Budget::new(0));
         let mut jobs = Jobs::new(driver.budget());
         let mark = driver.refusals();
         assert!(!jobs.take(&mut driver));
         assert!(jobs.is_empty());
-        let starved = driver.budget().starved_since(mark).expect("starved");
-        assert!(starved.need > starved.limit);
+        assert!(driver.budget().refused_since(mark));
         assert_eq!(driver.layer().extracted, 0);
         assert_eq!(driver.layer().polls.load(Ordering::Relaxed), 0);
         assert_eq!(driver.layer().drops.load(Ordering::Relaxed), 0);

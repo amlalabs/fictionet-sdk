@@ -30,9 +30,6 @@ pub struct Session<L> {
     event: Option<StreamEvent>,
     command: Option<StreamCommand>,
     jobs: Arc<AtomicUsize>,
-    /// The budget refused a charge the application made, and it has not
-    /// moved since: it waits for memory, which is not waiting for the peer.
-    memory: bool,
     /// The idle and write limits' timers.
     idle: Armed,
     write: Armed,
@@ -54,7 +51,6 @@ impl<L: Layer> Session<L> {
             event: None,
             command: None,
             jobs: Arc::new(AtomicUsize::new(0)),
-            memory: false,
             idle: Armed::default(),
             write: Armed::default(),
         }
@@ -70,37 +66,23 @@ where
     L: Layer<Lower = ByteStream, Upper = Top>,
     L::Work: Job<Done = L::Done>,
 {
-    /// What is under way. The application waits for memory when a charge
-    /// of its was refused, or when a part of it waits on a budget view of
-    /// its own (a child of [`Children`](fictionet::stdlib::layer::Children)).
+    /// What is under way. An application that waits for memory with
+    /// nothing else under way is idle.
     fn outstanding(&self) -> Outstanding {
         Outstanding {
             output: self.pending > 0,
             input: self.refused || self.event.is_some(),
             work: self.jobs.load(Ordering::Relaxed) > 0,
-            memory: self.memory || self.layer.waits_for_memory(),
         }
     }
 
-    /// Calls the application, as a part of the session, and notes whether
-    /// the budget refused a charge it made in the call. A refusal has the
-    /// session wait for memory; a call that `moved` without one ends the
-    /// wait. So does an [`advance`](Layer::advance) without one, since a
-    /// layer tries a refused charge again there.
+    /// Calls the application, as a part of the session.
     fn part<T, E>(
         &mut self,
         env: &mut SessionEnv<'_, L>,
         call: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> Result<T, E>,
-        moved: impl FnOnce(&T) -> bool,
     ) -> Result<T, E> {
-        let since = env.budget().refusals();
-        let result = env.scoped(&mut self.layer, |report| report, Application, call)?;
-        if env.budget().refused_since(since) {
-            self.memory = true;
-        } else if moved(&result) {
-            self.memory = false;
-        }
-        Ok(result)
+        env.scoped(&mut self.layer, |report| report, Application, call)
     }
 
     /// Starts or stops the limits' clocks for what is under way now, and
@@ -163,11 +145,7 @@ where
             Expiry::Stalled => {
                 self.reset = true;
                 self.command = Some(StreamCommand::Reset);
-                let _ = self.part(
-                    env,
-                    |layer, env| layer.on_event(env, StreamEvent::Reset),
-                    |_| true,
-                )?;
+                let _ = self.part(env, |layer, env| layer.on_event(env, StreamEvent::Reset))?;
             }
         }
         Ok(true)
@@ -250,9 +228,6 @@ where
     fn depth(&self) -> usize {
         1 + self.layer.depth()
     }
-    fn waits_for_memory(&self) -> bool {
-        self.layer.waits_for_memory()
-    }
     fn is_terminal(&self) -> bool {
         self.reset
             || (self.command.is_none()
@@ -280,11 +255,7 @@ where
             StreamEvent::Written(n) => (false, false, *n, false),
             StreamEvent::Data(_) => (false, false, 0, true),
         };
-        let admitted = self.part(
-            env,
-            |layer, env| layer.on_event(env, event),
-            |admitted| admitted.moved() || matches!(admitted, Admit::Closed(_)),
-        )?;
+        let admitted = self.part(env, |layer, env| layer.on_event(env, event))?;
         let closed = matches!(&admitted, Admit::Closed(_));
         if input {
             self.refused = matches!(&admitted, Admit::Blocked(_) | Admit::Partial(_));
@@ -325,7 +296,7 @@ where
     ) -> Result<(), L::Error> {
         match timer {
             SessionTimer::Application(timer) => {
-                self.part(env, |layer, env| layer.on_timer(env, timer), |_| true)?;
+                self.part(env, |layer, env| layer.on_timer(env, timer))?;
             }
             SessionTimer::Idle => {
                 // The driver took the timer out to fire it.
@@ -342,7 +313,7 @@ where
     }
     fn on_done(&mut self, env: &mut SessionEnv<'_, L>, done: L::Done) -> Result<(), L::Error> {
         // The application heard its work finish: that moved it.
-        self.part(env, |layer, env| layer.on_done(env, done), |_| true)?;
+        self.part(env, |layer, env| layer.on_done(env, done))?;
         self.settle(env);
         Ok(())
     }
@@ -352,11 +323,7 @@ where
         // call that could not act on it, is acted on here.
         let mut moved = self.expire(env)?;
         if let Some(event) = self.event.take() {
-            match self.part(
-                env,
-                |layer, env| layer.on_event(env, event),
-                |admitted| !matches!(admitted, Admit::Blocked(_)),
-            )? {
+            match self.part(env, |layer, env| layer.on_event(env, event))? {
                 Admit::Blocked(event) | Admit::Partial(event) => self.event = Some(event),
                 _ => {
                     // The idle EOF is in: the input is over.
@@ -365,9 +332,8 @@ where
                 }
             }
         }
-        // The layer tries a refused charge again here (rule 9): an advance
-        // without a refusal ends the wait for memory.
-        moved |= self.part(env, |layer, env| layer.advance(env), |_| true)?;
+        // The layer tries a refused charge again here (rule 9).
+        moved |= self.part(env, |layer, env| layer.advance(env))?;
         self.settle(env);
         Ok(moved)
     }
@@ -375,11 +341,9 @@ where
         let taken = match self.command.take() {
             Some(command) => Some(command),
             None => self
-                .part(
-                    env,
-                    |layer, env| Ok::<_, Infallible>(layer.take_command(env)),
-                    Option::is_some,
-                )
+                .part(env, |layer, env| {
+                    Ok::<_, Infallible>(layer.take_command(env))
+                })
                 .unwrap_or_else(|never| match never {}),
         };
         let Some(command) = taken else {
@@ -640,11 +604,11 @@ pub(super) mod tests {
         }
     }
 
-    /// An application waiting for memory is not waiting for its peer: the
-    /// idle limit does not count while it waits, however long, and counts
-    /// from when it got its memory.
+    /// An application that waits for memory with nothing else under way is
+    /// idle: the idle limit counts while it waits, and ends its input no
+    /// earlier than the whole limit after the session settled.
     #[test]
-    fn the_idle_clock_waits_while_the_application_waits_for_memory() {
+    fn the_idle_limit_ends_input_while_the_application_waits_for_memory() {
         let idle = Duration::from_millis(300);
         let budget = Budget::new(1024);
         let mut session = Harness::with_budget(
@@ -663,137 +627,18 @@ pub(super) mod tests {
             ),
             budget.clone(),
         );
-        let hog = session.hold(budget.charge(budget.limit() - 100).unwrap());
+        let _hog = session.hold(budget.charge(budget.limit() - 100).unwrap());
         session.settle().unwrap();
         session.advance(idle * 10).unwrap();
         assert!(session.layer().layer.held.is_none(), "no room yet");
-        assert_eq!(
-            session.layer().layer.input_ended,
-            None,
-            "the idle limit ran while the application waited for memory"
-        );
-
-        let freed = idle * 10;
-        drop(hog);
-        session.settle().unwrap();
-        assert!(session.layer().layer.held.is_some(), "the retry fits");
-        session.advance(idle * 10).unwrap();
         let ended = session
             .layer()
             .layer
             .input_ended
-            .expect("the idle limit runs once the application has its memory");
+            .expect("the idle limit runs while the application waits for memory");
         assert!(
-            ended.since_start() >= freed + idle,
-            "input ended at {:?}, within the idle limit of the memory coming",
-            ended.since_start()
-        );
-    }
-
-    /// Asks for `want` bytes on each advance through a view of the budget
-    /// of its own, as a child of a router does, and says it waits for
-    /// memory while that view is refused. Notes when its input ended.
-    #[derive(fictionet_buf::Audit)]
-    struct OwnView {
-        want: usize,
-        view: Option<Budget>,
-        held: Option<Charge>,
-        input_ended: Option<Instant>,
-    }
-    impl Layer for OwnView {
-        type Lower = ByteStream;
-        type Upper = Top;
-        type Report = Infallible;
-        type Timer = ();
-        type Work = Infallible;
-        type Done = Infallible;
-        type Error = Infallible;
-        fn waits_for_memory(&self) -> bool {
-            self.view.is_some() && self.held.is_none()
-        }
-        fn on_event(
-            &mut self,
-            env: &mut Env<'_, Infallible>,
-            event: StreamEvent,
-        ) -> Result<Admit<StreamEvent>, Infallible> {
-            if matches!(event, StreamEvent::Ended) {
-                self.input_ended.get_or_insert(env.now());
-            }
-            Ok(Admit::Taken)
-        }
-        fn on_command(
-            &mut self,
-            _: &mut Env<'_, Infallible>,
-            command: Infallible,
-        ) -> Result<Admit<Infallible>, Infallible> {
-            match command {}
-        }
-        fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
-            if self.held.is_some() {
-                return Ok(false);
-            }
-            let view = self.view.get_or_insert_with(|| env.budget().view());
-            self.held = view.charge(self.want);
-            Ok(self.held.is_some())
-        }
-        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
-            None
-        }
-        fn take_event(&mut self) -> Option<Infallible> {
-            None
-        }
-    }
-
-    /// A part of the application that waits for memory on a view of its
-    /// own, which the session's budget never sees refused, is waiting all
-    /// the same: the idle limit does not count while it waits, and counts
-    /// from when it got its memory.
-    #[test]
-    fn the_idle_clock_waits_while_a_part_waits_on_its_own_view() {
-        let idle = Duration::from_millis(300);
-        let budget = Budget::new(1024);
-        let mut session = Harness::with_budget(
-            Seed::from_u64(2),
-            Session::new(
-                OwnView {
-                    want: 512,
-                    view: None,
-                    held: None,
-                    input_ended: None,
-                },
-                StreamLimits {
-                    idle: Some(idle),
-                    write_timeout: None,
-                },
-                Instant::ZERO,
-            ),
-            budget.clone(),
-        );
-        let hog = session.hold(budget.charge(budget.limit() - 100).unwrap());
-        session.settle().unwrap();
-        session.advance(idle * 10).unwrap();
-        assert!(session.layer().layer.held.is_none(), "no room yet");
-        assert!(session.layer().waits_for_memory(), "the part's wait shows");
-        assert_eq!(
-            session.layer().layer.input_ended,
-            None,
-            "the idle limit ran while a part waited for memory"
-        );
-
-        let freed = idle * 10;
-        drop(hog);
-        session.settle().unwrap();
-        assert!(session.layer().layer.held.is_some(), "the retry fits");
-        assert!(!session.layer().waits_for_memory());
-        session.advance(idle * 10).unwrap();
-        let ended = session
-            .layer()
-            .layer
-            .input_ended
-            .expect("the idle limit runs once the part has its memory");
-        assert!(
-            ended.since_start() >= freed + idle,
-            "input ended at {:?}, within the idle limit of the memory coming",
+            ended.since_start() >= idle,
+            "input ended at {:?}, within the idle limit",
             ended.since_start()
         );
     }

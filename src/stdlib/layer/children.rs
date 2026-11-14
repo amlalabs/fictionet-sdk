@@ -12,7 +12,7 @@ use std::task::{Wake, Waker};
 use fictionet::stdlib::layer::{
     Admit, Audit, Budget, Charge, ChargedDeque, Child, ChildId, Closing, CommandOf, Credited, Env,
     EventOf, Held, Layer, Mux, MuxCommand, MuxEvent, Nest, NotAfterNow, OwnedWork, Port, Refusals,
-    Refused, Starved, Top, Waiter, WakeTarget, WorkOwner,
+    Refused, Top, Waiter, WakeTarget, WorkOwner,
 };
 use fictionet::sync::Mutex;
 use fictionet_buf::{ChildWake, Visit, Visits};
@@ -114,10 +114,9 @@ type ChildBudget<O> = dyn FnMut(ChildId, &O, &Budget) -> Budget + Send;
 /// (rule 9): each child asks through a [view](Budget::view) of its budget,
 /// and when that refuses, a command waits in the child's outbox, and an
 /// event goes back to the mux, until the budget frees and the child is
-/// visited again. The one exception is a charge larger than the child's
-/// whole limit, which no release can meet: that child alone is closed and
-/// reported as failed ([`Closing::Failed`]), as the runner ends a stack
-/// that needs more than its limit.
+/// visited again. A charge larger than the child's whole limit waits the
+/// same way: no release meets it, and the connection's idle limit ends
+/// it.
 ///
 /// The mux never waits for a child's reading. Credit bounds a child's
 /// bytes, but not how many events it holds: many small pieces, completions
@@ -149,8 +148,6 @@ where
     work: List,
     limit: usize,
     window: u64,
-    /// How many open children wait for memory.
-    waiting: usize,
     /// The children and the router's queues, with what pays for them.
     places: Places<B, K>,
     /// The rule an exploration broke, if any.
@@ -190,7 +187,6 @@ pub struct ChildrenKey<F, B, T, E, C, D, U> {
     work: Vec<ChildId>,
     limit: usize,
     window: u64,
-    waiting: usize,
     kids: Vec<KidKey<B, T, E, C>>,
     order: Vec<ChildId>,
     woken_any: bool,
@@ -227,7 +223,6 @@ struct KidKey<B, T, E, C> {
     owed: u64,
     credit: u64,
     outbox: Option<C>,
-    memory: bool,
 }
 #[cfg(feature = "explore")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -319,7 +314,6 @@ where
             work: list(&self.work),
             limit: self.limit,
             window: self.window,
-            waiting: self.waiting,
             kids: kids
                 .into_iter()
                 .map(|(key, kid)| {
@@ -348,7 +342,6 @@ where
                         owed: kid.owed,
                         credit: kid.credit,
                         outbox: kid.outbox.as_ref().map(|value| command(value, storage)),
-                        memory: kid.memory,
                     }
                 })
                 .collect(),
@@ -697,8 +690,6 @@ struct Kid<B: Layer> {
     credit: u64,
     /// A command of the layer's that waits for credit.
     outbox: Option<CommandOf<B::Lower>>,
-    /// It waits for memory ([`Kid::wait_for_memory`]).
-    memory: bool,
 }
 
 /// What a closed child leaves for the next child opened, so that opening
@@ -749,7 +740,6 @@ impl<B: Layer> Kid<B> {
             owed: _,
             credit: _,
             outbox,
-            memory: _,
         } = self;
         if cancel {
             owner.cancel();
@@ -778,35 +768,12 @@ impl<B: Layer> Kid<B> {
     /// again once its budget has room for it (rule 9). The child asks
     /// through a view of its own, which the runner above does not read,
     /// so the router waits on it for the child, with the waiter made from
-    /// `around`, what the child runs in. A charge that needed more than the
-    /// whole limit is met by no release: the child is starved, nothing
-    /// waits, and the caller closes it as failed, as the runner ends a
-    /// stack that needs more than its limit.
-    ///
-    /// The child waits for memory from a refusal until calls that
-    /// `retried` (a visit, which advances its layer, where a layer tries a
-    /// refused charge again) meet none, and while a part of its layer
-    /// waits on a view of its own. `waiting` counts the children that
-    /// wait, which the router reports to its runner
-    /// ([`Layer::waits_for_memory`]), so their wait is not idle.
-    #[must_use]
-    fn wait_for_memory(
-        &mut self,
-        since: Refusals,
-        around: Wakes<'_>,
-        retried: bool,
-        waiting: &mut usize,
-    ) -> Option<Starved> {
-        let starved = self.budget.starved_since(since);
-        let refused = starved.is_none() && self.budget.refused_since(since);
-        if refused {
+    /// `around`, what the child runs in.
+    fn wake_when_freed(&mut self, since: Refusals, around: Wakes<'_>) {
+        if self.budget.refused_since(since) {
             let waiter = self.waiter.waiter(&around);
             self.budget.wake_when_freed(waiter, since);
         }
-        let was = self.memory;
-        self.memory = refused || self.layer.waits_for_memory() || (was && !retried);
-        *waiting = (*waiting + usize::from(self.memory)) - usize::from(was);
-        starved
     }
 }
 
@@ -1140,7 +1107,6 @@ where
             work: List::new(List::WORK),
             limit,
             window,
-            waiting: 0,
             places: Places::new(),
             #[cfg(feature = "explore")]
             control: ChildrenControl::Correct,
@@ -1206,7 +1172,6 @@ where
             env.disarm(&(id, name));
         }
         kid.wake.close();
-        self.waiting -= usize::from(kid.memory);
         Some(kid)
     }
 
@@ -1245,9 +1210,9 @@ where
     /// After a call into child `id`, at `key`, that began with its budget's
     /// refusals at `since` and ended with `result`, and in which `refused`
     /// was the timer it armed for a time not later than now, if any: a
-    /// child that failed or armed such a timer is closed and reported, one
-    /// whose charge needed more than its whole limit is refused, and any
-    /// other is readied.
+    /// child that failed or armed such a timer is closed and reported, and
+    /// any other is readied, to be woken when memory frees if a charge of
+    /// its was refused.
     fn after_call(
         &mut self,
         env: &mut RouterEnv<'_, B>,
@@ -1260,12 +1225,8 @@ where
             self.fail(env, id, ChildReport::Failed(id, e));
         } else if let Some(Refused { layer, refused }) = refused {
             self.fail(env, id, ChildReport::Timer { id, layer, refused });
-        } else if self.places.kids[key]
-            .wait_for_memory(since, env.wakes(), false, &mut self.waiting)
-            .is_some()
-        {
-            self.refuse(env, id, Closing::Failed);
         } else {
+            self.places.kids[key].wake_when_freed(since, env.wakes());
             self.called(key, true);
         }
     }
@@ -1357,14 +1318,7 @@ where
             self.fail(env, id, ChildReport::Timer { id, layer, refused });
             return true;
         }
-        let kid = &mut self.places.kids[key];
-        if kid
-            .wait_for_memory(since, env.wakes(), true, &mut self.waiting)
-            .is_some()
-        {
-            self.refuse(env, id, Closing::Failed);
-            return true;
-        }
+        self.places.kids[key].wake_when_freed(since, env.wakes());
         self.called(key, moved || waiting);
         moved
     }
@@ -1642,7 +1596,6 @@ where
                     owed: self.window,
                     credit: 0,
                     outbox: None,
-                    memory: false,
                 });
                 let at = self
                     .places
@@ -1720,19 +1673,11 @@ where
                         // inbox has room for it, so only memory refuses:
                         // the event goes back to the mux and waits, the
                         // child with it, until its budget frees (rule 9).
-                        // An event the child could never pay for closes
-                        // the child, and goes with it.
                         let since = kid.budget.refusals();
                         if !kid.inbox.reserve(1) || !event.reserve_receive(&kid.budget, &kid.window)
                         {
-                            if kid
-                                .wait_for_memory(since, env.wakes(), false, &mut self.waiting)
-                                .is_none()
-                            {
-                                return Ok(Admit::Blocked(MuxEvent::Child(id, event)));
-                            }
-                            self.refuse(env, id, Closing::Failed);
-                            return Ok(Admit::Taken);
+                            kid.wake_when_freed(since, env.wakes());
+                            return Ok(Admit::Blocked(MuxEvent::Child(id, event)));
                         }
                         kid.granted -= cost;
                         // Credit the payload does not hold goes back when
@@ -1919,12 +1864,6 @@ where
             .map(|(_, kid)| kid.layer.depth())
             .max()
             .unwrap_or(0)
-    }
-
-    /// Whether an open child waits for memory on its own view
-    /// ([`Kid::wait_for_memory`]), which the runner does not read.
-    fn waits_for_memory(&self) -> bool {
-        self.waiting > 0
     }
 }
 
@@ -2205,12 +2144,12 @@ mod tests {
         (closed, refused)
     }
 
-    /// An event larger than its child's whole limit can never be paid for:
-    /// no release meets it, so waiting would hold up the mux for good. That
-    /// child alone is closed as failed and the event goes with it; its
-    /// sibling and the connection go on.
+    /// An event larger than its child's whole limit waits as any event
+    /// the child cannot pay for now does: it goes back to the mux, the
+    /// child stays open, and nothing is closed or reported. Its sibling
+    /// goes on.
     #[test]
-    fn an_event_past_its_childs_limit_closes_that_child_alone() {
+    fn an_event_past_its_childs_limit_waits_with_the_mux() {
         let budget = Budget::new(4096);
         let child_budget = budget.clone();
         // Credit for the event, so only memory stands in its way.
@@ -2235,7 +2174,6 @@ mod tests {
             .collect();
         driver.run().unwrap();
         let _ = closes_and_refusals(&mut driver);
-        let mark = driver.refusals();
         let past = ObservedEvent::Data {
             direction: Direction::Forward,
             bytes: Chunk::unpaid(vec![1; 2 * budget.limit()]),
@@ -2245,23 +2183,18 @@ mod tests {
         assert!(
             matches!(
                 driver.deliver(MuxEvent::Child(ids[0], past)),
-                Ok(Admit::Taken)
+                Ok(Admit::Blocked(MuxEvent::Child(id, _))) if id == ids[0]
             ),
-            "the mux is not held up"
+            "the event waits with the mux"
         );
         driver.run().unwrap();
-        assert!(
-            driver.layer().child(ids[0]).is_none(),
-            "the child is closed"
+        assert_eq!(
+            driver.layer().child(ids[0]).map(|child| child.0),
+            Some(0),
+            "the child stays open and has taken nothing"
         );
         let (closed, refused) = closes_and_refusals(&mut driver);
-        assert_eq!(closed, [(ids[0], Closing::Failed)]);
-        assert_eq!(refused, [(ids[0], Closing::Failed)]);
-        assert_eq!(
-            driver.budget().starved_since(mark),
-            None,
-            "the connection is not starved"
-        );
+        assert!(closed.is_empty() && refused.is_empty());
         let _ = driver
             .deliver(MuxEvent::Child(ids[1], observed_byte()))
             .unwrap();
@@ -2269,12 +2202,12 @@ mod tests {
         assert_eq!(driver.layer().child(ids[1]).unwrap().0, 1);
     }
 
-    /// A command larger than its child's whole limit can never be paid for,
-    /// so it does not wait in the outbox for good: that child alone is
-    /// closed as failed, nothing of the command goes down, and its sibling
-    /// and the connection go on.
+    /// A command larger than its child's whole limit waits in the outbox
+    /// as any command the child cannot pay for now does: the child stays
+    /// open, nothing of the command goes down, nothing is closed or
+    /// reported, and a sibling opens.
     #[test]
-    fn a_command_past_its_childs_limit_closes_that_child_alone() {
+    fn a_command_past_its_childs_limit_waits_in_the_outbox() {
         let budget = Budget::new(4096);
         let child_budget = budget.clone();
         let limit = budget.limit();
@@ -2290,38 +2223,30 @@ mod tests {
             Budget::new(100_000),
             Instant::ZERO,
         );
-        let mark = driver.refusals();
         let mut slots = Slots::new(&ScopeSource::default(), 2);
         let first = slots.insert(()).unwrap();
         let id = first.id();
         let _ = driver.deliver(MuxEvent::Opened(first, (), 64)).unwrap();
         let _ = driver.deliver(MuxEvent::Credit(id, 64)).unwrap();
         driver.run().unwrap();
-        assert!(driver.layer().child(id).is_none(), "the child is closed");
-        let mut closed = Vec::new();
+        assert!(driver.layer().child(id).is_some(), "the child stays open");
         while let Some(command) = driver.take_command() {
             match command.into_op() {
                 super::super::MuxOp::Child(_, StreamCommand::Write(_)) => {
                     panic!("nothing unpaid goes down")
                 }
-                super::super::MuxOp::Close(gone, why) => closed.push((gone, why)),
+                super::super::MuxOp::Close(gone, why) => {
+                    panic!("{gone:?} is closed: {why:?}")
+                }
                 _ => {}
             }
         }
-        assert_eq!(closed, [(id, Closing::Failed)]);
-        let refused: Vec<_> = driver
-            .observations()
-            .drain()
-            .filter_map(|report| match report {
-                ChildReport::Refused(id, why) => Some((id, why)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(refused, [(id, Closing::Failed)]);
-        assert_eq!(
-            driver.budget().starved_since(mark),
-            None,
-            "the connection is not starved"
+        assert!(
+            !driver
+                .observations()
+                .drain()
+                .any(|report| matches!(report, ChildReport::Refused(..))),
+            "nothing is refused"
         );
         let second = slots.insert(()).unwrap();
         let sibling = second.id();
@@ -2854,13 +2779,9 @@ mod tests {
         }
         let tries = driver.layer().child(id).unwrap().tries;
         assert!(tries > 0 && driver.layer().child(id).unwrap().held.is_none());
-        // The runner's own view saw no refusal; the router tells it that a
-        // child waits, so its idle limit stops all the same.
+        // The runner's own view saw no refusal: the child's wait is the
+        // router's to wake.
         assert!(!driver.budget().refused_since(quiet));
-        assert!(
-            driver.layer().waits_for_memory(),
-            "the child's wait is told"
-        );
         driver.run().unwrap();
         assert_eq!(
             driver.layer().child(id).unwrap().tries,
@@ -2877,84 +2798,11 @@ mod tests {
         let child = driver.layer().child(id).unwrap();
         assert!(child.tries > tries, "the child is visited again");
         assert!(child.held.is_some(), "and gets its memory");
-        assert!(!driver.layer().waits_for_memory(), "and waits no more");
         let first = &child.wakers[0];
         assert!(
             child.wakers.iter().all(|w| w.will_wake(first)),
             "every call gets the child's one waker"
         );
-    }
-
-    /// The router waits for memory exactly while one of its children does
-    /// on that child's own view: from the refusal, through calls that do
-    /// not try again, until a visit finds room, or until the child that
-    /// waits is gone. Its siblings' state makes no difference.
-    #[test]
-    fn the_router_waits_for_memory_while_a_child_does() {
-        let sandbox = Budget::new(4096);
-        let child_budget = sandbox.clone();
-        let want = 1024;
-        let wants = Arc::new(std::sync::Mutex::new(vec![want, 0, want]));
-        let mut driver = Driver::new(
-            Children::<Hungry, Top, ()>::new(3, 8, move |_, (), _| {
-                Some(Hungry {
-                    want: wants.lock().unwrap().remove(0),
-                    held: None,
-                    tries: 0,
-                    wakers: Vec::new(),
-                })
-            })
-            .budgets(move |_, _, _| child_budget.clone()),
-            Arc::new(SeededEntropy::new(Seed::from_u64(91))),
-            Budget::unlimited(),
-            Instant::ZERO,
-        );
-        let mut slots = Slots::new(&ScopeSource::default(), 3);
-        let mut open = |driver: &mut Driver<Children<Hungry, Top, ()>>| {
-            let child = slots.insert(()).unwrap();
-            let id = child.id();
-            let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
-            id
-        };
-        let (a, b) = (open(&mut driver), open(&mut driver));
-        assert!(!driver.layer().waits_for_memory(), "nothing refused yet");
-        let hog = sandbox
-            .charge(sandbox.limit() - sandbox.used() - want + 1)
-            .unwrap();
-        driver.run().unwrap();
-        while driver.take_command().is_some() {}
-        assert!(driver.layer().child(a).unwrap().held.is_none());
-        assert!(
-            driver.layer().child(b).unwrap().held.is_some(),
-            "b wants nothing"
-        );
-        assert!(driver.layer().waits_for_memory(), "a waits");
-        // Credit for the waiting child is a call that tries nothing again
-        // until its visit, which still finds no room.
-        let _ = driver.deliver(MuxEvent::Credit(a, 1)).unwrap();
-        assert!(driver.layer().waits_for_memory());
-        driver.run().unwrap();
-        assert!(driver.layer().waits_for_memory(), "still no room");
-        // b closing changes nothing; a closing ends the wait.
-        let _ = driver.deliver(MuxEvent::Closed(b)).unwrap();
-        assert!(driver.layer().waits_for_memory());
-        let _ = driver.deliver(MuxEvent::Closed(a)).unwrap();
-        assert!(
-            !driver.layer().waits_for_memory(),
-            "the waiting child is gone"
-        );
-        // A third child waits, and a visit with room ends its wait. What
-        // the closed children held went back, so the room is taken again.
-        let c = open(&mut driver);
-        let more = sandbox
-            .charge(sandbox.limit() - sandbox.used() - want + 1)
-            .unwrap();
-        driver.run().unwrap();
-        assert!(driver.layer().waits_for_memory(), "c waits");
-        drop((hog, more));
-        driver.run().unwrap();
-        assert!(driver.layer().child(c).unwrap().held.is_some());
-        assert!(!driver.layer().waits_for_memory(), "c has its memory");
     }
 
     /// A command whose payload the child's budget cannot pay for now stays

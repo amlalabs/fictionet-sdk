@@ -12,7 +12,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::{Refusals, Starved, changes, update};
+use super::{Refusals, changes, update};
 use crate::retry::Count;
 
 /// A 64-bit counter of a budget, each call one atomic operation on it.
@@ -103,22 +103,13 @@ pub trait Shared {
 }
 
 /// One asker's record of refusals: how many charges through its view were
-/// refused, the count as of the last one that needed more than the limit,
-/// and what that one needed.
+/// refused.
 pub trait Record {
-    /// What the refusal past the limit needed.
-    type Count: Count;
     /// The refusals counted.
     type Tally: Tally;
 
     /// How many charges were refused.
     fn refused(&self) -> &Self::Tally;
-
-    /// `refused` as of the last refusal past the limit, or 0.
-    fn starved(&self) -> &Self::Tally;
-
-    /// What that refusal needed.
-    fn need(&self) -> &Self::Count;
 }
 
 /// A rule of the protocol taken out, for the explorer to show that its
@@ -158,46 +149,24 @@ pub fn refused_since(record: &impl Record, since: Refusals) -> bool {
     record.refused().load() != since.refused
 }
 
-/// The need of the last charge through `record`'s view that needed more
-/// than the limit since `since`, if one did.
-pub fn starved_since(
-    shared: &impl Shared,
-    record: &impl Record,
-    since: Refusals,
-) -> Option<Starved> {
-    let starved = record.starved().load();
-    (starved > since.refused).then(|| Starved {
-        need: record.need().load(),
-        limit: shared.limit(),
-    })
-}
-
 /// Takes what `fits` says of the room left, or nothing when it says
 /// nothing fits, which happens only while less than `need` bytes fit.
-/// The caller keeps `held` bytes throughout the attempt and any retry.
 pub fn take_with(
     shared: &impl Shared,
     record: &impl Record,
     need: usize,
-    held: usize,
     fits: impl Fn(usize) -> Option<usize>,
 ) -> Option<usize> {
     if let Some(taken) = try_take(shared, &fits) {
         return Some(taken);
     }
-    let refused = record.refused().fetch_add_one() + 1;
-    let limit = shared.limit();
-    if need > limit.saturating_sub(held) {
-        // No release can ever leave room for it: the view records it,
-        // for its runner to end on, and no one is woken for it.
-        record.need().store(held.saturating_add(need));
-        record.starved().store(refused);
-        return None;
-    }
+    record.refused().fetch_add_one();
     // No room. The refusal is counted; note what it needs before
     // trying once more: a release that frees room after the first try
     // either comes before this try, which then takes the room, or sees
-    // the need and wakes the runners once there is room for it.
+    // the need and wakes the runners once there is room for it. A need
+    // larger than the limit can ever leave is noted the same way; no
+    // release meets it, so its runner waits.
     let _ = update(shared.wanted(), changes::note_need(need));
     #[cfg(feature = "explore")]
     if without(shared, &[WakeMutation::NoLastTry]) {
@@ -243,7 +212,7 @@ pub fn wake_when_freed<S: Shared>(
     waiter: &S::Waiter,
     since: Refusals,
 ) {
-    if !refused_since(record, since) || starved_since(shared, record, since).is_some() {
+    if !refused_since(record, since) {
         return;
     }
     let mut waiting = shared.lock();

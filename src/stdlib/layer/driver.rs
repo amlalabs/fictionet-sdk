@@ -901,9 +901,8 @@ mod tests {
     }
 
     /// Two stacks on one budget, as two connections of one sandbox: a
-    /// refusal of one shows in its own record only, and a need past the
-    /// limit starves only the stack that asked, so a runner never acts on
-    /// another stack's refusal. Given the same handle, each still charges
+    /// refusal of one shows in its own record only, a need past the limit
+    /// included, so a runner never acts on another stack's refusal. Given the same handle, each still charges
     /// the shared count.
     #[test]
     fn each_stack_reads_only_its_own_refusals() {
@@ -920,24 +919,16 @@ mod tests {
                 Instant::ZERO,
             )
         };
-        let (mut fits, mut waits, mut starves) = (stack(48), stack(32), stack(budget.limit() + 1));
-        let marks = [fits.refusals(), waits.refusals(), starves.refusals()];
+        let (mut fits, mut waits, mut past) = (stack(48), stack(32), stack(budget.limit() + 1));
+        let marks = [fits.refusals(), waits.refusals(), past.refusals()];
         assert!(fits.run().unwrap());
         assert_eq!(budget.used(), 48, "a stack charges the shared count");
         assert!(!waits.run().unwrap(), "no room is left for the second");
-        assert!(
-            !starves.run().unwrap(),
-            "nothing is ever room for the third"
-        );
+        assert!(!past.run().unwrap(), "nothing is ever room for the third");
 
         assert!(!fits.budget().refused_since(marks[0]));
-        assert_eq!(fits.budget().starved_since(marks[0]), None);
         assert!(waits.budget().refused_since(marks[1]));
-        assert_eq!(waits.budget().starved_since(marks[1]), None);
-        assert!(starves.budget().refused_since(marks[2]));
-        let starved = starves.budget().starved_since(marks[2]).expect("starved");
-        assert!(starved.need > starved.limit);
-        assert_eq!(starved.limit, budget.limit());
+        assert!(past.budget().refused_since(marks[2]));
     }
 
     /// Gives back a small charge and takes it again on each advance, as
