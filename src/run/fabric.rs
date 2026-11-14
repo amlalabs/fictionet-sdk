@@ -13,7 +13,7 @@
 //! [`listen`] on its ports. The machine accepts each connection as a
 //! connection proc of the world, whose stack the listener makes.
 
-use std::collections::VecDeque;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
@@ -185,9 +185,10 @@ type MakeStack = dyn Fn(&Flow) -> Option<(RunBoxed, Option<BoxedConnection>)> + 
 pub struct RunListener {
     make: Box<MakeStack>,
     post: LinkEnd,
-    /// The task's end of each connection whose handshake is done, in the
-    /// order the network queued them, until the task takes it.
-    handed: VecDeque<(Flow, BoxedConnection)>,
+    /// The task's end of each connection whose handshake is done, by its
+    /// flow, until the task takes it with the flow the network's accepted
+    /// queue gives. So it holds no more than that queue does.
+    handed: BTreeMap<Flow, BoxedConnection>,
 }
 
 impl Listener for RunListener {
@@ -237,7 +238,7 @@ impl Handover {
         if let Some(listener) = state.listening(&flow.port)
             && listener.post == self.listener
         {
-            listener.handed.push_back((*flow, self.conn));
+            listener.handed.insert(*flow, self.conn);
         }
     }
 }
@@ -314,7 +315,7 @@ impl Step<AsyncState, RunProc> for RunListen {
         let listener = RunListener {
             make: self.make.take().expect("a listen is stepped once"),
             post,
-            handed: VecDeque::new(),
+            handed: BTreeMap::new(),
         };
         let Poll::Ready(listened) = Listen::new(self.port, listener).step(env) else {
             unreachable!("a listen is done at once")
@@ -444,17 +445,14 @@ impl Accepting {
         let post = self.listening.post;
         loop {
             let accepted = self.listening.accept(fcx).await?;
-            // The network's queue and the listener's are filled in the same
-            // step, in the same order. An accepted connection with nothing
-            // here was handed to no listener of this one's.
+            // The connection's end was handed over in the step that queued
+            // it. An accepted connection with none here was handed to no
+            // listener of this one's.
             let conn = fcx.run.state(|state| {
-                let listener = state.listening(&accepted.flow.port)?;
-                if listener.post != post
-                    || listener.handed.front().map(|(flow, _)| flow) != Some(&accepted.flow)
-                {
-                    return None;
-                }
-                listener.handed.pop_front().map(|(_, conn)| conn)
+                let listener = state
+                    .listening(&accepted.flow.port)
+                    .filter(|listener| listener.post == post)?;
+                listener.handed.remove(&accepted.flow)
             });
             if let Some(conn) = conn {
                 return Ok((accepted.flow, conn));
