@@ -108,15 +108,6 @@ impl Case {
         Case::FourRunners,
     ];
 
-    /// Every case but [`FourRunners`](Case::FourRunners), whose four million
-    /// states are explored once, as the protocol ships.
-    pub const SMALL: [Case; 4] = [
-        Case::TakerAndReleaser,
-        Case::TwoRunners,
-        Case::Starved,
-        Case::ThreeRunners,
-    ];
-
     fn limit(self) -> usize {
         match self {
             Case::TakerAndReleaser | Case::Starved => 2,
@@ -173,13 +164,9 @@ pub enum Op {
     FetchSub(Cell, u64),
     /// Adds one to a count.
     FetchAddOne(Cell),
-    /// Compares and exchanges a count, the weak way or not.
-    CompareExchange {
-        cell: Cell,
-        current: u64,
-        new: u64,
-        weak: bool,
-    },
+    /// Compares and exchanges a count the weak way, which may fail though
+    /// the count holds the value expected.
+    CompareExchange { cell: Cell, current: u64, new: u64 },
     /// Locks the waiter list.
     Lock,
     /// Lets go of it.
@@ -449,14 +436,9 @@ fn perform(state: &mut State, me: u8, op: Op, spurious: bool) -> Got {
             *key.cell(cell) = before + 1;
             Got::Value(before)
         }
-        Op::CompareExchange {
-            cell,
-            current,
-            new,
-            weak,
-        } => {
+        Op::CompareExchange { cell, current, new } => {
             let now = key.get(cell);
-            if weak && spurious && now == current {
+            if spurious && now == current {
                 key.spurious_left = false;
                 return Got::Swapped(Err(now));
             }
@@ -561,21 +543,11 @@ impl Count for Plain {
         as_usize(self::value(op(Op::FetchSub(self.0, as_u64(value)))))
     }
 
-    fn compare_exchange(&self, current: usize, new: usize) -> Result<usize, usize> {
-        swapped(op(Op::CompareExchange {
-            cell: self.0,
-            current: as_u64(current),
-            new: as_u64(new),
-            weak: false,
-        }))
-    }
-
     fn compare_exchange_weak(&self, current: usize, new: usize) -> Result<usize, usize> {
         swapped(op(Op::CompareExchange {
             cell: self.0,
             current: as_u64(current),
             new: as_u64(new),
-            weak: true,
         }))
     }
 }
@@ -947,12 +919,7 @@ impl Model for BudgetWake {
                 Op::Lock if key.lock.is_some() => {}
                 Op::Sleep if !runner.woken => {}
                 Op::Hold => out.extend([step, Choice::Keep(me)]),
-                Op::CompareExchange {
-                    cell,
-                    current,
-                    weak: true,
-                    ..
-                } => {
+                Op::CompareExchange { cell, current, .. } => {
                     out.push(step);
                     if key.spurious_left && key.get(cell) == current {
                         out.push(Choice::Step {

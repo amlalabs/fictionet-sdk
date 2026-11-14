@@ -132,17 +132,11 @@ pub enum WakeMutation {
     None,
     /// A refused charge does not try again after noting its need.
     NoLastTry,
-    /// An asker that finds room for the least refused need wakes only
-    /// itself, and leaves the need noted and the other waiters asleep, as
-    /// the protocol did before it paid the wake a release owed.
-    NoOwedWake,
-    /// An asker does not look at the room: it registers unless a release
-    /// woke the runners since its mark or no need is noted.
-    NoRoomCheck,
-    /// Both the last try and the asker's look at the room are taken out.
-    NoRecheck,
     /// An asker ignores a release that woke the runners since its mark.
     NoWokenMark,
+    /// An asker with nothing to be woken for yet wakes itself at once
+    /// instead of waiting on the list: its runner polls in a loop.
+    WakesAtOnce,
 }
 
 /// Whether the explorer took out a rule that `mutations` names.
@@ -206,7 +200,7 @@ pub fn take_with(
     // the need and wakes the runners once there is room for it.
     let _ = update(shared.wanted(), changes::note_need(need));
     #[cfg(feature = "explore")]
-    if without(shared, &[WakeMutation::NoLastTry, WakeMutation::NoRecheck]) {
+    if without(shared, &[WakeMutation::NoLastTry]) {
         return None;
     }
     try_take(shared, &fits)
@@ -262,36 +256,13 @@ pub fn wake_when_freed<S: Shared>(
         waiter.wake();
         return;
     }
+    // A refused charge noted its need before its last try, so a release
+    // that left room for it before the note left that room to the last
+    // try, and one after the note sees the need and wakes the runners.
+    // Here there is nothing to wake for yet: wait on the list.
     #[cfg(feature = "explore")]
-    let room_check = !without(
-        shared,
-        &[WakeMutation::NoRoomCheck, WakeMutation::NoRecheck],
-    );
-    #[cfg(not(feature = "explore"))]
-    let room_check = true;
-    if room_check && shared.limit().saturating_sub(shared.used().load()) >= wanted {
-        // There is room for the least refused need, and no release
-        // woke anyone for it: the release that made the room freed its
-        // bytes before that need was noted, and its charge then took
-        // room on its last try, leaving the need behind. That release
-        // owed a wake; it happens here, as `release` does it. Without
-        // it the need stays noted with room for it, and every runner
-        // refused meanwhile, whatever it needs, is woken at once each
-        // time it asks, in a loop, until something else is released
-        // (the `NoOwedWake` control of `explore/src/budget_wake.rs`).
-        #[cfg(feature = "explore")]
-        let owed = !without(shared, &[WakeMutation::NoOwedWake])
-            && shared.wanted().compare_exchange(wanted, 0).is_ok();
-        #[cfg(not(feature = "explore"))]
-        let owed = shared.wanted().compare_exchange(wanted, 0).is_ok();
-        let others = if owed {
-            shared.wakes().fetch_add_one();
-            waiting.take()
-        } else {
-            Default::default()
-        };
+    if without(shared, &[WakeMutation::WakesAtOnce]) {
         drop(waiting);
-        others.wake();
         waiter.wake();
         return;
     }

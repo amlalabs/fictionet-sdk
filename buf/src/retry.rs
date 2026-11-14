@@ -26,12 +26,9 @@ pub trait Count {
 
     /// Puts `new` in place of `current` if the value is `current`, and
     /// returns `Ok(current)`. If it is not, changes nothing and returns
-    /// `Err` with the value it is.
-    fn compare_exchange(&self, current: usize, new: usize) -> Result<usize, usize>;
-
-    /// As [`compare_exchange`](Self::compare_exchange), except that it may
-    /// also fail when the value is `current`, returning `Err` with that
-    /// value and changing nothing. A loop that tries again uses it.
+    /// `Err` with the value it is. It may also fail when the value is
+    /// `current`, returning `Err` with that value and changing nothing, as
+    /// a weak compare-exchange does; the retry then tries again.
     fn compare_exchange_weak(&self, current: usize, new: usize) -> Result<usize, usize>;
 }
 
@@ -46,10 +43,6 @@ impl Count for AtomicUsize {
 
     fn fetch_sub(&self, value: usize) -> usize {
         AtomicUsize::fetch_sub(self, value, Ordering::SeqCst)
-    }
-
-    fn compare_exchange(&self, current: usize, new: usize) -> Result<usize, usize> {
-        AtomicUsize::compare_exchange(self, current, new, Ordering::SeqCst, Ordering::SeqCst)
     }
 
     fn compare_exchange_weak(&self, current: usize, new: usize) -> Result<usize, usize> {

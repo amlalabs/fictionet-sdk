@@ -1512,10 +1512,9 @@ impl Exploration {
                 };
                 // The protocol as it ships, on a count whose weak
                 // compare-exchange never fails spuriously and on one where
-                // it fails once.
-                // FourRunners has over four million states; the others are
-                // small enough to explore again with a spurious failure and
-                // with each rule taken out.
+                // it fails once. FourRunners has over four million states,
+                // and a spurious failure would take it past the 6 GB the
+                // explorer runs in, so it runs once (an open case).
                 let cases = WakeCase::ALL.into_iter().flat_map(|case| {
                     let spurious: &[bool] = if case == WakeCase::FourRunners {
                         &[false]
@@ -1531,21 +1530,6 @@ impl Exploration {
                         )
                     })
                 });
-                // The last try and the asker's look at the room each close
-                // the race of a release between a refusal and its note, so
-                // either alone holds; without both, a wake is lost.
-                let alone = [WakeMutation::NoLastTry, WakeMutation::NoRoomCheck]
-                    .into_iter()
-                    .flat_map(|mutation| {
-                        WakeCase::SMALL.map(|case| {
-                            check_within(
-                                &format!("the budget's wake, {mutation:?} alone, {case:?}"),
-                                &wake(case, mutation, false),
-                                Expect::Holds,
-                                LARGE,
-                            )
-                        })
-                    });
                 let lost_wake = |name: &str, case, mutation| {
                     let model = wake(case, mutation, false);
                     stalls(name, &model, Expect::Deadlock, Owed::LostWake, |state| {
@@ -1554,9 +1538,9 @@ impl Exploration {
                 };
                 let controls = [
                     lost_wake(
-                        "the budget's wake without the last try and the room check, TakerAndReleaser (control)",
+                        "the budget's wake without the last try, TakerAndReleaser (control)",
                         WakeCase::TakerAndReleaser,
-                        WakeMutation::NoRecheck,
+                        WakeMutation::NoLastTry,
                     ),
                     lost_wake(
                         "the budget's wake ignoring a wake since the mark, ThreeRunners (control)",
@@ -1564,16 +1548,12 @@ impl Exploration {
                         WakeMutation::NoWokenMark,
                     ),
                     check(
-                        "the budget's wake without the owed wake, TwoRunners (control)",
-                        &wake(WakeCase::TwoRunners, WakeMutation::NoOwedWake, false),
+                        "the budget's wake waking an asker at once, TwoRunners (control)",
+                        &wake(WakeCase::TwoRunners, WakeMutation::WakesAtOnce, false),
                         Expect::ClockStill,
                     ),
                 ];
-                cases
-                    .chain(alone)
-                    .chain(controls)
-                    .filter(|met| !met)
-                    .count()
+                cases.chain(controls).filter(|met| !met).count()
             }
             Exploration::Runners => {
                 let family: usize = Kind::ALL
