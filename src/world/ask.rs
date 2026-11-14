@@ -44,7 +44,7 @@ impl Keys for Asked {
 
     #[cfg(verus_keep_ghost)]
     verus! {
-        open spec fn spec_keys(&self) -> Self::Keys {
+        closed spec fn spec_keys(&self) -> Self::Keys {
             [Some(self.by)]
         }
     }

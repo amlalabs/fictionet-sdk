@@ -447,6 +447,85 @@ verus! {
             .map_values(|pair: (T::Key, Id<T>)| pair.1)
     }
 
+    /// The keys `value` names, as its `Keys` implementation specifies them,
+    /// for code outside this crate, which cannot name the trait's
+    /// specification itself.
+    pub open spec fn keys_of<T: Keys>(value: T) -> T::Keys {
+        value.spec_keys()
+    }
+
+    /// A valid arena's slots fit an id's index.
+    pub proof fn arena_fits<T, const N: usize>(arena: Arena<T, N>)
+        requires arena.valid(),
+        ensures arena.fits(),
+    {
+    }
+
+    /// One of `value`'s places holds `key`.
+    pub open spec fn names<T: Keys>(value: T, key: T::Key) -> bool {
+        named(value.spec_keys(), key, value.spec_keys().spec_count() as int)
+    }
+
+    /// An array of places holds `key` exactly when one of its entries is
+    /// `key`.
+    pub proof fn named_in_array<K: Copy, const N: usize>(keys: [Option<K>; N], key: K)
+        ensures named(keys, key, keys.spec_count() as int)
+            <==> exists|at: int| 0 <= at < N && #[trigger] keys[at] == Some(key),
+    {
+        if exists|at: int| 0 <= at < N && #[trigger] keys[at] == Some(key) {
+            let at = choose|at: int| 0 <= at < N && #[trigger] keys[at] == Some(key);
+            assert(keys.spec_place(at) == Some(key));
+        }
+    }
+
+    /// `named_ids` lists each id once, and lists exactly the ids of the
+    /// live values that name `key`.
+    pub proof fn named_ids_live<T: Keys, const N: usize>(arena: Arena<T, N>, key: T::Key)
+        requires arena.valid(), ordered::<T::Key>(),
+        ensures named_ids(arena, key).no_duplicates(),
+            forall|id: Id<T>| #[trigger] named_ids(arena, key).contains(id) <==> match arena.resolve(id) {
+                Some(value) => names(value, key),
+                None => false,
+            },
+    {
+        broadcast use keyed_contains;
+        keys_and_ids_ordered::<T>();
+        order_laws::<T::Key>();
+        order_laws::<(T::Key, Id<T>)>();
+        let low = Bound::Included(key);
+        let held = keyed_within(pairs_of(arena), low, low);
+        let listed = sorted(held);
+        let ids = named_ids(arena, key);
+        sorted_lists(held);
+        assert(key.cmp_spec(&key) == Ordering::Equal);
+        // Every pair listed is under `key` itself.
+        assert forall|k: int| 0 <= k < listed.len() implies (#[trigger] listed[k]).0 == key by {
+            assert(listed.to_set().contains(listed[k]));
+        }
+        assert forall|i: int, j: int| 0 <= i < j < ids.len() implies ids[i] != ids[j] by {
+            assert(below(listed[i], listed[j]));
+            assert(listed[i].0 == key && listed[j].0 == key);
+        }
+        assert forall|id: Id<T>| #[trigger] ids.contains(id) <==> match arena.resolve(id) {
+            Some(value) => names(value, key),
+            None => false,
+        } by {
+            pairs_of_contains(arena, (key, id));
+            if ids.contains(id) {
+                let k = choose|k: int| 0 <= k < ids.len() && ids[k] == id;
+                assert(listed[k].0 == key);
+                assert(listed[k] == (key, id));
+                assert(listed.to_set().contains(listed[k]));
+            }
+            if pairs_of(arena).contains((key, id)) {
+                assert(held.contains((key, id)));
+                assert(listed.to_set().contains((key, id)));
+                let k = choose|k: int| 0 <= k < listed.len() && listed[k] == (key, id);
+                assert(ids[k] == id);
+            }
+        }
+    }
+
     /// Each value a walk of matching values gives is the one its id names.
     pub open spec fn resolved<'a, T, const N: usize>(arena: Arena<T, N>, items: Seq<(Id<T>, &'a T)>) -> bool {
         forall|k: int| 0 <= k < items.len() ==> arena.resolve((#[trigger] items[k]).0) == Some(*items[k].1)
@@ -602,6 +681,14 @@ verus! {
                 }
             },
         }
+    }
+
+    /// Ids obey their order laws.
+    pub proof fn ids_in_order<T>()
+        ensures ordered::<Id<T>>(),
+    {
+        crate::arena::ids_concrete::<T>();
+        crate::arena::ids_ordered::<T>();
     }
 
     /// Ids, and pairs of key and id, obey their order laws when the keys

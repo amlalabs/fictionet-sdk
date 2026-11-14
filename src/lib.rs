@@ -389,7 +389,7 @@ pub mod prelude {
 
 pub use attach::{AttachError, Attacher, Attachment, Attachments, attachments};
 pub use block_on::block_on;
-pub use cable::{End, PACKET_COST, Recv, RecvError, pair, pair_with_limit};
+pub use cable::{End, IntoLink, PACKET_COST, Recv, RecvError, pair, pair_with_limit};
 pub use cx::{
     Cancelled, Cx, FromCancelled, JoinError, RaceError, Run, RunStep, Task, Timer, UntilCancelled,
 };

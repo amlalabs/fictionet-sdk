@@ -590,6 +590,7 @@ impl Procs for AsyncProcs {
     /// A run's sockets run any stack that asks the world for no work, as
     /// its connections do.
     type Socket = Boxed<Datagrams<SocketAddr>, Top, Infallible>;
+    type Element = crate::stdlib::network::net::Elem;
 }
 
 impl From<Async> for RunProc {
