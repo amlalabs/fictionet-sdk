@@ -707,7 +707,7 @@ impl Net {
             None
         };
         let caller = fcx.clone();
-        let mut net = graph::Fabric::<WorldElem>::new();
+        let mut net = graph::Fabric::<WorldElem, _>::new();
         // Every host is one hop from the sandbox: the router is private.
         let router = net.add(graph::Router::new().keep_ttl());
         let lans = make_lans(
@@ -978,8 +978,8 @@ struct LanSeg {
 
 /// Adds the network's LANs to `net`: each joined to `router` through its
 /// gateway. Checks them and their members.
-fn make_lans(
-    net: &mut graph::Fabric<WorldElem>,
+fn make_lans<M>(
+    net: &mut graph::Fabric<WorldElem, M>,
     router: ElementId,
     subnet: &Subnet,
     subnet6: Option<&Subnet6>,
@@ -1775,7 +1775,7 @@ mod tests {
     }
 
     impl Answers {
-        fn answer() -> Option<Box<dyn tcp::Answer>> {
+        fn answer() -> Option<Box<tcp::DynAnswer>> {
             Some(Box::new(|syn: &tcp::Syn<'_>| {
                 if syn.options.contains(&tcp::TcpOption::Unknown {
                     kind: 253,

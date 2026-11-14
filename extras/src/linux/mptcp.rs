@@ -759,14 +759,14 @@ pub fn listener(
         tokens: tokens.clone(),
         port: number,
     });
-    let joins = Arc::new(Mutex::new(JoinCookies::new(fcx.random_u64())));
+    let secret = fcx.random_u64();
     let fcx = fcx.clone();
     let timestamp = Arc::new(timestamp);
     port.answer = Some(AnswerFor::exclusive(move || {
         Box::new(Answers {
             tokens: tokens.clone(),
             port: number,
-            joins: joins.clone(),
+            joins: JoinCookies::new(secret),
             fcx: fcx.clone(),
             timestamp: timestamp.clone(),
         })
@@ -778,13 +778,16 @@ pub fn listener(
 struct Answers {
     tokens: Arc<Tokens>,
     port: u16,
-    joins: Arc<Mutex<JoinCookies>>,
+    /// The joins it answered with SYN cookies, its own.
+    joins: JoinCookies,
     fcx: Cx,
     timestamp: Arc<dyn Fn() -> u32 + Send + Sync>,
 }
 
 impl Answer for Answers {
-    fn syn(&self, syn: &Syn<'_>) -> SynAnswer {
+    type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
+    fn syn(&mut self, syn: &Syn<'_>) -> SynAnswer {
         let answer = answer_syn(syn, self.port, &self.tokens, || self.fcx.random_u64());
         let offer = SynOffer::read(syn.options);
         if let (true, None, Some((token, _)), SynAnswer::Accept(added)) =
@@ -798,41 +801,36 @@ impl Answer for Answers {
                 syn_ack_ipv4: syn.to.is_ipv4().then(|| ipv4.options.into()),
             };
             let cookie = JoinCookie { token, kept };
-            self.joins
-                .lock()
-                .save(syn.seq, syn.from.port(), self.port, cookie);
+            self.joins.save(syn.seq, syn.from.port(), self.port, cookie);
         }
         answer
     }
 
-    fn ipv4_options(&self, syn: &Syn<'_>) -> Option<fictionet::stdlib::network::ip::Ipv4Reply> {
+    fn ipv4_options(&mut self, syn: &Syn<'_>) -> Option<fictionet::stdlib::network::ip::Ipv4Reply> {
         super::syn_ipv4_options(syn, (self.timestamp)())
     }
 
     fn retransmit_ipv4_options(
-        &self,
+        &mut self,
         handshake: &Handshake,
     ) -> Option<Vec<fictionet::stdlib::network::ip::Ipv4Option>> {
         super::handshake_ipv4_options(handshake, (self.timestamp)())
     }
 
-    fn cookie(&self, from: SocketAddr, handshake: &Handshake) -> Option<Kept> {
+    fn cookie(&mut self, from: SocketAddr, handshake: &Handshake) -> Option<Kept> {
         // Only an ACK with MP_JOIN alone looks for what a join kept.
         let (None, Some(_)) = read_ack(&handshake.ack, handshake.ack_payload) else {
             return None;
         };
-        let cookie = self
-            .joins
-            .lock()
-            .take(handshake.irs, from.port(), self.port)?;
+        let cookie = self.joins.take(handshake.irs, from.port(), self.port)?;
         self.tokens.knows(cookie.token).then_some(cookie.kept)
     }
 
-    fn ack(&self, handshake: &Handshake) -> AckAnswer {
+    fn ack(&mut self, handshake: &Handshake) -> AckAnswer {
         answer_ack(handshake, &self.tokens)
     }
 
-    fn segments(&self, handshake: &Handshake) -> Option<Box<dyn Segments>> {
+    fn segments(&mut self, handshake: &Handshake) -> Option<Box<dyn Segments>> {
         let (key, level) = match complete(handshake) {
             Completion::Mptcp(n) => (
                 n.keys.local,
@@ -961,6 +959,110 @@ mod tests {
             assert!(self.0.upgrade().unwrap().0.try_lock().is_some());
             self.1.store(true, Ordering::SeqCst);
         }
+    }
+
+    /// The ACK of a join answered with a SYN cookie, from `their_random`'s
+    /// sender to the SYN-ACK that carried `our_random`, with the HMAC of
+    /// `keys` (or a wrong one), returning the cookie of the SYN with
+    /// sequence number `irs`.
+    fn join_ack(
+        keys: KeyPair,
+        their_random: u32,
+        our_random: u32,
+        right: bool,
+        irs: u32,
+    ) -> Handshake {
+        let full = join_hmac(keys.remote, keys.local, their_random, our_random);
+        let mut hmac = [0; 20];
+        hmac.copy_from_slice(&full[..20]);
+        if !right {
+            hmac[0] ^= 1;
+        }
+        Handshake {
+            origin: fictionet::stdlib::network::tcp::HandshakeOrigin::Cookie,
+            syn: None,
+            syn_ack: None,
+            syn_ipv4: None,
+            syn_ack_ipv4: None,
+            ack: vec![option(MptcpOption::Join(Join::Ack { hmac }))].into(),
+            ack_payload: 0,
+            irs,
+            iss: 5000,
+        }
+    }
+
+    #[test]
+    fn a_join_answered_with_a_cookie_is_checked_against_what_the_answer_kept() {
+        fictionet::block_on(fictionet::run(
+            fictionet::Seed::from_u64(7),
+            |fcx| async move {
+                let tokens = Arc::new(Tokens::default());
+                let keys = KeyPair {
+                    local: 1,
+                    remote: 2,
+                };
+                let opened = tokens.open(keys, 80).unwrap();
+                let mut answers = Answers {
+                    tokens: tokens.clone(),
+                    port: 80,
+                    joins: JoinCookies::new(fcx.random_u64()),
+                    fcx: fcx.clone(),
+                    timestamp: Arc::new(|| 0),
+                };
+                let their_random = 0x1234_5678;
+                let syn_options = [option(MptcpOption::Join(Join::Syn {
+                    backup: false,
+                    address_id: 1,
+                    token: opened.token,
+                    random: their_random,
+                }))];
+                let to: SocketAddr = "10.0.0.2:80".parse().unwrap();
+                let from: SocketAddr = "192.0.2.1:40000".parse().unwrap();
+                let syn = Syn {
+                    options: &syn_options,
+                    ipv4_options: &[],
+                    to,
+                    from,
+                    seq: 1000,
+                    cookie: true,
+                };
+                let SynAnswer::Accept(added) = answers.syn(&syn) else {
+                    panic!("a join for an open connection is answered");
+                };
+                let our_random = mptcp_options(&added)
+                    .find_map(|o| match o {
+                        MptcpOption::Join(Join::SynAck { random, .. }) => Some(random),
+                        _ => None,
+                    })
+                    .expect("the SYN-ACK carries MP_JOIN");
+                // A wrong HMAC is refused, once the cookie gave back what
+                // the SYN carried.
+                let mut wrong = join_ack(keys, their_random, our_random, false, 1000);
+                let kept = answers.cookie(from, &wrong).expect("the join was kept");
+                assert_eq!(kept.syn.as_ref(), &syn_options[..]);
+                (wrong.syn, wrong.syn_ack) = (Some(kept.syn), Some(kept.syn_ack));
+                assert!(matches!(answers.ack(&wrong), AckAnswer::Refuse(_)));
+                // What was kept is taken once: the slot is empty now.
+                assert!(answers.cookie(from, &wrong).is_none());
+                // Kept again by another copy of the SYN, the right HMAC is
+                // taken.
+                let SynAnswer::Accept(added) = answers.syn(&syn) else {
+                    panic!("a join for an open connection is answered");
+                };
+                let our_random = mptcp_options(&added)
+                    .find_map(|o| match o {
+                        MptcpOption::Join(Join::SynAck { random, .. }) => Some(random),
+                        _ => None,
+                    })
+                    .expect("the SYN-ACK carries MP_JOIN");
+                let mut right = join_ack(keys, their_random, our_random, true, 1000);
+                let kept = answers.cookie(from, &right).expect("the join was kept");
+                (right.syn, right.syn_ack) = (Some(kept.syn), Some(kept.syn_ack));
+                assert_eq!(answers.ack(&right), AckAnswer::Accept);
+                Ok(())
+            },
+        ))
+        .unwrap();
     }
 
     #[test]

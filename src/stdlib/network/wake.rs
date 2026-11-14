@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use fictionet::stdlib::network::Accepted;
 use fictionet::world::Env;
 use fictionet_buf::StackWake;
 
@@ -15,7 +16,9 @@ use fictionet_buf::StackWake;
 /// A world with no async code, as every world that forks, uses `()`: its
 /// connections hold nothing for it, and a layer's waker wakes nothing. The
 /// run uses its own, which keeps an ask of the proc that a waker answers.
-pub trait ConnectionWake<S, P>: Default {
+/// The [`StackWake`] it names holds an atomic. It is the run's bridge to
+/// async code, and it goes with that bridge once programs are procs.
+pub trait ConnectionWake<S, P> {
     /// Waits for the next wake, in the step of the proc that holds it.
     fn arm(&mut self, env: &mut Env<'_, S, P>);
 
@@ -25,6 +28,14 @@ pub trait ConnectionWake<S, P>: Default {
 
     /// Stops waiting, as the proc ends or is cancelled.
     fn forget(&mut self, env: &mut Env<'_, S, P>);
+
+    /// The connection's handshake is done, and the machine that accepted
+    /// it has queued `accepted` for the program listening on its port. A
+    /// wake that holds what the program takes the connection through hands
+    /// it to the listener now, under `accepted`'s proc, so that nothing is
+    /// held for the program while the handshake is under way: a proc that
+    /// ends before this drops what it held with it.
+    fn established(&mut self, env: &mut Env<'_, S, P>, accepted: &Accepted);
 }
 
 /// Nothing wakes the proc: a world with no async code.
@@ -36,4 +47,6 @@ impl<S, P> ConnectionWake<S, P> for () {
     }
 
     fn forget(&mut self, _: &mut Env<'_, S, P>) {}
+
+    fn established(&mut self, _: &mut Env<'_, S, P>, _: &Accepted) {}
 }

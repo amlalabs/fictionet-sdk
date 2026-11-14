@@ -632,7 +632,7 @@ struct Slot {
 /// once and keeps its slots. Transport changes and application credit
 /// share the socket set's retained queue.
 pub(super) struct Sockets {
-    set: SocketSet<SegmentsOnWire>,
+    set: SocketSet<Answered>,
     /// One per slot of `set`, empty slots included.
     slots: Vec<Slot>,
     /// How many slots hold a socket.
@@ -974,7 +974,7 @@ pub(super) struct Listen {
     /// How many more connections the layer above accepts.
     accept: usize,
     /// Its say in its handshakes: [`Listener::answer`].
-    answer: Option<Box<dyn Answer>>,
+    answer: Option<Box<DynAnswer>>,
 }
 
 impl Listen {
@@ -1514,8 +1514,8 @@ impl TcpLayer {
                         && local.is_ipv4()
                         && let Some(answer) = self
                             .listeners
-                            .get(&local.port())
-                            .and_then(|listener| listener.answer.as_ref())
+                            .get_mut(&local.port())
+                            .and_then(|listener| listener.answer.as_mut())
                     {
                         refreshed = answer.retransmit_ipv4_options(&c.handshake);
                     }
@@ -1526,24 +1526,8 @@ impl TcpLayer {
                 echo_congestion(packet, ip.payload.clone(), local.ip(), remote.ip());
             }
         }
-        if let Some(options) = refreshed
-            && let Ok(mut bytes) = encode_ipv4_options(&options)
-        {
-            bytes.resize(bytes.len().div_ceil(4) * 4, 0);
-            let header_len = 20 + bytes.len();
-            let Ok(length) = u16::try_from(packet.len() + header_len - ip.payload.start) else {
-                return;
-            };
-            // The header grows, so the packet is written again with the new
-            // options in place of the old.
-            let mut rebuilt = Vec::with_capacity(packet.len() + bytes.len());
-            rebuilt.extend_from_slice(&packet[..20]);
-            rebuilt.extend_from_slice(&bytes);
-            rebuilt.extend_from_slice(&packet[ip.payload.start..]);
-            rebuilt[0] = 0x40 | (header_len / 4) as u8;
-            rebuilt[2..4].copy_from_slice(&length.to_be_bytes());
-            fictionet::stdlib::network::ip::set_header_checksum(&mut rebuilt[..header_len]);
-            *packet = Packet::new(rebuilt);
+        if let Some(options) = refreshed {
+            super::accept::with_ipv4_options(packet, ip.payload.start, &options);
         }
     }
 
@@ -1965,7 +1949,7 @@ impl TcpLayer {
         now: smoltcp::time::Instant,
     ) -> Option<Attempt> {
         let (src, dst) = (arrived.from, arrived.to);
-        let l = &self.listeners[&dst.port()];
+        let l = self.listeners.get_mut(&dst.port()).expect("a listener");
         let peer_full = self
             .settings
             .backlog_per_peer
@@ -2002,7 +1986,7 @@ impl TcpLayer {
             seq: arrived.seq,
             cookie,
         };
-        let added = match l.answer.as_ref().map(|answer| answer.syn(&asked)) {
+        let added = match l.answer.as_mut().map(|answer| answer.syn(&asked)) {
             None => Vec::new(),
             Some(SynAnswer::Accept(added)) => added,
             Some(SynAnswer::Refuse(refusal)) => {
@@ -2017,7 +2001,7 @@ impl TcpLayer {
             return None;
         };
         let ipv4_reply = if dst.is_ipv4() {
-            l.answer.as_ref().map_or_else(
+            l.answer.as_mut().map_or_else(
                 || Some(Ipv4Reply::default()),
                 |answer| answer.ipv4_options(&asked),
             )?
@@ -2224,7 +2208,7 @@ impl TcpLayer {
         if c.handshake.syn_ack.is_none()
             && let Some(kept) = l
                 .answer
-                .as_ref()
+                .as_mut()
                 .and_then(|a| a.cookie(arrived.from, &c.handshake))
         {
             c.handshake.syn = Some(kept.syn);
@@ -2235,11 +2219,11 @@ impl TcpLayer {
         let handshake = &self.sockets.conn(h).expect("a connection").handshake;
         let answer = l
             .answer
-            .as_ref()
+            .as_mut()
             .map_or(AckAnswer::Accept, |a| a.ack(handshake));
         match answer {
             AckAnswer::Accept => {
-                if let Some(segments) = l.answer.as_ref().and_then(|a| a.segments(handshake)) {
+                if let Some(segments) = l.answer.as_mut().and_then(|a| a.segments(handshake)) {
                     let wire: Vec<_> = handshake
                         .ack
                         .iter()
@@ -2249,7 +2233,7 @@ impl TcpLayer {
                         .expect("received handshake options fit a TCP header");
                     let irs = handshake.irs;
                     let s = self.sockets.get_mut(h);
-                    s.set_segment_options(SegmentsOnWire(segments));
+                    s.set_segment_options(Answered(segments));
                     s.process_handshake_data(irs.wrapping_add(1), &options);
                 }
                 if arrived.from.port() == 0

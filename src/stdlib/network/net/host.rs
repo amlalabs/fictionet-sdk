@@ -7,12 +7,13 @@ use std::net::SocketAddr;
 use fictionet::stdlib::layer::Layer;
 use fictionet::stdlib::network::icmp;
 use fictionet::stdlib::network::ip::{self, Header};
-use fictionet::stdlib::network::tcp::{self, ConnectionProc, Keys, Settings, Wire};
+use fictionet::stdlib::network::tcp::{
+    self, Attempt, ConnectionProc, Keys, SegmentsIn, Settings, Wire,
+};
 use fictionet::stdlib::network::{Flow, Listeners, MachineId, Network, Port, Protocol};
 use fictionet::world::{BudgetId, Env, LinkEnd};
 use fictionet::{Packet, Seed, Stream};
 use fictionet_buf::Fork;
-use smoltcp::socket::tcp::SegmentOptions;
 
 use super::{Machine, MachineOut};
 
@@ -22,27 +23,31 @@ use super::{Machine, MachineOut};
 pub trait Listener {
     /// The stack above each connection.
     type Stack: Layer;
-    /// The options each connection puts on its segments.
+    /// The options each connection puts on its segments, and so whether the
+    /// listener has a say in its handshakes: [`NoSegments`](tcp::NoSegments)
+    /// for none, [`Answered`](tcp::Answered) for an [`Answer`](tcp::Answer)
+    /// the listener owns, which the world's state hands out by port
+    /// ([`Answers`](tcp::Answers)).
     type Segments;
     /// What gets each connection's proc stepped again when a layer of its
-    /// stack is woken: `()` in a world that forks, the run's
-    /// [`RunWake`](fictionet::RunWake) in a run.
-    type Wake: Default;
+    /// stack is woken, and what it hands the program at the end of its
+    /// handshake ([`ConnectionWake::established`](fictionet::stdlib::network::ConnectionWake::established)):
+    /// `()` in a world that forks, the run's [`RunWake`](fictionet::RunWake)
+    /// in a run.
+    type Wake;
 
-    /// The stack for a new connection. A run's listener puts its
-    /// program's job region in it, so the connection's work runs in the
-    /// program's region.
-    fn stack(&self) -> Self::Stack;
-
-    /// The options for a new connection's segments. Default none.
-    fn segments(&self) -> Option<Self::Segments> {
-        None
-    }
+    /// The stack for a new connection on `flow`, which names the peer, with
+    /// what wakes it, or `None` to refuse it: the SYN then gets a RST, as a
+    /// closed port's does. A run's listener puts its program's job region
+    /// in the stack, so the connection's work runs in the program's region.
+    fn stack(&self, flow: &Flow) -> Option<(Self::Stack, Self::Wake)>;
 
     /// The program's node, where each connection's proc and inbox count.
     /// It must be the network proc's node or under it, as a node the
-    /// world makes in [`Programs::start`] is.
-    fn node(&self) -> BudgetId;
+    /// world makes in [`Programs::start`] is. `None` for a program that
+    /// has no node there, as a run's task: its connections count in the
+    /// machine's node, which the machine makes as it opens.
+    fn node(&self) -> Option<BudgetId>;
 
     /// The bytes each connection's inbox holds. Default as many as its
     /// window.
@@ -98,6 +103,9 @@ pub trait Programs<P>: Sized {
 /// - Anything else is dropped.
 pub struct EndHost<L> {
     machine: MachineId,
+    /// Its node, under the network proc's: where the connections of a
+    /// listener with no node of its own count.
+    node: BudgetId,
     /// Where its connections post what they send.
     post: LinkEnd,
     /// The key of its connections' initial sequence numbers.
@@ -134,6 +142,7 @@ impl<L> Fork for EndHost<L> {
     fn fork(&self) -> EndHost<L> {
         EndHost {
             machine: self.machine,
+            node: self.node,
             post: self.post,
             keys: self.keys.fork(),
             entropy: self.entropy.fork(),
@@ -147,13 +156,17 @@ where
     S: Listeners<L> + Programs<P>,
     P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
     L: Listener,
-    L::Segments: SegmentOptions,
+    L::Segments: SegmentsIn<S>,
 {
     fn open(env: &mut Env<'_, S, P>, machine: MachineId, post: LinkEnd) -> Option<Self> {
         let mut entropy = S::start(env, machine)?;
         let keys = Keys::new(&mut entropy);
+        // It bounds nothing of its own: what it holds counts in the
+        // network proc's node.
+        let node = env.child_budget(usize::MAX);
         Some(EndHost {
             machine,
+            node,
             post,
             keys,
             entropy,
@@ -188,8 +201,8 @@ impl<L: Listener> EndHost<L> {
         out: &mut MachineOut,
     ) where
         S: Listeners<L>,
+        L::Segments: SegmentsIn<S>,
         P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
-        L::Segments: SegmentOptions,
     {
         let Some((number, remote, flags)) = ports(header, &packet) else {
             return;
@@ -230,31 +243,38 @@ impl<L: Listener> EndHost<L> {
             }
             return;
         }
+        let lease = listened.lease();
         let listener = listened.listener();
         let ring = listener.post();
-        let (node, room, stack, segments, settings, wire) = (
+        let (stack, node, room, settings, wire) = (
+            listener.stack(&flow),
             listener.node(),
             listener.room(),
-            listener.stack(),
-            listener.segments(),
             listener.settings(),
             listener.wire(),
         );
+        let Some((stack, wake)) = stack else {
+            self.refuse(env, &packet, out);
+            return;
+        };
         let into = tcp::Accept {
             to_net: self.post,
-            node,
+            node: node.unwrap_or(self.node),
             room,
             stack,
-            segments,
+            wake,
+            lease,
             settings,
             wire,
             entropy: self.connection_entropy(),
         };
-        if let Some(proc) = tcp::accept(env, &self.keys, flow, packet, into) {
+        match tcp::accept(env, &self.keys, flow, packet, into) {
             // The program hears of the connection once its handshake is
             // done, so a SYN that is never answered, as a scan's, is no
             // accepted connection.
-            env.state().network().await_handshake(flow, proc, ring);
+            Attempt::Opened(proc) => env.state().network().await_handshake(flow, proc, ring),
+            Attempt::Refused(rst) => out.send(rst),
+            Attempt::Dropped => {}
         }
     }
 
