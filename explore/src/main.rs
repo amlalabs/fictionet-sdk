@@ -2490,13 +2490,23 @@ fn http2_flow_rules() -> usize {
 
     let mut failures = 0;
 
-    // Http2Rfc_base's alphabet with four client frames, explored once from
+    // Http2Rfc_base: its alphabet with the values the peer chooses small,
+    // five client frames, explored once from each path of its first two
+    // choices; the same frames at full scale, four client frames, once from
     // each first choice; and the receive windows at their edges.
+    let small = layer::rfc::small(5, C::Correct, Rule::ALL);
+    failures += usize::from(!split_holds(
+        "Http2 flow and SETTINGS rules, small values, five client frames",
+        &small,
+        session::prefixes(&small, 2),
+        LARGE,
+    ));
     let base = layer::rfc::base(4, C::Correct, Rule::ALL);
     failures += usize::from(!split_holds(
-        "Http2 flow and SETTINGS rules, four client frames",
+        "Http2 flow and SETTINGS rules, full scale, four client frames",
         &base,
         session::prefixes(&base, 1),
+        BOUNDS,
     ));
     failures += usize::from(!check(
         "Http2 receive windows at their edges",
@@ -2545,7 +2555,7 @@ fn http2_flow_rules() -> usize {
     ] {
         let rules = std::slice::from_ref(rule_static(rule));
         let model = match frames {
-            Some(frames) => layer::rfc::base(frames, control, rules),
+            Some(frames) => layer::rfc::small(frames, control, rules),
             None => layer::rfc::windows(control, rules),
         };
         let model = layer::Connection {
@@ -2626,6 +2636,7 @@ fn http2_flow_rules() -> usize {
         "Session flow and SETTINGS rules, six steps",
         &direction,
         session::prefixes(&direction, 2),
+        BOUNDS,
     ));
     // Each control with as many steps as the shortest break takes.
     for (control, rule, steps) in [
@@ -2661,7 +2672,12 @@ fn http2_flow_rules() -> usize {
 
 /// Explores `model` from each of `prefixes`, prints one line for all of
 /// them and one for each that does not hold, and says whether all held.
-fn split_holds<M: Model>(name: &str, model: &M, prefixes: Vec<Vec<M::Choice>>) -> bool {
+fn split_holds<M: Model>(
+    name: &str,
+    model: &M,
+    prefixes: Vec<Vec<M::Choice>>,
+    bounds: Bounds,
+) -> bool {
     use fictionet_explore::http2_session::AfterPrefix;
 
     let began = Instant::now();
@@ -2669,7 +2685,7 @@ fn split_holds<M: Model>(name: &str, model: &M, prefixes: Vec<Vec<M::Choice>>) -
     let mut held = true;
     for prefix in prefixes {
         let split = AfterPrefix { model, prefix };
-        let report = explore(&split, BOUNDS);
+        let report = explore(&split, bounds);
         states += report.states;
         transitions += report.transitions;
         splits += 1;
@@ -2679,6 +2695,8 @@ fn split_holds<M: Model>(name: &str, model: &M, prefixes: Vec<Vec<M::Choice>>) -
                 split.prefix
             );
             held = false;
+        } else if report.states >= 1_000_000 {
+            println!("  {name}, after {:?}: {report}", split.prefix);
         }
     }
     let mark = if held { "ok" } else { "FAILED" };
