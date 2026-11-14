@@ -23,13 +23,14 @@ For a replacement lane with a short proof budget, use
 one harness at a time. It builds the harness first, in a scope of its
 own capped by `--build-memory-gib` (16 by default), and then checks it
 in a scope capped by `--memory-gib` (12 by default), with sixty seconds
-for the solver. The check gets 12 GiB because Kani links and instruments
-the whole `fictionet` crate in the same scope as CBMC, before the solver
-starts, and that takes more than 4 GiB; the solver stays held to sixty
-seconds. Kani's work before the solver has no time limit; xtask prints
-its time beside the solver's, so a slow one shows. Still open: a slimmer
-proof crate for each harness, so that the work before the solver fits
-in a few GiB again. The codec, observer and dissector replacements ran
+for CBMC: reading the harness's program, its symbolic execution, which
+unwinds loops and recursion, and the SAT solve. The check gets 12 GiB
+because Kani links and instruments the whole `fictionet` crate in the
+same scope, before CBMC starts, and that takes more than 4 GiB; CBMC
+stays held to sixty seconds. Kani's work before CBMC has no time limit;
+xtask prints its time beside CBMC's, so a slow one shows, and names each
+harness that timed out. Still open: a slimmer proof crate for each
+harness, so that the work before CBMC fits in a few GiB again. The codec, observer and dissector replacements ran
 with a 4 GiB check and record timeouts as open proofs. Their Rust
 exploration commands are in the area table below.
 
