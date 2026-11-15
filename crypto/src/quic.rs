@@ -152,4 +152,3 @@ pub fn verify_retry_tag(
     let (key, nonce) = version.retry_parameters();
     Aes128Gcm::new(&key)?.open(&nonce, pseudo_packet, &mut [], tag)
 }
-

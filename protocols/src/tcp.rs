@@ -19,6 +19,7 @@
 
 use fictionet_codec::emit::{PutArray, PutBytes};
 use fictionet_codec::parse::{Seq, Span, rest};
+use fictionet_codec::view::{Name, Place, Show, Value, View};
 use fictionet_codec::{Emit, Fed, Parse};
 
 /// The fixed header length.
@@ -499,11 +500,330 @@ impl Parse for Options {
     }
 }
 
+impl Show for HeaderParser {
+    fn show<V: View>(&self, found: &Header, place: Place<'_>, view: &mut V) {
+        let start = place.at.start;
+        view.open(Name::Is("header"), place.at);
+        for (name, from, to, value) in [
+            ("source", 0, 2, u128::from(found.source)),
+            ("destination", 2, 4, u128::from(found.destination)),
+            ("sequence", 4, 8, u128::from(found.sequence)),
+            ("acknowledgment", 8, 12, u128::from(found.acknowledgment)),
+        ] {
+            view.field(
+                Name::Is(name),
+                Span {
+                    start: start.saturating_add(from),
+                    end: start.saturating_add(to),
+                },
+                Value::Number(value),
+            );
+        }
+        let offset = Span {
+            start: start.saturating_add(12),
+            end: start.saturating_add(13),
+        };
+        view.field(
+            Name::Is("data_offset"),
+            offset,
+            Value::Bits {
+                value: (HEADER_LEN.saturating_add(found.options.len()) / 4) as u64,
+                below: 4,
+                width: 4,
+            },
+        );
+        let reserved = match offset.of(place.input).and_then(|bytes| bytes.first()) {
+            Some(byte) => Value::Bits {
+                value: u64::from(byte & 15),
+                below: 0,
+                width: 4,
+            },
+            None => Value::Missing,
+        };
+        view.field(Name::Is("reserved"), offset, reserved);
+        for (name, from, to, value) in [
+            ("flags", 13, 14, u128::from(found.flags)),
+            ("window", 14, 16, u128::from(found.window)),
+            ("checksum", 16, 18, u128::from(found.checksum)),
+            ("urgent_pointer", 18, 20, u128::from(found.urgent_pointer)),
+        ] {
+            view.field(
+                Name::Is(name),
+                Span {
+                    start: start.saturating_add(from),
+                    end: start.saturating_add(to),
+                },
+                Value::Number(value),
+            );
+        }
+        let options = Span {
+            start: start.saturating_add(HEADER_LEN),
+            end: place.at.end,
+        };
+        view.field(Name::Is("options"), options, place.bytes(options));
+        view.close();
+    }
+}
+
+impl TcpOption {
+    fn show<V: View>(&self, place: Place<'_>, view: &mut V) {
+        let start = place.at.start;
+        let span = |from: usize, to: usize| Span {
+            start: start.saturating_add(from),
+            end: start.saturating_add(to),
+        };
+        let kind = match self {
+            Self::End => 0,
+            Self::Nop => 1,
+            Self::MaximumSegmentSize(_) => 2,
+            Self::WindowScale(_) => 3,
+            Self::Timestamp { .. } => 8,
+            Self::Other { kind, .. } => *kind,
+        };
+        view.open(Name::Is("option"), place.at);
+        view.field(
+            Name::Is("kind"),
+            span(0, 1),
+            Value::Number(u128::from(kind)),
+        );
+        if !matches!(self, Self::End | Self::Nop) {
+            view.field(
+                Name::Is("length"),
+                span(1, 2),
+                Value::Number(place.at.len() as u128),
+            );
+        }
+        match self {
+            Self::MaximumSegmentSize(value) => view.field(
+                Name::Is("maximum_segment_size"),
+                span(2, 4),
+                Value::Number(u128::from(*value)),
+            ),
+            Self::WindowScale(value) => view.field(
+                Name::Is("window_scale"),
+                span(2, 3),
+                Value::Number(u128::from(*value)),
+            ),
+            Self::Timestamp { value, echo } => {
+                view.field(
+                    Name::Is("timestamp"),
+                    span(2, 6),
+                    Value::Number(u128::from(*value)),
+                );
+                view.field(
+                    Name::Is("echo"),
+                    span(6, 10),
+                    Value::Number(u128::from(*echo)),
+                );
+            }
+            Self::Other { .. } => {
+                let data = Span {
+                    start: start.saturating_add(2),
+                    end: place.at.end,
+                };
+                view.field(Name::Is("data"), data, place.bytes(data));
+            }
+            Self::End | Self::Nop => {}
+        }
+        view.close();
+    }
+}
+
+impl Show for OptionParser {
+    fn show<V: View>(&self, found: &TcpOption, place: Place<'_>, view: &mut V) {
+        found.show(place, view);
+    }
+}
+
+impl Show for Options {
+    fn show<V: View>(&self, found: &OptionEvent, place: Place<'_>, view: &mut V) {
+        match found {
+            OptionEvent::Option(option) => option.show(place, view),
+            OptionEvent::End => view.field(Name::Is("padding"), place.at, place.bytes(place.at)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::drive::{Token, emit_in, same_however_cut};
     use fictionet_codec::checksum::Internet;
+
+    #[test]
+    fn packet_views_name_each_header_and_option_field_on_its_wire_bytes() -> Result<(), Error> {
+        use crate::drive::{Kept, Tree};
+        use etherparse::{TcpHeader, TcpHeaderSlice, TcpOptionElement};
+        use fictionet_codec::view::{Print, read};
+
+        for variant in 0..3 {
+            let mut packet = TcpHeader::new(49152, 443, 0x1234abcd, 32768);
+            packet.acknowledgment_number = 0x87654321;
+            packet.syn = true;
+            packet.ack = true;
+            packet.checksum = 0xabcd;
+            packet.urgent_pointer = 17;
+            if variant == 0 {
+                packet
+                    .set_options_raw(&[1, 253, 5, 7, 8, 9, 0, 0])
+                    .map_err(|_| Error::Length)?;
+            } else if variant == 1 {
+                packet
+                    .set_options(&[
+                        TcpOptionElement::MaximumSegmentSize(1440),
+                        TcpOptionElement::Noop,
+                        TcpOptionElement::WindowScale(7),
+                        TcpOptionElement::Timestamp(0x12345678, 0xabcdef01),
+                    ])
+                    .map_err(|_| Error::Length)?;
+            }
+            let encoded = packet.to_bytes();
+            let theirs = TcpHeaderSlice::from_slice(&encoded).map_err(|_| Error::Length)?;
+            for base in [0usize, 7] {
+                let mut wire = vec![0; base];
+                wire.extend_from_slice(&encoded);
+                let mut header = Tree::default();
+                assert_eq!(
+                    read(&mut Header::parser(), &wire, base, &mut header)?,
+                    wire.len()
+                );
+                header.closed();
+                header.covers(Span {
+                    start: base,
+                    end: wire.len(),
+                });
+                let fields = [
+                    ("source", 0, 2),
+                    ("destination", 2, 4),
+                    ("sequence", 4, 8),
+                    ("acknowledgment", 8, 12),
+                    ("data_offset", 12, 13),
+                    ("reserved", 12, 13),
+                    ("flags", 13, 14),
+                    ("window", 14, 16),
+                    ("checksum", 16, 18),
+                    ("urgent_pointer", 18, 20),
+                    ("options", HEADER_LEN, theirs.slice().len()),
+                ];
+                assert_eq!(header.leaves.len(), fields.len());
+                for (leaf, (name, from, to)) in header.leaves.iter().zip(fields) {
+                    assert_eq!(leaf.path, [Name::Is("header"), Name::Is(name)]);
+                    assert_eq!(
+                        leaf.span,
+                        Span {
+                            start: base + from,
+                            end: base + to
+                        }
+                    );
+                    let bytes = leaf.span.of(&wire).ok_or(Error::Span)?;
+                    match &leaf.value {
+                        Kept::Number(value) => assert_eq!(
+                            *value,
+                            bytes.iter().fold(0u128, |n, b| n << 8 | u128::from(*b))
+                        ),
+                        Kept::Bits {
+                            value,
+                            below,
+                            width,
+                        } => {
+                            let byte = *bytes.first().ok_or(Error::Span)?;
+                            assert_eq!(*value, u64::from(byte) >> below & ((1u64 << width) - 1));
+                        }
+                        value => assert_eq!(*value, Kept::Bytes(bytes.to_vec())),
+                    }
+                }
+
+                let mut options = Tree::default();
+                let first = base + HEADER_LEN;
+                assert_eq!(
+                    read(&mut Options::new(), &wire, first, &mut options)?,
+                    wire.len()
+                );
+                options.closed();
+                options.covers(Span {
+                    start: first,
+                    end: wire.len(),
+                });
+                let mut expected = Vec::new();
+                let mut at = first;
+                while at < wire.len() {
+                    let kind = *wire.get(at).ok_or(Error::Span)?;
+                    let length = if kind <= 1 {
+                        1
+                    } else {
+                        usize::from(*wire.get(at + 1).ok_or(Error::Span)?)
+                    };
+                    let first_field = expected.len();
+                    expected.push(("kind", at, at + 1));
+                    if kind > 1 {
+                        expected.push(("length", at + 1, at + 2));
+                    }
+                    match kind {
+                        2 => expected.push(("maximum_segment_size", at + 2, at + 4)),
+                        3 => expected.push(("window_scale", at + 2, at + 3)),
+                        8 => {
+                            expected.push(("timestamp", at + 2, at + 6));
+                            expected.push(("echo", at + 6, at + 10));
+                        }
+                        0 | 1 => {}
+                        _ => expected.push(("data", at + 2, at + length)),
+                    }
+                    let mut single = Tree::default();
+                    assert_eq!(
+                        read(&mut TcpOption::parser(), &wire, at, &mut single)?,
+                        at + length
+                    );
+                    single.closed();
+                    single.covers(Span {
+                        start: at,
+                        end: at + length,
+                    });
+                    let fields = expected.get(first_field..).ok_or(Error::Span)?;
+                    assert_eq!(single.leaves.len(), fields.len());
+                    for (leaf, &(name, start, end)) in single.leaves.iter().zip(fields) {
+                        assert_eq!(leaf.path, [Name::Is("option"), Name::Is(name)]);
+                        assert_eq!(leaf.span, Span { start, end });
+                        let bytes = leaf.span.of(&wire).ok_or(Error::Span)?;
+                        match &leaf.value {
+                            Kept::Number(value) => assert_eq!(
+                                *value,
+                                bytes.iter().fold(0u128, |n, b| n << 8 | u128::from(*b))
+                            ),
+                            value => assert_eq!(*value, Kept::Bytes(bytes.to_vec())),
+                        }
+                    }
+                    at += length;
+                    if kind == 0 {
+                        break;
+                    }
+                }
+                expected.push(("padding", at, wire.len()));
+                assert_eq!(options.leaves.len(), expected.len());
+                for (leaf, (name, start, end)) in options.leaves.iter().zip(expected) {
+                    let path = if name == "padding" {
+                        vec![Name::Is(name)]
+                    } else {
+                        vec![Name::Is("option"), Name::Is(name)]
+                    };
+                    assert_eq!(leaf.path, path);
+                    assert_eq!(leaf.span, Span { start, end });
+                    let bytes = leaf.span.of(&wire).ok_or(Error::Span)?;
+                    match &leaf.value {
+                        Kept::Number(value) => assert_eq!(
+                            *value,
+                            bytes.iter().fold(0u128, |n, b| n << 8 | u128::from(*b))
+                        ),
+                        value => assert_eq!(*value, Kept::Bytes(bytes.to_vec())),
+                    }
+                }
+                let mut print = Print::new(String::new());
+                read(&mut Header::parser(), &wire, base, &mut print)?;
+                read(&mut Options::new(), &wire, first, &mut print)?;
+                println!("{}", print.finish().map_err(|_| Error::Value)?);
+            }
+        }
+        Ok(())
+    }
 
     fn option_samples() -> Vec<(TcpOption, Vec<u8>)> {
         let mut values = vec![(TcpOption::End, vec![]), (TcpOption::Nop, vec![])];

@@ -813,7 +813,7 @@ macro_rules! wire {
 /// writes the struct, its parser and its emitter. From a struct over a
 /// number it writes the
 /// bits of that number the same way, and from an enum over a tag a tagged
-/// choice. The [module](crate::layout) lists the wire types and shows each
+/// choice. The [module](mod@crate::layout) lists the wire types and shows each
 /// form. A layout has at least one field or choice, and each ends with a
 /// comma.
 #[macro_export]
