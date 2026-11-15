@@ -7,13 +7,12 @@
 use fictionet_derive::Fork;
 
 use super::{AccountId, Buffer, Mem, Table};
-use crate::kind::Held;
 
 /// Metadata and buffers in wire order.
 ///
 /// The chain's storage is a holding like its buffers. It is first charged
-/// to the account that holds the first buffer pushed, and it moves with
-/// the buffers when the packet is handed over, so whoever holds the
+/// to the account that holds the first buffer pushed, and
+/// [`Mem::adopt_packet`] moves it with the buffers, so whoever holds the
 /// packet pays for all of it.
 #[derive(Debug, Fork)]
 pub struct Packet<M> {
@@ -147,22 +146,18 @@ impl<M> Packet<M> {
         }
         self.meta
     }
+}
 
-    /// Moves every buffer and the chain's storage to `to`, or nothing.
-    /// False, with nothing changed, when `to` has no room for all of it
-    /// or a buffer was given back.
-    pub fn hand(&self, mem: &mut Mem, to: AccountId) -> bool {
-        let (chain, store) = match &self.parts {
+impl Mem {
+    /// Moves a packet's whole charge to the account that now holds it:
+    /// every buffer and the chain's storage, or nothing. False, with
+    /// nothing changed, when `to` has no room for all of it, or is
+    /// closed, or a buffer was given back.
+    pub fn adopt_packet<M>(&mut self, packet: &Packet<M>, to: AccountId) -> bool {
+        let (chain, store) = match &packet.parts {
             Some(parts) => (parts.as_slice(), parts.store()),
             None => (&[][..], None),
         };
-        mem.hand_all(chain, store, to)
-    }
-}
-
-/// The packet moves whole: [`Packet::hand`].
-impl<M> Held for Packet<M> {
-    fn hand(&self, mem: &mut Mem, to: AccountId) -> bool {
-        Packet::hand(self, mem, to)
+        self.hand_all(chain, store, to)
     }
 }
