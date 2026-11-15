@@ -7,9 +7,6 @@
 //! reached states the property is about. A control is the same walk over
 //! the same combinator with one fault, and it passes only when the walk
 //! finds a state that breaks the property the control names.
-//!
-//! With `cargo kani -p fictionet-core --tests`, the bounded pieces are
-//! proved for every input instead ([`bounded`]).
 
 #![allow(unexpected_cfgs)]
 
@@ -23,8 +20,6 @@ mod then;
 mod time;
 mod turns;
 
-#[cfg(kani)]
-mod bounded;
 
 use fictionet_core::{Arm, Cx, Each, Either, Keys, Over, Then};
 

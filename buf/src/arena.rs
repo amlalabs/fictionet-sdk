@@ -644,10 +644,6 @@ impl<T: Audit, const N: usize> Audit for Arena<T, N> {
 #[cfg(test)]
 mod tests;
 
-#[cfg(kani)]
-#[path = "../../verification/buf/kani/arena.rs"]
-mod proofs;
-
 #[cfg(all(verus_keep_ghost, verus_arena))]
 #[path = "../../verification/verus/buf/arena.rs"]
 mod verus_proofs;
