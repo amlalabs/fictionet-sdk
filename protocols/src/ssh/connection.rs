@@ -45,13 +45,21 @@ layout! { pub struct ExitSignal else Error {
     signal: SignalName, core_dumped: Boolean, message: Utf8, language: Language,
 } }
 
-const SIGNALS: &[&[u8]] = &[
+const SIGNALS: [&[u8]; 13] = [
     b"ABRT", b"ALRM", b"FPE", b"HUP", b"ILL", b"INT", b"KILL", b"PIPE", b"QUIT", b"SEGV", b"TERM",
     b"USR1", b"USR2",
 ];
 
 fn signal_name(bytes: &[u8]) -> bool {
-    SIGNALS.contains(&bytes) || bytes.contains(&b'@')
+    let mut found = bytes.contains(&b'@');
+    let mut at = 0usize;
+    while at < SIGNALS.len() && !found {
+        if let Some(name) = SIGNALS.get(at) {
+            found = <[u8] as PartialEq>::eq(bytes, name);
+        }
+        at = at.saturating_add(1);
+    }
+    found
 }
 
 pub struct SignalName;
