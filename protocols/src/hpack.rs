@@ -9,6 +9,7 @@
 
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Arm, Seq, rest};
+use fictionet_codec::view::{Name as FieldName, Place, Show, Value, View};
 use fictionet_codec::{Emit, Fed, Parse, Scratch, Text};
 
 use crate::huffman::{self, Decode, Encode};
@@ -585,6 +586,95 @@ impl<const CAP: usize> Parse for Representations<CAP> {
     }
 }
 
+fn show_literal<V: View>(
+    name: &'static str,
+    literal: Literal,
+    held: &[u8],
+    place: Place<'_>,
+    view: &mut V,
+) {
+    view.open(FieldName::Is(name), place.at);
+    view.field(
+        FieldName::Is("huffman"),
+        place.at,
+        Value::Flag(literal.huffman),
+    );
+    let (span, value) = place.text(literal.value, held);
+    view.field(FieldName::Is("text"), span, value);
+    view.close();
+}
+
+impl<const CAP: usize> Show for LiteralParser<CAP> {
+    fn show<V: View>(&self, found: &Literal, place: Place<'_>, view: &mut V) {
+        show_literal("string", *found, self.held(), place, view);
+    }
+}
+
+fn show_index<V: View>(index: u64, both: bool, place: Place<'_>, view: &mut V) {
+    view.field(
+        FieldName::Is("index"),
+        place.at,
+        Value::Number(index.into()),
+    );
+    if let Some((name, value)) = index
+        .checked_sub(1)
+        .and_then(|index| usize::try_from(index).ok())
+        .and_then(|index| STATIC_TABLE.get(index))
+    {
+        view.field(
+            FieldName::Is("name"),
+            place.at,
+            Value::Text(name.as_bytes()),
+        );
+        if both {
+            view.field(
+                FieldName::Is("value"),
+                place.at,
+                Value::Text(value.as_bytes()),
+            );
+        }
+    }
+}
+
+impl<const CAP: usize> Show for Representations<CAP> {
+    fn show<V: View>(&self, found: &Representation, place: Place<'_>, view: &mut V) {
+        match *found {
+            Representation::End => {}
+            Representation::SizeUpdate(size) => {
+                view.field(
+                    FieldName::Is("table size update"),
+                    place.at,
+                    Value::Number(size.into()),
+                );
+            }
+            Representation::Indexed(index) => {
+                view.open(FieldName::Is("indexed field"), place.at);
+                show_index(index, true, place, view);
+                view.close();
+            }
+            Representation::Literal {
+                name,
+                value,
+                indexing,
+            } => {
+                view.open(FieldName::Is("literal field"), place.at);
+                let indexing = match indexing {
+                    Indexing::Incremental => "incremental",
+                    Indexing::Without => "without",
+                    Indexing::Never => "never",
+                };
+                view.field(FieldName::Is("indexing"), place.at, Value::Word(indexing));
+                match name {
+                    Name::Index(index) => show_index(index, false, place, view),
+                    Name::Literal(name) => show_literal("name", name, self.held(), place, view),
+                }
+                show_literal("value", value, self.held(), place, view);
+                view.close();
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -854,6 +944,66 @@ mod tests {
     fn hpack_unavailable_text_storage_is_an_error() {
         let invalid = literal(0, 10, true);
         assert_eq!(invalid.emitter(&[], &[]).err(), Some(Error::Text));
+    }
+
+    #[test]
+    fn hpack_views_preserve_decoded_text_and_representation_choices() {
+        use crate::drive::{Kept, Tree};
+        use fictionet_codec::view::read;
+
+        let storage = b"custom-keycustom-value";
+        for coded in [false, true] {
+            for indexing in [Indexing::Incremental, Indexing::Without, Indexing::Never] {
+                let message = Representation::Literal {
+                    name: Name::Literal(literal(0, 10, coded)),
+                    value: literal(10, storage.len(), coded),
+                    indexing,
+                };
+                let wire = written(message, storage);
+                let mut tree = Tree::default();
+                let end = read(&mut Representations::<64>::new(), &wire, 0, &mut tree)
+                    .expect("view a field");
+                assert_eq!(end, wire.len());
+                tree.closed();
+                for (name, bytes) in [("name", &storage[..10]), ("value", &storage[10..])] {
+                    let path = [FieldName::Is("literal field"), FieldName::Is(name)];
+                    let mut text = path.to_vec();
+                    text.push(FieldName::Is("text"));
+                    assert_eq!(tree.one(&text).value, Kept::Text(bytes.to_vec()));
+                    let mut flag = path.to_vec();
+                    flag.push(FieldName::Is("huffman"));
+                    assert_eq!(tree.one(&flag).value, Kept::Flag(coded));
+                }
+                let wire = emit_in(
+                    literal(0, storage.len(), coded)
+                        .emitter(&[], storage)
+                        .expect("string"),
+                    7,
+                );
+                let mut tree = Tree::default();
+                read(&mut LiteralParser::<64>::new(), &wire, 0, &mut tree).expect("view a string");
+                tree.closed();
+                assert_eq!(
+                    tree.one(&[FieldName::Is("string"), FieldName::Is("text")])
+                        .value,
+                    Kept::Text(storage.to_vec())
+                );
+            }
+        }
+        for (offset, (name, value)) in STATIC_TABLE.iter().enumerate() {
+            let wire = written(Representation::Indexed(offset as u64 + 1), &[]);
+            let mut tree = Tree::default();
+            read(&mut Representations::<0>::new(), &wire, 0, &mut tree)
+                .expect("view a static reference");
+            tree.closed();
+            for (field, text) in [("name", name), ("value", value)] {
+                assert_eq!(
+                    tree.one(&[FieldName::Is("indexed field"), FieldName::Is(field)])
+                        .value,
+                    Kept::Text(text.as_bytes().to_vec())
+                );
+            }
+        }
     }
 
     #[test]
