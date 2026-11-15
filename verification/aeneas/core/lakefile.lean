@@ -1,11 +1,9 @@
 import Lake
 open Lake DSL
 
-package coreProofs
-
 require aeneas from "/home/souvik/tools/aeneas/backends/lean"
 
-@[default_target]
-lean_lib Shipping where
-  roots := #[`FictionetCore]
-  srcDir := "over"
+package coreProofs where
+  packagesDir := "/home/souvik/tools/aeneas/backends/lean/.lake/packages"
+
+@[default_target] lean_lib FictionetCore
