@@ -1,0 +1,389 @@
+//! EDNS options and Extended DNS Errors, under RFC 6891 and RFC 8914.
+//! Opaque values and validated text remain positions in caller held bytes.
+
+use core::fmt;
+use fictionet_codec::emit::{PutBytes, PutUint};
+use fictionet_codec::parse::{Be, Seq, Span};
+use fictionet_codec::view::{Name, Place, Value, View};
+use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
+use fictionet_core::{SM, Source, Time};
+
+pub const EDE: u16 = 15;
+pub const PADDING: u16 = 12;
+pub const NSID: u16 = 3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    Length,
+    Text,
+    Shape(Flaw),
+}
+
+impl From<Flaw> for Error {
+    fn from(error: Flaw) -> Self {
+        Self::Shape(error)
+    }
+}
+
+layout! {
+    /// One option, including unknown codes, with its data length.
+    pub struct EdnsOption {
+        code: u16 be,
+        data: bytes(u16 be),
+    }
+}
+
+layout! {
+    /// Opaque server identifier data, under RFC 5001.
+    pub struct Nsid else Error {
+        data: bytes where { data.len() <= usize::from(u16::MAX), else Error::Length },
+    }
+}
+
+layout! {
+    /// Padding, under RFC 7830. Receivers allow nonzero octets.
+    pub struct Padding else Error {
+        data: bytes where { data.len() <= usize::from(u16::MAX), else Error::Length },
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ede {
+    pub code: EdeCode,
+    pub text: Span,
+}
+
+impl Ede {
+    pub const fn parser() -> ReadEde {
+        ReadEde {
+            code: 0,
+            have: 0,
+            text: 0,
+            left: 0,
+            low: 0x80,
+            high: 0xbf,
+            done: false,
+            out: None,
+        }
+    }
+
+    pub fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<impl Emit + 'a, Error> {
+        let text = value.text.of(bytes).ok_or(Flaw::Span)?;
+        if text.len() > usize::from(u16::MAX).saturating_sub(2) {
+            return Err(Error::Length);
+        }
+        core::str::from_utf8(text).map_err(|_| Error::Text)?;
+        Ok(Seq::new(
+            PutUint::<2, Be>::new(u64::from(value.code.0)),
+            PutBytes::new(text),
+        ))
+    }
+}
+
+/// Only the numeric code, text length and UTF eight continuation bounds wait.
+pub struct ReadEde {
+    code: u16,
+    have: u8,
+    text: usize,
+    left: u8,
+    low: u8,
+    high: u8,
+    done: bool,
+    out: Option<Result<Fed<Ede>, Error>>,
+}
+
+impl ReadEde {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.have < 2 {
+            self.code = self.code << 8 | u16::from(byte);
+            self.have = self.have.saturating_add(1);
+            return Ok(());
+        }
+        self.text = self.text.checked_add(1).ok_or(Error::Length)?;
+        if self.text > usize::from(u16::MAX).saturating_sub(2) {
+            return Err(Error::Length);
+        }
+        if self.left != 0 {
+            if byte < self.low || byte > self.high {
+                return Err(Error::Text);
+            }
+            self.left = self.left.saturating_sub(1);
+            self.low = 0x80;
+            self.high = 0xbf;
+        } else {
+            match byte {
+                0..=0x7f => {}
+                0xc2..=0xdf => self.left = 1,
+                0xe0 => {
+                    self.left = 2;
+                    self.low = 0xa0;
+                }
+                0xe1..=0xec | 0xee..=0xef => self.left = 2,
+                0xed => {
+                    self.left = 2;
+                    self.high = 0x9f;
+                }
+                0xf0 => {
+                    self.left = 3;
+                    self.low = 0x90;
+                }
+                0xf1..=0xf3 => self.left = 3,
+                0xf4 => {
+                    self.left = 3;
+                    self.high = 0x8f;
+                }
+                _ => return Err(Error::Text),
+            }
+        }
+        Ok(())
+    }
+}
+
+impl SM<u8> for ReadEde {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.done {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.out = Some(Err(error));
+                self.done = true;
+                break;
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+
+impl Source<Result<Fed<Ede>, Error>> for ReadEde {
+    fn next(&mut self) -> Option<Result<Fed<Ede>, Error>> {
+        self.out.take()
+    }
+}
+
+impl Parse for ReadEde {
+    type Out = Ede;
+    type Error = Error;
+
+    fn end(&mut self) -> Result<(), Error> {
+        if self.done {
+            return Ok(());
+        }
+        self.done = true;
+        if self.have < 2 {
+            return Err(Flaw::Cut.into());
+        }
+        if self.left != 0 {
+            return Err(Error::Text);
+        }
+        let end = self.text.checked_add(2).ok_or(Error::Length)?;
+        self.out = Some(Ok(Fed::Last(Ede {
+            code: EdeCode(self.code),
+            text: Span { start: 2, end },
+        })));
+        Ok(())
+    }
+
+    fn reset(&mut self) {
+        *self = Ede::parser();
+    }
+
+    fn show<V: View>(&self, found: &Ede, place: Place<'_>, view: &mut V) {
+        view.open(Name::Is("extended_dns_error"), place.at);
+        view.field(
+            Name::Is("code"),
+            Span {
+                start: place.at.start,
+                end: place.at.start.saturating_add(2),
+            },
+            Value::Number(u128::from(found.code.0)),
+        );
+        let span = place.span(found.text);
+        view.field(Name::Is("text"), span, place.bytes(span));
+        view.close();
+    }
+}
+
+/// Assigned and private extended error codes share the same wire form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EdeCode(pub u16);
+
+macro_rules! ede_codes {
+    ($($name:ident = $code:literal, $purpose:literal;)*) => {
+        impl EdeCode {
+            $(pub const $name: EdeCode = EdeCode($code);)*
+            pub fn purpose(self) -> Option<&'static str> {
+                match self.0 { $($code => Some($purpose),)* _ => None }
+            }
+        }
+    };
+}
+
+ede_codes! {
+    OTHER = 0, "Other Error";
+    UNSUPPORTED_DNSKEY_ALGORITHM = 1, "Unsupported DNSKEY Algorithm";
+    UNSUPPORTED_DS_DIGEST_TYPE = 2, "Unsupported DS Digest Type";
+    STALE_ANSWER = 3, "Stale Answer";
+    FORGED_ANSWER = 4, "Forged Answer";
+    DNSSEC_INDETERMINATE = 5, "DNSSEC Indeterminate";
+    DNSSEC_BOGUS = 6, "DNSSEC Bogus";
+    SIGNATURE_EXPIRED = 7, "Signature Expired";
+    SIGNATURE_NOT_YET_VALID = 8, "Signature Not Yet Valid";
+    DNSKEY_MISSING = 9, "DNSKEY Missing";
+    RRSIGS_MISSING = 10, "RRSIGs Missing";
+    NO_ZONE_KEY_BIT_SET = 11, "No Zone Key Bit Set";
+    NSEC_MISSING = 12, "NSEC Missing";
+    CACHED_ERROR = 13, "Cached Error";
+    NOT_READY = 14, "Not Ready";
+    BLOCKED = 15, "Blocked";
+    CENSORED = 16, "Censored";
+    FILTERED = 17, "Filtered";
+    PROHIBITED = 18, "Prohibited";
+    STALE_NXDOMAIN_ANSWER = 19, "Stale NXDomain Answer";
+    NOT_AUTHORITATIVE = 20, "Not Authoritative";
+    NOT_SUPPORTED = 21, "Not Supported";
+    NO_REACHABLE_AUTHORITY = 22, "No Reachable Authority";
+    NETWORK_ERROR = 23, "Network Error";
+    INVALID_DATA = 24, "Invalid Data";
+    SIGNATURE_EXPIRED_BEFORE_VALID = 25, "Signature Expired before Valid";
+    TOO_EARLY = 26, "Too Early";
+    UNSUPPORTED_NSEC3_ITERATIONS = 27, "Unsupported NSEC3 Iterations Value";
+    UNABLE_TO_CONFORM_TO_POLICY = 28, "Unable to conform to policy";
+    SYNTHESIZED = 29, "Synthesized";
+    INVALID_QUERY_TYPE = 30, "Invalid Query Type";
+    RATE_LIMITED = 31, "Rate Limited";
+    OVER_QUOTA = 32, "Over Quota";
+    NEGATIVE_TRUST_ANCHOR = 33, "Negative Trust Anchor";
+    NEW_DELEGATION_ONLY = 34, "New Delegation Only";
+    BLOCKED_BY_UPSTREAM = 35, "Blocked by Upstream DNS Server";
+}
+
+impl fmt::Display for EdeCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.purpose() {
+            Some(purpose) => write!(f, "{} ({purpose})", self.0),
+            None => write!(f, "{}", self.0),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drive::{emit_in, run, same_however_cut};
+    use fictionet_codec::Layout;
+    use fictionet_core::Piece;
+
+    #[test]
+    fn an_error_code_requires_both_octets() {
+        for input in [&[][..], &[0][..]] {
+            assert!(run(Ede::parser(), &[input]).is_err());
+        }
+    }
+
+    #[test]
+    fn extended_errors_roundtrip_any_code_and_valid_text_at_every_cut() -> Result<(), Error> {
+        for code in [0, 24, u16::MAX] {
+            for text in ["", "a\0z", "é水🦀"] {
+                let value = Ede {
+                    code: EdeCode(code),
+                    text: Span {
+                        start: 0,
+                        end: text.len(),
+                    },
+                };
+                let wire = emit_in(Ede::emitter(&value, text.as_bytes())?, 7);
+                for room in [1, 2, 3] {
+                    assert_eq!(emit_in(Ede::emitter(&value, text.as_bytes())?, room), wire);
+                }
+                let events = same_however_cut(Ede::parser, &wire)?;
+                let parsed = events.first().ok_or(Flaw::Cut)?.found();
+                assert_eq!(parsed.code, value.code);
+                assert_eq!(parsed.text.of(&wire), Some(text.as_bytes()));
+                let mut outer = vec![0; 4];
+                outer.extend(&wire);
+                let option = EdnsOption {
+                    code: EDE,
+                    data: Span {
+                        start: 4,
+                        end: outer.len(),
+                    },
+                };
+                let encoded = emit_in(EdnsOption::emitter(&option, &outer)?, 1);
+                let parsed = same_however_cut(EdnsOption::parser, &encoded)?;
+                let found = parsed.first().ok_or(Flaw::Cut)?.found();
+                assert_eq!(found.data.len(), wire.len());
+                assert_eq!(found.code, option.code);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn utf_eight_validation_agrees_with_the_language_validator() -> Result<(), Error> {
+        for first in 0..=u8::MAX {
+            for second in [0, 0x7f, 0x80, 0x8f, 0x90, 0x9f, 0xa0, 0xbf, 0xc0, 0xff] {
+                for tail in [&b""[..], &[0x80][..], &[0x80, 0x80][..]] {
+                    let mut bytes = vec![0, 0, first, second];
+                    bytes.extend(tail);
+                    let valid = core::str::from_utf8(bytes.get(2..).ok_or(Flaw::Span)?).is_ok();
+                    assert_eq!(run(Ede::parser(), &[&bytes]).is_ok(), valid);
+                }
+            }
+        }
+        assert!(run(Ede::parser(), &[&[0]]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn lengths_are_bounded_and_errors_stop_pulling() -> Result<(), Error> {
+        let text = vec![0; usize::from(u16::MAX).saturating_sub(2)];
+        let value = Ede {
+            code: EdeCode(0),
+            text: Span {
+                start: 0,
+                end: text.len(),
+            },
+        };
+        let mut wire = emit_in(Ede::emitter(&value, &text)?, 4096);
+        assert!(run(Ede::parser(), &[&wire]).is_ok());
+        wire.push(0);
+        assert!(run(Ede::parser(), &[&wire]).is_err());
+        let mut parser = Ede::parser();
+        let mut piece = Piece::new([0, 0, 0xff, 0, 0]);
+        parser.step(Time(0), &mut piece);
+        assert!(parser.next().ok_or(Flaw::Cut)?.is_err());
+        let left = piece.len();
+        assert!(parser.step(Time(0), &mut piece).is_none());
+        assert_eq!(piece.len(), left);
+        Ok(())
+    }
+
+    #[test]
+    fn opaque_options_preserve_nonzero_data_and_empty_values() -> Result<(), Error> {
+        for bytes in [&b""[..], &[0, 255, 128][..]] {
+            let nsid = Nsid {
+                data: Span {
+                    start: 0,
+                    end: bytes.len(),
+                },
+            };
+            let padding = Padding { data: nsid.data };
+            let wire = emit_in(Nsid::emitter(&nsid, bytes)?, 1);
+            let parsed = same_however_cut(Nsid::parser, &wire)?;
+            assert_eq!(
+                parsed.first().ok_or(Flaw::Cut)?.found().data.of(&wire),
+                Some(bytes)
+            );
+            let wire = emit_in(Padding::emitter(&padding, bytes)?, 1);
+            let parsed = same_however_cut(Padding::parser, &wire)?;
+            assert_eq!(
+                parsed.first().ok_or(Flaw::Cut)?.found().data.of(&wire),
+                Some(bytes)
+            );
+        }
+        Ok(())
+    }
+}
