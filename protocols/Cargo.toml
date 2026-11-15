@@ -24,6 +24,8 @@ unsafe_code = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)"] }
 
 [dependencies]
+# The parsers and encoders every module is written on.
+fictionet-codec = { path = "../codec" }
 fictionet-world = { path = "../world" }
 fictionet-layer = { path = "../layer" }
 # The seeded random stream keys are made from.
@@ -47,5 +49,7 @@ sntrup761 = { version = "0.4", default-features = false, features = ["ecap"] }
 miniz_oxide = "0.9"
 
 [dev-dependencies]
+# An independent Modbus implementation, for the tests to agree with.
+rmodbus = "0.13"
 # Clients of the SSH transport's hybrid key exchange, in tests.
 sntrup761 = { version = "0.4", default-features = false, features = ["kgen", "ecap"] }
