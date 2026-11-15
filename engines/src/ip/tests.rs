@@ -292,6 +292,7 @@ fn fragment_v6(
             identification: id,
         },
         &[],
+        icmp::Family::V6,
     )
     .map_err(|_| Error::Header)?;
     let start = a.checked_add(b).ok_or(Error::Length)?;
