@@ -1,3 +1,5 @@
+#![no_std]
+
 //! Wire formats: the messages of each protocol, with their parsers and
 //! encoders, and no I/O.
 //!
@@ -9,6 +11,10 @@
 //!
 //! Each protocol is a module at the crate root. The modules listed here
 //! are the ones written on `fictionet_codec` so far.
+
+#[cfg(test)]
+#[macro_use]
+extern crate std;
 
 /// The driver the tests of every module share: it feeds a parser its input
 /// whole and cut at every position, and writes an emitter into rooms of

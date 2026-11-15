@@ -1138,6 +1138,7 @@ impl<'a> Repr<'a> {
 #[cfg(test)]
 mod test {
     use super::*;
+    use std::vec::Vec;
 
     use crate::wire::Ipv4Address;
 

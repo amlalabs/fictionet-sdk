@@ -296,6 +296,7 @@ impl Emit for Encode<'_> {
 mod tests {
     use super::*;
     use crate::drive::{Token, Varied, emit_in, run, same_however_cut};
+    use std::vec::Vec;
 
     fn hex(text: &str) -> Vec<u8> {
         let digits: Vec<u8> = text.bytes().filter(u8::is_ascii_hexdigit).collect();

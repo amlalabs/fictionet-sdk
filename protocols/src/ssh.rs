@@ -909,6 +909,7 @@ mod tests {
     use ssh_packet::binrw::{BinRead, BinWrite};
     use ssh_packet::{arch, trans};
     use std::io::Cursor;
+    use std::vec::Vec;
 
     fn parse<L: Layout>(wire: &[u8]) -> Result<L::Value, L::Error> {
         let mut reader = L::parser();

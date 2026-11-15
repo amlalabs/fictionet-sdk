@@ -697,6 +697,7 @@ mod tests {
     use super::*;
     use crate::drive::{Kept, Token, Tree, emit_in, same_however_cut};
     use der::{Decode, Encode};
+    use std::vec::Vec;
 
     fn tlv(tag: Tag, parts: &[&[u8]]) -> Vec<u8> {
         let length = parts.iter().map(|part| part.len()).sum();

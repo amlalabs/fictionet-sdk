@@ -270,6 +270,7 @@ impl fmt::Display for EdeCode {
 #[cfg(test)]
 mod tests {
     use core::fmt::Debug;
+    use std::vec::Vec;
 
     use fictionet_codec::Layout;
     use hickory_proto::rr::rdata::opt::{EdnsCode, EdnsOption as HickoryOption};

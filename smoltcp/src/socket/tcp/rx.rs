@@ -92,8 +92,8 @@ impl RxStore {
         while let Some((_, buffer)) = self.waiting.pop() {
             mem.free(buffer);
         }
-        std::mem::replace(&mut self.ready, Table::new(self.account)).free(mem);
-        std::mem::replace(&mut self.waiting, Table::new(self.account)).free(mem);
+        core::mem::replace(&mut self.ready, Table::new(self.account)).free(mem);
+        core::mem::replace(&mut self.waiting, Table::new(self.account)).free(mem);
         self.unread = 0;
     }
     pub(crate) fn end_at<B: Backing>(&mut self, end: usize, mem: &mut Mem<B>) {

@@ -1,3 +1,5 @@
+#![no_std]
+
 //! QUIC as state machines.
 //!
 //! [`recovery`] is loss detection and congestion control, RFC 9002: one

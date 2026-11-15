@@ -1,3 +1,5 @@
+use alloc::{vec, vec::Vec};
+
 use core::fmt::Display;
 
 use core::{fmt, mem};
@@ -18,8 +20,7 @@ mod tx;
 use self::rx::RxStore;
 use self::tx::TxStore;
 pub use self::tx::{HEADROOM, Piece};
-use fictionet_buf::Stream;
-use fictionet_core::{AccountId, Backing, Buffer, Fork, Mem, Packet};
+use fictionet_core::{AccountId, Backing, Buffer, Fork, Mem, Packet, Stream};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DispatchMode {
@@ -431,6 +432,7 @@ pub struct Socket<O = NoSegments> {
     state: State,
     timer: Timer,
     rtte: RttEstimator,
+    #[fork]
     assembler: Assembler,
     #[fork]
     rx: RxStore,
@@ -745,7 +747,7 @@ impl<O: SegmentOptions> Socket<O> {
             state: State::Closed,
             timer: Timer::new(),
             rtte: RttEstimator::default(),
-            assembler: Assembler::new(),
+            assembler: Assembler::new(account),
             tx,
             rx,
             rx_fin_received: false,
@@ -795,6 +797,7 @@ impl<O: SegmentOptions> Socket<O> {
         })
     }
     pub fn dispose<B: Backing>(mut self, mem: &mut Mem<B>) {
+        self.assembler.clear(mem);
         self.rx.clear(mem);
         self.tx.clear(mem);
         mem.release(self.account, mem::size_of::<Self>());
@@ -1060,7 +1063,7 @@ impl<O: SegmentOptions> Socket<O> {
     fn drop_received<B: Backing>(&mut self, mem: &mut Mem<B>) {
         self.remote_seq_no += self.rx.len();
         self.rx.clear(mem);
-        self.assembler = Assembler::new();
+        self.assembler.clear(mem);
         self.rx_fin_received = false;
     }
 
@@ -1189,7 +1192,7 @@ impl<O: SegmentOptions> Socket<O> {
         self.state = State::Closed;
         self.timer = Timer::new();
         self.rtte = RttEstimator::default();
-        self.assembler = Assembler::new();
+        self.assembler.clear(mem);
         self.tx.clear(mem);
         self.listen_endpoint = None;
         self.tuple = None;
@@ -1468,7 +1471,10 @@ impl<O: SegmentOptions> Socket<O> {
     }
 
     pub fn held<B: Backing>(&self, mem: &Mem<B>) -> usize {
-        self.rx.held(mem).saturating_add(self.tx.held(mem))
+        self.rx
+            .held(mem)
+            .saturating_add(self.tx.held(mem))
+            .saturating_add(self.assembler.charged())
     }
 
     pub fn has_pending_recv(&self) -> bool {
@@ -1965,13 +1971,13 @@ impl<O: SegmentOptions> Socket<O> {
 
         let assembler_was_empty = self.assembler.is_empty();
 
-        let assembled = self.assembler.clone();
-        let Ok(contig_len) = self
+        if self
             .assembler
-            .add_then_remove_front(payload_offset, payload_len)
-        else {
+            .reserve(payload_offset, payload_len, mem)
+            .is_err()
+        {
             return Some(self.ack_reply(cx, ip_repr, repr));
-        };
+        }
         if self
             .rx
             .insert(
@@ -1983,9 +1989,14 @@ impl<O: SegmentOptions> Socket<O> {
             )
             .is_err()
         {
-            self.assembler = assembled;
             return Some(self.ack_reply(cx, ip_repr, repr));
         }
+        let Ok(contig_len) = self
+            .assembler
+            .add_then_remove_front(payload_offset, payload_len, mem)
+        else {
+            return Some(self.ack_reply(cx, ip_repr, repr));
+        };
         let contig_len = if fin_taken {
             let end = payload_offset + payload_len;
             self.end_rx_at(mem, end);
@@ -2033,7 +2044,7 @@ impl<O: SegmentOptions> Socket<O> {
     }
 
     fn end_rx_at<B: Backing>(&mut self, mem: &mut Mem<B>, end: usize) {
-        self.assembler = Assembler::new();
+        self.assembler.clear(mem);
         self.rx.end_at(end, mem);
     }
 
@@ -9361,7 +9372,7 @@ pub(crate) mod test {
     fn test_zero_window_ack() {
         let mut s = socket_established();
         s.rx = RxStore::new(6, s.account);
-        s.assembler = Assembler::new();
+        s.socket.assembler.clear(&mut s.mem);
         send!(
             s,
             TcpRepr {
@@ -9401,7 +9412,7 @@ pub(crate) mod test {
     fn test_zero_window_ack_not_rate_limited() {
         let mut s = socket_established();
         s.rx = RxStore::new(6, s.account);
-        s.assembler = Assembler::new();
+        s.socket.assembler.clear(&mut s.mem);
         send!(
             s,
             TcpRepr {
@@ -9461,7 +9472,7 @@ pub(crate) mod test {
     fn test_zero_window_fin() {
         let mut s = socket_established();
         s.rx = RxStore::new(6, s.account);
-        s.assembler = Assembler::new();
+        s.socket.assembler.clear(&mut s.mem);
         s.ack_delay = None;
 
         send!(
@@ -11607,7 +11618,7 @@ pub(crate) mod test {
     fn test_buffer_wraparound_rx() {
         let mut s = socket_established();
         s.rx = RxStore::new(6, s.account);
-        s.assembler = Assembler::new();
+        s.socket.assembler.clear(&mut s.mem);
         send!(
             s,
             TcpRepr {
@@ -12347,7 +12358,7 @@ pub(crate) mod test {
     fn test_doesnt_accept_wrong_port() {
         let mut s = socket_established();
         s.rx = RxStore::new(6, s.account);
-        s.assembler = Assembler::new();
+        s.socket.assembler.clear(&mut s.mem);
 
         let tcp_repr = TcpRepr {
             seq_number: REMOTE_SEQ + 1,
@@ -13232,46 +13243,127 @@ pub(crate) mod test {
     }
 
     #[test]
-    fn test_full_assembler_sends_duplicate_ack() {
+    fn an_unaffordable_range_sends_an_ack_without_changing_received_data()
+    -> Result<(), &'static str> {
         let mut s = socket_established();
-        for offset in [1, 3, 5, 7, 9] {
-            send!(
-                s,
-                TcpRepr {
+        for offset in [1, 3, 5, 7] {
+            let ack = send(
+                &mut s,
+                Instant::ZERO,
+                &TcpRepr {
                     seq_number: REMOTE_SEQ + 1 + offset,
                     ack_number: Some(LOCAL_SEQ + 1),
                     payload: b"x",
                     ..SEND_TEMPL
                 },
-                Some(TcpRepr {
-                    seq_number: LOCAL_SEQ + 1,
-                    ack_number: Some(REMOTE_SEQ + 1),
-                    ..RECV_TEMPL
-                })
-            );
+            )
+            .ok_or("out of order payload was not acknowledged")?;
+            assert_eq!(ack.ack_number, Some(s.remote_seq_no));
         }
-        assert_eq!(s.recv_slice(&mut [0; 10]), Ok(0));
-        send!(
-            s,
-            TcpRepr {
+        let repr = TcpRepr {
+            seq_number: REMOTE_SEQ + 10,
+            ack_number: Some(LOCAL_SEQ + 1),
+            payload: b"x",
+            ..SEND_TEMPL
+        };
+        let ip = IpReprIpvX(IpvXRepr {
+            identification: 0,
+            options: crate::wire::Ipv4OptionBytes::EMPTY,
+            wire_dst: None,
+            src_addr: REMOTE_ADDR,
+            dst_addr: LOCAL_ADDR,
+            next_header: IpProtocol::Tcp,
+            payload_len: repr.buffer_len(),
+            hop_limit: 64,
+        });
+        let payload = payload_packet(&mut s.mem, repr.payload);
+        let account = s.account;
+        let reserved = s.mem.room(account);
+        assert!(s.mem.charge(account, reserved));
+        let ranges: Vec<_> = s.assembler.iter_data().collect();
+        let buffers: Vec<_> = s.rx.chunks().map(Buffer::view).collect();
+        let next = s.remote_seq_no;
+        let held = s.held(&s.mem);
+        let used = s.mem.used(account);
+        let (_, ack) = s
+            .socket
+            .process(
+                &mut s.cx,
+                &ip,
+                &repr,
+                &[],
+                &payload,
+                &mut s.mem,
+                &mut s.stream,
+            )
+            .ok_or("refused range was not acknowledged")?;
+        assert_eq!(ack.ack_number, Some(next));
+        assert_eq!(s.remote_seq_no, next);
+        assert!(s.assembler.iter_data().eq(ranges));
+        assert!(s.rx.chunks().map(Buffer::view).eq(buffers));
+        assert_eq!(s.held(&s.mem), held);
+        assert_eq!(s.mem.used(account), used);
+        assert!(s.mem.audit().is_ok());
+        assert!(s.mem.release(account, reserved));
+        payload.free(&mut s.mem);
+        s.socket.dispose(&mut s.mem);
+        assert!(s.mem.audit().is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn received_ranges_grow_and_keep_the_first_copy() -> Result<(), &'static str> {
+        let mut s = socket_established();
+        let mut bitmap = [false; 32];
+        for offset in (1..bitmap.len()).step_by(2) {
+            let ack = send(
+                &mut s,
+                Instant::ZERO,
+                &TcpRepr {
+                    seq_number: REMOTE_SEQ + 1 + offset,
+                    ack_number: Some(LOCAL_SEQ + 1),
+                    payload: b"x",
+                    ..SEND_TEMPL
+                },
+            )
+            .ok_or("out of order payload was not acknowledged")?;
+            assert_eq!(ack.ack_number, Some(s.remote_seq_no));
+            for (at, present) in bitmap.iter_mut().enumerate() {
+                *present |= at == offset;
+                assert_eq!(
+                    s.assembler
+                        .iter_data()
+                        .any(|(start, end)| start <= at && at < end),
+                    *present
+                );
+            }
+            assert!(s.mem.audit().is_ok());
+        }
+        let fill = [b'a'; 32];
+        let next = s.remote_seq_no + fill.len();
+        let ack = send(
+            &mut s,
+            Instant::ZERO,
+            &TcpRepr {
                 seq_number: REMOTE_SEQ + 1,
                 ack_number: Some(LOCAL_SEQ + 1),
-                payload: b"abcdefghij",
+                payload: &fill,
                 ..SEND_TEMPL
             },
-            Some(TcpRepr {
-                seq_number: LOCAL_SEQ + 1,
-                ack_number: Some(REMOTE_SEQ + 11),
-                window_len: 54,
-                ..RECV_TEMPL
-            })
-        );
-        let mut bytes = [0; 10];
-        assert_eq!(s.recv_slice(&mut bytes), Ok(10));
-        // Where the segment overlaps bytes already held out of order, the
-        // first copy stays: the store keeps only the bytes it lacked. The
-        // fifth out-of-order byte found the assembler full and was dropped.
-        assert_eq!(&bytes, b"axcxexgxij");
+        )
+        .ok_or("gap filling payload was not acknowledged")?;
+        assert_eq!(ack.ack_number, Some(next));
+        let mut delivered = [0; 32];
+        let count = s.recv_slice(&mut delivered).map_err(|_| "receive")?;
+        assert_eq!(count, fill.len());
+        assert!(delivered.iter().zip(bitmap).zip(fill).all(
+            |((&actual, already_received), incoming)| {
+                actual == if already_received { b'x' } else { incoming }
+            }
+        ));
+        assert!(s.assembler.is_empty());
+        assert!(s.mem.audit().is_ok());
+        Ok(())
     }
 
     #[test]
@@ -13542,7 +13634,7 @@ pub(crate) mod test {
     fn test_time_wait_answers_text_in_a_closed_window() {
         let mut s = socket_fin_wait_2();
         s.rx = RxStore::new(6, s.account);
-        s.assembler = Assembler::new();
+        s.socket.assembler.clear(&mut s.mem);
         send!(
             s,
             TcpRepr {
