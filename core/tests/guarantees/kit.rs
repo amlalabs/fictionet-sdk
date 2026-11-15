@@ -16,7 +16,7 @@ pub type Note = u16;
 /// Some bytes of the giver's line: `len` of them, the first at `from`. A
 /// byte is known by its place, so the worlds need no memory to tell
 /// whether one was lost, repeated or moved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
     pub from: u32,
     pub len: u32,
@@ -377,18 +377,11 @@ pub trait Twist<R: Machine>: Clone {
 }
 
 /// A real combinator with one fault at its edge: a control.
+#[derive(Fork)]
 pub struct Bent<R, T> {
+    #[fork]
     pub root: R,
     pub twist: T,
-}
-
-impl<R: Fork, T: Clone> Fork for Bent<R, T> {
-    fn fork(&self) -> Self {
-        Bent {
-            root: self.root.fork(),
-            twist: self.twist.clone(),
-        }
-    }
 }
 
 impl<R: Machine, T: Twist<R>> Machine for Bent<R, T> {
@@ -858,9 +851,10 @@ where
     }
 
     fn copy(&self) -> Self {
+        let (mem, root) = self.mem.fork(&self.root);
         OneLine {
-            root: self.root.fork(),
-            mem: self.mem.fork(),
+            root,
+            mem,
             next: self.next,
             now: self.now,
             turn: self.turn,
@@ -1167,9 +1161,10 @@ where
     }
 
     fn copy(&self) -> Self {
+        let (mem, root) = self.mem.fork(&self.root);
         TwoLines {
-            root: self.root.fork(),
-            mem: self.mem.fork(),
+            root,
+            mem,
             next: self.next,
             now: self.now,
             turn: self.turn,

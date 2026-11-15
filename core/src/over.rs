@@ -1,6 +1,6 @@
 //! One machine on top of another.
 
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
 use crate::kind::Held;
 use crate::machine::{Cx, Gave, In, Input, Machine, Next, NextOf, Out, Output, Time, pull};
@@ -17,8 +17,10 @@ use crate::mem::Mem;
 #[derive(Debug, Fork)]
 pub struct Over<U: Machine, L: Machine> {
     /// The part on top.
+    #[fork]
     pub upper: U,
     /// The part beneath.
+    #[fork]
     pub lower: L,
     upper_next: NextOf<U>,
     lower_next: NextOf<L>,

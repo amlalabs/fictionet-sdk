@@ -15,7 +15,6 @@
 //! A [`Control`] is the same walk over an allocator that is broken in one
 //! named way. Each must be caught, or the walk proves nothing.
 
-
 use super::{AccountId, Buffer, Fault, Mem, Path, Size};
 
 /// Two small slabs: the third buffer has to wait for a slab.

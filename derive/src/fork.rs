@@ -8,7 +8,8 @@
 //! marked does not compile.
 
 use proc_macro2::TokenStream as Tokens;
-use quote::{format_ident, quote};
+use quote::{format_ident, quote, quote_spanned};
+use syn::spanned::Spanned;
 use syn::visit::Visit;
 use syn::{Data, DeriveInput, Fields, Ident, Type};
 
@@ -84,10 +85,10 @@ fn fields(path: Tokens, fields: &Fields, bounds: &mut Bounds<'_>) -> syn::Result
         };
         let copy = if forked(field)? {
             bounds.note(&field.ty, true);
-            quote!(::fictionet_core::Fork::fork(#binding, __forking))
+            quote_spanned!(field.ty.span()=> ::fictionet_core::Fork::fork(#binding, __forking))
         } else {
             bounds.note(&field.ty, false);
-            quote!(::core::clone::Clone::clone(#binding))
+            quote_spanned!(field.ty.span()=> ::core::clone::Clone::clone(#binding))
         };
         parts.push(quote!(#member: #binding));
         copies.push(quote!(#member: #copy));
@@ -102,9 +103,9 @@ fn fields(path: Tokens, fields: &Fields, bounds: &mut Bounds<'_>) -> syn::Result
 fn forked(field: &syn::Field) -> syn::Result<bool> {
     let mut marked = false;
     for attr in field.attrs.iter().filter(|a| a.path().is_ident("fork")) {
-        attr.meta.require_path_only().map_err(|error| {
-            syn::Error::new(error.span(), "#[fork] on a field takes nothing")
-        })?;
+        attr.meta
+            .require_path_only()
+            .map_err(|error| syn::Error::new(error.span(), "#[fork] on a field takes nothing"))?;
         marked = true;
     }
     Ok(marked)

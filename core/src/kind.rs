@@ -26,7 +26,7 @@
 //! end was handed, in the order it was handed. `got` is what the taking
 //! end took, in the order it took it.
 
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
 use crate::machine::Never;
 use crate::mem::{AccountId, Buffer, Mem, View};
@@ -106,7 +106,7 @@ holds_nothing!(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
 pub enum Rise<T, F> {
     /// Data of the side's kind.
-    Item(T),
+    Item(#[fork] T),
     /// A fact. A fact is always taken, whatever the taker said it takes.
     Fact(F),
 }
@@ -150,6 +150,7 @@ impl Lossy for Buffer {
 pub struct Datagram<Addr> {
     /// The other end.
     pub addr: Addr,
+    #[fork]
     /// The message.
     pub data: Buffer,
 }
@@ -203,7 +204,7 @@ pub enum Told<K, T> {
     /// The key's line has something. A key not seen before is opened.
     Ready(K),
     /// The next thing of the key's line.
-    Item(K, T),
+    Item(K, #[fork] T),
     /// The key's line is empty.
     Dry(K),
 }

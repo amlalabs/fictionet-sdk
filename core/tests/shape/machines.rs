@@ -21,6 +21,7 @@ fn takes<K>(does: bool) -> Takes<K> {
 /// An echo of frames: every frame it is given, it sends back.
 #[derive(Default, Fork)]
 pub struct Echo {
+    #[fork]
     out: VecDeque<Buffer>,
     /// The frames it was given.
     pub seen: u64,
@@ -68,8 +69,10 @@ impl Machine for Echo {
 /// line when there is no buffer.
 #[derive(Default, Fork)]
 struct Kept {
+    #[fork]
     buffers: VecDeque<Buffer>,
     need: Option<Size>,
+    #[fork]
     spare: Option<Buffer>,
 }
 
@@ -132,7 +135,9 @@ impl Kept {
 #[derive(Default, Fork)]
 pub struct Carry {
     tag: Option<u8>,
+    #[fork]
     up: VecDeque<Buffer>,
+    #[fork]
     down: Kept,
 }
 
@@ -214,6 +219,7 @@ impl Machine for Carry {
 /// An echo of a stream: every byte it is lent, it sends back.
 #[derive(Default, Fork)]
 pub struct Mirror {
+    #[fork]
     back: Kept,
 }
 
@@ -262,7 +268,9 @@ impl Machine for Mirror {
 /// that chooses by the first bytes.
 #[derive(Default, Fork)]
 pub struct Sniff {
+    #[fork]
     up: Kept,
+    #[fork]
     down: Kept,
     fact: Option<Note>,
     told: bool,
@@ -402,6 +410,7 @@ impl Machine for Stall {
 /// above was told the line has something.
 #[derive(Default, Fork)]
 struct Line {
+    #[fork]
     frames: VecDeque<Buffer>,
     said: bool,
 }
@@ -413,9 +422,11 @@ struct Line {
 pub struct Mux {
     at: usize,
     room: usize,
+    #[fork]
     lines: BTreeMap<u8, Line>,
     news: VecDeque<u8>,
     asks: VecDeque<u8>,
+    #[fork]
     down: VecDeque<Buffer>,
 }
 
@@ -521,8 +532,10 @@ impl Machine for Mux {
 /// until it is told to try again.
 #[derive(Default, Fork)]
 pub struct Worker {
+    #[fork]
     held: Option<Buffer>,
     need: Option<Size>,
+    #[fork]
     out: VecDeque<Buffer>,
     /// The copies it made.
     pub made: u64,
@@ -599,7 +612,7 @@ impl Machine for Worker {
 }
 
 /// What an `Asker` asks the outside.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Question(pub u8);
 
 impl Held for Question {
@@ -609,7 +622,7 @@ impl Held for Question {
 }
 
 /// What the outside answers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Answer(pub u8);
 
 impl Held for Answer {
@@ -619,7 +632,7 @@ impl Held for Answer {
 }
 
 /// How an `Asker`'s question ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// The outside answered in time.
     Answered(Answer),
@@ -705,7 +718,7 @@ impl Machine for Asker {
 }
 
 /// The notes one `Node` keeps for one other, and whether it said so.
-#[derive(Default, Fork)]
+#[derive(Clone, Default)]
 struct Notes {
     values: VecDeque<u32>,
     said: bool,
@@ -807,7 +820,9 @@ impl Machine for Node {
 /// nothing back until a frame `[key, b'F']` tells it to.
 #[derive(Default, Fork)]
 pub struct Holder {
+    #[fork]
     kept: Vec<Buffer>,
+    #[fork]
     made: VecDeque<Buffer>,
     flush: bool,
     /// The times it was stepped.
@@ -864,7 +879,9 @@ impl Machine for Holder {
 /// acknowledgement going down for every frame it is given.
 #[derive(Default, Fork)]
 pub struct Source {
+    #[fork]
     line: VecDeque<Buffer>,
+    #[fork]
     acks: VecDeque<Buffer>,
 }
 
@@ -985,7 +1002,9 @@ impl Machine for Counter {
 /// frame it was given and never gives it back: it has no cleanup code.
 #[derive(Default, Fork)]
 pub struct Once {
+    #[fork]
     kept: Option<Buffer>,
+    #[fork]
     answer: Option<Buffer>,
     answered: bool,
 }

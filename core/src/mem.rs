@@ -1134,7 +1134,9 @@ impl<'a> Mem<'a> {
         let to = self
             .range(copy.record, copy.life, buffer.off, buffer.len)
             .map(|(to, _)| to)
-            .filter(|&to| end <= self.backing.all().len() && to <= self.backing.all().len() - (end - from));
+            .filter(|&to| {
+                end <= self.backing.all().len() && to <= self.backing.all().len() - (end - from)
+            });
         let Some(to) = to else {
             self.free(copy);
             return None;
