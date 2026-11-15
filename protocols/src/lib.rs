@@ -18,4 +18,7 @@
 mod drive;
 
 pub mod http1;
+pub mod huffman;
 pub mod modbus;
+pub mod prefix_int;
+pub mod qpack;

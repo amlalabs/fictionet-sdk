@@ -1721,6 +1721,7 @@ dependencies = [
  "p256",
  "p384",
  "p521",
+ "quiche",
  "rand_chacha 0.10.0",
  "ring",
  "rmodbus",
