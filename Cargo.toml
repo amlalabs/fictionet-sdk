@@ -11,8 +11,6 @@ members = [
     "demos/nuclear/world",
     "demos/honeypot/probe",
     "buf",
-    "world",
-    "layer",
     "protocols",
     "derive",
     "explore",
@@ -101,8 +99,6 @@ rustls = { package = "fictionet-rustls", path = "rustls", default-features = fal
 smoltcp = { path = "smoltcp", default-features = false }
 fictionet-buf = { path = "buf", features = ["entropy"] }
 fictionet-derive = { path = "derive" }
-fictionet-world = { path = "world" }
-fictionet-layer = { path = "layer" }
 quinn-proto = { package = "fictionet-quinn-proto", path = "quinn-proto", default-features = false }
 
 # The host side: real sockets, threads, the relay and the listener.
