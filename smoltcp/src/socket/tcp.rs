@@ -180,9 +180,9 @@ impl RttEstimator {
     fn sample(&mut self, new_rtt: u32) {
         if self.have_measurement {
             // RFC 6298 (2.3) When a subsequent RTT measurement R' is made, a host MUST set (...)
-            let diff = (self.srtt as i32 - new_rtt as i32).unsigned_abs();
-            self.rttvar = (self.rttvar * 3 + diff).div_ceil(4);
-            self.srtt = (self.srtt * 7 + new_rtt).div_ceil(8);
+            let diff = self.srtt.abs_diff(new_rtt) as u64;
+            self.rttvar = (self.rttvar as u64 * 3 + diff).div_ceil(4) as u32;
+            self.srtt = (self.srtt as u64 * 7 + new_rtt as u64).div_ceil(8) as u32;
         } else {
             // RFC 6298 (2.2) When the first RTT measurement R is made, the host MUST set (...)
             self.have_measurement = true;
@@ -191,8 +191,9 @@ impl RttEstimator {
         }
 
         // RFC 6298 (2.2), (2.3)
-        let margin = RTTE_MIN_MARGIN.max(self.rttvar * RTTE_K);
-        self.rto = (self.srtt + margin).clamp(RTTE_MIN_RTO, RTTE_MAX_RTO);
+        let margin = (RTTE_MIN_MARGIN as u64).max(self.rttvar as u64 * RTTE_K as u64);
+        self.rto =
+            (self.srtt as u64 + margin).clamp(RTTE_MIN_RTO as u64, RTTE_MAX_RTO as u64) as u32;
 
         self.rto_count = 0;
     }
@@ -214,7 +215,9 @@ impl RttEstimator {
         if let Some((sent_timestamp, sent_seq)) = self.timestamp
             && seq >= sent_seq
         {
-            self.sample((timestamp - sent_timestamp).total_millis() as u32);
+            self.sample(
+                u32::try_from((timestamp - sent_timestamp).total_millis()).unwrap_or(u32::MAX),
+            );
             self.timestamp = None;
         }
     }
@@ -449,6 +452,8 @@ pub struct Socket<'a> {
     remote_last_ack: Option<TcpSeqNumber>,
     /// The last window length sent.
     remote_last_win: u16,
+    /// The furthest receive window edge.
+    remote_win_end: Option<TcpSeqNumber>,
     /// The sending window scaling factor advertised to remotes which support RFC 1323.
     /// It is zero if the window <= 64KiB and/or the remote does not support it.
     remote_win_shift: u8,
@@ -545,6 +550,7 @@ impl<'a> Socket<'a> {
             remote_last_seq: TcpSeqNumber::default(),
             remote_last_ack: None,
             remote_last_win: 0,
+            remote_win_end: None,
             remote_win_len: 0,
             remote_win_shift: rx_cap_log2.saturating_sub(16) as u8,
             remote_win_scale: None,
@@ -608,23 +614,33 @@ impl<'a> Socket<'a> {
         u16::try_from(self.rx_buffer.window() >> self.remote_win_shift).unwrap_or(u16::MAX)
     }
 
-    /// Return the last window field value, including scaling according to RFC 1323.
-    ///
-    /// Used in internal calculations as well as packet generation.
-    ///
-    /// Unlike `remote_last_win`, we take into account new packets received (but not acknowledged)
-    /// since the last window update and adjust the window length accordingly. This ensures a fair
-    /// comparison between the last window length and the new window length we're going to
-    /// advertise.
+    /// Return the scaled window remaining to the furthest advertised edge.
+    /// Received data consumes this window even before it is acknowledged.
     #[inline]
     fn last_scaled_window(&self) -> Option<u16> {
-        let last_ack = self.remote_last_ack?;
+        let window_end = self.remote_win_end?;
         let next_ack = self.remote_seq_no + self.rx_buffer.len();
-
-        let last_win = (self.remote_last_win as usize) << self.remote_win_shift;
-        let last_win_adjusted = last_ack + last_win - next_ack;
+        let last_win_adjusted = window_end.max(next_ack) - next_ack;
 
         Some(u16::try_from(last_win_adjusted >> self.remote_win_shift).unwrap_or(u16::MAX))
+    }
+
+    fn receive_window_end(&self) -> TcpSeqNumber {
+        let start = self.remote_seq_no + self.rx_buffer.len();
+        self.remote_win_end
+            .unwrap_or(start)
+            .min(self.remote_seq_no + self.rx_buffer.capacity())
+            .max(start)
+    }
+
+    fn remember_window(&mut self, ack: Option<TcpSeqNumber>, window: u16) {
+        self.remote_last_ack = ack;
+        self.remote_last_win = window;
+        if let Some(ack) = ack {
+            let end = (ack + ((window as usize) << self.remote_win_shift))
+                .min(self.remote_seq_no + self.rx_buffer.capacity());
+            self.remote_win_end = Some(self.remote_win_end.map_or(end, |old| old.max(end)));
+        }
     }
 
     /// Set the timeout duration.
@@ -762,6 +778,7 @@ impl<'a> Socket<'a> {
         self.remote_last_seq = TcpSeqNumber::default();
         self.remote_last_ack = None;
         self.remote_last_win = 0;
+        self.remote_win_end = None;
         self.remote_win_len = 0;
         self.remote_win_scale = None;
         self.remote_win_shift = rx_cap_log2.saturating_sub(16) as u8;
@@ -1174,6 +1191,7 @@ impl<'a> Socket<'a> {
     ///
     /// This function otherwise behaves identically to [recv_slice](#method.recv_slice).
     pub fn peek_slice(&mut self, data: &mut [u8]) -> Result<usize, RecvError> {
+        self.recv_error_check()?;
         Ok(self.rx_buffer.read_allocated(0, data))
     }
 
@@ -1267,13 +1285,12 @@ impl<'a> Socket<'a> {
         // to be received.
         reply_repr.seq_number = self.remote_last_seq;
         reply_repr.ack_number = Some(self.remote_seq_no + self.rx_buffer.len());
-        self.remote_last_ack = reply_repr.ack_number;
 
         // From RFC 1323:
         // The window field [...] of every outgoing segment, with the exception of SYN
         // segments, is right-shifted by [advertised scale value] bits[...]
         reply_repr.window_len = self.scaled_window();
-        self.remote_last_win = reply_repr.window_len;
+        self.remember_window(reply_repr.ack_number, reply_repr.window_len);
 
         // If the remote supports selective acknowledgement, add the option to the outgoing
         // segment.
@@ -1363,6 +1380,36 @@ impl<'a> Socket<'a> {
         }
     }
 
+    fn segment_in_window(
+        repr: &TcpRepr,
+        window_start: TcpSeqNumber,
+        window_end: TcpSeqNumber,
+    ) -> bool {
+        let segment_start = repr.seq_number;
+        let segment_end =
+            segment_start + repr.payload.len() + usize::from(repr.control == TcpControl::Fin);
+        match (segment_start == segment_end, window_start == window_end) {
+            (true, _) if segment_end == window_start - 1 => false,
+            (true, true) => window_start == segment_start,
+            (true, false) => {
+                // A peer that filled the window sends its next ACK at the right edge.
+                window_start <= segment_start
+                    && (segment_start < window_end
+                        || (segment_start == window_end
+                            && repr.control.quash_psh() == TcpControl::None))
+            }
+            (false, true) => {
+                repr.payload.is_empty()
+                    && repr.control == TcpControl::Fin
+                    && segment_start == window_start
+            }
+            (false, false) => {
+                (window_start <= segment_start && segment_start < window_end)
+                    || (window_start < segment_end && segment_end <= window_end)
+            }
+        }
+    }
+
     pub(crate) fn process(
         &mut self,
         cx: &mut Context,
@@ -1441,31 +1488,15 @@ impl<'a> Socket<'a> {
             (_, _, Some(ack_number)) => {
                 let unacknowledged = self.tx_buffer.len() + control_len;
 
-                // Acceptable ACK range (both inclusive)
-                let mut ack_min = self.local_seq_no;
                 let ack_max = self.local_seq_no + unacknowledged;
-
-                // If we have sent a SYN, it MUST be acknowledged.
-                if sent_syn {
-                    ack_min += 1;
-                }
-
-                if ack_number < ack_min {
-                    return None;
-                }
-
-                if ack_number > ack_max {
+                if ack_number >= self.local_seq_no && ack_number > ack_max {
                     return self.challenge_ack_reply(cx, ip_repr, repr);
                 }
             }
         }
 
         let window_start = self.remote_seq_no + self.rx_buffer.len();
-        let window_end = if let Some(last_ack) = self.remote_last_ack {
-            last_ack + ((self.remote_last_win as usize) << self.remote_win_shift)
-        } else {
-            window_start
-        };
+        let window_end = self.receive_window_end();
         let segment_start = repr.seq_number;
         let segment_end = repr.seq_number + repr.payload.len();
 
@@ -1473,22 +1504,7 @@ impl<'a> Socket<'a> {
             // In LISTEN and SYN-SENT states, we have not yet synchronized with the remote end.
             State::Listen | State::SynSent => (&[][..], 0),
             _ => {
-                // https://www.rfc-editor.org/rfc/rfc9293.html#name-segment-acceptability-tests
-                let segment_in_window =
-                    match (segment_start == segment_end, window_start == window_end) {
-                        (true, _) if segment_end == window_start - 1 => false,
-                        (true, true) => window_start == segment_start,
-                        (true, false) => {
-                            window_start <= segment_start && segment_start < window_end
-                        }
-                        (false, true) => false,
-                        (false, false) => {
-                            (window_start <= segment_start && segment_start < window_end)
-                                || (window_start < segment_end && segment_end <= window_end)
-                        }
-                    };
-
-                if segment_in_window {
+                if Self::segment_in_window(repr, window_start, window_end) {
                     let overlap_start = window_start.max(segment_start);
                     let overlap_end = window_end.min(segment_end);
 
@@ -1582,9 +1598,9 @@ impl<'a> Socket<'a> {
         let mut control = repr.control;
         control = control.quash_psh();
 
-        // If a FIN is received at the end of the current segment, but
-        // we have a hole in the assembler before the current segment, disregard this FIN.
-        if control == TcpControl::Fin && window_start < segment_start {
+        // Ignore a FIN past a gap or outside the receive window.
+        if control == TcpControl::Fin && (window_start < segment_start || segment_end > window_end)
+        {
             control = TcpControl::None;
         }
 
@@ -1599,6 +1615,7 @@ impl<'a> Socket<'a> {
             // reason is TCP simultaneous open).
             (State::SynReceived, TcpControl::Rst) if self.listen_endpoint.port != 0 => {
                 self.tuple = None;
+                self.remote_win_end = None;
                 self.set_state(State::Listen);
                 return None;
             }
@@ -1675,6 +1692,11 @@ impl<'a> Socket<'a> {
                 if self.remote_win_scale.is_none() {
                     self.remote_win_shift = 0;
                 }
+                self.remote_win_end = Some(
+                    self.remote_seq_no
+                        + ((self.remote_last_win as usize) << self.remote_win_shift)
+                            .min(self.rx_buffer.capacity()),
+                );
                 // Remote doesn't support timestamping, don't do it.
                 if repr.timestamp.is_none() {
                     self.tsval_generator = None;
@@ -1765,7 +1787,12 @@ impl<'a> Socket<'a> {
             TcpControl::Syn => 0,
             _ => self.remote_win_scale.unwrap_or(0),
         };
-        let new_remote_win_len = (repr.window_len as usize) << (scale as usize);
+        let old_ack = repr.ack_number.is_some_and(|ack| ack < self.local_seq_no);
+        let new_remote_win_len = if old_ack {
+            self.remote_win_len
+        } else {
+            (repr.window_len as usize) << (scale as usize)
+        };
         let is_window_update = new_remote_win_len != self.remote_win_len;
         self.remote_win_len = new_remote_win_len;
 
@@ -1782,7 +1809,7 @@ impl<'a> Socket<'a> {
 
         }
 
-        if let Some(ack_number) = repr.ack_number {
+        if let Some(ack_number) = repr.ack_number.filter(|_| !old_ack) {
             // TODO: When flow control is implemented,
             // refractor the following block within that implementation
 
@@ -1884,17 +1911,15 @@ impl<'a> Socket<'a> {
             .assembler
             .add_then_remove_front(payload_offset, payload_len)
         else {
-            return None;
+            return Some(self.ack_reply(ip_repr, repr));
         };
 
         // Place payload octets into the buffer.
-
         let len_written = self.rx_buffer.write_unallocated(payload_offset, payload);
         debug_assert!(len_written == payload_len);
 
         if contig_len != 0 {
             // Enqueue the contiguous data octets in front of the buffer.
-
             self.rx_buffer.enqueue_unallocated(contig_len);
 
             // There's new data in rx_buffer, notify waiting task if any.
@@ -2352,15 +2377,15 @@ impl<'a> Socket<'a> {
         self.remote_last_seq = self
             .remote_last_seq
             .max(repr.seq_number + repr.segment_len());
-        self.remote_last_ack = repr.ack_number;
-        self.remote_last_win = repr.window_len;
+        let segment_len = repr.segment_len();
+        let segment_end = repr.seq_number + segment_len;
+        self.remember_window(repr.ack_number, repr.window_len);
 
-        if repr.segment_len() > 0 {
-            self.rtte
-                .on_send(cx.now(), repr.seq_number + repr.segment_len());
+        if segment_len > 0 {
+            self.rtte.on_send(cx.now(), segment_end);
         }
 
-        if repr.segment_len() > 0 && !self.timer.is_retransmit() {
+        if segment_len > 0 && !self.timer.is_retransmit() {
             // RFC 6298 (5.1) Every time a packet containing data is sent (including a
             // retransmission), if the timer is not running, start it running
             // so that it will expire after RTO seconds.
