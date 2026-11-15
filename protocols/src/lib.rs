@@ -43,5 +43,7 @@ pub mod quic;
 pub mod ssh;
 #[path = "ssh/connection.rs"]
 pub mod ssh_connection;
+#[path = "ssh/transport.rs"]
+pub mod ssh_transport;
 pub mod tcp;
 pub mod udp;
