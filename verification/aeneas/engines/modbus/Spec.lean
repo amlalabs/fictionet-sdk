@@ -261,6 +261,7 @@ structure ServerState where
   nextName : Nat
   limit : Nat
   timeout : Nat
+  closed : Bool
 
 inductive ServerEvent where
   | receive (now : Nat) (q : Request)
@@ -268,15 +269,28 @@ inductive ServerEvent where
   | answer (key now : Nat) (r : Response)
   | transmit (key : Nat)
   | tick (now : Nat)
+  | invalidPdu (now transaction unit function exception : Nat)
+  | invalidHeader
+  | close
+  | blocked
 
 inductive ServerTransition : ServerState → ServerEvent → ServerState → Prop where
-  | receive (s now q) (room : s.slots.length < s.limit)
+  | receive (s now q) (live : s.closed = false) (room : s.slots.length < s.limit)
       (fresh : s.nextName < 18446744073709551616)
       (valid : requestError 65536 q = none) :
       ServerTransition s (.receive now q)
         { s with slots := s.slots ++ [⟨s.nextName, q, deadline now s.timeout, .offered⟩],
                  nextName := s.nextName + 1 }
-  | offer (s key) :
+  | invalidPdu (s now transaction unit function exception)
+      (live : s.closed = false) (room : s.slots.length < s.limit)
+      (fresh : s.nextName < 18446744073709551616)
+      (allowed : exception = 1 ∨ exception = 2 ∨ exception = 3) :
+      ServerTransition s (.invalidPdu now transaction unit function exception)
+        { s with slots := s.slots ++ [⟨s.nextName,
+            ⟨transaction, unit, function, 0, 0, []⟩, deadline now s.timeout,
+            .answered ⟨transaction, unit, exceptionFunction function, .exception exception⟩⟩],
+                 nextName := s.nextName + 1 }
+  | offer (s key) (live : s.closed = false) :
       ServerTransition s (.offer key) { s with slots := s.slots.map fun slot =>
         match slot.phase with
         | .offered => if slot.key = key then { slot with phase := .waiting } else slot
@@ -284,13 +298,18 @@ inductive ServerTransition : ServerState → ServerEvent → ServerState → Pro
   | answer (s key now r) :
       ServerTransition s (.answer key now r)
         { s with slots := s.slots.map (answer key now r) }
-  | transmit (s key) :
+  | transmit (s key) (live : s.closed = false) :
       ServerTransition s (.transmit key) { s with slots := s.slots.filter fun slot =>
         match slot.phase with
         | .answered _ => slot.key != key
         | _ => true }
   | tick (s now) :
       ServerTransition s (.tick now) { s with slots := s.slots.map (expire now) }
+  | invalidHeader (s) :
+      ServerTransition s .invalidHeader { s with slots := [], closed := true }
+  | close (s) :
+      ServerTransition s .close { s with slots := [], closed := true }
+  | blocked (s) : ServerTransition s .blocked s
 
 -- Parser-dependent implementation refinement remains an explicit obligation.
 def ClientRefinement {Implementation : Type} (rep : Implementation → ClientState)
@@ -307,4 +326,3 @@ def FramingRefinement {Implementation : Type} (rep : Implementation → ReceiveS
   ∀ before event after, step before event after → ReceiveTransition (rep before) event (rep after)
 
 end Spec
-
