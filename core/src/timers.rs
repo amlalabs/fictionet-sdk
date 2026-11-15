@@ -87,14 +87,17 @@ impl<K: Ord + Clone> Timers<K> for TimerHeap<K> {
 
 /// A list sorted by descending deadline and key, with no stale entries.
 /// Setting and cancelling take linear time; queries take constant time.
+/// Vacant slots are reused after cancellation or removal.
 pub struct TimerList<K> {
-    entries: Vec<(Time, K)>,
+    entries: Vec<Option<(Time, K)>>,
+    len: usize,
 }
 
 impl<K> Default for TimerList<K> {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
+            len: 0,
         }
     }
 }
@@ -102,24 +105,73 @@ impl<K> Default for TimerList<K> {
 impl<K: Ord> Timers<K> for TimerList<K> {
     fn set(&mut self, key: K, deadline: Time) {
         self.cancel(&key);
-        let entry = (deadline, key);
-        let position = self.entries.partition_point(|other| other > &entry);
-        self.entries.insert(position, entry);
+        let mut position = 0;
+        while position < self.len {
+            if let Some((other_deadline, other_key)) = &self.entries[position]
+                && (*other_deadline < deadline || (*other_deadline == deadline && *other_key < key))
+            {
+                break;
+            }
+            position += 1;
+        }
+        if self.len == self.entries.len() {
+            self.entries.push(None);
+        }
+        let mut end = self.len;
+        while position < end {
+            let previous = end - 1;
+            let entry = self.entries[previous].take();
+            self.entries[end] = entry;
+            end = previous;
+        }
+        self.entries[position] = Some((deadline, key));
+        self.len += 1;
     }
 
     fn cancel(&mut self, key: &K) {
-        self.entries.retain(|(_, other)| other != key);
+        let mut position = 0;
+        while position < self.len {
+            if let Some((_, other)) = &self.entries[position]
+                && other == key
+            {
+                self.len -= 1;
+                self.entries[position] = None;
+                while position < self.len {
+                    let next = position + 1;
+                    let entry = self.entries[next].take();
+                    self.entries[position] = entry;
+                    position = next;
+                }
+                return;
+            }
+            position += 1;
+        }
     }
 
     fn pop_due(&mut self, now: Time) -> Option<K> {
-        let (deadline, _) = self.entries.last()?;
-        if *deadline > now {
+        if self.len == 0 {
             return None;
         }
-        self.entries.pop().map(|(_, key)| key)
+        let position = self.len - 1;
+        if let Some((deadline, _)) = &self.entries[position]
+            && *deadline > now
+        {
+            return None;
+        }
+        self.len = position;
+        match self.entries[position].take() {
+            Some((_, key)) => Some(key),
+            None => None,
+        }
     }
 
     fn next_deadline(&mut self) -> Option<Time> {
-        self.entries.last().map(|(deadline, _)| *deadline)
+        if self.len == 0 {
+            return None;
+        }
+        match &self.entries[self.len - 1] {
+            Some((deadline, _)) => Some(*deadline),
+            None => None,
+        }
     }
 }

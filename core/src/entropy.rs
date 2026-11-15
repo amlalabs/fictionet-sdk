@@ -28,23 +28,18 @@ pub enum Label<'a> {
     Named(&'static str),
 }
 
-/// An owned ChaCha20 stream. Cloning it preserves the next bytes drawn.
+/// An owned random stream. Cloning it preserves the next bytes drawn.
 #[derive(Clone)]
-pub struct Stream {
-    rng: ChaCha20Rng,
+pub struct Stream<R = ChaCha20Rng> {
+    rng: R,
     bytes: [u8; 64],
-    // The next unread byte, from zero through the block length.
     at: usize,
 }
 
 impl Stream {
     /// Starts the ChaCha20 stream at counter and stream number zero.
     pub fn new(seed: impl Into<[u8; 32]>) -> Stream {
-        Stream {
-            rng: ChaCha20Rng::from_seed(seed.into()),
-            bytes: [0; 64],
-            at: 64,
-        }
+        Self::from_seed(seed.into())
     }
 
     /// Derives a stream from the original seed and a protocol identity.
@@ -93,24 +88,30 @@ impl Stream {
         }
         Self::new(<[u8; 32]>::from(hash.finalize()))
     }
+}
 
+impl<R: Rng> Stream<R> {
     /// Fills every byte of `out`, advancing by exactly its length.
-    pub fn fill(&mut self, mut out: &mut [u8]) {
-        while !out.is_empty() {
+    pub fn fill(&mut self, out: &mut [u8]) {
+        let mut written = 0;
+        while written < out.len() {
             if self.at == self.bytes.len() {
                 self.rng.fill_bytes(&mut self.bytes);
                 self.at = 0;
             }
-            let n = out.len().min(self.bytes.len() - self.at);
-            out[..n].copy_from_slice(&self.bytes[self.at..self.at + n]);
+            let n = (out.len() - written).min(self.bytes.len() - self.at);
+            let end = written + n;
+            out[written..end].copy_from_slice(&self.bytes[self.at..self.at + n]);
             self.at += n;
-            out = &mut out[n..];
+            written = end;
         }
     }
 
     /// Reads eight bytes as a little-endian integer.
     pub fn random_u64(&mut self) -> u64 {
-        self.next_u64()
+        let mut bytes = [0; 8];
+        self.fill(&mut bytes);
+        u64::from_le_bytes(bytes)
     }
 
     /// Maps the high 53 bits of a draw uniformly into `[0, 1)`.
@@ -156,7 +157,7 @@ fn hash_socket(hash: &mut Sha256, address: SocketAddr) {
     }
 }
 
-impl TryRng for Stream {
+impl<R: Rng> TryRng for Stream<R> {
     type Error = core::convert::Infallible;
 
     fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
@@ -166,9 +167,7 @@ impl TryRng for Stream {
     }
 
     fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
-        let mut bytes = [0; 8];
-        self.fill(&mut bytes);
-        Ok(u64::from_le_bytes(bytes))
+        Ok(self.random_u64())
     }
 
     fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), Self::Error> {
@@ -177,30 +176,37 @@ impl TryRng for Stream {
     }
 }
 
-impl rand_chacha::rand_core::TryCryptoRng for Stream {}
+impl<R: Rng + rand_chacha::rand_core::CryptoRng> rand_chacha::rand_core::TryCryptoRng
+    for Stream<R>
+{
+}
 
-impl SeedableRng for Stream {
+impl<R: SeedableRng<Seed = [u8; 32]>> SeedableRng for Stream<R> {
     type Seed = [u8; 32];
 
     fn from_seed(seed: Self::Seed) -> Self {
-        Self::new(seed)
+        Self {
+            rng: R::from_seed(seed),
+            bytes: [0; 64],
+            at: 64,
+        }
     }
 }
 
-impl core::fmt::Debug for Stream {
+impl<R> core::fmt::Debug for Stream<R> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Stream").finish_non_exhaustive()
     }
 }
 
 /// Equality means the same bytes remain to be drawn.
-impl PartialEq for Stream {
-    fn eq(&self, other: &Stream) -> bool {
+impl<R: PartialEq> PartialEq for Stream<R> {
+    fn eq(&self, other: &Self) -> bool {
         self.rng == other.rng && self.bytes[self.at..] == other.bytes[other.at..]
     }
 }
 
-impl Eq for Stream {}
+impl<R: Eq> Eq for Stream<R> {}
 
 impl core::hash::Hash for Stream {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
