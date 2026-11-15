@@ -906,6 +906,7 @@ impl Show for FrameParser {
 mod tests {
     use super::*;
     use crate::drive::{Token, Varied, emit_in, same_however_cut};
+    use std::vec::Vec;
 
     fn in_rooms<E: Emit>(make: impl Fn() -> E) -> Vec<u8> {
         let bytes = emit_in(make(), 4096);

@@ -670,6 +670,7 @@ impl Emit for PutMessage<'_> {
 mod tests {
     use pnet_packet::Packet;
     use pnet_packet::icmpv6::{self, Icmpv6Packet, ndp};
+    use std::vec::Vec;
 
     use super::*;
     use crate::drive::{Token, emit_in, run, same_however_cut};

@@ -1,3 +1,5 @@
+use alloc::{vec, vec::Vec};
+
 use core::fmt::Display;
 
 use core::{fmt, mem};
@@ -18,8 +20,7 @@ mod tx;
 use self::rx::RxStore;
 use self::tx::TxStore;
 pub use self::tx::{HEADROOM, Piece};
-use fictionet_buf::Stream;
-use fictionet_core::{AccountId, Backing, Buffer, Fork, Mem, Packet};
+use fictionet_core::{AccountId, Backing, Buffer, Fork, Mem, Packet, Stream};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DispatchMode {

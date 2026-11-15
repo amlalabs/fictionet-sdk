@@ -590,6 +590,7 @@ mod tests {
     use super::*;
     use crate::drive::{Token, emit_in, same_however_cut};
     use fictionet_codec::layout::Layout;
+    use std::vec::Vec;
 
     fn written<E: Emit>(make: impl Fn() -> E) -> Vec<u8> {
         let bytes = emit_in(make(), 4096);
