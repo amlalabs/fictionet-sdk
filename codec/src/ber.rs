@@ -6,6 +6,7 @@
 
 use crate::emit::Emit;
 use crate::parse::{Fed, Parse};
+use crate::view::{Name, Place, Value, View};
 
 /// A BER length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +121,14 @@ impl Parse for Length {
     fn reset(&mut self) {
         *self = Length::new(self.most_octets, self.shortest);
     }
+
+    fn show<V: View>(&self, found: &Extent, place: Place<'_>, view: &mut V) {
+        let value = match *found {
+            Extent::Definite(length) => Value::Number(length as u128),
+            Extent::Indefinite => Value::Word("indefinite"),
+        };
+        view.field(Name::Is("length"), place.at, value);
+    }
 }
 
 /// Why bytes are not a base-128 number, or why a number cannot be written
@@ -199,6 +208,10 @@ impl Parse for Base128 {
 
     fn reset(&mut self) {
         *self = Base128::new(self.most);
+    }
+
+    fn show<V: View>(&self, found: &u128, place: Place<'_>, view: &mut V) {
+        view.field(Name::Is("number"), place.at, Value::Number(*found));
     }
 }
 

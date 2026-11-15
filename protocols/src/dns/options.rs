@@ -4,6 +4,8 @@
 //! An option's data is read with the parser for its code, ending input at
 //! its length. Text and opaque data remain spans of caller held bytes.
 
+use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
+
 use core::fmt;
 
 use fictionet_codec::emit::{PutBytes, PutUint};
@@ -156,6 +158,18 @@ impl Parse for ReadEde {
 
     fn reset(&mut self) {
         *self = Ede::parser();
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        view.open(Name::Is("extended_dns_error"), place.at);
+        view.field(
+            Name::Is("code"),
+            place.at,
+            ViewValue::Number(u128::from(found.code.0)),
+        );
+        let span = place.span(found.text);
+        view.field(Name::Is("text"), span, place.bytes(span));
+        view.close();
     }
 }
 

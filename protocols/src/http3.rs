@@ -13,7 +13,7 @@
 use fictionet_codec::emit::{Each, PutBytes};
 use fictionet_codec::layout::{Layout, List, ListOf, span_at};
 use fictionet_codec::parse::{Seq, Span, rest};
-use fictionet_codec::view::{Name, Place, Show, Value, View};
+use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
 
 use crate::quic::{Integer, PutInteger, VarInt};
@@ -190,9 +190,7 @@ impl Parse for ReadSettings {
         self.boundary = 0;
         self.done = false;
     }
-}
 
-impl Show for ReadSettings {
     fn show<V: View>(&self, found: &Settings, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<Settings, V>(found, Name::Is("settings"), place, view);
     }
@@ -456,9 +454,7 @@ impl Parse for ReadFrame {
         self.at = FrameAt::Header;
         self.used = 0;
     }
-}
 
-impl Show for ReadFrame {
     fn show<V: View>(&self, found: &Frame, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<Frame, V>(found, Name::Is("frame"), place, view);
     }
@@ -649,9 +645,7 @@ impl Parse for ReadStreamHeader {
     fn reset(&mut self) {
         *self = Self::default();
     }
-}
 
-impl Show for ReadStreamHeader {
     fn show<V: View>(&self, found: &StreamHeader, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<StreamHeader, V>(
             found,
@@ -1093,9 +1087,7 @@ impl Parse for ReadPriority {
     fn reset(&mut self) {
         *self = Priority::parser();
     }
-}
 
-impl Show for ReadPriority {
     fn show<V: View>(&self, found: &Priority, place: Place<'_>, view: &mut V) {
         view.open(Name::Is("priority"), place.at);
         if let Some(urgency) = found.urgency {

@@ -12,7 +12,7 @@
 use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::layout::{Layout, span_at};
 use fictionet_codec::parse::{LineError, Span, Until, rest};
-use fictionet_codec::view::{Name, Place, Show, Value, View};
+use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, Text, layout};
 
 pub const PORT: u16 = 22;
@@ -315,9 +315,7 @@ impl Parse for ReadOctets {
     fn reset(&mut self) {
         *self = Self::new(self.state.kind, self.limit);
     }
-}
 
-impl Show for ReadOctets {
     fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
         let start = place.at.end.saturating_sub(found.end);
         view.open(Name::Is("string"), span_at(start, found.end));
@@ -635,9 +633,7 @@ impl Parse for ReadPacket {
     fn reset(&mut self) {
         *self = Packet::parser();
     }
-}
 
-impl Show for ReadPacket {
     fn show<V: View>(&self, found: &Packet, place: Place<'_>, view: &mut V) {
         let start = place.at.end.saturating_sub(found.padding.end);
         view.open(Name::Is("packet"), span_at(start, found.padding.end));
@@ -855,9 +851,7 @@ impl Parse for Lines {
     fn reset(&mut self) {
         *self = Self::new();
     }
-}
 
-impl Show for Lines {
     fn show<V: View>(&self, found: &Line, place: Place<'_>, view: &mut V) {
         view.open(Name::Is("SSH line"), place.at);
         match found {

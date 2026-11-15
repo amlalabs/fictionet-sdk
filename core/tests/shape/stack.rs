@@ -15,11 +15,13 @@
 //! front of it. The one copy is in `Lengths`, for a body that arrives in
 //! more than one buffer of the stream.
 
+use core::convert::Infallible;
+
 use std::collections::VecDeque;
 
 use fictionet_core::{
-    Buffer, Bytes, Cx, Datagram, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next, NextOf,
-    Out, Output, Rise, Side, Size, Takes, datagrams, frames, messages, stream,
+    Buffer, Bytes, Cx, Fork, Gave, Gives, In, Input, Machine, Mem, Next, NextOf, Out, Output,
+    Packet, Rise, Side, Size, Takes,
 };
 
 /// How many things a machine keeps before it says it takes nothing.
@@ -45,7 +47,7 @@ pub fn takes<K>(does: bool) -> Takes<K> {
 #[derive(Default, Fork)]
 pub struct Wire {
     #[fork]
-    up: Option<Datagram<u8>>,
+    up: Option<Packet<u8>>,
     #[fork]
     down: VecDeque<Buffer>,
     /// Frames and datagrams given back to the memory.
@@ -53,12 +55,12 @@ pub struct Wire {
 }
 
 impl Machine for Wire {
-    type FromBelow = frames::Up<Note>;
-    type ToBelow = frames::Down;
-    type FromAbove = datagrams::Down<u8>;
-    type ToAbove = datagrams::Up<u8, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
+    type FromBelow = Rise<Buffer, Note>;
+    type ToBelow = Buffer;
+    type FromAbove = Packet<u8>;
+    type ToAbove = Rise<Packet<u8>, Note>;
+    type LowerKey = Infallible;
+    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -67,7 +69,14 @@ impl Machine for Wire {
             Input::Below(Rise::Item(mut frame)) => match mem.bytes(&frame).first().copied() {
                 Some(addr) if self.up.is_none() => {
                     frame.skip(1);
-                    self.up = Some(Datagram { addr, data: frame });
+                    let mut packet = Packet::new(addr);
+                    match packet.push_back(mem, frame) {
+                        Ok(()) => self.up = Some(packet),
+                        Err(frame) => {
+                            self.dropped = self.dropped.saturating_add(1);
+                            mem.free(frame);
+                        }
+                    }
                 }
                 _ => {
                     self.dropped += 1;
@@ -75,11 +84,50 @@ impl Machine for Wire {
                 }
             },
             Input::Above(mut datagram) => {
-                if mem.prepend(&mut datagram.data, &[datagram.addr]) {
-                    self.down.push_back(datagram.data);
+                let frame = if datagram.count() == 1 {
+                    datagram.pop_front().and_then(|mut frame| {
+                        if mem.prepend(&mut frame, &[datagram.meta]) {
+                            Some(frame)
+                        } else {
+                            mem.free(frame);
+                            None
+                        }
+                    })
                 } else {
-                    self.dropped += 1;
-                    mem.free(datagram.data);
+                    datagram
+                        .len()
+                        .checked_add(1)
+                        .and_then(Size::fitting)
+                        .and_then(|size| mem.grant(_cx.account, size))
+                        .map(|mut frame| {
+                            mem.append(&mut frame, &[datagram.meta]);
+                            for part in datagram.parts() {
+                                let mut chunk = [0; 64];
+                                let mut offset = 0usize;
+                                while let Some(bytes) = mem.bytes(part).get(offset..) {
+                                    let count = bytes.len().min(chunk.len());
+                                    if count == 0 {
+                                        break;
+                                    }
+                                    if let (Some(to), Some(from)) =
+                                        (chunk.get_mut(..count), bytes.get(..count))
+                                    {
+                                        to.copy_from_slice(from);
+                                    }
+                                    if let Some(bytes) = chunk.get(..count) {
+                                        mem.append(&mut frame, bytes);
+                                    }
+                                    offset = offset.saturating_add(count);
+                                }
+                            }
+                            frame
+                        })
+                };
+                datagram.free(mem);
+                if let Some(frame) = frame {
+                    self.down.push_back(frame);
+                } else {
+                    self.dropped = self.dropped.saturating_add(1);
                 }
             }
             Input::PullUp(_) => {
@@ -119,12 +167,12 @@ impl Machine for Wire {
 pub struct Reorder {
     want: u32,
     #[fork]
-    early: VecDeque<(u32, Buffer)>,
+    early: VecDeque<(u32, Packet<u8>)>,
     #[fork]
     ready: VecDeque<Buffer>,
     sent: u32,
     #[fork]
-    out: VecDeque<Datagram<u8>>,
+    out: VecDeque<Packet<u8>>,
     peer: u8,
     /// Datagrams it had seen before.
     pub repeats: u64,
@@ -134,14 +182,20 @@ pub struct Reorder {
 }
 
 impl Reorder {
-    fn accept(&mut self, mem: &mut Mem, mut data: Buffer) {
-        data.skip(4);
+    fn accept(&mut self, mem: &mut Mem, mut packet: Packet<u8>) {
+        let mut header = 4usize;
         self.want = self.want.wrapping_add(1);
-        if data.is_empty() {
-            mem.free(data);
-        } else {
-            self.ready.push_back(data);
+        while let Some(mut data) = packet.pop_front() {
+            let used = header.min(data.len());
+            data.skip(used);
+            header = header.saturating_sub(used);
+            if data.is_empty() {
+                mem.free(data);
+            } else {
+                self.ready.push_back(data);
+            }
         }
+        packet.free(mem);
     }
 
     fn next(&self) -> NextOf<Self> {
@@ -160,26 +214,33 @@ impl Reorder {
 }
 
 impl Machine for Reorder {
-    type FromBelow = datagrams::Up<u8, Note>;
-    type ToBelow = datagrams::Down<u8>;
-    type FromAbove = stream::Down;
-    type ToAbove = stream::Up<Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
+    type FromBelow = Rise<Packet<u8>, Note>;
+    type ToBelow = Packet<u8>;
+    type FromAbove = Bytes;
+    type ToAbove = Rise<Bytes, Note>;
+    type LowerKey = Infallible;
+    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
-            Input::Below(Rise::Item(Datagram { addr, data })) => {
-                self.peer = addr;
-                let number = mem
-                    .bytes(&data)
-                    .first_chunk::<4>()
-                    .map(|bytes| u32::from_be_bytes(*bytes));
+            Input::Below(Rise::Item(packet)) => {
+                self.peer = packet.meta;
+                let number = {
+                    let mut bytes = packet
+                        .parts()
+                        .flat_map(|part| mem.bytes(part).iter().copied());
+                    bytes
+                        .next()
+                        .zip(bytes.next())
+                        .zip(bytes.next())
+                        .zip(bytes.next())
+                        .map(|(((a, b), c), d)| u32::from_be_bytes([a, b, c, d]))
+                };
                 match number {
                     Some(number) if number == self.want => {
-                        self.accept(mem, data);
+                        self.accept(mem, packet);
                         while self
                             .early
                             .front()
@@ -195,15 +256,15 @@ impl Machine for Reorder {
                             || self.early.iter().any(|(early, _)| *early == number) =>
                     {
                         self.repeats += 1;
-                        mem.free(data);
+                        packet.free(mem);
                     }
                     Some(number) if self.early.len() < CAP => {
                         let at = self.early.partition_point(|(early, _)| *early < number);
-                        self.early.insert(at, (number, data));
+                        self.early.insert(at, (number, packet));
                     }
                     _ => {
                         self.dropped += 1;
-                        mem.free(data);
+                        packet.free(mem);
                     }
                 }
             }
@@ -215,10 +276,14 @@ impl Machine for Reorder {
             Input::Above(Bytes::Data(mut data)) => {
                 if mem.prepend(&mut data, &self.sent.to_be_bytes()) {
                     self.sent = self.sent.wrapping_add(1);
-                    self.out.push_back(Datagram {
-                        addr: self.peer,
-                        data,
-                    });
+                    let mut packet = Packet::new(self.peer);
+                    match packet.push_back(mem, data) {
+                        Ok(()) => self.out.push_back(packet),
+                        Err(data) => {
+                            self.dropped = self.dropped.saturating_add(1);
+                            mem.free(data);
+                        }
+                    }
                 } else {
                     self.dropped += 1;
                     mem.free(data);
@@ -414,7 +479,7 @@ impl<const H: usize> Lengths<H> {
         }
     }
 
-    fn below(&self) -> Side<Never> {
+    fn below(&self) -> Side<Infallible> {
         Side {
             takes: takes(
                 !self.broken
@@ -426,7 +491,7 @@ impl<const H: usize> Lengths<H> {
         }
     }
 
-    fn above(&self) -> Side<Never> {
+    fn above(&self) -> Side<Infallible> {
         Side {
             takes: takes(self.down.len() < CAP),
             gives: gives(!self.ready.is_empty()),
@@ -443,12 +508,12 @@ pub struct Framer {
 }
 
 impl Machine for Framer {
-    type FromBelow = stream::Up<Note>;
-    type ToBelow = stream::Down;
-    type FromAbove = messages::Down<Buffer>;
-    type ToAbove = messages::Up<Buffer, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
+    type FromBelow = Rise<Bytes, Note>;
+    type ToBelow = Bytes;
+    type FromAbove = Buffer;
+    type ToAbove = Rise<Buffer, Note>;
+    type LowerKey = Infallible;
+    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -493,12 +558,12 @@ pub struct Tunnel {
 }
 
 impl Machine for Tunnel {
-    type FromBelow = stream::Up<Note>;
-    type ToBelow = stream::Down;
-    type FromAbove = datagrams::Down<u8>;
-    type ToAbove = datagrams::Up<u8, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
+    type FromBelow = Rise<Bytes, Note>;
+    type ToBelow = Bytes;
+    type FromAbove = Packet<u8>;
+    type ToAbove = Rise<Packet<u8>, Note>;
+    type LowerKey = Infallible;
+    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -508,15 +573,28 @@ impl Machine for Tunnel {
             Input::Retry => self.lengths.retry(mem, cx),
             Input::PullUp(_) => {
                 if let Some((addr, data)) = self.lengths.pop(mem, cx) {
-                    gave = Gave::Up(Rise::Item(Datagram { addr, data }));
+                    let mut packet = Packet::new(addr);
+                    match packet.push_back(mem, data) {
+                        Ok(()) => gave = Gave::Up(Rise::Item(packet)),
+                        Err(data) => mem.free(data),
+                    }
                 }
             }
-            Input::Above(datagram) => {
-                let [high, low] = u16::try_from(datagram.data.len())
-                    .unwrap_or(u16::MAX)
-                    .to_be_bytes();
-                self.lengths
-                    .send(mem, datagram.data, [high, low, datagram.addr]);
+            Input::Above(mut packet) => {
+                if let Ok(length) = u16::try_from(packet.len()) {
+                    let [high, low] = length.to_be_bytes();
+                    if let Some(mut data) = packet.pop_front() {
+                        if mem.prepend(&mut data, &[high, low, packet.meta]) {
+                            self.lengths.down.push_back(data);
+                            while let Some(data) = packet.pop_front() {
+                                self.lengths.down.push_back(data);
+                            }
+                        } else {
+                            mem.free(data);
+                        }
+                    }
+                }
+                packet.free(mem);
             }
             Input::PullDown(_) => {
                 if let Some(data) = self.lengths.down.pop_front() {
@@ -547,12 +625,12 @@ pub struct Reply {
 }
 
 impl Machine for Reply {
-    type FromBelow = messages::Up<Buffer, Note>;
-    type ToBelow = messages::Down<Buffer>;
-    type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
+    type FromBelow = Rise<Buffer, Note>;
+    type ToBelow = Buffer;
+    type FromAbove = Infallible;
+    type ToAbove = Rise<Infallible, Note>;
+    type LowerKey = Infallible;
+    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -580,5 +658,90 @@ impl Machine for Reply {
                 ..Next::IDLE
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn addressed_payloads_keep_all_parts_across_every_boundary() -> Result<(), &'static str> {
+        use super::*;
+        let payload: Vec<u8> = (0..64).collect();
+        let numbered: Vec<u8> = 0u32
+            .to_be_bytes()
+            .into_iter()
+            .chain(payload.iter().copied())
+            .collect();
+        for cut in 0..=numbered.len() {
+            let mut mem = Mem::heap(4096);
+            let mut cx = Cx {
+                now: fictionet_core::Time(0),
+                account: mem.root(),
+            };
+            let mut packet = Packet::new(7u8);
+            for bytes in [numbered.get(..cut), numbered.get(cut..)] {
+                let bytes = bytes.ok_or("invalid cut")?;
+                let mut buffer = mem.grant(cx.account, Size::Small).ok_or("missing buffer")?;
+                if mem.append(&mut buffer, bytes) != bytes.len() {
+                    return Err("short write");
+                }
+                packet
+                    .push_back(&mut mem, buffer)
+                    .map_err(|_| "missing chain storage")?;
+            }
+            let mut reorder = Reorder::default();
+            let mut next = reorder
+                .step(&mut mem, &mut cx, Input::Below(Rise::Item(packet)))
+                .next;
+            let mut received = Vec::new();
+            while next.above.gives != Gives::Nothing {
+                let output = reorder.step(&mut mem, &mut cx, Input::PullUp(Takes::Next));
+                next = output.next;
+                let Gave::Up(Rise::Item(Bytes::Data(buffer))) = output.gave else {
+                    return Err("missing stream bytes");
+                };
+                received.extend_from_slice(mem.bytes(&buffer));
+                mem.free(buffer);
+            }
+            assert!(received.iter().eq(payload.iter()));
+            assert!(mem.used(cx.account) == 0 && mem.audit().is_ok());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_frame_preserves_an_addressed_packets_whole_chain() -> Result<(), &'static str> {
+        use super::*;
+        let payload: Vec<u8> = (0..64).collect();
+        for cut in 0..=payload.len() {
+            let mut mem = Mem::heap(4096);
+            let mut cx = Cx {
+                now: fictionet_core::Time(0),
+                account: mem.root(),
+            };
+            let address = 7u8;
+            let mut packet = Packet::new(address);
+            for bytes in [payload.get(..cut), payload.get(cut..)] {
+                let bytes = bytes.ok_or("invalid cut")?;
+                let mut buffer = mem.grant(cx.account, Size::Small).ok_or("missing buffer")?;
+                if mem.append(&mut buffer, bytes) != bytes.len() {
+                    return Err("short write");
+                }
+                packet
+                    .push_back(&mut mem, buffer)
+                    .map_err(|_| "missing chain storage")?;
+            }
+            let mut wire = Wire::default();
+            wire.step(&mut mem, &mut cx, Input::Above(packet));
+            let output = wire.step(&mut mem, &mut cx, Input::PullDown(Takes::Next));
+            let Gave::Down(frame) = output.gave else {
+                return Err("missing frame");
+            };
+            let (peer, bytes) = mem.bytes(&frame).split_first().ok_or("missing address")?;
+            assert!(*peer == address && bytes.iter().eq(payload.iter()));
+            mem.free(frame);
+            assert!(mem.used(cx.account) == 0 && mem.audit().is_ok());
+        }
+        Ok(())
     }
 }

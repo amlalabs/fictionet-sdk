@@ -6,7 +6,7 @@
 use crate::ssh::{Error, MAX_PAYLOAD, Mpint, Octets};
 use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::Span;
-use fictionet_codec::view::{Name, Place, Show, View};
+use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Fed, Flaw, Parse, layout};
 
 pub struct Positive;
@@ -39,9 +39,7 @@ impl Parse for ReadPositive {
     fn reset(&mut self) {
         *self = Positive::parser();
     }
-}
 
-impl Show for ReadPositive {
     fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
         self.mpint.show(found, place, view);
     }

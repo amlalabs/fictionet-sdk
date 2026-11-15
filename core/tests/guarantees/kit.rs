@@ -2,10 +2,13 @@
 //! memory for what it carries, the walk over every choice, and the two
 //! worlds the compositions are put in.
 
+use core::convert::Infallible;
+
 use std::collections::VecDeque;
 
+use fictionet_core::fork::Fork;
 use fictionet_core::{
-    Cx, Either, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next, NextOf, Out, Output, Over,
+    Cx, Driver, Either, Gave, Gives, In, Input, Machine, Mem, Next, NextOf, Out, Output, Over,
     Rise, Side, Takes, Then, Time,
 };
 
@@ -23,8 +26,8 @@ pub trait Lined:
         ToBelow = u32,
         FromAbove = u32,
         ToAbove = Up,
-        LowerKey = Never,
-        UpperKey = Never,
+        LowerKey = Infallible,
+        UpperKey = Infallible,
         Fact = Note,
     > + Fork
     + Look
@@ -37,8 +40,8 @@ impl<M> Lined for M where
             ToBelow = u32,
             FromAbove = u32,
             ToAbove = Up,
-            LowerKey = Never,
-            UpperKey = Never,
+            LowerKey = Infallible,
+            UpperKey = Infallible,
             Fact = Note,
         > + Fork
         + Look
@@ -48,7 +51,7 @@ impl<M> Lined for M where
 /// A pipe: it takes numbers and facts from below and passes them up in
 /// the order they came, and takes numbers from above and sends them
 /// down. It keeps up to `room` things each way.
-#[derive(Clone, Debug, Default, Fork)]
+#[derive(Clone, Debug, Default, fictionet_core::Fork)]
 pub struct Pipe {
     room: usize,
     /// With a number: it finishes once it has taken that many numbers
@@ -130,8 +133,8 @@ impl Machine for Pipe {
     type ToBelow = u32;
     type FromAbove = u32;
     type ToAbove = Up;
-    type LowerKey = Never;
-    type UpperKey = Never;
+    type LowerKey = Infallible;
+    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -252,7 +255,7 @@ impl<A: Look, B: Look, F> Look for Then<A, B, F> {
 /// A machine with a fault, for the controls: it is the machine inside,
 /// but once it has been told the time it says it has no more to do,
 /// whatever is left.
-#[derive(Fork)]
+#[derive(fictionet_core::Fork)]
 pub struct Hushed<R>(#[fork] pub R);
 
 impl<R: Machine> Machine for Hushed<R> {
@@ -414,8 +417,7 @@ pub enum Seen {
 /// rules: it hands in a number only on a side the machine takes from,
 /// and pulls only where the machine says it gives.
 pub struct OneLine<R: Lined> {
-    pub root: R,
-    mem: Mem,
+    pub driver: Driver<R>,
     pub next: NextOf<R>,
     /// The most numbers and facts the environment hands in each way.
     limit: u32,
@@ -434,8 +436,7 @@ pub struct OneLine<R: Lined> {
 impl<R: Lined> OneLine<R> {
     pub fn new(root: R, limit: u32, skip: u32) -> Self {
         OneLine {
-            root,
-            mem: Mem::heap(1 << 16),
+            driver: Driver::new(root, Mem::heap(1 << 16)),
             next: Next::START,
             limit,
             skip,
@@ -455,15 +456,15 @@ impl<R: Lined> OneLine<R> {
     }
 
     fn run(&mut self, input: In<R>) -> Out<R> {
-        let mut cx = cx(&self.mem);
-        let out = self.root.step(&mut self.mem, &mut cx, input);
+        let mut cx = cx(&self.driver.mem);
+        let out = self.driver.root.step(&mut self.driver.mem, &mut cx, input);
         self.next = out.next;
         out
     }
 
     pub fn pipes(&self) -> Vec<&Pipe> {
         let mut pipes = Vec::new();
-        self.root.pipes(&mut pipes);
+        self.driver.root.pipes(&mut pipes);
         pipes
     }
 
@@ -500,10 +501,8 @@ impl<R: Lined> World for OneLine<R> {
     type Choice = Choice;
 
     fn fork(&self) -> Self {
-        let (mem, root) = self.mem.fork(&self.root);
         OneLine {
-            root,
-            mem,
+            driver: self.driver.clone(),
             next: self.next,
             limit: self.limit,
             skip: self.skip,

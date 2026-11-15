@@ -9,7 +9,7 @@
 
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Arm, Seq, rest};
-use fictionet_codec::view::{Name as FieldName, Place, Show, Value, View};
+use fictionet_codec::view::{Name as FieldName, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Parse, Scratch, Text};
 
 use crate::huffman::{self, Decode, Encode};
@@ -298,6 +298,10 @@ impl<const CAP: usize> Parse for LiteralParser<CAP> {
         self.scratch.clear();
         self.next();
     }
+
+    fn show<V: View>(&self, found: &Literal, place: Place<'_>, view: &mut V) {
+        show_literal("string", *found, self.held(), place, view);
+    }
 }
 
 /// The indexing instruction on a literal field.
@@ -584,59 +588,7 @@ impl<const CAP: usize> Parse for Representations<CAP> {
         self.state = State::Start;
         self.fields_started = false;
     }
-}
 
-fn show_literal<V: View>(
-    name: &'static str,
-    literal: Literal,
-    held: &[u8],
-    place: Place<'_>,
-    view: &mut V,
-) {
-    view.open(FieldName::Is(name), place.at);
-    view.field(
-        FieldName::Is("huffman"),
-        place.at,
-        Value::Flag(literal.huffman),
-    );
-    let (span, value) = place.text(literal.value, held);
-    view.field(FieldName::Is("text"), span, value);
-    view.close();
-}
-
-impl<const CAP: usize> Show for LiteralParser<CAP> {
-    fn show<V: View>(&self, found: &Literal, place: Place<'_>, view: &mut V) {
-        show_literal("string", *found, self.held(), place, view);
-    }
-}
-
-fn show_index<V: View>(index: u64, both: bool, place: Place<'_>, view: &mut V) {
-    view.field(
-        FieldName::Is("index"),
-        place.at,
-        Value::Number(index.into()),
-    );
-    if let Some((name, value)) = index
-        .checked_sub(1)
-        .and_then(|index| usize::try_from(index).ok())
-        .and_then(|index| STATIC_TABLE.get(index))
-    {
-        view.field(
-            FieldName::Is("name"),
-            place.at,
-            Value::Text(name.as_bytes()),
-        );
-        if both {
-            view.field(
-                FieldName::Is("value"),
-                place.at,
-                Value::Text(value.as_bytes()),
-            );
-        }
-    }
-}
-
-impl<const CAP: usize> Show for Representations<CAP> {
     fn show<V: View>(&self, found: &Representation, place: Place<'_>, view: &mut V) {
         match *found {
             Representation::End => {}
@@ -671,6 +623,50 @@ impl<const CAP: usize> Show for Representations<CAP> {
                 show_literal("value", value, self.held(), place, view);
                 view.close();
             }
+        }
+    }
+}
+
+fn show_literal<V: View>(
+    name: &'static str,
+    literal: Literal,
+    held: &[u8],
+    place: Place<'_>,
+    view: &mut V,
+) {
+    view.open(FieldName::Is(name), place.at);
+    view.field(
+        FieldName::Is("huffman"),
+        place.at,
+        Value::Flag(literal.huffman),
+    );
+    let (span, value) = place.text(literal.value, held);
+    view.field(FieldName::Is("text"), span, value);
+    view.close();
+}
+
+fn show_index<V: View>(index: u64, both: bool, place: Place<'_>, view: &mut V) {
+    view.field(
+        FieldName::Is("index"),
+        place.at,
+        Value::Number(index.into()),
+    );
+    if let Some((name, value)) = index
+        .checked_sub(1)
+        .and_then(|index| usize::try_from(index).ok())
+        .and_then(|index| STATIC_TABLE.get(index))
+    {
+        view.field(
+            FieldName::Is("name"),
+            place.at,
+            Value::Text(name.as_bytes()),
+        );
+        if both {
+            view.field(
+                FieldName::Is("value"),
+                place.at,
+                Value::Text(value.as_bytes()),
+            );
         }
     }
 }

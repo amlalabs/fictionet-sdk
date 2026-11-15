@@ -12,7 +12,8 @@ mod deep;
 mod driver;
 mod streams;
 
-use fictionet_core::{Buffer, Cx, Driver, In, Machine, Mem, Out, Size, Time, frames};
+use fictionet_core::Rise;
+use fictionet_core::{Buffer, Cx, Driver, In, Machine, Mem, Out, Size, Time};
 
 use stack::Note;
 
@@ -27,7 +28,7 @@ pub fn step<R>(
     frames: &[Vec<u8>],
 ) -> (Vec<Vec<u8>>, Option<Time>)
 where
-    R: Machine<FromBelow = frames::Up<Note>, ToBelow = frames::Down, Fact = Note>,
+    R: Machine<FromBelow = Rise<Buffer, Note>, ToBelow = Buffer, Fact = Note>,
     R::LowerKey: Copy,
     R::UpperKey: Copy,
 {
@@ -44,7 +45,7 @@ where
 /// The frames the world sends when it is handed `frames` at [`T0`].
 pub fn send<R>(driver: &mut Driver<R>, frames: &[Vec<u8>]) -> Vec<Vec<u8>>
 where
-    R: Machine<FromBelow = frames::Up<Note>, ToBelow = frames::Down, Fact = Note>,
+    R: Machine<FromBelow = Rise<Buffer, Note>, ToBelow = Buffer, Fact = Note>,
     R::LowerKey: Copy,
     R::UpperKey: Copy,
 {

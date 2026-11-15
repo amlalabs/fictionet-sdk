@@ -6,7 +6,7 @@
 //! closes and what each field is. [`Print`] is one, which writes the tree
 //! as text.
 //!
-//! Every parser can feed a view. A parser that implements [`Show`] turns
+//! Every parser can feed a view. A parser turns
 //! what it found into fields, and [`read`] feeds a parser the bytes there
 //! are and shows each thing it finds, with the bytes it was read from:
 //!
@@ -47,14 +47,9 @@
 
 use core::fmt;
 
-use crate::ber::{Base128, Extent, Length};
 use crate::held::Text;
-use crate::layout::{Counted, Layout, ListOf, Listed, Prefixed, Tail, ToEnd};
-use crate::leb128::Leb128;
-use crate::parse::{
-    Alt, Arm, Array, Bytes, Endian, Item, Parse, Part, Repeat, Rest, Seq, Side, Span, Uint, Until,
-    rest,
-};
+use crate::layout::Layout;
+use crate::parse::{Parse, Span, rest};
 
 /// What a line of a view is called.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,14 +192,6 @@ impl<'a> Place<'a> {
     }
 }
 
-/// A parser that can show what it found.
-pub trait Show: Parse {
-    /// Shows `found`, which this parser gave from the bytes at `place`, to
-    /// `view`. Call it before the parser is fed again: a text in `found`
-    /// may point at bytes the parser keeps only until then.
-    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V);
-}
-
 /// Reads one value from `input`, from position `from` on, and shows each
 /// thing the parser finds. `input` is all the bytes there are: if they run
 /// out before the value has ended, the parser is told the input is over.
@@ -212,7 +199,7 @@ pub trait Show: Parse {
 ///
 /// To view the next value, reset the parser and call this again from that
 /// position.
-pub fn read<P: Show, V: View>(
+pub fn read<P: Parse, V: View>(
     parser: &mut P,
     input: &[u8],
     from: usize,
@@ -264,122 +251,6 @@ pub fn laid_out<L: Layout, V: View>(value: &L::Value, name: Name, place: Place<'
         message,
         &mut Moved::new(view, place.at.start),
     );
-}
-
-impl<const N: usize, E: Endian, T> Show for Uint<N, E, T>
-where
-    T: TryFrom<u64> + Copy,
-    u128: TryFrom<T>,
-{
-    fn show<V: View>(&self, found: &T, place: Place<'_>, view: &mut V) {
-        let value = match u128::try_from(*found) {
-            Ok(number) => Value::Number(number),
-            Err(_) => Value::Missing,
-        };
-        view.field(Name::Is("number"), place.at, value);
-    }
-}
-
-impl<const N: usize> Show for Array<N> {
-    fn show<V: View>(&self, found: &[u8; N], place: Place<'_>, view: &mut V) {
-        view.field(Name::Is("bytes"), place.at, Value::Bytes(found));
-    }
-}
-
-impl Show for Bytes {
-    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        let span = place.span(*found);
-        view.field(Name::Is("bytes"), span, place.bytes(span));
-    }
-}
-
-impl Show for Rest {
-    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        let span = place.span(*found);
-        view.field(Name::Is("bytes"), span, place.bytes(span));
-    }
-}
-
-impl<const DELIM: u8, const CAP: usize> Show for Until<DELIM, CAP> {
-    fn show<V: View>(&self, found: &Text, place: Place<'_>, view: &mut V) {
-        let (span, value) = place.text(*found, self.held());
-        view.field(Name::Is("line"), span, value);
-    }
-}
-
-impl<A: Show, B: Show> Show for Seq<A, B> {
-    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
-        match found {
-            Part::First(found) => self.first.show(found, place, view),
-            Part::Second(found) => self.second.show(found, place, view),
-        }
-    }
-}
-
-impl<A: Show, B: Show, F: Fn(u8) -> Option<Side>> Show for Alt<A, B, F> {
-    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
-        match found {
-            Arm::A(found) => self.a.show(found, place, view),
-            Arm::B(found) => self.b.show(found, place, view),
-        }
-    }
-}
-
-impl<P: Show> Show for Repeat<P> {
-    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
-        if let Item::Nth(nth, found) = found {
-            view.open(Name::Nth(*nth), place.at);
-            self.part.show(found, place, view);
-            view.close();
-        }
-    }
-}
-
-impl Show for Length {
-    fn show<V: View>(&self, found: &Extent, place: Place<'_>, view: &mut V) {
-        let value = match *found {
-            Extent::Definite(length) => Value::Number(length as u128),
-            Extent::Indefinite => Value::Word("indefinite"),
-        };
-        view.field(Name::Is("length"), place.at, value);
-    }
-}
-
-impl Show for Base128 {
-    fn show<V: View>(&self, found: &u128, place: Place<'_>, view: &mut V) {
-        view.field(Name::Is("number"), place.at, Value::Number(*found));
-    }
-}
-
-impl Show for Leb128 {
-    fn show<V: View>(&self, found: &u64, place: Place<'_>, view: &mut V) {
-        view.field(
-            Name::Is("number"),
-            place.at,
-            Value::Number(u128::from(*found)),
-        );
-    }
-}
-
-impl<P: Layout<Error = crate::error::Flaw>> Show for Counted<P>
-where
-    P::Value: Into<u64> + TryFrom<u64>,
-{
-    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        laid_out::<Prefixed<P>, V>(found, Name::Is("bytes"), place, view);
-    }
-}
-
-impl Show for Tail {
-    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        laid_out::<ToEnd, V>(found, Name::Is("bytes"), place, view);
-    }
-}
-
-impl<T: Layout> Show for Listed<T> {
-    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
-        laid_out::<ListOf<T>, V>(found, Name::Is("list"), place, view);
-    }
 }
 
 /// A view that writes the tree as text, one line for each group and each

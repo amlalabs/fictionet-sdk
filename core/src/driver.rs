@@ -1,11 +1,13 @@
-//! The outermost machine, its memory, and the loop that steps them.
+//! The driver: the outermost machine, the memory, and the loop that steps
+//! them.
 
 use crate::fork::Fork;
-use crate::kind::{Rise, frames};
+use crate::kind::Rise;
 use crate::machine::{Cx, Gave, Gives, In, Input, Machine, Next, NextOf, Out, Takes, Time};
-use crate::mem::{Mem, Size};
+use crate::mem::{Buffer, Mem, Size};
 
-/// A world: its outermost machine and its memory.
+/// A world: its outermost machine and its memory. The outermost machine
+/// needs frames below.
 pub struct Driver<R: Machine> {
     /// The outermost machine.
     pub root: R,
@@ -13,10 +15,12 @@ pub struct Driver<R: Machine> {
     pub mem: Mem,
     next: NextOf<R>,
     cx: Cx,
-    /// Incoming frames the root could not take or memory could not hold.
+    /// The frames that arrived and were not taken: the root took nothing,
+    /// or there was no buffer for them.
     pub dropped: u64,
 }
 
+/// The context of the outermost machine.
 fn outermost(mem: &Mem) -> Cx {
     Cx {
         now: Time(0),
@@ -31,11 +35,12 @@ where
 {
     /// A world of `root` over `mem`.
     pub fn new(root: R, mem: Mem) -> Self {
+        let cx = outermost(&mem);
         Driver {
             root,
-            next: Next::START,
-            cx: outermost(&mem),
             mem,
+            next: Next::START,
+            cx,
             dropped: 0,
         }
     }
@@ -45,6 +50,7 @@ where
         &self.next
     }
 
+    /// Steps the root once.
     fn run(&mut self, now: Time, input: In<R>) -> Out<R> {
         self.cx.now = now;
         let out = self.root.step(&mut self.mem, &mut self.cx, input);
@@ -52,8 +58,9 @@ where
         out
     }
 
-    /// Pulls once from the root's upper side. Then call [`Driver::step`]
-    /// to bring the world to rest.
+    /// Pulls one thing from the root's upper side: what the world asks of
+    /// the outside. `pick` is what the outside takes. The root is stepped
+    /// once: [`Driver::step`] then brings the world to rest.
     pub fn pull(&mut self, now: Time, pick: Takes<R::UpperKey>) -> Option<R::ToAbove> {
         if self.next.above.gives == Gives::Nothing && !matches!(pick, Takes::Key(_)) {
             return None;
@@ -64,8 +71,10 @@ where
         }
     }
 
-    /// Gives once to the root's upper side, returning the input untouched
-    /// if it takes nothing. Then call [`Driver::step`] to bring it to rest.
+    /// Gives the root something on its upper side: the outside's answer.
+    /// Handed back untouched when the root does not take from above. The
+    /// root is stepped once: [`Driver::step`] then brings the world to
+    /// rest.
     pub fn give(&mut self, now: Time, down: R::FromAbove) -> Result<(), R::FromAbove> {
         if matches!(self.next.above.takes, Takes::Nothing) {
             return Err(down);
@@ -77,10 +86,18 @@ where
 
 impl<R> Driver<R>
 where
-    R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
+    R: Machine<FromBelow = Rise<Buffer, <R as Machine>::Fact>, ToBelow = Buffer>,
     R::LowerKey: Copy,
     R::UpperKey: Copy,
 {
+    /// Brings the world to rest at `now`. Each round does three things,
+    /// each when there is cause: retries machines that reported waiting
+    /// when memory has been freed, gives `out` one frame the
+    /// root wants sent, and steps the root with the time when it says it
+    /// has more to do or its time has come. A round that did none of the
+    /// three is the last. Every round offers all three, so frames going
+    /// out do not hold back a machine that waits for its step. Nothing is
+    /// counted: a root that always has more is stepped for ever.
     fn rest<C, O>(&mut self, now: Time, can_take: &mut C, out: &mut O)
     where
         C: FnMut() -> bool,
@@ -109,8 +126,11 @@ where
         }
     }
 
-    /// Brings the world to rest, then gives it each incoming frame alone,
-    /// bringing it to rest again before the next. Returns its next deadline.
+    /// The world at time `now`. It is first brought to rest. Then each
+    /// frame that arrived goes in alone, and the world is brought to rest
+    /// again, with its frames given to `out`, before the next frame goes
+    /// in. Returns when the root next wants the time, which is after
+    /// `now`.
     ///
     /// Before every outgoing pull, `can_take` says whether the host can
     /// accept one whole frame. A true answer promises that `out` will
@@ -148,9 +168,30 @@ where
         }
         self.next.at
     }
+    /// Steps this world from `from`, jumping the clock to each time
+    /// the world asks for, until it asks for nothing or for a time after
+    /// `until`. `out` is given each frame the world sends and when. Returns
+    /// the time it stopped at.
+    /// Checks `can_take` before every outgoing pull, as in [`Driver::step`].
+    pub fn run_until<C, O>(&mut self, from: Time, until: Time, mut can_take: C, mut out: O) -> Time
+    where
+        C: FnMut() -> bool,
+        O: FnMut(Time, &[u8]),
+    {
+        let mut now = from;
+        loop {
+            match self.step(now, core::iter::empty(), &mut can_take, |frame| {
+                out(now, frame)
+            }) {
+                Some(at) if at <= until => now = now.max(at),
+                _ => return now,
+            }
+        }
+    }
 }
 
-/// A copy of the memory and root. The worlds share nothing.
+/// A fork: a copy of the memory and of the root. The two worlds share
+/// nothing from here on.
 impl<R: Machine + Fork> Clone for Driver<R>
 where
     R::LowerKey: Copy,
@@ -164,34 +205,6 @@ where
             next: self.next,
             cx: outermost(&self.mem),
             dropped: self.dropped,
-        }
-    }
-}
-
-/// Steps a world, jumping to each deadline through `until`. Checks
-/// `can_take` before every outgoing pull and gives `out` each frame and
-/// its time. Returns the time it stopped at.
-pub fn lab<R, C, O>(
-    driver: &mut Driver<R>,
-    from: Time,
-    until: Time,
-    mut can_take: C,
-    mut out: O,
-) -> Time
-where
-    R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
-    R::LowerKey: Copy,
-    R::UpperKey: Copy,
-    C: FnMut() -> bool,
-    O: FnMut(Time, &[u8]),
-{
-    let mut now = from;
-    loop {
-        match driver.step(now, core::iter::empty(), &mut can_take, |frame| {
-            out(now, frame)
-        }) {
-            Some(at) if at <= until => now = now.max(at),
-            _ => return now,
         }
     }
 }

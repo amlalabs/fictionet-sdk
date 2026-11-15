@@ -197,7 +197,7 @@ impl RxStore {
             mem.free(buffer);
             return Ok(());
         }
-        if buffer.len() > self.window() || !mem.adopt(&buffer, self.account) {
+        if buffer.len() > self.window() || !buffer.adopt(mem, self.account) {
             return Err(buffer);
         }
         let len = buffer.len();
@@ -247,7 +247,7 @@ impl RxStore {
             };
             self.unread = self.unread.saturating_sub(chunk.len());
             if let Some(chunk) = f(chunk, self.window(), mem) {
-                if chunk.len() <= self.window() && mem.adopt(&chunk, self.account) {
+                if chunk.len() <= self.window() && chunk.adopt(mem, self.account) {
                     self.unread = self.unread.saturating_add(chunk.len());
                     if let Some(place) = self.ready.as_mut_slice().get_mut(index) {
                         *place = Some(chunk);

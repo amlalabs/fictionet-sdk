@@ -2,7 +2,7 @@
 //! stated as properties. Every order of its calls is walked inside the
 //! crate, in `mem/orders.rs`.
 
-use fictionet_core::{AccountId, Buffer, Fork, Mem, Packet, Refused, Size, Table};
+use fictionet_core::{AccountId, Buffer, Mem, Packet, Refused, Size, Table};
 
 const SMALL: usize = Size::Small.bytes();
 const LARGE: usize = Size::Large.bytes();
@@ -330,29 +330,6 @@ fn a_large_pending_request_reserves_nothing_against_small_requests() -> Result<(
 }
 
 #[test]
-fn one_signal_covers_frees_and_is_independent_in_a_fork() -> Result<(), &'static str> {
-    let mut mem = Mem::heap(LARGE);
-    let root = mem.root();
-    let first = mem.grant(root, Size::Small).ok_or("missing buffer")?;
-    let second = mem.grant(root, Size::Small).ok_or("missing buffer")?;
-    assert!(!mem.next_ready());
-    mem.free(first);
-    mem.free(second);
-    let (mut copy, _) = mem.fork(&0u32);
-    assert!(mem.next_ready());
-    assert!(!mem.next_ready());
-    assert!(copy.next_ready());
-    assert!(!copy.next_ready());
-    assert!(mem.charge(root, SMALL));
-    assert!(mem.release(root, SMALL));
-    assert!(mem.next_ready());
-    assert!(!copy.next_ready());
-    assert!(mem.audit().is_ok());
-    assert!(copy.audit().is_ok());
-    Ok(())
-}
-
-#[test]
 fn closing_unused_reserved_memory_and_freeing_storage_signal_room() -> Result<(), &'static str> {
     let mut mem = Mem::heap(LARGE);
     let root = mem.root();
@@ -379,13 +356,13 @@ fn transferring_a_buffer_frees_room_in_its_previous_account() -> Result<(), &'st
     let from = mem.open(root, 0, SMALL).ok_or("missing source")?;
     let to = mem.open(root, 0, SMALL).ok_or("missing recipient")?;
     let buffer = mem.alloc(from, Size::Small).map_err(|_| "missing buffer")?;
-    assert!(mem.adopt(&buffer, from));
+    assert!(buffer.adopt(&mut mem, from));
     assert!(!mem.next_ready());
     assert!(mem.release(from, 0));
     assert!(!mem.release(from, SMALL));
     assert!(!mem.next_ready());
     assert!(matches!(mem.alloc(from, Size::Small), Err(Refused::Wait)));
-    assert!(mem.adopt(&buffer, to));
+    assert!(buffer.adopt(&mut mem, to));
     assert!(mem.next_ready());
     assert!(mem.alloc(from, Size::Small).is_ok());
     assert!(mem.audit().is_ok());
@@ -555,12 +532,12 @@ fn a_packet_crosses_whole_with_its_chain_or_not_at_all() {
     assert_eq!(mem.used(from), all, "by the account that holds the buffers");
 
     let narrow = mem.open(root, 0, all - 1).expect("an account");
-    assert!(!mem.adopt(&packet, narrow), "one byte short");
+    assert!(!packet.adopt(mem, narrow), "one byte short");
     assert_eq!((mem.used(from), mem.used(narrow)), (all, 0));
     assert!(packet.parts().all(|part| mem.holder(part) == Some(from)));
 
     let wide = mem.open(root, 0, all).expect("an account");
-    assert!(mem.adopt(&packet, wide));
+    assert!(packet.adopt(mem, wide));
     assert_eq!(
         (mem.used(from), mem.used(wide)),
         (0, all),
@@ -576,7 +553,7 @@ fn a_packet_crosses_whole_with_its_chain_or_not_at_all() {
         "and closing the giver takes nothing from it"
     );
     let grown = mem.open(root, 0, 1 << 12).expect("an account");
-    assert!(mem.adopt(&packet, grown));
+    assert!(packet.adopt(mem, grown));
     for _ in 0..8 {
         let buffer = filled(mem, grown, 0, 9);
         assert!(packet.push_front(mem, buffer).is_ok());
@@ -598,9 +575,9 @@ fn an_empty_packet_is_paid_for_by_whoever_fills_it() {
     let maker = mem.open(root, 0, 1024).expect("an account");
     let filler = mem.open(root, 0, 1024).expect("an account");
     let mut packet = Packet::new(());
-    assert!(mem.adopt(&packet, filler), "nothing to move");
+    assert!(packet.adopt(mem, filler), "nothing to move");
     mem.close(maker);
-    assert!(!mem.adopt(&packet, maker), "a closed account takes nothing");
+    assert!(!packet.adopt(mem, maker), "a closed account takes nothing");
     let buffer = filled(mem, filler, 0, 9);
     assert!(packet.push_back(mem, buffer).is_ok());
     assert_eq!(mem.used(filler), SMALL + packet.charged());
@@ -623,17 +600,17 @@ fn packet_handoffs_keep_mixed_holders_on_failure_and_accept_accounts_above() {
     }
     let before: Vec<_> = packet.parts().map(|part| mem.holder(part)).collect();
     let used = (mem.used(first), mem.used(second));
-    assert!(!mem.adopt(&packet, narrow));
+    assert!(!packet.adopt(mem, narrow));
     let after: Vec<_> = packet.parts().map(|part| mem.holder(part)).collect();
     assert_eq!(after, before);
     assert_eq!(
         (mem.used(first), mem.used(second), mem.used(narrow)),
         (used.0, used.1, 0)
     );
-    assert!(mem.adopt(&packet, parent));
+    assert!(packet.adopt(mem, parent));
     assert!(packet.parts().all(|part| mem.holder(part) == Some(parent)));
     assert_eq!((mem.used(first), mem.used(second)), (0, 0));
-    assert!(mem.adopt(&packet, second));
+    assert!(packet.adopt(mem, second));
     assert!(packet.parts().all(|part| mem.holder(part) == Some(second)));
     assert_eq!(mem.used(second), mem.used(parent));
     assert_eq!(mem.audit(), Ok(()));
@@ -654,7 +631,7 @@ fn a_packet_handed_into_memory_set_aside_charges_no_one_twice() {
     }
     let all = 6 * SMALL + packet.charged();
     assert_eq!(mem.used(root), all + 4 * SMALL);
-    assert!(mem.adopt(&packet, taker));
+    assert!(packet.adopt(mem, taker));
     assert_eq!((mem.used(giver), mem.used(taker)), (0, all));
     assert_eq!(
         mem.used(root),
@@ -761,45 +738,6 @@ fn a_table_keeps_what_was_pushed_through_removals() {
 }
 
 #[test]
-fn a_copy_of_a_table_is_paid_for_and_is_its_own() {
-    let mem = &mut Mem::heap(1 << 14);
-    let root = mem.root();
-    let account = mem.open(root, 0, 1 << 12).expect("an account");
-    let mut table = Table::new(account);
-    for value in 0..37u32 {
-        assert!(table.push(mem, value).is_ok());
-    }
-    let one = mem.used(account);
-    let mut copy = table.copy(mem).expect("room for a second table");
-    assert_eq!(copy.as_slice(), table.as_slice());
-    assert_eq!(
-        mem.used(account),
-        2 * one,
-        "the second table is charged as the first"
-    );
-    assert_eq!(mem.audit(), Ok(()));
-
-    assert!(copy.push(mem, 99).is_ok());
-    assert_eq!(table.len(), 37, "they share nothing");
-    table.free(mem);
-    assert_eq!(
-        mem.used(account),
-        copy.charged(),
-        "freeing one keeps the other paid for"
-    );
-    assert_eq!(copy.as_slice().len(), 38);
-    copy.free(mem);
-    assert_eq!(mem.used(account), 0);
-
-    let tight = mem.open(root, 0, 40).expect("an account");
-    let mut small = Table::new(tight);
-    assert!(small.push(mem, 1u64).is_ok());
-    assert!(small.copy(mem).is_none(), "no room for a second one");
-    assert_eq!(mem.used(tight), small.charged(), "and nothing changed");
-    assert_eq!(mem.audit(), Ok(()));
-}
-
-#[test]
 fn a_copy_has_the_same_bytes_and_room_and_is_its_own_buffer() {
     let mem = &mut Mem::heap(4096);
     let root = mem.root();
@@ -852,93 +790,6 @@ fn bytes_lent_from_another_slab_are_copied_as_they_are() {
         mem.bytes(&keeper)
             .get(5..)
             .is_some_and(|kept| kept.iter().copied().eq(10..35))
-    );
-    assert_eq!(mem.audit(), Ok(()));
-}
-
-/// A machine's state, for the fork below: a plain count, which is cloned,
-/// and what holds buffers and storage, which is forked.
-#[derive(Fork)]
-struct Keeps {
-    count: u32,
-    #[fork]
-    packet: Packet<u8>,
-    #[fork]
-    spare: Option<Buffer>,
-    #[fork]
-    table: Table<Option<Buffer>>,
-}
-
-#[test]
-fn a_fork_keeps_every_id_and_shares_no_bytes() {
-    let mem = &mut Mem::heap(8192);
-    let root = mem.root();
-    let child = mem.open(root, SMALL, 4096).expect("an account");
-    let mut packet = Packet::new(7);
-    let buffer = filled(mem, child, 8, 20);
-    assert!(packet.push_back(mem, buffer).is_ok());
-    let mut table = Table::new(child);
-    let entry = filled(mem, child, 0, 3);
-    assert!(table.push(mem, Some(entry)).is_ok());
-    let mut keeps = Keeps {
-        count: 3,
-        packet,
-        spare: Some(filled(mem, root, 0, 5)),
-        table,
-    };
-    let (mut copy, mut forked) = mem.fork(&keeps);
-
-    assert_eq!(
-        (forked.count, forked.packet.meta),
-        (keeps.count, keeps.packet.meta)
-    );
-    assert!(forked.packet == keeps.packet, "the same ids");
-    assert_eq!(forked.spare, keeps.spare);
-    assert_eq!(forked.table.as_slice(), keeps.table.as_slice());
-    for account in [root, child] {
-        assert_eq!(copy.used(account), mem.used(account));
-        assert_eq!(copy.aside(account), mem.aside(account));
-    }
-    for (theirs, ours) in forked.packet.parts().zip(keeps.packet.parts()) {
-        assert_eq!(copy.bytes(theirs), mem.bytes(ours));
-    }
-    assert_eq!(copy.audit(), Ok(()));
-
-    let ours: Vec<u8> = keeps
-        .packet
-        .parts()
-        .flat_map(|part| mem.bytes(part).to_vec())
-        .collect();
-    for part in forked.packet.parts_mut() {
-        assert!(copy.prepend(part, b"fork"));
-    }
-    if let Some(spare) = forked.spare.take() {
-        copy.free(spare);
-    }
-    forked.table.free(&mut copy);
-    let after: Vec<u8> = keeps
-        .packet
-        .parts()
-        .flat_map(|part| mem.bytes(part).to_vec())
-        .collect();
-    assert_eq!(after, ours, "a write in the fork is not seen here");
-    assert_eq!(
-        keeps.spare.as_ref().map(|spare| mem.bytes(spare).len()),
-        Some(5)
-    );
-    assert_eq!(
-        mem.used(child),
-        2 * SMALL + keeps.packet.charged() + keeps.table.charged()
-    );
-    assert_eq!(copy.audit(), Ok(()));
-
-    if let Some(spare) = keeps.spare.take() {
-        mem.free(spare);
-    }
-    assert_eq!(
-        copy.used(child),
-        2 * SMALL + keeps.packet.charged(),
-        "a free here is not seen in the fork"
     );
     assert_eq!(mem.audit(), Ok(()));
 }

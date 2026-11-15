@@ -15,7 +15,6 @@ cd "$here/../../../protocols"
   --start-from crate::quic::MAX_VARINT \
   --exclude '{impl fictionet_codec::parse::Parse for _}' \
   --exclude '{impl fictionet_codec::emit::Emit for _}' \
-  --exclude '{impl fictionet_codec::view::Show for _}' \
   --exclude '{impl fictionet_codec::layout::Layout for _}' \
   --exclude '{impl core::fmt::Debug for _}' \
   --exclude '{impl core::convert::TryFrom<_> for _}' \
