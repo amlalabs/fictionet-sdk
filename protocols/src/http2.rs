@@ -39,7 +39,6 @@
 use crate::codec::Side;
 use crate::{
     codec::{Assembly, Decode, Fail, Pieces, Step, Stream, Wire, be32},
-    fields::Fields,
     hpack,
 };
 use core::ops::Range;
@@ -1627,15 +1626,6 @@ impl SettingsState {
 pub enum Event {
     /// The client preface was read.
     Preface,
-    /// Initial or informational HTTP headers.
-    Headers {
-        /// Stream identifier.
-        stream: u32,
-        /// Decoded fields, in wire order.
-        fields: Fields,
-        /// END_STREAM on the initiating HEADERS frame.
-        end: bool,
-    },
     /// DATA without padding. Route these bytes through a shared Demux.
     Data {
         /// Stream identifier.
@@ -1644,13 +1634,6 @@ pub enum Event {
         data: Vec<u8>,
         /// END_STREAM on this frame.
         end: bool,
-    },
-    /// Final trailing fields. Trailers always end the direction's stream.
-    Trailers {
-        /// Stream identifier.
-        stream: u32,
-        /// Decoded fields, including any grpc-status.
-        fields: Fields,
     },
     /// The stream was reset.
     Reset {
@@ -1676,15 +1659,6 @@ pub enum Event {
     WindowUpdate(WindowUpdate),
     /// Legacy stream priority.
     Priority(Priority),
-    /// A complete promised request header block.
-    PushPromise {
-        /// Associated stream.
-        stream: u32,
-        /// Promised stream.
-        promised: u32,
-        /// Decoded request fields.
-        fields: Fields,
-    },
     /// An extension frame that was ignored by connection state.
     Unknown(Unknown),
     /// A frame that is a stream error (RFC 9113 section 5.4.2), such as
@@ -2020,104 +1994,6 @@ impl<S: Assembly> HeaderBlocks<S> {
     pub fn end_frame(&self) -> bool {
         self.last
     }
-
-    /// Decodes the block the last frame ended into `out`, in the room it
-    /// has or grows to: from `whole`, the block as it lies when it
-    /// came whole ([`is_whole`](Self::is_whole)), or else from the
-    /// segments it was kept in, read where they lie. The kept fragments
-    /// go, and the next frame starts a new block.
-    pub fn decode(&mut self, whole: Option<&[u8]>, out: &mut Fields) -> Result<(), Error> {
-        self.pending = None;
-        #[cfg(feature = "explore")]
-        if std::mem::take(&mut self.discarding)
-            && self.control == HeaderBlocksControl::SkipsDiscardedBlocks
-        {
-            self.assembly.clear();
-            return Ok(());
-        }
-        let encoded = match whole {
-            Some(whole) => Pieces::from(whole),
-            None => self.assembly.pieces(),
-        };
-        let decoded = self.table.decode_block(encoded, out, self.decoded);
-        // The block is decoded: its kept fragments go.
-        self.assembly.clear();
-        #[cfg(feature = "explore")]
-        let decoded = if self.control == HeaderBlocksControl::TakesUndecodable {
-            Ok(())
-        } else {
-            decoded
-        };
-        decoded.map_err(|_| error(ErrorCode::CompressionError, "invalid HPACK block"))
-    }
-
-    /// Reads a complete frame payload, enforces continuation sequencing,
-    /// and decodes a block the frame completes into `out`. A frame that cannot be joined for want of storage
-    /// is an error.
-    pub fn read(
-        &mut self,
-        h: FrameHeader,
-        payload: &[u8],
-        out: &mut Fields,
-    ) -> Result<BlockRead, Error> {
-        if !matches!(h.kind, 1 | 5 | 9) {
-            return self.read_fragment(h, None, out);
-        }
-        let payload = HeaderPayload::parse(payload, h.kind, h.flags)?;
-        let promised = if h.kind == 5 {
-            Some(u32_at(payload.fields, 0)? & MAX_WINDOW)
-        } else {
-            None
-        };
-        self.read_fragment(h, Some((payload.fragment, promised)), out)
-    }
-    /// Reads a frame already decoded by the shared frame decoder, as
-    /// [`read`](Self::read) does.
-    pub fn read_frame(&mut self, frame: &Frame, out: &mut Fields) -> Result<BlockRead, Error> {
-        let fragment = match frame {
-            Frame::Headers(f) => Some((&f.fragment[..], None)),
-            Frame::PushPromise(f) => Some((&f.fragment[..], Some(f.promised))),
-            Frame::Continuation(f) => Some((&f.fragment[..], None)),
-            _ => None,
-        };
-        self.read_fragment(frame.header(0), fragment, out)
-    }
-    fn read_fragment(
-        &mut self,
-        h: FrameHeader,
-        fragment: Option<(&[u8], Option<u32>)>,
-        out: &mut Fields,
-    ) -> Result<BlockRead, Error> {
-        let Some((fragment, promised)) = fragment else {
-            let interleaved = self.pending.is_some();
-            #[cfg(feature = "explore")]
-            let interleaved = interleaved && self.control != HeaderBlocksControl::TakesInterleaved;
-            if interleaved {
-                return Err(protocol("interleaved header block"));
-            }
-            return Ok(BlockRead {
-                stream: h.stream,
-                end: h.kind == 1 && h.flags & 1 != 0,
-                promised: None,
-                complete: false,
-            });
-        };
-        let mut read = self.begin(h, promised, fragment.len())?;
-        if self.is_whole(fragment.len()) {
-            self.decode(Some(fragment), out)?;
-            read.complete = true;
-            return Ok(read);
-        }
-        if !self.join(fragment)? {
-            self.assembly.clear();
-            return Err(self::budget("header allocation failed"));
-        }
-        if self.end_frame() {
-            self.decode(None, out)?;
-            read.complete = true;
-        }
-        Ok(read)
-    }
 }
 #[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 struct StreamState {
@@ -2156,8 +2032,6 @@ struct SettingsUpdate {
 /// Drain [`next`](Self::next) after each [`push`](Self::push), retry the
 /// unaccepted suffix, and drain again after [`end`](Self::end). An error is
 /// returned once and retained by [`failed`](Self::failed). DATA ownership
-/// passes to the caller; route it to a [`crate::codec::Demux`]
-/// of [`crate::codec::Frames<grpc::Message>`] for gRPC under one shared limit.
 pub struct Session {
     frames: Stream<Inputs>,
     blocks: HeaderBlocks,
@@ -2800,231 +2674,6 @@ impl Session {
             }
         }
     }
-    fn step(&mut self, item: Input, length: usize) -> Result<Option<Event>, Error> {
-        let frame = match item {
-            Input::Preface => return Ok(Some(Event::Preface)),
-            Input::Frame(f) => f,
-            // A stream error ends only its stream (RFC 9113 section 5.4.2),
-            // except as the first frame or inside a header block.
-            Input::Refused {
-                header,
-                error,
-                scope: ErrorScope::Stream,
-                ..
-            } if !self.first && self.blocks.pending.is_none() => {
-                #[cfg(feature = "explore")]
-                if header.kind == 2 && self.control == SessionControl::IgnoresMalformedPriority {
-                    return Ok(None);
-                }
-                #[cfg(feature = "explore")]
-                if self.control == SessionControl::StopsOnStreamErrors {
-                    return Err(error);
-                }
-                return Ok(Some(Event::StreamError {
-                    stream: header.stream,
-                    error,
-                }));
-            }
-            Input::Refused { error, .. } => return Err(error),
-        };
-        if self.first {
-            if !matches!(&frame, Frame::Settings(s) if s.flags & 1 == 0) {
-                return Err(protocol("first frame must be SETTINGS"));
-            }
-            self.first = false;
-        }
-        // A client cannot push (RFC 9113 section 8.4): its PUSH_PROMISE is a
-        // connection error on receipt, whatever stream it names.
-        let push = self.side == Side::Client && matches!(frame, Frame::PushPromise(_));
-        #[cfg(feature = "explore")]
-        let push = push && self.control != SessionControl::JudgesPushAtBlockEnd;
-        if push {
-            return Err(protocol("client sent PUSH_PROMISE"));
-        }
-        let h = frame.header(length);
-        let header_frame = matches!(
-            frame,
-            Frame::Headers(_) | Frame::PushPromise(_) | Frame::Continuation(_)
-        );
-        let mut fields = Fields::new();
-        #[cfg(feature = "explore")]
-        {
-            self.blocks.discarding = header_frame && self.reset_by_peer(h.stream);
-        }
-        let block = self.blocks.read_frame(&frame, &mut fields);
-        #[cfg(feature = "explore")]
-        {
-            self.blocks.discarding = false;
-        }
-        let block = block?;
-        if block.complete && fields.left_out() != 0 {
-            return Err(budget("decoded header list exceeds limit"));
-        }
-        let self_dependent = matches!(&frame, Frame::Headers(f) if f.priority.as_ref().is_some_and(|p| p.stream == f.stream));
-        #[cfg(feature = "explore")]
-        let self_dependent =
-            self_dependent && self.control != SessionControl::TakesSelfDependentHeaders;
-        if self_dependent {
-            return Err(protocol("stream depends on itself"));
-        }
-        if header_frame && self.dropped(h.stream) {
-            return Ok(None);
-        }
-        if block.complete {
-            if let Some(promised) = block.promised {
-                #[cfg(feature = "explore")]
-                if self.control == SessionControl::JudgesPushAtBlockEnd && self.side == Side::Client
-                {
-                    return Err(protocol("client sent PUSH_PROMISE"));
-                }
-                self.open_stream(promised)?;
-                return Ok(Some(Event::PushPromise {
-                    stream: block.stream,
-                    promised,
-                    fields,
-                }));
-            }
-            let informational = fields
-                .iter()
-                .any(|(name, value)| name == b":status" && value.first() == Some(&b'1'));
-            #[cfg(feature = "explore")]
-            let control = self.control;
-            let s = self.stream_state(block.stream)?;
-            let closed = s.closed;
-            #[cfg(feature = "explore")]
-            let closed = closed && control != SessionControl::TakesAfterEnd;
-            if closed {
-                return Err(error(ErrorCode::StreamClosed, "headers on ended stream"));
-            }
-            let trailers = s.headers;
-            let unended = trailers && !block.end;
-            #[cfg(feature = "explore")]
-            let unended = unended && control != SessionControl::TakesTrailersWithoutEnd;
-            if unended {
-                return Err(protocol("trailers must end the stream"));
-            }
-            if informational && block.end {
-                return Err(protocol("informational response ends stream"));
-            }
-            s.headers |= !informational;
-            s.closed = block.end;
-            return Ok(Some(if trailers {
-                Event::Trailers {
-                    stream: block.stream,
-                    fields,
-                }
-            } else {
-                Event::Headers {
-                    stream: block.stream,
-                    fields,
-                    end: block.end,
-                }
-            }));
-        }
-        Ok(match frame {
-            Frame::Headers(_) | Frame::PushPromise(_) | Frame::Continuation(_) => None,
-            Frame::Data(d) => {
-                let cost = i64::try_from(h.length).map_err(|_| size("DATA length"))?;
-                #[cfg(feature = "explore")]
-                let cost = if self.control == SessionControl::CountsPayloadOnly {
-                    d.data.len() as i64
-                } else {
-                    cost
-                };
-                let exhausted = self.window < cost;
-                #[cfg(feature = "explore")]
-                let exhausted =
-                    exhausted && self.control != SessionControl::TakesPastConnectionWindow;
-                // The sender's own window counts from the initial window
-                // announced last; the window here, from the largest it may
-                // still be under.
-                #[cfg(feature = "explore")]
-                let own = i64::from(self.peer.initial_window_size) - i64::from(self.initial_window);
-                if exhausted {
-                    return Err(error(
-                        ErrorCode::FlowControlError,
-                        "connection window exhausted",
-                    ));
-                }
-                if self.dropped(d.stream) {
-                    self.window -= cost;
-                    return Ok(None);
-                }
-                #[cfg(feature = "explore")]
-                let control = self.control;
-                let s = self
-                    .streams
-                    .get_mut(&d.stream)
-                    .ok_or_else(|| protocol("DATA before headers"))?;
-                let closed = s.closed;
-                #[cfg(feature = "explore")]
-                let closed = closed && control != SessionControl::TakesAfterEnd;
-                if closed {
-                    return Err(error(ErrorCode::StreamClosed, "DATA on ended stream"));
-                }
-                if !s.headers {
-                    return Err(protocol("DATA before final headers"));
-                }
-                let room = s.window;
-                #[cfg(feature = "explore")]
-                let room = if control == SessionControl::JudgesDataByLatestWindow {
-                    room + own
-                } else {
-                    room
-                };
-                if cost != 0 && room < cost {
-                    return Err(error(
-                        ErrorCode::FlowControlError,
-                        "stream window exhausted",
-                    ));
-                }
-                s.window -= cost;
-                self.window -= cost;
-                let end = d.flags & 1 != 0;
-                s.closed = end;
-                Some(Event::Data {
-                    stream: d.stream,
-                    data: d.data,
-                    end,
-                })
-            }
-            Frame::Settings(s) => {
-                if s.flags & 1 != 0 {
-                    self.acknowledge_settings()?;
-                } else {
-                    self.settings.apply(&s)?;
-                }
-                Some(Event::Settings(s))
-            }
-            #[cfg(feature = "explore")]
-            Frame::Priority(p)
-                if self.control == SessionControl::FailsPriorityOnIdleStreams
-                    && !self.streams.contains_key(&p.stream)
-                    && !self.retired(p.stream)
-                    && !self.reset_by_peer(p.stream) =>
-            {
-                return Err(protocol("PRIORITY on an idle stream"));
-            }
-            Frame::Priority(p) => Some(Event::Priority(p)),
-            Frame::Reset(r) => {
-                if let Some(state) = self.streams.get_mut(&r.stream) {
-                    state.closed = true;
-                }
-                Some(Event::Reset {
-                    stream: r.stream,
-                    code: r.code,
-                })
-            }
-            Frame::Ping(p) => Some(Event::Ping(p)),
-            Frame::GoAway(g) => Some(Event::GoAway {
-                last_stream: g.last_stream,
-                code: g.code,
-                debug: g.debug,
-            }),
-            Frame::WindowUpdate(w) => Some(Event::WindowUpdate(w)),
-            Frame::Unknown(u) => Some(Event::Unknown(u)),
-        })
-    }
 }
 
 /// A stream's window here after credit of `increment`, or `None` if the
@@ -3479,18 +3128,6 @@ mod tests {
     fn settings() -> Vec<u8> {
         raw(4, 0, 0, &[])
     }
-    /// A block's fields as owned fields, marks included, to compare with
-    /// the fields that were encoded.
-    fn owned(fields: &Fields) -> Vec<hpack::Field> {
-        fields
-            .iter_marked()
-            .map(|(name, value, never_index)| hpack::Field {
-                name: name.to_vec(),
-                value: value.to_vec(),
-                never_index,
-            })
-            .collect()
-    }
     fn run(bytes: &[u8], chunk: usize) -> Vec<Result<Event, Error>> {
         let mut c = Session::client_side(Limits::default());
         let mut out = Vec::new();
@@ -3602,174 +3239,6 @@ mod tests {
         }
         assert!(Frame::parse(&raw(0, 8, 1, &[3, 1, 2])).is_err());
         assert!(Frame::parse(&raw(1, 8, 1, &[])).is_err());
-    }
-    #[test]
-    fn parsed_header_fragments_match_raw_assembly() {
-        for pad in [None, Some(0), Some(1), Some(255)] {
-            for kind in [1, 5] {
-                for priority in [false, true] {
-                    let mut encoder = hpack::Encoder::new(4096);
-                    let fields = [hpack::Field::new("x-saved", "value")];
-                    let mut block = Vec::new();
-                    encoder.encode_block(&fields, &mut block).unwrap();
-                    let mut indexed = Vec::new();
-                    encoder.encode_block(&fields, &mut indexed).unwrap();
-                    assert!(indexed.len() < block.len());
-                    for split in 0..=block.len() {
-                        let padding = pad.map(|n| vec![0xa5; n]);
-                        let flags = if pad.is_some() { 8 } else { 0 };
-                        let first = if kind == 1 {
-                            Frame::Headers(Headers {
-                                stream: 1,
-                                flags: flags | 1 | if priority { 0x20 } else { 0 },
-                                fragment: block[..split].to_vec(),
-                                priority: priority.then_some(Dependency {
-                                    stream: 3,
-                                    exclusive: true,
-                                    weight: 255,
-                                }),
-                                padding,
-                            })
-                        } else {
-                            Frame::PushPromise(PushPromise {
-                                stream: 1,
-                                flags,
-                                promised: 2,
-                                fragment: block[..split].to_vec(),
-                                padding,
-                            })
-                        };
-                        let frames = [
-                            first.to_bytes().unwrap(),
-                            raw(9, 0x2c, 1, &block[split..]),
-                            raw(1, 4, 3, &indexed),
-                            raw(6, 0, 0, b"12345678"),
-                        ];
-                        let mut raw_blocks = HeaderBlocks::with_limits(Limits::default());
-                        let mut parsed_blocks = HeaderBlocks::with_limits(Limits::default());
-                        for bytes in frames {
-                            let header = FrameHeader::parse(&bytes[..HEADER_LEN]).unwrap();
-                            let frame = Frame::parse(&bytes).unwrap();
-                            assert_eq!(frame.header(bytes.len() - HEADER_LEN), header);
-                            let (mut from_raw, mut from_parsed) = (Fields::new(), Fields::new());
-                            assert_eq!(
-                                raw_blocks.read(header, &bytes[HEADER_LEN..], &mut from_raw,),
-                                parsed_blocks.read_frame(&frame, &mut from_parsed),
-                            );
-                            assert_eq!(from_raw, from_parsed);
-                            assert_eq!(raw_blocks.held(), parsed_blocks.held());
-                            assert_eq!(raw_blocks.pending(), parsed_blocks.pending());
-                        }
-                    }
-                }
-            }
-        }
-    }
-    /// Blocks cut into fragments of every size, some past the block
-    /// limit: header assembly never allocates more than its bound.
-    #[test]
-    fn header_assembly_stays_within_its_bound() {
-        let mut rng = crate::codec::Lcg::new(9);
-        let below = |rng: &mut crate::codec::Lcg, n: u64| rng.below(n) as usize;
-        let limits = Limits {
-            header_block: 3000,
-            ..Limits::default()
-        };
-        let mut blocks = HeaderBlocks::with_limits(limits);
-        let most = blocks.most_allocated();
-        let mut encoder = hpack::Encoder::new(4096);
-        let (mut whole, mut refused) = (0, 0);
-        for stream in (1..400).step_by(2) {
-            let fields: Vec<_> = (0..below(&mut rng, 16))
-                .map(|i| {
-                    let mut value = vec![0; below(&mut rng, 400)];
-                    rng.fill(&mut value);
-                    hpack::Field::new(format!("x-{i}"), value)
-                })
-                .collect();
-            let mut block = Vec::new();
-            encoder.encode_block(&fields, &mut block).unwrap();
-            let mut rest = &block[..];
-            let mut kind = 1;
-            loop {
-                let n = rest.len().min(1 + below(&mut rng, 700));
-                let last = n == rest.len();
-                let frame = raw(kind, if last { 4 } else { 0 }, stream, &rest[..n]);
-                let header = FrameHeader::parse(&frame[..HEADER_LEN]).unwrap();
-                let bound = blocks.most_block(blocks.joined_len() + n);
-                let mut fields = Fields::new();
-                let read = blocks.read(header, &frame[HEADER_LEN..], &mut fields);
-                assert!(
-                    blocks.allocated() <= most,
-                    "{} > {most}",
-                    blocks.allocated()
-                );
-                match read {
-                    Err(_) => {
-                        // The connection would end here; the encoder's
-                        // table moved on without the decoder.
-                        refused += 1;
-                        blocks = HeaderBlocks::with_limits(limits);
-                        encoder = hpack::Encoder::new(4096);
-                        break;
-                    }
-                    Ok(read) if last => {
-                        assert!(read.complete);
-                        let record = crate::fields::RECORD;
-                        let written = fields.octets() + fields.len() * record;
-                        assert!(written <= bound.bytes(), "{written} > {}", bound.bytes());
-                        whole += 1;
-                        break;
-                    }
-                    Ok(_) => {}
-                }
-                rest = &rest[n..];
-                kind = 9;
-            }
-        }
-        assert!(whole > 0 && refused > 0, "{whole} whole, {refused} refused");
-    }
-    #[test]
-    fn header_assembly_retains_opening_context() {
-        for kind in [1, 5] {
-            let mut blocks = HeaderBlocks::with_limits(Limits::default());
-            let (body, promised, end) = if kind == 5 {
-                (vec![0, 0, 0, 2, 0x82], Some(2), false)
-            } else {
-                (vec![0x82], None, true)
-            };
-            let mut fields = Fields::new();
-            let first = raw(kind, u8::from(end), 1, &body);
-            let header = FrameHeader::parse(&first[..9]).unwrap();
-            assert_eq!(
-                blocks.read(header, &first[9..], &mut fields).unwrap(),
-                BlockRead {
-                    stream: 1,
-                    end,
-                    promised,
-                    complete: false,
-                }
-            );
-            assert!(blocks.pending());
-            assert!(
-                fields.is_empty(),
-                "nothing is decoded before the block ends"
-            );
-            let last = raw(9, 4, 1, &[0x84]);
-            let header = FrameHeader::parse(&last[..9]).unwrap();
-            assert_eq!(
-                blocks.read(header, &last[9..], &mut fields).unwrap(),
-                BlockRead {
-                    stream: 1,
-                    end,
-                    promised,
-                    complete: true,
-                }
-            );
-            let decoded: Vec<_> = fields.iter().collect();
-            assert_eq!(decoded, [(&b":method"[..], &b"GET"[..]), (b":path", b"/")]);
-            assert!(!blocks.pending());
-        }
     }
     #[test]
     fn padding_over_mandatory_fields_is_a_protocol_error() {
@@ -4175,63 +3644,6 @@ mod tests {
                 accept(&mut c, &raw(6, 0, 0, &[0; 8]))[..],
                 [Event::Ping(_)]
             ));
-        }
-    }
-
-    #[test]
-    fn header_blocks_take_only_their_own_continuation() {
-        // RFC 9113 sections 4.3 and 6.10, for every frame type: while a
-        // block waits for CONTINUATION, a frame of another type, or a
-        // CONTINUATION on another stream, is a connection error
-        // PROTOCOL_ERROR; so is a CONTINUATION with no block waiting. The
-        // payload's own fields parse (four bytes, PADDED and PRIORITY off),
-        // so only the sequencing can refuse it.
-        let payload = [0, 0, 0, 2];
-        for opener in [1, 5] {
-            for kind in 0..=u8::MAX {
-                for stream in [0, 1, 2, 3, MAX_WINDOW] {
-                    for flags in [0, 1, 4, 5] {
-                        if kind == 9 && stream == 1 {
-                            continue;
-                        }
-                        let mut blocks = HeaderBlocks::with_limits(Limits::default());
-                        let open = FrameHeader {
-                            length: if opener == 5 { 4 } else { 0 },
-                            kind: opener,
-                            flags: 0,
-                            stream: 1,
-                        };
-                        let fields: &[u8] = if opener == 5 { &payload } else { &[] };
-                        let mut out = Fields::new();
-                        assert!(!blocks.read(open, fields, &mut out).unwrap().complete);
-                        let next = FrameHeader {
-                            length: 4,
-                            kind,
-                            flags,
-                            stream,
-                        };
-                        let refused = blocks.read(next, &payload, &mut out);
-                        assert!(
-                            matches!(refused, Err(e) if e.code == ErrorCode::ProtocolError),
-                            "{opener} {kind} {stream} {flags}: {refused:?}"
-                        );
-                    }
-                }
-            }
-        }
-        for stream in [0, 1, 2, MAX_WINDOW] {
-            for flags in [0, 1, 4, 5] {
-                let mut blocks = HeaderBlocks::with_limits(Limits::default());
-                let lone = FrameHeader {
-                    length: 0,
-                    kind: 9,
-                    flags,
-                    stream,
-                };
-                let refused = blocks.read(lone, &[], &mut Fields::new());
-                assert!(matches!(refused, Err(e) if e.code == ErrorCode::ProtocolError));
-                assert!(!blocks.pending());
-            }
         }
     }
 
