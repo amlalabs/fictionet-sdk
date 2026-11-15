@@ -18,22 +18,7 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 2048
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_dns_dhcp
-
-/-- [core::ops::range::{core::ops::range::RangeInclusive<Idx>}::contains]:
-    Source: '/rustc/library/core/src/ops/range.rs', lines 539:4-542:44
-    Name pattern: [core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains]
-    Visibility: public -/
-@[rust_fun
-  "core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains"]
-axiom core.ops.range.RangeInclusive.contains
-  {Idx : Type _} {U : Type _} (cmpPartialOrdInst : core.cmp.PartialOrd Idx Idx)
-  (cmpPartialOrdInst1 : core.cmp.PartialOrd Idx U) (cmpPartialOrdInst2 :
-  core.cmp.PartialOrd U Idx) :
-  core.ops.range.RangeInclusive Idx → U → Result Bool
 
 /-- [fictionet_codec::error::Flaw]
     Source: 'codec/src/error.rs', lines 26:0-26:13
@@ -230,7 +215,7 @@ inductive dhcp.Error where
 | Span : dhcp.Error
 
 /-- [fictionet_dns_dhcp::dhcp::Options]
-    Source: 'protocols/src/dhcp.rs', lines 174:0-180:1 -/
+    Source: 'protocols/src/dhcp.rs', lines 178:0-184:1 -/
 structure dhcp.Options where
   left : Std.U8
   length_next : Bool
@@ -239,7 +224,7 @@ structure dhcp.Options where
   type_length : Std.U8
 
 /-- [fictionet_dns_dhcp::dhcp::{fictionet_dns_dhcp::dhcp::Options}::new]:
-    Source: 'protocols/src/dhcp.rs', lines 183:4-191:5 -/
+    Source: 'protocols/src/dhcp.rs', lines 187:4-195:5 -/
 def dhcp.Options.new : Result dhcp.Options := do
   ok
     {
@@ -251,7 +236,7 @@ def dhcp.Options.new : Result dhcp.Options := do
     }
 
 /-- [fictionet_dns_dhcp::dhcp::{fictionet_dns_dhcp::dhcp::Options}::push]:
-    Source: 'protocols/src/dhcp.rs', lines 193:4-229:5 -/
+    Source: 'protocols/src/dhcp.rs', lines 197:4-233:5 -/
 def dhcp.Options.push
   (self : dhcp.Options) (byte : Std.U8) :
   Result ((core.result.Result Unit dhcp.Error) × dhcp.Options)
@@ -300,16 +285,16 @@ def dhcp.Options.push
         let i ← lift (core.num.U8.saturating_sub self.left 1#u8)
         if self.code = dhcp.opt.MESSAGE_TYPE
         then
-          let ri ←
-            core.ops.range.RangeInclusive.new dhcp.DISCOVER dhcp.INFORM
-          let b ←
-            core.ops.range.RangeInclusive.contains core.cmp.PartialOrdU8
-              core.cmp.PartialOrdU8 core.cmp.PartialOrdU8 ri byte
-          if b
-          then ok (core.result.Result.Ok (), { self with left := i })
-          else
+          if byte < dhcp.DISCOVER
+          then
             ok (core.result.Result.Err dhcp.Error.MessageType,
               { self with left := i })
+          else
+            if byte > dhcp.INFORM
+            then
+              ok (core.result.Result.Err dhcp.Error.MessageType,
+                { self with left := i })
+            else ok (core.result.Result.Ok (), { self with left := i })
         else ok (core.result.Result.Ok (), { self with left := i })
       else
         match byte with
@@ -321,7 +306,7 @@ def dhcp.Options.push
             { self with length_next := true, code := byte })
 
 /-- [fictionet_dns_dhcp::dhcp::{fictionet_dns_dhcp::dhcp::Options}::end]:
-    Source: 'protocols/src/dhcp.rs', lines 231:4-241:5 -/
+    Source: 'protocols/src/dhcp.rs', lines 235:4-245:5 -/
 def dhcp.Options.end
   (self : dhcp.Options) : Result (core.result.Result Unit dhcp.Error) := do
   if self.left != 0#u8
@@ -432,22 +417,23 @@ def dns_options.ReadEde.byte
       else
         if self.left != 0#u8
         then
-          let ri ← core.ops.range.RangeInclusive.new self.low self.high
-          let b ←
-            core.ops.range.RangeInclusive.contains core.cmp.PartialOrdU8
-              core.cmp.PartialOrdU8 core.cmp.PartialOrdU8 ri byte
-          if b
+          if byte < self.low
           then
-            let i2 ← lift (core.num.U8.saturating_sub self.left 1#u8)
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  text := val, left := i2, low := 128#u8, high := 191#u8
-              })
-          else
             ok (core.result.Result.Err dns_options.Error.Text,
               { self with text := val })
+          else
+            if byte > self.high
+            then
+              ok (core.result.Result.Err dns_options.Error.Text,
+                { self with text := val })
+            else
+              let i2 ← lift (core.num.U8.saturating_sub self.left 1#u8)
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    text := val, left := i2, low := 128#u8, high := 191#u8
+                })
         else
           if 0#u8 <= byte
           then
