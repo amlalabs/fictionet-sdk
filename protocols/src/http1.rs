@@ -73,7 +73,7 @@ use core::fmt;
 
 use fictionet_codec::Text;
 use fictionet_codec::parse::{Fed, LineError, Parse, Span, Until, rest};
-use fictionet_codec::view::{Name, Place, Show, Value, View};
+use fictionet_codec::view::{Name, Place, Value, View};
 
 pub use emit::{HEAD_END, LAST_CHUNK, PutChunk, PutField, PutRequestLine, PutStatusLine};
 use syntax::{Codings, Options};
@@ -660,42 +660,9 @@ impl<const CAP: usize> Parse for Message<CAP> {
         self.stale = false;
         self.reader = Reader::new(self.reader.side);
     }
-}
 
-/// The length of a version in a start line.
-const VERSION_LEN: usize = Version::Http11.as_bytes().len();
-
-/// The span of `len` bytes that begins `after` bytes past position `from`.
-fn span_past(from: usize, after: usize, len: usize) -> Span {
-    let start = from.saturating_add(after);
-    Span {
-        start,
-        end: start.saturating_add(len),
-    }
-}
-
-/// Shows a field line as a group of its name and its value.
-fn show_field<V: View>(
-    group: &'static str,
-    (name, value): (Text, Text),
-    held: &[u8],
-    place: Place<'_>,
-    view: &mut V,
-) {
-    view.open(Name::Is(group), place.at);
-    let (span, text) = place.text(name, held);
-    view.field(Name::Is("name"), span, text);
-    let (span, text) = place.text(value, held);
-    view.field(Name::Is("value"), span, text);
-    view.close();
-}
-
-/// Each event is shown on the bytes it was read from: a start line or a
-/// field line as a group with its parts inside, the end of the head as
-/// how the body is framed, and a piece of the body as its bytes. A line
-/// that was cut across inputs is in none of them whole, so each of its
-/// parts is placed on all the bytes of the line that the viewer has.
-impl<const CAP: usize> Show for Message<CAP> {
+    /// Shows events on the bytes they came from. A line split across inputs
+    /// places its retained fields on the available span of that line.
     fn show<V: View>(&self, found: &Event, place: Place<'_>, view: &mut V) {
         let held = self.held();
         let at = place.at;
@@ -777,6 +744,34 @@ impl<const CAP: usize> Show for Message<CAP> {
             Event::End => {}
         }
     }
+}
+
+/// The length of a version in a start line.
+const VERSION_LEN: usize = Version::Http11.as_bytes().len();
+
+/// The span of `len` bytes that begins `after` bytes past position `from`.
+fn span_past(from: usize, after: usize, len: usize) -> Span {
+    let start = from.saturating_add(after);
+    Span {
+        start,
+        end: start.saturating_add(len),
+    }
+}
+
+/// Shows a field line as a group of its name and its value.
+fn show_field<V: View>(
+    group: &'static str,
+    (name, value): (Text, Text),
+    held: &[u8],
+    place: Place<'_>,
+    view: &mut V,
+) {
+    view.open(Name::Is(group), place.at);
+    let (span, text) = place.text(name, held);
+    view.field(Name::Is("name"), span, text);
+    let (span, text) = place.text(value, held);
+    view.field(Name::Is("value"), span, text);
+    view.close();
 }
 
 #[cfg(test)]

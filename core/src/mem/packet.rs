@@ -6,13 +6,13 @@
 
 use fictionet_derive::Fork;
 
-use super::{AccountId, Adopted, Buffer, Mem, Table};
+use super::{AccountId, Buffer, Mem, Table};
 
 /// Metadata and buffers in wire order.
 ///
 /// The chain's storage is a holding like its buffers. It is first charged
 /// to the account that holds the first buffer pushed, and
-/// [`Mem::adopt`] moves it with the buffers, so whoever holds the
+/// [`Packet::adopt`] moves it with the buffers, so whoever holds the
 /// packet pays for all of it.
 #[derive(Debug, Fork)]
 pub struct Packet<M> {
@@ -149,8 +149,9 @@ impl<M> Packet<M> {
 }
 
 /// Every buffer and the chain's storage move, or nothing does.
-impl<M> Adopted for Packet<M> {
-    fn adopted(&self, mem: &mut Mem, to: AccountId) -> bool {
+impl<M> Packet<M> {
+    /// Moves all parts and chain storage atomically to `to`, or changes nothing.
+    pub fn adopt(&self, mem: &mut Mem, to: AccountId) -> bool {
         let (chain, store) = match &self.parts {
             Some(parts) => (parts.as_slice(), parts.store()),
             None => (&[][..], None),

@@ -1,10 +1,12 @@
 //! The small machines the scenarios are built from.
 
+use core::convert::Infallible;
+
 use std::collections::VecDeque;
 
 use fictionet_core::{
-    Buffer, Bytes, Cx, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next, Out, Output, Rise,
-    Side, Takes, frames, messages, stream,
+    Buffer, Bytes, Cx, Fork, Gave, Gives, In, Input, Machine, Mem, Next, Out, Output, Rise, Side,
+    Takes,
 };
 
 use crate::stack::{CAP, Note, gives, takes};
@@ -20,10 +22,10 @@ pub struct Carry {
 }
 
 impl Machine for Carry {
-    type FromBelow = frames::Up<Note>;
-    type ToBelow = frames::Down;
-    type FromAbove = stream::Down;
-    type ToAbove = stream::Up<Note>;
+    type FromBelow = Rise<Buffer, Note>;
+    type ToBelow = Buffer;
+    type FromAbove = Bytes;
+    type ToAbove = Rise<Bytes, Note>;
     type Fact = Note;
 
     fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -90,10 +92,10 @@ impl Mirror {
 }
 
 impl Machine for Mirror {
-    type FromBelow = stream::Up<Note>;
-    type ToBelow = stream::Down;
-    type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Note>;
+    type FromBelow = Rise<Bytes, Note>;
+    type ToBelow = Bytes;
+    type FromAbove = Infallible;
+    type ToAbove = Rise<Infallible, Note>;
     type Fact = Note;
 
     fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -145,10 +147,10 @@ impl Sink {
 }
 
 impl Machine for Sink {
-    type FromBelow = stream::Up<Note>;
-    type ToBelow = stream::Down;
-    type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Note>;
+    type FromBelow = Rise<Bytes, Note>;
+    type ToBelow = Bytes;
+    type FromAbove = Infallible;
+    type ToAbove = Rise<Infallible, Note>;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -193,10 +195,10 @@ impl Sniff {
 }
 
 impl Machine for Sniff {
-    type FromBelow = stream::Up<Note>;
-    type ToBelow = stream::Down;
-    type FromAbove = stream::Down;
-    type ToAbove = stream::Up<Note>;
+    type FromBelow = Rise<Bytes, Note>;
+    type ToBelow = Bytes;
+    type FromAbove = Bytes;
+    type ToAbove = Rise<Bytes, Note>;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -267,10 +269,10 @@ impl Greeter {
 }
 
 impl Machine for Greeter {
-    type FromBelow = stream::Up<Note>;
-    type ToBelow = stream::Down;
-    type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Note>;
+    type FromBelow = Rise<Bytes, Note>;
+    type ToBelow = Bytes;
+    type FromAbove = Infallible;
+    type ToAbove = Rise<Infallible, Note>;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {

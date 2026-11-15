@@ -2,9 +2,11 @@
 //! build the machine they go on with: `Then` from the machine that
 //! finished, including an `Either` selected from the facts.
 
+use core::convert::Infallible;
+
+use fictionet_core::Bytes;
 use fictionet_core::{
-    Cx, Driver, Either, Fork, In, Input, Machine, Mem, Never, Next, Out, Output, Over, Rise, Size,
-    Then, messages, stream,
+    Cx, Driver, Either, Fork, In, Input, Machine, Mem, Next, Out, Output, Over, Rise, Size, Then,
 };
 
 use crate::machines::{Carry, Greeter, Mirror, Sink, Sniff};
@@ -82,10 +84,10 @@ struct First {
 }
 
 impl Machine for First {
-    type FromBelow = stream::Up<Note>;
-    type ToBelow = stream::Down;
-    type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Note>;
+    type FromBelow = Rise<Bytes, Note>;
+    type ToBelow = Bytes;
+    type FromAbove = Infallible;
+    type ToAbove = Rise<Infallible, Note>;
     type Fact = Note;
 
     fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {

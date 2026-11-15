@@ -5,6 +5,8 @@
 //! The caller sums the header, payload and IP pseudo-header, and applies
 //! the IPv6 checksum requirements from RFC 8200 section 8.1.
 
+use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
+
 use fictionet_codec::emit::PutArray;
 use fictionet_codec::{Fed, Parse};
 
@@ -98,6 +100,31 @@ impl Parse for ReadHeader {
 
     fn reset(&mut self) {
         *self = Header::parser();
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        view.open(Name::Is("udp"), place.at);
+        view.field(
+            Name::Is("source"),
+            place.at,
+            ViewValue::Number(u128::from(found.source)),
+        );
+        view.field(
+            Name::Is("destination"),
+            place.at,
+            ViewValue::Number(u128::from(found.destination)),
+        );
+        view.field(
+            Name::Is("payload_length"),
+            place.at,
+            ViewValue::Number(u128::from(found.payload_length)),
+        );
+        view.field(
+            Name::Is("checksum"),
+            place.at,
+            ViewValue::Number(u128::from(found.checksum)),
+        );
+        view.close();
     }
 }
 

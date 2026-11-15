@@ -2,9 +2,8 @@
 //! State machines, the three ways to compose them, and the memory they share.
 //!
 //! A [`Machine`] is a struct and one function, [`Machine::step`]. It has a
-//! lower side and an upper side, each of a kind ([`frames`], [`datagrams`],
-//! [`stream`], or [`messages`]), and it is written
-//! against the kind below it, never against a particular machine.
+//! lower side and an upper side whose concrete item types determine
+//! composition, independently of the identity of the machine underneath.
 //!
 //! Machines compose in three ways, and each composition is a machine again:
 //! [`Over`] puts one on top of another,
@@ -27,8 +26,9 @@
 //! Memory comes from one allocator, [`Mem`], passed into every step. A
 //! [`Driver`] holds the outermost machine and the memory and steps them.
 //!
-//! A world is copied by cloning its [`Driver`]: [`Mem::fork`] copies the
-//! memory and, with [`Fork`], every machine, whose buffers keep their ids.
+//! A world is copied by cloning its [`Driver`]: the memory and every machine
+//! are copied together, and buffers keep their ids. The [`macro@Fork`]
+//! derive supplies the supporting implementation.
 //! A [`Buffer`] is not `Clone`. A machine that wants a second buffer with
 //! the same bytes calls [`Buffer::copy`].
 
@@ -44,22 +44,20 @@ mod driver;
 
 mod either;
 mod entropy;
-mod fork;
+#[doc(hidden)]
+pub mod fork;
 mod kind;
 mod machine;
 mod mem;
 mod over;
 mod then;
 
-pub use driver::{Driver, lab};
+pub use driver::Driver;
 pub use either::Either;
 pub use entropy::{Label, Stream};
 pub use fictionet_derive::Fork;
-pub use fork::{Fork, Forking};
-pub use kind::{Bytes, Datagram, Lossy, Rise, datagrams, frames, messages, stream};
-pub use machine::{
-    Cx, Gave, Gives, In, Input, Machine, Never, Next, Out, Output, Side, Takes, Time, pull,
-};
+pub use kind::{Bytes, Lossy, Rise};
+pub use machine::{Cx, Gave, Gives, In, Input, Machine, Next, Out, Output, Side, Takes, Time};
 pub use mem::{AccountId, Buffer, Fault, Mem, Packet, Refused, Size, Table, View};
 pub use over::Over;
 pub use then::Then;

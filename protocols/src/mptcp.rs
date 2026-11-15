@@ -9,6 +9,8 @@
 //! bits. Checksums and authentication fields are carried, not calculated:
 //! verifying them needs the connection's keys, mapping and payload.
 
+use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
+
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
 
@@ -647,6 +649,264 @@ impl Parse for Parser {
 
     fn reset(&mut self) {
         *self = MptcpOption::parser();
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        match found {
+            MptcpOption::Capable(capable) => {
+                view.open(Name::Is("capable"), place.at);
+                view.field(
+                    Name::Is("version"),
+                    place.at,
+                    ViewValue::Number(u128::from(capable.version)),
+                );
+                view.field(
+                    Name::Is("algorithms"),
+                    place.at,
+                    ViewValue::Number(u128::from(capable.algorithms)),
+                );
+                view.field(
+                    Name::Is("checksum_required"),
+                    place.at,
+                    ViewValue::Flag(capable.checksum_required),
+                );
+                view.field(
+                    Name::Is("extensibility"),
+                    place.at,
+                    ViewValue::Flag(capable.extensibility),
+                );
+                view.field(
+                    Name::Is("no_new_subflows"),
+                    place.at,
+                    ViewValue::Flag(capable.no_new_subflows),
+                );
+                match capable.keys {
+                    Keys::Absent => {
+                        view.field(Name::Is("keys"), place.at, ViewValue::Word("absent"));
+                    }
+                    Keys::Sender(sender) => {
+                        view.field(
+                            Name::Is("sender"),
+                            place.at,
+                            ViewValue::Number(u128::from(sender)),
+                        );
+                    }
+                    Keys::Both { sender, receiver } => {
+                        view.field(
+                            Name::Is("sender"),
+                            place.at,
+                            ViewValue::Number(u128::from(sender)),
+                        );
+                        view.field(
+                            Name::Is("receiver"),
+                            place.at,
+                            ViewValue::Number(u128::from(receiver)),
+                        );
+                    }
+                    Keys::Data {
+                        sender,
+                        receiver,
+                        data_level_length,
+                        checksum,
+                    } => {
+                        view.field(
+                            Name::Is("sender"),
+                            place.at,
+                            ViewValue::Number(u128::from(sender)),
+                        );
+                        view.field(
+                            Name::Is("receiver"),
+                            place.at,
+                            ViewValue::Number(u128::from(receiver)),
+                        );
+                        view.field(
+                            Name::Is("data_level_length"),
+                            place.at,
+                            ViewValue::Number(u128::from(data_level_length)),
+                        );
+                        if let Some(checksum) = checksum {
+                            view.field(
+                                Name::Is("checksum"),
+                                place.at,
+                                ViewValue::Number(u128::from(checksum)),
+                            );
+                        }
+                    }
+                }
+                view.close();
+            }
+            MptcpOption::Join(join) => match join {
+                Join::Syn {
+                    backup,
+                    address_id,
+                    token,
+                    random,
+                } => {
+                    view.open(Name::Is("syn"), place.at);
+                    view.field(Name::Is("backup"), place.at, ViewValue::Flag(*backup));
+                    view.field(
+                        Name::Is("address_id"),
+                        place.at,
+                        ViewValue::Number(u128::from(*address_id)),
+                    );
+                    view.field(
+                        Name::Is("token"),
+                        place.at,
+                        ViewValue::Number(u128::from(*token)),
+                    );
+                    view.field(
+                        Name::Is("random"),
+                        place.at,
+                        ViewValue::Number(u128::from(*random)),
+                    );
+                    view.close();
+                }
+                Join::SynAck {
+                    backup,
+                    address_id,
+                    hmac,
+                    random,
+                } => {
+                    view.open(Name::Is("syn_ack"), place.at);
+                    view.field(Name::Is("backup"), place.at, ViewValue::Flag(*backup));
+                    view.field(
+                        Name::Is("address_id"),
+                        place.at,
+                        ViewValue::Number(u128::from(*address_id)),
+                    );
+                    view.field(
+                        Name::Is("random"),
+                        place.at,
+                        ViewValue::Number(u128::from(*random)),
+                    );
+                    view.field(Name::Is("hmac"), place.at, ViewValue::Bytes(hmac));
+                    view.close();
+                }
+                Join::Ack { hmac } => {
+                    view.field(Name::Is("hmac"), place.at, ViewValue::Bytes(hmac));
+                }
+            },
+            MptcpOption::Dss(dss) => {
+                view.open(Name::Is("dss"), place.at);
+                view.field(
+                    Name::Is("data_fin"),
+                    place.at,
+                    ViewValue::Flag(dss.data_fin),
+                );
+                if let Some(ack) = dss.data_ack {
+                    match ack {
+                        Sequence::Short(value) => {
+                            view.field(
+                                Name::Is("data_ack"),
+                                place.at,
+                                ViewValue::Number(u128::from(value)),
+                            );
+                        }
+                        Sequence::Long(value) => {
+                            view.field(
+                                Name::Is("data_ack"),
+                                place.at,
+                                ViewValue::Number(u128::from(value)),
+                            );
+                        }
+                    }
+                }
+                if let Some(mapping) = dss.mapping {
+                    match mapping.data_sequence_number {
+                        Sequence::Short(value) => {
+                            view.field(
+                                Name::Is("data_sequence_number"),
+                                place.at,
+                                ViewValue::Number(u128::from(value)),
+                            );
+                        }
+                        Sequence::Long(value) => {
+                            view.field(
+                                Name::Is("data_sequence_number"),
+                                place.at,
+                                ViewValue::Number(u128::from(value)),
+                            );
+                        }
+                    }
+                    view.field(
+                        Name::Is("subflow_sequence_number"),
+                        place.at,
+                        ViewValue::Number(u128::from(mapping.subflow_sequence_number)),
+                    );
+                    view.field(
+                        Name::Is("data_level_length"),
+                        place.at,
+                        ViewValue::Number(u128::from(mapping.data_level_length)),
+                    );
+                    if let Some(checksum) = mapping.checksum {
+                        view.field(
+                            Name::Is("checksum"),
+                            place.at,
+                            ViewValue::Number(u128::from(checksum)),
+                        );
+                    }
+                }
+                view.close();
+            }
+            MptcpOption::AddAddr(address) => {
+                view.open(Name::Is("add_addr"), place.at);
+                view.field(
+                    Name::Is("address_id"),
+                    place.at,
+                    ViewValue::Number(u128::from(address.address_id)),
+                );
+                match &address.address {
+                    Address::V4(bytes) => {
+                        view.field(Name::Is("ipv4"), place.at, ViewValue::Bytes(bytes));
+                    }
+                    Address::V6(bytes) => {
+                        view.field(Name::Is("ipv6"), place.at, ViewValue::Bytes(bytes));
+                    }
+                }
+                if let Some(port) = address.port {
+                    view.field(
+                        Name::Is("port"),
+                        place.at,
+                        ViewValue::Number(u128::from(port)),
+                    );
+                }
+                if let Some(hmac) = &address.hmac {
+                    view.field(Name::Is("hmac"), place.at, ViewValue::Bytes(hmac));
+                }
+                view.close();
+            }
+            MptcpOption::RemoveAddr { address_ids } => {
+                let span = place.span(*address_ids);
+                view.field(Name::Is("address_ids"), span, place.bytes(span));
+            }
+            MptcpOption::Prio { backup } => {
+                view.field(Name::Is("backup"), place.at, ViewValue::Flag(*backup));
+            }
+            MptcpOption::Fail {
+                data_sequence_number,
+            } => {
+                view.field(
+                    Name::Is("data_sequence_number"),
+                    place.at,
+                    ViewValue::Number(u128::from(*data_sequence_number)),
+                );
+            }
+            MptcpOption::FastClose { receiver_key } => {
+                view.field(
+                    Name::Is("receiver_key"),
+                    place.at,
+                    ViewValue::Number(u128::from(*receiver_key)),
+                );
+            }
+            MptcpOption::TcpRst { transient, reason } => {
+                view.field(Name::Is("transient"), place.at, ViewValue::Flag(*transient));
+                view.field(
+                    Name::Is("reason"),
+                    place.at,
+                    ViewValue::Number(u128::from(*reason)),
+                );
+            }
+        }
     }
 }
 

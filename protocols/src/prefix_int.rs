@@ -12,7 +12,7 @@
 
 use fictionet_codec::Emit;
 use fictionet_codec::parse::{Fed, Parse};
-use fictionet_codec::view::{Name, Place, Show, Value, View};
+use fictionet_codec::view::{Name, Place, Value, View};
 
 /// The most bytes an integer is read from: the prefix byte and ten more,
 /// which hold any number of 64 bits.
@@ -139,11 +139,8 @@ impl Parse for Integer {
     fn reset(&mut self) {
         *self = Integer::new(self.prefix);
     }
-}
 
-/// The number, on every byte it was read from. The bits above the prefix
-/// in the first byte are in that span too: whoever owns them shows them.
-impl Show for Integer {
+    /// Shows the number on all bytes read, including the bits above its prefix.
     fn show<V: View>(&self, found: &u64, place: Place<'_>, view: &mut V) {
         view.field(
             Name::Is("integer"),

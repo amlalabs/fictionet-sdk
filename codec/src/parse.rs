@@ -22,6 +22,8 @@
 //! the end of its input gives its last output there. To read the next
 //! value, `reset` the parser.
 
+use crate::view::{Name, Place, Value, View};
+
 use core::convert::Infallible;
 use core::marker::PhantomData;
 
@@ -86,6 +88,15 @@ pub trait Parse {
 
     /// Puts the parser at the start of a value.
     fn reset(&mut self);
+
+    /// Shows what this parser found. Call before feeding the parser again,
+    /// while any text retained in its scratch still belongs to this value.
+    fn show<V: crate::view::View>(
+        &self,
+        found: &Self::Out<'_>,
+        place: crate::view::Place<'_>,
+        view: &mut V,
+    );
 }
 
 /// A run of bytes, as the positions of its first byte and of the byte after
@@ -250,7 +261,11 @@ impl<const N: usize, E, T> Default for Uint<N, E, T> {
     }
 }
 
-impl<const N: usize, E: Endian, T: TryFrom<u64>> Parse for Uint<N, E, T> {
+impl<const N: usize, E: Endian, T> Parse for Uint<N, E, T>
+where
+    T: TryFrom<u64> + Copy,
+    u128: TryFrom<T>,
+{
     type Out<'a> = T;
     type Error = UintError;
 
@@ -297,6 +312,14 @@ impl<const N: usize, E: Endian, T: TryFrom<u64>> Parse for Uint<N, E, T> {
 
     fn reset(&mut self) {
         *self = Self::new();
+    }
+
+    fn show<V: View>(&self, found: &T, place: Place<'_>, view: &mut V) {
+        let value = match u128::try_from(*found) {
+            Ok(number) => Value::Number(number),
+            Err(_) => Value::Missing,
+        };
+        view.field(Name::Is("number"), place.at, value);
     }
 }
 
@@ -368,6 +391,10 @@ impl<const N: usize> Parse for Array<N> {
         self.have = 0;
         self.given = false;
     }
+
+    fn show<V: View>(&self, found: &[u8; N], place: Place<'_>, view: &mut V) {
+        view.field(Name::Is("bytes"), place.at, Value::Bytes(found));
+    }
 }
 
 /// A payload of a known count of bytes. It gives one [`Span`] for each
@@ -431,6 +458,11 @@ impl Parse for Bytes {
         self.left = self.count;
         self.given = false;
     }
+
+    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
+        let span = place.span(*found);
+        view.field(Name::Is("bytes"), span, place.bytes(span));
+    }
 }
 
 /// A payload that runs to the end of its input. It gives one [`Span`] for
@@ -473,6 +505,11 @@ impl Parse for Rest {
 
     fn reset(&mut self) {
         self.given = false;
+    }
+
+    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
+        let span = place.span(*found);
+        view.field(Name::Is("bytes"), span, place.bytes(span));
     }
 }
 
@@ -559,6 +596,11 @@ impl<const DELIM: u8, const CAP: usize> Parse for Until<DELIM, CAP> {
     fn reset(&mut self) {
         self.scratch.clear();
         self.given = false;
+    }
+
+    fn show<V: View>(&self, found: &Text, place: Place<'_>, view: &mut V) {
+        let (span, value) = place.text(*found, self.held());
+        view.field(Name::Is("line"), span, value);
     }
 }
 
@@ -661,6 +703,13 @@ impl<A: Parse, B: Parse> Parse for Seq<A, B> {
         self.second.reset();
         self.on_second = false;
         self.given = false;
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        match found {
+            Part::First(found) => self.first.show(found, place, view),
+            Part::Second(found) => self.second.show(found, place, view),
+        }
     }
 }
 
@@ -768,6 +817,13 @@ impl<A: Parse, B: Parse, F: Fn(u8) -> Option<Side>> Parse for Alt<A, B, F> {
         self.b.reset();
         self.side = None;
     }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        match found {
+            Arm::A(found) => self.a.show(found, place, view),
+            Arm::B(found) => self.b.show(found, place, view),
+        }
+    }
 }
 
 /// What a [`Repeat`] found.
@@ -863,5 +919,13 @@ impl<P: Parse> Parse for Repeat<P> {
         self.part.reset();
         self.done = 0;
         self.given = false;
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        if let Item::Nth(nth, found) = found {
+            view.open(Name::Nth(*nth), place.at);
+            self.part.show(found, place, view);
+            view.close();
+        }
     }
 }

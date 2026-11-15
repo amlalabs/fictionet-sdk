@@ -60,13 +60,13 @@ pub fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
     let predicates = bounds.predicates(&input.generics);
     Ok(quote! {
         #[automatically_derived]
-        impl #impl_generics ::fictionet_core::Fork for #name #type_generics
+        impl #impl_generics ::fictionet_core::fork::Fork for #name #type_generics
         where #(#predicates,)*
         {
             // A type with no forked field never reads `__forking`, and a
             // plain field is cloned whether or not it is `Copy`.
             #[allow(unused_variables, clippy::clone_on_copy)]
-            fn fork(&self, __forking: &::fictionet_core::Forking) -> Self {
+            fn fork(&self, __forking: &::fictionet_core::fork::Forking) -> Self {
                 #body
             }
         }
@@ -87,7 +87,7 @@ fn fields(path: Tokens, fields: &Fields, bounds: &mut Bounds<'_>) -> syn::Result
         };
         let copy = if forked(field)? {
             bounds.note(&field.ty, true);
-            quote_spanned!(field.ty.span()=> ::fictionet_core::Fork::fork(#binding, __forking))
+            quote_spanned!(field.ty.span()=> ::fictionet_core::fork::Fork::fork(#binding, __forking))
         } else {
             bounds.note(&field.ty, false);
             quote_spanned!(field.ty.span()=> ::core::clone::Clone::clone(#binding))
@@ -173,7 +173,7 @@ impl Bounds<'_> {
             .flat_map(|clause| clause.predicates.iter().map(|p| quote!(#p)))
             .collect();
         for ty in &self.forked {
-            predicates.push(quote!(#ty: ::fictionet_core::Fork));
+            predicates.push(quote!(#ty: ::fictionet_core::fork::Fork));
         }
         for ty in &self.cloned {
             predicates.push(quote!(#ty: ::core::clone::Clone));

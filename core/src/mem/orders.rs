@@ -377,7 +377,8 @@ impl World {
         if !room {
             self.pieces[at].who = from;
         }
-        let moved = self.mem.adopt(&self.pieces[at].buffer, self.id(to));
+        let to = self.id(to);
+        let moved = self.pieces[at].buffer.adopt(&mut self.mem, to);
         (moved != room).then_some(Broken::Refused)
     }
 
@@ -508,7 +509,7 @@ impl World {
         let mut twin = dead.twin();
         let root = self.mem.root();
         let refused = self.mem.share(dead, root).is_none()
-            && !self.mem.adopt(dead, root)
+            && !dead.adopt(&mut self.mem, root)
             && self.mem.split(&mut twin, 0).is_none()
             && self.mem.bytes_mut(dead).is_none()
             && dead.copy(&mut self.mem).is_none();

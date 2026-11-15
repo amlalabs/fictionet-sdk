@@ -21,7 +21,7 @@
 use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::layout::{Layout, List, ListOf};
 use fictionet_codec::parse::{Array, Span, rest};
-use fictionet_codec::view::{Moved, Name, Place, Show, Value, View};
+use fictionet_codec::view::{Moved, Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, Scratch, layout};
 
 /// The client's connection preface from RFC 9113, Section 3.4.
@@ -306,6 +306,14 @@ impl Parse for HeaderParser {
     fn reset(&mut self) {
         self.bytes.reset();
     }
+
+    fn show<V: View>(&self, found: &FrameHeader, place: Place<'_>, view: &mut V) {
+        show_header(
+            *found,
+            rest(place.input, place.at.start),
+            &mut Moved::new(view, place.at.start),
+        );
+    }
 }
 
 /// A frame's typed payload. Every span is relative to the frame's start,
@@ -589,6 +597,78 @@ impl Parse for FrameParser {
     fn reset(&mut self) {
         *self = Frame::parser();
     }
+
+    fn show<V: View>(&self, found: &Frame, place: Place<'_>, view: &mut V) {
+        view.open(Name::Is("frame"), place.at);
+        let bytes = rest(place.input, place.at.start);
+        let mut view = Moved::new(view, place.at.start);
+        show_header(self.seen, bytes, &mut view);
+        let padding = match found.payload {
+            Payload::Data { padding, .. }
+            | Payload::Headers { padding, .. }
+            | Payload::PushPromise { padding, .. } => padding,
+            _ => None,
+        };
+        let mut at = HEADER_LEN;
+        if let Some(padding) = padding {
+            show_number("pad length", padding.len() as u32, at, 1, &mut view);
+            at = at.saturating_add(1);
+        }
+        match found.payload {
+            Payload::Data { data, .. } => show_bytes("data", data, bytes, &mut view),
+            Payload::Headers {
+                fragment, priority, ..
+            } => {
+                if let Some(priority) = priority {
+                    Dependency::show(&priority, Name::Is("priority"), at, bytes, &mut view);
+                }
+                show_bytes("fragment", fragment, bytes, &mut view);
+            }
+            Payload::Priority(priority) => {
+                Dependency::show(&priority, Name::Is("priority"), at, bytes, &mut view);
+            }
+            Payload::Reset(code) => show_number("error code", code, at, 4, &mut view),
+            Payload::Settings(entries) => {
+                ListOf::<Setting>::show(&entries, Name::Is("settings"), at, bytes, &mut view);
+            }
+            Payload::PushPromise {
+                promised, fragment, ..
+            } => {
+                show_stream("promised stream", promised, at, bytes, &mut view);
+                show_bytes("fragment", fragment, bytes, &mut view);
+            }
+            Payload::Ping(opaque) => {
+                view.field(
+                    Name::Is("opaque"),
+                    Span {
+                        start: at,
+                        end: at.saturating_add(8),
+                    },
+                    Value::Bytes(&opaque),
+                );
+            }
+            Payload::GoAway {
+                last_stream,
+                code,
+                debug,
+            } => {
+                show_stream("last stream", last_stream, at, bytes, &mut view);
+                show_number("error code", code, at.saturating_add(4), 4, &mut view);
+                show_bytes("debug", debug, bytes, &mut view);
+            }
+            Payload::WindowUpdate(increment) => {
+                show_stream("increment", increment, at, bytes, &mut view);
+            }
+            Payload::Continuation(fragment) => show_bytes("fragment", fragment, bytes, &mut view),
+            Payload::Unknown { bytes: payload, .. } => {
+                show_bytes("payload", payload, bytes, &mut view)
+            }
+        }
+        if let Some(padding) = padding {
+            show_bytes("padding", padding, bytes, &mut view);
+        }
+        view.close();
+    }
 }
 
 /// Writes a frame, borrowing every variable-length field from its storage.
@@ -816,90 +896,6 @@ fn show_header<V: View>(header: FrameHeader, bytes: &[u8], view: &mut V) {
     show_number("flags", header.flags.into(), 4, 1, view);
     show_stream("stream", header.stream, 5, bytes, view);
     view.close();
-}
-
-impl Show for HeaderParser {
-    fn show<V: View>(&self, found: &FrameHeader, place: Place<'_>, view: &mut V) {
-        show_header(
-            *found,
-            rest(place.input, place.at.start),
-            &mut Moved::new(view, place.at.start),
-        );
-    }
-}
-
-impl Show for FrameParser {
-    fn show<V: View>(&self, found: &Frame, place: Place<'_>, view: &mut V) {
-        view.open(Name::Is("frame"), place.at);
-        let bytes = rest(place.input, place.at.start);
-        let mut view = Moved::new(view, place.at.start);
-        show_header(self.seen, bytes, &mut view);
-        let padding = match found.payload {
-            Payload::Data { padding, .. }
-            | Payload::Headers { padding, .. }
-            | Payload::PushPromise { padding, .. } => padding,
-            _ => None,
-        };
-        let mut at = HEADER_LEN;
-        if let Some(padding) = padding {
-            show_number("pad length", padding.len() as u32, at, 1, &mut view);
-            at = at.saturating_add(1);
-        }
-        match found.payload {
-            Payload::Data { data, .. } => show_bytes("data", data, bytes, &mut view),
-            Payload::Headers {
-                fragment, priority, ..
-            } => {
-                if let Some(priority) = priority {
-                    Dependency::show(&priority, Name::Is("priority"), at, bytes, &mut view);
-                }
-                show_bytes("fragment", fragment, bytes, &mut view);
-            }
-            Payload::Priority(priority) => {
-                Dependency::show(&priority, Name::Is("priority"), at, bytes, &mut view);
-            }
-            Payload::Reset(code) => show_number("error code", code, at, 4, &mut view),
-            Payload::Settings(entries) => {
-                ListOf::<Setting>::show(&entries, Name::Is("settings"), at, bytes, &mut view);
-            }
-            Payload::PushPromise {
-                promised, fragment, ..
-            } => {
-                show_stream("promised stream", promised, at, bytes, &mut view);
-                show_bytes("fragment", fragment, bytes, &mut view);
-            }
-            Payload::Ping(opaque) => {
-                view.field(
-                    Name::Is("opaque"),
-                    Span {
-                        start: at,
-                        end: at.saturating_add(8),
-                    },
-                    Value::Bytes(&opaque),
-                );
-            }
-            Payload::GoAway {
-                last_stream,
-                code,
-                debug,
-            } => {
-                show_stream("last stream", last_stream, at, bytes, &mut view);
-                show_number("error code", code, at.saturating_add(4), 4, &mut view);
-                show_bytes("debug", debug, bytes, &mut view);
-            }
-            Payload::WindowUpdate(increment) => {
-                show_stream("increment", increment, at, bytes, &mut view);
-            }
-            Payload::Continuation(fragment) => show_bytes("fragment", fragment, bytes, &mut view),
-            Payload::Unknown { bytes: payload, .. } => {
-                show_bytes("payload", payload, bytes, &mut view)
-            }
-        }
-        if let Some(padding) = padding {
-            show_bytes("padding", padding, bytes, &mut view);
-        }
-        view.close();
-    }
 }
 
 #[cfg(test)]
