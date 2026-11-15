@@ -193,11 +193,9 @@ impl LiteralParser {
                     let mut result = Ok(());
                     while draining {
                         draining = self.decode.step(Time(0), &mut source).is_some();
-                        if draining {
-                            if let Some(Err(_)) = self.decode.next() {
-                                result = Err(Error::Huffman);
-                                draining = false;
-                            }
+                        if draining && matches!(self.decode.next(), Some(Err(_))) {
+                            result = Err(Error::Huffman);
+                            draining = false;
                         }
                     }
                     result?;
