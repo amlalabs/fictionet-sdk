@@ -6,7 +6,7 @@
 
 use fictionet_derive::Fork;
 
-use crate::machine::{Cx, Gave, In, Input, Machine, Next, NextOf, Out, Output, Time};
+use crate::machine::{Cx, Gave, In, Input, Machine, Next, Out, Output, Time};
 use crate::mem::Mem;
 
 /// `upper` over `lower`. It is a machine only when what `lower` passes up
@@ -37,8 +37,8 @@ pub struct Over<U: Machine, L: Machine> {
     /// The part beneath.
     #[fork]
     pub lower: L,
-    upper_next: NextOf<U>,
-    lower_next: NextOf<L>,
+    upper_next: Next,
+    lower_next: Next,
 }
 
 impl<U: Machine, L: Machine> Over<U, L> {
@@ -65,10 +65,7 @@ fn sooner(a: Option<Time>, b: Option<Time>) -> Option<Time> {
 impl<U, L> Over<U, L>
 where
     L: Machine,
-    U: Machine<FromBelow = L::ToAbove, ToBelow = L::FromAbove, LowerKey = L::UpperKey>,
-    L::LowerKey: Copy,
-    L::UpperKey: Copy,
-    U::UpperKey: Copy,
+    U: Machine<FromBelow = L::ToAbove, ToBelow = L::FromAbove>,
 {
     /// When the lower part takes and the upper part gives: pulls one thing
     /// from the upper part and steps the lower part with it.
@@ -125,17 +122,12 @@ where
 impl<U, L> Machine for Over<U, L>
 where
     L: Machine,
-    U: Machine<FromBelow = L::ToAbove, ToBelow = L::FromAbove, LowerKey = L::UpperKey>,
-    L::LowerKey: Copy,
-    L::UpperKey: Copy,
-    U::UpperKey: Copy,
+    U: Machine<FromBelow = L::ToAbove, ToBelow = L::FromAbove>,
 {
     type FromBelow = L::FromBelow;
     type ToBelow = L::ToBelow;
     type FromAbove = U::FromAbove;
     type ToAbove = U::ToAbove;
-    type LowerKey = L::LowerKey;
-    type UpperKey = U::UpperKey;
     type Fact = L::Fact;
 
     fn step(&mut self, memory: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {

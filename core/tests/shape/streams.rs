@@ -88,8 +88,6 @@ impl Machine for First {
     type ToBelow = Bytes;
     type FromAbove = Infallible;
     type ToAbove = Rise<Infallible, Note>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {

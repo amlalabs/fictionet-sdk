@@ -141,14 +141,6 @@ pub fn events(seed: u64, length: usize) -> Vec<Event> {
     out
 }
 
-/// What became of one packet, or a probe.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Told {
-    Acked(usize, u64),
-    Lost(usize, u64),
-    Probe(usize),
-}
-
 /// A machine and the clock it is stepped on.
 pub struct Run<C: Controller> {
     pub machine: Recovery<C>,
@@ -180,7 +172,7 @@ impl<C: Controller> Run<C> {
     }
 
     /// Pulls until nothing is given.
-    pub fn drain(&mut self) -> Vec<Told> {
+    pub fn drain(&mut self) -> Vec<Gave> {
         let mut told = Vec::new();
         loop {
             let output = self.step(Input::Pull).expect("a pull is never refused");
@@ -189,9 +181,7 @@ impl<C: Controller> Run<C> {
                     assert!(!output.ready, "ready with nothing to give");
                     break;
                 }
-                Gave::Acked { space, number } => Told::Acked(index(space), number),
-                Gave::Lost { space, number } => Told::Lost(index(space), number),
-                Gave::Probe(space) => Told::Probe(index(space)),
+                gave => gave,
             });
         }
         told

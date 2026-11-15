@@ -20,8 +20,8 @@ use core::convert::Infallible;
 use std::collections::VecDeque;
 
 use fictionet_core::{
-    Buffer, Bytes, Cx, Fork, Gave, Gives, In, Input, Machine, Mem, Next, NextOf, Out, Output,
-    Packet, Rise, Side, Size, Takes,
+    Buffer, Bytes, Cx, Fork, Gave, Gives, In, Input, Machine, Mem, Next, Out, Output, Packet, Rise,
+    Side, Size, Takes,
 };
 
 /// How many things a machine keeps before it says it takes nothing.
@@ -37,7 +37,7 @@ pub fn gives(has: bool) -> Gives {
     if has { Gives::Item } else { Gives::Nothing }
 }
 
-pub fn takes<K>(does: bool) -> Takes<K> {
+pub fn takes(does: bool) -> Takes {
     if does { Takes::Next } else { Takes::Nothing }
 }
 
@@ -59,8 +59,6 @@ impl Machine for Wire {
     type ToBelow = Buffer;
     type FromAbove = Packet<u8>;
     type ToAbove = Rise<Packet<u8>, Note>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -198,7 +196,7 @@ impl Reorder {
         packet.free(mem);
     }
 
-    fn next(&self) -> NextOf<Self> {
+    fn next(&self) -> Next {
         Next {
             below: Side {
                 takes: takes(self.ready.len() < CAP),
@@ -218,8 +216,6 @@ impl Machine for Reorder {
     type ToBelow = Packet<u8>;
     type FromAbove = Bytes;
     type ToAbove = Rise<Bytes, Note>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -479,7 +475,7 @@ impl<const H: usize> Lengths<H> {
         }
     }
 
-    fn below(&self) -> Side<Infallible> {
+    fn below(&self) -> Side {
         Side {
             takes: takes(
                 !self.broken
@@ -491,7 +487,7 @@ impl<const H: usize> Lengths<H> {
         }
     }
 
-    fn above(&self) -> Side<Infallible> {
+    fn above(&self) -> Side {
         Side {
             takes: takes(self.down.len() < CAP),
             gives: gives(!self.ready.is_empty()),
@@ -512,8 +508,6 @@ impl Machine for Framer {
     type ToBelow = Bytes;
     type FromAbove = Buffer;
     type ToAbove = Rise<Buffer, Note>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -562,8 +556,6 @@ impl Machine for Tunnel {
     type ToBelow = Bytes;
     type FromAbove = Packet<u8>;
     type ToAbove = Rise<Packet<u8>, Note>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -629,8 +621,6 @@ impl Machine for Reply {
     type ToBelow = Buffer;
     type FromAbove = Infallible;
     type ToAbove = Rise<Infallible, Note>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {

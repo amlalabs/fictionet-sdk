@@ -3,7 +3,7 @@
 
 use crate::fork::Fork;
 use crate::kind::Rise;
-use crate::machine::{Cx, Gave, Gives, In, Input, Machine, Next, NextOf, Out, Takes, Time};
+use crate::machine::{Cx, Gave, Gives, In, Input, Machine, Next, Out, Takes, Time};
 use crate::mem::{Buffer, Mem, Size};
 
 /// A world: its outermost machine and its memory. The outermost machine
@@ -13,7 +13,7 @@ pub struct Driver<R: Machine> {
     pub root: R,
     /// The allocator.
     pub mem: Mem,
-    next: NextOf<R>,
+    next: Next,
     cx: Cx,
     /// The frames that arrived and were not taken: the root took nothing,
     /// or there was no buffer for them.
@@ -28,11 +28,7 @@ fn outermost(mem: &Mem) -> Cx {
     }
 }
 
-impl<R: Machine> Driver<R>
-where
-    R::LowerKey: Copy,
-    R::UpperKey: Copy,
-{
+impl<R: Machine> Driver<R> {
     /// A world of `root` over `mem`.
     pub fn new(root: R, mem: Mem) -> Self {
         let cx = outermost(&mem);
@@ -46,7 +42,7 @@ where
     }
 
     /// What the root last said.
-    pub fn next(&self) -> &NextOf<R> {
+    pub fn next(&self) -> &Next {
         &self.next
     }
 
@@ -61,8 +57,8 @@ where
     /// Pulls one thing from the root's upper side: what the world asks of
     /// the outside. `pick` is what the outside takes. The root is stepped
     /// once: [`Driver::step`] then brings the world to rest.
-    pub fn pull(&mut self, now: Time, pick: Takes<R::UpperKey>) -> Option<R::ToAbove> {
-        if self.next.above.gives == Gives::Nothing && !matches!(pick, Takes::Key(_)) {
+    pub fn pull(&mut self, now: Time, pick: Takes) -> Option<R::ToAbove> {
+        if self.next.above.gives == Gives::Nothing {
             return None;
         }
         match self.run(now, Input::PullUp(pick)).gave {
@@ -87,8 +83,6 @@ where
 impl<R> Driver<R>
 where
     R: Machine<FromBelow = Rise<Buffer, <R as Machine>::Fact>, ToBelow = Buffer>,
-    R::LowerKey: Copy,
-    R::UpperKey: Copy,
 {
     /// Brings the world to rest at `now`. Each round does three things,
     /// each when there is cause: retries machines that reported waiting
@@ -170,11 +164,7 @@ where
 
 /// A fork: a copy of the memory and of the root. The two worlds share
 /// nothing from here on.
-impl<R: Machine + Fork> Clone for Driver<R>
-where
-    R::LowerKey: Copy,
-    R::UpperKey: Copy,
-{
+impl<R: Machine + Fork> Clone for Driver<R> {
     fn clone(&self) -> Self {
         let (mem, root) = self.mem.fork(&self.root);
         Driver {

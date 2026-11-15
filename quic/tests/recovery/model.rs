@@ -24,16 +24,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::schedule::Told;
+use crate::schedule::index;
+use fictionet_quic::recovery::{Gave, Space};
 
 const K_PACKET_THRESHOLD: u64 = 3;
 const K_GRANULARITY: i128 = 1_000_000;
 const K_INITIAL_RTT: i128 = 333_000_000;
 const K_PERSISTENT_CONGESTION_THRESHOLD: i128 = 3;
-const SPACES: [usize; 3] = [0, 1, 2];
-const INITIAL: usize = 0;
-const HANDSHAKE: usize = 1;
-const APPLICATION_DATA: usize = 2;
+const SPACES: [Space; 3] = [Space::Initial, Space::Handshake, Space::Application];
+const INITIAL: Space = Space::Initial;
+const HANDSHAKE: Space = Space::Handshake;
+const APPLICATION_DATA: Space = Space::Application;
 
 #[derive(Clone, Copy)]
 struct SentPacket {
@@ -75,7 +76,7 @@ pub struct Model {
     app_or_flow_control_limited: bool,
 
     /// What became of packets, and probes, since the last `take`.
-    told: Vec<Told>,
+    told: Vec<Gave>,
     /// The congestion events that reduced the window.
     pub reductions: u64,
     /// The times persistent congestion was found.
@@ -125,7 +126,7 @@ impl Model {
         }
     }
 
-    pub fn take(&mut self) -> Vec<Told> {
+    pub fn take(&mut self) -> Vec<Gave> {
         std::mem::take(&mut self.told)
     }
 
@@ -163,13 +164,13 @@ impl Model {
         &mut self,
         now: u64,
         packet_number: u64,
-        pn_space: usize,
+        pn_space: Space,
         ack_eliciting: bool,
         in_flight: bool,
         sent_bytes: u16,
     ) {
         let now = i128::from(now);
-        self.sent_packets[pn_space].insert(
+        self.sent_packets[index(pn_space)].insert(
             packet_number,
             SentPacket {
                 packet_number,
@@ -181,7 +182,7 @@ impl Model {
         );
         if in_flight {
             if ack_eliciting {
-                self.time_of_last_ack_eliciting_packet[pn_space] = now;
+                self.time_of_last_ack_eliciting_packet[index(pn_space)] = now;
             }
             // B.4 OnPacketSentCC.
             self.bytes_in_flight += i128::from(sent_bytes);
@@ -193,17 +194,18 @@ impl Model {
     pub fn on_ack_received(
         &mut self,
         now: u64,
-        pn_space: usize,
+        pn_space: Space,
         ranges: &[(u64, u64)],
         ack_delay: u64,
         ce_counter: Option<u64>,
     ) {
         let now = i128::from(now);
         let largest_acked = ranges.iter().map(|&(_, last)| last).max().unwrap();
-        self.largest_acked_packet[pn_space] = Some(match self.largest_acked_packet[pn_space] {
-            None => largest_acked,
-            Some(largest) => largest.max(largest_acked),
-        });
+        self.largest_acked_packet[index(pn_space)] =
+            Some(match self.largest_acked_packet[index(pn_space)] {
+                None => largest_acked,
+                Some(largest) => largest.max(largest_acked),
+            });
         if pn_space == HANDSHAKE {
             self.has_received_handshake_ack = true;
         }
@@ -211,13 +213,14 @@ impl Model {
         // DetectAndRemoveAckedPackets.
         let mut newly_acked_packets = Vec::new();
         for &(first, last) in ranges {
-            let numbers: Vec<u64> = self.sent_packets[pn_space]
+            let numbers: Vec<u64> = self.sent_packets[index(pn_space)]
                 .range(first..=last)
                 .map(|(&number, _)| number)
                 .collect();
             for number in numbers {
-                newly_acked_packets.push(self.sent_packets[pn_space].remove(&number).unwrap());
-                self.acknowledged[pn_space].insert(number);
+                newly_acked_packets
+                    .push(self.sent_packets[index(pn_space)].remove(&number).unwrap());
+                self.acknowledged[index(pn_space)].insert(number);
             }
         }
         newly_acked_packets.sort_by_key(|packet| packet.packet_number);
@@ -226,7 +229,10 @@ impl Model {
             return;
         };
         for packet in &newly_acked_packets {
-            self.told.push(Told::Acked(pn_space, packet.packet_number));
+            self.told.push(Gave::Acked {
+                space: pn_space,
+                number: packet.packet_number,
+            });
         }
 
         // Update the RTT if the largest acknowledged is newly acked and
@@ -243,8 +249,8 @@ impl Model {
         // Process ECN information if present.
         if let Some(ce_counter) = ce_counter {
             // B.7.
-            if ce_counter > self.ecn_ce_counters[pn_space] {
-                self.ecn_ce_counters[pn_space] = ce_counter;
+            if ce_counter > self.ecn_ce_counters[index(pn_space)] {
+                self.ecn_ce_counters[index(pn_space)] = ce_counter;
                 self.marks += 1;
                 self.on_congestion_event(now, largest_newly_acked.time_sent);
             }
@@ -292,11 +298,11 @@ impl Model {
 
     // A.8.
 
-    fn get_loss_time_and_space(&self) -> (Option<i128>, usize) {
-        let mut time = self.loss_time[INITIAL];
+    fn get_loss_time_and_space(&self) -> (Option<i128>, Space) {
+        let mut time = self.loss_time[index(INITIAL)];
         let mut space = INITIAL;
         for pn_space in [HANDSHAKE, APPLICATION_DATA] {
-            if let Some(candidate) = self.loss_time[pn_space]
+            if let Some(candidate) = self.loss_time[index(pn_space)]
                 && time.is_none_or(|time| candidate < time)
             {
                 time = Some(candidate);
@@ -306,13 +312,13 @@ impl Model {
         (time, space)
     }
 
-    fn ack_eliciting_in_flight(&self, pn_space: usize) -> bool {
-        self.sent_packets[pn_space]
+    fn ack_eliciting_in_flight(&self, pn_space: Space) -> bool {
+        self.sent_packets[index(pn_space)]
             .values()
             .any(|packet| packet.ack_eliciting && packet.in_flight)
     }
 
-    fn get_pto_time_and_space(&self, now: i128) -> (Option<i128>, usize) {
+    fn get_pto_time_and_space(&self, now: i128) -> (Option<i128>, Space) {
         let backoff = 1i128 << self.pto_count.min(100);
         let mut duration = (self.smoothed_rtt + (4 * self.rttvar).max(K_GRANULARITY)) * backoff;
         // Anti-deadlock PTO starts from the current time.
@@ -340,7 +346,7 @@ impl Model {
                 // Include max_ack_delay and backoff for Application Data.
                 duration += self.max_ack_delay * backoff;
             }
-            let t = self.time_of_last_ack_eliciting_packet[space] + duration;
+            let t = self.time_of_last_ack_eliciting_packet[index(space)] + duration;
             if pto_timeout.is_none_or(|timeout| t < timeout) {
                 pto_timeout = Some(t);
                 pto_space = space;
@@ -402,23 +408,23 @@ impl Model {
         {
             // The client sends an anti-deadlock packet.
             if self.has_handshake_keys {
-                self.told.push(Told::Probe(HANDSHAKE));
+                self.told.push(Gave::Probe(HANDSHAKE));
             } else {
-                self.told.push(Told::Probe(INITIAL));
+                self.told.push(Gave::Probe(INITIAL));
             }
         } else {
             // PTO.
             let (_, pn_space) = self.get_pto_time_and_space(now);
-            self.told.push(Told::Probe(pn_space));
+            self.told.push(Gave::Probe(pn_space));
         }
         self.pto_count += 1;
         self.set_loss_detection_timer(now);
     }
 
     /// A.10.
-    fn detect_and_remove_lost_packets(&mut self, now: i128, pn_space: usize) -> Vec<SentPacket> {
-        let largest_acked = self.largest_acked_packet[pn_space].unwrap();
-        self.loss_time[pn_space] = None;
+    fn detect_and_remove_lost_packets(&mut self, now: i128, pn_space: Space) -> Vec<SentPacket> {
+        let largest_acked = self.largest_acked_packet[index(pn_space)].unwrap();
+        self.loss_time[index(pn_space)] = None;
         let mut lost_packets = Vec::new();
         // kTimeThreshold is 9/8.
         let mut loss_delay = 9 * self.latest_rtt.max(self.smoothed_rtt) / 8;
@@ -426,7 +432,10 @@ impl Model {
         loss_delay = loss_delay.max(K_GRANULARITY);
         // Packets sent before this time are deemed lost.
         let lost_send_time = now - loss_delay;
-        let unacked: Vec<SentPacket> = self.sent_packets[pn_space].values().copied().collect();
+        let unacked: Vec<SentPacket> = self.sent_packets[index(pn_space)]
+            .values()
+            .copied()
+            .collect();
         for unacked in unacked {
             if unacked.packet_number > largest_acked {
                 continue;
@@ -435,11 +444,11 @@ impl Model {
             if unacked.time_sent <= lost_send_time
                 || largest_acked >= unacked.packet_number + K_PACKET_THRESHOLD
             {
-                self.sent_packets[pn_space].remove(&unacked.packet_number);
+                self.sent_packets[index(pn_space)].remove(&unacked.packet_number);
                 lost_packets.push(unacked);
             } else {
                 let at = unacked.time_sent + loss_delay;
-                self.loss_time[pn_space] = Some(match self.loss_time[pn_space] {
+                self.loss_time[index(pn_space)] = Some(match self.loss_time[index(pn_space)] {
                     None => at,
                     Some(time) => time.min(at),
                 });
@@ -449,18 +458,18 @@ impl Model {
     }
 
     /// A.11.
-    pub fn on_packet_number_space_discarded(&mut self, now: u64, pn_space: usize) {
+    pub fn on_packet_number_space_discarded(&mut self, now: u64, pn_space: Space) {
         assert!(pn_space != APPLICATION_DATA);
         // B.9 RemoveFromBytesInFlight.
-        for packet in self.sent_packets[pn_space].values() {
+        for packet in self.sent_packets[index(pn_space)].values() {
             if packet.in_flight {
                 self.bytes_in_flight -= packet.sent_bytes;
             }
         }
-        self.sent_packets[pn_space].clear();
+        self.sent_packets[index(pn_space)].clear();
         // Reset the loss detection and PTO timer.
-        self.time_of_last_ack_eliciting_packet[pn_space] = 0;
-        self.loss_time[pn_space] = None;
+        self.time_of_last_ack_eliciting_packet[index(pn_space)] = 0;
+        self.loss_time[index(pn_space)] = None;
         self.pto_count = 0;
         self.set_loss_detection_timer(i128::from(now));
     }
@@ -517,12 +526,14 @@ impl Model {
     }
 
     /// B.8.
-    fn on_packets_lost(&mut self, now: i128, pn_space: usize, lost_packets: &[SentPacket]) {
+    fn on_packets_lost(&mut self, now: i128, pn_space: Space, lost_packets: &[SentPacket]) {
         let mut sent_time_of_last_loss = None;
         // Remove lost packets from bytes_in_flight.
         for lost_packet in lost_packets {
-            self.told
-                .push(Told::Lost(pn_space, lost_packet.packet_number));
+            self.told.push(Gave::Lost {
+                space: pn_space,
+                number: lost_packet.packet_number,
+            });
             if lost_packet.in_flight {
                 self.bytes_in_flight -= lost_packet.sent_bytes;
                 sent_time_of_last_loss = sent_time_of_last_loss.max(Some(lost_packet.time_sent));
@@ -551,7 +562,7 @@ impl Model {
     }
 
     /// Section 7.6.
-    fn in_persistent_congestion(&self, pn_space: usize, lost: &[SentPacket]) -> bool {
+    fn in_persistent_congestion(&self, pn_space: Space, lost: &[SentPacket]) -> bool {
         let duration =
             (self.smoothed_rtt + (4 * self.rttvar).max(K_GRANULARITY) + self.max_ack_delay)
                 * K_PERSISTENT_CONGESTION_THRESHOLD;
@@ -560,7 +571,7 @@ impl Model {
                 if second.packet_number <= first.packet_number {
                     continue;
                 }
-                let acknowledged_between = self.acknowledged[pn_space]
+                let acknowledged_between = self.acknowledged[index(pn_space)]
                     .range(first.packet_number..second.packet_number)
                     .next()
                     .is_some();

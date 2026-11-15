@@ -18,8 +18,6 @@ impl Machine for Host<'_> {
     type ToBelow = Buffer;
     type FromAbove = Infallible;
     type ToAbove = Infallible;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Infallible;
 
     fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -118,8 +116,6 @@ impl Machine for Bucket {
     type ToBelow = Buffer;
     type FromAbove = Buffer;
     type ToAbove = Rise<Buffer, Infallible>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Infallible;
 
     fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {

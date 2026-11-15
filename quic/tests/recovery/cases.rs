@@ -2,10 +2,10 @@
 //! named with each.
 
 use fictionet_quic::recovery::{
-    Error, GRANULARITY, INITIAL_RTT, Input, NewReno, Output, Packet, Role, Space,
+    Error, GRANULARITY, Gave, INITIAL_RTT, Input, NewReno, Output, Packet, Role, Space,
 };
 
-use crate::schedule::{Run, Told};
+use crate::schedule::Run;
 
 const DATAGRAM: u16 = 1200;
 const MILLI: u64 = 1_000_000;
@@ -46,10 +46,10 @@ fn ack(run: &mut Run<NewReno>, space: Space, first: u64, last: u64) -> Output {
     run.ack(space, &[(first, last)], 0, None).unwrap()
 }
 
-fn lost(told: &[Told]) -> Vec<u64> {
+fn lost(told: &[Gave]) -> Vec<u64> {
     told.iter()
         .filter_map(|told| match told {
-            Told::Lost(_, number) => Some(*number),
+            Gave::Lost { number, .. } => Some(*number),
             _ => None,
         })
         .collect()
@@ -115,7 +115,7 @@ fn the_probe_timeout_doubles() {
         let output = run.step(Input::Time).unwrap();
         assert!(output.ready);
         assert_eq!(run.machine.pto_count(), count);
-        assert_eq!(run.drain(), [Told::Probe(2)]);
+        assert_eq!(run.drain(), [Gave::Probe(Space::Application)]);
         // The packet is not lost by the timeout alone.
         assert_eq!(output.in_flight, u64::from(DATAGRAM));
     }
@@ -171,12 +171,12 @@ fn a_client_probes_until_its_address_is_validated() {
 
     run.now = due.0;
     run.step(Input::Time).unwrap();
-    assert_eq!(run.drain(), [Told::Probe(0)]);
+    assert_eq!(run.drain(), [Gave::Probe(Space::Initial)]);
 
     run.step(Input::HandshakeKeys).unwrap();
     run.now = run.deadline().unwrap();
     run.step(Input::Time).unwrap();
-    assert_eq!(run.drain(), [Told::Probe(1)]);
+    assert_eq!(run.drain(), [Gave::Probe(Space::Handshake)]);
 
     // An acknowledgment in the handshake space shows the address is
     // validated: with nothing in flight there is nothing to wait for.
@@ -221,7 +221,13 @@ fn an_ack_only_packet_is_not_in_flight() {
     assert_eq!(output.deadline, None);
     wait(&mut run, 30 * MILLI);
     ack(&mut run, Space::Application, 1, 1);
-    assert_eq!(run.drain(), [Told::Acked(2, 1)]);
+    assert_eq!(
+        run.drain(),
+        [Gave::Acked {
+            space: Space::Application,
+            number: 1
+        }]
+    );
     assert_eq!(run.machine.rtt().first, None);
 }
 
@@ -442,5 +448,11 @@ fn frames_do_not_mix() {
     );
     assert_eq!(run.step(end(Space::Handshake)), Err(Error::Frame));
     run.step(end(Space::Initial)).unwrap();
-    assert_eq!(run.drain(), [Told::Acked(0, 1)]);
+    assert_eq!(
+        run.drain(),
+        [Gave::Acked {
+            space: Space::Initial,
+            number: 1
+        }]
+    );
 }

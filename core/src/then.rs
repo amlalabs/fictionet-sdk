@@ -58,8 +58,6 @@ where
             ToBelow = A::ToBelow,
             FromAbove = A::FromAbove,
             ToAbove = A::ToAbove,
-            LowerKey = A::LowerKey,
-            UpperKey = A::UpperKey,
         >,
     F: FnMut(A, &Cx) -> B,
 {
@@ -67,8 +65,6 @@ where
     type ToBelow = A::ToBelow;
     type FromAbove = A::FromAbove;
     type ToAbove = A::ToAbove;
-    type LowerKey = A::LowerKey;
-    type UpperKey = A::UpperKey;
     type Fact = A::Fact;
 
     fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {

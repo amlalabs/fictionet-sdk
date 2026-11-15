@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 
 use fictionet_core::{Mem, Time};
 use fictionet_quic::recovery::{
-    Bbr, Controller, Cubic, Error, Input, NewReno, Packet, Recovery, Role, Space,
+    Bbr, Controller, Cubic, Error, Gave, Input, NewReno, Packet, Recovery, Role, Space,
 };
 
-use crate::schedule::{Event, Run, Told, events, index};
+use crate::schedule::{Event, Run, events, index};
 
 const DATAGRAM: u16 = 1200;
 
@@ -72,20 +72,21 @@ fn check<C: Controller>(seed: u64, controller: C) {
         let told = run.drain();
         for told in &told {
             match *told {
-                Told::Acked(space, number) => {
+                Gave::Acked { space, number } => {
                     let (_, named) = books
                         .out
-                        .remove(&(space, number))
+                        .remove(&(index(space), number))
                         .unwrap_or_else(|| panic!("seed {seed} event {at}: {told:?} is not out"));
                     assert!(named, "seed {seed} event {at}: {told:?} was never named");
                 }
-                Told::Lost(space, number) => {
+                Gave::Lost { space, number } => {
                     assert!(
-                        books.out.remove(&(space, number)).is_some(),
+                        books.out.remove(&(index(space), number)).is_some(),
                         "seed {seed} event {at}: {told:?} is not out"
                     );
                 }
-                Told::Probe(_) => {}
+                Gave::Nothing => assert_ne!(*told, Gave::Nothing, "an empty notification"),
+                Gave::Probe(_) => {}
             }
         }
         // Within a space, packets are told lowest number first.
@@ -93,7 +94,11 @@ fn check<C: Controller>(seed: u64, controller: C) {
             let numbers: Vec<u64> = told
                 .iter()
                 .filter_map(|told| match *told {
-                    Told::Acked(s, number) | Told::Lost(s, number) if s == space => Some(number),
+                    Gave::Acked { space: s, number } | Gave::Lost { space: s, number }
+                        if index(s) == space =>
+                    {
+                        Some(number)
+                    }
                     _ => None,
                 })
                 .collect();

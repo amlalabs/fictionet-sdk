@@ -4,10 +4,10 @@
 //! same spaces probed.
 
 use fictionet_core::{Fork, Time};
-use fictionet_quic::recovery::{Controller, Flight, Flown, NewReno, Role};
+use fictionet_quic::recovery::{Controller, Flight, Flown, Gave, NewReno, Role};
 
 use crate::model::Model;
-use crate::schedule::{Event, Run, Told, events, index};
+use crate::schedule::{Event, Run, events, index};
 
 const DATAGRAM: u16 = 1200;
 
@@ -64,7 +64,7 @@ fn compare<C: Controller>(
             Event::Send(packet) => model.on_packet_sent(
                 now,
                 packet.number,
-                index(packet.space),
+                packet.space,
                 packet.ack_eliciting,
                 packet.in_flight,
                 packet.bytes,
@@ -74,7 +74,7 @@ fn compare<C: Controller>(
                 ranges,
                 delay,
                 ce,
-            } => model.on_ack_received(now, index(*space), ranges, *delay, *ce),
+            } => model.on_ack_received(now, *space, ranges, *delay, *ce),
             Event::Keys => model.set_handshake_keys(),
             Event::Confirmed => model.set_handshake_confirmed(now),
             Event::MaxAckDelay(delay) => model.set_max_ack_delay(*delay),
@@ -82,7 +82,7 @@ fn compare<C: Controller>(
             Event::Limited(limited) => model.set_limited(*limited),
             Event::Discard(space) => {
                 reached.discards += u64::from(model.bytes_in_flight > 0);
-                model.on_packet_number_space_discarded(now, index(*space));
+                model.on_packet_number_space_discarded(now, *space);
             }
         }
         let parted = |what| Err(Parted { at, what });
@@ -97,16 +97,23 @@ fn compare<C: Controller>(
         }
         let mut told = machine.drain();
         let mut expected = model.take();
-        told.sort();
-        expected.sort();
+        let order = |gave: &Gave| match *gave {
+            Gave::Nothing => (0, 0, 0),
+            Gave::Acked { space, number } => (1, index(space), number),
+            Gave::Lost { space, number } => (2, index(space), number),
+            Gave::Probe(space) => (3, index(space), 0),
+        };
+        told.sort_by_key(order);
+        expected.sort_by_key(order);
         if told != expected {
             return parted("the packets acknowledged and lost, and the probes");
         }
         for told in told {
             match told {
-                Told::Acked(..) => {}
-                Told::Lost(..) => reached.lost += 1,
-                Told::Probe(space) => reached.probes[space] += 1,
+                Gave::Nothing => return parted("an empty notification"),
+                Gave::Acked { .. } => {}
+                Gave::Lost { .. } => reached.lost += 1,
+                Gave::Probe(space) => reached.probes[index(space)] += 1,
             }
         }
     }
