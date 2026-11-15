@@ -2661,6 +2661,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             self.remote_last_ts = Some(cx.now());
         }
 
+        let retrying = self.timer.should_retransmit(cx.now());
+        let previous_frontier = self.remote_last_seq;
         // Check if any state needs to be changed because of a timer.
         if self.timed_out(cx.now()) {
             // If a timeout expires, we should abort the connection.
@@ -2903,7 +2905,14 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             self.state,
             State::Listen | State::SynReceived | State::TimeWait
         ) && matches!(ip_repr, IpRepr::Ipv4(_));
-        emit(cx, (ip_repr, repr))?;
+        if let Err(error) = emit(cx, (ip_repr, repr)) {
+            if retrying {
+                self.remote_last_seq = previous_frontier;
+                self.pending_fast_retransmit = false;
+                self.timer.set_for_retransmit(cx.now(), self.rtte.retransmission_timeout());
+            }
+            return Err(error);
+        }
         if increment_id && let Some(id) = &mut self.ipv4_identification {
             *id = id.wrapping_add(1);
         }
