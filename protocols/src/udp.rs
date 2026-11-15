@@ -106,6 +106,7 @@ mod tests {
     use super::*;
     use crate::drive::{Token, emit_in, same_however_cut};
     use crate::ip::checksum::{Checksum, checksum};
+    use std::vec::Vec;
 
     fn headers() -> impl Iterator<Item = Header> {
         [(0, 0), (53, 49152), (u16::MAX, u16::MAX)]

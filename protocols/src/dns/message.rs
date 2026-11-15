@@ -963,6 +963,8 @@ mod tests {
     use hickory_proto::op::{Header as OtherHeader, Message as OtherMessage, Query};
     use hickory_proto::rr::{RData, Record as OtherRecord};
     use hickory_proto::serialize::binary::{BinDecodable, BinDecoder};
+    use std::string::String;
+    use std::vec::Vec;
 
     #[test]
     fn packet_views_name_every_message_field_at_the_independent_decoders_boundaries()

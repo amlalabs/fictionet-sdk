@@ -501,6 +501,7 @@ layout! {
 #[cfg(test)]
 mod tests {
     use core::fmt::Debug;
+    use std::vec::Vec;
 
     use fictionet_codec::layout::{Layout, List};
     use fictionet_codec::parse::Span;

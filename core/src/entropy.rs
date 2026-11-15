@@ -1,7 +1,7 @@
+use core::net::{IpAddr, SocketAddr};
 use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng, TryRng};
 use sha2::{Digest, Sha256};
-use std::net::{IpAddr, SocketAddr};
 
 /// A protocol identity that names an independent random stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,7 +157,7 @@ fn hash_socket(hash: &mut Sha256, address: SocketAddr) {
 }
 
 impl TryRng for Stream {
-    type Error = std::convert::Infallible;
+    type Error = core::convert::Infallible;
 
     fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
         let mut bytes = [0; 4];
@@ -187,8 +187,8 @@ impl SeedableRng for Stream {
     }
 }
 
-impl std::fmt::Debug for Stream {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for Stream {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Stream").finish_non_exhaustive()
     }
 }
@@ -202,8 +202,8 @@ impl PartialEq for Stream {
 
 impl Eq for Stream {}
 
-impl std::hash::Hash for Stream {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+impl core::hash::Hash for Stream {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
         self.rng.get_seed().hash(state);
         self.rng.get_stream().hash(state);
         self.rng.get_word_pos().hash(state);

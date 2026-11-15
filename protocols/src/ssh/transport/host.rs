@@ -99,6 +99,7 @@ mod tests {
     use ssh_packet::arch;
     use ssh_packet::binrw::{BinRead, BinWrite};
     use std::io::Cursor;
+    use std::vec::Vec;
 
     fn parse<L: Layout>(wire: &[u8]) -> Result<L::Value, L::Error> {
         let (used, found) = L::parser().feed(wire).map_err(Into::into)?;

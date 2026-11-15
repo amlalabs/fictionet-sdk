@@ -7,7 +7,8 @@
 //! starts one, in [`Mem::fork`](crate::Mem::fork) and
 //! [`Mem::fork_onto`](crate::Mem::fork_onto).
 
-use std::collections::{BTreeMap, VecDeque};
+use alloc::collections::{BTreeMap, VecDeque};
+use alloc::vec::Vec;
 
 /// A world being copied. Only the allocator makes one, while it copies
 /// itself, so [`Fork::fork`] runs nowhere else.

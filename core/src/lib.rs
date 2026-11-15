@@ -1,3 +1,5 @@
+#![no_std]
+
 //! State machines, the four ways to compose them, and the memory they share.
 //!
 //! A [`Machine`] is a struct and one function, [`Machine::step`]. It has a
@@ -23,6 +25,8 @@
 //! memory and, with [`Fork`], every machine, whose buffers keep their ids.
 //! A [`Buffer`] is not `Clone`. A machine that wants a second buffer with
 //! the same bytes calls [`Buffer::copy`].
+
+extern crate alloc;
 
 // The Fork derive names this crate by its own name, as it does everywhere.
 extern crate self as fictionet_core;

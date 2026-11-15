@@ -1,3 +1,5 @@
+use std::vec::Vec;
+
 use crate::iface::{Config, Context, InitialSeq, SocketSet};
 use crate::socket::tcp::{DispatchMode, HEADROOM, Socket, State};
 use crate::time::Instant;
