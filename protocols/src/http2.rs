@@ -108,7 +108,7 @@ fn valid_setting(id: u16, value: u32) -> bool {
     match id {
         2 | 8 => value <= 1,
         4 => value <= MAX_WINDOW,
-        5 => (DEFAULT_FRAME_SIZE as u32..=MAX_FRAME_SIZE as u32).contains(&value),
+        5 => value >= DEFAULT_FRAME_SIZE as u32 && value <= MAX_FRAME_SIZE as u32,
         _ => true,
     }
 }
@@ -168,21 +168,23 @@ impl FrameHeader {
         if self.stream > MAX_WINDOW {
             return Err(Error::Stream);
         }
-        match self.kind {
-            0..=3 | 5 | 9 if self.stream == 0 => return Err(Error::Stream),
-            4 | 6 | 7 if self.stream != 0 => return Err(Error::Stream),
-            _ => {}
-        }
-        let valid = match self.kind {
-            2 => self.length == 5,
-            3 | 8 => self.length == 4,
-            4 if self.flags & 1 != 0 => self.length == 0,
-            4 => self.length.is_multiple_of(6),
-            6 => self.length == 8,
-            7 => self.length >= 8,
-            _ => true,
+        let stream = match self.kind {
+            0..=3 | 5 | 9 if self.stream == 0 => Err(Error::Stream),
+            4 | 6 | 7 if self.stream != 0 => Err(Error::Stream),
+            _ => Ok(()),
         };
-        if !valid || self.length > MAX_FRAME_SIZE as u32 {
+        stream?;
+        let shape = match self.kind {
+            2 if self.length != 5 => Err(Error::Length),
+            3 | 8 if self.length != 4 => Err(Error::Length),
+            4 if self.flags & 1 != 0 && self.length != 0 => Err(Error::Length),
+            4 if self.flags & 1 == 0 && !self.length.is_multiple_of(6) => Err(Error::Length),
+            6 if self.length != 8 => Err(Error::Length),
+            7 if self.length < 8 => Err(Error::Length),
+            _ => Ok(()),
+        };
+        shape?;
+        if self.length > MAX_FRAME_SIZE as u32 {
             return Err(Error::Length);
         }
         let pad = usize::from(matches!(self.kind, 0 | 1 | 5) && self.flags & 8 != 0);
