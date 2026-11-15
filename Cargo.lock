@@ -698,6 +698,7 @@ dependencies = [
  "aes",
  "crypto-bigint",
  "ctr",
+ "der 0.7.10",
  "fictionet-buf",
  "fictionet-codec",
  "hickory-proto",
