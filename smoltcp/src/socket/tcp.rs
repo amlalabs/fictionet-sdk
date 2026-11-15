@@ -1985,11 +1985,16 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         let mut control = repr.control;
         control = control.quash_psh();
 
-        // Ignore a FIN past a gap or outside the receive window.
-        if control == TcpControl::Fin && (window_start < segment_start || segment_end > window_end)
+        // Ignore a FIN past a gap or outside the receive window, and any
+        // FIN after the remote's first: it changes nothing, and the ACK it
+        // carries still counts (RFC 9293 section 3.10.7.4, eighth).
+        if control == TcpControl::Fin
+            && (window_start < segment_start || segment_end > window_end || self.rx_fin_received)
         {
             control = TcpControl::None;
         }
+        // Whether this segment's FIN ends the stream.
+        let fin_taken = control == TcpControl::Fin;
 
         // Validate and update the state.
         match (self.state, control) {
@@ -2117,6 +2122,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
             (State::CloseWait, TcpControl::None) => {}
 
+            // Nothing more arrives in TIME-WAIT but the ACK of a closed
+            // window's text, which is answered below.
+            (State::TimeWait, TcpControl::None) => {}
+
             // ACK packets in LAST-ACK state change it to CLOSED.
             (State::LastAck, TcpControl::None) => {
                 if ack_of_fin {
@@ -2229,6 +2238,14 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             .add_then_remove_front(payload_offset, payload_len)
         else {
             return Some(self.ack_reply(cx, ip_repr, repr));
+        };
+        // The remote's FIN ends the stream at its sequence number: text held
+        // past it is the remote's error and is never read.
+        let contig_len = if fin_taken {
+            self.assembler = Assembler::new();
+            contig_len.min(payload_offset + payload_len)
+        } else {
+            contig_len
         };
 
         // Place payload octets into the buffer.
