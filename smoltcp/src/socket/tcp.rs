@@ -18,14 +18,12 @@ mod reno;
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum ListenError {
     InvalidState,
-    Unaddressable,
 }
 
 impl Display for ListenError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match *self {
             ListenError::InvalidState => write!(f, "invalid state"),
-            ListenError::Unaddressable => write!(f, "unaddressable destination"),
         }
     }
 }
@@ -472,7 +470,7 @@ pub struct Socket<'a, O = NoSegments> {
     hop_limit: Option<u8>,
     /// Address passed to listen(). Listen address is set when listen() is called and
     /// used every time the socket is reset back to the LISTEN state.
-    listen_endpoint: IpListenEndpoint,
+    listen_endpoint: Option<IpListenEndpoint>,
     /// Current 4-tuple (local and remote endpoints).
     tuple: Option<Tuple>,
     /// The sequence number corresponding to the beginning of the transmit buffer.
@@ -736,7 +734,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             timeout: None,
             keep_alive: None,
             hop_limit: None,
-            listen_endpoint: IpListenEndpoint::default(),
+            listen_endpoint: None,
             tuple: None,
             local_seq_no: TcpSeqNumber::default(),
             remote_seq_no: TcpSeqNumber::default(),
@@ -1204,7 +1202,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.rtte = RttEstimator::default();
         self.assembler = Assembler::new();
         self.tx_buffer.clear();
-        self.listen_endpoint = IpListenEndpoint::default();
+        self.listen_endpoint = None;
         self.tuple = None;
         self.local_seq_no = TcpSeqNumber::default();
         self.remote_seq_no = TcpSeqNumber::default();
@@ -1245,19 +1243,16 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     /// Start listening on the given endpoint.
     ///
-    /// Returns an error if the socket is already open or the port is zero.
+    /// Every port is a literal wire port, including zero. An already open
+    /// socket must still be listening on this endpoint.
     pub fn listen<T>(&mut self, local_endpoint: T) -> Result<(), ListenError>
     where
         T: Into<IpListenEndpoint>,
     {
         let local_endpoint = local_endpoint.into();
-        if local_endpoint.port == 0 {
-            return Err(ListenError::Unaddressable);
-        }
-
         if self.is_open() {
             // Listening again on the same endpoint preserves pending connections.
-            if matches!(self.state, State::Listen) && self.listen_endpoint == local_endpoint {
+            if matches!(self.state, State::Listen) && self.listen_endpoint == Some(local_endpoint) {
                 return Ok(());
             } else {
                 return Err(ListenError::InvalidState);
@@ -1265,7 +1260,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         }
 
         self.reset();
-        self.listen_endpoint = local_endpoint;
+        self.listen_endpoint = Some(local_endpoint);
         self.tuple = None;
         self.set_state(State::Listen);
         Ok(())
@@ -1273,7 +1268,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     /// Connect to a given endpoint.
     ///
-    /// Both endpoints must specify an address and a nonzero port.
+    /// Both endpoints must specify an address. Ports are literal wire ports,
+    /// including zero.
     /// Returns an error if the socket is already open or either endpoint is invalid.
     ///
     /// ```no_run
@@ -1313,10 +1309,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         if self.is_open() {
             return Err(ConnectError::InvalidState);
         }
-        if remote_endpoint.port == 0 || remote_endpoint.addr.is_unspecified() {
+        if remote_endpoint.addr.is_unspecified() {
             return Err(ConnectError::Unaddressable);
         }
-        if local_endpoint.port == 0 || local_endpoint.addr.is_unspecified() {
+        if local_endpoint.addr.is_unspecified() {
             return Err(ConnectError::Unaddressable);
         }
 
@@ -1734,13 +1730,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 && repr.dst_port == tuple.local.port
                 && ip_repr.src_addr() == tuple.remote.addr
                 && repr.src_port == tuple.remote.port
-        } else {
+        } else if let Some(endpoint) = self.listen_endpoint {
             // We're listening, reject packets not matching the listen endpoint.
-            let addr_ok = match self.listen_endpoint.addr {
+            let addr_ok = match endpoint.addr {
                 Some(addr) => ip_repr.dst_addr() == addr,
                 None => true,
             };
-            addr_ok && repr.dst_port != 0 && repr.dst_port == self.listen_endpoint.port
+            addr_ok && repr.dst_port == endpoint.port
+        } else {
+            false
         }
     }
 
@@ -1983,7 +1981,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             // that SYN-RECEIVED was actually converted from the LISTEN state (another possible
             // reason is TCP simultaneous open).
             // Nothing of the old peer's connection carries over to the next one.
-            (State::SynReceived, TcpControl::Rst) if self.listen_endpoint.port != 0 => {
+            (State::SynReceived, TcpControl::Rst) if self.listen_endpoint.is_some() => {
                 let listen_endpoint = self.listen_endpoint;
                 self.reset();
                 self.listen_endpoint = listen_endpoint;
