@@ -716,6 +716,7 @@ dependencies = [
  "aes",
  "crypto-bigint",
  "ctr",
+ "etherparse",
  "fictionet-buf",
  "fictionet-codec",
  "hickory-proto",
