@@ -21,3 +21,5 @@ lean_lib SshProtocols
 @[default_target] lean_lib SshCuts
 lean_lib Tls
 @[default_target] lean_lib TlsProofs
+lean_lib FictionetLink
+@[default_target] lean_lib LinkProofs
