@@ -695,6 +695,7 @@ dependencies = [
 name = "fictionet-protocols"
 version = "0.1.0"
 dependencies = [
+ "der 0.7.10",
  "etherparse",
  "fictionet-codec",
  "fictionet-core",
