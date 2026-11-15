@@ -1,4 +1,4 @@
-//! What the four compositions guarantee, explored: every sequence of
+//! What the compositions guarantee, explored: every sequence of
 //! choices the environment of a composition may make, up to a depth, with
 //! the property checked in every state.
 //!
@@ -16,9 +16,7 @@
 
 mod kit;
 
-use fictionet_core::{
-    Cx, Either, Fork, In, Input, Machine, Mem, Next, Out, Output, Over, Rise, Then,
-};
+use fictionet_core::{Cx, Either, In, Input, Machine, Next, Out, Output, Over, Rise, Then};
 
 use kit::{Broke, Found, Hushed, Look, Note, OneLine, Pipe, Up, World, explore};
 
@@ -102,7 +100,7 @@ fn a_part_that_hides_what_it_holds_is_caught() {
 }
 
 /// Consumes the selecting fact while numbers remain owned by the pipe below.
-#[derive(Default, Fork)]
+#[derive(Clone, Default)]
 struct First {
     note: Option<Note>,
 }
@@ -114,7 +112,7 @@ impl Machine for First {
     type ToAbove = Up;
     type Fact = Note;
 
-    fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if let Input::Below(Rise::Fact(note)) = input {
             self.note = Some(note);
         }

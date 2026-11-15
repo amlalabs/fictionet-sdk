@@ -2,8 +2,7 @@ use core::convert::Infallible;
 use core::num::NonZeroU32;
 
 use fictionet_core::{
-    Buffer, Cx, Driver, Gave, Gives, In, Input, Machine, Mem, Next, Out, Output, Over, Rise, Side,
-    Size, Takes, Time,
+    Cx, Driver, Gave, Gives, In, Input, Machine, Next, Out, Output, Over, Rise, Side, Takes, Time,
 };
 
 // The host creates a frame only when pulled. Unsent traffic stays here as
@@ -13,35 +12,24 @@ struct Host<'a> {
     error: Option<&'static str>,
 }
 
-impl Machine for Host<'_> {
-    type FromBelow = Rise<Buffer, Infallible>;
-    type ToBelow = Buffer;
+impl<'a> Machine for Host<'a> {
+    type FromBelow = Rise<&'a [u8], Infallible>;
+    type ToBelow = &'a [u8];
     type FromAbove = Infallible;
     type ToAbove = Infallible;
     type Fact = Infallible;
 
-    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::PullDown(Takes::Next) if self.error.is_none() => {
                 if let Some((payload, rest)) = self.remaining.split_first() {
-                    match Size::fitting(payload.len()).and_then(|size| cx.alloc(mem, size).ok()) {
-                        Some(mut frame) => {
-                            if mem.append(&mut frame, payload) == payload.len() {
-                                self.remaining = rest;
-                                gave = Gave::Down(frame);
-                            } else {
-                                mem.free(frame);
-                                self.error = Some("frame could not be written");
-                            }
-                        }
-                        None => self.error = Some("host could not allocate a frame"),
-                    }
+                    self.remaining = rest;
+                    gave = Gave::Down(*payload);
                 }
             }
             Input::Above(never) | Input::Below(Rise::Fact(never)) => match never {},
-            Input::Below(Rise::Item(frame)) => {
-                mem.free(frame);
+            Input::Below(Rise::Item(_)) => {
                 self.error = Some("unexpected inbound frame");
             }
             _ => {}
@@ -63,18 +51,18 @@ impl Machine for Host<'_> {
     }
 }
 
-struct Bucket {
+struct Bucket<'a> {
     capacity: u32,
     rate: NonZeroU32,
     period: NonZeroU32,
     // Credit is measured in byte periods, preserving fractional tokens.
     credit: u128,
     last: Time,
-    held: Option<Buffer>,
+    held: Option<&'a [u8]>,
     error: Option<&'static str>,
 }
 
-impl Bucket {
+impl Bucket<'_> {
     fn new(capacity: u32, rate: u32, period: u32) -> Result<Self, &'static str> {
         if capacity == 0 {
             return Err("empty bucket");
@@ -111,14 +99,14 @@ impl Bucket {
     }
 }
 
-impl Machine for Bucket {
-    type FromBelow = Rise<Buffer, Infallible>;
-    type ToBelow = Buffer;
-    type FromAbove = Buffer;
-    type ToAbove = Rise<Buffer, Infallible>;
+impl<'a> Machine for Bucket<'a> {
+    type FromBelow = Rise<&'a [u8], Infallible>;
+    type ToBelow = &'a [u8];
+    type FromAbove = &'a [u8];
+    type ToAbove = Rise<&'a [u8], Infallible>;
     type Fact = Infallible;
 
-    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if let Err(error) = self.advance(cx.now) {
             self.error = Some(error);
         }
@@ -126,10 +114,8 @@ impl Machine for Bucket {
         match input {
             Input::Above(frame) => {
                 if self.error.is_some() || self.held.is_some() {
-                    mem.free(frame);
                     self.error = Some("packet offered while blocked");
                 } else if frame.len() as u128 > u128::from(self.capacity) {
-                    mem.free(frame);
                     self.error = Some("packet exceeds burst capacity");
                 } else {
                     self.held = Some(frame);
@@ -141,8 +127,7 @@ impl Machine for Bucket {
                     gave = Gave::Down(frame);
                 }
             }
-            Input::Below(Rise::Item(frame)) => {
-                mem.free(frame);
+            Input::Below(Rise::Item(_)) => {
                 self.error = Some("unexpected inbound frame");
             }
             Input::Below(Rise::Fact(never)) => match never {},
@@ -194,17 +179,14 @@ fn world<'a>(
     capacity: u32,
     rate: u32,
     period: u32,
-) -> Result<Driver<Over<Host<'a>, Bucket>>, &'static str> {
-    Ok(Driver::new(
-        Over::new(
-            Host {
-                remaining: payloads,
-                error: None,
-            },
-            Bucket::new(capacity, rate, period)?,
-        ),
-        Mem::heap(Size::Large.bytes()),
-    ))
+) -> Result<Driver<Over<Host<'a>, Bucket<'a>>>, &'static str> {
+    Ok(Driver::new(Over::new(
+        Host {
+            remaining: payloads,
+            error: None,
+        },
+        Bucket::new(capacity, rate, period)?,
+    )))
 }
 
 #[test]
@@ -224,7 +206,7 @@ fn burst_is_bounded_and_blocked_traffic_stays_at_the_host() -> Result<(), &'stat
     assert!(world.root.lower.held.is_some());
     assert!(!world.root.upper.remaining.is_empty());
     let unsent = world.root.upper.remaining.len();
-    let held_memory = world.mem.used(world.mem.root());
+    let held = world.root.lower.held;
     let deadline = deadline.ok_or("blocked packet has no deadline")?;
     let mut premature = false;
     for now in 0..deadline.0 {
@@ -237,7 +219,7 @@ fn burst_is_bounded_and_blocked_traffic_stays_at_the_host() -> Result<(), &'stat
         assert!(!premature);
         assert!(sent <= capacity as usize);
         assert!(world.root.upper.remaining.len() == unsent);
-        assert!(world.mem.used(world.mem.root()) == held_memory);
+        assert!(world.root.lower.held == held);
     }
     let before = sent;
     world.step(
@@ -248,7 +230,6 @@ fn burst_is_bounded_and_blocked_traffic_stays_at_the_host() -> Result<(), &'stat
     );
     assert!(sent > before);
     assert!(world.root.upper.error.is_none() && world.root.lower.error.is_none());
-    assert!(world.mem.audit().is_ok());
     Ok(())
 }
 
@@ -305,7 +286,6 @@ fn fractional_refills_preserve_order_and_obey_the_token_envelope() -> Result<(),
                 assert!(sent == traffic.iter().map(|frame| frame.len() as u128).sum());
                 assert!(world.root.upper.remaining.is_empty() && world.root.lower.held.is_none());
                 assert!(world.root.upper.error.is_none() && world.root.lower.error.is_none());
-                assert!(world.mem.used(world.mem.root()) == 0 && world.mem.audit().is_ok());
             }
         }
     }
@@ -326,7 +306,6 @@ fn idle_credit_is_capped_and_time_limits_report_errors() -> Result<(), &'static 
     );
     assert!(sent > 0 && sent <= packet.len());
     assert!(world.root.lower.error.is_some());
-    assert!(world.mem.audit().is_ok());
     assert!(Bucket::new(0, 1, 1).is_err());
     assert!(Bucket::new(1, 0, 1).is_err());
     assert!(Bucket::new(1, 1, 0).is_err());

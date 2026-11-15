@@ -16,8 +16,6 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [dependencies]
 fictionet-codec = { path = "../codec" }
-# The allocator the QPACK table takes its storage from.
-fictionet-core = { path = "../core" }
 
 [dev-dependencies]
 pkcs8 = "0.10.2"

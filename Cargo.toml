@@ -5,7 +5,6 @@ members = [
     "protocols",
     "crypto",
     "quic",
-    "derive",
     "smoltcp",
 ]
 resolver = "3"

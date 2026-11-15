@@ -1,9 +1,6 @@
 //! One machine, then another on the same sides.
 
-use fictionet_derive::Fork;
-
 use crate::machine::{Cx, In, Input, Machine, Next, Out, Output};
-use crate::mem::Mem;
 
 /// The first machine until it says it is finished, then a second machine
 /// on the same sides.
@@ -19,13 +16,11 @@ use crate::mem::Mem;
 ///
 /// The second machine is started with [`Input::Time`] in the step in
 /// which the first finished.
-#[derive(Debug, Fork)]
+#[derive(Clone, Debug)]
 pub struct Then<A, B, F> {
-    #[fork]
     first: Option<A>,
-    #[fork]
     second: Option<B>,
-    /// Code, which a fork gets a clone of.
+    /// The constructor for the second machine.
     make: F,
 }
 
@@ -67,14 +62,14 @@ where
     type ToAbove = A::ToAbove;
     type Fact = A::Fact;
 
-    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if let Some(second) = self.second.as_mut() {
-            return second.step(mem, cx, input);
+            return second.step(cx, input);
         }
         let Some(first) = self.first.as_mut() else {
             return Output::of(Next::IDLE);
         };
-        let last = first.step(mem, cx, input);
+        let last = first.step(cx, input);
         if !last.next.done {
             return last;
         }
@@ -82,7 +77,7 @@ where
             return last;
         };
         let second = self.second.insert((self.make)(first, cx));
-        let start = second.step(mem, cx, Input::Time);
+        let start = second.step(cx, Input::Time);
         Output {
             gave: last.gave,
             next: start.next,

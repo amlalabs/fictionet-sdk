@@ -23,7 +23,7 @@ mod new_reno;
 mod rtt;
 mod sent;
 
-use fictionet_core::{AccountId, Fork, Mem, Time};
+use fictionet_core::Time;
 
 pub use bbr::{Bbr, BbrMark, BbrState};
 pub use control::{Controller, Flight, Flown};
@@ -45,7 +45,7 @@ pub const GRANULARITY: u64 = 1_000_000;
 pub const PERSISTENT_CONGESTION_THRESHOLD: u64 = 3;
 
 /// A packet number space.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Space {
     /// Initial packets.
     Initial,
@@ -61,7 +61,7 @@ impl Space {
 }
 
 /// Which end of the connection this is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     /// The end that opened the connection.
     Client,
@@ -181,7 +181,7 @@ pub struct Output {
 pub enum Error {
     /// The packet's number is not above the last one sent in its space.
     Order,
-    /// The account or the heap has no room for the sent packet.
+    /// The sent record limit was reached or its storage could not grow.
     Memory,
     /// The acknowledgment names a packet that was never sent.
     Unsent,
@@ -196,13 +196,10 @@ pub enum Error {
 }
 
 /// One value for each packet number space.
-#[derive(Debug, Fork)]
+#[derive(Clone, Debug)]
 struct Spaces<T> {
-    #[fork]
     initial: T,
-    #[fork]
     handshake: T,
-    #[fork]
     application: T,
 }
 
@@ -225,10 +222,9 @@ impl<T> Spaces<T> {
 }
 
 /// The loss detection state of one space.
-#[derive(Debug, Fork)]
+#[derive(Clone, Debug)]
 struct Numbers<M> {
     /// sent_packets.
-    #[fork]
     sent: Sent<M>,
     /// The highest packet number sent.
     largest_sent: Option<u64>,
@@ -247,9 +243,9 @@ struct Numbers<M> {
 }
 
 impl<M: Copy> Numbers<M> {
-    fn new(account: AccountId) -> Self {
+    fn new() -> Self {
         Numbers {
-            sent: Sent::new(account),
+            sent: Sent::new(),
             largest_sent: None,
             largest_acked: None,
             last_eliciting: Time(0),
@@ -262,7 +258,7 @@ impl<M: Copy> Numbers<M> {
 }
 
 /// An ACK frame whose ranges are being given.
-#[derive(Clone, Copy, Debug, Fork)]
+#[derive(Clone, Copy, Debug)]
 struct Open {
     space: Space,
     /// The highest number any range named: the frame's largest
@@ -279,14 +275,12 @@ struct Open {
 /// Loss detection and congestion control for one connection, with the
 /// congestion controller `C`.
 ///
-/// Its sent packets are charged to its account. Drop the machine when
-/// that account is closed; closing returns its storage charges.
-#[derive(Debug, Fork)]
+/// Its limit bounds retained sent records across all packet number spaces.
+#[derive(Clone, Debug)]
 pub struct Recovery<C: Controller> {
     role: Role,
-    #[fork]
+    limit: usize,
     controller: C,
-    #[fork]
     spaces: Spaces<Numbers<C::Mark>>,
     rtt: Rtt,
     /// loss_detection_timer.
@@ -310,15 +304,16 @@ pub struct Recovery<C: Controller> {
 }
 
 impl<C: Controller> Recovery<C> {
-    /// A machine for a new connection (Appendix A.4 and B.3).
-    pub fn new(account: AccountId, role: Role, controller: C) -> Self {
+    /// A new connection with at most `limit` retained sent records.
+    pub fn new(limit: usize, role: Role, controller: C) -> Self {
         Recovery {
             role,
+            limit,
             controller,
             spaces: Spaces {
-                initial: Numbers::new(account),
-                handshake: Numbers::new(account),
-                application: Numbers::new(account),
+                initial: Numbers::new(),
+                handshake: Numbers::new(),
+                application: Numbers::new(),
             },
             rtt: Rtt::new(),
             timer: None,
@@ -350,12 +345,11 @@ impl<C: Controller> Recovery<C> {
         self.pto_count
     }
 
-    /// Takes one input at the time `now`, charging sent storage to the
-    /// account given at construction. A refused send changes nothing.
-    pub fn step(&mut self, mem: &mut Mem, now: Time, input: Input) -> Result<Output, Error> {
+    /// Takes one input at `now`. A refused send changes nothing.
+    pub fn step(&mut self, now: Time, input: Input) -> Result<Output, Error> {
         let mut gave = Gave::Nothing;
         match input {
-            Input::Sent(packet) => self.sent(mem, now, packet)?,
+            Input::Sent(packet) => self.sent(now, packet)?,
             Input::AckRange { space, first, last } => self.range(space, first, last)?,
             Input::Ack { space, delay, ce } => self.ack(now, space, delay, ce)?,
             Input::Time => {
@@ -375,7 +369,7 @@ impl<C: Controller> Recovery<C> {
                 self.arm(now);
             }
             Input::Limited(limited) => self.limited = limited,
-            Input::Discard(space) => self.discard(mem, now, space)?,
+            Input::Discard(space) => self.discard(now, space)?,
         }
         Ok(Output {
             gave,
@@ -398,8 +392,11 @@ impl<C: Controller> Recovery<C> {
     }
 
     /// `OnPacketSent`.
-    fn sent(&mut self, mem: &mut Mem, now: Time, packet: Packet) -> Result<(), Error> {
+    fn sent(&mut self, now: Time, packet: Packet) -> Result<(), Error> {
         let flight = self.flight(None);
+        let retained = Space::ALL.iter().fold(0usize, |count, &space| {
+            count.saturating_add(self.spaces.get(space).sent.len())
+        });
         let numbers = self.spaces.get_mut(packet.space);
         if numbers.discarded {
             return Err(Error::Space);
@@ -410,19 +407,19 @@ impl<C: Controller> Recovery<C> {
         {
             return Err(Error::Order);
         }
+        if retained >= self.limit {
+            return Err(Error::Memory);
+        }
         numbers
             .sent
-            .push(
-                mem,
-                Slot {
-                    number: packet.number,
-                    time: now,
-                    bytes: packet.bytes,
-                    eliciting: packet.ack_eliciting,
-                    mark: None,
-                    fate: Fate::Out,
-                },
-            )
+            .push(Slot {
+                number: packet.number,
+                time: now,
+                bytes: packet.bytes,
+                eliciting: packet.ack_eliciting,
+                mark: None,
+                fate: Fate::Out,
+            })
             .map_err(|_| Error::Memory)?;
         let bytes = u64::from(packet.bytes);
         if let Some(slot) = numbers.sent.last_mut() {
@@ -787,7 +784,7 @@ impl<C: Controller> Recovery<C> {
 
     /// `OnPacketNumberSpaceDiscarded`. What became of the space's packets
     /// and was not yet pulled is forgotten with them.
-    fn discard(&mut self, mem: &mut Mem, now: Time, space: Space) -> Result<(), Error> {
+    fn discard(&mut self, now: Time, space: Space) -> Result<(), Error> {
         if space == Space::Application {
             return Err(Error::Space);
         }
@@ -801,7 +798,7 @@ impl<C: Controller> Recovery<C> {
                 self.in_flight = self.in_flight.saturating_sub(u64::from(slot.bytes));
             }
         }
-        numbers.sent.clear(mem);
+        numbers.sent.clear();
         numbers.discarded = true;
         numbers.eliciting = 0;
         // Reset the loss detection and PTO timer.

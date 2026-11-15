@@ -774,8 +774,6 @@ version = "0.1.0"
 name = "fictionet-core"
 version = "0.1.0"
 dependencies = [
- "divan",
- "fictionet-derive",
  "rand_chacha 0.10.0",
  "sha2 0.11.1",
 ]
@@ -802,15 +800,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fictionet-derive"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "fictionet-protocols"
 version = "0.1.0"
 dependencies = [
@@ -818,7 +807,6 @@ dependencies = [
  "dhcproto",
  "etherparse",
  "fictionet-codec",
- "fictionet-core",
  "hickory-proto",
  "httlib-hpack",
  "http2-proto",
