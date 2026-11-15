@@ -15,4 +15,7 @@ lean_lib FictionetPki
 @[default_target] lean_lib Pki
 lean_lib FictionetDnsDhcp
 @[default_target] lean_lib DnsDhcp
+lean_lib SshProtocols
 @[default_target] lean_lib Proofs
+@[default_target] lean_lib SshProofs
+@[default_target] lean_lib SshCuts
