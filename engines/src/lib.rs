@@ -17,3 +17,5 @@ pub mod modbus;
 pub mod tcp;
 #[path = "quic-conn.rs"]
 pub mod quic_conn;
+#[path = "quic-endpoint.rs"]
+pub mod quic_endpoint;
