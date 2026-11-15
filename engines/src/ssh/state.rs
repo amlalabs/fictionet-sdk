@@ -58,3 +58,20 @@ pub(crate) fn decrease(window: u32, bytes: u32, packet: u32) -> Option<u32> {
         window.checked_sub(bytes)
     }
 }
+
+pub(crate) fn name(next: u64) -> Option<(u64, u64)> {
+    match next.checked_add(1) {
+        Some(after) => Some((next, after)),
+        None => None,
+    }
+}
+
+pub(crate) fn grant(window: u32, buffered: u32, credit: u32, capacity: u32) -> Option<u32> {
+    match capacity.checked_sub(buffered) {
+        Some(room) => {
+            let available = if window < room { window } else { room };
+            available.checked_sub(credit)
+        }
+        None => None,
+    }
+}

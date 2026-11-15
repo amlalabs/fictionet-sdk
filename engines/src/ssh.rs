@@ -1,14 +1,8 @@
-//! A bounded SSH server. RFC 4253, RFC 4252 and RFC 4254 define its ordering.
-//! The supported suite is Curve25519 with SHA-256, Ed25519 and AES-128-GCM.
-//! The type parameters supply those algorithms and randomness.
-//!
-//! Wire input stays in a `Piece`. Output bytes are pulled without allocating.
-//! Event spans refer to `bytes` until the application answers the event with
-//! a command. That answer releases the receive buffer; pulling an event does
-//! not release it. A server owns one transport and its bounded channel table.
+//! A bounded SSH server with named decisions and channel credit.
+//! Application event spans remain valid until the next mutating call.
+//! The transport is a single byte flow; channels have independent storage.
 
 mod state;
-
 pub use state::State;
 
 use core::marker::PhantomData;
@@ -19,7 +13,7 @@ use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_crypto::{Aead, Hash, KeyExchange, Random, Sign};
 use fictionet_protocols::ssh::{self as wire, authentication as auth, exchange};
 use fictionet_protocols::ssh_connection as channel;
-use state::{Message, decrease, increase, transition};
+use state::{Message, decrease, grant, increase, name, transition};
 
 const IDENTIFICATION: &[u8] = b"SSH-2.0-fictionet";
 const KEX: &[u8] = b"curve25519-sha256";
@@ -27,6 +21,8 @@ const HOST: &[u8] = b"ssh-ed25519";
 const CIPHER: &[u8] = b"aes128-gcm@openssh.com";
 const MAC: &[u8] = b"hmac-sha2-256";
 const WIRE: usize = wire::MAX_PACKET + 16;
+const BUFFER: usize = 4096;
+const RECEIVE: usize = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -37,6 +33,7 @@ pub enum Error {
     Algorithm,
     Window,
     Channel,
+    Timeout,
 }
 
 impl From<wire::Error> for Error {
@@ -50,15 +47,21 @@ impl From<fictionet_crypto::Error> for Error {
     }
 }
 
-/// Event spans count from the start of the current transport payload.
+/// A pending name is valid for one decision, until its deadline.
+/// Writable adds credit; Data consumes credit supplied with Read.
 #[derive(Clone, Copy, Debug)]
 pub enum Event {
     Password {
+        pending: u64,
         user: Span,
         password: Span,
     },
     Opened {
         channel: u32,
+    },
+    Writable {
+        channel: u32,
+        more: usize,
     },
     Data {
         channel: u32,
@@ -66,6 +69,7 @@ pub enum Event {
         extended: Option<u32>,
     },
     Request {
+        pending: u64,
         channel: u32,
         request: channel::SessionRequest,
     },
@@ -78,23 +82,16 @@ pub enum Event {
     Disconnected,
 }
 
-/// Authenticate and RequestResult answer their corresponding events.
-/// Release acknowledges other channel events, returning consumed data credit.
-/// Data must fit the channel's current send_capacity. Invalid commands
-/// terminate the transport and produce an error event.
+/// All commands are consumed. Dead names do nothing. A write beyond
+/// Writable credit closes only its channel. Read credit is additive.
 pub enum Command<B> {
-    Authenticate(bool),
-    RequestResult(bool),
-    Release,
+    Authenticate { pending: u64, accepted: bool },
+    RequestResult { pending: u64, accepted: bool },
+    Read { channel: u32, more: usize },
     Data { channel: u32, data: Piece<B> },
     Eof { channel: u32 },
     Close { channel: u32 },
     Disconnect,
-}
-
-enum Input<B> {
-    Empty,
-    Bytes(Piece<B>),
 }
 
 enum Protection<A> {
@@ -105,60 +102,127 @@ enum Protection<A> {
 #[derive(Clone, Copy)]
 struct Channel {
     open: bool,
+    id: u32,
     peer: u32,
     send: u32,
     receive: u32,
     packet: u32,
+    credit: u32,
+    read: usize,
+    outgoing: usize,
+    incoming: usize,
+    adjust: u32,
+    confirm: bool,
+    opened: bool,
     sent_eof: bool,
+    emit_eof: bool,
     received_eof: bool,
+    eof: bool,
     sent_close: bool,
+    emit_close: bool,
+    peer_closed: bool,
+    closed: bool,
     started: bool,
 }
-
 impl Channel {
     const EMPTY: Self = Self {
         open: false,
+        id: 0,
         peer: 0,
         send: 0,
         receive: 0,
         packet: 0,
+        credit: 0,
+        read: 0,
+        outgoing: 0,
+        incoming: 0,
+        adjust: 0,
+        confirm: false,
+        opened: false,
         sent_eof: false,
+        emit_eof: false,
         received_eof: false,
+        eof: false,
         sent_close: false,
+        emit_close: false,
+        peer_closed: false,
+        closed: false,
         started: false,
     };
 }
 
 #[derive(Clone, Copy)]
-enum Answer {
-    None,
-    Password,
-    Data {
-        channel: u32,
-        bytes: u32,
+enum Question {
+    Empty,
+    Password {
+        user: Span,
+        password: Span,
     },
     Request {
         channel: u32,
+        request: channel::SessionRequest,
         reply: bool,
         starts: bool,
     },
-    Release,
+}
+#[derive(Clone, Copy)]
+struct Pending {
+    question: Question,
+    id: u64,
+    deadline: Time,
+    reported: bool,
+    answer: Option<bool>,
+    length: usize,
+    offset: usize,
+}
+impl Pending {
+    const EMPTY: Self = Self {
+        question: Question::Empty,
+        id: 0,
+        deadline: Time(0),
+        reported: false,
+        answer: None,
+        length: 0,
+        offset: 0,
+    };
 }
 
-/// All storage has a fixed bound. No timer is needed to make progress;
-/// the world may disconnect a transport according to its own policy.
-pub struct Server<B, K: KeyExchange, S: Sign, H: Hash, A, R, const CHANNELS: usize> {
+// Transport replies are held by the single transport state, never appended.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reply {
+    None,
+    Identification,
+    Offer,
+    Exchange,
+    NewKeys,
+    Service,
+    OpenFailure { peer: u32, reason: u32 },
+    GlobalFailure,
+    Unimplemented(u32),
+    Disconnect,
+}
+
+/// N bounds both channels and unanswered decisions. Each decision owns
+/// a payload until answered or timed out. Storage never grows.
+pub struct Server<K: KeyExchange, S: Sign, H: Hash, A, R, const N: usize> {
     state: State,
     resume: State,
-    input: Input<B>,
     rx: [u8; WIRE],
     used: usize,
     needed: usize,
     payload: Span,
+    view: [u8; RECEIVE],
+    view_pending: Option<usize>,
+    view_len: usize,
     lines: wire::Lines,
     tx: [u8; WIRE],
     sent: usize,
     written: usize,
+    reply: Reply,
+    exchange_bytes: [u8; 256],
+    exchange_reply: Option<exchange::Reply>,
+    send_key: [u8; 16],
+    send_iv: [u8; 12],
     incoming: Protection<A>,
     outgoing: Protection<A>,
     receive_key: [u8; 16],
@@ -174,13 +238,29 @@ pub struct Server<B, K: KeyExchange, S: Sign, H: Hash, A, R, const CHANNELS: usi
     private: S::Private,
     public: [u8; 32],
     random: R,
-    channels: [Channel; CHANNELS],
+    channels: [Channel; N],
+    received: [[u8; RECEIVE]; N],
+    extended: [[u32; RECEIVE]; N],
+    is_extended: [[bool; RECEIVE]; N],
+    sending: [[u8; BUFFER]; N],
+    pending: [Pending; N],
+    questions: [u8; WIRE],
+    question_used: usize,
+    next_channel: u64,
+    next_pending: u64,
+    wire_cursor: usize,
+    event_cursor: usize,
+    timeout: u64,
+    now: Time,
     window: u32,
     packet: u32,
     sequence: u32,
-    event: Option<Result<Event, Error>>,
-    answer: Answer,
+    error: Option<Error>,
+    disconnected: bool,
     algorithms_type: PhantomData<(K, S)>,
+}
+fn limit<T>(_: T) -> Error {
+    Error::Limit
 }
 
 fn read<L: Layout<Error = wire::Error>>(bytes: &[u8]) -> Result<L::Value, Error> {
@@ -218,13 +298,13 @@ fn put(out: &mut [u8], at: usize, bytes: &[u8]) -> Result<usize, Error> {
 }
 
 fn string(out: &mut [u8], at: usize, bytes: &[u8]) -> Result<usize, Error> {
-    let length = u32::try_from(bytes.len()).map_err(|_| Error::Limit)?;
+    let length = u32::try_from(bytes.len()).map_err(limit)?;
     let at = put(out, at, &length.to_be_bytes())?;
     put(out, at, bytes)
 }
 
 fn hash_string<H: Hash>(hash: &mut H, bytes: &[u8]) -> Result<(), Error> {
-    let length = u32::try_from(bytes.len()).map_err(|_| Error::Limit)?;
+    let length = u32::try_from(bytes.len()).map_err(limit)?;
     hash.update(&length.to_be_bytes());
     hash.update(bytes);
     Ok(())
@@ -240,16 +320,15 @@ fn hash_secret<H: Hash>(hash: &mut H, secret: &[u8; 32]) -> Result<(), Error> {
         }
     }
     let bytes = secret.get(start..).ok_or(Error::Limit)?;
-    let positive = bytes.first().is_some_and(|byte| byte & 0x80 != 0);
+    let positive = match bytes.first() {
+        Some(byte) => byte & 0x80 != 0,
+        None => false,
+    };
     let length = bytes
         .len()
         .checked_add(usize::from(positive))
         .ok_or(Error::Limit)?;
-    hash.update(
-        &u32::try_from(length)
-            .map_err(|_| Error::Limit)?
-            .to_be_bytes(),
-    );
+    hash.update(&u32::try_from(length).map_err(limit)?.to_be_bytes());
     if positive {
         hash.update(&[0]);
     }
@@ -272,12 +351,7 @@ fn derive<H: Hash<Out = [u8; 32]>>(
 }
 
 fn next_iv(iv: &mut [u8; 12]) -> Result<(), Error> {
-    let counter = u64::from_be_bytes(
-        iv.get(4..)
-            .ok_or(Error::Limit)?
-            .try_into()
-            .map_err(|_| Error::Limit)?,
-    );
+    let counter = u64::from_be_bytes(iv.get(4..).ok_or(Error::Limit)?.try_into().map_err(limit)?);
     let counter = counter.checked_add(1).ok_or(Error::Limit)?;
     iv.get_mut(4..)
         .ok_or(Error::Limit)?
@@ -285,40 +359,49 @@ fn next_iv(iv: &mut [u8; 12]) -> Result<(), Error> {
     Ok(())
 }
 
-impl<B, K, S, H, A, R, const N: usize> Server<B, K, S, H, A, R, N>
+fn comma(byte: &u8) -> bool {
+    *byte == b','
+}
+
+impl<K, S, H, A, R, const N: usize> Server<K, S, H, A, R, N>
 where
-    B: AsRef<[u8]>,
     K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
     S: Sign,
     H: Hash<Out = [u8; 32]>,
     A: Aead,
     R: Random,
 {
+    /// Window is capped by the fixed receive storage. Timeout uses Time units.
     pub fn new(
         random: R,
         private: S::Private,
         public: [u8; 32],
         window: u32,
         packet: u32,
+        timeout: u64,
     ) -> Result<Self, Error> {
-        if A::KEY != 16 || H::LEN != 32 || packet == 0 || packet > 32755 {
+        if A::KEY != 16 || H::LEN != 32 || packet == 0 || packet > 32755 || timeout == 0 {
             return Err(Error::Limit);
         }
-        let mut tx = [0; WIRE];
-        let written = put(&mut tx, 0, IDENTIFICATION)?;
-        let written = put(&mut tx, written, b"\r\n")?;
         Ok(Self {
             state: State::Version,
             resume: State::Service,
-            input: Input::Empty,
             rx: [0; WIRE],
             used: 0,
             needed: 4,
             payload: Span::EMPTY,
+            view: [0; RECEIVE],
+            view_pending: None,
+            view_len: 0,
             lines: wire::Lines::new(),
-            tx,
+            tx: [0; WIRE],
             sent: 0,
-            written,
+            written: 0,
+            reply: Reply::Identification,
+            exchange_bytes: [0; 256],
+            exchange_reply: None,
+            send_key: [0; 16],
+            send_iv: [0; 12],
             incoming: Protection::Clear,
             outgoing: Protection::Clear,
             receive_key: [0; 16],
@@ -335,11 +418,24 @@ where
             public,
             random,
             channels: [Channel::EMPTY; N],
-            window,
+            received: [[0; RECEIVE]; N],
+            extended: [[0; RECEIVE]; N],
+            is_extended: [[false; RECEIVE]; N],
+            sending: [[0; BUFFER]; N],
+            pending: [Pending::EMPTY; N],
+            questions: [0; WIRE],
+            question_used: 0,
+            next_channel: 0,
+            next_pending: 0,
+            timeout,
+            now: Time(0),
+            wire_cursor: 0,
+            event_cursor: 0,
+            window: window.min(u32::try_from(RECEIVE).map_err(limit)?),
             packet,
             sequence: 0,
-            event: None,
-            answer: Answer::None,
+            error: None,
+            disconnected: false,
             algorithms_type: PhantomData,
         })
     }
@@ -348,45 +444,45 @@ where
         self.state
     }
 
-    pub fn send_capacity(&self, id: u32) -> Result<u32, Error> {
-        if self.state != State::Connection {
-            return Err(Error::State);
-        }
-        let channel = self.channels.get(self.channel(id)?).ok_or(Error::Channel)?;
-        if channel.sent_eof || channel.sent_close {
-            Ok(0)
-        } else {
-            Ok(channel.send.min(channel.packet).min(32759))
-        }
+    /// Valid until the next call that mutates the server.
+    pub fn bytes(&self, span: Span) -> Result<&[u8], Error> {
+        let bytes = match self.view_pending {
+            Some(index) => {
+                let pending = self.pending.get(index).ok_or(Error::Limit)?;
+                let end = pending
+                    .offset
+                    .checked_add(pending.length)
+                    .ok_or(Error::Limit)?;
+                self.questions
+                    .get(pending.offset..end)
+                    .ok_or(Error::Limit)?
+            }
+            None => self.view.get(..self.view_len).ok_or(Error::Limit)?,
+        };
+        span.of(bytes).ok_or(Error::Limit)
     }
 
-    /// Valid only until the pending event has been answered.
-    pub fn bytes(&self, span: Span) -> Result<&[u8], Error> {
-        let payload = self.payload.of(&self.rx).ok_or(Error::Limit)?;
-        span.of(payload).ok_or(Error::Limit)
+    fn payload_bytes(&self, span: Span) -> Result<&[u8], Error> {
+        span.of(self.payload.of(&self.rx).ok_or(Error::Limit)?)
+            .ok_or(Error::Limit)
     }
 
     fn fail(&mut self, error: Error) {
         self.state = State::Closed;
-        self.input = Input::Empty;
+        self.reply = Reply::None;
         self.written = 0;
         self.sent = 0;
-        self.event = Some(Err(error));
-        self.answer = Answer::None;
+        self.error = Some(error);
+        self.pending = [Pending::EMPTY; N];
+        self.question_used = 0;
     }
 
-    fn queue<L: Layout<Error = wire::Error>>(
+    fn encode<L: Layout<Error = wire::Error>>(
         &mut self,
         value: &L::Value,
         bytes: &[u8],
     ) -> Result<(), Error> {
-        let base = self.written;
-        let payload_at = base.checked_add(5).ok_or(Error::Limit)?;
-        let size = emit::<L>(
-            self.tx.get_mut(payload_at..).ok_or(Error::Limit)?,
-            value,
-            bytes,
-        )?;
+        let size = emit::<L>(self.tx.get_mut(5..).ok_or(Error::Limit)?, value, bytes)?;
         if size == 0 || size > wire::MAX_PAYLOAD {
             return Err(Error::Limit);
         }
@@ -400,41 +496,33 @@ where
         }
         let length = size
             .checked_add(padding)
-            .and_then(|n| n.checked_add(1))
+            .ok_or(Error::Limit)?
+            .checked_add(1)
             .ok_or(Error::Limit)?;
-        let end = base
-            .checked_add(4)
-            .and_then(|n| n.checked_add(length))
-            .ok_or(Error::Limit)?;
-        let pad_at = payload_at.checked_add(size).ok_or(Error::Limit)?;
+        let end = length.checked_add(4).ok_or(Error::Limit)?;
+        let pad_at = size.checked_add(5).ok_or(Error::Limit)?;
         self.random
             .fill(self.tx.get_mut(pad_at..end).ok_or(Error::Limit)?);
         put(
             &mut self.tx,
-            base,
-            &u32::try_from(length)
-                .map_err(|_| Error::Limit)?
-                .to_be_bytes(),
+            0,
+            &u32::try_from(length).map_err(limit)?.to_be_bytes(),
         )?;
-        *self
-            .tx
-            .get_mut(base.checked_add(4).ok_or(Error::Limit)?)
-            .ok_or(Error::Limit)? = u8::try_from(padding).map_err(|_| Error::Limit)?;
+        *self.tx.get_mut(4).ok_or(Error::Limit)? = u8::try_from(padding).map_err(limit)?;
         match &mut self.outgoing {
             Protection::Clear => self.written = end,
             Protection::Encrypted { cipher, iv } => {
-                let body_at = base.checked_add(4).ok_or(Error::Limit)?;
                 let aad: [u8; 4] = self
                     .tx
-                    .get(base..body_at)
+                    .get(..4)
                     .ok_or(Error::Limit)?
                     .try_into()
-                    .map_err(|_| Error::Limit)?;
+                    .map_err(limit)?;
                 let mut tag = [0; 16];
                 cipher.seal(
                     iv,
                     &aad,
-                    self.tx.get_mut(body_at..end).ok_or(Error::Limit)?,
+                    self.tx.get_mut(4..end).ok_or(Error::Limit)?,
                     &mut tag,
                 )?;
                 self.written = put(&mut self.tx, end, &tag)?;
@@ -443,7 +531,6 @@ where
         }
         Ok(())
     }
-
     fn offer(&mut self) -> Result<(), Error> {
         let mut cookie = [0; 16];
         self.random.fill(&mut cookie);
@@ -495,7 +582,8 @@ where
             reserved: 0,
         });
         self.algorithms_len = emit::<wire::Message>(&mut self.algorithms, &value, &source)?;
-        self.queue::<wire::Message>(&value, &source)
+        self.reply = Reply::Offer;
+        Ok(())
     }
 
     fn version(&mut self, byte: u8) -> Result<(), Error> {
@@ -507,10 +595,10 @@ where
                     if id.protocol.of(bytes) != Some(&b"2.0"[..]) {
                         return Err(Error::State);
                     }
-                    let text = bytes
-                        .strip_suffix(b"\r\n")
-                        .or_else(|| bytes.strip_suffix(b"\n"))
-                        .ok_or(Error::State)?;
+                    let text = match bytes.strip_suffix(b"\r\n") {
+                        Some(text) => text,
+                        None => bytes.strip_suffix(b"\n").ok_or(Error::State)?,
+                    };
                     self.client_len = put(&mut self.client, 0, text)?;
                     self.state = transition(self.state, Message::Version).ok_or(Error::State)?;
                     self.offer()?;
@@ -536,9 +624,12 @@ where
         ];
         let mut agreed = true;
         for (span, name) in supported {
-            agreed &= span
-                .of(payload)
-                .is_some_and(|list| list.split(|byte| *byte == b',').any(|item| item == name));
+            let list = span.of(payload).ok_or(Error::Limit)?;
+            let mut found = false;
+            for item in list.split(comma) {
+                found |= item == name;
+            }
+            agreed &= found;
         }
         if !agreed {
             return Err(Error::Algorithm);
@@ -546,12 +637,16 @@ where
         let guessed = value
             .kex_algorithms
             .of(payload)
-            .and_then(|list| list.split(|byte| *byte == b',').next())
+            .ok_or(Error::Limit)?
+            .split(comma)
+            .next()
             == Some(KEX)
             && value
                 .server_host_key_algorithms
                 .of(payload)
-                .and_then(|list| list.split(|byte| *byte == b',').next())
+                .ok_or(Error::Limit)?
+                .split(comma)
+                .next()
                 == Some(HOST);
         self.discard_guess = value.first_kex_packet_follows.value != 0 && !guessed;
         self.transcript = H::new();
@@ -578,8 +673,8 @@ where
         let exchange::Message::Init(init) = value else {
             return Err(Error::State);
         };
-        let client = self.bytes(init.public)?;
-        let client: [u8; 32] = client.try_into().map_err(|_| Error::Limit)?;
+        let client = self.payload_bytes(init.public)?;
+        let client: [u8; 32] = client.try_into().map_err(limit)?;
         let (public, shared) = K::answer(&mut self.random, &client)?;
         hash_string(&mut self.transcript, &client)?;
         hash_string(&mut self.transcript, &public)?;
@@ -615,8 +710,12 @@ where
                 end: sig_end,
             },
         });
-        self.queue::<exchange::Message>(&reply, &source)?;
-        self.queue::<wire::Message>(&wire::Message::NewKeys([]), &[])?;
+        self.exchange_bytes = source;
+        self.exchange_reply = Some(match reply {
+            exchange::Message::Reply(reply) => reply,
+            _ => return Err(Error::State),
+        });
+        self.reply = Reply::Exchange;
         let receive_iv = derive::<H>(&shared, &hash, b'A', &self.session)?;
         let send_iv = derive::<H>(&shared, &hash, b'B', &self.session)?;
         let receive_key = derive::<H>(&shared, &hash, b'C', &self.session)?;
@@ -625,13 +724,49 @@ where
             .copy_from_slice(receive_key.get(..16).ok_or(Error::Limit)?);
         self.receive_iv
             .copy_from_slice(receive_iv.get(..12).ok_or(Error::Limit)?);
-        let mut iv = [0; 12];
-        iv.copy_from_slice(send_iv.get(..12).ok_or(Error::Limit)?);
-        self.outgoing = Protection::Encrypted {
-            cipher: A::new(send_key.get(..16).ok_or(Error::Limit)?)?,
-            iv,
-        };
+        self.send_iv
+            .copy_from_slice(send_iv.get(..12).ok_or(Error::Limit)?);
+        self.send_key
+            .copy_from_slice(send_key.get(..16).ok_or(Error::Limit)?);
         Ok(())
+    }
+
+    fn channel(&self, id: u32) -> Option<usize> {
+        let mut found = None;
+        for (i, slot) in self.channels.iter().copied().enumerate() {
+            if slot.open && slot.id == id {
+                found = Some(i);
+            }
+        }
+        found
+    }
+
+    fn insert(&mut self, question: Question) -> Result<usize, Error> {
+        let mut vacant = None;
+        for (i, slot) in self.pending.iter().copied().enumerate() {
+            if vacant.is_none() && matches!(slot.question, Question::Empty) {
+                vacant = Some(i);
+            }
+        }
+        let index = vacant.ok_or(Error::Limit)?;
+        let (id, after) = name(self.next_pending).ok_or(Error::Limit)?;
+        let deadline = Time(self.now.0.checked_add(self.timeout).ok_or(Error::Limit)?);
+        let payload = self.payload.of(&self.rx).ok_or(Error::Limit)?;
+        let offset = self.question_used;
+        let length = payload.len();
+        let end = put(&mut self.questions, offset, payload)?;
+        *self.pending.get_mut(index).ok_or(Error::Limit)? = Pending {
+            question,
+            id,
+            deadline,
+            reported: false,
+            answer: None,
+            length,
+            offset,
+        };
+        self.question_used = end;
+        self.next_pending = after;
+        Ok(index)
     }
 
     fn authentication(&mut self) -> Result<(), Error> {
@@ -639,142 +774,163 @@ where
         let auth::Message::Request(request) = value else {
             return Err(Error::State);
         };
-        if self.bytes(request.service)? != b"ssh-connection" {
+        if self.payload_bytes(request.service)? != b"ssh-connection" {
             return Err(Error::State);
         }
-        if self.bytes(request.method)? == b"password" {
-            let password = read::<auth::Password>(self.bytes(request.data)?)?;
+        if self.payload_bytes(request.method)? == b"password" {
+            let password = read::<auth::Password>(self.payload_bytes(request.data)?)?;
             if password.change.value == 0 && password.extra.is_empty() {
                 let password = auth::Password::shifted(password, request.data.start)
                     .map_err(wire::Error::from)?;
-                self.event = Some(Ok(Event::Password {
+                self.insert(Question::Password {
                     user: request.user,
                     password: password.password,
-                }));
-                self.answer = Answer::Password;
-            } else {
-                self.reject_authentication()?;
+                })?;
+                return Ok(());
             }
-        } else {
-            self.reject_authentication()?;
         }
+        // A protocol rejection still follows earlier authentication decisions.
+        let index = self.insert(Question::Password {
+            user: Span::EMPTY,
+            password: Span::EMPTY,
+        })?;
+        let slot = self.pending.get_mut(index).ok_or(Error::Limit)?;
+        slot.reported = true;
+        slot.answer = Some(false);
         Ok(())
     }
 
-    fn reject_authentication(&mut self) -> Result<(), Error> {
-        self.queue::<auth::Message>(
-            &auth::Message::Failure(auth::Failure {
-                methods: Span { start: 0, end: 8 },
-                partial: wire::Boolean { value: 0 },
-            }),
-            b"password",
-        )
+    fn reset(&mut self, index: usize) -> Result<(), Error> {
+        let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
+        slot.sent_close = true;
+        slot.emit_close = true;
+        slot.outgoing = 0;
+        slot.incoming = 0;
+        slot.credit = 0;
+        slot.adjust = 0;
+        slot.emit_eof = false;
+        slot.eof = false;
+        slot.closed = true;
+        let id = slot.id;
+        self.cancel(id)?;
+        Ok(())
     }
 
-    fn channel(&self, id: u32) -> Result<usize, Error> {
-        let index = usize::try_from(id).map_err(|_| Error::Channel)?;
-        if self.channels.get(index).is_some_and(|channel| channel.open) {
-            Ok(index)
-        } else {
-            Err(Error::Channel)
+    fn remove_pending(&mut self, index: usize) -> Result<(), Error> {
+        let slot = *self.pending.get(index).ok_or(Error::Limit)?;
+        let end = slot.offset.checked_add(slot.length).ok_or(Error::Limit)?;
+        for from in end..self.question_used {
+            let byte = *self.questions.get(from).ok_or(Error::Limit)?;
+            let to = from.checked_sub(slot.length).ok_or(Error::Limit)?;
+            *self.questions.get_mut(to).ok_or(Error::Limit)? = byte;
         }
+        for other in &mut self.pending {
+            if other.offset >= end && !matches!(other.question, Question::Empty) {
+                other.offset = other.offset.checked_sub(slot.length).ok_or(Error::Limit)?;
+            }
+        }
+        self.question_used = self
+            .question_used
+            .checked_sub(slot.length)
+            .ok_or(Error::Limit)?;
+        *self.pending.get_mut(index).ok_or(Error::Limit)? = Pending::EMPTY;
+        Ok(())
+    }
+
+    fn cancel(&mut self, id: u32) -> Result<(), Error> {
+        for index in 0..N {
+            let slot = *self.pending.get(index).ok_or(Error::Limit)?;
+            if let Question::Request { channel, .. } = slot.question
+                && channel == id
+            {
+                self.remove_pending(index)?;
+            }
+        }
+        Ok(())
     }
 
     fn connection(&mut self) -> Result<(), Error> {
         let message = read::<channel::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
         match message {
             channel::Message::ChannelOpen(open) => {
-                if self
-                    .channels
-                    .iter()
-                    .any(|channel| channel.open && channel.peer == open.head.sender)
-                {
-                    return Err(Error::Channel);
+                let mut vacant = None;
+                for (i, slot) in self.channels.iter().copied().enumerate() {
+                    if slot.open && slot.peer == open.head.sender {
+                        return Err(Error::Channel);
+                    }
+                    if !slot.open && vacant.is_none() {
+                        vacant = Some(i);
+                    }
                 }
-                match (
-                    open.request,
-                    self.channels.iter().position(|channel| !channel.open),
-                ) {
-                    (channel::OpenKind::Session(_), Some(index)) if open.head.max_packet > 0 => {
-                        let id = u32::try_from(index).map_err(|_| Error::Limit)?;
-                        self.queue::<channel::Message>(
-                            &channel::Message::ChannelOpenConfirmation(
-                                channel::ChannelOpenConfirmation {
-                                    recipient: open.head.sender,
-                                    sender: id,
-                                    window: self.window,
-                                    max_packet: self.packet,
-                                    data: Span::EMPTY,
-                                },
-                            ),
-                            &[],
-                        )?;
-                        *self.channels.get_mut(index).ok_or(Error::Channel)? = Channel {
-                            open: true,
-                            peer: open.head.sender,
-                            send: open.head.window,
-                            receive: self.window,
-                            packet: open.head.max_packet,
-                            ..Channel::EMPTY
-                        };
-                        self.event = Some(Ok(Event::Opened { channel: id }));
-                        self.answer = Answer::Release;
-                    }
-                    _ => {
-                        let reason = if matches!(open.request, channel::OpenKind::Session(_)) {
-                            4
-                        } else {
-                            3
-                        };
-                        self.queue::<channel::Message>(
-                            &channel::Message::ChannelOpenFailure(channel::ChannelOpenFailure {
-                                recipient: open.head.sender,
-                                reason,
-                                description: Span::EMPTY,
-                                language: Span::EMPTY,
-                            }),
-                            &[],
-                        )?;
-                    }
+                if let (channel::OpenKind::Session(_), Some(index)) = (open.request, vacant)
+                    && open.head.max_packet > 0
+                    && let Ok(id) = u32::try_from(self.next_channel)
+                {
+                    let (_, after) = name(self.next_channel).ok_or(Error::Limit)?;
+                    *self.channels.get_mut(index).ok_or(Error::Channel)? = Channel {
+                        open: true,
+                        id,
+                        peer: open.head.sender,
+                        send: open.head.window,
+                        receive: self.window,
+                        packet: open.head.max_packet,
+                        confirm: true,
+                        opened: true,
+                        ..Channel::EMPTY
+                    };
+                    self.next_channel = after;
+                } else {
+                    let reason = if matches!(open.request, channel::OpenKind::Session(_)) {
+                        4
+                    } else {
+                        3
+                    };
+                    self.reply = Reply::OpenFailure {
+                        peer: open.head.sender,
+                        reason,
+                    };
                 }
             }
             channel::Message::WindowAdjust(adjust) => {
-                let index = self.channel(adjust.recipient)?;
-                let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
-                channel.send = increase(channel.send, adjust.bytes).ok_or(Error::Window)?;
+                let index = self.channel(adjust.recipient).ok_or(Error::Channel)?;
+                let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
+                if !slot.sent_close {
+                    let reserved = u32::try_from(slot.outgoing).map_err(limit)?;
+                    increase(
+                        increase(slot.send, reserved).ok_or(Error::Window)?,
+                        adjust.bytes,
+                    )
+                    .ok_or(Error::Window)?;
+                    slot.send = increase(slot.send, adjust.bytes).ok_or(Error::Window)?;
+                }
             }
             channel::Message::Data(data) => self.data(data.recipient, data.data, None)?,
             channel::Message::ExtendedData(data) => {
                 self.data(data.recipient, data.data, Some(data.kind))?
             }
             channel::Message::Eof(value) => {
-                let index = self.channel(value.recipient)?;
-                let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
-                if channel.received_eof {
+                let index = self.channel(value.recipient).ok_or(Error::Channel)?;
+                let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
+                if slot.received_eof {
                     return Err(Error::Channel);
                 }
-                channel.received_eof = true;
-                self.event = Some(Ok(Event::Eof {
-                    channel: value.recipient,
-                }));
-                self.answer = Answer::Release;
+                slot.received_eof = true;
+                slot.eof = !slot.sent_close;
             }
             channel::Message::Close(value) => {
-                let index = self.channel(value.recipient)?;
-                let channel = *self.channels.get(index).ok_or(Error::Channel)?;
-                if !channel.sent_close {
-                    self.queue::<channel::Message>(
-                        &channel::Message::Close(channel::Channel {
-                            recipient: channel.peer,
-                        }),
-                        &[],
-                    )?;
+                let index = self.channel(value.recipient).ok_or(Error::Channel)?;
+                let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
+                if !slot.sent_close {
+                    slot.sent_close = true;
+                    slot.emit_close = true;
                 }
-                *self.channels.get_mut(index).ok_or(Error::Channel)? = Channel::EMPTY;
-                self.event = Some(Ok(Event::Closed {
-                    channel: value.recipient,
-                }));
-                self.answer = Answer::Release;
+                slot.peer_closed = true;
+                slot.outgoing = 0;
+                slot.emit_eof = false;
+                slot.closed = true;
+                slot.credit = 0;
+                slot.adjust = 0;
+                self.cancel(value.recipient)?;
             }
             channel::Message::ChannelRequest(value) => {
                 if matches!(
@@ -783,39 +939,38 @@ where
                 ) {
                     return Err(Error::State);
                 }
-                let index = self.channel(value.recipient)?;
-                let channel = *self.channels.get(index).ok_or(Error::Channel)?;
+                let index = self.channel(value.recipient).ok_or(Error::Channel)?;
+                let slot = *self.channels.get(index).ok_or(Error::Channel)?;
+                if slot.sent_close {
+                    return Ok(());
+                }
                 let starts = matches!(
                     value.request.request,
                     channel::SessionRequest::Shell(_)
                         | channel::SessionRequest::Exec(_)
                         | channel::SessionRequest::Subsystem(_)
                 );
-                let reply = value.request.head.want_reply.value != 0;
-                if channel.sent_close || (starts && channel.started) {
-                    if reply {
-                        self.queue::<channel::Message>(
-                            &channel::Message::ChannelFailure(channel::Channel {
-                                recipient: channel.peer,
-                            }),
-                            &[],
-                        )?;
+                let question = Question::Request {
+                    channel: value.recipient,
+                    request: value.request.request,
+                    reply: value.request.head.want_reply.value != 0,
+                    starts,
+                };
+                match self.insert(question) {
+                    Ok(index) => {
+                        if starts && slot.started {
+                            let pending = self.pending.get_mut(index).ok_or(Error::Limit)?;
+                            pending.reported = true;
+                            pending.answer = Some(false);
+                        }
                     }
-                } else {
-                    self.event = Some(Ok(Event::Request {
-                        channel: value.recipient,
-                        request: value.request.request,
-                    }));
-                    self.answer = Answer::Request {
-                        channel: value.recipient,
-                        reply,
-                        starts,
-                    };
+                    Err(Error::Limit) => self.reset(index)?,
+                    Err(error) => return Err(error),
                 }
             }
             channel::Message::GlobalRequest(value) => {
                 if value.head.want_reply.value != 0 {
-                    self.queue::<channel::Message>(&channel::Message::RequestFailure([]), &[])?;
+                    self.reply = Reply::GlobalFailure;
                 }
             }
             _ => return Err(Error::State),
@@ -824,27 +979,53 @@ where
     }
 
     fn data(&mut self, id: u32, data: Span, extended: Option<u32>) -> Result<(), Error> {
-        let index = self.channel(id)?;
-        let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
-        if channel.received_eof || channel.sent_close {
+        let index = self.channel(id).ok_or(Error::Channel)?;
+        let slot = *self.channels.get(index).ok_or(Error::Channel)?;
+        if slot.sent_close {
+            return Ok(());
+        }
+        if slot.received_eof {
             return Err(Error::Channel);
         }
-        let bytes = u32::try_from(data.len()).map_err(|_| Error::Limit)?;
-        channel.receive = decrease(channel.receive, bytes, self.packet).ok_or(Error::Window)?;
-        self.event = Some(Ok(Event::Data {
-            channel: id,
-            data,
-            extended,
-        }));
-        self.answer = Answer::Data { channel: id, bytes };
+        let bytes = self.payload_bytes(data)?;
+        let count = u32::try_from(bytes.len()).map_err(limit)?;
+        let receive = decrease(slot.receive, count, self.packet).ok_or(Error::Window)?;
+        let end = slot.incoming.checked_add(bytes.len()).ok_or(Error::Limit)?;
+        self.received
+            .get_mut(index)
+            .ok_or(Error::Channel)?
+            .get_mut(slot.incoming..end)
+            .ok_or(Error::Window)?
+            .copy_from_slice(
+                data.of(self.payload.of(&self.rx).ok_or(Error::Limit)?)
+                    .ok_or(Error::Limit)?,
+            );
+        self.extended
+            .get_mut(index)
+            .ok_or(Error::Channel)?
+            .get_mut(slot.incoming..end)
+            .ok_or(Error::Window)?
+            .fill(match extended {
+                Some(kind) => kind,
+                None => 0,
+            });
+        self.is_extended
+            .get_mut(index)
+            .ok_or(Error::Channel)?
+            .get_mut(slot.incoming..end)
+            .ok_or(Error::Window)?
+            .fill(extended.is_some());
+        let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
+        slot.receive = receive;
+        slot.incoming = end;
         Ok(())
     }
-
     fn packet(&mut self) -> Result<(), Error> {
         let tag = self
             .payload
             .of(&self.rx)
-            .and_then(|bytes| bytes.first())
+            .ok_or(Error::Limit)?
+            .first()
             .copied()
             .ok_or(Error::Limit)?;
         if self.discard_guess {
@@ -893,15 +1074,10 @@ where
                     let wire::Message::ServiceRequest(request) = value else {
                         return Err(Error::State);
                     };
-                    if self.bytes(request.name)? != b"ssh-userauth" {
+                    if self.payload_bytes(request.name)? != b"ssh-userauth" {
                         return Err(Error::State);
                     }
-                    self.queue::<wire::Message>(
-                        &wire::Message::ServiceAccept(wire::ServiceAccept {
-                            name: Span { start: 0, end: 12 },
-                        }),
-                        b"ssh-userauth",
-                    )?;
+                    self.reply = Reply::Service;
                 }
                 Message::Authentication => self.authentication()?,
                 Message::Connection => self.connection()?,
@@ -909,12 +1085,7 @@ where
                     let value =
                         read::<wire::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
                     if matches!(value, wire::Message::Other(_, _)) {
-                        self.queue::<wire::Message>(
-                            &wire::Message::Unimplemented(wire::Unimplemented {
-                                sequence: self.sequence,
-                            }),
-                            &[],
-                        )?;
+                        self.reply = Reply::Unimplemented(self.sequence);
                     } else if !matches!(
                         value,
                         wire::Message::Ignore(_)
@@ -925,8 +1096,9 @@ where
                         return Err(Error::State);
                     }
                     if kind == Message::Disconnect {
-                        self.event = Some(Ok(Event::Disconnected));
-                        self.answer = Answer::Release;
+                        self.disconnected = true;
+                        self.pending = [Pending::EMPTY; N];
+                        self.question_used = 0;
                     }
                 }
                 Message::Version | Message::Authenticated => return Err(Error::State),
@@ -952,7 +1124,7 @@ where
                     .get(..4)
                     .ok_or(Error::Limit)?
                     .try_into()
-                    .map_err(|_| Error::Limit)?,
+                    .map_err(limit)?,
             );
             let encrypted = matches!(self.incoming, Protection::Encrypted { .. });
             let aligned = if encrypted {
@@ -964,7 +1136,7 @@ where
                 return Err(Error::Limit);
             }
             self.needed = usize::try_from(length)
-                .map_err(|_| Error::Limit)?
+                .map_err(limit)?
                 .checked_add(if encrypted { 20 } else { 4 })
                 .ok_or(Error::Limit)?;
         } else if self.used == self.needed {
@@ -987,13 +1159,13 @@ where
                         .get(end..self.used)
                         .ok_or(Error::Limit)?
                         .try_into()
-                        .map_err(|_| Error::Limit)?;
+                        .map_err(limit)?;
                     let aad: [u8; 4] = self
                         .rx
                         .get(..4)
                         .ok_or(Error::Limit)?
                         .try_into()
-                        .map_err(|_| Error::Limit)?;
+                        .map_err(limit)?;
                     cipher.open(iv, &aad, self.rx.get_mut(4..end).ok_or(Error::Limit)?, &tag)?;
                     next_iv(iv)?;
                     let padding = usize::from(*self.rx.get(4).ok_or(Error::Limit)?);
@@ -1017,187 +1189,550 @@ where
         Ok(())
     }
 
-    fn command(&mut self, command: Command<B>) -> Result<(), Error> {
+    fn command<B: AsRef<[u8]>>(&mut self, command: Command<B>) -> Result<(), Error> {
         match command {
-            Command::Authenticate(accepted) => {
-                if !matches!(self.answer, Answer::Password) || self.state != State::Authentication {
-                    return Err(Error::State);
-                }
-                if accepted {
-                    self.queue::<auth::Message>(&auth::Message::Success([]), &[])?;
-                    self.state =
-                        transition(self.state, Message::Authenticated).ok_or(Error::State)?;
-                } else {
-                    self.reject_authentication()?;
-                }
-                self.answer = Answer::None;
-            }
-            Command::RequestResult(accepted) => {
-                let Answer::Request {
-                    channel: id,
-                    reply,
-                    starts,
-                } = self.answer
-                else {
-                    return Err(Error::State);
-                };
-                let index = self.channel(id)?;
-                let channel = *self.channels.get(index).ok_or(Error::Channel)?;
-                if reply {
-                    let value = channel::Channel {
-                        recipient: channel.peer,
-                    };
-                    let message = if accepted {
-                        channel::Message::ChannelSuccess(value)
-                    } else {
-                        channel::Message::ChannelFailure(value)
-                    };
-                    self.queue::<channel::Message>(&message, &[])?;
-                }
-                if accepted && starts {
-                    self.channels.get_mut(index).ok_or(Error::Channel)?.started = true;
-                }
-                self.answer = Answer::None;
-            }
-            Command::Release => {
-                match self.answer {
-                    Answer::Data { channel: id, bytes } => {
-                        let index = self.channel(id)?;
-                        let channel = *self.channels.get(index).ok_or(Error::Channel)?;
-                        let receive = increase(channel.receive, bytes).ok_or(Error::Window)?;
-                        self.queue::<channel::Message>(
-                            &channel::Message::WindowAdjust(channel::WindowAdjust {
-                                recipient: channel.peer,
-                                bytes,
-                            }),
-                            &[],
-                        )?;
-                        self.channels.get_mut(index).ok_or(Error::Channel)?.receive = receive;
+            Command::Authenticate { pending, accepted }
+            | Command::RequestResult { pending, accepted } => {
+                let password = matches!(command, Command::Authenticate { .. });
+                let mut found = None;
+                for (i, slot) in self.pending.iter().copied().enumerate() {
+                    if slot.id == pending
+                        && slot.reported
+                        && slot.answer.is_none()
+                        && matches!(
+                            (password, slot.question),
+                            (true, Question::Password { .. }) | (false, Question::Request { .. })
+                        )
+                    {
+                        found = Some(i);
                     }
-                    Answer::Release => {}
-                    _ => return Err(Error::State),
                 }
-                self.answer = Answer::None;
+                let Some(index) = found else {
+                    return Ok(());
+                };
+                self.pending.get_mut(index).ok_or(Error::Limit)?.answer = Some(accepted);
+            }
+            Command::Read { channel: id, more } => {
+                if let Some(index) = self.channel(id) {
+                    let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
+                    if !slot.sent_close || slot.peer_closed {
+                        slot.read = slot.read.saturating_add(more);
+                    }
+                }
             }
             Command::Data { channel: id, data } => {
-                if self.state != State::Connection {
-                    return Err(Error::State);
+                let Some(index) = self.channel(id) else {
+                    return Ok(());
+                };
+                let slot = *self.channels.get(index).ok_or(Error::Channel)?;
+                if slot.sent_close {
+                    return Ok(());
                 }
-                let index = self.channel(id)?;
-                let channel = *self.channels.get(index).ok_or(Error::Channel)?;
-                if channel.sent_eof || channel.sent_close {
-                    return Err(Error::Channel);
-                }
-                let bytes = u32::try_from(data.len()).map_err(|_| Error::Limit)?;
-                let send = decrease(channel.send, bytes, channel.packet).ok_or(Error::Window)?;
-                self.queue::<channel::Message>(
-                    &channel::Message::Data(channel::Data {
-                        recipient: channel.peer,
-                        data: Span {
-                            start: 0,
-                            end: data.len(),
-                        },
-                    }),
-                    data.as_ref(),
-                )?;
-                self.channels.get_mut(index).ok_or(Error::Channel)?.send = send;
+                let count = match u32::try_from(data.len()) {
+                    Ok(count) if count <= slot.credit && !slot.sent_eof => count,
+                    _ => return self.reset(index),
+                };
+                let end = slot.outgoing.checked_add(data.len()).ok_or(Error::Limit)?;
+                self.sending
+                    .get_mut(index)
+                    .ok_or(Error::Channel)?
+                    .get_mut(slot.outgoing..end)
+                    .ok_or(Error::Limit)?
+                    .copy_from_slice(data.as_ref());
+                let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
+                slot.credit = slot.credit.checked_sub(count).ok_or(Error::Window)?;
+                slot.send = slot.send.checked_sub(count).ok_or(Error::Window)?;
+                slot.outgoing = end;
             }
             Command::Eof { channel: id } | Command::Close { channel: id } => {
-                if self.state != State::Connection {
-                    return Err(Error::State);
-                }
-                let index = self.channel(id)?;
-                let channel = *self.channels.get(index).ok_or(Error::Channel)?;
                 let close = matches!(command, Command::Close { .. });
-                if channel.sent_close || (!close && channel.sent_eof) {
-                    return Err(Error::Channel);
+                let Some(index) = self.channel(id) else {
+                    return Ok(());
+                };
+                let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
+                if slot.sent_close {
+                    return Ok(());
                 }
-                let value = channel::Channel {
-                    recipient: channel.peer,
-                };
-                let message = if close {
-                    channel::Message::Close(value)
-                } else {
-                    channel::Message::Eof(value)
-                };
-                self.queue::<channel::Message>(&message, &[])?;
-                let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
+                slot.credit = 0;
                 if close {
-                    channel.sent_close = true;
-                } else {
-                    channel.sent_eof = true;
+                    slot.sent_close = true;
+                    slot.emit_close = true;
+                    self.cancel(id)?;
+                } else if !slot.sent_eof {
+                    slot.sent_eof = true;
+                    slot.emit_eof = true;
                 }
             }
             Command::Disconnect => {
-                self.queue::<wire::Message>(
-                    &wire::Message::Disconnect(wire::Disconnect {
-                        reason: wire::DisconnectReason::ByApplication([]),
-                        description: Span::EMPTY,
-                        language: Span::EMPTY,
-                    }),
-                    &[],
-                )?;
                 self.state = State::Closed;
+                self.reply = Reply::Disconnect;
+                self.pending = [Pending::EMPTY; N];
+                self.question_used = 0;
+                self.disconnected = true;
             }
         }
         Ok(())
     }
+
+    fn tick(&mut self, now: Time) -> Result<bool, Error> {
+        self.now = self.now.max(now);
+        let mut did = false;
+        for index in 0..N {
+            let slot = *self.pending.get(index).ok_or(Error::Limit)?;
+            if !matches!(slot.question, Question::Empty)
+                && slot.answer.is_none()
+                && slot.deadline <= self.now
+            {
+                match slot.question {
+                    Question::Password { .. } => return Err(Error::Timeout),
+                    Question::Request { channel, .. } => {
+                        if let Some(index) = self.channel(channel) {
+                            self.reset(index)?;
+                        }
+                    }
+                    Question::Empty => {}
+                }
+                if !matches!(
+                    self.pending.get(index).ok_or(Error::Limit)?.question,
+                    Question::Empty
+                ) {
+                    self.remove_pending(index)?;
+                }
+                did = true;
+            }
+        }
+        Ok(did)
+    }
+
+    fn deadline(&self, did: bool, now: Time) -> Option<Time> {
+        if did {
+            return Some(now);
+        }
+        let mut deadline = None;
+        for slot in self.pending.iter().copied() {
+            if !matches!(slot.question, Question::Empty) && slot.answer.is_none() {
+                deadline = Some(match deadline {
+                    Some(old) => core::cmp::min(old, slot.deadline),
+                    None => slot.deadline,
+                });
+            }
+        }
+        deadline
+    }
+
+    fn answer(&mut self) -> Result<bool, Error> {
+        let mut ready = None;
+        for (i, slot) in self.pending.iter().copied().enumerate() {
+            if slot.answer.is_some() {
+                let mut blocked = false;
+                for older in self.pending.iter().copied() {
+                    let same = match (slot.question, older.question) {
+                        (Question::Password { .. }, Question::Password { .. }) => true,
+                        (
+                            Question::Request { channel: a, .. },
+                            Question::Request { channel: b, .. },
+                        ) => a == b,
+                        _ => false,
+                    };
+                    blocked |= same && older.id < slot.id;
+                }
+                if !blocked && ready.is_none() {
+                    ready = Some(i);
+                }
+            }
+        }
+        let Some(index) = ready else {
+            return Ok(false);
+        };
+        let slot = *self.pending.get(index).ok_or(Error::Limit)?;
+        let accepted = slot.answer.ok_or(Error::State)?;
+        match slot.question {
+            Question::Password { .. } => {
+                if accepted && self.state == State::Authentication {
+                    self.encode::<auth::Message>(&auth::Message::Success([]), &[])?;
+                    self.state =
+                        transition(self.state, Message::Authenticated).ok_or(Error::State)?;
+                } else {
+                    self.encode::<auth::Message>(
+                        &auth::Message::Failure(auth::Failure {
+                            methods: Span { start: 0, end: 8 },
+                            partial: wire::Boolean { value: 0 },
+                        }),
+                        b"password",
+                    )?;
+                }
+            }
+            Question::Request {
+                channel: id,
+                reply,
+                starts,
+                ..
+            } => {
+                if let Some(index) = self.channel(id) {
+                    let channel = *self.channels.get(index).ok_or(Error::Channel)?;
+                    let accepted = accepted && (!starts || !channel.started);
+                    if reply && !channel.sent_close {
+                        let value = channel::Channel {
+                            recipient: channel.peer,
+                        };
+                        let message = if accepted {
+                            channel::Message::ChannelSuccess(value)
+                        } else {
+                            channel::Message::ChannelFailure(value)
+                        };
+                        self.encode::<channel::Message>(&message, &[])?;
+                    }
+                    if accepted && starts && !channel.sent_close {
+                        self.channels.get_mut(index).ok_or(Error::Channel)?.started = true;
+                    }
+                }
+            }
+            Question::Empty => return Err(Error::State),
+        }
+        self.remove_pending(index)?;
+        Ok(true)
+    }
+
+    fn output(&mut self) -> Result<bool, Error> {
+        let reply = self.reply;
+        self.reply = Reply::None;
+        match reply {
+            Reply::Identification => {
+                let end = put(&mut self.tx, 0, IDENTIFICATION)?;
+                self.written = put(&mut self.tx, end, b"\r\n")?;
+            }
+            Reply::Offer => {
+                let bytes = self.algorithms;
+                let value =
+                    read::<wire::Message>(bytes.get(..self.algorithms_len).ok_or(Error::Limit)?)?;
+                self.encode::<wire::Message>(&value, &bytes)?;
+            }
+            Reply::Exchange => {
+                let value = self.exchange_reply.take().ok_or(Error::State)?;
+                let bytes = self.exchange_bytes;
+                self.encode::<exchange::Message>(&exchange::Message::Reply(value), &bytes)?;
+                self.reply = Reply::NewKeys;
+            }
+            Reply::NewKeys => {
+                self.encode::<wire::Message>(&wire::Message::NewKeys([]), &[])?;
+                self.outgoing = Protection::Encrypted {
+                    cipher: A::new(&self.send_key)?,
+                    iv: self.send_iv,
+                };
+            }
+            Reply::Service => self.encode::<wire::Message>(
+                &wire::Message::ServiceAccept(wire::ServiceAccept {
+                    name: Span { start: 0, end: 12 },
+                }),
+                b"ssh-userauth",
+            )?,
+            Reply::OpenFailure { peer, reason } => self.encode::<channel::Message>(
+                &channel::Message::ChannelOpenFailure(channel::ChannelOpenFailure {
+                    recipient: peer,
+                    reason,
+                    description: Span::EMPTY,
+                    language: Span::EMPTY,
+                }),
+                &[],
+            )?,
+            Reply::GlobalFailure => {
+                self.encode::<channel::Message>(&channel::Message::RequestFailure([]), &[])?
+            }
+            Reply::Unimplemented(sequence) => self.encode::<wire::Message>(
+                &wire::Message::Unimplemented(wire::Unimplemented { sequence }),
+                &[],
+            )?,
+            Reply::Disconnect => self.encode::<wire::Message>(
+                &wire::Message::Disconnect(wire::Disconnect {
+                    reason: wire::DisconnectReason::ByApplication([]),
+                    description: Span::EMPTY,
+                    language: Span::EMPTY,
+                }),
+                &[],
+            )?,
+            Reply::None => {
+                if !matches!(self.state, State::Authentication | State::Connection) {
+                    return Ok(false);
+                }
+                for _ in 0..N {
+                    if !self.answer()? {
+                        break;
+                    }
+                    if self.written != 0 {
+                        return Ok(true);
+                    }
+                }
+                if self.state != State::Connection {
+                    return Ok(false);
+                }
+                for _ in 0..N {
+                    let index = self.wire_cursor;
+                    self.wire_cursor = advance(index, N);
+                    let slot = *self.channels.get(index).ok_or(Error::Channel)?;
+                    if !slot.open {
+                        continue;
+                    }
+                    if slot.confirm {
+                        self.encode::<channel::Message>(
+                            &channel::Message::ChannelOpenConfirmation(
+                                channel::ChannelOpenConfirmation {
+                                    recipient: slot.peer,
+                                    sender: slot.id,
+                                    window: self.window,
+                                    max_packet: self.packet,
+                                    data: Span::EMPTY,
+                                },
+                            ),
+                            &[],
+                        )?;
+                        self.channels.get_mut(index).ok_or(Error::Channel)?.confirm = false;
+                    } else if slot.outgoing != 0 {
+                        let count = slot
+                            .outgoing
+                            .min(usize::try_from(slot.packet).map_err(limit)?)
+                            .min(BUFFER);
+                        let bytes = *self.sending.get(index).ok_or(Error::Channel)?;
+                        self.encode::<channel::Message>(
+                            &channel::Message::Data(channel::Data {
+                                recipient: slot.peer,
+                                data: Span {
+                                    start: 0,
+                                    end: count,
+                                },
+                            }),
+                            &bytes,
+                        )?;
+                        let buffer = self.sending.get_mut(index).ok_or(Error::Channel)?;
+                        shift(buffer, count, slot.outgoing)?;
+                        self.channels.get_mut(index).ok_or(Error::Channel)?.outgoing =
+                            slot.outgoing.checked_sub(count).ok_or(Error::Limit)?;
+                    } else if slot.emit_eof {
+                        self.encode::<channel::Message>(
+                            &channel::Message::Eof(channel::Channel {
+                                recipient: slot.peer,
+                            }),
+                            &[],
+                        )?;
+                        self.channels.get_mut(index).ok_or(Error::Channel)?.emit_eof = false;
+                    } else if slot.emit_close {
+                        self.encode::<channel::Message>(
+                            &channel::Message::Close(channel::Channel {
+                                recipient: slot.peer,
+                            }),
+                            &[],
+                        )?;
+                        self.channels
+                            .get_mut(index)
+                            .ok_or(Error::Channel)?
+                            .emit_close = false;
+                    } else if slot.adjust != 0 && !slot.sent_close {
+                        self.encode::<channel::Message>(
+                            &channel::Message::WindowAdjust(channel::WindowAdjust {
+                                recipient: slot.peer,
+                                bytes: slot.adjust,
+                            }),
+                            &[],
+                        )?;
+                        let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
+                        channel.receive =
+                            increase(channel.receive, slot.adjust).ok_or(Error::Window)?;
+                        channel.adjust = 0;
+                    }
+                    if self.written != 0 {
+                        return Ok(true);
+                    }
+                }
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn event(&mut self) -> Result<Option<Event>, Error> {
+        if self.disconnected {
+            self.disconnected = false;
+            return Ok(Some(Event::Disconnected));
+        }
+        if self.state == State::Closed {
+            return Ok(None);
+        }
+        let mut pending = None;
+        let mut oldest = u64::MAX;
+        for (i, slot) in self.pending.iter().copied().enumerate() {
+            if !matches!(slot.question, Question::Empty) && !slot.reported && slot.id < oldest {
+                pending = Some(i);
+                oldest = slot.id;
+            }
+        }
+        if let Some(index) = pending {
+            let slot = *self.pending.get(index).ok_or(Error::Limit)?;
+            self.view_pending = Some(index);
+            self.view_len = slot.length;
+            self.pending.get_mut(index).ok_or(Error::Limit)?.reported = true;
+            return Ok(Some(match slot.question {
+                Question::Password { user, password } => Event::Password {
+                    pending: slot.id,
+                    user,
+                    password,
+                },
+                Question::Request {
+                    channel, request, ..
+                } => Event::Request {
+                    pending: slot.id,
+                    channel,
+                    request,
+                },
+                Question::Empty => return Err(Error::State),
+            }));
+        }
+        for _ in 0..N {
+            let index = self.event_cursor;
+            self.event_cursor = advance(index, N);
+            let slot = *self.channels.get(index).ok_or(Error::Channel)?;
+            if !slot.open {
+                continue;
+            }
+            if slot.opened {
+                self.channels.get_mut(index).ok_or(Error::Channel)?.opened = false;
+                return Ok(Some(Event::Opened { channel: slot.id }));
+            }
+            if !slot.sent_eof && !slot.sent_close {
+                let more = grant(
+                    slot.send,
+                    u32::try_from(slot.outgoing).map_err(limit)?,
+                    slot.credit,
+                    u32::try_from(BUFFER).map_err(limit)?,
+                )
+                .ok_or(Error::Window)?;
+                if more != 0 {
+                    self.channels.get_mut(index).ok_or(Error::Channel)?.credit =
+                        increase(slot.credit, more).ok_or(Error::Window)?;
+                    return Ok(Some(Event::Writable {
+                        channel: slot.id,
+                        more: usize::try_from(more).map_err(limit)?,
+                    }));
+                }
+            }
+            if slot.incoming != 0 && slot.read != 0 {
+                let kinds = self.extended.get(index).ok_or(Error::Channel)?;
+                let flags = self.is_extended.get(index).ok_or(Error::Channel)?;
+                let kind = *kinds.first().ok_or(Error::Limit)?;
+                let flag = *flags.first().ok_or(Error::Limit)?;
+                let extended = if flag { Some(kind) } else { None };
+                let limit = slot.incoming.min(slot.read);
+                let mut count = 0usize;
+                while count < limit
+                    && flags.get(count) == Some(&flag)
+                    && (!flag || kinds.get(count) == Some(&kind))
+                {
+                    count = count.checked_add(1).ok_or(Error::Limit)?;
+                }
+                self.view_pending = None;
+                self.view_len = put(
+                    &mut self.view,
+                    0,
+                    self.received
+                        .get(index)
+                        .ok_or(Error::Channel)?
+                        .get(..count)
+                        .ok_or(Error::Limit)?,
+                )?;
+                shift(
+                    self.received.get_mut(index).ok_or(Error::Channel)?,
+                    count,
+                    slot.incoming,
+                )?;
+                shift(
+                    self.extended.get_mut(index).ok_or(Error::Channel)?,
+                    count,
+                    slot.incoming,
+                )?;
+                shift(
+                    self.is_extended.get_mut(index).ok_or(Error::Channel)?,
+                    count,
+                    slot.incoming,
+                )?;
+                let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
+                channel.incoming = slot.incoming.checked_sub(count).ok_or(Error::Limit)?;
+                channel.read = slot.read.checked_sub(count).ok_or(Error::Limit)?;
+                if !slot.sent_close {
+                    channel.adjust = increase(
+                        slot.adjust,
+                        u32::try_from(count).map_err(crate::ssh::limit)?,
+                    )
+                    .ok_or(Error::Window)?;
+                }
+                return Ok(Some(Event::Data {
+                    channel: slot.id,
+                    data: Span {
+                        start: 0,
+                        end: count,
+                    },
+                    extended,
+                }));
+            }
+            if slot.incoming == 0 && slot.eof {
+                self.channels.get_mut(index).ok_or(Error::Channel)?.eof = false;
+                return Ok(Some(Event::Eof { channel: slot.id }));
+            }
+            if slot.incoming == 0 && !slot.eof && slot.closed && !slot.emit_close && !slot.confirm {
+                *self.channels.get_mut(index).ok_or(Error::Channel)? = Channel::EMPTY;
+                return Ok(Some(Event::Closed { channel: slot.id }));
+            }
+        }
+        Ok(None)
+    }
 }
 
-impl<B, K, S, H, A, R, const N: usize> SM<Piece<B>> for Server<B, K, S, H, A, R, N>
+fn advance(index: usize, length: usize) -> usize {
+    match index.checked_add(1) {
+        Some(next) if next < length => next,
+        _ => 0,
+    }
+}
+
+fn shift<T: Copy>(buffer: &mut [T], count: usize, length: usize) -> Result<(), Error> {
+    if count > length || length > buffer.len() {
+        return Err(Error::Limit);
+    }
+    for from in count..length {
+        let byte = *buffer.get(from).ok_or(Error::Limit)?;
+        let to = from.checked_sub(count).ok_or(Error::Limit)?;
+        *buffer.get_mut(to).ok_or(Error::Limit)? = byte;
+    }
+    Ok(())
+}
+
+impl<K, S, H, A, R, const N: usize> SM<u8> for Server<K, S, H, A, R, N>
 where
-    B: AsRef<[u8]>,
     K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
     S: Sign,
     H: Hash<Out = [u8; 32]>,
     A: Aead,
     R: Random,
 {
-    fn step<I: Source<Piece<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        let mut running = self.state != State::Closed
-            && self.sent == self.written
-            && self.event.is_none()
-            && matches!(self.answer, Answer::None);
-        if running {
-            self.sent = 0;
-            self.written = 0;
-        }
-        while running {
-            if matches!(self.input, Input::Empty) {
-                match inputs.next() {
-                    Some(piece) => {
-                        self.input = Input::Bytes(piece);
-                        did = true;
-                    }
-                    None => running = false,
-                }
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = match self.tick(now) {
+            Ok(did) => did,
+            Err(error) => {
+                self.fail(error);
+                true
             }
-            if running {
-                let byte = match &mut self.input {
-                    Input::Empty => None,
-                    Input::Bytes(piece) => piece.next(),
-                };
-                match byte {
-                    Some(byte) => {
-                        did = true;
-                        if let Err(error) = self.byte(byte) {
-                            self.fail(error);
-                        }
-                    }
-                    None => self.input = Input::Empty,
-                }
-                running = self.state != State::Closed
-                    && self.written == 0
-                    && self.event.is_none()
-                    && matches!(self.answer, Answer::None);
+        };
+        while self.state != State::Closed && self.reply == Reply::None {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.fail(error);
             }
         }
-        if did { Some(now) } else { None }
+        self.deadline(did, now)
     }
 }
 
-impl<B, K, S, H, A, R, const N: usize> SM<Command<B>> for Server<B, K, S, H, A, R, N>
+impl<B, K, S, H, A, R, const N: usize> SM<Command<B>> for Server<K, S, H, A, R, N>
 where
     B: AsRef<[u8]>,
     K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
@@ -1207,42 +1742,71 @@ where
     R: Random,
 {
     fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        if self.state != State::Closed
-            && self.sent == self.written
-            && self.event.is_none()
-            && let Some(command) = inputs.next()
-        {
-            self.sent = 0;
-            self.written = 0;
+        let mut did = match self.tick(now) {
+            Ok(did) => did,
+            Err(error) => {
+                self.fail(error);
+                true
+            }
+        };
+        while let Some(command) = inputs.next() {
             did = true;
-            if let Err(error) = self.command(command) {
+            if self.state != State::Closed
+                && let Err(error) = self.command(command)
+            {
                 self.fail(error);
             }
         }
-        if did { Some(now) } else { None }
+        self.deadline(did, now)
     }
 }
 
-impl<B, K: KeyExchange, S: Sign, H: Hash, A, R, const N: usize> Source<u8>
-    for Server<B, K, S, H, A, R, N>
+impl<K, S, H, A, R, const N: usize> Source<u8> for Server<K, S, H, A, R, N>
+where
+    K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
+    S: Sign,
+    H: Hash<Out = [u8; 32]>,
+    A: Aead,
+    R: Random,
 {
     fn next(&mut self) -> Option<u8> {
-        if self.sent >= self.written {
-            None
-        } else {
-            let byte = self.tx.get(self.sent).copied()?;
-            self.sent = self.sent.checked_add(1)?;
-            Some(byte)
+        if self.sent == self.written {
+            self.sent = 0;
+            self.written = 0;
+            match self.output() {
+                Ok(true) => {}
+                Ok(false) => return None,
+                Err(error) => {
+                    self.fail(error);
+                    return None;
+                }
+            }
         }
+        let byte = self.tx.get(self.sent).copied()?;
+        self.sent = self.sent.checked_add(1)?;
+        Some(byte)
     }
 }
 
-impl<B, K: KeyExchange, S: Sign, H: Hash, A, R, const N: usize> Source<Result<Event, Error>>
-    for Server<B, K, S, H, A, R, N>
+impl<K, S, H, A, R, const N: usize> Source<Result<Event, Error>> for Server<K, S, H, A, R, N>
+where
+    K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
+    S: Sign,
+    H: Hash<Out = [u8; 32]>,
+    A: Aead,
+    R: Random,
 {
     fn next(&mut self) -> Option<Result<Event, Error>> {
-        self.event.take()
+        if let Some(error) = self.error.take() {
+            return Some(Err(error));
+        }
+        match self.event() {
+            Ok(event) => event.map(Ok),
+            Err(error) => {
+                self.fail(error);
+                self.error.take().map(Err)
+            }
+        }
     }
 }
 
