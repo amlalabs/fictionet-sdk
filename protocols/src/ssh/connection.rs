@@ -7,15 +7,16 @@
 //!
 //! Input ends at the transport payload boundary. Unknown named requests
 //! retain spans through that boundary. The caller owns channels, windows,
-//! authorization and process execution. Names need at most 68 scratch bytes;
+//! authorization and process execution. Names are matched incrementally;
 //! payloads stay in the caller's input.
 
-use crate::ssh::{Boolean, Error, Language, MAX_NAME, MAX_PAYLOAD, Octets, ServiceName, Utf8};
+use crate::ssh::{Boolean, Error, Language, MAX_PAYLOAD, Octets, ServiceName, Utf8};
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::layout::{Layout, ToEnd, span_at};
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
+use fictionet_core::{Piece, SM, Source, Time};
 
 pub const STDERR: u32 = 1;
 /// For extras: OpenSSH host key announcements, outside RFC 4254.
@@ -44,55 +45,76 @@ layout! { pub struct ExitSignal else Error {
     signal: SignalName, core_dumped: Boolean, message: Utf8, language: Language,
 } }
 
+const SIGNALS: &[&[u8]] = &[
+    b"ABRT", b"ALRM", b"FPE", b"HUP", b"ILL", b"INT", b"KILL", b"PIPE", b"QUIT", b"SEGV", b"TERM",
+    b"USR1", b"USR2",
+];
+
 fn signal_name(bytes: &[u8]) -> bool {
-    matches!(
-        bytes,
-        b"ABRT"
-            | b"ALRM"
-            | b"FPE"
-            | b"HUP"
-            | b"ILL"
-            | b"INT"
-            | b"KILL"
-            | b"PIPE"
-            | b"QUIT"
-            | b"SEGV"
-            | b"TERM"
-            | b"USR1"
-            | b"USR2"
-    ) || bytes.contains(&b'@')
+    SIGNALS.contains(&bytes) || bytes.contains(&b'@')
 }
 
 pub struct SignalName;
 pub struct ReadSignalName {
     name: <ServiceName as Layout>::Parser,
-    bytes: [u8; MAX_NAME + 4],
     used: usize,
+    candidates: u64,
+    extension: bool,
+    done: bool,
+    out: Option<Result<Fed<Span>, Error>>,
 }
-
-impl Parse for ReadSignalName {
-    type Out<'a> = Span;
-    type Error = Error;
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Span>), Error> {
-        let (count, found) = self.name.feed(input)?;
-        let end = self.used.checked_add(count).ok_or(Error::Length)?;
-        let target = self.bytes.get_mut(self.used..end).ok_or(Error::Length)?;
-        target.copy_from_slice(input.get(..count).ok_or(Flaw::Short)?);
-        self.used = end;
-        if let Fed::Last(span) = found
-            && !signal_name(span.of(&self.bytes).ok_or(Flaw::Span)?)
-        {
-            return Err(Error::Name);
+impl SM<u8> for ReadSignalName {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while !self.done {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            did = true;
+            if let Some(offset) = self.used.checked_sub(4) {
+                self.extension |= byte == b'@';
+                for (index, name) in SIGNALS.iter().enumerate() {
+                    if name.get(offset).copied() != Some(byte) {
+                        self.candidates &= !1u64.checked_shl(index as u32).map_or(0, |bit| bit);
+                    }
+                }
+            }
+            self.used = self.used.saturating_add(1);
+            self.name.step(now, &mut Piece::new([byte]));
+            if let Some(found) = self.name.next() {
+                self.done = true;
+                self.out = Some(found.and_then(|found| {
+                    let span = found.found();
+                    let standard = SIGNALS.iter().enumerate().any(|(index, name)| {
+                        name.len() == span.len()
+                            && self.candidates & 1u64.checked_shl(index as u32).map_or(0, |bit| bit)
+                                != 0
+                    });
+                    if self.extension || standard {
+                        Ok(Fed::Last(span))
+                    } else {
+                        Err(Error::Name)
+                    }
+                }));
+            }
         }
-        Ok((count, found))
+        if did { Some(now) } else { None }
     }
-    fn end(&mut self) -> Result<Option<Span>, Error> {
+}
+impl Source<Result<Fed<Span>, Error>> for ReadSignalName {
+    fn next(&mut self) -> Option<Result<Fed<Span>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for ReadSignalName {
+    type Out = Span;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
         self.name.end()
     }
     fn reset(&mut self) {
         *self = SignalName::parser();
     }
-
     fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
         self.name.show(found, place, view);
     }
@@ -107,8 +129,11 @@ impl Layout for SignalName {
     fn parser() -> ReadSignalName {
         ReadSignalName {
             name: ServiceName::parser(),
-            bytes: [0; MAX_NAME + 4],
             used: 0,
+            candidates: u64::MAX,
+            extension: false,
+            done: false,
+            out: None,
         }
     }
     fn emitter<'a>(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
@@ -141,6 +166,8 @@ pub struct ReadModes {
     used: usize,
     argument: u8,
     stopped: bool,
+    done: bool,
+    out: Option<Result<Fed<Span>, Error>>,
 }
 
 impl ReadModes {
@@ -158,32 +185,47 @@ impl ReadModes {
     }
 }
 
-impl Parse for ReadModes {
-    type Out<'a> = Span;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Span>), Error> {
-        let (used, found) = self.octets.feed(input)?;
-        for (offset, &byte) in input.iter().take(used).enumerate() {
-            if self.used.saturating_add(offset) >= 4 {
+impl SM<u8> for ReadModes {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while !self.done {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            did = true;
+            if self.used >= 4 {
                 self.check(byte);
             }
+            self.used = self.used.saturating_add(1);
+            self.octets.step(now, &mut Piece::new([byte]));
+            if let Some(found) = self.octets.next() {
+                self.done = true;
+                self.out = Some(found.and_then(|found| {
+                    if self.stopped {
+                        Ok(found)
+                    } else {
+                        Err(Flaw::Cut.into())
+                    }
+                }));
+            }
         }
-        self.used = self.used.checked_add(used).ok_or(Error::Length)?;
-        if found.is_last() && !self.stopped {
-            return Err(Flaw::Cut.into());
-        }
-        Ok((used, found))
+        if did { Some(now) } else { None }
     }
-
-    fn end(&mut self) -> Result<Option<Span>, Error> {
+}
+impl Source<Result<Fed<Span>, Error>> for ReadModes {
+    fn next(&mut self) -> Option<Result<Fed<Span>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for ReadModes {
+    type Out = Span;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
         self.octets.end()
     }
-
     fn reset(&mut self) {
         *self = Modes::parser();
     }
-
     fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<Modes, V>(found, Name::Is("modes"), place, view);
     }
@@ -202,6 +244,8 @@ impl Layout for Modes {
             used: 0,
             argument: 0,
             stopped: false,
+            done: false,
+            out: None,
         }
     }
 
@@ -261,7 +305,9 @@ impl Layout for Modes {
                 break;
             }
             let mut reader = TerminalMode::parser();
-            let Ok((count, Fed::Last(mode))) = reader.feed(rest(data, offset)) else {
+            let mut piece = Piece::new(rest(data, offset));
+            reader.step(Time(0), &mut piece);
+            let Some(Ok(Fed::Last(mode))) = reader.next() else {
                 let tail = rest(data, offset);
                 view.field(
                     Name::Is("incomplete"),
@@ -271,7 +317,7 @@ impl Layout for Modes {
                 break;
             };
             TerminalMode::show(&mode, Name::Is("mode"), here, bytes, view);
-            offset = offset.saturating_add(count);
+            offset = offset.saturating_add(piece.start());
         }
         view.close();
     }
@@ -282,7 +328,7 @@ layout! { pub struct Pty else Error {
 } }
 
 // SSH places common fields between a string discriminator and its body.
-// The name alone is kept while cut; each body uses its declared layout.
+// A bit per known name is kept while cut; bodies use their declared layouts.
 macro_rules! named {
     ($message:ident, $choice:ident, $prefix:ident; $( $variant:ident($body:ty) = $name:literal ),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -304,7 +350,7 @@ macro_rules! named {
             }
             pub struct Reader {
                 name: <ServiceName as Layout>::Parser,
-                scratch: [u8; MAX_NAME + 4],
+                candidates: u64,
                 name_used: usize,
                 named: bool,
                 head: <$prefix as Layout>::Parser,
@@ -313,96 +359,135 @@ macro_rules! named {
                 base: usize,
                 used: usize,
                 done: bool,
+                out: Option<Result<Fed<$message>, Error>>,
             }
             impl Reader {
-                fn found(&mut self, request: $choice) -> Result<$message, Error> {
-                    self.done = true;
-                    Ok($message { head: self.value.take().ok_or(Flaw::Cut)?, request })
+                fn choose(&self) -> ReadBody {
+                    let mut bit = 1u64;
+                    $(
+                        if self.candidates & bit != 0
+                            && ($name as &[u8]).len() == self.name_used.saturating_sub(4) {
+                            return ReadBody::$variant(<$body as Layout>::parser());
+                        }
+                        bit = bit.saturating_mul(2);
+                    )+
+                    let _ = bit;
+                    ReadBody::Other(ToEnd::parser())
                 }
-                fn unknown(&self, data: Span) -> Result<$choice, Error> {
-                    Ok($choice::Other {
-                        name: Span { start: 4, end: self.name_used },
-                        data: data.shifted(self.base).ok_or(Flaw::Long)?,
-                    })
-                }
-            }
-            impl Parse for Reader {
-                type Out<'a> = $message;
-                type Error = Error;
-                fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<$message>), Error> {
-                    if self.done { return Ok((0, Fed::Nothing)); }
-                    let mut used = 0usize;
+                fn settle(&mut self, ending: bool) -> Result<(), Error> {
+                    if self.done { return Ok(()); }
                     if !self.named {
-                        let (count, found) = self.name.feed(input)?;
-                        let end = self.name_used.checked_add(count).ok_or(Error::Length)?;
-                        let target = self.scratch.get_mut(self.name_used..end).ok_or(Error::Length)?;
-                        target.copy_from_slice(input.get(..count).ok_or(Flaw::Short)?);
-                        self.name_used = end;
-                        self.used = end;
-                        used = count;
-                        if !found.is_last() { return Ok((used, Fed::Nothing)); }
-                        self.named = true;
+                        if ending { self.name.end()?; }
+                        match self.name.next() {
+                            Some(Ok(Fed::Last(_))) => {
+                                self.named = true;
+                                self.name_used = self.used;
+                            }
+                            Some(Err(error)) => return Err(error),
+                            _ => return if ending { Err(Flaw::Cut.into()) } else { Ok(()) },
+                        }
                     }
                     if self.value.is_none() {
-                        let (count, found) = self.head.feed(rest(input, used)).map_err(Error::from)?;
-                        used = used.checked_add(count).ok_or(Error::Length)?;
-                        self.used = self.used.checked_add(count).ok_or(Error::Length)?;
-                        let Fed::Last(value) = found else { return Ok((used, Fed::Nothing)); };
-                        self.value = Some(<$prefix as Layout>::shifted(value, self.name_used)?);
-                        self.base = self.used;
-                        self.body = Some(match self.scratch.get(4..self.name_used).ok_or(Flaw::Short)? {
-                            $( $name => ReadBody::$variant(<$body as Layout>::parser()), )+
-                            _ => ReadBody::Other(ToEnd::parser()),
-                        });
+                        self.head.step(Time(0), &mut Piece::new([]));
+                        if ending { self.head.end().map_err(Error::from)?; }
+                        match self.head.next() {
+                            Some(Ok(Fed::Last(value))) => {
+                                self.value = Some(<$prefix as Layout>::shifted(value, self.name_used)?);
+                                self.base = self.used;
+                                self.body = Some(self.choose());
+                            }
+                            Some(Err(error)) => return Err(Error::from(error)),
+                            _ => return if ending { Err(Flaw::Cut.into()) } else { Ok(()) },
+                        }
                     }
-                    let body = self.body.as_mut().ok_or(Flaw::Cut)?;
-                    let (count, found) = match body {
+                    let request = match self.body.as_mut().ok_or(Flaw::Cut)? {
                         $( ReadBody::$variant(reader) => {
-                            let (count, found) = reader.feed(rest(input, used))
-                                .map_err(|error| Error::from(Into::<<$body as Layout>::Error>::into(error)))?;
-                            let found = match found {
-                                Fed::Last(value) => Some($choice::$variant(<$body as Layout>::shifted(value, self.base)?)),
+                            reader.step(Time(0), &mut Piece::new([]));
+                            if ending {
+                                reader.end().map_err(|error| Error::from(Into::<<$body as Layout>::Error>::into(error)))?;
+                            }
+                            match reader.next() {
+                                Some(Ok(Fed::Last(value))) =>
+                                    Some($choice::$variant(<$body as Layout>::shifted(value, self.base)?)),
+                                Some(Err(error)) =>
+                                    return Err(Error::from(Into::<<$body as Layout>::Error>::into(error))),
                                 _ => None,
-                            };
-                            (count, found)
+                            }
                         }, )+
                         ReadBody::Other(reader) => {
-                            let (count, _) = reader.feed(rest(input, used))?;
-                            (count, None)
+                            if ending { reader.end()?; }
+                            match reader.next() {
+                                Some(Ok(Fed::Last(data))) => Some($choice::Other {
+                                    name: Span { start: 4, end: self.name_used },
+                                    data: data.shifted(self.base).ok_or(Flaw::Long)?,
+                                }),
+                                Some(Err(error)) => return Err(error.into()),
+                                _ => None,
+                            }
                         }
                     };
-                    used = used.checked_add(count).ok_or(Error::Length)?;
-                    self.used = self.used.checked_add(count).ok_or(Error::Length)?;
-                    if self.used >= MAX_PAYLOAD { return Err(Error::Length); }
-                    Ok((used, match found {
-                        Some(request) => Fed::Last(self.found(request)?),
-                        None => Fed::Nothing,
-                    }))
+                    if let Some(request) = request {
+                        self.done = true;
+                        self.out = Some(Ok(Fed::Last($message {
+                            head: self.value.take().ok_or(Flaw::Cut)?, request,
+                        })));
+                    } else if ending { return Err(Flaw::Cut.into()); }
+                    Ok(())
                 }
-                fn end(&mut self) -> Result<Option<$message>, Error> {
-                    if self.done || self.used == 0 { return Ok(None); }
-                    let body = self.body.as_mut().ok_or(Flaw::Cut)?;
-                    let request = match body {
-                        $( ReadBody::$variant(reader) => {
-                            let value = reader.end()
-                                .map_err(|error| Error::from(Into::<<$body as Layout>::Error>::into(error)))?
-                                .ok_or(Flaw::Cut)?;
-                            $choice::$variant(<$body as Layout>::shifted(value, self.base)?)
-                        }, )+
-                        ReadBody::Other(reader) => {
-                            let data = reader.end()?.ok_or(Flaw::Cut)?;
-                            self.unknown(data)?
+                fn byte(&mut self, byte: u8) -> Result<(), Error> {
+                    if !self.named {
+                        if let Some(offset) = self.used.checked_sub(4) {
+                            let mut bit = 1u64;
+                            $(
+                                if ($name as &[u8]).get(offset).copied() != Some(byte) {
+                                    self.candidates &= !bit;
+                                }
+                                bit = bit.saturating_mul(2);
+                            )+
+                            let _ = bit;
                         }
-                    };
-                    Ok(Some(self.found(request)?))
+                        self.name.step(Time(0), &mut Piece::new([byte]));
+                    } else if self.value.is_none() {
+                        self.head.step(Time(0), &mut Piece::new([byte]));
+                    } else {
+                        match self.body.as_mut().ok_or(Flaw::Cut)? {
+                            $( ReadBody::$variant(reader) => { reader.step(Time(0), &mut Piece::new([byte])); }, )+
+                            ReadBody::Other(reader) => { reader.step(Time(0), &mut Piece::new([byte])); }
+                        }
+                    }
+                    self.used = self.used.checked_add(1).ok_or(Error::Length)?;
+                    if self.used >= MAX_PAYLOAD { return Err(Error::Length); }
+                    self.settle(false)
+                }
+            }
+            impl SM<u8> for Reader {
+                fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+                    let mut did = false;
+                    while !self.done {
+                        let Some(byte) = inputs.next() else { break; };
+                        did = true;
+                        if let Err(error) = self.byte(byte) {
+                            self.done = true;
+                            self.out = Some(Err(error));
+                        }
+                    }
+                    if did { Some(now) } else { None }
+                }
+            }
+            impl Source<Result<Fed<$message>, Error>> for Reader {
+                fn next(&mut self) -> Option<Result<Fed<$message>, Error>> { self.out.take() }
+            }
+            impl Parse for Reader {
+                type Out = $message;
+                type Error = Error;
+                fn end(&mut self) -> Result<(), Error> {
+                    if self.used == 0 || self.done { Ok(()) } else { self.settle(true) }
                 }
                 fn reset(&mut self) { *self = $message::parser(); }
-
                 fn show<V: View>(&self, found: &$message, place: Place<'_>, view: &mut V) {
                     fictionet_codec::view::laid_out::<$message, V>(found, Name::Is(stringify!($message)), place, view);
                 }
-
-}
+            }
 
             pub struct Writer<'a> {
                 name: <ServiceName as Layout>::Emitter<'a>,
@@ -431,9 +516,9 @@ macro_rules! named {
                 const EMPTY: Self = Self { head: <$prefix as Layout>::EMPTY,
                     request: $choice::Other { name: Span::EMPTY, data: Span::EMPTY } };
                 fn parser() -> Reader {
-                    Reader { name: ServiceName::parser(), scratch: [0; MAX_NAME + 4],
+                    Reader { name: ServiceName::parser(), candidates: u64::MAX,
                         name_used: 0, named: false, head: <$prefix as Layout>::parser(),
-                        value: None, body: None, base: 0, used: 0, done: false }
+                        value: None, body: None, base: 0, used: 0, done: false, out: None }
                 }
                 fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<Writer<'a>, Error> {
                     if Self::size(value) >= MAX_PAYLOAD { return Err(Error::Length); }
@@ -555,20 +640,55 @@ layout! { pub enum Message: u8 else Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::{self, Kept, Token, Tree};
+    use crate::drive;
+    use crate::ssh::tests::{property, read, string};
     use ssh_packet::binrw::{BinRead, BinWrite};
     use ssh_packet::connect;
     use std::io::Cursor;
     use std::vec::Vec;
-
-    fn parse<L: Layout>(wire: &[u8]) -> Result<L::Value, L::Error> {
-        let mut reader = L::parser();
-        let (used, found) = reader.feed(wire).map_err(Into::into)?;
-        assert_eq!(used, wire.len());
-        match found {
-            Fed::Last(value) => Ok(value),
-            _ => reader.end().map_err(Into::into)?.ok_or(Flaw::Cut.into()),
+    #[test]
+    fn messages_agree_with_an_independent_implementation() -> Result<(), Error> {
+        macro_rules! agreement {
+            ($ty:ty, $wire:expr, $message:expr) => {{
+                let mut input = Cursor::new(&$wire);
+                let other = <$ty>::read_be(&mut input).map_err(|_| Flaw::Tag)?;
+                assert_eq!(input.position() as usize, $wire.len());
+                let mut output = Cursor::new(Vec::new());
+                other.write_be(&mut output).map_err(|_| Flaw::Tag)?;
+                assert_eq!(read(Message::parser(), &output.into_inner())?, $message);
+            }};
         }
+        for (message, source) in messages() {
+            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
+            match message {
+                Message::GlobalRequest(_) => agreement!(connect::GlobalRequest<'_>, wire, message),
+                Message::RequestSuccess(value) if value.data.is_empty() => {
+                    agreement!(connect::RequestSuccess, wire, message)
+                }
+                Message::RequestSuccess(_) => agreement!(connect::ForwardingSuccess, wire, message),
+                Message::RequestFailure(_) => agreement!(connect::RequestFailure, wire, message),
+                Message::ChannelOpen(_) => agreement!(connect::ChannelOpen<'_>, wire, message),
+                Message::ChannelOpenConfirmation(_) => {
+                    agreement!(connect::ChannelOpenConfirmation, wire, message)
+                }
+                Message::ChannelOpenFailure(_) => {
+                    agreement!(connect::ChannelOpenFailure<'_>, wire, message)
+                }
+                Message::WindowAdjust(_) => agreement!(connect::ChannelWindowAdjust, wire, message),
+                Message::Data(_) => agreement!(connect::ChannelData<'_>, wire, message),
+                Message::ExtendedData(_) => {
+                    agreement!(connect::ChannelExtendedData<'_>, wire, message)
+                }
+                Message::Eof(_) => agreement!(connect::ChannelEof, wire, message),
+                Message::Close(_) => agreement!(connect::ChannelClose, wire, message),
+                Message::ChannelRequest(_) => {
+                    agreement!(connect::ChannelRequest<'_>, wire, message)
+                }
+                Message::ChannelSuccess(_) => agreement!(connect::ChannelSuccess, wire, message),
+                Message::ChannelFailure(_) => agreement!(connect::ChannelFailure, wire, message),
+            }
+        }
+        Ok(())
     }
 
     fn field(source: &mut Vec<u8>, data: &[u8]) -> Span {
@@ -579,47 +699,6 @@ mod tests {
             start,
             end: source.len(),
         }
-    }
-
-    fn properties<L>(value: &L::Value, source: &[u8]) -> Result<Vec<u8>, L::Error>
-    where
-        L: Layout,
-        L::Value: core::fmt::Debug + PartialEq,
-        L::Error: core::fmt::Debug,
-        <L::Parser as Parse>::Error: core::fmt::Debug + PartialEq,
-    {
-        let wire = drive::emit_in(L::emitter(value, source)?, 4096);
-        for size in [1, 2, 7, 4096] {
-            assert_eq!(drive::emit_in(L::emitter(value, source)?, size), wire);
-        }
-        assert_eq!(parse::<L>(&wire)?, *value);
-        drive::same_however_cut(L::parser, &wire, |_, _, found, last, notes| {
-            assert!(last);
-            notes.push(Token::Mark(format!("{found:?}")));
-        })
-        .map_err(Into::into)?;
-        let mut tree = Tree::default();
-        L::show(value, Name::Is("message"), 0, source, &mut tree);
-        tree.closed();
-        tree.covers(Span {
-            start: 0,
-            end: wire.len(),
-        });
-        for pair in tree.leaves.windows(2) {
-            if matches!(
-                pair[0].path.last(),
-                Some(Name::Is("length" | "name length"))
-            ) {
-                let Kept::Number(length) = pair[0].value else {
-                    panic!("length field");
-                };
-                let Kept::Bytes(ref bytes) = pair[1].value else {
-                    continue;
-                };
-                assert_eq!(length, bytes.len() as u128);
-            }
-        }
-        Ok(wire)
     }
 
     fn messages() -> Vec<(Message, Vec<u8>)> {
@@ -826,365 +905,174 @@ mod tests {
     }
 
     #[test]
-    fn messages_roundtrip_and_ignore_input_and_output_boundaries() -> Result<(), Error> {
+    fn connection_messages_preserve_values_positions_and_views() -> Result<(), Error> {
         for (message, source) in messages() {
-            properties::<Message>(&message, &source)?;
+            property::<Message>(&message, &source)?;
         }
         Ok(())
     }
 
     #[test]
-    fn messages_agree_with_an_independent_implementation() -> Result<(), Error> {
-        macro_rules! agreement {
-            ($ty:ty, $wire:expr, $message:expr) => {{
-                let mut input = Cursor::new(&$wire);
-                let other = <$ty>::read_be(&mut input).expect("independent message reader");
-                assert_eq!(input.position() as usize, $wire.len());
-                let mut output = Cursor::new(Vec::new());
-                other
-                    .write_be(&mut output)
-                    .expect("independent message emitter");
-                assert_eq!(parse::<Message>(&output.into_inner())?, $message);
-            }};
-        }
-        for (message, source) in messages() {
-            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-            match message {
-                Message::GlobalRequest(_) => agreement!(connect::GlobalRequest<'_>, wire, message),
-                Message::RequestSuccess(value) if value.data.is_empty() => {
-                    agreement!(connect::RequestSuccess, wire, message)
-                }
-                Message::RequestSuccess(_) => agreement!(connect::ForwardingSuccess, wire, message),
-                Message::RequestFailure(_) => agreement!(connect::RequestFailure, wire, message),
-                Message::ChannelOpen(_) => agreement!(connect::ChannelOpen<'_>, wire, message),
-                Message::ChannelOpenConfirmation(_) => {
-                    agreement!(connect::ChannelOpenConfirmation, wire, message)
-                }
-                Message::ChannelOpenFailure(_) => {
-                    agreement!(connect::ChannelOpenFailure<'_>, wire, message)
-                }
-                Message::WindowAdjust(_) => agreement!(connect::ChannelWindowAdjust, wire, message),
-                Message::Data(_) => agreement!(connect::ChannelData<'_>, wire, message),
-                Message::ExtendedData(_) => {
-                    agreement!(connect::ChannelExtendedData<'_>, wire, message)
-                }
-                Message::Eof(_) => agreement!(connect::ChannelEof, wire, message),
-                Message::Close(_) => agreement!(connect::ChannelClose, wire, message),
-                Message::ChannelRequest(_) => {
-                    agreement!(connect::ChannelRequest<'_>, wire, message)
-                }
-                Message::ChannelSuccess(_) => agreement!(connect::ChannelSuccess, wire, message),
-                Message::ChannelFailure(_) => agreement!(connect::ChannelFailure, wire, message),
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn unknown_named_bodies_keep_their_names_and_every_byte() -> Result<(), Error> {
-        for body in [&b""[..], &b"opaque\0\xff"[..], &b"extension data"[..]] {
-            let tag = b"extension@example.com";
-            let mut source = vec![0];
-            let name = field(&mut source, tag);
-            source.push(0);
-            let data = Span {
-                start: source.len(),
-                end: source.len() + body.len(),
-            };
-            source.extend_from_slice(body);
-            let message = Message::GlobalRequest(Global {
-                head: GlobalHead {
-                    want_reply: Boolean { value: 0 },
-                },
-                request: GlobalRequest::Other { name, data },
-            });
-            properties::<Message>(&message, &source)?;
-            let mut source = vec![0];
-            let name = field(&mut source, tag);
-            source.extend_from_slice(&[0; 12]);
-            let data = Span {
-                start: source.len(),
-                end: source.len() + body.len(),
-            };
-            source.extend_from_slice(body);
-            let message = Message::ChannelOpen(ChannelOpen {
-                head: OpenHead {
-                    sender: 3,
-                    window: 4,
-                    max_packet: 5,
-                },
-                request: OpenKind::Other { name, data },
-            });
-            properties::<Message>(&message, &source)?;
-            let mut source = vec![0; 5];
-            let name = field(&mut source, tag);
-            source.push(0);
-            let data = Span {
-                start: source.len(),
-                end: source.len() + body.len(),
-            };
-            source.extend_from_slice(body);
-            let message = Message::ChannelRequest(ChannelRequest {
-                recipient: 7,
-                request: Request {
-                    head: RequestHead {
-                        want_reply: Boolean { value: 0 },
-                    },
-                    request: SessionRequest::Other { name, data },
-                },
-            });
-            properties::<Message>(&message, &source)?;
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn notification_requests_have_false_reply_flags() -> Result<(), Error> {
-        for (message, source) in messages() {
-            let Message::ChannelRequest(mut value) = message else {
-                continue;
-            };
-            if !matches!(
-                value.request.request,
-                SessionRequest::WindowChange(_)
-                    | SessionRequest::Signal(_)
-                    | SessionRequest::ExitStatus(_)
-                    | SessionRequest::ExitSignal(_)
-            ) {
-                continue;
-            }
-            let mut wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-            value.request.head.want_reply.value = 1;
-            assert!(matches!(
-                Message::emitter(&Message::ChannelRequest(value), &source),
-                Err(Error::Reserved)
-            ));
-            let length = u32::from_be_bytes(wire[5..9].try_into().unwrap()) as usize;
-            wire[9 + length] = 1;
-            assert_eq!(parse::<Message>(&wire), Err(Error::Reserved));
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn terminal_modes_have_complete_arguments_and_a_stop_opcode() -> Result<(), Error> {
-        for (content, allowed) in [
-            (&b""[..], false),
-            (&b"\0"[..], true),
-            (&b"\x01\0\0\0\x03\0"[..], true),
-            (&b"\x9f\xff\xff\xff\xff\0"[..], true),
-            (&b"\x01\0\0\0"[..], false),
-            (&b"\x01\0\0\0\0"[..], false),
-            (&b"\xa0"[..], true),
-            (&b"\xff\x01\0"[..], true),
-            (&b"\0\x01"[..], true),
+    fn unknown_names_are_spans_and_known_prefixes_are_not_misclassified() -> Result<(), Error> {
+        for name in [
+            &b"shell-extension"[..],
+            b"shell@host",
+            b"tcpip-forward-extension",
+            b"exec-long",
+            b"session-long",
+            b"unknown",
+            b"hostkeys-00@openssh.com",
         ] {
-            let mut source = Vec::new();
-            let value = field(&mut source, content);
-            let emitted = Modes::emitter(&value, &source);
-            assert_eq!(emitted.is_ok(), allowed);
-            let mut wire = (content.len() as u32).to_be_bytes().to_vec();
-            wire.extend_from_slice(content);
-            assert_eq!(parse::<Modes>(&wire).is_ok(), allowed);
-            if allowed {
-                let wire = properties::<Modes>(&value, &source)?;
-                assert_eq!(
-                    u32::from_be_bytes(wire[..4].try_into().unwrap()) as usize,
-                    content.len()
-                );
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn message_data_fits_the_transport_payload_limit() {
-        for (overhead, extended) in [(9, false), (13, true)] {
-            for extra in [0, 1] {
-                let source = vec![0; MAX_PAYLOAD + extra];
-                let data = Span {
-                    start: overhead,
-                    end: source.len(),
-                };
-                let value = if extended {
-                    Message::ExtendedData(ExtendedData {
-                        recipient: 0,
-                        kind: STDERR,
-                        data,
-                    })
-                } else {
-                    Message::Data(Data { recipient: 0, data })
-                };
-                assert_eq!(Message::emitter(&value, &source).is_ok(), extra == 0);
-                let mut wire = vec![if extended { 95 } else { 94 }];
-                wire.extend_from_slice(&0u32.to_be_bytes());
-                if extended {
-                    wire.extend_from_slice(&STDERR.to_be_bytes());
-                }
-                wire.extend_from_slice(&(data.len() as u32).to_be_bytes());
-                wire.resize(source.len(), 0);
-                assert_eq!(parse::<Message>(&wire).is_ok(), extra == 0);
-            }
-        }
-    }
-
-    #[test]
-    fn cut_fields_are_errors_and_readers_stay_finished() -> Result<(), Error> {
-        for (message, source) in messages() {
-            if matches!(
-                message,
-                Message::RequestSuccess(_) | Message::ChannelOpenConfirmation(_)
-            ) {
-                continue;
-            }
-            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-            for cut in 1..wire.len() {
-                let mut reader = Message::parser();
-                assert!(!reader.feed(&wire[..cut])?.1.is_last());
-                assert!(reader.end().is_err());
-            }
-            let mut reader = Message::parser();
-            assert!(reader.feed(&wire)?.1.is_last());
-            assert_eq!(reader.feed(&wire)?, (0, Fed::Nothing));
-            assert_eq!(reader.end()?, None);
-            reader.reset();
-            assert_eq!(reader.feed(&wire)?.1, Fed::Last(message));
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn signal_names_are_standard_or_use_the_extension_convention() -> Result<(), Error> {
-        for (name, allowed) in [
-            (&b"ABRT"[..], true),
-            (b"TERM", true),
-            (b"USR2", true),
-            (b"RTMIN@example.org", true),
-            (b"", false),
-            (b"term", false),
-            (b"SIGTERM", false),
-            (b"UNKNOWN", false),
-            (b"@domain", false),
-            (b"TERM@", false),
-            (b"TERM@a@b", false),
-        ] {
-            let mut source = Vec::new();
-            let value = field(&mut source, name);
-            assert_eq!(SignalName::emitter(&value, &source).is_ok(), allowed);
-            let mut wire = (name.len() as u32).to_be_bytes().to_vec();
-            wire.extend_from_slice(name);
-            for cut in 0..=wire.len() {
-                let mut reader = SignalName::parser();
-                let result = reader
-                    .feed(&wire[..cut])
-                    .and_then(|_| reader.feed(&wire[cut..]));
-                assert_eq!(result.is_ok(), allowed);
-            }
-            if allowed {
-                properties::<SignalName>(&value, &source)?;
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn named_payload_limits_include_the_name_prefix_and_channel_number() -> Result<(), Error> {
-        for extra in [0, 1] {
-            let mut source = vec![0; 10 + b"exec".len()];
-            let command = field(&mut source, &vec![0; MAX_PAYLOAD - 18 + extra]);
-            let value = Message::ChannelRequest(ChannelRequest {
-                recipient: 0,
-                request: Request {
-                    head: RequestHead {
-                        want_reply: Boolean { value: 1 },
-                    },
-                    request: SessionRequest::Exec(Exec { command }),
-                },
-            });
-            assert_eq!(Message::emitter(&value, &source).is_ok(), extra == 0);
-            let mut wire = vec![98];
-            wire.extend_from_slice(&0u32.to_be_bytes());
-            wire.extend_from_slice(&4u32.to_be_bytes());
-            wire.extend_from_slice(b"exec");
+            let mut wire = string(name);
             wire.push(1);
-            wire.extend_from_slice(&(command.len() as u32).to_be_bytes());
-            wire.resize(source.len(), 0);
-            assert_eq!(parse::<Message>(&wire).is_ok(), extra == 0);
+            let body_at = wire.len();
+            wire.extend_from_slice(b"opaque\0\xff");
+            for cut in 0..=wire.len() {
+                let (first, second) = wire.split_at(cut);
+                let values = drive::run(Request::parser(), &[first, second])?;
+                assert_eq!(values.len(), 1, "one named request per boundary");
+                if let Some(Fed::Last(Request {
+                    request: SessionRequest::Other { name: span, data },
+                    ..
+                })) = values.first()
+                {
+                    assert_eq!(
+                        span.of(&wire),
+                        Some(name),
+                        "unknown names refer to their source"
+                    );
+                    assert_eq!(
+                        data.start, body_at,
+                        "the common header is excluded from the body"
+                    );
+                    assert_eq!(
+                        data.end,
+                        wire.len(),
+                        "the unknown body runs to the boundary"
+                    );
+                } else {
+                    assert!(false, "an extended name remains unknown");
+                }
+            }
         }
-        let source = b"tcpip-forward";
-        let fake = Global {
-            head: GlobalHead {
-                want_reply: Boolean { value: 0 },
-            },
-            request: GlobalRequest::Other {
-                name: Span {
+        Ok(())
+    }
+
+    #[test]
+    fn signal_names_are_standard_or_have_an_extension_domain() {
+        for name in SIGNALS
+            .iter()
+            .copied()
+            .chain([&b"TERM@host"[..], b"custom@domain"])
+        {
+            assert!(read(SignalName::parser(), &string(name)).is_ok());
+        }
+        for name in [
+            &b"TERM-extra"[..],
+            b"TERMx",
+            b"term",
+            b"SIGTERM",
+            b"@host",
+            b"TERM@",
+            b"TERM@a@b",
+            b"",
+        ] {
+            assert!(read(SignalName::parser(), &string(name)).is_err());
+        }
+    }
+
+    #[test]
+    fn terminal_modes_require_complete_arguments_and_a_stop() -> Result<(), Error> {
+        for opcode in [0u8, 160, 255] {
+            let mut data = vec![53];
+            data.extend_from_slice(&u32::MAX.to_be_bytes());
+            data.extend_from_slice(&[opcode, 99, 1]);
+            let wire = string(&data);
+            drive::same_however_cut(Modes::parser, &wire)?;
+        }
+        for data in [&b""[..], &[53], &[53, 1, 2, 3], &[53, 1, 2, 3, 4]] {
+            assert!(read(Modes::parser(), &string(data)).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn notification_requests_refuse_reply_flags() -> Result<(), Error> {
+        for (message, source) in messages() {
+            if let Message::ChannelRequest(mut request) = message {
+                if matches!(
+                    request.request.request,
+                    SessionRequest::WindowChange(_)
+                        | SessionRequest::Signal(_)
+                        | SessionRequest::ExitStatus(_)
+                        | SessionRequest::ExitSignal(_)
+                ) {
+                    let mut wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
+                    let flag_at = 9usize.saturating_add(match request.request.request {
+                        SessionRequest::WindowChange(_) => b"window-change".len(),
+                        SessionRequest::Signal(_) => b"signal".len(),
+                        SessionRequest::ExitStatus(_) => b"exit-status".len(),
+                        _ => b"exit-signal".len(),
+                    });
+                    *wire.get_mut(flag_at).ok_or(Flaw::Span)? = 1;
+                    assert!(read(Message::parser(), &wire).is_err());
+                    request.request.head.want_reply.value = 1;
+                    assert!(Message::emitter(&Message::ChannelRequest(request), &source).is_err());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn data_limit_counts_headers_and_extended_codes_are_preserved() -> Result<(), Error> {
+        for kind in [0, STDERR, 33, u32::MAX] {
+            let source = vec![0x80; MAX_PAYLOAD.saturating_sub(13)];
+            let mut data = ExtendedData {
+                recipient: 19,
+                kind,
+                data: Span {
                     start: 0,
                     end: source.len(),
                 },
-                data: Span::EMPTY,
-            },
-        };
-        assert!(matches!(
-            Global::emitter(&fake, source),
-            Err(Error::Shape(Flaw::Tag))
-        ));
-        Ok(())
-    }
-
-    #[test]
-    fn unspecified_extended_data_codes_are_preserved() -> Result<(), Error> {
-        for kind in [0, 2, 0xfe00_0000, u32::MAX] {
-            let value = Message::ExtendedData(ExtendedData {
-                recipient: 4,
-                kind,
-                data: Span { start: 13, end: 13 },
-            });
-            properties::<Message>(&value, &[0; 13])?;
+            };
+            let wire = drive::emit_in(Message::emitter(&Message::ExtendedData(data), &source)?, 7);
+            if let Message::ExtendedData(found) = read(Message::parser(), &wire)? {
+                assert_eq!(
+                    found.kind, kind,
+                    "unspecified extended codes retain their meaning"
+                );
+                assert_eq!(found.data.of(&wire), Some(source.as_slice()));
+            } else {
+                assert!(false, "extended data remains extended data");
+            }
+            data.data.end = data.data.end.saturating_add(1);
+            let larger = vec![0; source.len().saturating_add(1)];
+            assert!(Message::emitter(&Message::ExtendedData(data), &larger).is_err());
         }
         Ok(())
     }
 
     #[test]
-    fn views_cover_fields_and_terminal_modes_at_any_offset() -> Result<(), Error> {
-        for (message, source) in messages() {
-            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-            let mut tree = Tree::default();
-            assert_eq!(
-                fictionet_codec::view::read(&mut Message::parser(), &wire, 0, &mut tree)?,
-                wire.len()
-            );
-            tree.closed();
-            tree.covers(Span {
-                start: 0,
-                end: wire.len(),
-            });
-            assert!(
-                tree.leaves
-                    .iter()
-                    .all(|leaf| !matches!(leaf.value, Kept::Missing))
-            );
-        }
-        let mut source = vec![0; 4];
-        let modes = field(&mut source, b"\x35\0\0\0\x01\0");
-        let wire = drive::emit_in(Modes::emitter(&modes, &source)?, 7);
-        let mut bytes = vec![0; 11];
-        bytes.extend_from_slice(&wire);
-        let mut tree = Tree::default();
-        assert_eq!(
-            fictionet_codec::view::read(&mut Modes::parser(), &bytes, 11, &mut tree)?,
-            bytes.len()
-        );
-        tree.closed();
-        tree.covers(Span {
-            start: 11,
-            end: bytes.len(),
-        });
-        for leaf in &tree.leaves {
-            if leaf.path.last() == Some(&Name::Is("value")) {
-                let encoded = u32::from_be_bytes(leaf.span.of(&bytes).unwrap().try_into().unwrap());
-                assert_eq!(leaf.value, Kept::Number(u128::from(encoded)));
+    fn named_size_limits_include_names_headers_and_channel_numbers() {
+        for prefix in [b"exec".as_slice(), b"unknown"] {
+            for extra in [0usize, 1] {
+                let size = MAX_PAYLOAD.saturating_sub(10).saturating_sub(prefix.len());
+                let mut wire = vec![98, 0, 0, 0, 1];
+                wire.extend_from_slice(&string(prefix));
+                wire.push(0);
+                let overhead = if prefix == b"exec" { 4 } else { 0 };
+                let len = size.saturating_sub(overhead).saturating_add(extra);
+                if overhead > 0 {
+                    wire.extend_from_slice(&(len as u32).to_be_bytes());
+                }
+                wire.resize(wire.len().saturating_add(len), 0);
+                assert_eq!(
+                    read(Message::parser(), &wire).is_ok(),
+                    extra == 0,
+                    "the whole channel request fits the transport payload"
+                );
             }
         }
-        Ok(())
     }
 }

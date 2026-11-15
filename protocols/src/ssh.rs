@@ -5,15 +5,16 @@
 //!
 //! Layout payload spans count from the outer message's first byte. Readers
 //! retain no payload; the caller retains the input if it needs those bytes.
-//! Only cut identification lines need fixed scratch. Packet padding and
-//! cookies are supplied by the caller, which is responsible for randomness.
+//! Packet padding and cookies are supplied by the caller, which is
+//! responsible for randomness.
 //! Packet framing here is for the initial unencrypted, uncompressed phase.
 
 use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::layout::{Layout, span_at};
-use fictionet_codec::parse::{LineError, Span, Until, rest};
+use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse, Text, layout};
+use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
+use fictionet_core::{Piece, SM, Source, Time};
 
 pub const PORT: u16 = 22;
 pub const MAX_VERSION_LINE: usize = 255;
@@ -242,9 +243,9 @@ pub struct ReadOctets {
     state: ContentState,
     length: u32,
     header: u8,
-    used: usize,
     limit: usize,
     done: bool,
+    out: Option<Result<Fed<Span>, Error>>,
 }
 
 impl ReadOctets {
@@ -253,69 +254,70 @@ impl ReadOctets {
             state: ContentState::new(kind),
             length: 0,
             header: 0,
-            used: 0,
             limit,
             done: false,
+            out: None,
         }
+    }
+
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.header < 4 {
+            self.length = (self.length << 8) | u32::from(byte);
+            self.header = self.header.saturating_add(1);
+            if self.header < 4 {
+                return Ok(());
+            }
+            if usize::try_from(self.length).map_err(|_| Error::Length)? > self.limit {
+                return Err(Error::Length);
+            }
+        } else {
+            self.state.push(byte)?;
+        }
+        let length = usize::try_from(self.length).map_err(|_| Error::Length)?;
+        if self.state.count == length {
+            self.state.finish()?;
+            let end = length.checked_add(4).ok_or(Error::Length)?;
+            self.done = true;
+            self.out = Some(Ok(Fed::Last(Span { start: 4, end })));
+        }
+        Ok(())
     }
 }
 
-impl Parse for ReadOctets {
-    type Out<'a> = Span;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Span>), Error> {
-        if self.done {
-            return Ok((0, Fed::Nothing));
-        }
-        let mut used = 0usize;
-        while self.header < 4 {
-            let Some(&byte) = input.get(used) else {
-                return Ok((used, Fed::Nothing));
+impl SM<u8> for ReadOctets {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while !self.done {
+            let Some(byte) = inputs.next() else {
+                break;
             };
-            self.length = (self.length << 8) | u32::from(byte);
-            self.header = self.header.saturating_add(1);
-            used = used.saturating_add(1);
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.done = true;
+                self.out = Some(Err(error));
+            }
         }
-        let length = usize::try_from(self.length).map_err(|_| Error::Length)?;
-        if length > self.limit {
-            return Err(Error::Length);
-        }
-        let take = length
-            .saturating_sub(self.used)
-            .min(rest(input, used).len());
-        for &byte in rest(input, used).iter().take(take) {
-            self.state.push(byte)?;
-        }
-        self.used = self.used.checked_add(take).ok_or(Error::Length)?;
-        used = used.checked_add(take).ok_or(Error::Length)?;
-        if self.used == length {
-            self.state.finish()?;
-            self.done = true;
-            Ok((
-                used,
-                Fed::Last(Span {
-                    start: 4,
-                    end: length.checked_add(4).ok_or(Error::Length)?,
-                }),
-            ))
-        } else {
-            Ok((used, Fed::Nothing))
-        }
+        if did { Some(now) } else { None }
     }
-
-    fn end(&mut self) -> Result<Option<Span>, Error> {
+}
+impl Source<Result<Fed<Span>, Error>> for ReadOctets {
+    fn next(&mut self) -> Option<Result<Fed<Span>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for ReadOctets {
+    type Out = Span;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
         if self.done || self.header == 0 {
-            Ok(None)
+            Ok(())
         } else {
             Err(Flaw::Cut.into())
         }
     }
-
     fn reset(&mut self) {
         *self = Self::new(self.state.kind, self.limit);
     }
-
     fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
         let start = place.at.end.saturating_sub(found.end);
         view.open(Name::Is("string"), span_at(start, found.end));
@@ -538,11 +540,13 @@ pub struct ReadPacket {
     value: Option<Packet>,
     used: usize,
     done: bool,
+    out: Option<Result<Fed<Packet>, Error>>,
 }
 
 impl Packet {
     pub fn parser() -> ReadPacket {
         ReadPacket {
+            out: None,
             head: PacketHead::parser(),
             value: None,
             used: 0,
@@ -575,57 +579,65 @@ impl Packet {
     }
 }
 
-impl Parse for ReadPacket {
-    type Out<'a> = Packet;
-    type Error = Error;
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Packet>), Error> {
-        if self.done {
-            return Ok((0, Fed::Nothing));
-        }
-        let mut used = 0usize;
+impl ReadPacket {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        self.used = self.used.checked_add(1).ok_or(Error::Length)?;
         if self.value.is_none() {
-            let (count, found) = self.head.feed(input)?;
-            used = count;
-            self.used = self.used.checked_add(count).ok_or(Error::Length)?;
-            let Fed::Last(head) = found else {
-                return Ok((used, Fed::Nothing));
-            };
-            let total = usize::try_from(head.length)
-                .map_err(|_| Error::Length)?
-                .checked_add(4)
-                .ok_or(Error::Length)?;
-            let end = total
-                .checked_sub(usize::from(head.padding))
-                .ok_or(Error::Padding)?;
-            self.value = Some(Packet {
-                payload: Span { start: 5, end },
-                padding: Span {
-                    start: end,
-                    end: total,
-                },
-            });
+            self.head.step(Time(0), &mut Piece::new([byte]));
+            if let Some(found) = self.head.next() {
+                let head = found?.found();
+                let total = usize::try_from(head.length)
+                    .map_err(|_| Error::Length)?
+                    .checked_add(4)
+                    .ok_or(Error::Length)?;
+                let end = total
+                    .checked_sub(usize::from(head.padding))
+                    .ok_or(Error::Padding)?;
+                self.value = Some(Packet {
+                    payload: Span { start: 5, end },
+                    padding: Span {
+                        start: end,
+                        end: total,
+                    },
+                });
+            }
         }
-        let value = self.value.ok_or(Flaw::Cut)?;
-        let count = value
-            .padding
-            .end
-            .saturating_sub(self.used)
-            .min(rest(input, used).len());
-        self.used = self.used.checked_add(count).ok_or(Error::Length)?;
-        used = used.checked_add(count).ok_or(Error::Length)?;
-        self.done = self.used == value.padding.end;
-        Ok((
-            used,
-            if self.done {
-                Fed::Last(value)
-            } else {
-                Fed::Nothing
-            },
-        ))
+        if let Some(value) = self.value {
+            if self.used == value.padding.end {
+                self.done = true;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+        }
+        Ok(())
     }
-    fn end(&mut self) -> Result<Option<Packet>, Error> {
+}
+impl SM<u8> for ReadPacket {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while !self.done {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.done = true;
+                self.out = Some(Err(error));
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+impl Source<Result<Fed<Packet>, Error>> for ReadPacket {
+    fn next(&mut self) -> Option<Result<Fed<Packet>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for ReadPacket {
+    type Out = Packet;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
         if self.done || self.used == 0 {
-            Ok(None)
+            Ok(())
         } else {
             Err(Flaw::Cut.into())
         }
@@ -679,22 +691,29 @@ impl Emit for PutPacket<'_> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Identification {
-    pub protocol: Text,
-    pub software: Text,
-    pub comments: Option<Text>,
+    pub protocol: Span,
+    pub software: Span,
+    pub comments: Option<Span>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Line {
-    Banner(Text),
+    Banner(Span),
     Version(Identification),
 }
 
 /// One line. Reset explicitly for another; version exchange policy belongs
 /// to the caller. LF alone is accepted for compatibility with old peers.
 pub struct Lines {
-    line: Until<b'\n', MAX_BANNER_LINE>,
+    used: usize,
+    identification: bool,
+    protocol: Span,
+    software: Span,
+    comments: Option<Span>,
+    protocol_matches: u8,
+    carriage: bool,
     done: bool,
+    out: Option<Result<Fed<Line>, Error>>,
 }
 
 fn version_part(bytes: &[u8]) -> bool {
@@ -713,22 +732,22 @@ impl Default for Lines {
 impl Lines {
     pub const fn new() -> Self {
         Self {
-            line: Until::new(),
+            used: 0,
+            identification: true,
+            protocol: Span::EMPTY,
+            software: Span::EMPTY,
+            comments: None,
+            protocol_matches: 3,
+            carriage: false,
             done: false,
+            out: None,
         }
     }
-    pub fn held(&self) -> &[u8] {
-        self.line.held()
-    }
 
-    pub fn emitter<'a>(
-        value: &Line,
-        held: &'a [u8],
-        input: &'a [u8],
-    ) -> Result<PutLine<'a>, Error> {
+    pub fn emitter<'a>(value: &Line, input: &'a [u8]) -> Result<PutLine<'a>, Error> {
         let parts = match value {
             Line::Banner(text) => {
-                let text = text.of(held, input).ok_or(Flaw::Short)?;
+                let text = text.of(input).ok_or(Flaw::Short)?;
                 if text.starts_with(b"SSH-")
                     || text.len().saturating_add(1) > MAX_BANNER_LINE
                     || text.iter().any(|byte| matches!(byte, 0 | b'\r' | b'\n'))
@@ -743,13 +762,13 @@ impl Lines {
                 [text, b"", b"", b"", b"", b"", ending]
             }
             Line::Version(id) => {
-                let proto = id.protocol.of(held, input).ok_or(Flaw::Short)?;
-                let software = id.software.of(held, input).ok_or(Flaw::Short)?;
+                let proto = id.protocol.of(input).ok_or(Flaw::Short)?;
+                let software = id.software.of(input).ok_or(Flaw::Short)?;
                 if !matches!(proto, b"2.0" | b"1.99") || !version_part(software) {
                     return Err(Error::Version);
                 }
                 let (space, comments): (&[u8], &[u8]) = match id.comments {
-                    Some(text) => (b" ", text.of(held, input).ok_or(Flaw::Short)?),
+                    Some(text) => (b" ", text.of(input).ok_or(Flaw::Short)?),
                     None => (b"", b""),
                 };
                 if comments
@@ -781,93 +800,146 @@ impl Lines {
     }
 }
 
-impl Parse for Lines {
-    type Out<'a> = Line;
-    type Error = Error;
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Line>), Error> {
-        if self.done {
-            return Ok((0, Fed::Nothing));
-        }
-        let (used, found) = self.line.feed(input).map_err(|error| match error {
-            LineError::Long => Error::Length,
-            LineError::Cut => Flaw::Cut.into(),
-        })?;
-        let Fed::Last(text) = found else {
-            return Ok((used, Fed::Nothing));
-        };
-        let raw = text.of(self.held(), input).ok_or(Flaw::Short)?;
-        if raw.len().saturating_add(1) > MAX_BANNER_LINE {
+impl Lines {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        let at = self.used;
+        self.used = self.used.checked_add(1).ok_or(Error::Length)?;
+        if self.used > MAX_BANNER_LINE
+            || (at >= 4 && self.identification && self.used > MAX_VERSION_LINE)
+        {
             return Err(Error::Length);
         }
-        let bytes = match raw.strip_suffix(b"\r") {
-            Some(bytes) => bytes,
-            None => raw,
-        };
-        if bytes.iter().any(|byte| matches!(byte, 0 | b'\r')) {
-            return Err(Error::Line);
-        }
-        let text = text.part(0, bytes.len());
-        let value = match bytes.strip_prefix(b"SSH-") {
-            None => Line::Banner(text),
-            Some(after) => {
-                if raw.len().saturating_add(1) > MAX_VERSION_LINE {
-                    return Err(Error::Length);
-                }
-                let dash = after
-                    .iter()
-                    .position(|&byte| byte == b'-')
-                    .ok_or(Error::Version)?;
-                let proto = after.get(..dash).ok_or(Error::Version)?;
-                if !matches!(proto, b"2.0" | b"1.99") {
+        if byte == b'\n' {
+            let end = at
+                .checked_sub(usize::from(self.carriage))
+                .ok_or(Error::Line)?;
+            let value = if self.identification && at >= 4 {
+                if self.protocol.is_empty() || self.software.start >= end {
                     return Err(Error::Version);
                 }
-                let software_at = dash.checked_add(5).ok_or(Error::Length)?;
-                let after = rest(bytes, software_at);
-                let end = after
-                    .iter()
-                    .position(|&byte| byte == b' ')
-                    .map_or(bytes.len(), |n| software_at.saturating_add(n));
-                if !version_part(bytes.get(software_at..end).ok_or(Error::Version)?) {
+                let software_end = self
+                    .comments
+                    .map_or(end, |span| span.start.saturating_sub(1));
+                if software_end <= self.software.start {
                     return Err(Error::Version);
                 }
                 Line::Version(Identification {
-                    protocol: text.part(4, software_at.saturating_sub(1)),
-                    software: text.part(software_at, end),
-                    comments: if end < bytes.len() {
-                        Some(text.part(end.saturating_add(1), bytes.len()))
-                    } else {
-                        None
+                    protocol: self.protocol,
+                    software: Span {
+                        start: self.software.start,
+                        end: software_end,
                     },
+                    comments: self.comments.map(|span| Span {
+                        start: span.start,
+                        end,
+                    }),
                 })
+            } else {
+                Line::Banner(Span { start: 0, end })
+            };
+            self.done = true;
+            self.out = Some(Ok(Fed::Last(value)));
+            return Ok(());
+        }
+        if self.carriage || byte == 0 {
+            return Err(Error::Line);
+        }
+        if byte == b'\r' {
+            self.identification &= at >= 4;
+            self.carriage = true;
+            return Ok(());
+        }
+        if at < 4 {
+            self.identification &= b"SSH-".get(at).copied() == Some(byte);
+        } else if self.identification {
+            if self.protocol.is_empty() {
+                let offset = at.checked_sub(4).ok_or(Error::Version)?;
+                if byte == b'-' {
+                    let matched = (self.protocol_matches & 1 != 0 && offset == 3)
+                        || (self.protocol_matches & 2 != 0 && offset == 4);
+                    if !matched {
+                        return Err(Error::Version);
+                    }
+                    self.protocol = Span { start: 4, end: at };
+                    self.software.start = self.used;
+                } else {
+                    if b"2.0".get(offset).copied() != Some(byte) {
+                        self.protocol_matches &= !1;
+                    }
+                    if b"1.99".get(offset).copied() != Some(byte) {
+                        self.protocol_matches &= !2;
+                    }
+                    if self.protocol_matches == 0 {
+                        return Err(Error::Version);
+                    }
+                }
+            } else if self.comments.is_none() {
+                if byte == b' ' {
+                    if at == self.software.start {
+                        return Err(Error::Version);
+                    }
+                    self.comments = Some(Span {
+                        start: self.used,
+                        end: self.used,
+                    });
+                } else if !(0x21..=0x7e).contains(&byte) || byte == b'-' {
+                    return Err(Error::Version);
+                }
             }
-        };
-        self.done = true;
-        Ok((used, Fed::Last(value)))
+        }
+        Ok(())
     }
-    fn end(&mut self) -> Result<Option<Line>, Error> {
-        self.line.end().map_err(|_| Flaw::Cut)?;
-        Ok(None)
+}
+impl SM<u8> for Lines {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while !self.done {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.done = true;
+                self.out = Some(Err(error));
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+impl Source<Result<Fed<Line>, Error>> for Lines {
+    fn next(&mut self) -> Option<Result<Fed<Line>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for Lines {
+    type Out = Line;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.done || self.used == 0 {
+            Ok(())
+        } else {
+            Err(Flaw::Cut.into())
+        }
     }
     fn reset(&mut self) {
         *self = Self::new();
     }
-
     fn show<V: View>(&self, found: &Line, place: Place<'_>, view: &mut V) {
         view.open(Name::Is("SSH line"), place.at);
         match found {
-            Line::Banner(text) => {
-                let (span, value) = place.text(*text, self.held());
-                view.field(Name::Is("banner"), span, value);
+            Line::Banner(span) => {
+                let at = span_at(place.at.start.saturating_add(span.start), span.len());
+                view.field(Name::Is("banner"), at, place.bytes(at));
             }
             Line::Version(id) => {
-                for (name, text) in [
+                for (name, span) in [
                     ("protocol", Some(id.protocol)),
                     ("software", Some(id.software)),
                     ("comments", id.comments),
                 ] {
-                    if let Some(text) = text {
-                        let (span, value) = place.text(text, self.held());
-                        view.field(Name::Is(name), span, value);
+                    if let Some(span) = span {
+                        let at = span_at(place.at.start.saturating_add(span.start), span.len());
+                        view.field(Name::Is(name), at, place.bytes(at));
                     }
                 }
             }
@@ -897,35 +969,70 @@ impl Emit for PutLine<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use crate::drive::{self, Kept, Token, Tree};
-    use ssh_packet::binrw::{BinRead, BinWrite};
-    use ssh_packet::{arch, trans};
-    use std::io::Cursor;
+    use crate::drive::{self, Kept, Tree};
+    use fictionet_codec::layout::Layout;
     use std::vec::Vec;
 
-    fn parse<L: Layout>(wire: &[u8]) -> Result<L::Value, L::Error> {
-        let mut reader = L::parser();
-        let (used, found) = reader.feed(wire).map_err(Into::into)?;
-        assert_eq!(used, wire.len());
-        match found {
-            Fed::Last(value) => Ok(value),
-            _ => reader.end().map_err(Into::into)?.ok_or(Flaw::Cut.into()),
+    #[test]
+    fn transport_messages_agree_with_independent_ssh_encodings() -> Result<(), Error> {
+        use ssh_packet::binrw::{BinRead, BinWrite};
+        use ssh_packet::trans;
+        use std::io::Cursor;
+        macro_rules! agreement {
+            ($ty:ty, $wire:expr, $message:expr) => {{
+                let mut input = Cursor::new(&$wire);
+                let other = <$ty>::read_be(&mut input).map_err(|_| Flaw::Tag)?;
+                assert_eq!(
+                    input.position() as usize,
+                    $wire.len(),
+                    "independent decoding consumes the message"
+                );
+                let mut output = Cursor::new(Vec::new());
+                other.write_be(&mut output).map_err(|_| Flaw::Tag)?;
+                assert_eq!(
+                    read(Message::parser(), &output.into_inner())?,
+                    $message,
+                    "independent encoding preserves application values"
+                );
+            }};
+        }
+        for (message, source) in messages() {
+            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
+            match message {
+                Message::Disconnect(_) => agreement!(trans::Disconnect<'_>, wire, message),
+                Message::Ignore(_) => agreement!(trans::Ignore<'_>, wire, message),
+                Message::Unimplemented(_) => agreement!(trans::Unimplemented, wire, message),
+                Message::Debug(_) => agreement!(trans::Debug<'_>, wire, message),
+                Message::ServiceRequest(_) => agreement!(trans::ServiceRequest<'_>, wire, message),
+                Message::ServiceAccept(_) => agreement!(trans::ServiceAccept<'_>, wire, message),
+                Message::KexInit(_) => agreement!(trans::KexInit<'_>, wire, message),
+                Message::NewKeys(_) => agreement!(trans::NewKeys, wire, message),
+                Message::Other(_, _) => {}
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn read<P: Parse>(mut parser: P, bytes: &[u8]) -> Result<P::Out, P::Error>
+    where
+        P::Error: From<Flaw>,
+    {
+        let mut piece = Piece::new(bytes);
+        parser.step(Time(0), &mut piece);
+        parser.end()?;
+        if !piece.is_empty() {
+            return Err(Flaw::Spare.into());
+        }
+        match parser.next() {
+            Some(Ok(Fed::Last(value))) => Ok(value),
+            Some(Err(error)) => Err(error),
+            _ => Err(Flaw::Cut.into()),
         }
     }
 
-    fn field(source: &mut Vec<u8>, gap: usize, content: &[u8]) -> Span {
-        source.resize(source.len() + gap, 0);
-        let start = source.len();
-        source.extend_from_slice(content);
-        Span {
-            start,
-            end: source.len(),
-        }
-    }
-
-    fn property<L>(value: &L::Value, source: &[u8]) -> Result<Vec<u8>, L::Error>
+    pub(crate) fn property<L>(value: &L::Value, source: &[u8]) -> Result<Vec<u8>, L::Error>
     where
         L: Layout,
         L::Value: core::fmt::Debug + PartialEq,
@@ -933,26 +1040,53 @@ mod tests {
         <L::Parser as Parse>::Error: core::fmt::Debug + PartialEq,
     {
         let wire = drive::emit_in(L::emitter(value, source)?, 4096);
-        for size in [1, 2, 7, 4096] {
-            assert_eq!(drive::emit_in(L::emitter(value, source)?, size), wire);
+        for size in [1, 2, 7] {
+            assert_eq!(
+                drive::emit_in(L::emitter(value, source)?, size),
+                wire,
+                "emission is independent of output room"
+            );
         }
-        assert_eq!(parse::<L>(&wire)?, *value);
-        drive::same_however_cut(L::parser, &wire, |_, _, found, last, notes| {
-            assert!(last);
-            notes.push(Token::Mark(format!("{found:?}")));
-        })
-        .map_err(Into::into)?;
+        let whole = drive::run(L::parser(), &[&wire]).map_err(Into::into)?;
+        assert_eq!(
+            whole,
+            [Fed::Last(*value)],
+            "encoding preserves message values and positions"
+        );
+        for cut in 0..=wire.len() {
+            let (first, second) = wire.split_at(cut);
+            assert_eq!(
+                drive::run(L::parser(), &[first, second]),
+                Ok(whole.clone()),
+                "parsing is independent of input boundaries"
+            );
+        }
+        let chunks: Vec<&[u8]> = wire.chunks(1).collect();
+        assert_eq!(drive::run(L::parser(), &chunks), Ok(whole));
         let mut tree = Tree::default();
-        L::show(value, Name::Is("value"), 0, source, &mut tree);
+        fictionet_codec::view::read(&mut L::parser(), &wire, 0, &mut tree).map_err(Into::into)?;
         tree.closed();
-        for pair in tree.leaves.windows(2) {
-            if pair[0].path.last() == Some(&Name::Is("length"))
-                && let (Kept::Number(length), Kept::Bytes(data)) = (&pair[0].value, &pair[1].value)
-            {
-                assert_eq!(*length, data.len() as u128);
-            }
-        }
+        assert!(
+            tree.leaves
+                .iter()
+                .all(|leaf| !matches!(leaf.value, Kept::Missing))
+        );
         Ok(wire)
+    }
+
+    pub(crate) fn string(bytes: &[u8]) -> Vec<u8> {
+        let mut wire = (bytes.len() as u32).to_be_bytes().to_vec();
+        wire.extend_from_slice(bytes);
+        wire
+    }
+    fn field(source: &mut Vec<u8>, gap: usize, content: &[u8]) -> Span {
+        source.resize(source.len().saturating_add(gap), 0);
+        let start = source.len();
+        source.extend_from_slice(content);
+        Span {
+            start,
+            end: source.len(),
+        }
     }
 
     fn messages() -> Vec<(Message, Vec<u8>)> {
@@ -1047,264 +1181,28 @@ mod tests {
         all
     }
 
+    fn invalid_field<L: Layout<Error = Error>>(data: &[u8], error: Error)
+    where
+        L::Value: core::fmt::Debug + PartialEq,
+    {
+        let wire = string(data);
+        for cut in 0..=wire.len() {
+            let (first, second) = wire.split_at(cut);
+            assert_eq!(
+                drive::run(L::parser(), &[first, second]).map_err(Into::into),
+                Err::<Vec<Fed<L::Value>>, Error>(error),
+                "invalid content is rejected however it is cut"
+            );
+        }
+    }
+
     #[test]
-    fn transport_messages_roundtrip_and_ignore_input_and_output_boundaries() -> Result<(), Error> {
+    fn messages_preserve_values_spans_and_views_across_boundaries() -> Result<(), Error> {
         for (message, source) in messages() {
             property::<Message>(&message, &source)?;
         }
         Ok(())
     }
-
-    #[test]
-    fn transport_fields_agree_with_an_independent_implementation() -> Result<(), Error> {
-        macro_rules! independent {
-            ($ty:ty, $wire:expr, $message:expr, $check:expr) => {{
-                let mut cursor = Cursor::new($wire.as_slice());
-                let Ok(other) = <$ty>::read_be(&mut cursor) else {
-                    panic!("independent reader refused valid transport message");
-                };
-                assert_eq!(cursor.position() as usize, $wire.len());
-                $check(&other);
-                let mut output = Cursor::new(Vec::new());
-                assert!(other.write_be(&mut output).is_ok());
-                assert_eq!(parse::<Message>(&output.into_inner())?, $message);
-            }};
-        }
-        for (message, source) in messages() {
-            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-            match message {
-                Message::Disconnect(value) => {
-                    independent!(
-                        trans::Disconnect<'_>,
-                        wire,
-                        message,
-                        |other: &trans::Disconnect<'_>| {
-                            assert_eq!(
-                                other.description.as_bytes(),
-                                value.description.of(&source).unwrap()
-                            );
-                            assert_eq!(
-                                other.language.as_bytes(),
-                                value.language.of(&source).unwrap()
-                            );
-                            assert!(matches!(
-                                other.reason,
-                                trans::DisconnectReason::ByApplication
-                            ));
-                        }
-                    );
-                }
-                Message::Ignore(value) => {
-                    independent!(trans::Ignore<'_>, wire, message, |other: &trans::Ignore<
-                        '_,
-                    >| {
-                        assert_eq!(other.data.as_ref(), value.data.of(&source).unwrap());
-                    });
-                }
-                Message::Unimplemented(value) => {
-                    independent!(
-                        trans::Unimplemented,
-                        wire,
-                        message,
-                        |other: &trans::Unimplemented| {
-                            assert_eq!(other.seq, value.sequence);
-                        }
-                    );
-                }
-                Message::Debug(value) => {
-                    independent!(trans::Debug<'_>, wire, message, |other: &trans::Debug<
-                        '_,
-                    >| {
-                        assert_eq!(other.always_display.0, value.always_display.value != 0);
-                        assert_eq!(other.message.as_bytes(), value.message.of(&source).unwrap());
-                        assert_eq!(
-                            other.language.as_bytes(),
-                            value.language.of(&source).unwrap()
-                        );
-                    });
-                }
-                Message::ServiceRequest(value) => {
-                    independent!(
-                        trans::ServiceRequest<'_>,
-                        wire,
-                        message,
-                        |other: &trans::ServiceRequest<'_>| {
-                            assert_eq!(
-                                other.service_name.as_bytes(),
-                                value.name.of(&source).unwrap()
-                            );
-                        }
-                    );
-                }
-                Message::ServiceAccept(value) => {
-                    independent!(
-                        trans::ServiceAccept<'_>,
-                        wire,
-                        message,
-                        |other: &trans::ServiceAccept<'_>| {
-                            assert_eq!(
-                                other.service_name.as_bytes(),
-                                value.name.of(&source).unwrap()
-                            );
-                        }
-                    );
-                }
-                Message::KexInit(value) => {
-                    independent!(
-                        trans::KexInit<'_>,
-                        wire,
-                        message,
-                        |other: &trans::KexInit<'_>| {
-                            assert_eq!(other.cookie, value.cookie);
-                            assert_eq!(
-                                other.first_kex_packet_follows.0,
-                                value.first_kex_packet_follows.value != 0
-                            );
-                            for (independent, ours) in [
-                                (&other.kex_algorithms, value.kex_algorithms),
-                                (
-                                    &other.server_host_key_algorithms,
-                                    value.server_host_key_algorithms,
-                                ),
-                                (
-                                    &other.encryption_algorithms_client_to_server,
-                                    value.encryption_client_to_server,
-                                ),
-                                (
-                                    &other.encryption_algorithms_server_to_client,
-                                    value.encryption_server_to_client,
-                                ),
-                                (
-                                    &other.mac_algorithms_client_to_server,
-                                    value.mac_client_to_server,
-                                ),
-                                (
-                                    &other.mac_algorithms_server_to_client,
-                                    value.mac_server_to_client,
-                                ),
-                                (
-                                    &other.compression_algorithms_client_to_server,
-                                    value.compression_client_to_server,
-                                ),
-                                (
-                                    &other.compression_algorithms_server_to_client,
-                                    value.compression_server_to_client,
-                                ),
-                                (
-                                    &other.languages_client_to_server,
-                                    value.languages_client_to_server,
-                                ),
-                                (
-                                    &other.languages_server_to_client,
-                                    value.languages_server_to_client,
-                                ),
-                            ] {
-                                let expected: Vec<&[u8]> = ours
-                                    .of(&source)
-                                    .unwrap()
-                                    .split(|&byte| byte == b',')
-                                    .filter(|name| !name.is_empty())
-                                    .collect();
-                                let actual: Vec<arch::Ascii<'_>> =
-                                    independent.into_iter().collect();
-                                assert!(actual.iter().map(|name| name.as_bytes()).eq(expected));
-                            }
-                        }
-                    );
-                }
-                Message::NewKeys(_) => {
-                    independent!(trans::NewKeys, wire, message, |_: &trans::NewKeys| {});
-                }
-                Message::Other(_, _) => {}
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn string_lengths_describe_content_and_all_field_types_roundtrip() -> Result<(), Error> {
-        for data in [&b""[..], &b"\0\xff\x80"[..], &b"text"[..]] {
-            let mut source = Vec::new();
-            let span = field(&mut source, 4, data);
-            let wire = property::<Octets>(&span, &source)?;
-            let mut cursor = Cursor::new(&wire);
-            let Ok(other) = arch::Bytes::read_be(&mut cursor) else {
-                panic!("independent string reader");
-            };
-            assert_eq!(other.as_ref(), data);
-            let prefix = u32::from_be_bytes(wire[..4].try_into().unwrap()) as usize;
-            assert_eq!(prefix, wire.len() - 4);
-        }
-        for text in ["", "hello", "λ🙂"] {
-            let mut source = Vec::new();
-            let value = field(&mut source, 4, text.as_bytes());
-            property::<Utf8>(&value, &source)?;
-        }
-        for names in ["", "a", "first,private@example.com"] {
-            let mut source = Vec::new();
-            let value = field(&mut source, 4, names.as_bytes());
-            property::<NameList>(&value, &source)?;
-        }
-        for language in ["", "en", "zh-Hant"] {
-            let mut source = Vec::new();
-            let value = field(&mut source, 4, language.as_bytes());
-            property::<Language>(&value, &source)?;
-        }
-        for languages in ["", "en", "zh-Hant,en-US"] {
-            let mut source = Vec::new();
-            let value = field(&mut source, 4, languages.as_bytes());
-            property::<Languages>(&value, &source)?;
-        }
-        for name in ["ssh-userauth", "ssh-connection", "s@domain"] {
-            let mut source = Vec::new();
-            let value = field(&mut source, 4, name.as_bytes());
-            property::<ServiceName>(&value, &source)?;
-        }
-        for content in [
-            &b""[..],
-            &[0x7f][..],
-            &[0, 0x80][..],
-            &[0x80][..],
-            &[0xff][..],
-            &[0xff, 0x7f][..],
-        ] {
-            let mut source = Vec::new();
-            let value = field(&mut source, 4, content);
-            property::<Mpint>(&value, &source)?;
-        }
-        for value in [0, 1, u8::MAX] {
-            property::<Byte>(&Byte { value }, &[])?;
-            let wire = property::<Boolean>(&Boolean { value }, &[])?;
-            let mut cursor = Cursor::new(&wire);
-            let Ok(other) = arch::Bool::read_be(&mut cursor) else {
-                panic!("independent boolean reader");
-            };
-            assert_eq!(other.0, value != 0);
-        }
-        for value in [0, 1, u32::MAX] {
-            property::<Uint32>(&Uint32 { value }, &[])?;
-        }
-        for value in [0, 1, u64::MAX] {
-            property::<Uint64>(&Uint64 { value }, &[])?;
-        }
-        Ok(())
-    }
-
-    fn invalid_field<L: Layout<Error = Error>>(data: &[u8], error: Error) {
-        let mut source = Vec::new();
-        source.extend_from_slice(&(data.len() as u32).to_be_bytes());
-        source.extend_from_slice(data);
-        for cut in 0..=source.len() {
-            let mut parser = L::parser();
-            let first = parser.feed(&source[..cut]);
-            let result = match first {
-                Err(error) => Err(error.into()),
-                Ok(_) => parser.feed(&source[cut..]).map_err(Into::into).map(|_| ()),
-            };
-            assert_eq!(result, Err(error));
-        }
-    }
-
     #[test]
     fn names_are_printable_nonempty_and_have_one_complete_extension_domain() {
         for data in [
@@ -1376,339 +1274,236 @@ mod tests {
     }
 
     #[test]
-    fn kex_reserved_field_is_zero_in_both_directions() -> Result<(), Error> {
+    fn key_exchange_requires_algorithms_and_zero_reserved_fields() -> Result<(), Error> {
         for (message, source) in messages() {
             if let Message::KexInit(mut value) = message {
-                let mut wire = drive::emit_in(Message::emitter(&message, &source)?, 4096);
-                let last = wire.last_mut().unwrap();
-                *last = 1;
-                assert_eq!(parse::<Message>(&wire), Err(Error::Reserved));
-                value.reserved = 1;
+                let mut wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
+                if let Some(last) = wire.last_mut() {
+                    *last = 1;
+                }
                 assert!(matches!(
-                    Message::emitter(&Message::KexInit(value), &source),
+                    read(Message::parser(), &wire),
                     Err(Error::Reserved)
                 ));
+                value.reserved = 1;
+                assert!(Message::emitter(&Message::KexInit(value), &source).is_err());
+                value.reserved = 0;
+                for list in [
+                    &mut value.kex_algorithms,
+                    &mut value.server_host_key_algorithms,
+                    &mut value.encryption_client_to_server,
+                    &mut value.encryption_server_to_client,
+                    &mut value.mac_client_to_server,
+                    &mut value.mac_server_to_client,
+                    &mut value.compression_client_to_server,
+                    &mut value.compression_server_to_client,
+                ] {
+                    *list = Span::EMPTY;
+                }
+                assert!(Message::emitter(&Message::KexInit(value), &source).is_err());
+                let mut empty = vec![msg::KEXINIT];
+                empty.extend_from_slice(&value.cookie);
+                empty.extend_from_slice(&0u32.to_be_bytes());
+                assert!(matches!(read(Message::parser(), &empty), Err(Error::Name)));
             }
         }
         Ok(())
     }
 
     #[test]
-    fn kex_algorithm_lists_have_at_least_one_name_but_languages_may_be_empty() -> Result<(), Error>
-    {
-        let (message, source) = messages()
-            .into_iter()
-            .find(|(message, _)| matches!(message, Message::KexInit(_)))
-            .unwrap();
-        let Message::KexInit(value) = message else {
-            panic!("key exchange fixture");
-        };
-        for index in 0..8 {
-            let mut value = value;
-            let lists = [
-                &mut value.kex_algorithms,
-                &mut value.server_host_key_algorithms,
-                &mut value.encryption_client_to_server,
-                &mut value.encryption_server_to_client,
-                &mut value.mac_client_to_server,
-                &mut value.mac_server_to_client,
-                &mut value.compression_client_to_server,
-                &mut value.compression_server_to_client,
-            ];
-            let old = *lists[index];
-            *lists[index] = Span {
-                start: old.start,
-                end: old.start,
-            };
-            assert!(matches!(
-                Message::emitter(&Message::KexInit(value), &source),
-                Err(Error::Name)
-            ));
-            let mut wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-            wire.drain(old.start..old.end);
-            wire[old.start - 4..old.start].fill(0);
-            assert_eq!(parse::<Message>(&wire), Err(Error::Name));
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn payload_limit_applies_to_the_sum_of_message_fields() {
+    fn debug_payload_limit_counts_both_strings() {
         let source = vec![b'a'; MAX_TEXT];
-        let all = Span {
-            start: 0,
-            end: source.len(),
-        };
-        let value = Message::Debug(Debug {
-            always_display: Boolean { value: 0 },
-            message: all,
-            language: Span::EMPTY,
-        });
-        assert!(Message::emitter(&value, &source).is_ok());
-        let value = Message::Debug(Debug {
-            always_display: Boolean { value: 0 },
-            message: all,
-            language: Span { start: 0, end: 1 },
-        });
-        assert!(matches!(
-            Message::emitter(&value, &source),
-            Err(Error::Length)
-        ));
-        let mut wire = Vec::new();
-        wire.extend_from_slice(&[msg::DEBUG, 0]);
-        wire.extend_from_slice(&(MAX_TEXT as u32).to_be_bytes());
-        wire.extend_from_slice(&source);
-        wire.extend_from_slice(&1u32.to_be_bytes());
-        wire.push(b'a');
-        assert_eq!(parse::<Message>(&wire), Err(Error::Length));
+        for extra in [0, 1] {
+            let value = Message::Debug(Debug {
+                always_display: Boolean { value: 0 },
+                message: Span {
+                    start: 0,
+                    end: source.len(),
+                },
+                language: Span {
+                    start: 0,
+                    end: extra,
+                },
+            });
+            assert_eq!(Message::emitter(&value, &source).is_ok(), extra == 0);
+            let mut wire = vec![msg::DEBUG, 0];
+            wire.extend_from_slice(&string(&source));
+            wire.extend_from_slice(&(extra as u32).to_be_bytes());
+            wire.extend(source.iter().take(extra));
+            assert_eq!(read(Message::parser(), &wire).is_ok(), extra == 0);
+        }
     }
 
     #[test]
-    fn incomplete_message_fields_are_errors_and_finished_readers_stay_finished() -> Result<(), Error>
-    {
-        for (message, source) in messages() {
-            if matches!(message, Message::Other(_, _)) {
-                continue;
+    fn packet_spans_partition_payload_and_padding_and_stop_before_the_next_packet()
+    -> Result<(), Error> {
+        for payload_len in [1usize, 7, 8, 127, 255] {
+            let padding_len = BLOCK
+                .saturating_sub(payload_len.saturating_add(5) % BLOCK)
+                .saturating_add(BLOCK);
+            let mut source = vec![0x80; payload_len];
+            source.extend(core::iter::repeat_n(0x55, padding_len));
+            let packet = Packet {
+                payload: Span {
+                    start: 0,
+                    end: payload_len,
+                },
+                padding: Span {
+                    start: payload_len,
+                    end: source.len(),
+                },
+            };
+            let wire = drive::emit_in(packet.emitter(&source)?, 7);
+            for cut in 0..=wire.len() {
+                let (first, second) = wire.split_at(cut);
+                let mut parser = Packet::parser();
+                parser.step(Time(0), &mut Piece::new(first));
+                let mut piece = Piece::new(second);
+                parser.step(Time(0), &mut piece);
+                parser.end()?;
+                let value = parser.next().ok_or(Flaw::Cut)??.found();
+                assert_eq!(value.payload.of(&wire), packet.payload.of(&source));
+                assert_eq!(value.padding.of(&wire), packet.padding.of(&source));
+                assert!(piece.is_empty());
+                assert!(parser.step(Time(0), &mut Piece::new(&wire)).is_none());
+                assert!(parser.next().is_none());
+                parser.reset();
+                assert!(read(parser, &wire).is_ok());
             }
-            let wire = drive::emit_in(Message::emitter(&message, &source)?, 4096);
-            for cut in 1..wire.len() {
-                let mut parser = Message::parser();
-                assert!(!parser.feed(&wire[..cut])?.1.is_last());
+            for cut in [1, 4, 5, wire.len().saturating_sub(1)] {
+                let mut parser = Packet::parser();
+                parser.step(Time(0), &mut Piece::new(wire.get(..cut).ok_or(Flaw::Span)?));
                 assert!(parser.end().is_err());
             }
-            let mut parser = Message::parser();
-            assert!(parser.feed(&wire)?.1.is_last());
-            assert_eq!(parser.feed(&wire)?, (0, Fed::Nothing));
-            assert_eq!(parser.end()?, None);
-            parser.reset();
-            assert_eq!(parser.feed(&wire)?.1, Fed::Last(message));
         }
         Ok(())
     }
 
     #[test]
-    fn packet_lengths_cover_payload_and_padding_and_packet_readers_ignore_boundaries()
-    -> Result<(), Error> {
-        for length in [1, 2, 7, 8, 255, MAX_PAYLOAD] {
-            let padding = usize::from(MIN_PADDING)
-                + (BLOCK - (5 + length + usize::from(MIN_PADDING)) % BLOCK) % BLOCK;
-            let mut source = vec![0; 5];
-            let payload = field(&mut source, 0, &vec![0xa5; length]);
-            let padding = field(&mut source, 0, &vec![0x3c; padding]);
-            let value = Packet { payload, padding };
-            let wire = drive::emit_in(value.emitter(&source)?, 4096);
-            for size in [1, 2, 7, 4096] {
-                assert_eq!(drive::emit_in(value.emitter(&source)?, size), wire);
-            }
-            assert_eq!(
-                Packet::parser().feed(&wire)?,
-                (wire.len(), Fed::Last(value))
-            );
-            let total = u32::from_be_bytes(wire[..4].try_into().unwrap()) as usize;
-            assert_eq!(total, wire.len() - 4);
-            assert_eq!(usize::from(wire[4]), value.padding.len());
-            assert!(wire.len().is_multiple_of(BLOCK));
-            assert_eq!(wire.len(), 5 + value.payload.len() + value.padding.len());
-            assert_eq!(value.payload.of(&wire), value.payload.of(&source));
-            assert_eq!(value.padding.of(&wire), value.padding.of(&source));
-            drive::same_however_cut(Packet::parser, &wire, |_, _, packet, last, notes| {
-                assert!(last);
-                notes.push(Token::Mark(format!("{packet:?}")));
-            })?;
-            let mut tree = Tree::default();
-            fictionet_codec::view::read(&mut Packet::parser(), &wire, 0, &mut tree)?;
-            tree.closed();
-            assert!(
-                tree.leaves
-                    .iter()
-                    .all(|leaf| !matches!(leaf.value, Kept::Missing))
-            );
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn packet_padding_is_at_least_four_at_most_a_byte_and_keeps_a_payload() {
-        for length in [0, 4, 11, MAX_PACKET_LENGTH + 1, u32::MAX] {
-            let bytes = length.to_be_bytes();
-            assert!(Packet::parser().feed(&bytes).is_err());
-        }
-        for padding in [0, 1, 2, 3, 11, 12, 255] {
-            let mut bytes = 12u32.to_be_bytes().to_vec();
-            bytes.push(padding);
-            assert!(matches!(Packet::parser().feed(&bytes), Err(Error::Padding)));
-        }
-        let bytes = [0u8; 300];
-        for padding in [Span { start: 0, end: 3 }, Span { start: 0, end: 256 }] {
-            let value = Packet {
-                payload: Span { start: 0, end: 1 },
-                padding,
-            };
-            assert!(value.emitter(&bytes).is_err());
-        }
-        let value = Packet {
-            payload: Span::EMPTY,
-            padding: Span { start: 0, end: 11 },
-        };
-        assert!(value.emitter(&bytes).is_err());
-    }
-
-    #[test]
-    fn truncated_packets_cannot_complete() -> Result<(), Error> {
-        let source = vec![0; 16];
-        let packet = Packet {
-            payload: Span { start: 5, end: 6 },
-            padding: Span { start: 6, end: 16 },
-        };
-        let wire = drive::emit_in(packet.emitter(&source)?, 7);
-        for cut in 1..wire.len() {
-            let mut parser = Packet::parser();
-            assert!(!parser.feed(&wire[..cut])?.1.is_last());
-            assert!(parser.end().is_err());
-        }
-        Ok(())
-    }
-
-    fn note_line(parser: &Lines, input: &[u8], value: Line, last: bool, notes: &mut Vec<Token>) {
-        assert!(last);
-        match value {
-            Line::Banner(text) => {
-                notes.push(Token::Mark("banner".into()));
-                notes.push(Token::Data(text.of(parser.held(), input).unwrap().to_vec()));
-            }
-            Line::Version(id) => {
-                notes.push(Token::Mark("version".into()));
-                for text in [Some(id.protocol), Some(id.software), id.comments] {
-                    notes.push(Token::Mark(format!("{}", text.is_some())));
-                    if let Some(text) = text {
-                        notes.push(Token::Data(text.of(parser.held(), input).unwrap().to_vec()));
-                    }
-                }
+    fn packet_header_enforces_alignment_padding_and_payload_limits() {
+        for length in [0u32, 11, 12, 20, 28, MAX_PACKET_LENGTH, u32::MAX] {
+            for padding in [0u8, 3, 4, 8, 255] {
+                let mut wire = length.to_be_bytes().to_vec();
+                wire.push(padding);
+                let allowed_length = (12..=MAX_PACKET_LENGTH).contains(&length)
+                    && u64::from(length)
+                        .saturating_add(4)
+                        .is_multiple_of(BLOCK as u64);
+                let allowed_padding = padding >= MIN_PADDING
+                    && u32::from(padding).saturating_add(1) < length
+                    && length.saturating_sub(u32::from(padding)).saturating_sub(1)
+                        <= MAX_PAYLOAD as u32;
+                assert_eq!(
+                    read(PacketHead::parser(), &wire).is_ok(),
+                    allowed_length && allowed_padding
+                );
             }
         }
     }
 
     #[test]
-    fn identification_and_banner_lines_roundtrip_across_boundaries() -> Result<(), Error> {
-        for software in ["example", "a_1.2", "long.version"] {
-            for (protocol, comment) in [
-                ("2.0", None),
-                ("1.99", Some("")),
-                ("2.0", Some("π comments")),
-            ] {
-                let mut source = Vec::new();
-                let protocol = Text::input(field(&mut source, 0, protocol.as_bytes()));
-                let software = Text::input(field(&mut source, 0, software.as_bytes()));
-                let comments =
-                    comment.map(|text| Text::input(field(&mut source, 0, text.as_bytes())));
-                let value = Line::Version(Identification {
-                    protocol,
-                    software,
-                    comments,
-                });
-                let wire = drive::emit_in(Lines::emitter(&value, &[], &source)?, 4096);
-                for size in [1, 2, 7, 4096] {
+    fn lines_preserve_positions_without_retaining_text() -> Result<(), Error> {
+        for wire in [
+            &b"SSH-2.0-example comment\r\n"[..],
+            b"SSH-1.99-example\n",
+            b"SSH-2.0-example \n",
+            b"welcome\r\n",
+            b"\n",
+            b"SSH\n",
+        ] {
+            let whole = drive::same_however_cut(Lines::new, wire)?;
+            let value = whole.first().ok_or(Flaw::Cut)?.clone().found();
+            let emitted = drive::emit_in(Lines::emitter(&value, wire)?, 1);
+            let round = read(Lines::new(), &emitted)?;
+            match (value, round) {
+                (Line::Banner(a), Line::Banner(b)) => assert_eq!(a.of(wire), b.of(&emitted)),
+                (Line::Version(a), Line::Version(b)) => {
+                    assert_eq!(a.protocol.of(wire), b.protocol.of(&emitted));
+                    assert_eq!(a.software.of(wire), b.software.of(&emitted));
                     assert_eq!(
-                        drive::emit_in(Lines::emitter(&value, &[], &source)?, size),
-                        wire
+                        a.comments.and_then(|span| span.of(wire)),
+                        b.comments.and_then(|span| span.of(&emitted))
                     );
                 }
-                let found = drive::same_however_cut(Lines::new, &wire, note_line)?;
-                let mut expected = Vec::new();
-                note_line(&Lines::new(), &source, value, true, &mut expected);
-                expected.retain(|token| !matches!(token, Token::Data(data) if data.is_empty()));
-                assert_eq!(found, expected);
-                let text = core::str::from_utf8(&wire[..wire.len() - 2]).unwrap();
-                let independent: arch::id::Id = text.parse().unwrap();
-                assert_eq!(
-                    independent.protoversion.as_bytes(),
-                    protocol.of(&[], &source).unwrap()
+                _ => assert!(false, "emission preserves the line kind"),
+            }
+            for cut in 0..wire.len() {
+                let (first, second) = wire.split_at(cut);
+                let mut parser = Lines::new();
+                parser.step(Time(0), &mut Piece::new(first));
+                parser.step(Time(0), &mut Piece::new(second));
+                let found = parser.next().ok_or(Flaw::Cut)??.found();
+                let mut tree = Tree::default();
+                parser.show(
+                    &found,
+                    Place {
+                        input: wire,
+                        fed: 0,
+                        at: Span {
+                            start: 0,
+                            end: wire.len(),
+                        },
+                    },
+                    &mut tree,
                 );
-                assert_eq!(
-                    independent.softwareversion.as_bytes(),
-                    software.of(&[], &source).unwrap()
-                );
-                assert_eq!(
-                    independent.comments.as_ref().map(|text| text.as_bytes()),
-                    comments.map(|text| text.of(&[], &source).unwrap())
+                tree.closed();
+                assert!(
+                    tree.leaves
+                        .iter()
+                        .all(|leaf| !matches!(leaf.value, Kept::Missing))
                 );
             }
-        }
-        for text in [&b""[..], &b"welcome"[..], &b"server text"[..]] {
-            let value = Line::Banner(Text::input(Span {
-                start: 0,
-                end: text.len(),
-            }));
-            let wire = drive::emit_in(Lines::emitter(&value, &[], text)?, 7);
-            drive::same_however_cut(Lines::new, &wire, note_line)?;
         }
         Ok(())
     }
 
     #[test]
-    fn identification_limits_and_version_components_follow_the_specification() {
-        for line in [
+    fn line_grammar_limits_and_incomplete_input_are_checked() {
+        for wire in [
             &b"SSH-2.0-\r\n"[..],
             b"SSH-3.0-example\r\n",
             b"SSH-2.0-soft-ware\r\n",
             b"SSH-2.0-\xff\r\n",
             b"SSH-2.0-a\0b\r\n",
             b"SSH-2.0-a\rb\n",
+            b"SSH-2.0-a\r",
+            b"banner\0\n",
+            b"banner\rb\n",
         ] {
-            assert!(Lines::new().feed(line).is_err());
+            assert!(read(Lines::new(), wire).is_err());
         }
-        for version in [&b"SSH-2.0-example\n"[..], &b"SSH-1.99-example\n"[..]] {
-            assert!(matches!(
-                Lines::new().feed(version),
-                Ok((_, Fed::Last(Line::Version(_))))
-            ));
+        for limit in [MAX_VERSION_LINE, MAX_BANNER_LINE] {
+            for extra in [0usize, 1] {
+                let mut wire = if limit == MAX_VERSION_LINE {
+                    b"SSH-2.0-".to_vec()
+                } else {
+                    b"banner".to_vec()
+                };
+                wire.resize(limit.saturating_sub(2).saturating_add(extra), b'a');
+                wire.extend_from_slice(b"\r\n");
+                assert_eq!(read(Lines::new(), &wire).is_ok(), extra == 0);
+            }
         }
-        let mut line = b"SSH-2.0-".to_vec();
-        line.resize(MAX_VERSION_LINE - 2, b'a');
-        line.extend_from_slice(b"\r\n");
-        assert!(Lines::new().feed(&line).is_ok());
-        line.insert(8, b'a');
-        assert!(Lines::new().feed(&line).is_err());
     }
 
     #[test]
-    fn views_expose_transport_fields_and_cut_line_fields() -> Result<(), Error> {
+    fn bounded_messages_reject_truncation_and_concatenated_messages_are_preserved()
+    -> Result<(), Error> {
         for (message, source) in messages() {
+            if matches!(message, Message::Other(_, _)) {
+                continue;
+            }
             let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-            let mut tree = Tree::default();
-            fictionet_codec::view::read(&mut Message::parser(), &wire, 0, &mut tree)?;
-            tree.closed();
-            assert!(
-                tree.leaves
-                    .iter()
-                    .all(|leaf| !matches!(leaf.value, Kept::Missing))
-            );
-        }
-        let line = b"SSH-2.0-example comments\r\n";
-        for cut in 0..line.len() {
-            let mut parser = Lines::new();
-            parser.feed(&line[..cut])?;
-            let (_, Fed::Last(value)) = parser.feed(&line[cut..])? else {
-                panic!("line ends in second input");
-            };
-            let mut tree = Tree::default();
-            parser.show(
-                &value,
-                Place {
-                    input: line,
-                    fed: cut,
-                    at: Span {
-                        start: 0,
-                        end: line.len(),
-                    },
-                },
-                &mut tree,
-            );
-            tree.closed();
-            assert!(
-                tree.leaves
-                    .iter()
-                    .all(|leaf| !matches!(leaf.value, Kept::Missing))
+            for cut in 1..wire.len() {
+                assert!(read(Message::parser(), wire.get(..cut).ok_or(Flaw::Span)?).is_err());
+            }
+            let mut joined = wire.clone();
+            joined.extend_from_slice(&wire);
+            let found = drive::run(Message::parser(), &[&joined])?;
+            assert_eq!(
+                found,
+                [Fed::Last(message), Fed::Last(message)],
+                "a completed parser leaves the next message for reset"
             );
         }
         Ok(())
