@@ -4,7 +4,8 @@ use sha2::Digest;
 
 pub trait Hash: Clone {
     const LEN: usize;
-    type Out: Copy + AsRef<[u8]>;
+    type Out: Copy + AsRef<[u8]> + AsMut<[u8]>;
+    const ZERO: Self::Out;
     fn new() -> Self;
     fn update(&mut self, data: &[u8]);
     fn finish(self) -> Self::Out;
@@ -21,6 +22,7 @@ macro_rules! hash {
         impl Hash for $name {
             const LEN: usize = $len;
             type Out = [u8; $len];
+            const ZERO: Self::Out = [0; $len];
 
             fn new() -> Self {
                 Self(sha2::$name::new())
