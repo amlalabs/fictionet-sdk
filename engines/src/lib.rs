@@ -15,3 +15,5 @@ pub mod ssh;
 pub mod dns;
 pub mod modbus;
 pub mod tcp;
+#[path = "quic-conn.rs"]
+pub mod quic_conn;

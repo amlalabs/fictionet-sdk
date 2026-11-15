@@ -15,6 +15,7 @@ fictionet-core = { path = "../core" }
 fictionet-codec = { path = "../codec" }
 fictionet-protocols = { path = "../protocols" }
 fictionet-crypto = { path = "../crypto" }
+fictionet-quic = { path = "../quic" }
 smoltcp = { path = "../smoltcp" }
 
 [dev-dependencies]
