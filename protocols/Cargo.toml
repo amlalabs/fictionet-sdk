@@ -6,6 +6,7 @@ rust-version.workspace = true
 description = "Wire formats for Fictionet: codecs and framers with no I/O."
 license = "MIT OR Apache-2.0"
 publish = false
+autotests = false
 
 [features]
 explore = []
