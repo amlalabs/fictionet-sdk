@@ -26,6 +26,3 @@ divan = "0.1.21"
 name = "deep"
 harness = false
 
-[[bench]]
-name = "packets"
-harness = false

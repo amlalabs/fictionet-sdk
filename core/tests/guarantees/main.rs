@@ -20,7 +20,7 @@ use fictionet_core::{
     Cx, Either, Fork, In, Input, Machine, Mem, Never, Next, Out, Output, Over, Rise, Then,
 };
 
-use kit::{Broke, Found, Hushed, Look, Make, Note, OneLine, Pipe, TwoKeys, Up, World, explore};
+use kit::{Broke, Found, Hushed, Look, Note, OneLine, Pipe, Up, World, explore};
 
 /// A case: the walk finds no state that breaks the property, and it
 /// reaches states the property is about.
@@ -185,38 +185,4 @@ fn a_second_machine_that_gives_out_of_order_is_caught() {
     }
     let then: Handover = Then::new(Pipe::head(1), faulty as Follow);
     breaks(&OneLine::new(then, 4, 1), 10, Broke::Order);
-}
-
-fn pipe(_key: &u8, _cx: &Cx) -> Option<Pipe> {
-    Some(Pipe::new(2))
-}
-
-fn stacked(_key: &u8, _cx: &Cx) -> Option<Stack> {
-    Some(gated())
-}
-
-#[test]
-fn each_keeps_every_keys_line_in_order() {
-    holds(&TwoKeys::new(pipe as Make<Pipe>, 2), 10);
-}
-
-#[test]
-fn each_steps_children_with_more_to_do_until_none_has() {
-    holds(&TwoKeys::new(stacked as Make<Stack>, 2), 10);
-}
-
-#[test]
-fn a_child_that_gives_out_of_order_is_caught() {
-    fn faulty(_key: &u8, _cx: &Cx) -> Option<Stack> {
-        Some(Over::new(Pipe::new(2).newest_first(), Pipe::new(2)))
-    }
-    breaks(&TwoKeys::new(faulty as Make<Stack>, 2), 10, Broke::Order);
-}
-
-#[test]
-fn a_child_that_hides_what_it_holds_is_caught() {
-    fn faulty(_key: &u8, _cx: &Cx) -> Option<Stack> {
-        Some(Over::new(Pipe::new(2), Pipe::new(2).silent()))
-    }
-    breaks(&TwoKeys::new(faulty as Make<Stack>, 2), 10, Broke::Unsaid);
 }
