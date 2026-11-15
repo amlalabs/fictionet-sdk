@@ -26,6 +26,7 @@ pub mod dns_options;
 pub mod ethernet;
 pub mod http1;
 pub mod huffman;
+pub mod icmp;
 pub mod ip;
 pub mod modbus;
 pub mod mptcp;
