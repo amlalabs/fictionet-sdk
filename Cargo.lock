@@ -701,6 +701,7 @@ dependencies = [
  "hickory-proto",
  "httparse",
  "mptcp-rs",
+ "octets",
  "quiche",
  "rmodbus",
 ]

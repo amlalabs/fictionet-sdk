@@ -27,4 +27,5 @@ pub mod modbus;
 pub mod mptcp;
 pub mod prefix_int;
 pub mod qpack;
+pub mod quic;
 pub mod tcp;
