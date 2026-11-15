@@ -3,7 +3,7 @@
 //! The clock and all durations are in microseconds. The engine retains a SYN
 //! until acceptance, rejection or expiry; sockets retain reliable byte streams.
 
-use alloc::{collections::BTreeMap, vec, vec::Vec};
+use alloc::{boxed::Box, collections::BTreeMap, vec, vec::Vec};
 use core::{net::IpAddr, ops::Bound};
 use fictionet_codec::Fed;
 use fictionet_core::{Piece, SM, Source, Time, TimerList, Timers};
@@ -12,7 +12,7 @@ use smoltcp::{
     iface::{Config, Context},
     socket::{
         PollAt,
-        tcp::{Socket, SocketBuffer, State, SynMss},
+        tcp::{Socket as SmolSocket, SocketBuffer, State, SynMss},
     },
     time::{Duration, Instant},
     wire::{IpRepr, TcpPacket, TcpRepr},
@@ -141,6 +141,44 @@ pub enum Event<B> {
     },
 }
 
+/// A TCP socket supplies the RFC state machine. Its send queue includes all
+/// unacknowledged bytes. Reads return received bytes in sequence order once,
+/// with FIN visible only after those bytes. Reassembly preserves older ranges
+/// and drops the newest arrival when full. Processing checks the address pair,
+/// checksum and sequence space; dispatch commits only an emitted segment.
+/// Polling reports the earliest deadline, and dispatch applies due timeouts.
+/// Queued sends never exceed capacity; successful reads and writes report
+/// exactly the bytes consumed, at most the supplied slice length. States
+/// advance only through RFC transitions, including a completed handshake
+/// before ESTABLISHED or CLOSE-WAIT is first reported.
+/// Every method must be total, including construction with invalid settings.
+pub trait TcpSocket: Sized {
+    fn new(settings: Settings) -> Option<Self>;
+    fn listen(&mut self, local: Endpoint) -> bool;
+    fn connect(&mut self, context: &mut Context, remote: Endpoint, local: Endpoint) -> bool;
+    fn state(&self) -> State;
+    fn process<B: AsRef<[u8]> + From<Vec<u8>>>(
+        &mut self,
+        context: &mut Context,
+        segment: &Segment<B>,
+    ) -> Option<Segment<B>>;
+    fn dispatch<B: AsRef<[u8]> + From<Vec<u8>>>(
+        &mut self,
+        context: &mut Context,
+    ) -> Option<Segment<B>>;
+    fn rst_reply<B: AsRef<[u8]> + From<Vec<u8>>>(segment: &Segment<B>) -> Option<Segment<B>>;
+    fn poll_at(&mut self, context: &mut Context) -> PollAt;
+    fn send_capacity(&self) -> usize;
+    fn send_queue(&self) -> usize;
+    fn recv_queue(&self) -> usize;
+    fn write(&mut self, bytes: &[u8]) -> Option<usize>;
+    fn read(&mut self, bytes: &mut [u8]) -> Option<usize>;
+    fn finished(&mut self) -> bool;
+    fn close(&mut self);
+    fn abort(&mut self);
+    fn forget(&mut self);
+}
+
 struct Pending<B> {
     segment: Segment<B>,
     syn: Syn,
@@ -159,8 +197,8 @@ enum Terminal {
     Closed,
 }
 
-struct Live {
-    socket: Socket<'static>,
+struct Live<S> {
+    socket: S,
     context: Context,
     credit: Credit,
     established_sent: bool,
@@ -171,25 +209,26 @@ struct Live {
     close_after_handshake: bool,
 }
 
-enum Flow<B> {
+enum Flow<B, S> {
     Pending(Pending<B>),
-    Live(Live),
+    Live(Box<Live<S>>),
 }
 
-struct Slot<B> {
+struct Slot<B, S> {
     local: Endpoint,
     remote: Endpoint,
     inbound: bool,
-    flow: Flow<B>,
+    flow: Flow<B, S>,
 }
 
-/// `S` supplies random seeds through `Source<u64>`. `B` is the world's owned
-/// byte type; outputs are built with its `From<Vec<u8>>` implementation.
-pub struct Tcp<B, S> {
+/// `R` supplies random seeds through `Source<u64>`. `S` supplies the TCP
+/// socket, defaulting to smoltcp. `B` is the world's owned byte type;
+/// outputs are built with its `From<Vec<u8>>` implementation.
+pub struct Tcp<B, R, S = SmolSocket<'static>> {
     address: IpAddr,
-    random: S,
+    random: R,
     limits: Limits,
-    slots: BTreeMap<Conn, Slot<B>>,
+    slots: BTreeMap<Conn, Slot<B, S>>,
     pairs: BTreeMap<(Endpoint, Endpoint), Conn>,
     timers: TimerList<Conn>,
     next_name: Option<u64>,
@@ -202,10 +241,7 @@ pub struct Tcp<B, S> {
 }
 
 fn instant(now: Time) -> Instant {
-    Instant::from_micros(match i64::try_from(now.0) {
-        Ok(t) => t,
-        Err(_) => i64::MAX,
-    })
+    Instant::from_micros(now.0.min(i64::MAX as u64) as i64)
 }
 
 fn decode<B: AsRef<[u8]>>(segment: &Segment<B>) -> Option<(IpRepr, Header, u8)> {
@@ -246,8 +282,8 @@ fn encode<B: AsRef<[u8]> + From<Vec<u8>>>(ip: IpRepr, tcp: TcpRepr<'_>) -> Optio
     })
 }
 
-impl Live {
-    fn new(address: IpAddr, seed: u64, mtu: usize, now: Time, settings: Settings) -> Option<Self> {
+impl TcpSocket for SmolSocket<'static> {
+    fn new(settings: Settings) -> Option<Self> {
         if settings.receive_buffer == 0
             || settings.receive_buffer > (1 << 30)
             || settings.send_buffer == 0
@@ -257,6 +293,103 @@ impl Live {
         {
             return None;
         }
+        let mut socket = SmolSocket::new(
+            SocketBuffer::new(vec![0; settings.receive_buffer]),
+            SocketBuffer::new(vec![0; settings.send_buffer]),
+        );
+        socket.set_settings(settings.transport);
+        socket.set_syn_mss(SynMss::Fixed(settings.mss));
+        socket.set_hop_limit(Some(settings.ttl));
+        socket.set_timeout(Some(settings.timeout));
+        Some(socket)
+    }
+
+    fn listen(&mut self, local: Endpoint) -> bool {
+        SmolSocket::listen(self, local).is_ok()
+    }
+    fn connect(&mut self, context: &mut Context, remote: Endpoint, local: Endpoint) -> bool {
+        SmolSocket::connect(self, context, remote, local).is_ok()
+    }
+    fn state(&self) -> State {
+        SmolSocket::state(self)
+    }
+    fn process<B: AsRef<[u8]> + From<Vec<u8>>>(
+        &mut self,
+        context: &mut Context,
+        segment: &Segment<B>,
+    ) -> Option<Segment<B>> {
+        let (ip, _, _) = decode(segment)?;
+        let bytes = segment
+            .bytes
+            .as_ref()
+            .get(ip.header_len()..ip.buffer_len())?;
+        let packet = TcpPacket::new_checked(bytes).ok()?;
+        let tcp = TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr()).ok()?;
+        let (ip, tcp) = SmolSocket::process(self, context, &ip, &tcp, packet.options())?;
+        encode(ip, tcp)
+    }
+    fn dispatch<B: AsRef<[u8]> + From<Vec<u8>>>(
+        &mut self,
+        context: &mut Context,
+    ) -> Option<Segment<B>> {
+        let mut out = None;
+        let _ = SmolSocket::dispatch(self, context, |_, (ip, tcp)| {
+            out = encode(ip, tcp);
+            if out.is_some() { Ok(()) } else { Err(()) }
+        });
+        out
+    }
+    fn rst_reply<B: AsRef<[u8]> + From<Vec<u8>>>(segment: &Segment<B>) -> Option<Segment<B>> {
+        let (ip, header, _) = decode(segment)?;
+        if header.flags & flags::RST != 0 {
+            return None;
+        }
+        let bytes = segment
+            .bytes
+            .as_ref()
+            .get(ip.header_len()..ip.buffer_len())?;
+        let packet = TcpPacket::new_checked(bytes).ok()?;
+        let tcp = TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr()).ok()?;
+        let (ip, tcp) = SmolSocket::<smoltcp::socket::tcp::NoSegments>::rst_reply(&ip, &tcp);
+        encode(ip, tcp)
+    }
+    fn poll_at(&mut self, context: &mut Context) -> PollAt {
+        SmolSocket::poll_at(self, context)
+    }
+    fn send_capacity(&self) -> usize {
+        SmolSocket::send_capacity(self)
+    }
+    fn send_queue(&self) -> usize {
+        SmolSocket::send_queue(self)
+    }
+    fn recv_queue(&self) -> usize {
+        SmolSocket::recv_queue(self)
+    }
+    fn write(&mut self, bytes: &[u8]) -> Option<usize> {
+        SmolSocket::send_slice(self, bytes).ok()
+    }
+    fn read(&mut self, bytes: &mut [u8]) -> Option<usize> {
+        SmolSocket::recv_slice(self, bytes).ok()
+    }
+    fn finished(&mut self) -> bool {
+        matches!(
+            SmolSocket::peek(self, 1),
+            Err(smoltcp::socket::tcp::RecvError::Finished)
+        )
+    }
+    fn close(&mut self) {
+        SmolSocket::close(self);
+    }
+    fn abort(&mut self) {
+        SmolSocket::abort(self);
+    }
+    fn forget(&mut self) {
+        SmolSocket::forget(self);
+    }
+}
+
+impl<S: TcpSocket> Live<S> {
+    fn new(address: IpAddr, seed: u64, mtu: usize, now: Time, settings: Settings) -> Option<Self> {
         let context = Context::new(
             Config {
                 ip_addr: address.into(),
@@ -265,14 +398,7 @@ impl Live {
             mtu,
             instant(now),
         )?;
-        let mut socket = Socket::new(
-            SocketBuffer::new(vec![0; settings.receive_buffer]),
-            SocketBuffer::new(vec![0; settings.send_buffer]),
-        );
-        socket.set_settings(settings.transport);
-        socket.set_syn_mss(SynMss::Fixed(settings.mss));
-        socket.set_hop_limit(Some(settings.ttl));
-        socket.set_timeout(Some(settings.timeout));
+        let socket = S::new(settings)?;
         Some(Self {
             socket,
             context,
@@ -333,11 +459,11 @@ impl Live {
                 local,
                 remote,
             })
-        } else if self.credit.read > 0 && self.socket.can_recv() {
+        } else if self.credit.read > 0 && self.socket.recv_queue() > 0 {
             let count = self.credit.read.min(self.socket.recv_queue());
             let mut bytes = vec![0; count];
-            match self.socket.recv_slice(&mut bytes) {
-                Ok(read) => {
+            match self.socket.read(&mut bytes) {
+                Some(read) => {
                     bytes.truncate(read);
                     self.credit.read(read);
                     Some(Event::Data {
@@ -345,14 +471,9 @@ impl Live {
                         bytes: Piece::new(B::from(bytes)),
                     })
                 }
-                Err(_) => None,
+                None => None,
             }
-        } else if !self.end_sent
-            && matches!(
-                self.socket.peek(1),
-                Err(smoltcp::socket::tcp::RecvError::Finished)
-            )
-        {
+        } else if !self.end_sent && self.socket.finished() {
             self.end_sent = true;
             Some(Event::End { conn })
         } else if self.terminal == Terminal::Closed
@@ -380,8 +501,8 @@ impl Live {
     }
 }
 
-impl<B, S> Tcp<B, S> {
-    pub fn new(address: IpAddr, random: S, limits: Limits) -> Option<Self> {
+impl<B, R, S: TcpSocket> Tcp<B, R, S> {
+    pub fn new(address: IpAddr, random: R, limits: Limits) -> Option<Self> {
         if !(60..=65535).contains(&limits.mtu) {
             return None;
         }
@@ -420,11 +541,20 @@ impl<B, S> Tcp<B, S> {
     pub fn half_open(&self) -> usize {
         let mut count = 0usize;
         for slot in self.slots.values() {
-            let open = match &slot.flow {
-                Flow::Pending(p) => !p.rejected && !p.expired,
-                Flow::Live(l) => !l.credit.established && l.terminal == Terminal::None,
-            };
-            if open {
+            let mut is_half_open = false;
+            match &slot.flow {
+                Flow::Pending(p) => {
+                    if !p.rejected && !p.expired {
+                        is_half_open = true;
+                    }
+                }
+                Flow::Live(l) => {
+                    if !l.credit.established && l.terminal == Terminal::None {
+                        is_half_open = true;
+                    }
+                }
+            }
+            if is_half_open {
                 count = count.saturating_add(1);
             }
         }
@@ -438,14 +568,18 @@ impl<B, S> Tcp<B, S> {
     }
 
     fn next_slot(&self, cursor: Conn) -> Option<Conn> {
-        self.slots
+        let (conn, _) = match self
+            .slots
             .range((Bound::Excluded(cursor), Bound::Unbounded))
             .next()
-            .or_else(|| self.slots.first_key_value())
-            .map(|(conn, _)| *conn)
+        {
+            Some(pair) => pair,
+            None => self.slots.first_key_value()?,
+        };
+        Some(*conn)
     }
 
-    fn store(&mut self, conn: Conn, mut slot: Slot<B>) {
+    fn store(&mut self, conn: Conn, mut slot: Slot<B, S>) {
         let remove;
         let deadline = match &mut slot.flow {
             Flow::Pending(p) => {
@@ -460,10 +594,7 @@ impl<B, S> Tcp<B, S> {
                 remove = l.terminal_sent && l.wire_done;
                 match l.socket.poll_at(&mut l.context) {
                     PollAt::Now => Some(self.now),
-                    PollAt::Time(t) => Some(Time(match u64::try_from(t.total_micros()) {
-                        Ok(t) => t,
-                        Err(_) => 0,
-                    })),
+                    PollAt::Time(t) => Some(Time(t.total_micros().max(0) as u64)),
                     PollAt::Ingress => None,
                 }
             }
@@ -510,28 +641,19 @@ impl<B, S> Tcp<B, S> {
     }
 }
 
-impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Tcp<B, S> {
-    fn process(&mut self, live: &mut Live, segment: &Segment<B>) {
-        if let Some((ip, _, _)) = decode(segment)
-            && let Some(bytes) = segment.bytes.as_ref().get(ip.header_len()..ip.buffer_len())
-            && let Ok(packet) = TcpPacket::new_checked(bytes)
-            && let Ok(tcp) = TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr())
-        {
-            let before = live.socket.state();
-            live.context.set_now(instant(self.now));
-            if let Some((ip, tcp)) =
-                live.socket
-                    .process(&mut live.context, &ip, &tcp, packet.options())
-            {
-                if self.reply.is_none() {
-                    self.reply = encode(ip, tcp);
-                } else {
-                    self.dropped = self.dropped.saturating_add(1);
-                }
+impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Tcp<B, R, S> {
+    fn process(&mut self, live: &mut Live<S>, segment: &Segment<B>) {
+        let before = live.socket.state();
+        live.context.set_now(instant(self.now));
+        if let Some(reply) = live.socket.process(&mut live.context, segment) {
+            if self.reply.is_none() {
+                self.reply = Some(reply);
+            } else {
+                self.dropped = self.dropped.saturating_add(1);
             }
-            if live.observe(before) {
-                self.completed = self.completed.saturating_add(1);
-            }
+        }
+        if live.observe(before) {
+            self.completed = self.completed.saturating_add(1);
         }
     }
 
@@ -543,25 +665,32 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Tcp<B, S> {
                 self.dropped = self.dropped.saturating_add(1);
             } else if let Some(conn) = self.pairs.get(&(local, remote)).copied() {
                 if let Some(mut slot) = self.slots.remove(&conn) {
-                    if let Flow::Live(live) = &mut slot.flow {
-                        if live.terminal == Terminal::None {
-                            self.process(live, &segment);
-                        }
+                    if let Flow::Live(live) = &mut slot.flow
+                        && live.terminal == Terminal::None
+                    {
+                        self.process(live, &segment);
                     }
                     self.store(conn, slot);
                 }
             } else if header.flags & (flags::SYN | flags::ACK | flags::RST | flags::FIN)
                 == flags::SYN
             {
-                let inbound = self.slots.values().filter(|s| s.inbound).count();
+                let mut inbound = 0usize;
+                for slot in self.slots.values() {
+                    let is_inbound = slot.inbound;
+                    if is_inbound {
+                        inbound = inbound.saturating_add(1);
+                    }
+                }
                 if self.half_open() >= self.limits.half_open || inbound >= self.limits.connections {
                     self.dropped = self.dropped.saturating_add(1);
                 } else if let Some(conn) = self.name() {
                     let mut options = [0; 40];
-                    if let Some(tcp) = segment.bytes.as_ref().get(ip.header_len()..ip.buffer_len())
-                        && let Ok(packet) = TcpPacket::new_checked(tcp)
+                    if let Some(transport) =
+                        segment.bytes.as_ref().get(ip.header_len()..ip.buffer_len())
+                        && let Ok(packet) = TcpPacket::new_checked(transport)
                         && let Ok(summary) = packet.options_summary()
-                        && let Some(bytes) = header.options.of(tcp)
+                        && let Some(bytes) = header.options.of(transport)
                         && let Some(out) = options.get_mut(..bytes.len())
                     {
                         out.copy_from_slice(bytes);
@@ -603,14 +732,7 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Tcp<B, S> {
                     self.dropped = self.dropped.saturating_add(1);
                 }
             } else if header.flags & flags::RST == 0 {
-                if let Some(bytes) = segment.bytes.as_ref().get(ip.header_len()..ip.buffer_len())
-                    && let Ok(packet) = TcpPacket::new_checked(bytes)
-                    && let Ok(tcp) = TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr())
-                {
-                    let (ip, tcp) =
-                        Socket::<smoltcp::socket::tcp::NoSegments>::rst_reply(&ip, &tcp);
-                    self.reply = encode(ip, tcp);
-                }
+                self.reply = S::rst_reply(&segment);
             }
         } else {
             self.dropped = self.dropped.saturating_add(1);
@@ -629,13 +751,9 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Tcp<B, S> {
                 && let Some(conn) = self.name()
                 && let Some(seed) = self.random.next()
                 && let Some(mut live) =
-                    Live::new(self.address, seed, self.limits.mtu, self.now, settings)
+                    Live::<S>::new(self.address, seed, self.limits.mtu, self.now, settings)
             {
-                if live
-                    .socket
-                    .connect(&mut live.context, remote, local)
-                    .is_err()
-                {
+                if !live.socket.connect(&mut live.context, remote, local) {
                     live.reset();
                 }
                 self.pairs.insert((local, remote), conn);
@@ -645,7 +763,7 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Tcp<B, S> {
                         local,
                         remote,
                         inbound: false,
-                        flow: Flow::Live(live),
+                        flow: Flow::Live(Box::new(live)),
                     },
                 );
             }
@@ -666,12 +784,17 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Tcp<B, S> {
                         if !p.rejected && !p.expired =>
                     {
                         if let Some(seed) = self.random.next()
-                            && let Some(mut live) =
-                                Live::new(self.address, seed, self.limits.mtu, self.now, settings)
+                            && let Some(mut live) = Live::<S>::new(
+                                self.address,
+                                seed,
+                                self.limits.mtu,
+                                self.now,
+                                settings,
+                            )
                         {
-                            if live.socket.listen(slot.local).is_ok() {
+                            if live.socket.listen(slot.local) {
                                 self.process(&mut live, &p.segment);
-                                slot.flow = Flow::Live(live);
+                                slot.flow = Flow::Live(Box::new(live));
                             } else {
                                 p.rejected = true;
                             }
@@ -682,11 +805,11 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Tcp<B, S> {
                     (
                         Flow::Pending(p),
                         Command::Reject { .. } | Command::Reset { .. } | Command::Close { .. },
-                    ) => {
+                    ) if !p.rejected && !p.expired => {
                         p.rejected = true;
                     }
                     (Flow::Live(l), Command::Read { more, .. })
-                        if l.terminal != Terminal::Reset =>
+                        if l.terminal != Terminal::Reset && !l.terminal_sent =>
                     {
                         l.credit.receive(more);
                     }
@@ -694,7 +817,7 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Tcp<B, S> {
                         Command::Write { bytes, .. } => {
                             let count = bytes.as_ref().len();
                             if !l.credit.write(count)
-                                || l.socket.send_slice(bytes.as_ref()) != Ok(count)
+                                || l.socket.write(bytes.as_ref()) != Some(count)
                             {
                                 l.reset();
                             }
@@ -727,7 +850,7 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Tcp<B, S> {
     }
 }
 
-impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> SM<Segment<B>> for Tcp<B, S> {
+impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> SM<Segment<B>> for Tcp<B, R, S> {
     fn step<I: Source<Segment<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let changed = self.advance(now);
         if self.reply.is_some() {
@@ -747,7 +870,7 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> SM<Segment<B>> for Tcp<B, S
     }
 }
 
-impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> SM<Command<B>> for Tcp<B, S> {
+impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> SM<Command<B>> for Tcp<B, R, S> {
     fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let changed = self.advance(now);
         match inputs.next() {
@@ -766,7 +889,9 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> SM<Command<B>> for Tcp<B, S
     }
 }
 
-impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Source<Event<B>> for Tcp<B, S> {
+impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Source<Event<B>>
+    for Tcp<B, R, S>
+{
     fn next(&mut self) -> Option<Event<B>> {
         let mut out = None;
         let mut left = self.slots.len();
@@ -802,7 +927,9 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Source<Event<B>> for Tcp<B,
     }
 }
 
-impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Source<Segment<B>> for Tcp<B, S> {
+impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Source<Segment<B>>
+    for Tcp<B, R, S>
+{
     fn next(&mut self) -> Option<Segment<B>> {
         if self.reply.is_some() {
             return self.reply.take();
@@ -815,31 +942,13 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, S: Source<u64>> Source<Segment<B>> for Tcp<
                 if let Some(mut slot) = self.slots.remove(&conn) {
                     match &mut slot.flow {
                         Flow::Pending(p) if p.rejected && !p.expired && !p.replied => {
-                            if let Some((ip, _, _)) = decode(&p.segment)
-                                && let Some(bytes) = p
-                                    .segment
-                                    .bytes
-                                    .as_ref()
-                                    .get(ip.header_len()..ip.buffer_len())
-                                && let Ok(packet) = TcpPacket::new_checked(bytes)
-                                && let Ok(tcp) =
-                                    TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr())
-                            {
-                                let (ip, tcp) =
-                                    Socket::<smoltcp::socket::tcp::NoSegments>::rst_reply(
-                                        &ip, &tcp,
-                                    );
-                                out = encode(ip, tcp);
-                            }
+                            out = S::rst_reply(&p.segment);
                             p.replied = true;
                         }
                         Flow::Live(l) => {
                             l.context.set_now(instant(self.now));
                             let before = l.socket.state();
-                            let _ = l.socket.dispatch(&mut l.context, |_, (ip, tcp)| {
-                                out = encode(ip, tcp);
-                                if out.is_some() { Ok(()) } else { Err(()) }
-                            });
+                            out = l.socket.dispatch(&mut l.context);
                             if l.observe(before) {
                                 self.completed = self.completed.saturating_add(1);
                             }
