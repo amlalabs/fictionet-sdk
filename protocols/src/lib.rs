@@ -55,5 +55,6 @@ pub mod ssh_host;
 #[path = "ssh/transport.rs"]
 pub mod ssh_transport;
 pub mod tcp;
+pub mod tls;
 pub mod udp;
 pub mod x509;
