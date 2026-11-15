@@ -1,223 +1,25 @@
-Files deleted before writing replacements, in deletion-only commits:
+The proofs in `Proofs.lean` apply to the Rust functions translated in
+`FictionetCore.lean`. Regenerate that file with `translate.sh` when changing
+core; the fork proofs use the existing translation without changing Rust.
 
-| File | Old lines |
-| --- | ---: |
-| `core/src/timers.rs` | 125 |
-| `core/src/entropy.rs` | 295 |
-| `verification/aeneas/core/FictionetCore.lean` | 311 |
-| `verification/aeneas/core/README.md` | 77 |
-| `verification/aeneas/core/lakefile.lean` | 9 |
+`EntropyProofs.fork_spec` reuses `fill_spec` and `from_seed_spec`.
+It proves that a fork takes exactly the first 32 remaining bytes as its seed,
+leaves exactly the suffix starting at byte 32 in the parent, and returns
+exactly the child produced by `Stream::from_seed` for that seed. The child's
+generator is the dependency's seed initializer result and its cache is
+exhausted.
 
-Files written:
+`EntropyProofs.fork_equal` uses that specification to prove that parents with
+equal remaining byte streams produce equal children and retain equal remaining
+byte streams. Both resulting parent cursors remain valid, allowing the same
+theorem to apply to each subsequent fork. Parent cache layouts and already
+consumed cache contents need not be equal.
 
-| File | Lines | Purpose |
-| --- | ---: | --- |
-| `core/src/timers.rs` | 177 | Rebuild the list with explicit slot movement; retain the heap implementation. |
-| `core/src/entropy.rs` | 301 | Parameterize `Stream` by its generator, retain block copies, and read words directly. |
-| `verification/aeneas/core/FictionetCore.lean` | 1651 | Unedited Aeneas output from the real source. |
-| `verification/aeneas/core/Proofs.lean` | 1167 | Statements, proofs, and axiom audits. |
-| `verification/aeneas/core/lakefile.lean` | 11 | Make the proofs the default build target. |
-| `verification/aeneas/core/README.md` | 426 | The complete report and reproduction commands. |
-
-No other source files or dependency manifests changed. The existing tests are
-unchanged. A temporary commit-message file was used with `git commit -F` and
-removed. No translation script was present in this directory; the reproduction
-commands below preserve the previous README's translation procedure. The
-protocols translation script is unchanged.
-
-Both required checks pass. Coverage remains incomplete for the heap and SHA
-derivation. The exact omissions are recorded below; a successful Lake build
-does not establish the missing laws.
-
-Commands and their output follow. Every Cargo invocation used
-`CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core-target`
-and the required systemd scope. Proof builds ran one at a time.
-
-`git merge --no-commit --no-ff main`:
-
-```text
-Already up to date.
-```
-
-The translation and proofs were rerun after this merge. `cargo fmt -p
-fictionet-core` exited successfully with no output.
-
-`cargo test -p fictionet-core`:
-
-```text
-   Compiling fictionet-core v0.1.0 (/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core/core)
-    Finished `test` profile [optimized + debuginfo] target(s) in 0.21s
-     Running unittests src/lib.rs (/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core-target/debug/deps/fictionet_core-8389cbcbeb2e9dbb)
-
-running 3 tests
-test entropy::tests::fork_and_rand_reads_keep_partial_bytes ... ok
-test entropy::tests::children_do_not_consume_or_depend_on_parent_draws ... ok
-
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-     Running tests/timers.rs (/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core-target/debug/deps/timers-4eff482332569ff1)
-
-running 1 test
-test seeded_operations_agree_and_obey_pending_deadlines ... ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
-
-     Running tests/use_ratelimit.rs (/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core-target/debug/deps/use_ratelimit-5b7f2799bda1745d)
-
-running 3 tests
-test burst_is_bounded_and_blocked_traffic_stays_at_the_host ... ok
-test fractional_refills_preserve_order_and_obey_the_token_envelope ... ok
-test idle_credit_is_capped_and_invalid_inputs_report_errors ... ok
-
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-     Running tests/world.rs (/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core-target/debug/deps/world-8635a0d03d3b299c)
-
-running 3 tests
-test an_unread_peer_leaves_writes_at_the_writer ... ok
-test byte_events_preserve_owned_data_and_the_selected_end ... ok
-test both_directions_deliver_each_write_in_order ... ok
-
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-   Doc-tests fictionet_core
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-```
-
-The final translation reported:
-
-```text
-[Info ] Imported: verification/aeneas/core/.lake/fictionet_core.llbc
-[Info ] Generated: verification/aeneas/core/FictionetCore.lean
-[Warn ] The crate contains extracted external, unknown definitions: we advise using the option -split-files to allow manually providing these definitions in separate files.
-[Info ] Total execution time: 0.665372 seconds
-```
-
-`lake build` in this directory reported the following build lines, together
-with the `#print axioms` results described below:
-
-```text
-✔ [3591/3595] Built FictionetCore (992ms)
-ℹ [3593/3595] Built Proofs (3.5s)
-Build completed successfully (3595 jobs).
-```
-
-`cargo bench -p fictionet-core --lib`:
-
-```text
-   Compiling typenum v1.20.1
-   Compiling zerocopy v0.8.63
-   Compiling cpufeatures v0.3.1
-   Compiling rand_core v0.10.1
-   Compiling cfg-if v1.0.5
-   Compiling hybrid-array v0.4.15
-   Compiling block-buffer v0.12.1
-   Compiling crypto-common v0.2.2
-   Compiling digest v0.11.3
-   Compiling sha2 v0.11.1
-   Compiling ppv-lite86 v0.2.21
-   Compiling rand_chacha v0.10.0
-   Compiling fictionet-core v0.1.0 (/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core/core)
-    Finished `bench` profile [optimized] target(s) in 1.70s
-     Running unittests src/lib.rs (/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core-target/release/deps/fictionet_core-ce5ce3c22434b4f1)
-
-running 3 tests
-test entropy::tests::children_do_not_consume_or_depend_on_parent_draws ... ignored
-test entropy::tests::fork_and_rand_reads_keep_partial_bytes ... ignored
-
-test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s
-```
-
-There are no benchmark cases. The benchmark harness omits ordinary tests;
-the normal test invocation above runs them. No ignore attributes were added.
-This command establishes no performance measurements.
-
-`cargo doc -p fictionet-core --no-deps`:
-
-```text
- Documenting fictionet-core v0.1.0 (/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core/core)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
-   Generated /home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core-target/doc/fictionet_core/index.html
-```
-
-`cargo clippy -p fictionet-core --no-deps` exited successfully with two style
-warnings about the explicit option matches:
-
-```text
-    Checking fictionet-core v0.1.0 (/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core/core)
-warning: manual implementation of `Option::map`
-   --> core/src/timers.rs:162:9
-    |
-162 | /         match self.entries[position].take() {
-163 | |             Some((_, key)) => Some(key),
-164 | |             None => None,
-165 | |         }
-    | |_________^ help: try: `self.entries[position].take().map(|(_, key)| key)`
-    |
-    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_map
-    = note: `#[warn(clippy::manual_map)]` on by default
-
-warning: manual implementation of `Option::map`
-   --> core/src/timers.rs:172:9
-    |
-172 | /         match &self.entries[self.len - 1] {
-173 | |             Some((deadline, _)) => Some(*deadline),
-174 | |             None => None,
-175 | |         }
-    | |_________^ help: try: `self.entries[self.len - 1].as_ref().map(|(deadline, _)| *deadline)`
-    |
-    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_map
-
-warning: `fictionet-core` (lib) generated 2 warnings (run `cargo clippy --fix --lib -p fictionet-core -- --no-deps` to apply 2 suggestions)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
-```
-
-What did not fit, and functions without a theorem:
-
-| Function | Reason |
-| --- | --- |
-| `Stream::random_f64` | Aeneas rejects the floating-point division with `Invalid inputs for binop`; explicitly excluded. |
-| `TimerHeap::default` | The map and heap constructors are external declarations with no empty-container laws. |
-| `TimerHeap::discard_stale` | Map lookup, heap peek/pop, and option equality have no behavioral models. |
-| `TimerHeap::set` | Map insertion and heap push have no behavioral models. |
-| `TimerHeap::cancel` | Map removal has no behavioral model. |
-| `TimerHeap::pop_due` | Stale-entry removal, heap operations, and option question-mark operations lack models. |
-| `TimerHeap::next_deadline` | Stale-entry removal and heap peek lack models. |
-| `entropy::tests::children_do_not_consume_or_depend_on_parent_draws` | A test-only example, excluded from the library MIR; its SHA-dependent claims remain outside the proof. |
-| `entropy::tests::fork_and_rand_reads_keep_partial_bytes` | A test-only example, excluded from the library MIR; general byte-consumption properties are proved by `fill_spec` and the word-read theorems. |
-
-The heap bodies are included in the checked translation to make the missing
-models visible. No behavioral assumptions about these external container
-declarations were invented. Completing their proofs needs verified library
-models or an approved dependency interface. `TimerList` uses neither those
-declarations nor the previously unsupported vector operations in its proofs.
-
-SHA remains concrete and unproved. Making the existing `Digest` trait a type
-parameter would still expose the unsupported associated types; an alternative
-hashing interface was not introduced. This part of the requested dependency
-generalization remains unfinished. The generator dependency is parameterized
-using the existing `Rng` and `SeedableRng` traits, with ChaCha20 as its default.
-
-Derived implementations have no separate theorems, as requested: the generated
-`clone`, `fmt`, `eq`, and `assert_fields_are_eq` methods on `Label` and `Bytes`;
-the same methods plus `partial_cmp`, `cmp`, and `hash` on `Time`; and `Stream`'s
-derived `clone`. Empty marker implementations and trait declarations have no
-handwritten method body. `Bytes::End` and `Bytes::Reset` have no transition
-code in core, so there is no absorbing-state theorem to prove for that enum.
-
-Remaining limits include crypto quality, SHA domain separation, unconditional
-termination and probabilistic uniformity of rejection sampling, and heap laws.
-An arbitrary deterministic generator can reject forever. The range theorem
-allows divergence and proves that any returned result is in range; it does
-not assume fairness or assert uniform randomness. No test failure was hidden,
-and no test input or assertion was changed.
-
-The statements and their assumptions follow. All operational theorems use
-the Aeneas translation of the real Rust functions. Mathematical helper
-definitions are confined to Lean.
+These theorems quantify over any generator satisfying the existing
+`GeneratorLaw` and any seed initializer satisfying `seedLaw`: initializing
+each seed returns normally with `init seed`. They do not assume that distinct
+seeds or forks give distinct children, or that the generator is cryptographically
+secure. The seed equality is proved from all 32 bytes in order.
 
 For machines, `FIFO` specifies that `next` removes the oldest held item and
 leaves an empty source unchanged. `Pulls` records only successful calls to
@@ -301,6 +103,8 @@ byte values are permitted; the proofs preserve positions, order, and counts.
 | `fill_spec` | `Stream::fill` terminates, fills every position in order, preserves output length and cache bounds, and leaves exactly the remaining suffix. | `GeneratorLaw` and cache invariant. |
 | `fill_split` | Two reads equal one combined read in output bytes and future byte stream. | The preceding assumptions and equal combined buffer lengths. |
 | `fill_blocks` | The full read property holds for any total deterministic block implementation, using its canonical byte-stream interpretation. | Only the dependency's full-block draw law and the cache invariant. |
+| `fork_spec` | `Stream::fork` terminates, consumes exactly the next 32 bytes, leaves exactly the parent suffix, and returns the stream obtained by seeding with those bytes. | `GeneratorLaw`, valid parent cursor, and a total seed initializer satisfying `seedLaw`. |
+| `fork_equal` | Equal remaining byte streams produce exactly equal children and leave equal remaining parent streams with valid cursors, so the theorem applies repeatedly. | The preceding assumptions for both parents and pointwise equality of their remaining bytes. |
 | `random_u64_spec` | `random_u64` consumes exactly eight bytes and decodes them little-endian. | `GeneratorLaw` and cache invariant. |
 | `try_next_u64_spec` | `try_next_u64` has the same consumption and result and returns no entropy error. | The preceding assumptions. |
 | `try_next_u32_spec` | `try_next_u32` consumes exactly four bytes, decodes them little-endian, and returns no entropy error. | The preceding assumptions. |
@@ -312,10 +116,11 @@ byte values are permitted; the proofs preserve positions, order, and counts.
 | `new_spec` | `Stream::new` uses the supplied seed conversion and initializer and starts with exhausted cache. | Both the conversion and concrete opaque ChaCha initializer return the stated values. |
 | `hash_unread` | `Stream::hash` ignores consumed cache contents and gives the same hasher state for equal generator states and unread suffixes. | Valid cursors, equal generator states, equal unread suffixes, and the explicit hasher-state model; no hashing algorithm law is assumed. |
 
-The axiom audit lists `propext`, `Classical.choice`, and `Quot.sound`. There
-are no project axioms or proof holes. All machine, list, generic stream,
-equality, and rejection-sampling proofs depend only on those logical axioms.
-The three concrete boundary proofs have these additional dependencies:
+The fork axiom audits list only `propext`, `Classical.choice`, and
+`Quot.sound`. There are no added axioms or proof holes. The machine, list,
+generic stream, equality, and rejection-sampling proofs use those same standard
+logical axioms. The existing concrete boundary proofs additionally use the
+following generated declarations:
 
 | Proof | Additional generated declarations used |
 | --- | --- |
@@ -328,92 +133,13 @@ no definitions or correctness axioms were supplied for them. The concrete
 boundary theorems require no claims about their internals. They establish
 the constructor's cache handling and formatting/hashing independence only.
 
-The complete additional standard-library declarations in the generated file
-are below. The heap-related ones are unused by the proved list laws:
+The heap operations remain outside the proved list laws. Rejection sampling
+has partial correctness only: an arbitrary generator can reject forever.
 
-```text
-Array.Insts.CoreHashHash.hash
-core.cmp.Reverse.Insts.CoreCmpPartialEqReverse.eq
-core.cmp.Reverse.Insts.CoreCmpEq.assert_fields_are_eq
-core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.gt
-core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.lt
-core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.partial_cmp
-core.cmp.Reverse.Insts.CoreCmpOrd.cmp
-Never.Insts.CoreFmtDisplay.fmt
-Never.Insts.CoreFmtDebug.fmt
-core.fmt.builders.DebugStruct
-core.fmt.builders.DebugStruct.finish_non_exhaustive
-core.fmt.Formatter.debug_struct
-U8.Insts.CoreHashHash.hash
-U64.Insts.CoreHashHash.hash
-U128.Insts.CoreHashHash.hash
-Slice.Insts.CoreHashHash.hash
-core.option.Option.Insts.CoreCmpPartialEqOption.eq
-core.option.Option.Insts.CoreOpsTry_traitTry.branch
-core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-Pair.Insts.CoreCmpOrd.cmp
-Pair.Insts.CoreCmpPartialOrdPair.gt
-Pair.Insts.CoreCmpPartialOrdPair.lt
-Pair.Insts.CoreCmpPartialOrdPair.partial_cmp
-Pair.Insts.CoreCmpPartialEqPair.eq
-alloc.collections.binary_heap.BinaryHeap
-alloc.collections.binary_heap.BinaryHeapTGlobal.new
-alloc.collections.binary_heap.BinaryHeap.pop
-alloc.collections.binary_heap.BinaryHeap.push
-alloc.collections.binary_heap.BinaryHeap.peek
-alloc.collections.btree.map.BTreeMap
-alloc.collections.btree.map.BTreeMapKVGlobal.new
-alloc.collections.btree.map.BTreeMap.get
-alloc.collections.btree.map.BTreeMap.insert
-alloc.collections.btree.map.BTreeMap.remove
-```
-
-The remaining generated declarations are the ChaCha type, constructor and
-three accessors already listed in the concrete boundary proofs. The imported
-Aeneas library also provides its abstract formatter and standard models;
-the per-theorem `#print axioms` commands check the transitive dependencies.
-
-To reproduce, run from the repository root. First build the actual crate's
-dependencies using Charon's full-MIR sysroot:
+Run the proof build from this directory:
 
 ```bash
-export CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-core-target
-charon=/home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon
-proof=verification/aeneas/core
-sysroot=$("$charon" print-sysroot)
-RUSTUP_TOOLCHAIN=nightly-2026-09-17 RUSTFLAGS="--sysroot $sysroot" \
-  systemd-run --user --scope --quiet --slice=fictionet-build.slice -p MemoryMax=16G \
-  cargo build -p fictionet-core --target x86_64-unknown-linux-gnu
-
-deps=()
-for dir in "$CARGO_TARGET_DIR"/x86_64-unknown-linux-gnu/debug/build/*/*/out; do
-  deps+=(-L "dependency=$dir")
-done
-rand_meta="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/debug/build/rand_chacha/4753afcfcca3c227/out/librand_chacha-4753afcfcca3c227.rmeta"
-sha_meta="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/debug/build/sha2/e62be84c6398bab6/out/libsha2-e62be84c6398bab6.rmeta"
-items=(--start-from crate::Time --start-from crate::Source --start-from crate::SM
-  --start-from crate::FromIter --start-from '{impl crate::Source for crate::FromIter}'
-  )
-for timer in TimerList TimerHeap; do
-  items+=(--start-from "{impl crate::timers::Timers for crate::timers::$timer}"
-    --start-from "{impl core::default::Default for crate::timers::$timer}")
-done
-for method in new fill random_u64 random_below; do
-  items+=(--start-from "crate::entropy::_::$method")
-done
-for trait in rand_chacha::rand_core::TryRng rand_chacha::rand_core::SeedableRng \
-    core::cmp::PartialEq core::fmt::Debug core::hash::Hash; do
-  items+=(--start-from "{impl $trait for crate::entropy::Stream}")
-done
-mkdir -p "$proof/.lake"
-"$charon" rustc --preset=aeneas --error-on-warnings "${items[@]}" \
-  --include 'core::num::_::wrapping_neg' \
-  --exclude 'crate::entropy::_::random_f64' \
-  --exclude 'crate::entropy::_::child' \
-  --dest-file "$proof/.lake/fictionet_core.llbc" -- \
-  --crate-name fictionet_core --crate-type lib --edition=2024 core/src/lib.rs \
-  "${deps[@]}" --extern "rand_chacha=$rand_meta" --extern "sha2=$sha_meta"
-/home/souvik/tools/aeneas/bin/aeneas -backend lean -no-progress-bar \
-  -warnings-as-errors -abort-on-error -dest "$proof" "$proof/.lake/fictionet_core.llbc"
-(cd "$proof" && lake build)
+lake build
 ```
+
+The build includes `#print axioms` for both fork theorems.
