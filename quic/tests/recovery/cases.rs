@@ -428,8 +428,10 @@ fn a_refused_input_changes_nothing() {
         last: 2,
     })
     .unwrap();
+    let (mem, machine) = run.mem.fork(&run.machine);
     let mut twin = Run {
-        machine: run.machine.clone(),
+        machine,
+        mem,
         now: run.now,
         last: run.last,
     };

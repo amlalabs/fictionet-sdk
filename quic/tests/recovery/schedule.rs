@@ -1,7 +1,7 @@
 //! Random runs of events, each a function of its seed alone, and the
 //! harness that plays one into a machine.
 
-use fictionet_core::Time;
+use fictionet_core::{Heap, Mem, Time};
 use fictionet_quic::recovery::{
     Controller, Error, Gave, Input, Output, Packet, Recovery, Role, Space,
 };
@@ -152,21 +152,25 @@ pub enum Told {
 /// A machine and the clock it is stepped on.
 pub struct Run<C: Controller> {
     pub machine: Recovery<C>,
+    pub mem: Mem<Heap>,
     pub now: u64,
     pub last: Option<Output>,
 }
 
 impl<C: Controller> Run<C> {
     pub fn new(role: Role, controller: C) -> Self {
+        let mem = Mem::heap(usize::MAX);
+        let machine = Recovery::new(mem.root(), role, controller);
         Run {
-            machine: Recovery::new(role, controller),
+            machine,
+            mem,
             now: 1_000_000_000,
             last: None,
         }
     }
 
     pub fn step(&mut self, input: Input) -> Result<Output, Error> {
-        let output = self.machine.step(Time(self.now), input)?;
+        let output = self.machine.step(&mut self.mem, Time(self.now), input)?;
         self.last = Some(output);
         Ok(output)
     }
