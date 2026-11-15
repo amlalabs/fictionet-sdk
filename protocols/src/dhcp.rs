@@ -459,7 +459,7 @@ mod tests {
             backing.extend([opt::MESSAGE_TYPE, 1, DISCOVER]);
             backing.extend(&bytes);
             backing.extend([opt::PAD]);
-            // dhcproto keeps only the last duplicate. RFC 3396 section 4
+            // dhcproto keeps only the last duplicate. RFC 3396 section 7
             // requires concatenation, so agreement uses single fragments.
             backing.extend(&bytes);
             backing.push(opt::END);
