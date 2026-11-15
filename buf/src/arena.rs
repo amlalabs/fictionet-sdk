@@ -6,7 +6,7 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 
-use crate::{FIXED_PLACES, Fork, Seq};
+use crate::{FIXED_PLACES, Seq};
 
 #[cfg(all(verus_keep_ghost, verus_arena))]
 use vstd::prelude::*;
@@ -115,6 +115,7 @@ impl<T> Id<T> {
     }
 }
 
+/// A copy of an id names, in a copy of its arena, the copy of its value.
 impl<T> Clone for Id<T> {
     fn clone(&self) -> Id<T> {
         *self
@@ -179,13 +180,6 @@ impl<T> fmt::Debug for Id<T> {
     }
 }
 
-/// An id forks to itself: it names the forked value in the forked arena.
-impl<T> Fork for Id<T> {
-    fn fork(&self) -> Id<T> {
-        *self
-    }
-}
-
 /// Values reached by [`Id`]s: a list of slots, each holding a value or
 /// free, with a generation that moves on every time its value is removed.
 ///
@@ -222,7 +216,7 @@ pub struct Arena<T, const N: usize = FIXED_PLACES> {
 
 /// One place in an arena: the value it holds, if any, and the generation
 /// of the id that names it.
-#[derive(Fork, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 struct Slot<T> {
     generation: u32,
@@ -617,11 +611,11 @@ impl<T: fmt::Debug, const N: usize> fmt::Debug for Arena<T, N> {
 /// generation, with the same slots free and the same room for more: every
 /// id resolves in the fork as it does here, the fork gives the next value
 /// the id this arena would, and it allocates again when this arena would.
-impl<T: Fork, const N: usize> Fork for Arena<T, N> {
-    fn fork(&self) -> Arena<T, N> {
+impl<T: Clone, const N: usize> Clone for Arena<T, N> {
+    fn clone(&self) -> Arena<T, N> {
         Arena {
-            slots: self.slots.fork(),
-            free: self.free.fork(),
+            slots: self.slots.clone(),
+            free: self.free.clone(),
             live: self.live,
         }
     }

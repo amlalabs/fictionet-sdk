@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, VecDeque};
 use std::ops::RangeBounds;
 
 use super::FIXED_PLACES;
-use crate::Fork;
 
 pub(super) mod indexed;
 
@@ -15,7 +14,7 @@ pub use indexed::{IndexedArena, IndexedTable};
 use vstd::prelude::*;
 
 /// A sequence of items, added and taken at the end.
-#[derive(Fork, PartialEq, Eq, Hash)]
+#[derive(PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_store), verus_verify)]
 pub struct Seq<T, const N: usize = FIXED_PLACES>(Vec<T>);
 
@@ -148,8 +147,17 @@ impl<T, const N: usize> Default for Seq<T, N> {
     }
 }
 
+/// A clone has the same room, so it grows at the calls its original does.
+impl<T: Clone, const N: usize> Clone for Seq<T, N> {
+    fn clone(&self) -> Seq<T, N> {
+        let mut items = Vec::with_capacity(self.0.capacity());
+        items.extend(self.0.iter().cloned());
+        Seq(items)
+    }
+}
+
 /// A queue: items go in at the back and come out at the front.
-#[derive(Fork, PartialEq, Eq, Hash)]
+#[derive(PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_store), verus_verify)]
 pub struct Fifo<T, const N: usize = FIXED_PLACES>(VecDeque<T>);
 
@@ -226,8 +234,17 @@ impl<T, const N: usize> Default for Fifo<T, N> {
     }
 }
 
+/// A clone has the same room, so it grows at the calls its original does.
+impl<T: Clone, const N: usize> Clone for Fifo<T, N> {
+    fn clone(&self) -> Fifo<T, N> {
+        let mut items = VecDeque::with_capacity(self.0.capacity());
+        items.extend(self.0.iter().cloned());
+        Fifo(items)
+    }
+}
+
 /// Values by key, kept in key order.
-#[derive(Fork, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_store), verus_verify)]
 pub struct Table<K, V, const N: usize = FIXED_PLACES>(BTreeMap<K, V>);
 

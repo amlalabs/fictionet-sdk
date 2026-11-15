@@ -1,14 +1,4 @@
-//! Derives for the traits in `fictionet-buf`, and `steps!` for the world
-//! core.
-//!
-//! `#[derive(Fork)]` writes a `Fork` that forks every field. A field that
-//! is an `Arc` around something never written is marked `#[fork(share)]`,
-//! and its fork is a clone of the pointer. The mark is refused on a field
-//! whose type is not written as an `Arc`, and a field written as an `Arc`
-//! without it is refused too.
-//!
-//! The written code names `::fictionet_buf`, so a crate that derives
-//! depends on `fictionet-buf` by that name.
+//! `steps!` for the world core.
 //!
 //! `steps!` writes a script of waits as a plain enum that is a step of a
 //! Fictionet world, with one variant for each wait. Its code names
@@ -17,6 +7,7 @@
 mod steps;
 
 use proc_macro::TokenStream;
+use syn::parse_macro_input;
 
 /// Writes a script of waits as a plain enum: a step of a Fictionet world
 /// with a variant for each wait, which holds the step waited on and the
@@ -25,7 +16,7 @@ use proc_macro::TokenStream;
 /// ```text
 /// steps! {
 ///     /// What the script does.
-///     #[derive(Fork)]
+///     #[derive(Clone)]
 ///     pub struct Echo: Step<State, Procs>(end: LinkEnd) -> u8 {
 ///         let got = <- recv(end): Recv;          // waits on a step, and binds its output
 ///         let byte: u8 = match got {             // an ordinary statement, with a branch
@@ -41,8 +32,8 @@ use proc_macro::TokenStream;
 /// The head names the enum, the world it runs in as `Step<State, Procs>`
 /// (generic parameters go after the name, as in `Echo<S, P>: Step<S, P>`,
 /// with a `where` clause after the output), the script's inputs, which
-/// `new` takes, and its output. Attributes, such as a derive of `Fork`
-/// for a script whose steps and kept values fork, go on the enum. A wait
+/// `new` takes, and its output. Attributes, such as a derive of `Clone`
+/// for a script whose steps and kept values clone, go on the enum. A wait
 /// is `<- step: Type;`, with the type of the step it waits on.
 ///
 /// Which values cross each wait is worked out from the script: a value
@@ -90,266 +81,4 @@ pub fn steps(input: TokenStream) -> TokenStream {
     steps::expand(script)
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
-}
-use proc_macro2::TokenStream as Tokens;
-use quote::{format_ident, quote, quote_spanned};
-use syn::spanned::Spanned;
-use syn::visit::Visit;
-use syn::{Data, DeriveInput, Fields, Ident, Type, parse_macro_input};
-
-/// Writes a `Fork` that forks each field. A field whose type names one of
-/// the type's generic parameters adds a bound that its type is `Fork`, so
-/// a field of an associated type needs nothing more. A field whose type
-/// names the type itself, as a list's next node does, bounds the
-/// parameters it names instead, since a bound on the field's type would
-/// ask for the impl being written. A field marked `#[fork(share)]` must have a type
-/// written as a path ending in `Arc` with one type argument, such as
-/// `Arc<T>` or `std::sync::Arc<T>`; an alias is refused, since a derive
-/// sees only how a type is written. Its fork is a clone of the pointer,
-/// which a type of that name that is not std's `Arc` fails to match, and
-/// it adds no bound. A field written as an `Arc` without the mark is
-/// refused, since `Arc` has no `Fork`: the error says to mark it, or to
-/// hold the value itself.
-#[proc_macro_derive(Fork, attributes(fork))]
-pub fn derive_fork(input: TokenStream) -> TokenStream {
-    let input = parse_macro_input!(input as DeriveInput);
-    match fork(&input) {
-        Ok(tokens) => tokens.into(),
-        Err(error) => error.to_compile_error().into(),
-    }
-}
-
-fn fork(input: &DeriveInput) -> syn::Result<Tokens> {
-    let params: Vec<Ident> = input
-        .generics
-        .type_params()
-        .map(|param| param.ident.clone())
-        .collect();
-    let mut bounds = Bounds {
-        name: &input.ident,
-        params: &params,
-        types: Vec::new(),
-    };
-    let kind = match &input.data {
-        Data::Enum(_) => "an enum",
-        Data::Struct(_) => "a struct",
-        Data::Union(_) => "a union",
-    };
-    misplaced(&input.attrs, kind)?;
-    let body = match &input.data {
-        Data::Struct(data) => {
-            let (pattern, forked) = fork_fields(quote!(Self), &data.fields, &mut bounds)?;
-            quote!(let #pattern = self; #forked)
-        }
-        Data::Enum(data) if data.variants.is_empty() => quote!(match *self {}),
-        Data::Enum(data) => {
-            let mut arms = Vec::new();
-            for variant in &data.variants {
-                misplaced(&variant.attrs, "a variant")?;
-                let name = &variant.ident;
-                let (pattern, forked) =
-                    fork_fields(quote!(Self::#name), &variant.fields, &mut bounds)?;
-                arms.push(quote!(#pattern => #forked,));
-            }
-            quote!(match self { #(#arms)* })
-        }
-        Data::Union(data) => {
-            return Err(syn::Error::new(
-                data.union_token.span,
-                "Fork cannot be derived for a union: which field is live is not known",
-            ));
-        }
-    };
-    let name = &input.ident;
-    let (impl_generics, type_generics, _) = input.generics.split_for_impl();
-    let predicates = bounds.predicates(&input.generics, quote!(::fictionet_buf::Fork));
-    Ok(quote! {
-        impl #impl_generics ::fictionet_buf::Fork for #name #type_generics
-        where #(#predicates,)*
-        {
-            fn fork(&self) -> Self {
-                #body
-            }
-        }
-    })
-}
-
-/// A pattern that binds every field by reference, written with braces so
-/// it fits named, tuple and unit shapes alike, and the value built from
-/// their forks.
-fn fork_fields(
-    path: Tokens,
-    fields: &Fields,
-    bounds: &mut Bounds<'_>,
-) -> syn::Result<(Tokens, Tokens)> {
-    let mut parts = Vec::new();
-    let mut forks = Vec::new();
-    for (index, field) in fields.iter().enumerate() {
-        let binding = format_ident!("__fork_{}", index);
-        let (member, named) = match &field.ident {
-            Some(name) => (syn::Member::Named(name.clone()), format!("`{name}`")),
-            None => (syn::Member::Unnamed(index.into()), format!("field {index}")),
-        };
-        let forked = if shared(field)? {
-            if !is_arc(&field.ty) {
-                return Err(syn::Error::new_spanned(
-                    &field.ty,
-                    format!(
-                        "{named} is marked #[fork(share)], but its type is not written as \
-                         `Arc<..>` or a path ending in `Arc<..>`, such as `std::sync::Arc<..>`: \
-                         only what an `Arc` points to can be shared between forks, and an alias \
-                         for one is not accepted, since the derive sees only how a type is \
-                         written"
-                    ),
-                ));
-            }
-            // A clone of the pointer, which a type written as `Arc<..>`
-            // that is not std's `Arc` fails to match, at the field.
-            quote_spanned!(field.ty.span()=> ::fictionet_buf::__fork_share(#binding))
-        } else {
-            if is_arc(&field.ty) {
-                return Err(syn::Error::new_spanned(
-                    &field.ty,
-                    format!(
-                        "{named} is written as an `Arc`, which has no Fork: mark it \
-                         #[fork(share)] if what it points to is never written, or hold the value \
-                         itself so that each fork has its own"
-                    ),
-                ));
-            }
-            bounds.note(&field.ty);
-            quote!(::fictionet_buf::Fork::fork(#binding))
-        };
-        parts.push(quote!(#member: #binding));
-        forks.push(quote!(#member: #forked));
-    }
-    Ok((quote!(#path { #(#parts,)* }), quote!(#path { #(#forks,)* })))
-}
-
-/// Whether the field is marked `#[fork(share)]`.
-fn shared(field: &syn::Field) -> syn::Result<bool> {
-    let mut share = false;
-    for attr in field.attrs.iter().filter(|a| a.path().is_ident("fork")) {
-        attr.parse_nested_meta(|meta| {
-            if meta.path.is_ident("share") {
-                share = true;
-                Ok(())
-            } else {
-                let name = meta
-                    .path
-                    .get_ident()
-                    .map_or_else(|| "this".to_string(), |ident| format!("`{ident}`"));
-                Err(meta.error(format!(
-                    "#[fork(..)] on a field takes only `share`, not {name}"
-                )))
-            }
-        })?;
-    }
-    Ok(share)
-}
-
-/// Refuses `#[fork(..)]` among `attrs`, which belong to `kind`: a struct,
-/// an enum or a variant. The attribute means something only on a field.
-fn misplaced(attrs: &[syn::Attribute], kind: &str) -> syn::Result<()> {
-    match attrs.iter().find(|a| a.path().is_ident("fork")) {
-        Some(attr) => Err(syn::Error::new_spanned(
-            attr,
-            format!("#[fork(..)] goes on a field, not on {kind}"),
-        )),
-        None => Ok(()),
-    }
-}
-
-/// Whether a field's type is written as an `Arc`: a path whose last part
-/// is `Arc` with one type argument. An alias is not seen through. What
-/// the path names is checked by the compiler, through the clone the
-/// derive writes for it.
-fn is_arc(ty: &Type) -> bool {
-    match ty {
-        Type::Group(group) => is_arc(&group.elem),
-        Type::Paren(paren) => is_arc(&paren.elem),
-        Type::Path(path) if path.qself.is_none() => path.path.segments.last().is_some_and(|last| {
-            last.ident == "Arc"
-                && matches!(&last.arguments, syn::PathArguments::AngleBracketed(args)
-                        if args.args.len() == 1)
-        }),
-        _ => false,
-    }
-}
-
-/// The types that need the derived trait as a bound: the field types that
-/// name a generic parameter, or, for a field whose type names the type
-/// being derived, the parameters it names.
-struct Bounds<'a> {
-    name: &'a Ident,
-    params: &'a [Ident],
-    types: Vec<Type>,
-}
-
-impl Bounds<'_> {
-    fn note(&mut self, ty: &Type) {
-        let mut finds = Finds {
-            name: self.name,
-            params: self.params,
-            found: Vec::new(),
-            recursive: false,
-        };
-        finds.visit_type(ty);
-        if finds.recursive {
-            for param in finds.found {
-                self.bound(syn::parse_quote!(#param));
-            }
-        } else if !finds.found.is_empty() {
-            self.bound(ty.clone());
-        }
-    }
-
-    fn bound(&mut self, ty: Type) {
-        if !self.types.contains(&ty) {
-            self.types.push(ty);
-        }
-    }
-
-    /// The type's own where clause, and a bound that each noted type
-    /// implements `bound`.
-    fn predicates(&self, generics: &syn::Generics, bound: Tokens) -> Vec<Tokens> {
-        let mut predicates: Vec<Tokens> = generics
-            .where_clause
-            .iter()
-            .flat_map(|clause| clause.predicates.iter().map(|p| quote!(#p)))
-            .collect();
-        for ty in &self.types {
-            predicates.push(quote!(#ty: #bound));
-        }
-        predicates
-    }
-}
-
-/// The generic parameters a type names, and whether it names the type
-/// being derived.
-struct Finds<'a> {
-    name: &'a Ident,
-    params: &'a [Ident],
-    found: Vec<Ident>,
-    recursive: bool,
-}
-
-impl<'ast> Visit<'ast> for Finds<'_> {
-    fn visit_path(&mut self, path: &'ast syn::Path) {
-        if let Some(first) = path.segments.first()
-            && self.params.contains(&first.ident)
-            && !self.found.contains(&first.ident)
-        {
-            self.found.push(first.ident.clone());
-        }
-        if path
-            .segments
-            .iter()
-            .any(|segment| segment.ident == *self.name)
-            || path.is_ident("Self")
-        {
-            self.recursive = true;
-        }
-        syn::visit::visit_path(self, path);
-    }
 }

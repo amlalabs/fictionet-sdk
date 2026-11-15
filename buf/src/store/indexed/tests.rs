@@ -11,11 +11,10 @@ use super::super::FIXED_PLACES;
 use super::super::tests::{SMALL, every_sequence};
 use super::super::{fixed, grown};
 use super::Keys;
-use crate::Fork;
 
 /// A value that names up to three keys, with repeats, and a payload that
 /// names none.
-#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+#[derive(Debug, PartialEq, Eq, Hash, Clone)]
 struct Named {
     names: [Option<u8>; 3],
     payload: u32,
@@ -92,7 +91,7 @@ fn arenas_agree<const N: usize>() {
                         names: names(call),
                         payload: step as u32,
                     };
-                    let id = tree.insert(value.fork());
+                    let id = tree.insert(value.clone());
                     assert_eq!(id, scan.insert(value));
                     put.push(id);
                 }
@@ -121,7 +120,7 @@ fn arenas_agree<const N: usize>() {
                     }
                 }
                 _ => {
-                    let (tree_fork, scan_fork) = (tree.fork(), scan.fork());
+                    let (tree_fork, scan_fork) = (tree.clone(), scan.clone());
                     assert!(tree == tree_fork && scan == scan_fork);
                     assert_eq!(hash(&tree), hash(&tree_fork));
                     tree = tree_fork;
@@ -176,7 +175,7 @@ fn tables_agree<const N: usize>() {
                             names: names(call),
                             payload: step as u32,
                         };
-                        assert_eq!(tree.insert(at, value.fork()), scan.insert(at, value));
+                        assert_eq!(tree.insert(at, value.clone()), scan.insert(at, value));
                     }
                 }
                 8 | 9 => {
@@ -195,7 +194,7 @@ fn tables_agree<const N: usize>() {
                     }
                 }
                 _ => {
-                    let (tree_fork, scan_fork) = (tree.fork(), scan.fork());
+                    let (tree_fork, scan_fork) = (tree.clone(), scan.clone());
                     assert!(tree == tree_fork && scan == scan_fork);
                     assert_eq!(hash(&tree), hash(&tree_fork));
                     tree = tree_fork;
@@ -226,7 +225,7 @@ fn a_replaced_value_is_found_under_its_new_keys_and_a_fork_keeps_the_old() {
         names: [Some(0), Some(0), None],
         payload: 7,
     });
-    let original = tree.fork();
+    let original = tree.clone();
     let replaced = tree.replace(
         id,
         Named {
