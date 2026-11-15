@@ -568,6 +568,15 @@ pub struct Socket<'a, O = NoSegments> {
 
 const DEFAULT_MSS: usize = 536;
 
+/// Payload on a keep-alive probe, both forms permitted by RFC 1122 section 4.2.3.6.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeepAlivePayload {
+    /// Send only the acknowledgment with the preceding sequence number.
+    Empty,
+    /// Include one garbage byte for peers that require it.
+    OneByte,
+}
+
 /// Transport choices supplied by the world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -593,6 +602,8 @@ pub struct Settings {
     pub window_update_ratio: u16,
     /// Minimum interval between challenge acknowledgments on one socket.
     pub challenge_ack_interval: Duration,
+    /// Whether keep-alive probes include a garbage byte.
+    pub keep_alive_payload: KeepAlivePayload,
 }
 
 impl Default for Settings {
@@ -609,6 +620,7 @@ impl Default for Settings {
             ack_inclusive: true,
             window_update_ratio: 2,
             challenge_ack_interval: Duration::from_secs(1),
+            keep_alive_payload: KeepAlivePayload::OneByte,
         }
     }
 }
@@ -1121,6 +1133,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             // until the next packet, unless we wind up the timer explicitly.
             self.timer.set_keep_alive();
         }
+    }
+
+    /// Starts the configured idle interval at `timestamp` for an established
+    /// socket whose keep-alive setting changed outside packet processing.
+    pub fn restart_keep_alive(&mut self, timestamp: Instant) {
+        self.timer.rewind_keep_alive(timestamp, self.keep_alive);
     }
 
     /// Return the time-to-live (IPv4) or hop limit (IPv6) value used in outgoing packets.
@@ -2723,7 +2741,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
         let is_keep_alive = if self.timer.should_keep_alive(cx.now()) && repr.is_empty() {
             repr.seq_number = repr.seq_number - 1;
-            repr.payload = b"\x00"; // RFC 1122 says we should do this
+            repr.payload = match self.settings.keep_alive_payload {
+                KeepAlivePayload::Empty => &[],
+                KeepAlivePayload::OneByte => b"\x00",
+            };
             true
         } else {
             false
