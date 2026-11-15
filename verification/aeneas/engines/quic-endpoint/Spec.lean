@@ -227,7 +227,7 @@ inductive MachineStep (crypto : Crypto) : State → Action → Observation → S
         (replace b { b with received := none } s)
   | receive (s b p) (present : b ∈ s.connections) (active : b.phase = .active)
       (destination : p.destination = b.id) (room : b.received = none)
-      (version : p.long = false ∨ p.version = versionNumber b.version) :
+      (version : p.long = false ∨ (p.version = versionNumber b.version ∧ p.source = b.remoteId)) :
       MachineStep crypto s (.datagram p) .consumed (replace b { b with received := some p } s)
   | receiveInitial (s b p) (present : b ∈ s.connections) (active : b.phase = .active)
       (initial : Initial p b.version) (original : p.destination = b.original)

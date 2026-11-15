@@ -2353,10 +2353,10 @@ def quic_endpoint.Slot.matches_reset
     else ok false
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Slot}::matches_route]:
-    Source: 'engines/src/quic-endpoint.rs', lines 234:4-247:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 234:4-243:5 -/
 def quic_endpoint.Slot.matches_route
   (self : quic_endpoint.Slot) (dcid : quic_endpoint.Id)
-  (scid : quic_endpoint.Id) (peer : quic_endpoint.Peer) (long : Bool) :
+  (peer : quic_endpoint.Peer) (long : Bool) :
   Result (Bool × Bool)
   := do
   let live ←
@@ -2388,21 +2388,16 @@ def quic_endpoint.Slot.matches_route
         quic_endpoint.Peer.Insts.CoreCmpPartialEqPeer.eq identity.peer peer
       if b
       then
-        let b1 ←
+        let «alias» ←
           quic_endpoint.Id.Insts.CoreCmpPartialEqId.eq identity.original_id
             dcid
-        if b1
-        then
-          let «alias» ←
-            quic_endpoint.Id.Insts.CoreCmpPartialEqId.eq identity.peer_id scid
-          ok («local», «alias»)
-        else ok («local», false)
+        ok («local», «alias»)
       else ok («local», false)
     else ok («local», false)
   else ok («local», false)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Slot}::new]:
-    Source: 'engines/src/quic-endpoint.rs', lines 249:4-276:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 245:4-272:5 -/
 def quic_endpoint.Slot.new : Result quic_endpoint.Slot := do
   let a := Array.repeat 16#usize 0#u8
   let a1 := Array.repeat 20#usize 0#u8
@@ -2429,7 +2424,7 @@ def quic_endpoint.Slot.new : Result quic_endpoint.Slot := do
     }
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Slot}::advance]:
-    Source: 'engines/src/quic-endpoint.rs', lines 278:4-280:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 274:4-276:5 -/
 def quic_endpoint.Slot.advance
   (self : quic_endpoint.Slot) (signal : quic_endpoint.Signal) :
   Result quic_endpoint.Slot
@@ -2438,7 +2433,7 @@ def quic_endpoint.Slot.advance
   ok { self with state := s }
 
 /-- [fictionet_engines::quic_endpoint::Endpoint]
-    Source: 'engines/src/quic-endpoint.rs', lines 286:0-301:1
+    Source: 'engines/src/quic-endpoint.rs', lines 282:0-297:1
     Visibility: public -/
 structure quic_endpoint.Endpoint (B : Type _) (A : Type _) (H : Type _) (R :
   Type _) (T : Type _) (Clause1_Out : Type _) where
@@ -2458,7 +2453,7 @@ structure quic_endpoint.Endpoint (B : Type _) (A : Type _) (H : Type _) (R :
   crypto : core.marker.PhantomData (A × H)
 
 /-- [fictionet_engines::quic_endpoint::decode]:
-    Source: 'engines/src/quic-endpoint.rs', lines 303:0-310:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 299:0-306:1 -/
 def quic_endpoint.decode
   (bytes : Slice Std.U8) :
   Result (core.result.Result fictionet_protocols.quic.route.Route
@@ -2500,7 +2495,7 @@ def quic_endpoint.decode
       quic_endpoint.Error) residual
 
 /-- [fictionet_engines::quic_endpoint::put]:
-    Source: 'engines/src/quic-endpoint.rs', lines 312:0-320:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 308:0-316:1 -/
 def quic_endpoint.put
   (out : Slice Std.U8) («at» : Std.Usize) (bytes : Slice Std.U8) :
   Result ((core.result.Result Unit quic_endpoint.Error) × (Slice Std.U8) ×
@@ -2531,7 +2526,7 @@ def quic_endpoint.put
     ok (r1, out, «at»)
 
 /-- [fictionet_engines::quic_endpoint::next_index]:
-    Source: 'engines/src/quic-endpoint.rs', lines 322:0-325:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 318:0-321:1 -/
 def quic_endpoint.next_index
   (cursor : Std.Usize) (length : Std.Usize) :
   Result (Std.Usize × Std.Usize)
@@ -2542,8 +2537,38 @@ def quic_endpoint.next_index
   let i ← lift (core.num.Usize.saturating_add «at» 1#usize)
   ok («at», i)
 
+/-- [fictionet_engines::quic_endpoint::check_header]:
+    Source: 'engines/src/quic-endpoint.rs', lines 323:0-331:1 -/
+def quic_endpoint.check_header
+  (identity : quic_endpoint.Identity)
+  (route : fictionet_protocols.quic.route.Route) (bytes : Slice Std.U8) :
+  Result (core.result.Result Unit quic_endpoint.Error)
+  := do
+  let i ← lift (route.first &&& 128#u8)
+  if i != 0#u8
+  then
+    let o ← fictionet_codec.parse.Span.of route.source bytes
+    let r ← core.option.Option.ok_or o quic_endpoint.Error.Encoding
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      if route.version != identity.version
+      then ok (core.result.Result.Err quic_endpoint.Error.Encoding)
+      else
+        let s ← quic_endpoint.Id.impl.bytes identity.peer_id
+        let b ←
+          core.cmp.impls.PartialEqShared.ne (Slice.Insts.CoreCmpPartialEqSlice
+            core.cmp.PartialEqU8) val s
+        if b
+        then ok (core.result.Result.Err quic_endpoint.Error.Encoding)
+        else ok (core.result.Result.Ok ())
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame quic_endpoint.Error) residual
+  else ok (core.result.Result.Ok ())
+
 /-- [fictionet_engines::quic_endpoint::reset_route]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 330:4-336:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 336:4-342:5 -/
 @[rust_loop_body]
 def quic_endpoint.reset_route_loop.body
   (slots : Slice quic_endpoint.Slot) (peer : quic_endpoint.Peer)
@@ -2564,7 +2589,7 @@ def quic_endpoint.reset_route_loop.body
   else ok (done found)
 
 /-- [fictionet_engines::quic_endpoint::reset_route]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 330:4-336:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 336:4-342:5 -/
 @[rust_loop]
 def quic_endpoint.reset_route_loop
   (slots : Slice quic_endpoint.Slot) (peer : quic_endpoint.Peer)
@@ -2578,7 +2603,7 @@ def quic_endpoint.reset_route_loop
     (found, «at»)
 
 /-- [fictionet_engines::quic_endpoint::reset_route]:
-    Source: 'engines/src/quic-endpoint.rs', lines 327:0-338:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 333:0-344:1 -/
 @[reducible]
 def quic_endpoint.reset_route
   (slots : Slice quic_endpoint.Slot) (peer : quic_endpoint.Peer)
@@ -2588,13 +2613,12 @@ def quic_endpoint.reset_route
   quic_endpoint.reset_route_loop slots peer suffix none 0#usize
 
 /-- [fictionet_engines::quic_endpoint::connection_route]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 344:4-354:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 350:4-360:5 -/
 @[rust_loop_body]
 def quic_endpoint.connection_route_loop.body
   (slots : Slice quic_endpoint.Slot) (dcid : quic_endpoint.Id)
-  (scid : quic_endpoint.Id) (peer : quic_endpoint.Peer) (long : Bool)
-  (local_match : Option Std.Usize) (alias_match : Option Std.Usize)
-  («at» : Std.Usize) :
+  (peer : quic_endpoint.Peer) (long : Bool) (local_match : Option Std.Usize)
+  (alias_match : Option Std.Usize) («at» : Std.Usize) :
   Result (ControlFlow ((Option Std.Usize) × (Option Std.Usize) × Std.Usize)
     ((Option Std.Usize) × (Option Std.Usize)))
   := do
@@ -2603,7 +2627,7 @@ def quic_endpoint.connection_route_loop.body
   then
     let slot ← Slice.index_usize slots «at»
     let («local», «alias») ←
-      quic_endpoint.Slot.matches_route slot dcid scid peer long
+      quic_endpoint.Slot.matches_route slot dcid peer long
     let local_match1 ← if «local»
                          then ok (some «at»)
                          else ok local_match
@@ -2615,35 +2639,33 @@ def quic_endpoint.connection_route_loop.body
   else ok (done (local_match, alias_match))
 
 /-- [fictionet_engines::quic_endpoint::connection_route]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 344:4-354:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 350:4-360:5 -/
 @[rust_loop]
 def quic_endpoint.connection_route_loop
   (slots : Slice quic_endpoint.Slot) (dcid : quic_endpoint.Id)
-  (scid : quic_endpoint.Id) (peer : quic_endpoint.Peer) (long : Bool)
-  (local_match : Option Std.Usize) (alias_match : Option Std.Usize)
-  («at» : Std.Usize) :
+  (peer : quic_endpoint.Peer) (long : Bool) (local_match : Option Std.Usize)
+  (alias_match : Option Std.Usize) («at» : Std.Usize) :
   Result ((Option Std.Usize) × (Option Std.Usize))
   := do
   loop
     (fun (local_match1, alias_match1, at1) =>
-      quic_endpoint.connection_route_loop.body slots dcid scid peer long
+      quic_endpoint.connection_route_loop.body slots dcid peer long
       local_match1 alias_match1 at1)
     (local_match, alias_match, «at»)
 
 /-- [fictionet_engines::quic_endpoint::connection_route]:
-    Source: 'engines/src/quic-endpoint.rs', lines 340:0-356:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 346:0-362:1 -/
 def quic_endpoint.connection_route
   (slots : Slice quic_endpoint.Slot) (dcid : quic_endpoint.Id)
-  (scid : quic_endpoint.Id) (peer : quic_endpoint.Peer) (long : Bool) :
+  (peer : quic_endpoint.Peer) (long : Bool) :
   Result (Option Std.Usize)
   := do
   let (local_match, alias_match) ←
-    quic_endpoint.connection_route_loop slots dcid scid peer long none none
-      0#usize
+    quic_endpoint.connection_route_loop slots dcid peer long none none 0#usize
   core.option.Option.or local_match alias_match
 
 /-- [fictionet_engines::quic_endpoint::retry_parameters]:
-    Source: 'engines/src/quic-endpoint.rs', lines 358:0-380:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 364:0-386:1 -/
 def quic_endpoint.retry_parameters
   (version : Std.U32) :
   Result (core.result.Result ((Array Std.U8 16#usize) × (Array Std.U8
@@ -2673,7 +2695,7 @@ def quic_endpoint.retry_parameters
   | _ => ok (core.result.Result.Err quic_endpoint.Error.Encoding)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::new]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 404:8-409:9
+    Source: 'engines/src/quic-endpoint.rs', lines 410:8-415:9
     Visibility: public -/
 @[rust_loop_body]
 def quic_endpoint.Endpoint.new_loop.body
@@ -2698,7 +2720,7 @@ def quic_endpoint.Endpoint.new_loop.body
   else ok (done (slots, received, send))
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::new]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 404:8-409:9
+    Source: 'engines/src/quic-endpoint.rs', lines 410:8-415:9
     Visibility: public -/
 @[rust_loop]
 def quic_endpoint.Endpoint.new_loop
@@ -2716,7 +2738,7 @@ def quic_endpoint.Endpoint.new_loop
     (slots, received, send, count)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::new]:
-    Source: 'engines/src/quic-endpoint.rs', lines 383:4-428:5
+    Source: 'engines/src/quic-endpoint.rs', lines 389:4-434:5
     Visibility: public -/
 def quic_endpoint.Endpoint.new
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -2811,7 +2833,7 @@ def quic_endpoint.Endpoint.new
                 (core.convert.FromSame quic_endpoint.Error) residual
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::dropped]:
-    Source: 'engines/src/quic-endpoint.rs', lines 430:4-432:5
+    Source: 'engines/src/quic-endpoint.rs', lines 436:4-438:5
     Visibility: public -/
 def quic_endpoint.Endpoint.impl.dropped
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -2826,7 +2848,7 @@ def quic_endpoint.Endpoint.impl.dropped
   ok self.dropped
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::advance]:
-    Source: 'engines/src/quic-endpoint.rs', lines 434:4-446:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 440:4-452:5 -/
 def quic_endpoint.Endpoint.advance
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -2897,7 +2919,7 @@ def quic_endpoint.Endpoint.advance
       ok { self with slots := v }
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::discard]:
-    Source: 'engines/src/quic-endpoint.rs', lines 448:4-450:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 454:4-456:5 -/
 def quic_endpoint.Endpoint.discard
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -2912,7 +2934,7 @@ def quic_endpoint.Endpoint.discard
   ok { self with dropped := i }
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::clock]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 457:8-464:9 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 463:8-470:9 -/
 @[rust_loop_body]
 def quic_endpoint.Endpoint.clock_loop.body
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -2942,7 +2964,7 @@ def quic_endpoint.Endpoint.clock_loop.body
   else ok (done self)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::clock]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 457:8-464:9 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 463:8-470:9 -/
 @[rust_loop]
 def quic_endpoint.Endpoint.clock_loop
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -2963,7 +2985,7 @@ def quic_endpoint.Endpoint.clock_loop
     (self, running)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::clock]:
-    Source: 'engines/src/quic-endpoint.rs', lines 452:4-465:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 458:4-471:5 -/
 def quic_endpoint.Endpoint.clock
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -2987,7 +3009,7 @@ def quic_endpoint.Endpoint.clock
     { self with now := t } true
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::wake]:
-    Source: 'engines/src/quic-endpoint.rs', lines 467:4-473:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 473:4-479:5 -/
 def quic_endpoint.Endpoint.wake
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -3008,7 +3030,7 @@ def quic_endpoint.Endpoint.wake
     ok (o, { self with timers := t })
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::find]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 478:8-487:9 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 484:8-493:9 -/
 @[rust_loop_body]
 def quic_endpoint.Endpoint.find_loop.body
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -3049,7 +3071,7 @@ def quic_endpoint.Endpoint.find_loop.body
   else ok (done found)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::find]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 478:8-487:9 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 484:8-493:9 -/
 @[rust_loop]
 def quic_endpoint.Endpoint.find_loop
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -3063,7 +3085,7 @@ def quic_endpoint.Endpoint.find_loop
     (found, «at»)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::find]:
-    Source: 'engines/src/quic-endpoint.rs', lines 475:4-489:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 481:4-495:5 -/
 @[reducible]
 def quic_endpoint.Endpoint.find
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -3079,7 +3101,7 @@ def quic_endpoint.Endpoint.find
   quic_endpoint.Endpoint.find_loop self conn none 0#usize
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::vacant]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 494:8-502:9 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 500:8-508:9 -/
 @[rust_loop_body]
 def quic_endpoint.Endpoint.vacant_loop.body
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -3117,7 +3139,7 @@ def quic_endpoint.Endpoint.vacant_loop.body
   else ok (done found)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::vacant]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 494:8-502:9 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 500:8-508:9 -/
 @[rust_loop]
 def quic_endpoint.Endpoint.vacant_loop
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -3131,7 +3153,7 @@ def quic_endpoint.Endpoint.vacant_loop
     (found, «at»)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::vacant]:
-    Source: 'engines/src/quic-endpoint.rs', lines 491:4-504:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 497:4-510:5 -/
 @[reducible]
 def quic_endpoint.Endpoint.vacant
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -3146,7 +3168,7 @@ def quic_endpoint.Endpoint.vacant
   quic_endpoint.Endpoint.vacant_loop self none 0#usize
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::reset_token]:
-    Source: 'engines/src/quic-endpoint.rs', lines 506:4-512:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 512:4-518:5 -/
 def quic_endpoint.Endpoint.reset_token
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -3185,7 +3207,7 @@ def quic_endpoint.Endpoint.reset_token
       residual
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::reset_match]:
-    Source: 'engines/src/quic-endpoint.rs', lines 514:4-522:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 520:4-528:5 -/
 def quic_endpoint.Endpoint.reset_match
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -3235,7 +3257,7 @@ def quic_endpoint.Endpoint.reset_match
         Std.Usize residual
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::drain]:
-    Source: 'engines/src/quic-endpoint.rs', lines 524:4-532:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 530:4-538:5 -/
 def quic_endpoint.Endpoint.drain
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -3267,7 +3289,7 @@ def quic_endpoint.Endpoint.drain
   else ok self
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::route]:
-    Source: 'engines/src/quic-endpoint.rs', lines 534:4-546:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 540:4-544:5 -/
 def quic_endpoint.Endpoint.route
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -3287,29 +3309,14 @@ def quic_endpoint.Endpoint.route
   let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let o1 ← fictionet_codec.parse.Span.of route.source s
+    let r ← quic_endpoint.Id.new val
+    let o1 ← core.result.Result.ok r
     let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let r ← quic_endpoint.Id.new val
-      let o2 ← core.result.Result.ok r
-      let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let r1 ← quic_endpoint.Id.new val1
-        let o3 ← core.result.Result.ok r1
-        let cf3 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue val3 =>
-          let s1 := alloc.vec.Vec.deref self.slots
-          let i ← lift (route.first &&& 128#u8)
-          quic_endpoint.connection_route s1 val2 val3 datagram.peer (i != 0#u8)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            Std.Usize residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          Std.Usize residual
+      let s1 := alloc.vec.Vec.deref self.slots
+      let i ← lift (route.first &&& 128#u8)
+      quic_endpoint.connection_route s1 val1 datagram.peer (i != 0#u8)
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
         Std.Usize residual
@@ -3318,7 +3325,7 @@ def quic_endpoint.Endpoint.route
       Std.Usize residual
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::receive_known]:
-    Source: 'engines/src/quic-endpoint.rs', lines 548:4-614:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 546:4-603:5 -/
 def quic_endpoint.Endpoint.receive_known
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -3332,801 +3339,303 @@ def quic_endpoint.Endpoint.receive_known
   Result ((core.result.Result Unit quic_endpoint.Error) ×
     (quic_endpoint.Endpoint B A H R T Clause2_Out))
   := do
-  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.slots)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+  let s := alloc.vec.Vec.deref self.slots
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
       quic_endpoint.Slot) s «at»
-  match o with
-  | none =>
-    let s1 := get_mut_back none
-    let v := deref_mut_back s1
-    ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-      { self with slots := v })
-  | some slot =>
-    let i ← lift (route.first &&& 128#u8)
-    if i != 0#u8
-    then
-      if route.version != slot.identity.version
-      then
-        let s1 := get_mut_back o
-        let v := deref_mut_back s1
-        ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-          { self with slots := v })
-      else
-        match slot.state with
-        | quic_endpoint.State.Vacant =>
-          let s1 := get_mut_back o
-          let v := deref_mut_back s1
-          ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-            { self with slots := v })
-        | quic_endpoint.State.Retry =>
-          let s1 := get_mut_back o
-          let v := deref_mut_back s1
-          ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-            { self with slots := v })
-        | quic_endpoint.State.Retrying =>
-          let s1 ←
-            fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
-              coreconvertAsRefBSliceU8Inst datagram.bytes
-          let o1 ← fictionet_codec.parse.Span.of route.token s1
-          let r ← core.option.Option.ok_or o1 quic_endpoint.Error.Encoding
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let o2 ← fictionet_codec.parse.Span.of route.source s1
-            let r1 ← core.option.Option.ok_or o2 quic_endpoint.Error.Encoding
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              let i1 ← route.first >>> 4#i32
-              let kind ← lift (i1 &&& 3#u8)
-              let initial ←
-                if route.version = fictionet_protocols.quic.VERSION_1
-                then
-                  if kind = 0#u8
-                  then ok true
-                  else
-                    if route.version = fictionet_protocols.quic.VERSION_2
-                    then ok (kind = 1#u8)
-                    else ok false
-                else
-                  if route.version = fictionet_protocols.quic.VERSION_2
-                  then ok (kind = 1#u8)
-                  else ok false
-              if initial
-              then
-                let i2 ←
-                  fictionet_core.piece.Piece.len coreconvertAsRefBSliceU8Inst
-                    datagram.bytes
-                if i2 < 1200#usize
-                then
-                  let s2 := get_mut_back o
-                  let v := deref_mut_back s2
-                  ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-                    { self with slots := v })
-                else
-                  let b ←
-                    core.cmp.PartialEq.ne.trait_default
-                      quic_endpoint.Peer.Insts.CoreCmpPartialEqPeer
-                      slot.identity.peer datagram.peer
-                  if b
-                  then
-                    let s2 := get_mut_back o
-                    let v := deref_mut_back s2
-                    ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-                      { self with slots := v })
-                  else
-                    let s2 ←
-                      quic_endpoint.Id.impl.bytes slot.identity.peer_id
-                    let b1 ←
-                      core.cmp.impls.PartialEqShared.ne
-                        (Slice.Insts.CoreCmpPartialEqSlice
-                        core.cmp.PartialEqU8) val1 s2
-                    if b1
-                    then
-                      let s3 := get_mut_back o
-                      let v := deref_mut_back s3
-                      ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-                        { self with slots := v })
-                    else
-                      let i3 := Slice.len val
-                      if i3 != 32#usize
-                      then
-                        let s3 := get_mut_back o
-                        let v := deref_mut_back s3
-                        ok (core.result.Result.Err
-                          quic_endpoint.Error.Encoding,
-                          { self with slots := v })
-                      else
-                        let (left, right) ←
-                          core.slice.Slice.split_at val 16#usize
-                        let r2 ←
-                          core.array.TryFromArrayCopySlice.try_from 16#usize
-                            core.marker.CopyU8 left
-                        let r3 ←
-                          core.result.Result.or r2 (core.result.Result.Err
-                            quic_endpoint.Error.Encoding)
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r3
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          let r4 ←
-                            core.array.TryFromArrayCopySlice.try_from 16#usize
-                              core.marker.CopyU8 right
-                          let r5 ←
-                            core.result.Result.or r4 (core.result.Result.Err
-                              quic_endpoint.Error.Encoding)
-                          let cf3 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r5
-                          match cf3 with
-                          | core.ops.control_flow.ControlFlow.Continue val3 =>
-                            let s3 ← lift (Array.to_slice slot.token)
-                            let o3 ←
-                              core.slice.Slice.get
-                                (core.slice.index.SliceIndexRangeToUsizeSlice
-                                Std.U8) s3 { «end» := 16#usize }
-                            let r6 ←
-                              core.option.Option.ok_or o3
-                                quic_endpoint.Error.Encoding
-                            let cf4 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r6
-                            match cf4 with
-                            | core.ops.control_flow.ControlFlow.Continue val4
-                              =>
-                              let s4 ← lift (Array.to_slice slot.token)
-                              let o4 ←
-                                core.slice.Slice.get
-                                  (core.slice.index.SliceIndexRangeFromUsizeSlice
-                                  Std.U8) s4 { start := 16#usize }
-                              let r7 ←
-                                core.option.Option.ok_or o4
-                                  quic_endpoint.Error.Encoding
-                              let cf5 ←
-                                core.result.Result.Insts.CoreOpsTry.branch r7
-                              match cf5 with
-                              | core.ops.control_flow.ControlFlow.Continue val5
-                                =>
-                                let r8 ←
-                                  core.array.TryFromArrayCopySlice.try_from
-                                    16#usize core.marker.CopyU8 val4
-                                let r9 ←
-                                  core.result.Result.or r8
-                                    (core.result.Result.Err
-                                    quic_endpoint.Error.Encoding)
-                                let cf6 ←
-                                  core.result.Result.Insts.CoreOpsTry.branch r9
-                                match cf6 with
-                                | core.ops.control_flow.ControlFlow.Continue
-                                  val6 =>
-                                  let r10 ←
-                                    core.array.TryFromArrayCopySlice.try_from
-                                      16#usize core.marker.CopyU8 val5
-                                  let r11 ←
-                                    core.result.Result.or r10
-                                      (core.result.Result.Err
-                                      quic_endpoint.Error.Encoding)
-                                  let cf7 ←
-                                    core.result.Result.Insts.CoreOpsTry.branch
-                                      r11
-                                  match cf7 with
-                                  | core.ops.control_flow.ControlFlow.Continue
-                                    val7 =>
-                                    let b2 ←
-                                      quic_endpoint.equal_token val2 val6
-                                    let b3 ←
-                                      quic_endpoint.equal_token val3 val7
-                                    if b2 && b3
-                                    then
-                                      let slot1 ←
-                                        quic_endpoint.Slot.advance slot
-                                          quic_endpoint.Signal.Validated
-                                      let (s5, deref_mut_back1) ←
-                                        lift (alloc.vec.Vec.deref_mut
-                                          self.received)
-                                      let (o5, get_mut_back1) ←
-                                        core.slice.Slice.get_mut
-                                          (core.slice.index.SliceIndexUsizeSlice
-                                          (Option (quic_endpoint.Datagram B)))
-                                          s5 «at»
-                                      match o5 with
-                                      | none =>
-                                        let s6 := get_mut_back (some slot1)
-                                        let v := deref_mut_back s6
-                                        let s7 := get_mut_back1 none
-                                        let v1 := deref_mut_back1 s7
-                                        ok (core.result.Result.Err
-                                          quic_endpoint.Error.Capacity,
-                                          {
-                                            self
-                                              with
-                                              slots := v, received := v1
-                                          })
-                                      | some _ =>
-                                        let i4 := self.now
-                                        let i5 ←
-                                          lift (core.num.U64.saturating_add i4
-                                            self.settings.request_timeout)
-                                        let t ←
-                                          fictionet_coretimersTimersTUsizeInst.set
-                                            self.timers «at» i5
-                                        let s6 := get_mut_back (some slot1)
-                                        let v := deref_mut_back s6
-                                        let s7 :=
-                                          get_mut_back1 (some (some datagram))
-                                        let v1 := deref_mut_back1 s7
-                                        ok (core.result.Result.Ok (),
-                                          {
-                                            self
-                                              with
-                                              slots := v,
-                                              received := v1,
-                                              timers := t
-                                          })
-                                    else
-                                      let s5 := get_mut_back o
-                                      let v := deref_mut_back s5
-                                      ok (core.result.Result.Err
-                                        quic_endpoint.Error.Encoding,
-                                        { self with slots := v })
-                                  | core.ops.control_flow.ControlFlow.Break
-                                    residual =>
-                                    let r12 ←
-                                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                        Unit (core.convert.FromSame
-                                        quic_endpoint.Error) residual
-                                    let s5 := get_mut_back o
-                                    let v := deref_mut_back s5
-                                    ok (r12, { self with slots := v })
-                                | core.ops.control_flow.ControlFlow.Break
-                                  residual =>
-                                  let r10 ←
-                                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                      Unit (core.convert.FromSame
-                                      quic_endpoint.Error) residual
-                                  let s5 := get_mut_back o
-                                  let v := deref_mut_back s5
-                                  ok (r10, { self with slots := v })
-                              | core.ops.control_flow.ControlFlow.Break
-                                residual =>
-                                let r8 ←
-                                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                    Unit (core.convert.FromSame
-                                    quic_endpoint.Error) residual
-                                let s5 := get_mut_back o
-                                let v := deref_mut_back s5
-                                ok (r8, { self with slots := v })
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              let r7 ←
-                                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                  Unit (core.convert.FromSame
-                                  quic_endpoint.Error) residual
-                              let s4 := get_mut_back o
-                              let v := deref_mut_back s4
-                              ok (r7, { self with slots := v })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r6 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                Unit (core.convert.FromSame
-                                quic_endpoint.Error) residual
-                            let s3 := get_mut_back o
-                            let v := deref_mut_back s3
-                            ok (r6, { self with slots := v })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r4 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              Unit (core.convert.FromSame quic_endpoint.Error)
-                              residual
-                          let s3 := get_mut_back o
-                          let v := deref_mut_back s3
-                          ok (r4, { self with slots := v })
-              else
-                let s2 := get_mut_back o
-                let v := deref_mut_back s2
-                ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-                  { self with slots := v })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame quic_endpoint.Error) residual
-              let s2 := get_mut_back o
-              let v := deref_mut_back s2
-              ok (r2, { self with slots := v })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame quic_endpoint.Error) residual
-            let s2 := get_mut_back o
-            let v := deref_mut_back s2
-            ok (r1, { self with slots := v })
-        | quic_endpoint.State.Pending =>
-          let s1 := alloc.vec.Vec.deref self.received
-          let o1 ←
-            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice (Option
-              (quic_endpoint.Datagram B))) s1 «at»
-          let r ← core.option.Option.ok_or o1 quic_endpoint.Error.Capacity
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let b := core.option.Option.is_some val
-            if b
-            then
-              let s2 := get_mut_back o
-              let v := deref_mut_back s2
-              ok (core.result.Result.Err quic_endpoint.Error.Capacity,
-                { self with slots := v })
-            else
-              let (s2, deref_mut_back1) ←
-                lift (alloc.vec.Vec.deref_mut self.received)
-              let (o2, get_mut_back1) ←
-                core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-                  (Option (quic_endpoint.Datagram B))) s2 «at»
-              match o2 with
-              | none =>
-                let s3 := get_mut_back o
-                let v := deref_mut_back s3
-                let s4 := get_mut_back1 none
-                let v1 := deref_mut_back1 s4
-                ok (core.result.Result.Err quic_endpoint.Error.Capacity,
-                  { self with slots := v, received := v1 })
-              | some _ =>
-                let s3 := get_mut_back o
-                let v := deref_mut_back s3
-                let s4 := get_mut_back1 (some (some datagram))
-                let v1 := deref_mut_back1 s4
-                ok (core.result.Result.Ok (),
-                  { self with slots := v, received := v1 })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame quic_endpoint.Error) residual
-            let s2 := get_mut_back o
-            let v := deref_mut_back s2
-            ok (r1, { self with slots := v })
-        | quic_endpoint.State.Active =>
-          let s1 := alloc.vec.Vec.deref self.received
-          let o1 ←
-            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice (Option
-              (quic_endpoint.Datagram B))) s1 «at»
-          let r ← core.option.Option.ok_or o1 quic_endpoint.Error.Capacity
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let b := core.option.Option.is_some val
-            if b
-            then
-              let s2 := get_mut_back o
-              let v := deref_mut_back s2
-              ok (core.result.Result.Err quic_endpoint.Error.Capacity,
-                { self with slots := v })
-            else
-              let (s2, deref_mut_back1) ←
-                lift (alloc.vec.Vec.deref_mut self.received)
-              let (o2, get_mut_back1) ←
-                core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-                  (Option (quic_endpoint.Datagram B))) s2 «at»
-              match o2 with
-              | none =>
-                let s3 := get_mut_back o
-                let v := deref_mut_back s3
-                let s4 := get_mut_back1 none
-                let v1 := deref_mut_back1 s4
-                ok (core.result.Result.Err quic_endpoint.Error.Capacity,
-                  { self with slots := v, received := v1 })
-              | some _ =>
-                let s3 := get_mut_back o
-                let v := deref_mut_back s3
-                let s4 := get_mut_back1 (some (some datagram))
-                let v1 := deref_mut_back1 s4
-                ok (core.result.Result.Ok (),
-                  { self with slots := v, received := v1 })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame quic_endpoint.Error) residual
-            let s2 := get_mut_back o
-            let v := deref_mut_back s2
-            ok (r1, { self with slots := v })
-        | quic_endpoint.State.Draining =>
-          let s1 := get_mut_back o
-          let v := deref_mut_back s1
-          ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-            { self with slots := v })
-        | quic_endpoint.State.Negotiation =>
-          let s1 := get_mut_back o
-          let v := deref_mut_back s1
-          ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-            { self with slots := v })
-        | quic_endpoint.State.Reset =>
-          let s1 := get_mut_back o
-          let v := deref_mut_back s1
-          ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-            { self with slots := v })
-    else
-      match slot.state with
+  let o1 ←
+    core.option.OptionShared0T.copied quic_endpoint.Slot.Insts.CoreMarkerCopy o
+  let r ← core.option.Option.ok_or o1 quic_endpoint.Error.Encoding
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let s1 ←
+      fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
+        coreconvertAsRefBSliceU8Inst datagram.bytes
+    let r1 ← quic_endpoint.check_header val.identity route s1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      match val.state with
       | quic_endpoint.State.Vacant =>
-        let s1 := get_mut_back o
-        let v := deref_mut_back s1
-        ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-          { self with slots := v })
+        ok (core.result.Result.Err quic_endpoint.Error.Encoding, self)
       | quic_endpoint.State.Retry =>
-        let s1 := get_mut_back o
-        let v := deref_mut_back s1
-        ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-          { self with slots := v })
+        ok (core.result.Result.Err quic_endpoint.Error.Encoding, self)
       | quic_endpoint.State.Retrying =>
-        let s1 ←
-          fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
-            coreconvertAsRefBSliceU8Inst datagram.bytes
-        let o1 ← fictionet_codec.parse.Span.of route.token s1
-        let r ← core.option.Option.ok_or o1 quic_endpoint.Error.Encoding
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let o2 ← fictionet_codec.parse.Span.of route.source s1
-          let r1 ← core.option.Option.ok_or o2 quic_endpoint.Error.Encoding
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let i1 ← route.first >>> 4#i32
-            let kind ← lift (i1 &&& 3#u8)
-            let initial ←
-              if route.version = fictionet_protocols.quic.VERSION_1
+        let i ← route.first >>> 4#i32
+        let kind ← lift (i &&& 3#u8)
+        let initial ←
+          if route.version = fictionet_protocols.quic.VERSION_1
+          then
+            if kind = 0#u8
+            then ok true
+            else
+              if route.version = fictionet_protocols.quic.VERSION_2
+              then ok (kind = 1#u8)
+              else ok false
+          else
+            if route.version = fictionet_protocols.quic.VERSION_2
+            then ok (kind = 1#u8)
+            else ok false
+        let o2 ← fictionet_codec.parse.Span.of route.token s1
+        let r2 ← core.option.Option.ok_or o2 quic_endpoint.Error.Encoding
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          if initial
+          then
+            let i1 ←
+              fictionet_core.piece.Piece.len coreconvertAsRefBSliceU8Inst
+                datagram.bytes
+            if i1 < 1200#usize
+            then ok (core.result.Result.Err quic_endpoint.Error.Encoding, self)
+            else
+              let b ←
+                core.cmp.PartialEq.ne.trait_default
+                  quic_endpoint.Peer.Insts.CoreCmpPartialEqPeer
+                  val.identity.peer datagram.peer
+              if b
               then
-                if kind = 0#u8
-                then ok true
-                else
-                  if route.version = fictionet_protocols.quic.VERSION_2
-                  then ok (kind = 1#u8)
-                  else ok false
+                ok (core.result.Result.Err quic_endpoint.Error.Encoding, self)
               else
-                if route.version = fictionet_protocols.quic.VERSION_2
-                then ok (kind = 1#u8)
-                else ok false
-            if initial
-            then
-              let i2 ←
-                fictionet_core.piece.Piece.len coreconvertAsRefBSliceU8Inst
-                  datagram.bytes
-              if i2 < 1200#usize
-              then
-                let s2 := get_mut_back o
-                let v := deref_mut_back s2
-                ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-                  { self with slots := v })
-              else
-                let b ←
-                  core.cmp.PartialEq.ne.trait_default
-                    quic_endpoint.Peer.Insts.CoreCmpPartialEqPeer
-                    slot.identity.peer datagram.peer
-                if b
+                let i2 := Slice.len val1
+                if i2 != 32#usize
                 then
-                  let s2 := get_mut_back o
-                  let v := deref_mut_back s2
                   ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-                    { self with slots := v })
+                    self)
                 else
-                  let s2 ← quic_endpoint.Id.impl.bytes slot.identity.peer_id
-                  let b1 ←
-                    core.cmp.impls.PartialEqShared.ne
-                      (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8)
-                      val1 s2
-                  if b1
-                  then
-                    let s3 := get_mut_back o
-                    let v := deref_mut_back s3
-                    ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-                      { self with slots := v })
-                  else
-                    let i3 := Slice.len val
-                    if i3 != 32#usize
-                    then
-                      let s3 := get_mut_back o
-                      let v := deref_mut_back s3
-                      ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-                        { self with slots := v })
-                    else
-                      let (left, right) ←
-                        core.slice.Slice.split_at val 16#usize
-                      let r2 ←
-                        core.array.TryFromArrayCopySlice.try_from 16#usize
-                          core.marker.CopyU8 left
-                      let r3 ←
-                        core.result.Result.or r2 (core.result.Result.Err
-                          quic_endpoint.Error.Encoding)
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        let r4 ←
-                          core.array.TryFromArrayCopySlice.try_from 16#usize
-                            core.marker.CopyU8 right
-                        let r5 ←
-                          core.result.Result.or r4 (core.result.Result.Err
-                            quic_endpoint.Error.Encoding)
-                        let cf3 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r5
-                        match cf3 with
-                        | core.ops.control_flow.ControlFlow.Continue val3 =>
-                          let s3 ← lift (Array.to_slice slot.token)
-                          let o3 ←
-                            core.slice.Slice.get
-                              (core.slice.index.SliceIndexRangeToUsizeSlice
-                              Std.U8) s3 { «end» := 16#usize }
-                          let r6 ←
-                            core.option.Option.ok_or o3
-                              quic_endpoint.Error.Encoding
-                          let cf4 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r6
-                          match cf4 with
-                          | core.ops.control_flow.ControlFlow.Continue val4 =>
-                            let s4 ← lift (Array.to_slice slot.token)
-                            let o4 ←
-                              core.slice.Slice.get
-                                (core.slice.index.SliceIndexRangeFromUsizeSlice
-                                Std.U8) s4 { start := 16#usize }
-                            let r7 ←
-                              core.option.Option.ok_or o4
-                                quic_endpoint.Error.Encoding
-                            let cf5 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r7
-                            match cf5 with
-                            | core.ops.control_flow.ControlFlow.Continue val5
+                  let (left, right) ← core.slice.Slice.split_at val1 16#usize
+                  let r3 ←
+                    core.array.TryFromArrayCopySlice.try_from 16#usize
+                      core.marker.CopyU8 left
+                  let r4 ←
+                    core.result.Result.or r3 (core.result.Result.Err
+                      quic_endpoint.Error.Encoding)
+                  let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
+                  match cf3 with
+                  | core.ops.control_flow.ControlFlow.Continue val2 =>
+                    let r5 ←
+                      core.array.TryFromArrayCopySlice.try_from 16#usize
+                        core.marker.CopyU8 right
+                    let r6 ←
+                      core.result.Result.or r5 (core.result.Result.Err
+                        quic_endpoint.Error.Encoding)
+                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r6
+                    match cf4 with
+                    | core.ops.control_flow.ControlFlow.Continue val3 =>
+                      let s2 ← lift (Array.to_slice val.token)
+                      let o3 ←
+                        core.slice.Slice.get
+                          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
+                          s2 { «end» := 16#usize }
+                      let r7 ←
+                        core.option.Option.ok_or o3
+                          quic_endpoint.Error.Encoding
+                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r7
+                      match cf5 with
+                      | core.ops.control_flow.ControlFlow.Continue val4 =>
+                        let s3 ← lift (Array.to_slice val.token)
+                        let o4 ←
+                          core.slice.Slice.get
+                            (core.slice.index.SliceIndexRangeFromUsizeSlice
+                            Std.U8) s3 { start := 16#usize }
+                        let r8 ←
+                          core.option.Option.ok_or o4
+                            quic_endpoint.Error.Encoding
+                        let cf6 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r8
+                        match cf6 with
+                        | core.ops.control_flow.ControlFlow.Continue val5 =>
+                          let r9 ←
+                            core.array.TryFromArrayCopySlice.try_from 16#usize
+                              core.marker.CopyU8 val4
+                          let r10 ←
+                            core.result.Result.or r9 (core.result.Result.Err
+                              quic_endpoint.Error.Encoding)
+                          let cf7 ←
+                            core.result.Result.Insts.CoreOpsTry.branch r10
+                          match cf7 with
+                          | core.ops.control_flow.ControlFlow.Continue val6 =>
+                            let r11 ←
+                              core.array.TryFromArrayCopySlice.try_from
+                                16#usize core.marker.CopyU8 val5
+                            let r12 ←
+                              core.result.Result.or r11 (core.result.Result.Err
+                                quic_endpoint.Error.Encoding)
+                            let cf8 ←
+                              core.result.Result.Insts.CoreOpsTry.branch r12
+                            match cf8 with
+                            | core.ops.control_flow.ControlFlow.Continue val7
                               =>
-                              let r8 ←
-                                core.array.TryFromArrayCopySlice.try_from
-                                  16#usize core.marker.CopyU8 val4
-                              let r9 ←
-                                core.result.Result.or r8
-                                  (core.result.Result.Err
-                                  quic_endpoint.Error.Encoding)
-                              let cf6 ←
-                                core.result.Result.Insts.CoreOpsTry.branch r9
-                              match cf6 with
-                              | core.ops.control_flow.ControlFlow.Continue val6
-                                =>
-                                let r10 ←
-                                  core.array.TryFromArrayCopySlice.try_from
-                                    16#usize core.marker.CopyU8 val5
-                                let r11 ←
-                                  core.result.Result.or r10
-                                    (core.result.Result.Err
-                                    quic_endpoint.Error.Encoding)
-                                let cf7 ←
-                                  core.result.Result.Insts.CoreOpsTry.branch
-                                    r11
-                                match cf7 with
-                                | core.ops.control_flow.ControlFlow.Continue
-                                  val7 =>
-                                  let b2 ←
-                                    quic_endpoint.equal_token val2 val6
-                                  let b3 ←
-                                    quic_endpoint.equal_token val3 val7
-                                  if b2 && b3
-                                  then
-                                    let slot1 ←
-                                      quic_endpoint.Slot.advance slot
-                                        quic_endpoint.Signal.Validated
-                                    let (s5, deref_mut_back1) ←
-                                      lift (alloc.vec.Vec.deref_mut
-                                        self.received)
-                                    let (o5, get_mut_back1) ←
-                                      core.slice.Slice.get_mut
-                                        (core.slice.index.SliceIndexUsizeSlice
-                                        (Option (quic_endpoint.Datagram B))) s5
-                                        «at»
-                                    match o5 with
-                                    | none =>
-                                      let s6 := get_mut_back (some slot1)
-                                      let v := deref_mut_back s6
-                                      let s7 := get_mut_back1 none
-                                      let v1 := deref_mut_back1 s7
-                                      ok (core.result.Result.Err
-                                        quic_endpoint.Error.Capacity,
-                                        { self with slots := v, received := v1
-                                        })
-                                    | some _ =>
-                                      let i4 := self.now
-                                      let i5 ←
-                                        lift (core.num.U64.saturating_add i4
-                                          self.settings.request_timeout)
-                                      let t ←
-                                        fictionet_coretimersTimersTUsizeInst.set
-                                          self.timers «at» i5
-                                      let s6 := get_mut_back (some slot1)
-                                      let v := deref_mut_back s6
-                                      let s7 :=
-                                        get_mut_back1 (some (some datagram))
-                                      let v1 := deref_mut_back1 s7
-                                      ok (core.result.Result.Ok (),
-                                        {
-                                          self
-                                            with
-                                            slots := v,
-                                            received := v1,
-                                            timers := t
-                                        })
-                                  else
-                                    let s5 := get_mut_back o
-                                    let v := deref_mut_back s5
-                                    ok (core.result.Result.Err
-                                      quic_endpoint.Error.Encoding,
-                                      { self with slots := v })
-                                | core.ops.control_flow.ControlFlow.Break
-                                  residual =>
-                                  let r12 ←
-                                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                      Unit (core.convert.FromSame
-                                      quic_endpoint.Error) residual
-                                  let s5 := get_mut_back o
+                              let b1 ← quic_endpoint.equal_token val2 val6
+                              let b2 ← quic_endpoint.equal_token val3 val7
+                              if b1 && b2
+                              then
+                                let self1 ←
+                                  quic_endpoint.Endpoint.advance
+                                    coreconvertAsRefBSliceU8Inst
+                                    fictionet_cryptoaeadAeadInst
+                                    fictionet_cryptohashHashInst
+                                    fictionet_cryptorandomRandomInst
+                                    fictionet_coretimersTimersTUsizeInst self
+                                    «at» quic_endpoint.Signal.Validated
+                                let (s4, deref_mut_back) ←
+                                  lift (alloc.vec.Vec.deref_mut self1.received)
+                                let (o5, get_mut_back) ←
+                                  core.slice.Slice.get_mut
+                                    (core.slice.index.SliceIndexUsizeSlice
+                                    (Option (quic_endpoint.Datagram B))) s4
+                                    «at»
+                                match o5 with
+                                | none =>
+                                  let s5 := get_mut_back none
                                   let v := deref_mut_back s5
-                                  ok (r12, { self with slots := v })
-                              | core.ops.control_flow.ControlFlow.Break
-                                residual =>
-                                let r10 ←
-                                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                    Unit (core.convert.FromSame
-                                    quic_endpoint.Error) residual
-                                let s5 := get_mut_back o
-                                let v := deref_mut_back s5
-                                ok (r10, { self with slots := v })
+                                  ok (core.result.Result.Err
+                                    quic_endpoint.Error.Capacity,
+                                    { self1 with received := v })
+                                | some _ =>
+                                  let i3 := self1.now
+                                  let i4 ←
+                                    lift (core.num.U64.saturating_add i3
+                                      self1.settings.request_timeout)
+                                  let t ←
+                                    fictionet_coretimersTimersTUsizeInst.set
+                                      self1.timers «at» i4
+                                  let s5 := get_mut_back (some (some datagram))
+                                  let v := deref_mut_back s5
+                                  ok (core.result.Result.Ok (),
+                                    { self1 with received := v, timers := t })
+                              else
+                                ok (core.result.Result.Err
+                                  quic_endpoint.Error.Encoding, self)
                             | core.ops.control_flow.ControlFlow.Break residual
                               =>
-                              let r8 ←
+                              let r13 ←
                                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                                   Unit (core.convert.FromSame
                                   quic_endpoint.Error) residual
-                              let s5 := get_mut_back o
-                              let v := deref_mut_back s5
-                              ok (r8, { self with slots := v })
+                              ok (r13, self)
                           | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r7 ←
+                            let r11 ←
                               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                                 Unit (core.convert.FromSame
                                 quic_endpoint.Error) residual
-                            let s4 := get_mut_back o
-                            let v := deref_mut_back s4
-                            ok (r7, { self with slots := v })
+                            ok (r11, self)
                         | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r6 ←
+                          let r9 ←
                             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                               Unit (core.convert.FromSame quic_endpoint.Error)
                               residual
-                          let s3 := get_mut_back o
-                          let v := deref_mut_back s3
-                          ok (r6, { self with slots := v })
+                          ok (r9, self)
                       | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r4 ←
+                        let r8 ←
                           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                             Unit (core.convert.FromSame quic_endpoint.Error)
                             residual
-                        let s3 := get_mut_back o
-                        let v := deref_mut_back s3
-                        ok (r4, { self with slots := v })
-            else
-              let s2 := get_mut_back o
-              let v := deref_mut_back s2
-              ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-                { self with slots := v })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame quic_endpoint.Error) residual
-            let s2 := get_mut_back o
-            let v := deref_mut_back s2
-            ok (r2, { self with slots := v })
+                        ok (r8, self)
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      let r7 ←
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                          Unit (core.convert.FromSame quic_endpoint.Error)
+                          residual
+                      ok (r7, self)
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r5 ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        Unit (core.convert.FromSame quic_endpoint.Error)
+                        residual
+                    ok (r5, self)
+          else ok (core.result.Result.Err quic_endpoint.Error.Encoding, self)
         | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
+          let r3 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               Unit (core.convert.FromSame quic_endpoint.Error) residual
-          let s2 := get_mut_back o
-          let v := deref_mut_back s2
-          ok (r1, { self with slots := v })
+          ok (r3, self)
       | quic_endpoint.State.Pending =>
-        let s1 := alloc.vec.Vec.deref self.received
-        let o1 ←
+        let s2 := alloc.vec.Vec.deref self.received
+        let o2 ←
           core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice (Option
-            (quic_endpoint.Datagram B))) s1 «at»
-        let r ← core.option.Option.ok_or o1 quic_endpoint.Error.Capacity
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let b := core.option.Option.is_some val
+            (quic_endpoint.Datagram B))) s2 «at»
+        let r2 ← core.option.Option.ok_or o2 quic_endpoint.Error.Capacity
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let b := core.option.Option.is_some val1
           if b
-          then
-            let s2 := get_mut_back o
-            let v := deref_mut_back s2
-            ok (core.result.Result.Err quic_endpoint.Error.Capacity,
-              { self with slots := v })
+          then ok (core.result.Result.Err quic_endpoint.Error.Capacity, self)
           else
-            let (s2, deref_mut_back1) ←
+            let (s3, deref_mut_back) ←
               lift (alloc.vec.Vec.deref_mut self.received)
-            let (o2, get_mut_back1) ←
+            let (o3, get_mut_back) ←
               core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-                (Option (quic_endpoint.Datagram B))) s2 «at»
-            match o2 with
+                (Option (quic_endpoint.Datagram B))) s3 «at»
+            match o3 with
             | none =>
-              let s3 := get_mut_back o
-              let v := deref_mut_back s3
-              let s4 := get_mut_back1 none
-              let v1 := deref_mut_back1 s4
+              let s4 := get_mut_back none
+              let v := deref_mut_back s4
               ok (core.result.Result.Err quic_endpoint.Error.Capacity,
-                { self with slots := v, received := v1 })
+                { self with received := v })
             | some _ =>
-              let s3 := get_mut_back o
-              let v := deref_mut_back s3
-              let s4 := get_mut_back1 (some (some datagram))
-              let v1 := deref_mut_back1 s4
-              ok (core.result.Result.Ok (),
-                { self with slots := v, received := v1 })
+              let s4 := get_mut_back (some (some datagram))
+              let v := deref_mut_back s4
+              ok (core.result.Result.Ok (), { self with received := v })
         | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
+          let r3 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               Unit (core.convert.FromSame quic_endpoint.Error) residual
-          let s2 := get_mut_back o
-          let v := deref_mut_back s2
-          ok (r1, { self with slots := v })
+          ok (r3, self)
       | quic_endpoint.State.Active =>
-        let s1 := alloc.vec.Vec.deref self.received
-        let o1 ←
+        let s2 := alloc.vec.Vec.deref self.received
+        let o2 ←
           core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice (Option
-            (quic_endpoint.Datagram B))) s1 «at»
-        let r ← core.option.Option.ok_or o1 quic_endpoint.Error.Capacity
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let b := core.option.Option.is_some val
+            (quic_endpoint.Datagram B))) s2 «at»
+        let r2 ← core.option.Option.ok_or o2 quic_endpoint.Error.Capacity
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let b := core.option.Option.is_some val1
           if b
-          then
-            let s2 := get_mut_back o
-            let v := deref_mut_back s2
-            ok (core.result.Result.Err quic_endpoint.Error.Capacity,
-              { self with slots := v })
+          then ok (core.result.Result.Err quic_endpoint.Error.Capacity, self)
           else
-            let (s2, deref_mut_back1) ←
+            let (s3, deref_mut_back) ←
               lift (alloc.vec.Vec.deref_mut self.received)
-            let (o2, get_mut_back1) ←
+            let (o3, get_mut_back) ←
               core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-                (Option (quic_endpoint.Datagram B))) s2 «at»
-            match o2 with
+                (Option (quic_endpoint.Datagram B))) s3 «at»
+            match o3 with
             | none =>
-              let s3 := get_mut_back o
-              let v := deref_mut_back s3
-              let s4 := get_mut_back1 none
-              let v1 := deref_mut_back1 s4
+              let s4 := get_mut_back none
+              let v := deref_mut_back s4
               ok (core.result.Result.Err quic_endpoint.Error.Capacity,
-                { self with slots := v, received := v1 })
+                { self with received := v })
             | some _ =>
-              let s3 := get_mut_back o
-              let v := deref_mut_back s3
-              let s4 := get_mut_back1 (some (some datagram))
-              let v1 := deref_mut_back1 s4
-              ok (core.result.Result.Ok (),
-                { self with slots := v, received := v1 })
+              let s4 := get_mut_back (some (some datagram))
+              let v := deref_mut_back s4
+              ok (core.result.Result.Ok (), { self with received := v })
         | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
+          let r3 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               Unit (core.convert.FromSame quic_endpoint.Error) residual
-          let s2 := get_mut_back o
-          let v := deref_mut_back s2
-          ok (r1, { self with slots := v })
+          ok (r3, self)
       | quic_endpoint.State.Draining =>
-        let s1 := get_mut_back o
-        let v := deref_mut_back s1
-        ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-          { self with slots := v })
+        ok (core.result.Result.Err quic_endpoint.Error.Encoding, self)
       | quic_endpoint.State.Negotiation =>
-        let s1 := get_mut_back o
-        let v := deref_mut_back s1
-        ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-          { self with slots := v })
+        ok (core.result.Result.Err quic_endpoint.Error.Encoding, self)
       | quic_endpoint.State.Reset =>
-        let s1 := get_mut_back o
-        let v := deref_mut_back s1
-        ok (core.result.Result.Err quic_endpoint.Error.Encoding,
-          { self with slots := v })
+        ok (core.result.Result.Err quic_endpoint.Error.Encoding, self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame quic_endpoint.Error) residual
+      ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame quic_endpoint.Error) residual
+    ok (r1, self)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::receive]:
-    Source: 'engines/src/quic-endpoint.rs', lines 616:4-732:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 605:4-721:5 -/
 def quic_endpoint.Endpoint.receive
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -8312,7 +7821,7 @@ def quic_endpoint.Endpoint.receive
         ok (core.result.Result.Ok (), self1)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::command]:
-    Source: 'engines/src/quic-endpoint.rs', lines 734:4-749:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 723:4-738:5 -/
 def quic_endpoint.Endpoint.command
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -8367,7 +7876,7 @@ def quic_endpoint.Endpoint.command
       else ok self
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::connection]:
-    Source: 'engines/src/quic-endpoint.rs', lines 751:4-797:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 740:4-786:5 -/
 def quic_endpoint.Endpoint.connection
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -8562,7 +8071,7 @@ def quic_endpoint.Endpoint.connection
           ok (r1, self1)
 
 /-- [fictionet_engines::quic_endpoint::{fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::control]:
-    Source: 'engines/src/quic-endpoint.rs', lines 799:4-898:5 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 788:4-887:5 -/
 def quic_endpoint.Endpoint.control
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
   : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -9226,7 +8735,7 @@ def quic_endpoint.Endpoint.control
     ok (r1, self)
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::Network<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::step]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 908:8-918:9
+    Source: 'engines/src/quic-endpoint.rs', lines 897:8-907:9
     Visibility: public -/
 @[rust_loop_body]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMNetwork.step_loop.body
@@ -9269,7 +8778,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMNetwork.step_loop.body
   else ok (done (self, inputs, did))
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::Network<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::step]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 908:8-918:9
+    Source: 'engines/src/quic-endpoint.rs', lines 897:8-907:9
     Visibility: public -/
 @[rust_loop]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMNetwork.step_loop
@@ -9295,7 +8804,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMNetwork.step_loop
     (self, inputs, did, running)
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::Network<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::step]:
-    Source: 'engines/src/quic-endpoint.rs', lines 904:4-920:5
+    Source: 'engines/src/quic-endpoint.rs', lines 893:4-909:5
     Visibility: public -/
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMNetwork.step
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {I : Type _}
@@ -9330,7 +8839,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMNetwork.step
   ok (o, self3, inputs1)
 
 /-- Trait implementation: [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::Network<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}]
-    Source: 'engines/src/quic-endpoint.rs', lines 901:0-921:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 890:0-910:1 -/
 @[reducible]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMNetwork {B : Type _} {A :
   Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out : Type _}
@@ -9350,7 +8859,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMNetwork {B : Type _} {A :
 }
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::Command> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::step]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 930:8-938:9
+    Source: 'engines/src/quic-endpoint.rs', lines 919:8-927:9
     Visibility: public -/
 @[rust_loop_body]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMCommand.step_loop.body
@@ -9382,7 +8891,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMCommand.step_loop.body
   else ok (done (self, inputs, did))
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::Command> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::step]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 930:8-938:9
+    Source: 'engines/src/quic-endpoint.rs', lines 919:8-927:9
     Visibility: public -/
 @[rust_loop]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMCommand.step_loop
@@ -9407,7 +8916,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMCommand.step_loop
     (self, inputs, did, running)
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::Command> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::step]:
-    Source: 'engines/src/quic-endpoint.rs', lines 926:4-940:5
+    Source: 'engines/src/quic-endpoint.rs', lines 915:4-929:5
     Visibility: public -/
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMCommand.step
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {I : Type _}
@@ -9441,7 +8950,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMCommand.step
   ok (o, self3, inputs1)
 
 /-- Trait implementation: [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::Command> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}]
-    Source: 'engines/src/quic-endpoint.rs', lines 923:0-941:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 912:0-930:1 -/
 @[reducible]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMCommand {B : Type _} {A :
   Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out : Type _}
@@ -9461,7 +8970,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMCommand {B : Type _} {A :
 }
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::ConnectionInput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::step]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 950:8-960:9
+    Source: 'engines/src/quic-endpoint.rs', lines 939:8-949:9
     Visibility: public -/
 @[rust_loop_body]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMConnectionInput.step_loop.body
@@ -9503,7 +9012,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMConnectionInput.step_loop.body
   else ok (done (self, inputs, did))
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::ConnectionInput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::step]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 950:8-960:9
+    Source: 'engines/src/quic-endpoint.rs', lines 939:8-949:9
     Visibility: public -/
 @[rust_loop]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMConnectionInput.step_loop
@@ -9529,7 +9038,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMConnectionInput.step_loop
     (self, inputs, did, running)
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::ConnectionInput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::step]:
-    Source: 'engines/src/quic-endpoint.rs', lines 946:4-962:5
+    Source: 'engines/src/quic-endpoint.rs', lines 935:4-951:5
     Visibility: public -/
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMConnectionInput.step
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {I : Type _}
@@ -9564,7 +9073,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMConnectionInput.step
   ok (o, self3, inputs1)
 
 /-- Trait implementation: [fictionet_engines::quic_endpoint::{impl fictionet_core::SM<fictionet_engines::quic_endpoint::ConnectionInput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}]
-    Source: 'engines/src/quic-endpoint.rs', lines 943:0-963:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 932:0-952:1 -/
 @[reducible]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSMConnectionInput {B : Type _}
   {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out : Type _}
@@ -9585,7 +9094,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSMConnectionInput {B : Type _}
 }
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::Event> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::next]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 971:8-1009:9
+    Source: 'engines/src/quic-endpoint.rs', lines 960:8-998:9
     Visibility: public -/
 @[rust_loop_body]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceEvent.next_loop.body
@@ -9688,7 +9197,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceEvent.next_loop.body
       self.crypto, output))
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::Event> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::next]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 971:8-1009:9
+    Source: 'engines/src/quic-endpoint.rs', lines 960:8-998:9
     Visibility: public -/
 @[rust_loop]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceEvent.next_loop
@@ -9716,7 +9225,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceEvent.next_loop
     (self, output, visited)
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::Event> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::next]:
-    Source: 'engines/src/quic-endpoint.rs', lines 968:4-1011:5
+    Source: 'engines/src/quic-endpoint.rs', lines 957:4-1000:5
     Visibility: public -/
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceEvent.next
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -9753,7 +9262,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceEvent.next
     })
 
 /-- Trait implementation: [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::Event> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}]
-    Source: 'engines/src/quic-endpoint.rs', lines 965:0-1012:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 954:0-1001:1 -/
 @[reducible]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceEvent {B : Type _} {A :
   Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out : Type _}
@@ -9771,7 +9280,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceEvent {B : Type _} {A :
 }
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::ConnectionOutput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::next]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 1020:8-1045:9
+    Source: 'engines/src/quic-endpoint.rs', lines 1009:8-1034:9
     Visibility: public -/
 @[rust_loop_body]
 def
@@ -9884,7 +9393,7 @@ def
       self.crypto, output))
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::ConnectionOutput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::next]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 1020:8-1045:9
+    Source: 'engines/src/quic-endpoint.rs', lines 1009:8-1034:9
     Visibility: public -/
 @[rust_loop]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceConnectionOutput.next_loop
@@ -9905,7 +9414,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceConnectionOutput.next_loop
     (self, output, visited)
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::ConnectionOutput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::next]:
-    Source: 'engines/src/quic-endpoint.rs', lines 1017:4-1047:5
+    Source: 'engines/src/quic-endpoint.rs', lines 1006:4-1036:5
     Visibility: public -/
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceConnectionOutput.next
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -9940,7 +9449,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceConnectionOutput.next
     })
 
 /-- Trait implementation: [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::ConnectionOutput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}]
-    Source: 'engines/src/quic-endpoint.rs', lines 1014:0-1048:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 1003:0-1037:1 -/
 @[reducible]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceConnectionOutput {B :
   Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out :
@@ -9959,7 +9468,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceConnectionOutput {B :
 }
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::NetworkOutput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::next]: loop body 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 1056:8-1077:9
+    Source: 'engines/src/quic-endpoint.rs', lines 1045:8-1066:9
     Visibility: public -/
 @[rust_loop_body]
 def
@@ -10058,7 +9567,7 @@ def
       self.crypto, output))
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::NetworkOutput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::next]: loop 0:
-    Source: 'engines/src/quic-endpoint.rs', lines 1056:8-1077:9
+    Source: 'engines/src/quic-endpoint.rs', lines 1045:8-1066:9
     Visibility: public -/
 @[rust_loop]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceNetworkOutput.next_loop
@@ -10086,7 +9595,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceNetworkOutput.next_loop
     (self, output, visited)
 
 /-- [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::NetworkOutput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}::next]:
-    Source: 'engines/src/quic-endpoint.rs', lines 1053:4-1079:5
+    Source: 'engines/src/quic-endpoint.rs', lines 1042:4-1068:5
     Visibility: public -/
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceNetworkOutput.next
   {B : Type _} {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out
@@ -10123,7 +9632,7 @@ def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceNetworkOutput.next
     })
 
 /-- Trait implementation: [fictionet_engines::quic_endpoint::{impl fictionet_core::Source<fictionet_engines::quic_endpoint::NetworkOutput<B>> for fictionet_engines::quic_endpoint::Endpoint<B, A, H, R, T, Clause2_Out>}]
-    Source: 'engines/src/quic-endpoint.rs', lines 1050:0-1080:1 -/
+    Source: 'engines/src/quic-endpoint.rs', lines 1039:0-1069:1 -/
 @[reducible]
 def quic_endpoint.Endpoint.Insts.Fictionet_coreSourceNetworkOutput {B : Type _}
   {A : Type _} {H : Type _} {R : Type _} {T : Type _} {Clause2_Out : Type _}
