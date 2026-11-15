@@ -16,6 +16,27 @@ fn echo(_key: &u8, _cx: &Cx) -> Option<Echo> {
     Some(Echo::default())
 }
 
+#[test]
+fn a_child_reserve_and_maximum_are_validated_together() -> Result<(), &'static str> {
+    for reserve in [0usize, Size::Small.bytes(), 4096] {
+        for limit in [0usize, Size::Small.bytes(), 4096] {
+            let mut hand = Hand::new(1 << 16);
+            let mut each: Echoes = Each::new(echo as Make<Echo>).child_limit(reserve, limit);
+            hand.step(&mut each, Input::Below(Told::Ready(1)));
+            if reserve > limit {
+                assert!(each.account_of(&1).is_none());
+                assert!(each.get(&1).is_none());
+            } else {
+                let account = each.account_of(&1).ok_or("missing child")?;
+                assert_eq!(hand.mem.aside(account), reserve);
+                assert_eq!(hand.mem.room(account), limit);
+            }
+            assert!(hand.mem.audit().is_ok());
+        }
+    }
+    Ok(())
+}
+
 /// What a giver below does for one key: says it is ready, hands its
 /// child the frames as the `Each` pulls them by name, and then says the
 /// key is dry. Returns what the `Each` said last.

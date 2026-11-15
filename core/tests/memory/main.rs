@@ -333,8 +333,6 @@ fn one_notification_covers_all_newly_held_allocations() -> Result<(), &'static s
     Ok(())
 }
 
-
-
 #[test]
 fn memory_set_aside_is_there_whatever_the_others_take() {
     let mem = &mut Mem::heap(4 * LARGE);

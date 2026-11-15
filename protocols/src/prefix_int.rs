@@ -140,6 +140,7 @@ impl Parse for Integer {
         *self = Integer::new(self.prefix);
     }
 
+    /// Shows the number on all bytes read, including the bits above its prefix.
     fn show<V: View>(&self, found: &u64, place: Place<'_>, view: &mut V) {
         view.field(
             Name::Is("integer"),
@@ -148,9 +149,6 @@ impl Parse for Integer {
         );
     }
 }
-
-/// The number, on every byte it was read from. The bits above the prefix
-/// in the first byte are in that span too: whoever owns them shows them.
 
 /// Writes one integer in its shortest form.
 #[derive(Clone, Copy, Debug)]

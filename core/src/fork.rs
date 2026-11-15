@@ -105,9 +105,3 @@ impl<K: Clone + Ord, V: Fork> Fork for BTreeMap<K, V> {
             .collect()
     }
 }
-
-impl Fork for core::convert::Infallible {
-    fn fork(&self, _: &Forking) -> Self {
-        match *self {}
-    }
-}
