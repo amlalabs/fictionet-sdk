@@ -18,13 +18,18 @@
 //! Memory comes from one allocator, [`Mem`], passed into every step. A
 //! [`Driver`] holds the outermost machine and the memory and steps them.
 //!
-//! A world is copied with [`Fork`]: every machine forks its fields, a
-//! [`Buffer`] forks to the same id, and [`Mem::fork`] copies the memory
-//! those ids name.
+//! A world is copied by cloning its [`Driver`]: [`Mem::fork`] copies the
+//! memory and, with [`Fork`], every machine, whose buffers keep their ids.
+//! A [`Buffer`] is not `Clone`. A machine that wants a second buffer with
+//! the same bytes calls [`Buffer::copy`].
+
+// The Fork derive names this crate by its own name, as it does everywhere.
+extern crate self as fictionet_core;
 
 mod driver;
 mod each;
 mod either;
+mod fork;
 mod kind;
 mod machine;
 mod mem;
@@ -34,7 +39,8 @@ mod then;
 pub use driver::{Driver, lab};
 pub use each::{Among, By, Each, Keys, Maker};
 pub use either::{Arm, Choose, Chosen, Either, Open};
-pub use fictionet_buf::Fork;
+pub use fictionet_derive::Fork;
+pub use fork::{Fork, Forking};
 pub use kind::{
     Bytes, Datagram, Datagrams, Frames, Held, Keyed, Kind, Lossy, Messages, Rise, Stream, Told,
 };
