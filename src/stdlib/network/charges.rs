@@ -2,50 +2,63 @@
 //! stream it lends its stack: shared by the procs of TCP connections and
 //! UDP sockets.
 
-use fictionet::Stream;
-use fictionet::sync::Mutex;
 use fictionet::world::{Charge, Env};
 use fictionet_buf::Fork;
 
-/// The charges a proc holds on its own node, each with its bytes. It
-/// covers what the proc holds before the proc comes to hold it, and gives
-/// back what the proc holds no longer. A charge is given back whole, so
-/// the node may stand for up to one charge more than the proc holds.
+/// A resizable reservation for the bytes a transport retains.
 #[derive(Default, Fork, PartialEq, Eq, Hash)]
-pub(crate) struct Charges(Vec<(usize, Charge)>);
+pub(crate) struct Charges(Option<Charge>);
 
 impl Charges {
-    /// The bytes the charges stand for.
     pub(crate) fn bytes(&self) -> usize {
-        self.0.iter().map(|(bytes, _)| bytes).sum()
+        self.0.as_ref().map_or(0, Charge::bytes)
     }
 
-    /// Makes the charges stand for at least `bytes`. False when the node
-    /// has no room for the rest, and the proc then waits for that room.
+    /// Combine a paid inbox transfer with the reservation already held here.
+    pub(crate) fn absorb<S, P>(&mut self, env: &mut Env<'_, S, P>, charge: Charge) {
+        match &mut self.0 {
+            Some(held) => assert!(
+                env.absorb(held, charge).is_ok(),
+                "an inbox payment belongs to the receiving proc"
+            ),
+            None => self.0 = Some(charge),
+        }
+    }
+
     pub(crate) fn cover<S, P>(&mut self, env: &mut Env<'_, S, P>, bytes: usize) -> bool {
-        let more = bytes.saturating_sub(self.bytes());
-        if more == 0 {
+        self.cover_room(&mut env.room(), bytes)
+    }
+
+    pub(crate) fn cover_room(
+        &mut self,
+        room: &mut fictionet::world::Room<'_>,
+        bytes: usize,
+    ) -> bool {
+        if bytes <= self.bytes() {
             return true;
         }
-        match env.charge(more) {
-            Some(charge) => {
-                self.0.push((more, charge));
-                true
+        match &mut self.0 {
+            Some(charge) => room.resize(charge, bytes),
+            None => {
+                self.0 = room.charge(bytes);
+                self.0.is_some()
             }
-            None => false,
         }
     }
 
-    /// Gives back charges, the last made first, while those left stand
-    /// for at least `bytes`.
     pub(crate) fn release<S, P>(&mut self, env: &mut Env<'_, S, P>, bytes: usize) {
-        let mut charged = self.bytes();
-        while let Some(&(last, _)) = self.0.last()
-            && charged - last >= bytes
-        {
-            let (_, charge) = self.0.pop().expect("the last charge");
-            env.release(charge);
-            charged -= last;
+        self.release_room(&mut env.room(), bytes);
+    }
+
+    pub(crate) fn release_room(&mut self, room: &mut fictionet::world::Room<'_>, bytes: usize) {
+        if bytes == 0 {
+            if let Some(charge) = self.0.take() {
+                room.release(charge);
+            }
+        } else if let Some(charge) = &mut self.0 {
+            if bytes < charge.bytes() {
+                let _ = room.resize(charge, bytes);
+            }
         }
     }
 }
@@ -54,24 +67,5 @@ impl Charges {
 impl fictionet::world::Rebase for Charges {
     fn rebase(&mut self, basis: &mut fictionet::world::Basis) {
         self.0.rebase(basis);
-    }
-}
-
-/// A proc's random stream, lent to its stack for one call as the
-/// [`Entropy`](fictionet::Entropy) a layer draws from. A layer draws
-/// through `&self`, so the stream is behind a lock for the call, until a
-/// layer's environment lends its entropy by `&mut`.
-pub(crate) struct Draws<'a>(Mutex<&'a mut Stream>);
-
-impl<'a> Draws<'a> {
-    /// The stream `stream`, lent for one call.
-    pub(crate) fn new(stream: &'a mut Stream) -> Draws<'a> {
-        Draws(Mutex::new(stream))
-    }
-}
-
-impl fictionet::Entropy for Draws<'_> {
-    fn fill_random(&self, out: &mut [u8]) {
-        self.0.lock().fill(out);
     }
 }

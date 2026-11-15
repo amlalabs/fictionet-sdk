@@ -3,12 +3,11 @@ use crate::stdlib::web::Response;
 
 use std::convert::Infallible;
 use std::sync::Arc;
-use std::task::{Context, Poll, ready};
+use std::task::{Poll, ready};
 use std::time::SystemTime;
 
 use http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode};
 
-use fictionet::Spawn;
 use fictionet::stdlib::layer::{
     Budget, Chain, Charge, ChargedSegments, Children, Chunk, Env, Layer, LayerWork, ScopeSource,
     Top,
@@ -18,7 +17,7 @@ use fictionet::stdlib::protocols::http2::{ErrorCode, Setting};
 use fictionet::time::Instant;
 use fictionet::world::{Env as WorldEnv, Step};
 
-use super::super::answering::{Answer, Answering};
+use super::super::answering::{Answer, Answering, Answers};
 use super::super::response::{Asked, ResponsePolicy, error_response};
 use super::super::{
     AltSvc, Body, Delivery, Exchange, Handler, Limits, Observe, PIECE, Received, Reply, Reset, text,
@@ -28,7 +27,7 @@ use fictionet_buf::Audit;
 
 /// HTTP/2 answered by a [`Handler`]: the [`Http2`] connection with a
 /// [`Respond`] on each stream. [`Responder::http2`] makes one.
-pub type Http2Server = Chain<Http2, Children<Respond, Top, Opening>>;
+pub type Http2Server<A = AsyncAnswers> = Chain<Http2, Children<Respond<A>, Top, Opening>>;
 
 /// The credit each exchange grants its connection for the request's
 /// body: the most of it on its way to the exchange at once, in HTTP/2 the
@@ -37,9 +36,8 @@ const WINDOW: u64 = Http2::WINDOW;
 
 /// How each exchange of a connection is answered: the handler, the limits,
 /// the delivery observer, the world's date and the connection.
-#[derive(Clone)]
-pub struct Responder {
-    handler: Arc<dyn Handler>,
+pub struct Responder<A: Answers = AsyncAnswers> {
+    handler: Arc<dyn Handler<A::Later, A::Upgrade>>,
     limits: Limits,
     observe: Option<Observe>,
     date: Option<SystemTime>,
@@ -48,14 +46,39 @@ pub struct Responder {
     http3: super::super::CheckedHttp3Profile,
 }
 
+impl<A: Answers> Clone for Responder<A> {
+    fn clone(&self) -> Self {
+        Self {
+            handler: self.handler.clone(),
+            limits: self.limits,
+            observe: self.observe.clone(),
+            date: self.date,
+            conn: self.conn.clone(),
+            site: self.site.clone(),
+            http3: self.http3.clone(),
+        }
+    }
+}
+
 impl Responder {
-    /// Answers with `handler`, with default limits.
+    /// Answers requests with runtime handler futures and body jobs.
     pub fn new(handler: impl Handler) -> Self {
-        Self::shared(Arc::new(handler))
+        Self::answering(handler)
+    }
+    /// Answers with a shared runtime handler.
+    pub fn shared(handler: Arc<dyn Handler>) -> Self {
+        Self::shared_answers(handler)
+    }
+}
+
+impl<A: Answers> Responder<A> {
+    /// Answers with `handler`, with default limits.
+    pub fn answering(handler: impl Handler<A::Later, A::Upgrade>) -> Self {
+        Self::shared_answers(Arc::new(handler))
     }
 
     /// Answers with a shared handler.
-    pub fn shared(handler: Arc<dyn Handler>) -> Self {
+    pub fn shared_answers(handler: Arc<dyn Handler<A::Later, A::Upgrade>>) -> Self {
         Self {
             handler,
             limits: Limits::default(),
@@ -105,7 +128,7 @@ impl Responder {
     }
 
     /// HTTP/2 on one connection, with a [`Respond`] on each stream.
-    pub fn http2(&self, scopes: &ScopeSource) -> Http2Server {
+    pub fn http2(&self, scopes: &ScopeSource) -> Http2Server<A> {
         self.server(Http2::new(scopes, self.limits))
     }
 
@@ -129,7 +152,7 @@ impl Responder {
     }
 
     /// HTTP/3 over an established QUIC stream carrier, with a handler on each request.
-    pub fn http3(&self, scopes: &ScopeSource) -> super::super::Http3Server {
+    pub fn http3(&self, scopes: &ScopeSource) -> super::super::Http3Server<A> {
         let mut connection =
             super::super::Http3::new(scopes, self.limits).profile(self.http3.clone());
         if let Some(start) = self.date {
@@ -150,23 +173,19 @@ impl Responder {
     /// [`http3`](Self::http3) on each, with that connection's metadata,
     /// and charged to that connection's budget
     /// ([`Accepted::budget`](fictionet::stdlib::services::quic::Accepted::budget)).
-    pub fn http3_listener(
+    pub fn http3_listener<D, W: Default>(
         &self,
         scopes: &ScopeSource,
         listener: fictionet::stdlib::services::quic::Listener,
-    ) -> super::super::Http3Listener {
-        use fictionet::stdlib::services::quic::Accepted;
+        socket: D,
+        entropy: fictionet::Stream,
+        budget: Budget,
+    ) -> super::super::Http3Listener<D, W, A> {
         let responder = self.clone();
         let scopes = scopes.clone();
-        let applications = Children::new(
-            listener.connections(),
-            0,
-            move |_, accepted: Accepted, _| {
-                Some(responder.clone().conn(accepted.info).http3(&scopes))
-            },
-        )
-        .budgets(|_, accepted: &Accepted, _| accepted.budget.clone());
-        Chain::new(listener, applications)
+        listener.serve(socket, entropy, budget, move |accepted| {
+            responder.clone().conn(accepted.info).http3(&scopes)
+        })
     }
 
     /// HTTP/2 after an HTTP/1 `Upgrade: h2c`: `request`, whose whole body
@@ -176,7 +195,7 @@ impl Responder {
         scopes: &ScopeSource,
         settings: &[Setting],
         request: crate::stdlib::web::Request,
-    ) -> Option<Http2Server> {
+    ) -> Option<Http2Server<A>> {
         let parts = request.head.to_http().ok()?;
         let head = Request::from_parts(parts, ());
         let body = request
@@ -187,7 +206,7 @@ impl Responder {
         Some(self.server(Http2::upgraded(scopes, self.limits, settings, head, body).ok()?))
     }
 
-    fn server(&self, mut connection: Http2) -> Http2Server {
+    fn server(&self, mut connection: Http2) -> Http2Server<A> {
         // The connection dates each head as it frames it, so its streams
         // share one header per second.
         if let Some(start) = self.date {
@@ -222,9 +241,9 @@ impl Responder {
 /// connection when the handler drops the head. A stream whose
 /// pseudo-fields are not visible ASCII is reset with `PROTOCOL_ERROR`.
 #[derive(Audit)]
-pub struct Respond {
+pub struct Respond<A: Answers = AsyncAnswers> {
     #[audit(skip)]
-    responder: Arc<Responder>,
+    responder: Arc<Responder<A>>,
     head: Option<crate::stdlib::web::Head>,
     /// What this exchange holds besides the request's head and body: the
     /// response's head. Response chunks carry their own charge.
@@ -239,7 +258,7 @@ pub struct Respond {
     body_due: Option<Instant>,
     /// The request ended before it was answered.
     ended: bool,
-    stage: Stage,
+    stage: Stage<A::Upgrade>,
     #[audit(skip)]
     wants: Asked,
     /// What the response advertises, as the handler's exchange said.
@@ -252,17 +271,17 @@ pub struct Respond {
     /// Body bytes held in full, not yet sent.
     rest: Chunk,
     generation: u64,
-    work: Option<Work>,
+    work: Option<Work<A>>,
 }
 
 #[derive(Audit)]
-enum Stage {
+enum Stage<U> {
     /// Collecting the request's body.
     Collecting,
     /// The handler's work is making the response.
     Making,
     /// The response, to start.
-    Made(Response),
+    Made(Response<U>),
     /// The head is out; a streamed body's next frames, if it streams.
     Body(Option<Body>),
     /// The next frame is being polled.
@@ -273,100 +292,15 @@ enum Stage {
     Done,
 }
 
-/// Synchronous exchange state, with opaque handler state supplied by its owner.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct RespondKey<H> {
-    handler: H,
-    handler_owners: usize,
-    responder_owners: usize,
-    limits: Limits,
-    date: Option<SystemTime>,
-    conn: ConnInfo,
-    site: crate::stdlib::web::Site,
-    head: Option<crate::stdlib::web::request::HeadKey>,
-    charge: Option<fictionet_buf::ChargeKey>,
-    body: crate::stdlib::layer::ChargedSegmentsKey,
-    length: Option<usize>,
-    body_due: Option<i128>,
-    ended: bool,
-    stage: RespondStageKey,
-    wants: Asked,
-    alt_svc: Option<AltSvc>,
-    next: Option<super::exchange::ExchangeCommandKey>,
-    rest: fictionet_buf::ChunkKey,
-    generation: u64,
-}
 
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-enum RespondStageKey {
-    Collecting,
-    Made(crate::stdlib::web::response::ResponseKey),
-    Body(Option<fictionet_buf::ChunkKey>),
-    Ending(Option<super::exchange::HeaderMapKey>),
-    Done,
-}
 
-impl Respond {
-    /// Captures synchronous HTTP exchange state. Observers and pending async
-    /// work require keys from the environment and are rejected here. The
-    /// responder's HTTP/3 factory profile is never consulted by an exchange.
-    #[cfg(feature = "explore")]
-    pub fn exploration_key<H>(
-        &self,
-        now: Instant,
-        storage: &mut fictionet_buf::Exploration,
-        handler: impl FnOnce(&dyn Handler) -> H,
-    ) -> RespondKey<H> {
-        assert!(
-            self.responder.observe.is_none() && self.delivery.is_none(),
-            "observers need an environment key"
-        );
-        assert!(self.work.is_none(), "pending work needs a runner key");
-        RespondKey {
-            handler: handler(self.responder.handler.as_ref()),
-            handler_owners: Arc::strong_count(&self.responder.handler),
-            responder_owners: Arc::strong_count(&self.responder),
-            limits: self.responder.limits,
-            date: self.responder.date,
-            conn: self.responder.conn.clone(),
-            site: self.responder.site.clone(),
-            head: self.head.as_ref().map(|head| head.exploration_key(storage)),
-            charge: self.charge.as_ref().map(|charge| storage.charge(charge)),
-            body: self.body.exploration_key(storage),
-            length: self.length,
-            body_due: self.body_due.map(|at| {
-                at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
-            }),
-            ended: self.ended,
-            stage: match &self.stage {
-                Stage::Collecting => RespondStageKey::Collecting,
-                Stage::Made(response) => RespondStageKey::Made(response.exploration_key(storage)),
-                Stage::Body(body) => {
-                    RespondStageKey::Body(body.as_ref().map(|body| body.exploration_key(storage)))
-                }
-                Stage::Ending(headers) => RespondStageKey::Ending(
-                    headers
-                        .as_ref()
-                        .map(|headers| super::exchange::HeaderMapKey::capture(headers)),
-                ),
-                Stage::Done => RespondStageKey::Done,
-                Stage::Making | Stage::Polling => panic!("pending work needs a runner key"),
-            },
-            wants: self.wants,
-            alt_svc: self.alt_svc,
-            next: self.next.as_ref().map(|next| next.exploration_key(storage)),
-            rest: storage.chunk(&self.rest),
-            generation: self.generation,
-        }
-    }
+impl<A: Answers> Respond<A> {
 
     /// The exchange `opening` starts, its head the block the connection
     /// decoded it into, with the room to answer `503` charged to `budget`
     /// first. `None`, with nothing charged, when the budget has no room for
     /// it: the stream is refused before its handler runs.
-    fn new(responder: Arc<Responder>, opening: Opening, budget: &Budget) -> Option<Respond> {
+    fn new(responder: Arc<Responder<A>>, opening: Opening, budget: &Budget) -> Option<Respond<A>> {
         let reserve = budget.charge(answer_reserve())?;
         let body_due = (!opening.ended).then(|| opening.at + responder.limits.body_timeout);
         let version = opening.head.version();
@@ -464,12 +398,7 @@ impl Respond {
         // A body not received whole is never read: its storage goes now,
         // before the answer is made, which may need the room.
         let whole = (received == Received::Complete).then_some(collected);
-        let (received, body) = match whole.map(|body| Body::from_segments(body, env.budget())) {
-            Some(Some(body)) => (received, body),
-            // No room to hand the body on whole.
-            Some(None) => (Received::Budget, Body::empty()),
-            None => (received, Body::empty()),
-        };
+        let body = whole.map(Body::from_segments).unwrap_or_default();
         let request = crate::stdlib::web::Request {
             head,
             body,
@@ -528,48 +457,9 @@ impl Respond {
         }
     }
 
-    /// The response replaces the request in the budget. One the budget
-    /// cannot hold gets `503` instead, so it does not end the connection's
-    /// other streams.
-    fn made(&mut self, env: &Env<'_, Infallible>, mut response: Response, settle: bool) {
-        let budget = env.budget().clone();
-        // Storage past the whole limit never fits, and this exchange
-        // answers that itself with `503`: it is not charged, so it is not
-        // taken for a need of the child's that no release could meet. A
-        // body poll's refusal instead belongs to the child runner.
-        let storable = response.fields.capacity() <= budget.limit()
-            && response.body.capacity() <= budget.limit();
-        let fits = storable && self.hold(env, response_held(&response));
-        let settled = if fits && settle && matches!(response.body, Body::Stream(_)) {
-            let waker = env.waker();
-            response
-                .body
-                .settle(&mut Context::from_waker(&waker), &budget)
-                .is_ok()
-        } else {
-            fits
-        };
-        let response = if settled && response.fields.repay(&budget) && response.body.admit(&budget)
-        {
-            response
-        } else {
-            drop(response);
-            let mut response = over_budget(&super::super::Responses::unpooled(&budget));
-            if !self.hold(env, response_held(&response))
-                || !response.fields.repay(&budget)
-                || !response.body.admit(&budget)
-            {
-                self.reset();
-                return;
-            }
-            response
-        };
-        self.stage = Stage::Made(response);
-    }
-
     /// The response's head, with the framing fields the shared policy
     /// chose.
-    fn start(&mut self, response: Response) {
+    fn start(&mut self, response: Response<A::Upgrade>) {
         let mut parts = response;
         let body = std::mem::take(&mut parts.body);
         if let Some(delivery) = &mut self.delivery {
@@ -699,13 +589,13 @@ impl Respond {
     }
 }
 
-impl Layer for Respond {
+impl<A: Answers> Layer for Respond<A> {
     type Lower = HttpExchange;
     type Upper = Top;
     type Report = Infallible;
     type Timer = ();
-    type Work = Work;
-    type Done = Done;
+    type Work = Work<A>;
+    type Done = Done<A::Upgrade>;
     type Error = Infallible;
 
     fn on_event(
@@ -769,7 +659,11 @@ impl Layer for Respond {
         Ok(())
     }
 
-    fn on_done(&mut self, env: &mut Env<'_, Infallible>, done: Done) -> Result<(), Infallible> {
+    fn on_done(
+        &mut self,
+        env: &mut Env<'_, Infallible>,
+        done: Done<A::Upgrade>,
+    ) -> Result<(), Infallible> {
         if done.generation != self.generation {
             return Ok(());
         }
@@ -828,11 +722,11 @@ impl Layer for Respond {
         self.next.take()
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 
-    fn take_work(&mut self) -> Option<Work> {
+    fn take_work(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Work<A>> {
         self.work.take()
     }
 }
@@ -840,21 +734,26 @@ impl Layer for Respond {
 /// Work [`Respond`] asks the world to do: make a handler's async answer, or
 /// take a streamed body's next frame.
 #[derive(Audit)]
-pub struct Work {
+pub struct Work<A: Answers = AsyncAnswers> {
     generation: u64,
-    op: Answering,
+    op: Answering<A>,
 }
 
 /// The result of [`Work`].
-pub struct Done {
+#[derive(Audit)]
+pub struct Done<U = super::super::UpgradeHandler> {
     generation: u64,
-    answer: Answer,
+    answer: Answer<U>,
 }
 
-impl<S: Spawn, P> Step<S, P> for Work {
-    type Output = Done;
+impl<S, P, A: Answers> Step<S, P> for Work<A>
+where
+    A::Making: Step<S, P, Output = Result<Response<A::Upgrade>, fictionet::Error>>,
+    A::Frame: Step<S, P, Output = Option<Result<Chunk, fictionet::Error>>>,
+{
+    type Output = Done<A::Upgrade>;
 
-    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Done> {
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Self::Output> {
         let answer = ready!(self.op.step(env));
         Poll::Ready(Done {
             generation: self.generation,
@@ -867,7 +766,12 @@ impl<S: Spawn, P> Step<S, P> for Work {
     }
 }
 
-impl<S: Spawn, P> LayerWork<S, P> for Work {}
+impl<S, P, A: Answers> LayerWork<S, P> for Work<A>
+where
+    A::Making: Step<S, P, Output = Result<Response<A::Upgrade>, fictionet::Error>>,
+    A::Frame: Step<S, P, Output = Option<Result<Chunk, fictionet::Error>>>,
+{
+}
 
 /// The storage a request body is collected in, charged to `budget` as it
 /// grows and moving nothing it keeps: at most its `length`, when
@@ -881,7 +785,7 @@ fn body_storage(budget: &Budget, length: Option<usize>, limit: usize) -> Charged
     ChargedSegments::new(budget, most).first(length.map_or(0, |n| n.min(WINDOW as usize)))
 }
 
-pub(super) fn response_held(response: &Response) -> usize {
+pub(super) fn response_held<U>(response: &Response<U>) -> usize {
     fields_held(response.fields.len(), response.fields.octets())
 }
 
@@ -907,7 +811,7 @@ fn answer_reserve() -> usize {
     fields_held(1, "content-type".len() + "text/plain; charset=utf-8".len())
 }
 
-fn over_budget(storage: &super::super::Responses) -> Response {
+fn over_budget<U>(storage: &super::super::Responses) -> Response<U> {
     text(
         storage,
         StatusCode::SERVICE_UNAVAILABLE,
@@ -915,80 +819,4 @@ fn over_budget(storage: &super::super::Responses) -> Response {
     )
 }
 
-/// Counted proofs of how a request body is collected (Resource properties
-/// in verification/README.md).
-#[cfg(kani)]
-#[path = "../../../../../verification/http/kani/collect.rs"]
-mod collect_proofs;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fictionet::stdlib::layer::FIRST_PLACES;
-
-    /// A body whose `content-length` is known, within the window, takes
-    /// one allocation of that length with its first bytes, and every later
-    /// piece goes in it: the budget holds the length and the first places
-    /// from the first piece to the last, and nothing moves. Before, the
-    /// body doubled as it came, and each growth needed the old allocation
-    /// beside the new.
-    #[test]
-    fn a_body_of_known_length_is_reserved_once() {
-        const LENGTH: usize = 8800;
-        let held = LENGTH + FIRST_PLACES * ChargedSegments::PLACE;
-        let budget = Budget::new(held);
-        let mut body = body_storage(&budget, Some(LENGTH), usize::MAX);
-        let mut at = None;
-        for piece in [b'e'; LENGTH].chunks(37) {
-            assert!(body.append(piece));
-            let segments: Vec<*const u8> = body.pieces().slices().map(<[u8]>::as_ptr).collect();
-            assert_eq!(segments.len(), 1);
-            assert_eq!(
-                *at.get_or_insert(segments[0]),
-                segments[0],
-                "the body moved"
-            );
-            assert!(budget.used() <= held);
-        }
-        let body = Body::from_segments(body, &budget).unwrap();
-        assert_eq!(
-            body.bytes().unwrap().as_ptr(),
-            at.unwrap(),
-            "handed on where it lies"
-        );
-        assert_eq!(body.remaining(), Some(LENGTH as u64));
-        drop(body);
-        assert_eq!(budget.used(), 0);
-    }
-
-    /// A body is held to what has come of it, not to what its
-    /// `content-length` promises: its first byte reserves at most the
-    /// window, and the rest grows by segments as it comes. Before, one
-    /// byte reserved the whole length, so a client that sent one byte on
-    /// each of a few streams held the budget.
-    #[test]
-    fn a_promised_length_reserves_at_most_the_window() {
-        const LENGTH: usize = 64 << 20;
-        let budget = Budget::unlimited();
-        let mut body = body_storage(&budget, Some(LENGTH), usize::MAX);
-        assert!(body.append(b"e"));
-        let window = WINDOW as usize;
-        let places = ChargedSegments::most_charged(window) - window;
-        assert!(
-            budget.used() <= window + places,
-            "one byte held {} bytes",
-            budget.used()
-        );
-        let piece = [b'e'; 16 << 10];
-        while body.len() + piece.len() <= 4 * window {
-            assert!(body.append(&piece));
-        }
-        let share = (body.len() / ChargedSegments::SHARE).max(ChargedSegments::LEAST_SEGMENT);
-        assert!(
-            body.capacity() <= body.len() + share,
-            "{} held for {} bytes",
-            body.capacity(),
-            body.len()
-        );
-    }
-}

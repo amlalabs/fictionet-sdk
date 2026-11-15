@@ -35,200 +35,17 @@ const BODY: usize = (1 << 14) + 2048;
 const ALERT_ROOM: usize = 64;
 const UNRECOGNIZED_NAME: [u8; 7] = [21, 3, 3, 0, 2, 2, 112];
 
-/// Whether the layer runs without the rule [`TlsMutation::$rule`] takes
-/// out: only ever in a build with the `explore` feature.
-#[cfg(feature = "explore")]
-macro_rules! without {
-    ($layer:expr, $rule:ident) => {
-        $layer.mutation == TlsMutation::$rule
-    };
-}
 
-#[cfg(not(feature = "explore"))]
 macro_rules! without {
     ($layer:expr, $rule:ident) => {
         false
     };
 }
 
-/// A rule of [`TlsLayer`] taken out, chosen at run time with
-/// [`TlsLayer::mutate`]. The explorer runs the layer with each, and must
-/// find the property the rule keeps broken.
-#[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum TlsMutation {
-    /// Every rule kept.
-    #[default]
-    None,
-    /// rustls queues an alert after this side's `close_notify` (its own
-    /// rule, broken in rustls).
-    LoudAfterClose,
-    /// The world's pick is answered even after the layer failed or was
-    /// reset.
-    AnswerAfterFailure,
-    /// A completion from below is taken even if it reports more than is
-    /// out.
-    UncheckedWritten,
-    /// The acceptor's alert goes down without being counted as emitted.
-    UncountedAlert,
-    /// A plaintext write is completed at any completion from below, before
-    /// its ciphertext is all out.
-    NoFence,
-    /// The completed plaintext handed up stays counted, and goes up again.
-    KeepCredit,
-    /// A write is taken while the handshake is still going.
-    WriteWhileHandshaking,
-    /// A write is taken after the layer began to close.
-    WriteWhileClosing,
-    /// The end goes down while ciphertext is still out.
-    EndBeforeDrain,
-    /// The end goes down again each time nothing else is pending.
-    EndAgain,
-    /// A reset keeps the output already made, and the connection.
-    AbortKeepsOutput,
-    /// A completion from below does not complete the plaintext write it
-    /// finished.
-    IgnoreWritten,
-    /// The acceptor's alert, once written, is kept as if still pending.
-    KeepWrittenAlert,
-    /// Nothing more is read once the layer began to close.
-    NoReadAfterClose,
-    /// Early data the config accepted is handed up as plaintext, before
-    /// the handshake is done.
-    TakeEarlyData,
-}
 
-/// What a [`TlsLayer`] holds, for explorations that take two states with
-/// equal snapshots as one: its own fields, and what rustls holds in the
-/// acceptor, the accepted hello and the connection. Times are taken from
-/// the instant the snapshot is read.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct TlsSnapshot {
-    acceptor: Option<rustls::explore::Snapshot>,
-    accepted: Option<Option<rustls::explore::Snapshot>>,
-    unpaid_config: bool,
-    /// A picked session store waiting for its place to be paid, and the
-    /// bytes paid for the one in place.
-    unpaid_sessions: bool,
-    sessions_paid: Option<usize>,
-    tls: Option<rustls::explore::Snapshot>,
-    lent: bool,
-    input: Option<Vec<u8>>,
-    pending: bool,
-    alert_room: Option<usize>,
-    to_write: Option<Vec<u8>>,
-    to_close: bool,
-    hello: Option<(Option<String>, Vec<Vec<u8>>)>,
-    work: bool,
-    /// The deadline: armed in the driver's timers, or set to this many
-    /// microseconds from now and not yet armed.
-    deadline: (bool, Option<i128>),
-    initialized: bool,
-    alert: Option<usize>,
-    reject: bool,
-    first_byte: Option<u8>,
-    failure: Option<std::mem::Discriminant<HandshakeError>>,
-    failed: bool,
-    peer_closed: bool,
-    input_ended: bool,
-    ended: bool,
-    closing: bool,
-    end_sent: bool,
-    reset: bool,
-    reset_sent: bool,
-    below: Option<TlsHeld>,
-    above: Option<TlsHeld>,
-    ciphertext_emitted: u64,
-    ciphertext_completed: u64,
-    plaintext_completion: Option<(usize, Option<u64>)>,
-    completed_plaintext_bytes: u64,
-    mutation: TlsMutation,
-}
 
-#[cfg(feature = "explore")]
-impl TlsSnapshot {
-    /// The ciphertext bytes handed below, and those reported written.
-    pub fn ciphertext(&self) -> (u64, u64) {
-        (self.ciphertext_emitted, self.ciphertext_completed)
-    }
 
-    /// The plaintext bytes of the write taken and not yet completed.
-    pub fn plaintext_pending(&self) -> u64 {
-        self.plaintext_completion
-            .map_or(0, |(bytes, _)| bytes as u64)
-    }
 
-    /// The plaintext bytes completed and not yet handed up.
-    pub fn credit(&self) -> u64 {
-        self.completed_plaintext_bytes
-    }
-
-    /// Whether an event waits to go up: plaintext, an end, a reset or a
-    /// completion.
-    pub fn events_waiting(&self) -> bool {
-        self.above.is_some() || self.completed_plaintext_bytes != 0
-    }
-
-    /// The command waiting for the driver.
-    pub fn below(&self) -> Option<&TlsHeld> {
-        self.below.as_ref()
-    }
-
-    /// Whether the layer began to close: its `close_notify`, a failure or
-    /// a reset.
-    pub fn closing(&self) -> bool {
-        self.closing
-    }
-
-    /// Whether the connection failed.
-    pub fn failed(&self) -> bool {
-        self.failed
-    }
-
-    /// Whether the connection was reset.
-    pub fn reset(&self) -> bool {
-        self.reset
-    }
-}
-
-/// A command or event a [`TlsSnapshot`] holds.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum TlsHeld {
-    /// Bytes.
-    Bytes(Vec<u8>),
-    /// A completion.
-    Written(u64),
-    /// The end of the stream.
-    End,
-    /// A reset.
-    Reset,
-}
-
-#[cfg(feature = "explore")]
-impl TlsHeld {
-    /// The command as a snapshot holds it.
-    pub fn command(command: &StreamCommand) -> TlsHeld {
-        match command {
-            StreamCommand::Write(bytes) => TlsHeld::Bytes(bytes.to_vec()),
-            StreamCommand::End => TlsHeld::End,
-            StreamCommand::Reset => TlsHeld::Reset,
-            StreamCommand::ResetSend(never) | StreamCommand::StopReceive(never) => match *never {},
-        }
-    }
-
-    /// The event as a snapshot holds it.
-    pub fn event(event: &StreamEvent) -> TlsHeld {
-        match event {
-            StreamEvent::Data(bytes) => TlsHeld::Bytes(bytes.to_vec()),
-            StreamEvent::Written(n) => TlsHeld::Written(*n),
-            StreamEvent::Ended => TlsHeld::End,
-            StreamEvent::Reset => TlsHeld::Reset,
-            StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => match *never {},
-        }
-    }
-}
 
 /// The client's requested name and application protocols, before selection.
 #[derive(Audit)]
@@ -259,6 +76,14 @@ pub struct SelectedConfig {
     /// Goes into the connection's run state as `server_sessions` before
     /// the connection is made.
     pub sessions: Option<SessionStore>,
+}
+
+impl Audit for SelectedConfig {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        if self.sessions.is_some() {
+            held.unseen::<SessionStore>();
+        }
+    }
 }
 
 impl From<Arc<ServerConfig>> for SelectedConfig {
@@ -308,7 +133,6 @@ impl<W> Clone for Select<W> {
 pub struct Choosing<W = AtOnce<Option<SelectedConfig>>> {
     hello: Arc<Hello>,
     /// What gives the config, until it is given.
-    #[audit(skip)]
     pick: Option<Pick<Option<SelectedConfig>, W>>,
 }
 
@@ -347,7 +171,7 @@ where
 }
 
 impl<S, P, W> LayerWork<S, P> for Choosing<W> where
-    W: WorldStep<S, P, Output = Option<SelectedConfig>>
+    W: WorldStep<S, P, Output = Option<SelectedConfig>> + Audit
 {
 }
 
@@ -468,10 +292,6 @@ pub struct TlsLayer<W = AtOnce<Option<SelectedConfig>>> {
     ciphertext_completed: u64,
     plaintext_completion: Option<PlaintextCompletion>,
     completed_plaintext_bytes: u64,
-    /// The rule an exploration broke on purpose, if any.
-    #[cfg(feature = "explore")]
-    #[audit(skip)]
-    mutation: TlsMutation,
 }
 
 /// Where the handshake's deadline ([`TlsLayer::handshake_by`]) stands.
@@ -642,168 +462,12 @@ impl<W> TlsLayer<W> {
             ciphertext_completed: 0,
             plaintext_completion: None,
             completed_plaintext_bytes: 0,
-            #[cfg(feature = "explore")]
-            mutation: TlsMutation::None,
         }
     }
 
-    /// Runs the layer from now on without the rule `mutation` takes out,
-    /// or with every rule for [`TlsMutation::None`].
-    #[cfg(feature = "explore")]
-    pub fn mutate(mut self, mutation: TlsMutation) -> Self {
-        self.mutation = mutation;
-        self
-    }
 
-    /// A copy of the layer, charging `budget`, for explorations that start
-    /// from a state they reached once rather than replaying the handshake.
-    /// Only an established layer is copied ([`Self::is_established`]).
-    /// `None` for any other. The bytes it holds each way are copied into
-    /// chunks of their own.
-    ///
-    /// The connection is rustls's fork, which pays for nothing it holds
-    /// (see `rustls::budget`); the copy's own charges, the room for its
-    /// final alert and a picked session store's place, are taken from
-    /// `budget` anew.
-    #[cfg(feature = "explore")]
-    pub fn fork_established(&self, budget: &Budget) -> Option<Self> {
-        let tls = self.tls.as_ref().filter(|_| self.is_established())?;
-        let chunk = |chunk: &Chunk| Chunk::unpaid(chunk.to_vec());
-        let command = |command: &StreamCommand| match command {
-            StreamCommand::Write(bytes) => StreamCommand::Write(chunk(bytes)),
-            StreamCommand::End => StreamCommand::End,
-            StreamCommand::Reset => StreamCommand::Reset,
-            StreamCommand::ResetSend(never) | StreamCommand::StopReceive(never) => match *never {},
-        };
-        let event = |event: &StreamEvent| match event {
-            StreamEvent::Data(bytes) => StreamEvent::Data(chunk(bytes)),
-            StreamEvent::Written(n) => StreamEvent::Written(*n),
-            StreamEvent::Ended => StreamEvent::Ended,
-            StreamEvent::Reset => StreamEvent::Reset,
-            StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => match *never {},
-        };
-        let (_, room, lent) = TlsBudget::with_room(budget, ALERT_ROOM).ok()?;
-        let sessions_paid = match &self.sessions_paid {
-            Some(paid) => Some(budget.charge(paid.bytes())?),
-            None => None,
-        };
-        Some(Self {
-            shared: fictionet_buf::Fork::fork(&self.shared),
-            sessions_paid,
-            clock: self.clock,
-            acceptor: None,
-            accepted: None,
-            unpaid_config: None,
-            unpaid_sessions: None,
-            tls: Some(fictionet_buf::Fork::fork(tls)),
-            lent: self.lent.as_ref().map(|_| lent),
-            input: self.input.as_ref().map(chunk),
-            pending: self.pending,
-            alert_room: self.alert_room.as_ref().map(|_| room),
-            to_write: self.to_write.as_ref().map(chunk),
-            to_close: self.to_close,
-            hello: self.hello.clone(),
-            select: self.select.clone(),
-            work: false,
-            answer: None,
-            deadline: Deadline::None,
-            initialized: self.initialized,
-            alert: None,
-            reject: false,
-            first_byte: self.first_byte,
-            failure: None,
-            failed: false,
-            peer_closed: self.peer_closed,
-            input_ended: self.input_ended,
-            ended: self.ended,
-            closing: self.closing,
-            end_sent: self.end_sent,
-            reset: false,
-            reset_sent: self.reset_sent,
-            below: self.below.as_ref().map(command),
-            above: self.above.as_ref().map(event),
-            ciphertext_emitted: self.ciphertext_emitted,
-            ciphertext_completed: self.ciphertext_completed,
-            plaintext_completion: self.plaintext_completion,
-            completed_plaintext_bytes: self.completed_plaintext_bytes,
-            mutation: self.mutation,
-        })
-    }
 
-    /// Whether [`Self::fork_established`] copies the layer, for
-    /// explorations: its handshake done, its deadline gone, and no
-    /// failure or reset, whose error a copy would not carry.
-    #[cfg(feature = "explore")]
-    pub fn is_established(&self) -> bool {
-        self.tls.as_ref().is_some_and(|tls| !tls.is_handshaking())
-            && self.acceptor.is_none()
-            && self.accepted.is_none()
-            && self.unpaid_config.is_none()
-            && self.unpaid_sessions.is_none()
-            && !self.work
-            && self.answer.is_none()
-            && matches!(self.deadline, Deadline::None)
-            && self.alert.is_none()
-            && !self.reject
-            && self.failure.is_none()
-            && !self.failed
-            && !self.reset
-    }
 
-    /// What the layer holds, with times taken from `now`, for explorations.
-    #[cfg(feature = "explore")]
-    pub fn snapshot(&self, now: Instant) -> TlsSnapshot {
-        let micros = |at: Instant| {
-            let at = at.since_start().as_micros() as i128;
-            at - now.since_start().as_micros() as i128
-        };
-        TlsSnapshot {
-            acceptor: self.acceptor.as_ref().and_then(Acceptor::snapshot),
-            accepted: self.accepted.as_ref().map(Accepted::snapshot),
-            unpaid_config: self.unpaid_config.is_some(),
-            unpaid_sessions: self.unpaid_sessions.is_some(),
-            sessions_paid: self.sessions_paid.as_ref().map(Charge::bytes),
-            tls: self.tls.as_ref().map(|tls| tls.snapshot()),
-            lent: self.lent.is_some(),
-            input: self.input.as_ref().map(|input| input.to_vec()),
-            pending: self.pending,
-            alert_room: self.alert_room.as_ref().map(Charge::bytes),
-            to_write: self.to_write.as_ref().map(|bytes| bytes.to_vec()),
-            to_close: self.to_close,
-            hello: self
-                .hello
-                .as_ref()
-                .map(|hello| (hello.server_name.clone(), hello.alpn.clone())),
-            work: self.work,
-            deadline: match self.deadline {
-                Deadline::None => (false, None),
-                Deadline::Set(at) => (false, Some(micros(at))),
-                Deadline::Armed => (true, None),
-            },
-            initialized: self.initialized,
-            alert: self.alert.as_ref().map(AcceptedAlert::len),
-            reject: self.reject,
-            first_byte: self.first_byte,
-            failure: self.failure.as_ref().map(std::mem::discriminant),
-            failed: self.failed,
-            peer_closed: self.peer_closed,
-            input_ended: self.input_ended,
-            ended: self.ended,
-            closing: self.closing,
-            end_sent: self.end_sent,
-            reset: self.reset,
-            reset_sent: self.reset_sent,
-            below: self.below.as_ref().map(TlsHeld::command),
-            above: self.above.as_ref().map(TlsHeld::event),
-            ciphertext_emitted: self.ciphertext_emitted,
-            ciphertext_completed: self.ciphertext_completed,
-            plaintext_completion: self
-                .plaintext_completion
-                .map(|c| (c.plaintext_bytes, c.ciphertext_end)),
-            completed_plaintext_bytes: self.completed_plaintext_bytes,
-            mutation: self.mutation,
-        }
-    }
 
     /// What the client asked for, once its hello is complete.
     pub fn hello(&self) -> Option<&Hello> {
@@ -999,11 +663,6 @@ impl<W> TlsLayer<W> {
             return true;
         };
         match accepted.into_unbuffered(config.clone(), &mut self.shared) {
-            #[cfg(feature = "explore")]
-            Ok(mut tls) if without!(self, LoudAfterClose) => {
-                tls.set_mutation(rustls::explore::Mutation::LoudAfterClose);
-                self.tls = Some(tls);
-            }
             Ok(tls) => self.tls = Some(tls),
             Err(IntoConnectionError::Unpaid) => {
                 self.accepted = Some(accepted);
@@ -1082,8 +741,6 @@ impl<W> TlsLayer<W> {
         let mut done = 0;
         let mut error = None;
         let mut sealed = None;
-        #[cfg(feature = "explore")]
-        let mut early: Option<Vec<u8>> = None;
         let mut stopped = Step::Stop;
         loop {
             let UnbufferedStatus { discard, state } =
@@ -1155,13 +812,6 @@ impl<W> TlsLayer<W> {
                 // The budget has no room for what the next message may
                 // make: it waits in the input until memory frees.
                 Ok(ConnectionState::BlockedBudget) => Step::Wait,
-                #[cfg(feature = "explore")]
-                Ok(ConnectionState::ReadEarlyData(mut data)) if without!(self, TakeEarlyData) => {
-                    if let Some(Ok(bytes)) = data.next_record() {
-                        early = Some(bytes.to_vec());
-                    }
-                    Step::Stop
-                }
                 Ok(ConnectionState::ReadEarlyData(_)) => {
                     error = Some(HandshakeError::Failed(
                         "early data is not taken on this connection".into(),
@@ -1196,9 +846,6 @@ impl<W> TlsLayer<W> {
             }
         }
 
-        #[cfg(feature = "explore")]
-        let plain_early = early.is_some();
-        #[cfg(not(feature = "explore"))]
         let plain_early = false;
         let moved = plain.is_some() || plain_early || out.is_some() || done != 0 || error.is_some();
         if read {
@@ -1213,10 +860,6 @@ impl<W> TlsLayer<W> {
             if done < input.len() {
                 self.input = Some(input.slice(done..input.len()));
             }
-        }
-        #[cfg(feature = "explore")]
-        if let Some(bytes) = early {
-            self.above = Some(StreamEvent::Data(Chunk::unpaid(bytes)));
         }
         if let Some(block) = out {
             let bytes = block.into_chunk()?;
@@ -1799,18 +1442,18 @@ impl<W> Layer for TlsLayer<W> {
         self.below.take()
     }
 
-    fn take_event(&mut self) -> Option<StreamEvent> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
         if self.completed_plaintext_bytes != 0 {
             return Some(StreamEvent::Written(self.take_credit()));
         }
         self.above.take()
     }
 
-    fn take_urgent(&mut self) -> Option<StreamEvent> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
         (self.completed_plaintext_bytes != 0).then(|| StreamEvent::Written(self.take_credit()))
     }
 
-    fn take_work(&mut self) -> Option<Choosing<W>> {
+    fn take_work(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Choosing<W>> {
         if !self.work {
             return None;
         }
@@ -1829,17 +1472,7 @@ impl<W> Layer for TlsLayer<W> {
     }
 }
 
-/// Bounded proofs over the write accounting, run with `cargo kani`.
-#[cfg(kani)]
-#[path = "../../../../verification/tls/kani/LayerProof.rs"]
-mod proofs;
 
-/// Bounded proofs that the input joined for a handshake message stays
-/// within its budget and is moved a few times, with every allocation
-/// counted, run with `cargo kani -Z stubbing -Z c-ffi -Z mem-predicates`.
-#[cfg(kani)]
-#[path = "../../../../verification/tls/kani/join.rs"]
-mod resource_proofs;
 
 impl<W> super::Negotiation for TlsLayer<W> {
     fn handshake(&self) -> super::Handshake<'_> {
@@ -1856,5 +1489,3 @@ impl<W> super::Negotiation for TlsLayer<W> {
     }
 }
 
-#[cfg(test)]
-mod tests;

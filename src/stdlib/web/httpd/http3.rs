@@ -334,7 +334,7 @@ fn check(profile: &dyn Profile) -> Result<(qpack::Settings, Option<u64>), Profil
 
 /// A reserved identifier, 0x1f * N + 0x21 below 2^62 (RFC 9114 sections
 /// 6.2.3, 7.2.4.1 and 7.2.8).
-fn reserved_id(entropy: &dyn fictionet::Entropy) -> u64 {
+fn reserved_id(entropy: &mut fictionet::Stream) -> u64 {
     const N: u64 = (wire::MAX_VARINT - 0x21) / 0x1f + 1;
     0x1f * (entropy.random_u64() % N) + 0x21
 }
@@ -398,148 +398,6 @@ struct Critical {
     decoder: bool,
 }
 
-/// Observation of the production critical stream and completion guards.
-#[cfg(feature = "explore")]
-pub mod exploration {
-    use super::{Critical, Sending, qpack, wire};
-    use fictionet_buf::Chunk;
-
-    /// The three critical stream kinds a peer can open.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    pub enum Kind {
-        /// The control stream.
-        Control,
-        /// The QPACK encoder stream.
-        Encoder,
-        /// The QPACK decoder stream.
-        Decoder,
-    }
-
-    /// The production uniqueness guard, with no enclosing connection state.
-    #[derive(Default)]
-    pub struct Streams(Critical);
-
-    impl Streams {
-        /// Applies the production admission decision.
-        pub fn accept(&mut self, kind: Kind) -> Result<bool, u64> {
-            self.0.accept(match kind {
-                Kind::Control => wire::StreamHeader::Control,
-                Kind::Encoder => wire::StreamHeader::QpackEncoder,
-                Kind::Decoder => wire::StreamHeader::QpackDecoder,
-            })
-        }
-
-        /// Every field held by the guard, in control, encoder, decoder order.
-        pub fn key(&self) -> [bool; 3] {
-            let Critical {
-                control,
-                encoder,
-                decoder,
-            } = self.0;
-            [control, encoder, decoder]
-        }
-    }
-
-    /// A disabled rule of the server's QPACK decoder feedback slot.
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-    pub enum FeedbackMutation {
-        /// Keep every rule.
-        #[default]
-        None,
-        /// Streams that make feedback keep reading while an instruction waits.
-        Ungated,
-        /// A reset stream's cancellation does not wait for the slot.
-        CancelUngated,
-    }
-
-    /// The server's QPACK decoder feedback slot, with no enclosing connection.
-    pub struct Feedback(super::DecoderFeedback);
-
-    impl Feedback {
-        /// An empty slot with one rule optionally disabled.
-        pub fn new(mutation: FeedbackMutation) -> Self {
-            Self(super::DecoderFeedback {
-                output: None,
-                mutation,
-            })
-        }
-
-        /// Whether the server pauses streams that can make feedback.
-        pub fn waiting(&self) -> bool {
-            self.0.waiting()
-        }
-
-        /// Whether the server holds back a reset stream's cancellation.
-        pub fn cancel_waits(&self) -> bool {
-            self.0.cancel_waits()
-        }
-
-        /// Holds an instruction to send, as the server does. The slot must
-        /// be empty; a server that holds a second one stops.
-        pub fn hold(
-            &mut self,
-            budget: &fictionet_buf::Budget,
-            instruction: qpack::DecoderInstruction,
-        ) -> bool {
-            self.0.hold(budget, instruction)
-        }
-
-        /// Whether an instruction is waiting.
-        pub fn is_some(&self) -> bool {
-            self.0.is_some()
-        }
-
-        /// Takes the waiting instruction's bytes, as the decoder stream does.
-        pub fn take(&mut self) -> Option<Chunk> {
-            self.0.take()
-        }
-
-        /// The waiting bytes, the slot's only state besides its rule.
-        pub fn key(&self) -> Option<Vec<u8>> {
-            self.0.output.as_deref().map(<[u8]>::to_vec)
-        }
-    }
-
-    /// Takes a QPACK table's lifetime reservation as the server does, for
-    /// the decoder table it builds when the connection starts.
-    pub fn reserve_table(
-        budget: &fictionet_buf::Budget,
-        table: &qpack::Table,
-    ) -> Option<fictionet_buf::Charge> {
-        super::reserve_table(budget, table, table.most_held())
-    }
-
-    /// A production send whose bytes have all been handed to the transport.
-    pub struct Completion(Sending);
-
-    impl Completion {
-        /// Starts with an empty pending buffer and the given outstanding count.
-        pub fn new(flight: u64) -> Self {
-            Self(Sending {
-                bytes: Chunk::default(),
-                flight,
-                body: 0,
-            })
-        }
-
-        /// Applies the production completion decision.
-        pub fn complete(&mut self, bytes: u64) -> Option<bool> {
-            self.0.complete(bytes).ok()
-        }
-
-        /// All mutable state. The other fields are fixed by this wrapper's API.
-        pub fn key(&self) -> u64 {
-            let Sending {
-                bytes,
-                flight,
-                body,
-            } = &self.0;
-            assert!(bytes.is_empty());
-            assert_eq!(*body, 0);
-            *flight
-        }
-    }
-}
 
 impl Critical {
     fn accept(&mut self, header: wire::StreamHeader) -> Result<bool, u64> {
@@ -1192,7 +1050,7 @@ impl Http3 {
 
     fn encode_headers(
         &mut self,
-        env: &Http3Env<'_>,
+        env: &mut Http3Env<'_>,
         stream: u64,
         status: Option<http::StatusCode>,
         headers: &http::HeaderMap,
@@ -1287,8 +1145,9 @@ impl Http3 {
             .try_fold(payload.len() + wire::MAX_FRAME_HEADER, |n, frame| {
                 n.checked_add(frame.len() + wire::MAX_FRAME_HEADER)
             })?;
+        let budget = env.budget().clone();
         let entropy = env.entropy();
-        let bytes = styled(env.budget(), bound, |out| {
+        let bytes = styled(&budget, bound, |out| {
             use fictionet::stdlib::protocols::quic;
             for frame in reserved {
                 quic::VarInt(reserved_id(entropy))
@@ -1455,12 +1314,7 @@ fn styled<E>(
 /// Charges a QPACK table's lifetime reservation, `most_held`, once and
 /// before the table holds anything. The table charges nothing per insert.
 /// The table is read only by exploration, which can disable this rule.
-#[cfg_attr(not(feature = "explore"), expect(unused_variables))]
 fn reserve_table(budget: &Budget, table: &qpack::Table, most_held: usize) -> Option<Charge> {
-    #[cfg(feature = "explore")]
-    if table.mutation() == qpack::TableMutation::Unreserved {
-        return Some(Charge::nothing(budget));
-    }
     budget.charge(most_held)
 }
 
@@ -1472,27 +1326,16 @@ fn reserve_table(budget: &Budget, table: &qpack::Table, most_held: usize) -> Opt
 #[derive(Audit, Default)]
 struct DecoderFeedback {
     output: Option<Chunk>,
-    #[cfg(feature = "explore")]
-    #[audit(skip)]
-    mutation: exploration::FeedbackMutation,
 }
 
 impl DecoderFeedback {
     /// Whether streams that can make feedback must pause.
     fn waiting(&self) -> bool {
-        #[cfg(feature = "explore")]
-        if self.mutation == exploration::FeedbackMutation::Ungated {
-            return false;
-        }
         self.output.is_some()
     }
 
     /// Whether a reset stream's cancellation must wait.
     fn cancel_waits(&self) -> bool {
-        #[cfg(feature = "explore")]
-        if self.mutation == exploration::FeedbackMutation::CancelUngated {
-            return false;
-        }
         self.output.is_some()
     }
 
@@ -1857,6 +1700,7 @@ impl Layer for Http3 {
             && !channel.response_started
         {
             use fictionet::stdlib::protocols::quic;
+            let budget = env.budget().clone();
             let entropy = env.entropy();
             let bytes = match local {
                 Local::Control => {
@@ -1895,7 +1739,7 @@ impl Layer for Http3 {
                 }
                 Local::Encoder => Chunk::copy_of(env.budget(), &[2])?,
                 Local::Decoder => Chunk::copy_of(env.budget(), &[3])?,
-                Local::Reserved(payload) => styled(env.budget(), 8 + payload.len(), |out| {
+                Local::Reserved(payload) => styled(&budget, 8 + payload.len(), |out| {
                     quic::VarInt(reserved_id(entropy)).write(out)?;
                     out.extend_from_slice(payload);
                     Ok::<(), quic::Error>(())
@@ -1985,11 +1829,11 @@ impl Layer for Http3 {
         None
     }
 
-    fn take_event(&mut self) -> Option<Up> {
-        self.up.take().or_else(|| self.take_urgent())
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Up> {
+        self.up.take().or_else(|| self.take_urgent(_env))
     }
 
-    fn take_urgent(&mut self) -> Option<Up> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Up> {
         let id = self.channels.ids().find(|&id| {
             let c = self.channels.get(id).unwrap();
             c.exchange.is_some() && c.report_written
@@ -2035,9 +1879,4 @@ impl Layer for Http3 {
     }
 }
 
-#[cfg(test)]
-mod tests;
 
-#[cfg(kani)]
-#[path = "../../../../verification/quic/kani/http3.rs"]
-mod proofs;

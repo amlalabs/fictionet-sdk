@@ -937,7 +937,7 @@ mod bailiwick {
     use fictionet::stdlib::services::dns::zone::{AnyResponse, Zone, ZoneData};
     use fictionet::stdlib::services::dns::{Client, ClientQuery, Input, Transmit, WallClock};
     use fictionet::time::Instant;
-    use fictionet::{Entropy, Seed, SeededEntropy};
+    use fictionet::{Seed, Stream};
 
     use super::{Labels, labels_of};
     use crate::spec::Why;
@@ -1037,7 +1037,7 @@ mod bailiwick {
     }
 
     impl Exchanges for Net {
-        fn exchange(&mut self, t: &Transmit, now: Instant, entropy: &dyn Entropy) -> Vec<Input> {
+        fn exchange(&mut self, t: &Transmit, now: Instant, entropy: &mut Stream) -> Vec<Input> {
             if t.to.ip() != IpAddr::from(ANY) {
                 return self.honest.exchange(t, now, entropy);
             }
@@ -1143,7 +1143,7 @@ mod bailiwick {
         else {
             fail!("a resolver of the default cache size was refused");
         };
-        let entropy = SeededEntropy::new(Seed::from_u64(53));
+        let mut entropy = Stream::new(Seed::from_u64(53));
         let client = Client {
             peer: "198.51.100.7:5300".parse().expect("an address"),
             local: "192.0.2.53:53".parse().expect("an address"),
@@ -1166,7 +1166,7 @@ mod bailiwick {
                 &mut net,
                 vec![query],
                 Instant::ZERO,
-                &entropy,
+                &mut entropy,
             );
             for answer in &answers {
                 let Ok(reply) = Message::from_vec(&answer.bytes) else {

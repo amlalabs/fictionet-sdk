@@ -366,7 +366,7 @@ impl Layer for Grpc {
         self.next.take()
     }
 
-    fn take_event(&mut self) -> Option<MessageEvent<GrpcEvent>> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<MessageEvent<GrpcEvent>> {
         self.up.pop_front()
     }
 }

@@ -127,6 +127,3 @@ pub fn encode(
     Ok(len)
 }
 
-#[cfg(kani)]
-#[path = "../../../../verification/packet-udp/kani/udp_wire.rs"]
-mod proofs;

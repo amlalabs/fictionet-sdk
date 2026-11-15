@@ -18,8 +18,9 @@
 //! [`IndexedArena`] and [`IndexedTable`] also find values by the [`Keys`]
 //! the values name, with the same switch, so a world keeps each fact once.
 //!
-//! The crate depends on nothing but the standard library and its own
-//! derives, so the TCP stack Fictionet vendors can hold chunks too. In the
+//! Its containers depend only on the standard library and their own
+//! derives, so the TCP stack Fictionet vendors can hold chunks too. The
+//! optional `entropy` feature adds the shared ChaCha20 stream. In the
 //! browser it also depends on `web-time`, so that the clocks code reads
 //! there are plain data like the standard ones.
 //! Fictionet re-exports it as `fictionet::buf` and at
@@ -35,8 +36,9 @@ mod budgets;
 mod chunk;
 #[cfg(feature = "explore")]
 mod explore;
+#[cfg(feature = "entropy")]
+mod entropy;
 mod fork;
-mod kept;
 mod plain;
 mod pool;
 mod retry;
@@ -59,9 +61,10 @@ pub use budgets::{Budgets, Counting, StillCharged};
 pub use chunk::{Chunk, Lease};
 #[cfg(feature = "explore")]
 pub use explore::{BudgetKey, ChargeKey, ChunkKey, CounterKey, Exploration, PoolKey, StorageKey};
+#[cfg(feature = "entropy")]
+pub use entropy::{Label, Stream};
 pub use fictionet_derive::{Audit, Fork};
 pub use fork::Fork;
-pub use kept::{Buffer, BufferId, Bytes, Kept};
 #[doc(hidden)]
 pub use fork::share as __fork_share;
 pub use pool::Pool;

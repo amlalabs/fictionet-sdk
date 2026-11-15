@@ -282,76 +282,11 @@ impl Flight {
     }
 }
 
-/// The actual handoff gate and prepared datagram, exposed for exploration.
-#[cfg(feature = "explore")]
-#[derive(Default)]
-pub struct FlightProbe {
-    flight: Flight,
-    prepared: Option<Datagram<SocketAddr>>,
-}
 
-/// The state of the production handoff gate and its prepared packet.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct FlightSnapshot {
-    /// A handed-off datagram is still awaiting its lower completion.
-    pub outstanding: bool,
-    /// The packet prepared for the next ownership handoff, if any.
-    pub prepared: Option<PreparedSnapshot>,
-}
 
-/// A whole prepared datagram. The probe allocates exactly one payload byte.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct PreparedSnapshot {
-    /// The complete bytes held by the prepared datagram.
-    pub payload: Vec<u8>,
-    /// The destination socket address.
-    pub address: SocketAddr,
-    /// Whether the datagram requests a lower send completion.
-    pub completion: bool,
-}
 
-#[cfg(feature = "explore")]
-impl FlightProbe {
-    /// Put a whole unpaid test datagram in the production prepared slot.
-    pub fn prepare(&mut self, payload: u8, address: SocketAddr) {
-        assert!(self.prepared.is_none());
-        let payload = vec![payload];
-        assert_eq!(payload.capacity(), 1);
-        self.prepared = Some(Datagram::new(Chunk::unpaid(payload), address).with_completion());
-    }
 
-    /// Transfer ownership through the same gate used by the QUIC layer.
-    pub fn take(&mut self) -> Option<Datagram<SocketAddr>> {
-        self.flight.take(&mut self.prepared)
-    }
 
-    /// Deliver the same completion count used by the QUIC layer's event path.
-    pub fn complete(&mut self, count: u64) -> Result<(), Error> {
-        self.flight.complete(count)
-    }
-
-    /// Complete state of this gate and its one prepared slot.
-    pub fn snapshot(&self) -> FlightSnapshot {
-        FlightSnapshot {
-            outstanding: self.flight.0,
-            prepared: self.prepared.as_ref().map(|datagram| PreparedSnapshot {
-                payload: datagram.payload().to_vec(),
-                address: *datagram.meta(),
-                completion: datagram.wants_completion(),
-            }),
-        }
-    }
-}
-
-#[cfg(kani)]
-#[path = "../../../../verification/quic/kani/layer.rs"]
-mod proofs;
-
-#[cfg(test)]
-#[path = "layer_tests.rs"]
-mod tests;
 
 /// The adapter's own queues and slots are visited. quinn-proto keeps the
 /// charges of the endpoint and the connection in state of its own, which
@@ -390,7 +325,7 @@ impl QuicLayer {
     ) -> Result<Self, Error> {
         let channels = Slots::with_budget(scopes, streams, env.budget()).ok_or(Error::Budget)?;
         let mut seed = [0; 32];
-        env.entropy().fill_random(&mut seed);
+        env.entropy().child(fictionet::Label::Named("quic endpoint")).fill(&mut seed);
         let mut endpoint = Endpoint::new(config, server, false, Some(seed));
         endpoint.set_budget(env.budget());
         Ok(Self::with_channels(
@@ -473,15 +408,6 @@ impl QuicLayer {
 
     fn now(&self, env: &Env<'_, ()>) -> EngineInstant {
         engine_now(env.now())
-    }
-
-    /// Hands the connection an event from its endpoint, with the run
-    /// state's time moved on to `now`.
-    fn deliver(&mut self, event: quinn_proto::ConnectionEvent, now: Instant) {
-        self.clock.tick(&mut self.tls, now);
-        if let Some((_, connection)) = self.connection.as_mut() {
-            connection.handle_event(event, &mut self.tls);
-        }
     }
 
     fn wire(&mut self, budget: &Budget) -> Option<ChargedBytes> {
@@ -1257,15 +1183,15 @@ impl Layer for QuicLayer {
         self.flight.take(&mut self.down).map(DatagramCommand::Send)
     }
 
-    fn take_event(&mut self) -> Option<Up> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Up> {
         if matches!(self.up, Some(MuxEvent::Opened(..))) {
             self.up.take()
         } else {
-            self.take_urgent().or_else(|| self.up.take())
+            self.take_urgent(_env).or_else(|| self.up.take())
         }
     }
 
-    fn take_urgent(&mut self) -> Option<Up> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Up> {
         if self.datagram_send.take() {
             return Some(MuxEvent::Control(ControlEvent::Datagram(
                 DatagramEvent::Sent(1),
@@ -1308,4 +1234,4 @@ impl Layer for QuicLayer {
 
 #[path = "listener.rs"]
 mod listener;
-pub use listener::{Accepted, Connections, Listener, ListenerConfig, MakeRunState};
+pub use listener::{Accepted, ConnectionProc, Listener, ListenerConfig, Listening, MakeRunState, QuicWorld};

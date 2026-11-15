@@ -7,14 +7,14 @@
 //! SYN-ACK, and the rest of the handshake is the proc's.
 //!
 //! A listener with an [`Answer`] has its say in the handshake as the
-//! engine's listener does: the machine asks it of the SYN here, and the
+//! machine routes the SYN here, and the
 //! connection keeps its handshake ([`Handshaking`]) and asks the
 //! listener's answer, through the world's state, of its SYN-ACKs sent
 //! again and of the ACK that completes the handshake.
 //!
-//! This is the plain listener: no SYN cookies and no backlog, which the
-//! engine's listener has. ECN is declined: the SYN-ACK carries no ECE, so
-//! the peer marks nothing.
+//! The machine and connection enforce the listener's accept backlog.
+//! A full half-open backlog uses stateless cookies when configured. ECN
+//! negotiation and accepted handshake options stay with the connection.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -24,16 +24,16 @@ use fictionet::stdlib::network::ip::{
     Header, Ipv4Option, Ipv4Reply, encode_ipv4_options, ipv4_options, set_header_checksum,
 };
 use fictionet::stdlib::network::{Flow, MachineId, Network, Port};
-use fictionet::world::{BudgetId, Env, LinkEnd, ProcId};
-use fictionet::{Packet, Seed, SeededEntropy, Stream};
-use fictionet_buf::Fork;
+use fictionet::world::{BudgetId, Env, LinkEnd, ProcId, Step};
+use fictionet::{Packet, Seed, Stream};
+use fictionet_buf::{Audit, Fork};
 use smoltcp::socket::tcp::{self as stcp, State as TcpState};
 use smoltcp::wire::{IpRepr, TcpPacket, TcpRepr, TcpSum};
 
-use super::engine::{Output, Sequences, new_socket};
-use super::proc::{ConnectionProc, Parts, open, own_blocks};
+use super::proc::ConnectionProc;
+use super::socket::{Output, Sequences, new_socket};
 use super::{
-    AckAnswer, Answer, BUFFER, Handshake, HandshakeOrigin, SegmentsIn, Settings, Syn, SynAnswer,
+    AckAnswer, Answer, BUFFER, Handshake, HandshakeOrigin, SegmentsIn, Settings, SynAnswer,
     TcpOption, Wire, encode, segment_options,
 };
 
@@ -44,6 +44,7 @@ pub(crate) const ROOM: usize = BUFFER;
 /// initial sequence numbers, which each connection keeps a copy of, and
 /// the secret their timestamp offsets come from, when the settings derive
 /// one.
+#[derive(PartialEq, Eq, Hash)]
 pub(crate) struct Keys {
     sequences: Sequences,
     secret: [u8; 32],
@@ -54,13 +55,20 @@ impl Keys {
     pub(crate) fn new(entropy: &mut Stream) -> Keys {
         let mut seed = [0; 32];
         entropy.fill(&mut seed);
-        let mut secret = [0; 32];
-        entropy.fill(&mut secret);
+        let secret = timestamp_secret(entropy);
         Keys {
-            sequences: Sequences::new(&SeededEntropy::new(Seed(seed))),
+            sequences: Sequences::new(&mut Stream::new(Seed(seed))),
             secret,
         }
     }
+}
+
+pub(super) fn timestamp_secret(entropy: &Stream) -> [u8; 32] {
+    let mut secret = [0; 32];
+    entropy
+        .child(fictionet::Label::Named("TCP timestamp offsets"))
+        .fill(&mut secret);
+    secret
 }
 
 /// A fork uses the same keys: a key is never changed.
@@ -103,56 +111,91 @@ pub(crate) struct Accept<C, W> {
 pub(crate) enum Attempt {
     /// A connection opened for it, in this proc.
     Opened(ProcId),
-    /// The listener's answer refused it, with this RST.
-    Refused(Packet),
     /// Nothing: it is not a SYN a socket takes, the listener's answer
     /// dropped it, or another connection holds the flow.
     Dropped,
 }
 
-/// Opens a connection for `syn`, a SYN on `flow` that no connection holds,
-/// in the step of `env`'s proc, the network: a socket of its own takes the
-/// SYN and waits in SYN-RECEIVED, and its proc is opened in `into.node`
-/// with [`open`]. Its first step sends the SYN-ACK.
-///
-/// The listener's [`Answer`], which the world's state hands out
-/// ([`SegmentsIn::answer`]), is asked of the SYN once the socket would take
-/// it, as the engine asks it: what it adds goes on the SYN-ACK and its
-/// IPv4 header, and a refusal is answered with a RST.
-pub(crate) fn accept<S, P, C, O, W>(
+/// Reserves one connection owner; its first step builds the socket.
+pub(crate) fn accept<S, P, C, O, W, T, F>(
     env: &mut Env<'_, S, P>,
     keys: &Keys,
     flow: Flow,
     syn: Packet,
     into: Accept<C, W>,
+    factory: F,
 ) -> Attempt
 where
     S: Network,
-    P: From<ConnectionProc<C, O, W>>,
+    P: From<ConnectionProc<C, O, W, T, F>>,
     C: Layer,
     O: SegmentsIn<S>,
+    T: Layer,
 {
-    let Accept {
-        to_net,
-        node,
-        room,
-        stack,
-        wake,
-        lease,
-        settings,
-        wire,
-        mut entropy,
-    } = into;
+    // Reject malformed traffic before it consumes an opening or backlog place.
+    // This borrows the wire representation and allocates no socket storage.
+    let Some(header) = Header::parse_whole(&syn) else {
+        return Attempt::Dropped;
+    };
+    let bytes = header.payload(&syn);
+    let packet = TcpPacket::new_unchecked(bytes);
+    let sum = if syn.checksums().transport {
+        TcpSum::Verified
+    } else {
+        TcpSum::Check
+    };
+    if TcpRepr::parse_with(
+        &packet,
+        &header.src.into(),
+        &header.dst.into(),
+        into.settings.ignore_malformed_options,
+        sum,
+    )
+    .is_err()
+        || !bytes
+            .get(13)
+            .is_some_and(|flags| matches!(flags & 0x17, 2 | 0x10))
+    {
+        return Attempt::Dropped;
+    }
+    let checksums = fictionet::Checksums {
+        transport: true,
+        ..syn.checksums()
+    };
+    let syn = Packet::verified(syn.into_chunk(), checksums);
+    super::proc::accept_in(env, keys.fork(), flow, syn, into, factory)
+        .map_or(Attempt::Dropped, Attempt::Opened)
+}
+
+pub(super) enum Prepared<O: super::ConnectionOptions> {
+    Ready(super::TcpLayer<O>, Option<Packet>),
+    Refused(Packet),
+    Dropped,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn prepare<S: Network, P, O: SegmentsIn<S>>(
+    env: &mut Env<'_, S, P>,
+    keys: &Keys,
+    flow: Flow,
+    syn: Packet,
+    room: usize,
+    lease: ProcId,
+    settings: Settings,
+    wire: Wire,
+    entropy: &mut Stream,
+    budget: &fictionet::stdlib::layer::Budget,
+) -> Prepared<O> {
     let sum = match syn.checksums().transport {
         true => TcpSum::Verified,
         false => TcpSum::Check,
     };
     let packet = syn.into_chunk();
     let Some(ip) = Header::parse_whole(&packet) else {
-        return Attempt::Dropped;
+        return Prepared::Dropped;
     };
     let Ok(ip_repr) = IpRepr::parse(&packet) else {
-        return Attempt::Dropped;
+        return Prepared::Dropped;
     };
     let t = &packet[ip.payload.clone()];
     let tcp = TcpPacket::new_unchecked(t);
@@ -163,23 +206,52 @@ where
         settings.ignore_malformed_options,
         sum,
     ) else {
-        return Attempt::Dropped;
+        return Prepared::Dropped;
     };
     // A SYN alone among SYN, FIN, RST and ACK: a listening socket drops a
     // SYN with FIN, as Linux does.
-    if t[13] & 0x17 != 0x02 {
-        return Attempt::Dropped;
-    }
+    let cookie = if t[13] & 0x17 == 0x10 {
+        let Some(codec) = settings.cookies else {
+            return Prepared::Dropped;
+        };
+        let irs = u32::from_be_bytes(t[4..8].try_into().unwrap()).wrapping_sub(1);
+        let iss = u32::from_be_bytes(t[8..12].try_into().unwrap()).wrapping_sub(1);
+        let options = segment_options(t);
+        let input = super::CookieInput {
+            key: &keys.secret,
+            local: SocketAddr::new(flow.local, flow.port.number),
+            remote: flow.remote,
+            sequence: irs,
+            now: env.now().since_start(),
+            options: &options,
+            ecn: false,
+        };
+        let Some(kept) = codec.validate(&input, iss) else {
+            return Prepared::Dropped;
+        };
+        Some((irs, iss, kept))
+    } else if t[13] & 0x17 == 0x02 {
+        None
+    } else {
+        return Prepared::Dropped;
+    };
     repr.ignore_extensions(wire.window_scale, wire.sack);
     let local = SocketAddr::new(flow.local, flow.port.number);
-    let (budget, pool) = own_blocks();
-    let mut socket = new_socket(BUFFER, &budget, &pool).with_options(None);
+    let pool = fictionet::stdlib::layer::Pool::new(
+        budget,
+        super::socket::PACKET_SLOT,
+        super::EGRESS_PACKETS,
+    );
+    let Some(socket) = new_socket(room, budget, &pool) else {
+        return Prepared::Dropped;
+    };
+    let mut socket = socket.with_options(None);
     socket.set_settings(settings.socket);
     socket.set_syn_mss(wire.mss);
     if let Some(id) = settings.ipv4_id {
         let mut seed = [0; 32];
         entropy.fill(&mut seed);
-        socket.set_ipv4_identification(id(&SeededEntropy::new(Seed(seed))));
+        socket.set_ipv4_identification(id(&mut Stream::new(Seed(seed))));
     }
     socket.set_timeout(settings.timeout.map(Into::into));
     socket.set_keep_alive(settings.keep_alive.map(Into::into));
@@ -188,39 +260,68 @@ where
         .listen(local.port())
         .expect("a new socket listens on any port");
     let mut cx = keys.sequences.context(local.ip(), env.now());
-    if !socket.accepts(&mut cx, &ip_repr, &repr) {
-        return Attempt::Dropped;
+    if cookie.is_none() && !socket.accepts(&mut cx, &ip_repr, &repr) {
+        return Prepared::Dropped;
     }
-    let mut handshaking = None;
-    if let Some(answer) = O::answer(env.state(), &flow.port) {
-        let syn = u32::from_be_bytes([t[4], t[5], t[6], t[7]]);
-        match syn_answer(
-            answer,
-            &packet,
-            &ip,
-            t,
-            local,
-            flow.remote,
-            syn,
-            wire,
-            lease,
-        ) {
-            SynSaid::Accept(said) => handshaking = Some(said),
-            SynSaid::Reset(options) => {
-                let machine = flow.port.machine;
-                return reset(env, machine, &ip_repr, &repr, &options, wire)
-                    .map_or(Attempt::Dropped, Attempt::Refused);
-            }
-            SynSaid::Drop => return Attempt::Dropped,
-        }
+    let ip_ecn = if ip.src.is_ipv4() {
+        packet[1] & 3
+    } else {
+        packet[1] >> 4 & 3
+    };
+    let ecn = cookie.as_ref().map_or(
+        t[13] & 0xc0 == 0xc0 && (settings.ecn_syn)(ip_ecn, t[12] & 15),
+        |(_, _, kept)| kept.ecn,
+    );
+    let handshaking;
+    let mut offered = None;
+    if let Some((irs, iss, kept)) = cookie {
+        socket.accept_syn_cookie(
+            local.into(),
+            flow.remote.into(),
+            irs,
+            iss,
+            kept.mss,
+            super::socket::smol(env.now()),
+        );
+        socket.restore_cookie_options(
+            kept.scale,
+            kept.sack,
+            kept.timestamp.and_then(|(offset, remote)| {
+                settings
+                    .timestamp_clock
+                    .map(|clock| (clock, offset, remote))
+            }),
+        );
+        handshaking = Some((
+            Handshaking {
+                handshake: Handshake {
+                    origin: HandshakeOrigin::Cookie,
+                    irs,
+                    iss,
+                    ..Handshake::default()
+                },
+                lease,
+                sent: true,
+                done: false,
+            },
+            Ipv4Reply::default(),
+        ));
+    } else {
+        let Some(offer) = syn_offer(&packet, &ip, t, local, flow.remote, wire, false) else {
+            return Prepared::Dropped;
+        };
+        handshaking = Some((Handshaking::offered(&offer, lease), Ipv4Reply::default()));
+        offered = Some(offer);
     }
     let start = ip.payload.start + usize::from(tcp.header_len());
     let payload = packet.slice(start..start + repr.payload.len());
     // A SYN taken in LISTEN gets no reply here: the SYN-ACK is the
     // socket's to send, in the proc's first step.
-    let _ = socket.process(&mut cx, &ip_repr, &repr, tcp.options(), &payload);
+    if cookie.is_none() {
+        let _ = socket.process(&mut cx, &ip_repr, &repr, tcp.options(), &payload);
+    }
     if socket.state() != TcpState::SynReceived {
-        return Attempt::Dropped;
+        return Prepared::Dropped;
     }
     if let Some(offset) = settings.timestamp_offset {
         socket.set_timestamp_offset(offset(&keys.secret, local.ip(), flow.remote.ip()));
@@ -236,57 +337,36 @@ where
             .expect("the answer's IPv4 options were checked");
         Box::new(handshaking)
     });
-    let parts = Parts {
+    let mut tcp = super::TcpLayer::from_socket(
         socket,
-        sequences: keys.sequences.clone(),
-        local,
-        remote: flow.remote,
+        keys.sequences.clone(),
         flow,
-        to_net,
-        ecn: false,
         settings,
         wire,
-        stack,
-        entropy,
-        budget,
+        budget.clone(),
         handshaking,
-    };
-    match open(env, node, room, parts, wake) {
-        Ok(proc) => Attempt::Opened(proc),
-        Err(_) => Attempt::Dropped,
+        env.now(),
+        ecn,
+    );
+    let packet = Packet::from_chunk(packet);
+    if let Some(offer) = offered {
+        tcp.ask_syn(offer, packet);
+        Prepared::Ready(tcp, None)
+    } else {
+        Prepared::Ready(tcp, Some(packet))
     }
 }
 
-/// What a listener's answer said of a SYN.
-enum SynSaid {
-    /// Take it: the handshake the connection keeps, and the IPv4 options
-    /// of its SYN-ACK.
-    Accept((Handshaking, Ipv4Reply)),
-    /// Refuse it with a RST that carries these options, whole options from
-    /// [`encode`].
-    Reset(Vec<u8>),
-    /// Drop it without a word.
-    Drop,
-}
-
-/// Asks `answer` of the SYN `t`, whose IP packet is `packet` with header
-/// `ip`, from `remote` to `local` with sequence number `seq`, as the
-/// engine asks it: [`Answer::syn`], and then, over IPv4,
-/// [`Answer::ipv4_options`]. Options the SYN-ACK cannot carry refuse it
-/// with a plain RST.
-#[allow(clippy::too_many_arguments)]
-fn syn_answer<A: Answer + ?Sized>(
-    answer: &mut A,
+fn syn_offer(
     packet: &[u8],
     ip: &Header,
     t: &[u8],
     local: SocketAddr,
     remote: SocketAddr,
-    seq: u32,
     wire: Wire,
-    lease: ProcId,
-) -> SynSaid {
-    let syn: Arc<[TcpOption]> = segment_options(t)
+    cookie: bool,
+) -> Option<super::Offer> {
+    let options = segment_options(t)
         .iter()
         .filter(|option| match option {
             TcpOption::SackPermitted | TcpOption::Sack(_) => wire.sack,
@@ -295,64 +375,26 @@ fn syn_answer<A: Answer + ?Sized>(
         })
         .cloned()
         .collect();
-    let syn_ipv4 = match ip.src.is_ipv4() {
-        true => match ipv4_options(packet) {
-            Ok(options) => Some(options),
-            Err(_) => return SynSaid::Drop,
-        },
-        false => None,
+    let ipv4_options = if ip.src.is_ipv4() {
+        ipv4_options(packet).ok()?.into()
+    } else {
+        Arc::default()
     };
-    let asked = Syn {
-        options: &syn,
-        ipv4_options: syn_ipv4.as_deref().unwrap_or_default(),
+    Some(super::Offer {
+        options,
+        ipv4_options,
         to: local,
         from: remote,
-        seq,
-        cookie: false,
-    };
-    let added = match answer.syn(&asked) {
-        SynAnswer::Accept(added) => added,
-        // Options that cannot be sent leave a plain RST.
-        SynAnswer::Refuse(refusal) => return SynSaid::Reset(encode(&refusal).unwrap_or_default()),
-    };
-    if encode(&added).is_none() {
-        return SynSaid::Reset(Vec::new());
-    }
-    let reply = match local.is_ipv4() {
-        true => match answer.ipv4_options(&asked) {
-            Some(reply) => reply,
-            None => return SynSaid::Drop,
-        },
-        false => Ipv4Reply::default(),
-    };
-    if encode_ipv4_options(&reply.options).is_err() {
-        return SynSaid::Reset(Vec::new());
-    }
-    let handshake = Handshake {
-        origin: HandshakeOrigin::Syn,
-        syn: Some(syn),
-        syn_ack: Some(added.into()),
-        syn_ipv4: syn_ipv4.map(Arc::from),
-        syn_ack_ipv4: local.is_ipv4().then(|| reply.options.clone().into()),
-        ack: Arc::default(),
-        ack_payload: 0,
-        irs: seq,
-        iss: 0,
-    };
-    let handshaking = Handshaking {
-        handshake,
-        lease,
-        sent: false,
-        done: false,
-    };
-    SynSaid::Accept((handshaking, reply))
+        seq: u32::from_be_bytes(t[4..8].try_into().ok()?),
+        cookie,
+    })
 }
 
 /// What a connection whose listener has an [`Answer`] keeps of its
 /// handshake, as the answer sees it: what the connection shows the
 /// listener's answer at its SYN-ACKs sent again and at the ACK that
 /// completes the handshake. The answer itself stays with the listener.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct Handshaking {
     handshake: Handshake,
     /// The lease that held the listened port when the SYN came: the
@@ -384,7 +426,7 @@ impl Handshaking {
 
     /// Whether the listener the handshake was accepted under still listens
     /// on `port`: whether its lease still holds the port in `state`.
-    fn listens<S: Network>(&self, state: &mut S, port: &Port) -> bool {
+    pub(super) fn listens<S: Network>(&self, state: &mut S, port: &Port) -> bool {
         state.network().holder(port) == Some(self.lease)
     }
 
@@ -423,44 +465,90 @@ impl Handshaking {
         }
     }
 
-    /// The ACK from `from` that completed the handshake came, with
-    /// `options` and `payload` bytes of data: what the answer of the
-    /// listener on `port`, which `state` hands out, says of it. A
-    /// handshake answered with a SYN cookie takes what the answer kept of
-    /// its SYN first ([`Answer::cookie`]). Only the listener the handshake
-    /// was accepted under is asked: once its lease no longer holds the
-    /// port, the ACK gets a plain RST, as a closed port answers, and no
-    /// other listener's answer sees the handshake.
-    pub(super) fn completed<S: Network, O: SegmentsIn<S>>(
+    pub(super) fn lease(&self) -> ProcId {
+        self.lease
+    }
+
+    fn offered(offer: &super::Offer, lease: ProcId) -> Self {
+        Self {
+            handshake: Handshake {
+                origin: HandshakeOrigin::Syn,
+                syn: Some(offer.options.clone()),
+                syn_ack: Some(Arc::default()),
+                syn_ipv4: offer.to.is_ipv4().then(|| offer.ipv4_options.clone()),
+                irs: offer.seq,
+                ..Handshake::default()
+            },
+            lease,
+            sent: false,
+            done: false,
+        }
+    }
+
+    pub(super) fn syn_replied<G>(
         &mut self,
-        state: &mut S,
-        port: &Port,
-        from: SocketAddr,
-        options: Arc<[TcpOption]>,
-        payload: usize,
+        reply: super::Reply<G>,
+        ipv4: bool,
+    ) -> Result<Option<Ipv4Reply>, Vec<u8>> {
+        let super::Reply::Syn {
+            answer,
+            ipv4: header,
+        } = reply
+        else {
+            return Err(Vec::new());
+        };
+        let added = match answer {
+            SynAnswer::Accept(added) => added,
+            SynAnswer::Refuse(options) => return Err(encode(&options).unwrap_or_default()),
+        };
+        if encode(&added).is_none() {
+            return Err(Vec::new());
+        }
+        let reply = if ipv4 {
+            let Some(reply) = header else {
+                return Ok(None);
+            };
+            if encode_ipv4_options(&reply.options).is_err() {
+                return Err(Vec::new());
+            }
+            reply
+        } else {
+            Ipv4Reply::default()
+        };
+        self.handshake.syn_ack = Some(added.into());
+        self.handshake.syn_ack_ipv4 = ipv4.then(|| reply.options.clone().into());
+        Ok(Some(reply))
+    }
+
+    pub(super) fn begin(&mut self, options: Arc<[TcpOption]>, payload: usize) {
+        self.handshake.ack = options;
+        self.handshake.ack_payload = payload;
+    }
+
+    pub(super) fn completed<O: super::ConnectionOptions>(
+        &mut self,
+        reply: super::Reply<O::Segments>,
     ) -> AckSaid<O> {
         self.done = true;
-        if !self.listens(state, port) {
+        let super::Reply::Ack {
+            answer,
+            segments,
+            kept,
+        } = reply
+        else {
             return AckSaid::Reset(Vec::new());
-        }
-        let handshake = &mut self.handshake;
-        handshake.ack = options;
-        handshake.ack_payload = payload;
-        let Some(answer) = O::answer(state, port) else {
-            return AckSaid::Take(None);
         };
-        if handshake.syn_ack.is_none()
-            && let Some(kept) = answer.cookie(from, handshake)
-        {
-            handshake.syn = Some(kept.syn);
-            handshake.syn_ack = Some(kept.syn_ack);
-            handshake.syn_ipv4 = kept.syn_ipv4;
-            handshake.syn_ack_ipv4 = kept.syn_ack_ipv4;
+        if self.handshake.origin == HandshakeOrigin::Cookie {
+            if let Some(kept) = kept {
+                self.handshake.syn = Some(kept.syn);
+                self.handshake.syn_ack = Some(kept.syn_ack);
+                self.handshake.syn_ipv4 = kept.syn_ipv4;
+                self.handshake.syn_ack_ipv4 = kept.syn_ack_ipv4;
+            }
         }
-        match answer.ack(handshake) {
-            AckAnswer::Accept => AckSaid::Take(O::segments(state, port, handshake)),
-            // Options that cannot be sent leave a plain RST.
-            AckAnswer::Refuse(refusal) => AckSaid::Reset(encode(&refusal).unwrap_or_default()),
+        match answer {
+            AckAnswer::Accept => AckSaid::Take(segments.map(O::accepted)),
+            AckAnswer::Refuse(options) => AckSaid::Reset(encode(&options).unwrap_or_default()),
             AckAnswer::Drop => AckSaid::Drop,
         }
     }
@@ -547,5 +635,346 @@ pub(crate) fn refuse<S: Network, P>(
     reset(env, machine, &ip_repr, &repr, &[], Wire::default())
 }
 
-#[cfg(test)]
-mod tests;
+
+impl fictionet::world::Rebase for Handshaking {
+    fn rebase(&mut self, basis: &mut fictionet::world::Basis) {
+        self.lease.rebase(basis)
+    }
+}
+
+/// A bounded, one-shot owner of a listener's SYN-cookie decision and reply.
+pub struct CookieProc<O: super::ConnectionOptions>(Box<Cookie<O::Work>>);
+
+#[derive(PartialEq, Eq, Hash)]
+struct Cookie<W> {
+    owner: ProcId,
+    charge: Option<fictionet::world::Charge>,
+    flow: Flow,
+    keys: Keys,
+    packet: Packet,
+    output: Option<Packet>,
+    handshake: Handshaking,
+    offer: super::Offer,
+    work: Option<W>,
+    settings: Settings,
+    wire: Wire,
+    buffer: usize,
+    post: LinkEnd,
+    until: fictionet::time::Instant,
+    answered: bool,
+}
+
+impl<W: Fork> Fork for Cookie<W> {
+    fn fork(&self) -> Self {
+        Self {
+            owner: self.owner,
+            charge: self.charge.fork(),
+            flow: self.flow,
+            keys: self.keys.fork(),
+            packet: self.packet.fork(),
+            output: self.output.fork(),
+            handshake: self.handshake.fork(),
+            offer: self.offer.fork(),
+            work: self.work.fork(),
+            settings: self.settings,
+            wire: self.wire,
+            buffer: self.buffer,
+            post: self.post,
+            until: self.until,
+            answered: self.answered,
+        }
+    }
+}
+
+/// Admits a cookie decision before retaining its packet or allocating its owner.
+pub(crate) fn cookie<S: Network, P, O: SegmentsIn<S>>(
+    env: &mut Env<'_, S, P>,
+    keys: &Keys,
+    flow: Flow,
+    packet: Packet,
+    settings: Settings,
+    wire: Wire,
+    lease: ProcId,
+    buffer: usize,
+    post: LinkEnd,
+) where
+    P: From<CookieProc<O>>,
+{
+    if settings.cookies.is_none() {
+        return;
+    }
+    let Some(ip) = Header::parse_whole(&packet) else {
+        return;
+    };
+    let t = ip.payload(&packet);
+    if t.len() < 20 || t[13] & 0x17 != 2 {
+        return;
+    }
+    if TcpRepr::parse_with(
+        &TcpPacket::new_unchecked(t),
+        &ip.src.into(),
+        &ip.dst.into(),
+        settings.ignore_malformed_options,
+        if packet.checksums().transport {
+            TcpSum::Verified
+        } else {
+            TcpSum::Check
+        },
+    )
+    .is_err()
+    {
+        return;
+    }
+    // Each wire header has at most forty option bytes. Pay the largest
+    // decoded option arrays and reply before parsing those arrays.
+    let bytes = std::mem::size_of::<Cookie<O::Work>>()
+        + packet.chunk().capacity()
+        + 80 * (std::mem::size_of::<TcpOption>() + std::mem::size_of::<Ipv4Option>())
+        + 240;
+    let Some(charge) = env.room().try_charge(bytes) else {
+        return;
+    };
+    let Some(offer) = syn_offer(
+        &packet,
+        &ip,
+        t,
+        SocketAddr::new(flow.local, flow.port.number),
+        flow.remote,
+        wire,
+        true,
+    ) else {
+        env.release(charge);
+        return;
+    };
+    let mut part = Some(CookieProc::<O>(Box::new(Cookie {
+        owner: env.id(),
+        charge: Some(charge),
+        flow,
+        keys: keys.fork(),
+        packet,
+        output: None,
+        handshake: Handshaking::offered(&offer, lease),
+        offer,
+        work: None,
+        settings,
+        wire,
+        buffer,
+        post,
+        until: env.now() + settings.handshake_timeout,
+        answered: false,
+    })));
+    let _ = env.enter(lease, |env| {
+        env.spawn(part.take().expect("cookie owner starts once"))
+    });
+    env.ring(lease);
+    if let Some(mut part) = part {
+        env.release(part.0.charge.take().expect("unpublished cookie payment"));
+    }
+}
+
+impl<S: Network, P, O: SegmentsIn<S>> fictionet::world::Step<S, P> for CookieProc<O>
+where
+    O::Work: fictionet::world::Step<S, P, Output = super::Reply<O::Segments>>,
+{
+    type Output = ();
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> std::task::Poll<()> {
+        let c = &mut self.0;
+        if env.now() >= c.until || !c.handshake.listens(env.state(), &c.flow.port) {
+            self.finish(env);
+            return std::task::Poll::Ready(());
+        }
+        let _ = env.wake_at(c.until);
+        if !c.answered {
+            let reply = match super::layer::decide::<S, P, O>(
+                env,
+                &c.flow,
+                &c.handshake,
+                &mut c.work,
+                super::Question::Syn(c.offer.clone()),
+            ) {
+                std::task::Poll::Pending => return std::task::Poll::Pending,
+                std::task::Poll::Ready(reply) => reply,
+            };
+            c.output = match c.handshake.syn_replied(reply, c.flow.local.is_ipv4()) {
+                Ok(Some(reply)) => cookie_reply(
+                    env,
+                    &c.keys,
+                    c.flow,
+                    &c.packet,
+                    c.settings,
+                    c.wire,
+                    c.buffer,
+                    &c.handshake,
+                    reply,
+                ),
+                Ok(None) => None,
+                Err(options) => Header::parse_whole(&c.packet).and_then(|header| {
+                    let ip = IpRepr::parse(&c.packet[..]).ok()?;
+                    let tcp = TcpPacket::new_unchecked(header.payload(&c.packet));
+                    let repr = TcpRepr::parse_with(
+                        &tcp,
+                        &header.src.into(),
+                        &header.dst.into(),
+                        c.settings.ignore_malformed_options,
+                        TcpSum::Check,
+                    )
+                    .ok()?;
+                    reset(env, c.flow.port.machine, &ip, &repr, &options, c.wire)
+                }),
+            };
+            c.answered = true;
+            c.work = None;
+        }
+        if let Some(packet) = c.output.take() {
+            if let Err(packet) = env.send(c.post, packet) {
+                c.output = Some(packet);
+                return std::task::Poll::Pending;
+            }
+        }
+        self.finish(env);
+        std::task::Poll::Ready(())
+    }
+    fn cancel(mut self, env: &mut Env<'_, S, P>) {
+        self.finish(env);
+    }
+}
+
+impl<O: super::ConnectionOptions> CookieProc<O> {
+    fn finish<S, P>(&mut self, env: &mut Env<'_, S, P>)
+    where
+        O::Work: fictionet::world::Step<S, P>,
+    {
+        if let Some(work) = self.0.work.take() {
+            work.cancel(env);
+        }
+        self.0.packet = Packet::new(Vec::new());
+        self.0.output = None;
+        if let Some(charge) = self.0.charge.take() {
+            let owner = self.0.owner;
+            let _ = env.enter(owner, |env| env.release(charge));
+            env.ring(owner);
+        }
+    }
+}
+
+impl<O: super::ConnectionOptions> Fork for CookieProc<O>
+where
+    O::Work: Fork,
+{
+    fn fork(&self) -> Self {
+        Self(self.0.fork())
+    }
+}
+
+impl<O: super::ConnectionOptions> fictionet_buf::Audit for CookieProc<O> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.0.packet.audit(held);
+        self.0.output.audit(held);
+        self.0.work.audit(held);
+    }
+}
+
+/// Builds the wire response after a typed cookie decision completes.
+fn cookie_reply<S: Network, P>(
+    env: &mut Env<'_, S, P>,
+    keys: &Keys,
+    flow: Flow,
+    packet: &Packet,
+    settings: Settings,
+    wire: Wire,
+    buffer: usize,
+    handshake: &Handshaking,
+    reply: Ipv4Reply,
+) -> Option<Packet> {
+    let codec = settings.cookies?;
+    let ip = Header::parse_whole(packet)?;
+    let t = ip.payload(packet);
+    let local = SocketAddr::new(flow.local, flow.port.number);
+    let seq = u32::from_be_bytes(t[4..8].try_into().ok()?);
+    let syn = handshake.handshake.syn.as_deref().unwrap_or_default();
+    let ip_ecn = if ip.src.is_ipv4() {
+        packet[1] & 3
+    } else {
+        packet[1] >> 4 & 3
+    };
+    let ecn = t[13] & 0xc0 == 0xc0 && (settings.ecn_syn)(ip_ecn, t[12] & 15);
+    let issued = codec.issue(&super::CookieInput {
+        key: &keys.secret,
+        local,
+        remote: flow.remote,
+        sequence: seq,
+        now: env.now().since_start(),
+        options: syn,
+        ecn,
+    });
+    let interface = (super::MTU - if local.is_ipv4() { 40 } else { 60 }) as u16;
+    let mss = match wire.mss {
+        super::Mss::Interface => interface,
+        super::Mss::Fixed(n) => n,
+        super::Mss::Peer { max } => syn
+            .iter()
+            .find_map(|o| match o {
+                TcpOption::MaxSegmentSize(n) if *n != 0 => Some(*n),
+                _ => None,
+            })
+            .map_or(max, |n| n.min(max)),
+    };
+    let mut options = vec![2, 4];
+    options.extend_from_slice(&mss.to_be_bytes());
+    options.extend_from_slice(&encode(&issued.options)?);
+    options.extend_from_slice(&encode(
+        handshake.handshake.syn_ack.as_deref().unwrap_or_default(),
+    )?);
+    if options.len() > 40 {
+        return None;
+    }
+    let timestamps = issued
+        .options
+        .iter()
+        .any(|o| matches!(o, TcpOption::Timestamps { .. }));
+    let window = if timestamps {
+        settings
+            .socket
+            .syn_window_with_timestamps
+            .or(settings.socket.syn_window)
+    } else {
+        settings.socket.syn_window
+    }
+    .unwrap_or(buffer.min(u16::MAX as usize) as u16);
+    let mut packet = Packet::new(super::socket::segment(
+        local,
+        flow.remote,
+        issued.sequence,
+        Some(seq.wrapping_add(1)),
+        2 | if issued.ecn { 0x40 } else { 0 },
+        window,
+        &options,
+    ));
+    if let (std::net::IpAddr::V4(local), std::net::IpAddr::V4(peer)) =
+        (local.ip(), flow.remote.ip())
+    {
+        let id = if wire.identification == super::Identification::Shared {
+            env.state()
+                .network()
+                .next_ipv4_id(flow.port.machine)
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        packet = crate::stdlib::network::ip::packet_with_ipv4_options(
+            local,
+            reply.destination.unwrap_or(peer),
+            super::TCP,
+            crate::stdlib::network::ip::Fields {
+                ttl: wire.segments.ttl,
+                dont_fragment: wire.segments.dont_fragment,
+                id,
+                ..Default::default()
+            },
+            &reply.options,
+            &packet[20..],
+        )
+        .ok()?;
+    }
+    Some(packet)
+}

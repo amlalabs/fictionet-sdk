@@ -2,7 +2,6 @@
 //! leaves beside the image.
 
 use super::ssh;
-use fictionet::Entropy;
 use fictionet::stdlib::protocols::dns::dnssec::{Algorithm, KeyFlags, ZoneKey};
 use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
@@ -83,7 +82,7 @@ impl Baked {
     /// algorithm 8 and RSA keys are slow to generate. The anchor a guest's
     /// resolvers trust comes from this key, so it stays the same for as
     /// long as the image does.
-    pub fn root_key(&self, entropy: &dyn Entropy) -> io::Result<ZoneKey> {
+    pub fn root_key(&self, entropy: &mut fictionet::Stream) -> io::Result<ZoneKey> {
         let path = self.dnssec_root();
         match std::fs::read(&path) {
             Ok(der) => ZoneKey::from_pkcs8(&der, Algorithm::RsaSha256, KeyFlags::KSK)
@@ -249,7 +248,7 @@ pub fn installation(recipe: &Recipe) -> String {
 mod tests {
     use super::*;
     use fictionet::stdlib::protocols::dns::dnssec::Sign;
-    use fictionet::{Seed, SeededEntropy};
+    use fictionet::{Seed, Stream};
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
@@ -261,7 +260,7 @@ mod tests {
             downloads.path().join("desktop.dnssec.pk8")
         );
         let key = baked
-            .root_key(&SeededEntropy::new(Seed::from_u64(1)))
+            .root_key(&mut Stream::new(Seed::from_u64(1)))
             .unwrap();
         assert_eq!(key.algorithm(), Algorithm::RsaSha256);
         assert_eq!(key.dnskey().flags(), KeyFlags::KSK.0);
@@ -272,7 +271,7 @@ mod tests {
         assert_eq!(mode & 0o777, 0o600);
         // Another seed would make another key, so the stored one is read back.
         let again = baked
-            .root_key(&SeededEntropy::new(Seed::from_u64(2)))
+            .root_key(&mut Stream::new(Seed::from_u64(2)))
             .unwrap();
         assert_eq!(again.dnskey(), key.dnskey());
         assert_eq!(
@@ -287,7 +286,7 @@ mod tests {
         let baked = Baked::new(downloads.path(), "desktop.qcow2");
         write_private(&baked.dnssec_root(), b"not a key").unwrap();
         let error = baked
-            .root_key(&SeededEntropy::new(Seed::from_u64(1)))
+            .root_key(&mut Stream::new(Seed::from_u64(1)))
             .err()
             .unwrap();
         assert!(error.to_string().contains("desktop.dnssec.pk8"));

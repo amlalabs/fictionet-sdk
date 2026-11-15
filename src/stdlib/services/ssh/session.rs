@@ -6,7 +6,7 @@ use super::{
     Session, SessionEvent, SessionRequest, TransportError, wire,
 };
 use crate::stdlib::layer::{
-    Admit, Budget, Charge, Env, Layer, Owned, StreamCommand, StreamEvent, Top,
+    Admit, Budget, Charge, ChargedVec, Env, Layer, Owned, StreamCommand, StreamEvent, Top,
 };
 use core::convert::Infallible;
 use fictionet_buf::Audit;
@@ -36,7 +36,7 @@ pub struct SessionLayer<H: Handler> {
     #[audit(skip)]
     session: Option<H::Session>,
     pty: Option<Pty>,
-    environment: Vec<(Vec<u8>, Vec<u8>)>,
+    environment: ChargedVec<(Vec<u8>, Vec<u8>)>,
     output: Output,
     pending: Option<ChannelCommand>,
     started: bool,
@@ -45,7 +45,7 @@ pub struct SessionLayer<H: Handler> {
     closed: bool,
     exit: Option<Exit>,
     now: crate::time::Instant,
-    state: Option<Charge>,
+    state: Charge,
 }
 impl<H: Handler> SessionLayer<H> {
     /// One application instance, made by `Children` from the authenticated opening.
@@ -63,7 +63,7 @@ impl<H: Handler> SessionLayer<H> {
             opening,
             session: None,
             pty: None,
-            environment: Vec::new(),
+            environment: ChargedVec::new(budget, 32),
             output: Output::with_budget(budget.clone()),
             pending: None,
             started: false,
@@ -72,7 +72,7 @@ impl<H: Handler> SessionLayer<H> {
             closed: false,
             exit: None,
             now: crate::time::Instant::ZERO,
-            state: None,
+            state: Charge::nothing(budget),
         }
     }
     /// Pass the shutdown a callback asked for to the connection.
@@ -84,20 +84,20 @@ impl<H: Handler> SessionLayer<H> {
             self.control.drain();
         }
     }
-    fn account(&mut self, budget: &Budget) -> Result<(), TransportError> {
-        let bytes = 4 * super::ssh::MAX_PAYLOAD + self.session.as_ref().map_or(0, Session::held);
-        let fits = match &mut self.state {
-            Some(charge) if bytes < charge.bytes() => {
-                charge.shrink_to(bytes);
-                true
-            }
-            Some(charge) => charge.grow_to(bytes),
-            None => {
-                self.state = budget.charge(bytes);
-                self.state.is_some()
-            }
-        };
-        if fits {
+    fn account(&mut self) -> Result<(), TransportError> {
+        let bytes = self.session.as_ref().map_or(0, Session::held)
+            + self.pty.as_ref().map_or(0, |pty| {
+                pty.terminal.capacity() + pty.modes.capacity() * size_of::<wire::TerminalMode>()
+            })
+            + self
+                .environment
+                .iter()
+                .map(|(name, value)| name.capacity() + value.capacity())
+                .sum::<usize>();
+        if bytes <= self.state.bytes() {
+            self.state.shrink_to(bytes);
+            Ok(())
+        } else if self.state.grow_to(bytes) {
             Ok(())
         } else {
             Err(TransportError::State)
@@ -115,22 +115,26 @@ impl<H: Handler> SessionLayer<H> {
             return;
         }
         let accepted = match request {
-            wire::SessionRequest::Pty {
-                ref terminal,
-                ref dimensions,
-                ref modes,
-            } if self.session.is_none() && self.pty.is_none() => {
+            wire::SessionRequest::Pty { .. } if self.session.is_none() && self.pty.is_none() => {
                 let accepted = self
                     .handler
                     .configure(&context, self.opening.channel, &request);
                 if accepted {
+                    let wire::SessionRequest::Pty {
+                        terminal,
+                        dimensions,
+                        modes,
+                    } = request
+                    else {
+                        unreachable!()
+                    };
                     self.pty = Some(Pty {
-                        terminal: terminal.clone(),
+                        terminal,
                         columns: dimensions.columns,
                         rows: dimensions.rows,
                         pixel_width: dimensions.pixel_width,
                         pixel_height: dimensions.pixel_height,
-                        modes: modes.clone(),
+                        modes,
                     });
                 }
                 accepted
@@ -145,11 +149,17 @@ impl<H: Handler> SessionLayer<H> {
                     .map(|(n, v)| n.len() + v.len())
                     .sum();
                 let accepted = held + name.len() + value.len() <= 8192
+                    && self.environment.reserve(1)
                     && self
                         .handler
                         .configure(&context, self.opening.channel, &request);
                 if accepted {
-                    self.environment.push((name.clone(), value.clone()));
+                    let wire::SessionRequest::Env { name, value } = request else {
+                        unreachable!()
+                    };
+                    self.environment
+                        .push((name, value))
+                        .expect("the environment place was reserved");
                 }
                 accepted
             }
@@ -165,11 +175,11 @@ impl<H: Handler> SessionLayer<H> {
                     _ => unreachable!(),
                 };
                 let request = SessionRequest {
-                    user: self.opening.user.clone(),
+                    user: &self.opening.user,
                     channel: self.opening.channel,
                     program,
-                    pty: self.pty.clone(),
-                    environment: self.environment.clone(),
+                    pty: self.pty.as_ref(),
+                    environment: &self.environment,
                 };
                 self.session = self.handler.open(&context, &request, &mut self.output);
                 if let Some(session) = &mut self.session {
@@ -231,7 +241,7 @@ impl<H: Handler> Layer for SessionLayer<H> {
         if self.started {
             return Ok(false);
         }
-        self.account(env.budget())?;
+        self.account()?;
         self.started = true;
         let accepted = match &self.opening.kind {
             wire::OpenKind::Session => true,
@@ -254,7 +264,7 @@ impl<H: Handler> Layer for SessionLayer<H> {
         self.pending = Some(ChannelCommand::Accept(accepted));
         env.made_output();
         self.shutdown();
-        self.account(env.budget())?;
+        self.account()?;
         Ok(true)
     }
     fn on_event(
@@ -288,7 +298,7 @@ impl<H: Handler> Layer for SessionLayer<H> {
         if self.pending.is_some() || self.output.bytes > OUTPUT_LIMIT - super::PACKET as usize {
             return Ok(Admit::Blocked(event));
         }
-        self.account(env.budget())?;
+        self.account()?;
         match event {
             ChannelEvent::Stream(StreamEvent::Data(data)) => {
                 let session = self.session.as_mut().ok_or(TransportError::State)?;
@@ -318,7 +328,16 @@ impl<H: Handler> Layer for SessionLayer<H> {
                 want_reply,
                 request,
             } => {
-                let (request, _charge) = request.into_parts();
+                let (request, mut charge) = request.into_parts();
+                if !charge.transfer(env.budget()) {
+                    return Ok(Admit::Blocked(ChannelEvent::Request {
+                        want_reply,
+                        request: Owned::new(request, charge),
+                    }));
+                }
+                self.state
+                    .absorb(charge)
+                    .expect("the request was admitted to the session budget");
                 self.request(request, want_reply);
             }
             ChannelEvent::Extended { kind, data } => {
@@ -349,7 +368,7 @@ impl<H: Handler> Layer for SessionLayer<H> {
             ChannelEvent::Stream(StreamEvent::Written(_) | StreamEvent::Reset) => unreachable!(),
         }
         self.shutdown();
-        self.account(env.budget())?;
+        self.account()?;
         Ok(Admit::Taken)
     }
     fn on_command(
@@ -359,7 +378,7 @@ impl<H: Handler> Layer for SessionLayer<H> {
     ) -> Result<Admit<Infallible>, TransportError> {
         match command {}
     }
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
     fn take_command(&mut self, _env: &mut Env<'_, Self::Report>) -> Option<ChannelCommand> {

@@ -17,24 +17,6 @@ verifies the calls listed below, and not yet the whole world.
 
 Open on the current core, each with what it needs:
 
-- The buffer table (`src/world/buffers.rs`) has no contracts. Verus
-  reads `Buffers` as an opaque type and `Buffers::new` as an external
-  body, so the core's contracts say of it only that a call which does
-  not name it leaves it as it was. Its calls on `Room` are not in any
-  selection. The table makes and gives back its charges only through
-  `Budgets::charge`, `Core::charge` and `Core::release`, which are
-  proved, so the ledger's invariant does not rest on it. What its own
-  contracts must state: every buffer has one payer whose charge is its
-  capacity (`keep`, `block`, `copy_of`, `take`); `admit` either leaves
-  the table and the tree as they were or leaves the new payer charged
-  and the old one given back, with the count of pieces unchanged;
-  `let_go` takes one piece off and, at the last, gives the payer back
-  exactly the capacity; a window's `used` is the sum of the buffers it
-  pays for and never passes its bytes; and credit owed is returned to
-  its window once. The exploration `world-core` checks these on every
-  order of seven calls (`verification/world/README.md`, "The buffer
-  table").
-
 - The calls on waits for room are in the budget selection, each with a
   contract: `wait`, `renew`, `settle`, `unwait`, `end_waits`, `passed`,
   and under them `place`, `unplace`, `note`, `watch_above` and
@@ -145,21 +127,10 @@ Open on the current core, each with what it needs:
   counting what it counted less that packet's count, or no packet and
   both queues as they were. `after_take` and `ready_sender` ready procs
   and change nothing else. `put` takes the packet's cost from its
-  caller, `Env::send`, since Verus does not read a packet. Both say
-  what they leave. A packet `queue` takes is at the back of the end's
-  queue, behind the packets that were there in their order, with the
-  end counting that much more and every other queue as it was; one it
-  does not take, because the link is gone, the end has closed or the
-  paying node refused the count, leaves every queue, count and proc as
-  it was, and is handed back in the last case (`Core::queue_left`). A
-  packet `put` refuses is handed back with every queue and count as it
-  was, and with nothing changed at all when the link's limit refused
-  it; one it takes is dropped with nothing changed, or is at the back
-  of the other end's queue (`Core::put_left`). Not stated of `put`:
-  which of the two a taken packet meets, since the rule for room it
-  asks (`Budgets::admits`) has no contract on its answer. The core's
-  calls that make, hand over and close links are proved to keep
-  `Core::kept`. `link` and `inbox` put in
+  caller, `Env::send`, since Verus does not read a packet. Not proved
+  of `put`: what its contract should say of the packet's place at the
+  back and of each refusal. The core's calls that make, hand over and
+  close links are proved to keep `Core::kept`. `link` and `inbox` put in
   a link that holds nothing, with both ends open and belonging to no
   proc, paid for by the node asked for, and leave every other link and
   the rest of the core as they were (`linked`). `hand_over`, with
@@ -179,17 +150,11 @@ Open on the current core, each with what it needs:
   the procs whose own node is at or under it, and takes one off when a
   proc retires: its contract needs `Budgets::kept` to say that each
   node's count is the number of such procs, which it does not say yet.
-  A step lent to a proc is the same step by
-  another caller, so it waits on the same two calls: `World::enter`
-  and `stepped`, which `step_one` and `enter` share, are left out with
-  them, and `Env::enter` has no contract yet. What its contract will
-  say is `kept` before and after, given a body that keeps `kept` as a
-  proc's step does, with the entered proc's waits cleared before the
-  body and what the body declared installed for that proc after it,
-  and the caller's own declarations unchanged but for the procs the
-  body ended and a misstep it made. Until then the world's tests state
-  it (`a_step_lent_to_a_proc_charges_and_waits_as_that_proc` and
-  `the_owner_enters_a_proc_it_keeps_for_what_it_holds`, in
+  The step the owner lends a proc (`World::enter`) is the same step
+  by another caller, so it waits on the same calls: it and `stepped`,
+  which `step_one` and `enter` share, are left out with them. Until
+  then a world test states it
+  (`the_owner_enters_a_proc_it_keeps_for_what_it_holds`, in
   `src/world/tests.rs`). `World`'s fork has a test and no contract:
   that the fork's tree holds exactly the charges its procs hold
   (`a_charge_given_back_in_a_fork_stays_held_in_its_original`). The proc's own step and cancel have their
@@ -210,8 +175,8 @@ Open on the current core, each with what it needs:
      count moved from the link's paying node to the reader's node, and
      otherwise changes nothing in the core. Until then the world-core
      exploration checks it (Paid, with the control `PaidTakeDrops`).
-  2. `link`, `link_in`, `inbox`, `inbox_in`, `close`, `give`, `take`,
-     `take_over` and `let_go`: the core's `link`, `inbox`, `hand_over`,
+  2. `link`, `link_in`, `inbox`, `inbox_in`, `close`, `give`, `take`
+     and `let_go`: the core's `link`, `inbox`, `hand_over`,
      `let_go`, `give`, `close` and `remove_link` are proved (above).
      Left are the wrappers on `Env` themselves, which add the misstep
      checks.
@@ -393,8 +358,8 @@ and `world` on 2026-11-14:
 | `store` (normal containers, with `Keys` and `Places`) | 5.310 s | 36 verified, no errors. | 12 | 2 |
 | `fixed` (array containers) | 13.101 s | 45 verified, no errors; partial method coverage. | 9 | 10 |
 | `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 8.236 s | 279 verified, no errors. | 15 | 5 |
-| `budget` | 43.635 s | 300 verified, no errors, with the ledger, `retire` and the waits for room. Its dependency pass verifies `fictionet-buf` (313 verified, no errors). | 20 | 5 |
-| `world` | 39.782 s | 466 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (313 verified, no errors). | 25 | 12 |
+| `budget` | 55.156 s | 297 verified, no errors, with the ledger, `retire` and the waits for room. Its dependency pass verifies `fictionet-buf` (313 verified, no errors). | 20 | 5 |
+| `world` | 42.326 s | 442 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (313 verified, no errors). | 25 | 13 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
@@ -881,10 +846,10 @@ different from the trusted items above. These remain, each open:
 - `World::step`, `World::step_one`, `World::enter` and `stepped`,
   until every call on their call graphs has a contract (see "Where it
   stands").
-- `Core::retire_budget`, until `Budgets::hold` and `let_go_of_all`
-  have contracts.
-- `Env::attach_outside`, which calls it on a refusal, between its
-  proved steps `attach_room` and `attach_paid`.
+- `Core::detach`, until `Core::close` has a contract (group 2), and
+  `Core::retire_budget`, until `Budgets::end_waits` has one (group 3).
+- `Env::attach_outside`, which calls those two between its proved
+  steps `attach_room` and `attach_paid`.
 
 ## Toolchain
 

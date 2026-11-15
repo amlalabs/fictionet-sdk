@@ -37,6 +37,14 @@ pub type BoxError = Box<dyn core::error::Error + Send + Sync>;
 /// from with its own type.
 pub struct BoxResults<D>(Arc<Mutex<VecDeque<D>>>);
 
+impl<D: Audit> Audit for BoxResults<D> {
+    fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
+        if held.first(Arc::as_ptr(&self.0)) {
+            self.0.lock().audit(held);
+        }
+    }
+}
+
 impl<D> BoxResults<D> {
     fn new() -> BoxResults<D> {
         BoxResults(Arc::new(Mutex::new(VecDeque::new())))
@@ -74,19 +82,18 @@ struct Erasure<W, D> {
     results: BoxResults<D>,
 }
 
-/// The work holds what it holds. A result waits in the queue only between
-/// the step that made it and the box's hearing of it, within one call of
-/// the runner, so no audit between calls finds one.
-impl<W: Audit, D> Audit for Erasure<W, D> {
+/// Work and its shared result queue stay visible from either owner.
+impl<W: Audit, D: Audit> Audit for Erasure<W, D> {
     fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
         self.work.audit(held);
+        self.results.audit(held);
     }
 }
 
 impl<S, P, W> Erasing<S, P> for Erasure<W, W::Output>
 where
     W: LayerWork<S, P> + Audit + Send,
-    W::Output: Send,
+    W::Output: Audit + Send,
 {
     fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<()> {
         let done = ready!(self.work.step(env));
@@ -140,7 +147,7 @@ impl<L, S, P> Erases<L> for ErasedWork<S, P>
 where
     L: Layer,
     L::Work: LayerWork<S, P, Output = L::Done> + Audit + Send + 'static,
-    L::Done: Send + 'static,
+    L::Done: Audit + Send + 'static,
     S: 'static,
     P: 'static,
 {
@@ -193,7 +200,7 @@ impl<Lo: Port, Up: Port, W> Boxed<Lo, Up, W> {
     where
         L: Layer<Lower = Lo, Upper = Up> + Audit + Send + 'static,
         L::Report: core::fmt::Debug + Send + 'static,
-        L::Done: Send + 'static,
+        L::Done: Audit + Send + 'static,
         W: Erases<L>,
         L::Error: Into<BoxError> + Send + Sync + 'static,
     {
@@ -202,18 +209,13 @@ impl<Lo: Port, Up: Port, W> Boxed<Lo, Up, W> {
             "composition is too deep"
         );
         Boxed {
-            inner: Box::new(Kept {
-                layer: stack,
-                timers: Timetable::new(),
-                armed: Armed::default(),
-                results: None,
-            }),
+            inner: Box::new(Kept::new(stack)),
         }
     }
 }
 
 /// A boxed stack and its timers.
-struct Kept<L: Layer> {
+pub(crate) struct Kept<L: Layer> {
     layer: L,
     timers: Timetable<L::Timer>,
     /// The box's own timer.
@@ -223,10 +225,31 @@ struct Kept<L: Layer> {
     results: Option<BoxResults<L::Done>>,
 }
 
+impl<L: Layer> Kept<L> {
+    pub(crate) fn new(layer: L) -> Self {
+        Self {
+            layer,
+            timers: Timetable::new(),
+            armed: Armed::default(),
+            results: None,
+        }
+    }
+    pub(crate) fn layer(&self) -> &L {
+        &self.layer
+    }
+    pub(crate) fn layer_mut(&mut self) -> &mut L {
+        &mut self.layer
+    }
+}
+
 /// The stack holds what it holds; its timers hold no charge.
-impl<L: Layer + Audit> Audit for Kept<L> {
+impl<L: Layer + Audit> Audit for Kept<L>
+where
+    L::Done: Audit,
+{
     fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
         self.layer.audit(held);
+        self.results.audit(held);
     }
 }
 
@@ -234,7 +257,7 @@ impl<L: Layer + Audit> Audit for Kept<L> {
 type BoxEnv<'e> = Env<'e, BoxReport>;
 
 /// What [`Boxed`] needs of a stack, with its types boxed.
-trait Erased<Lo: Port, Up: Port, W>: Send + Audit {
+pub(crate) trait Erased<Lo: Port, Up: Port, W>: Send + Audit {
     fn depth(&self) -> usize;
     fn is_terminal(&self) -> bool;
     fn on_event(
@@ -254,10 +277,11 @@ trait Erased<Lo: Port, Up: Port, W>: Send + Audit {
     /// order, and the calls after it find none.
     fn on_done(&mut self, env: &mut BoxEnv<'_>) -> Result<(), BoxError>;
     fn advance(&mut self, env: &mut BoxEnv<'_>) -> Result<bool, BoxError>;
+    fn cancel(&mut self, env: &mut BoxEnv<'_>);
     fn take_command(&mut self, env: &mut BoxEnv<'_>) -> Option<CommandOf<Lo>>;
-    fn take_event(&mut self) -> Option<EventOf<Up>>;
-    fn take_urgent(&mut self) -> Option<EventOf<Up>>;
-    fn take_work(&mut self) -> Option<W>;
+    fn take_event(&mut self, env: &mut BoxEnv<'_>) -> Option<EventOf<Up>>;
+    fn take_urgent(&mut self, env: &mut BoxEnv<'_>) -> Option<EventOf<Up>>;
+    fn take_work(&mut self, env: &mut BoxEnv<'_>) -> Option<W>;
 }
 
 fn boxed<L: Layer>(report: L::Report) -> BoxReport
@@ -315,7 +339,7 @@ impl<L, Lo: Port, Up: Port, W: Erases<L>> Erased<Lo, Up, W> for Kept<L>
 where
     L: Layer<Lower = Lo, Upper = Up> + Audit + Send,
     L::Report: core::fmt::Debug + Send + 'static,
-    L::Done: Send,
+    L::Done: Audit + Send,
     L::Error: Into<BoxError> + Send + Sync + 'static,
 {
     fn depth(&self) -> usize {
@@ -369,20 +393,27 @@ where
             .map_err(error)
     }
 
+    fn cancel(&mut self, env: &mut BoxEnv<'_>) {
+        self.call(env, |layer, env| layer.cancel(env));
+        self.results = None;
+        self.timers.clear();
+        self.armed.disarm(env, &());
+    }
+
     fn take_command(&mut self, env: &mut BoxEnv<'_>) -> Option<CommandOf<Lo>> {
         self.call(env, |layer, env| layer.take_command(env))
     }
 
-    fn take_event(&mut self) -> Option<EventOf<Up>> {
-        Layer::take_event(&mut self.layer)
+    fn take_event(&mut self, env: &mut BoxEnv<'_>) -> Option<EventOf<Up>> {
+        self.call(env, |layer, env| layer.take_event(env))
     }
 
-    fn take_urgent(&mut self) -> Option<EventOf<Up>> {
-        Layer::take_urgent(&mut self.layer)
+    fn take_urgent(&mut self, env: &mut BoxEnv<'_>) -> Option<EventOf<Up>> {
+        self.call(env, |layer, env| layer.take_urgent(env))
     }
 
-    fn take_work(&mut self) -> Option<W> {
-        let work = Layer::take_work(&mut self.layer)?;
+    fn take_work(&mut self, env: &mut BoxEnv<'_>) -> Option<W> {
+        let work = self.call(env, |layer, env| layer.take_work(env))?;
         let results = self.results.get_or_insert_with(BoxResults::new);
         Some(W::erase(work, results))
     }
@@ -437,19 +468,23 @@ impl<Lo: Port, Up: Port, W> Layer for Boxed<Lo, Up, W> {
         self.inner.advance(env)
     }
 
+    fn cancel(&mut self, env: &mut BoxEnv<'_>) {
+        self.inner.cancel(env);
+    }
+
     fn take_command(&mut self, env: &mut BoxEnv<'_>) -> Option<CommandOf<Lo>> {
         self.inner.take_command(env)
     }
 
-    fn take_event(&mut self) -> Option<EventOf<Up>> {
-        self.inner.take_event()
+    fn take_event(&mut self, env: &mut BoxEnv<'_>) -> Option<EventOf<Up>> {
+        self.inner.take_event(env)
     }
 
-    fn take_urgent(&mut self) -> Option<EventOf<Up>> {
-        self.inner.take_urgent()
+    fn take_urgent(&mut self, env: &mut BoxEnv<'_>) -> Option<EventOf<Up>> {
+        self.inner.take_urgent(env)
     }
 
-    fn take_work(&mut self) -> Option<W> {
-        self.inner.take_work()
+    fn take_work(&mut self, env: &mut BoxEnv<'_>) -> Option<W> {
+        self.inner.take_work(env)
     }
 }

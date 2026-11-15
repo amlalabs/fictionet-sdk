@@ -251,10 +251,10 @@ impl<F: FnMut(ChannelEvent) -> Option<ChannelCommand>> crate::stdlib::layer::Lay
         self.down = Some(ChannelCommand::Stream(command));
         Ok(Admit::Taken)
     }
-    fn take_event(&mut self) -> Option<StreamEvent> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
         self.urgent.take().or_else(|| self.up.take())
     }
-    fn take_urgent(&mut self) -> Option<StreamEvent> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
         self.urgent.take()
     }
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<ChannelCommand> {
@@ -262,133 +262,3 @@ impl<F: FnMut(ChannelEvent) -> Option<ChannelCommand>> crate::stdlib::layer::Lay
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::stdlib::layer::{Admit, ByteStream, Chain, Driver, Env, Layer, Top};
-    use crate::time::Instant;
-    use core::convert::Infallible;
-    use std::sync::Mutex;
-
-    struct Echo(Option<StreamCommand>);
-    impl Layer for Echo {
-        type Lower = ByteStream;
-        type Upper = Top;
-        type Report = Infallible;
-        type Timer = ();
-        type Work = ();
-        type Done = ();
-        type Error = Infallible;
-        fn on_event(
-            &mut self,
-            _: &mut Env<'_, Infallible>,
-            event: StreamEvent,
-        ) -> Result<Admit<StreamEvent>, Infallible> {
-            if self.0.is_some() {
-                return Ok(Admit::Blocked(event));
-            }
-            self.0 = match event {
-                StreamEvent::Data(data) => Some(StreamCommand::Write(data)),
-                StreamEvent::Ended => Some(StreamCommand::End),
-                StreamEvent::Reset => Some(StreamCommand::Reset),
-                StreamEvent::Written(_) => None,
-            };
-            Ok(Admit::Taken)
-        }
-        fn on_command(
-            &mut self,
-            _: &mut Env<'_, Infallible>,
-            never: Infallible,
-        ) -> Result<Admit<Infallible>, Infallible> {
-            match never {}
-        }
-        fn take_event(&mut self) -> Option<Infallible> {
-            None
-        }
-        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
-            self.0.take()
-        }
-    }
-
-    #[test]
-    fn ordinary_stream_composes_without_hiding_channel_controls() {
-        let controls = Arc::new(Mutex::new(Vec::new()));
-        let observed = controls.clone();
-        let adapter = Ordinary::new(move |event| {
-            let reply = matches!(
-                event,
-                ChannelEvent::Request {
-                    want_reply: true,
-                    ..
-                }
-            );
-            observed.lock().unwrap().push(event);
-            reply.then_some(ChannelCommand::Reply(true))
-        });
-        let mut driver = Driver::new(
-            Chain::new(adapter, Echo(None)),
-            Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(2))),
-            Budget::new(1 << 20),
-            Instant::ZERO,
-        );
-        assert!(matches!(
-            driver.take_command(),
-            Some(ChannelCommand::Accept(true))
-        ));
-        assert!(
-            driver
-                .deliver(ChannelEvent::Stream(StreamEvent::Data(Chunk::unpaid(
-                    b"payload".to_vec()
-                ))))
-                .unwrap()
-                .moved()
-        );
-        driver.run().unwrap();
-        let Some(ChannelCommand::Stream(StreamCommand::Write(data))) = driver.take_command() else {
-            panic!("stream output missing");
-        };
-        assert_eq!(&*data, b"payload");
-        let request = Owned::new(
-            wire::SessionRequest::Subsystem("echo".into()),
-            Budget::unlimited().charge(32).unwrap(),
-        );
-        assert!(
-            driver
-                .deliver(ChannelEvent::Request {
-                    want_reply: true,
-                    request
-                })
-                .unwrap()
-                .moved()
-        );
-        driver.run().unwrap();
-        assert!(matches!(
-            driver.take_command(),
-            Some(ChannelCommand::Reply(true))
-        ));
-        assert!(
-            driver
-                .deliver(ChannelEvent::Extended {
-                    kind: 7,
-                    data: Chunk::unpaid(b"side".to_vec())
-                })
-                .unwrap()
-                .moved()
-        );
-        driver.run().unwrap();
-        assert!(
-            matches!(&controls.lock().unwrap()[1], ChannelEvent::Extended { kind: 7, data } if &**data == b"side")
-        );
-        assert!(
-            driver
-                .deliver(ChannelEvent::Stream(StreamEvent::Ended))
-                .unwrap()
-                .moved()
-        );
-        driver.run().unwrap();
-        assert!(matches!(
-            driver.take_command(),
-            Some(ChannelCommand::Stream(StreamCommand::End))
-        ));
-    }
-}

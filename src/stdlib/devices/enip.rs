@@ -41,7 +41,6 @@ use fictionet::stdlib::protocols::enip::{
     PROTOCOL_VERSION, Packet, PathSegment, RegisterSession, SendData, encap_status, item, service,
     status,
 };
-use fictionet::stdlib::world::net::Host;
 
 use super::identity::{Device, State};
 use super::process::Shared;
@@ -385,7 +384,7 @@ impl Layer for EnipServer {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }

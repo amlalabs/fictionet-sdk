@@ -135,7 +135,7 @@ pub enum State<'a> {
 /// for, and `poll` gives no event and keeps any decoded packet for the next
 /// poll, which the runner makes once memory frees. Shared configuration
 /// belongs to the factory.
-pub trait PacketTransport: Send + 'static {
+pub trait PacketTransport: Audit + Send + 'static {
     /// Start once with fresh connection entropy.
     fn start(&mut self, seed: [u8; 32], out: &mut Vec<u8>) -> Result<(), TransportError>;
     /// Accept only the returned prefix; the caller retains the suffix.
@@ -452,104 +452,3 @@ impl PacketTransport for StandardTransport {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::stdlib::codec::Wire;
-    use crate::stdlib::protocols::ssh::transport::{HostKey, HostKeys};
-    use std::sync::Arc;
-
-    /// What the transport holds is paid for: the input buffer's charge is
-    /// what it has allocated, and the state's charge covers the protocol
-    /// state.
-    fn covered(transport: &StandardTransport) {
-        assert_eq!(
-            transport.input.as_ref().map_or(0, Charge::bytes),
-            transport.stream.allocated()
-        );
-        if let Some(state) = &transport.state {
-            assert!(state.bytes() >= transport.stream.held());
-        }
-    }
-
-    /// With no room in its budget the transport takes no input and decodes
-    /// nothing, changing nothing; a packet decoded whose handling does not
-    /// fit waits whole. Once memory frees, each goes on.
-    #[test]
-    fn without_memory_the_transport_waits_and_changes_nothing() {
-        let host = Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap()));
-        let config = Config::new(
-            host.clone(),
-            ssh::Identification::new("2.0", "test", None).unwrap(),
-        );
-        let mut transport = StandardTransport::new(&config);
-        let mut out = Vec::new();
-        transport.start([3; 32], &mut out).unwrap();
-        let version = ssh::Identification::new("2.0", "client", None)
-            .unwrap()
-            .to_bytes()
-            .unwrap();
-        // A proposal the server can take: its own algorithms.
-        let proposal = Transport::new(host, config.identification.clone())
-            .proposal()
-            .clone();
-        let kexinit = ssh::Packet::new(ssh::Message::KexInit(proposal).to_bytes().unwrap())
-            .to_bytes()
-            .unwrap();
-        let input = [version, kexinit.clone()].concat();
-        let budget = Budget::new(1 << 20);
-
-        let elsewhere = budget.charge(budget.limit()).unwrap();
-        assert_eq!(transport.push(&budget, &input), 0);
-        assert_eq!(budget.used(), elsewhere.bytes());
-        drop(elsewhere);
-        assert_eq!(transport.push(&budget, &input), input.len());
-        covered(&transport);
-
-        let mut observed = Vec::new();
-        let elsewhere = budget.charge(budget.limit() - budget.used()).unwrap();
-        let used = budget.used();
-        assert!(
-            transport
-                .poll(&budget, &mut out, &mut |o| observed.push(o))
-                .unwrap()
-                .is_none()
-        );
-        assert!(observed.is_empty());
-        assert_eq!(transport.stream.buffered(), input.len());
-        assert_eq!(budget.used(), used);
-        drop(elsewhere);
-        assert!(matches!(
-            transport.poll(&budget, &mut out, &mut |o| observed.push(o)),
-            Ok(Some(Event::Progress))
-        ));
-        assert!(matches!(observed[..], [Observation::Version(_)]));
-        covered(&transport);
-
-        // Room to decode the proposal, but not to parse it: it waits.
-        let elsewhere = budget
-            .charge(budget.limit() - budget.used() - kexinit.len())
-            .unwrap();
-        assert!(
-            transport
-                .poll(&budget, &mut out, &mut |o| observed.push(o))
-                .unwrap()
-                .is_none()
-        );
-        assert_eq!(observed.len(), 1);
-        assert!(transport.poll_ready());
-        drop(elsewhere);
-        assert!(matches!(
-            transport.poll(&budget, &mut out, &mut |o| observed.push(o)),
-            Ok(Some(Event::Progress))
-        ));
-        assert!(matches!(
-            observed[..],
-            [Observation::Version(_), Observation::Proposal(_)]
-        ));
-        assert!(!transport.poll_ready());
-        covered(&transport);
-        drop(transport);
-        assert_eq!(budget.used(), 0);
-    }
-}

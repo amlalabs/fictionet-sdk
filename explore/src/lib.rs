@@ -188,74 +188,12 @@
 //!   and [`tls_starttls`]: replacement negotiation, listener selection,
 //!   encrypted DNS and the actual mail session's STARTTLS handoff.
 
-#[allow(unsafe_code)]
-#[path = "../../verification/resources/alloc.rs"]
-mod alloc;
-pub mod arena;
-pub mod budget_retry;
-pub mod budget_wake;
-pub mod children;
-pub mod codec;
-pub mod datagrams;
-pub mod dissector;
-pub mod dissector_tls;
-pub mod http2_detect;
-pub mod http2_flow;
-pub mod http2_layer_children;
-pub mod http2_layer_flow;
-pub mod http2_layer_streams;
-pub mod http2_refusal;
-pub mod http2_session;
-pub mod http2_session_streams;
-pub mod http2_switch;
-pub mod lab;
-pub mod lab_clock;
-pub mod observer;
-pub mod qpack;
-pub mod qpack_feedback;
-pub mod qpack_storage;
-pub mod qpack_sync;
-pub mod qpack_table;
-pub mod quic_flight;
-pub mod quic_http3;
-pub mod quic_layers;
-pub mod quic_protocol;
-pub mod quic_protocol_amplification;
-pub mod quic_protocol_information;
-pub mod quic_receive;
-pub mod quic_send_storage;
-pub mod quic_storage;
-pub mod route;
-pub mod runners;
-mod search;
-pub mod ssh_channel;
-pub mod stream;
-pub mod tcp_connection;
-pub mod tcp_port_zero_binding;
-pub mod tcp_port_zero_socket;
-pub mod tls_contract_dns;
-pub mod tls_contract_listener;
-pub mod tls_contract_secure;
-pub mod tls_layer;
-pub mod tls_starttls;
-pub mod tls_write;
-pub mod udp_socket;
-pub mod websocket_assembly;
-pub mod websocket_echo;
-pub mod websocket_messages;
-pub mod world;
 pub mod world_core;
-pub mod world_edge;
 
 /// RFC 9113's rules, in their own crate so that the fv specifications
 /// judge by the same ones.
 pub use fictionet_http2_rules::{
     flow as http2_flow_rules, goaway as http2_goaway_rules, streams as http2_stream_rules,
-};
-pub use search::{
-    After, Begun, Bounds, Ceiling, CopyApart, FromStates, Pieces, Report, Then, Verdict, audit,
-    audit_in_pieces, audit_to_depth, copies_step_alike, explore, explore_in_pieces, explore_set,
-    explore_to_depth, prefixes, replay,
 };
 
 use std::fmt::Debug;

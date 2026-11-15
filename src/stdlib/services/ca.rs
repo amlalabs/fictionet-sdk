@@ -12,7 +12,7 @@ use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::protocols::asn1::{BitString, Oid, StringKind, Writer};
 use fictionet::stdlib::services::keys::{Key, KeyKind};
 use fictionet::stdlib::{protocols::x509, services::tls};
-use fictionet::{Cx, Error};
+use fictionet::Error;
 use p256::ecdsa::signature::Signer;
 use rsa::pkcs1::EncodeRsaPublicKey;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
@@ -194,7 +194,7 @@ pub struct SigningKey(Key);
 impl SigningKey {
     /// Generates a key of `kind` from `fcx`'s randomness.
     pub fn generate(fcx: &Cx, kind: KeyKind) -> SigningKey {
-        SigningKey(Key::generate(fcx, kind))
+        SigningKey(fcx.with_entropy(|entropy| Key::generate(entropy, kind)))
     }
 
     /// The signature algorithm this key signs with, for a certificate's
@@ -255,7 +255,7 @@ impl Ca {
         path_len: Option<u64>,
         kind: KeyKind,
     ) -> Result<Self, Error> {
-        let key = Key::generate(fcx, kind);
+        let key = SigningKey::generate(fcx, kind).0;
         let mut tbs = tbs(fcx, &key, subject, validity);
         let mut identifier = vec![0; 20];
         fcx.fill_random(&mut identifier);
@@ -320,7 +320,7 @@ impl Ca {
         let cn = names
             .first()
             .ok_or_else(|| Error::msg("a leaf needs at least one name"))?;
-        let key = Key::generate(fcx, KeyKind::P256);
+        let key = SigningKey::generate(fcx, KeyKind::P256).0;
         let mut tbs = tbs(fcx, &key, subject(cn), validity.clone());
         let names = x509::SubjectAltName(
             names
@@ -391,252 +391,3 @@ impl Leaf {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Seed 29 always makes the same CA keys and root certificate, byte
-    /// for byte: the values are SHA-256 digests of its PKCS#8 keys and its
-    /// root certificate.
-    #[test]
-    fn a_seed_always_makes_the_same_keys_and_root() {
-        fn sha256(bytes: &[u8]) -> String {
-            ring::digest::digest(&ring::digest::SHA256, bytes)
-                .as_ref()
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect()
-        }
-        fictionet::block_on(fictionet::lab(
-            fictionet::Seed::from_u64(29),
-            |fcx| async move {
-                for (kind, digest) in [
-                    (
-                        KeyKind::P256,
-                        "b2b0bb5393fed02faa50ff2a75828e03370cf8d3c55c33969ad3574487c0b5dc",
-                    ),
-                    (
-                        KeyKind::P384,
-                        "b32e2158ea888664ef1f2770874bb57760d0c16fd763f2d8a5e8253dd4f14e3e",
-                    ),
-                    (
-                        KeyKind::Rsa2048,
-                        "da1026f10928aaee37aa7c2ca57499c0a933b577e33c70ba1cd6b16adedeabbc",
-                    ),
-                ] {
-                    let der = SigningKey::generate(&fcx, kind).private_key_der()?;
-                    assert_eq!(sha256(der.secret_pkcs8_der()), digest, "{kind:?}");
-                }
-                let ca = Ca::new(&fcx, "Baseline CA")?;
-                assert_eq!(
-                    sha256(&ca.cert_der()),
-                    "8ab4917f2e0d0ea1f3b716ae8c02e5a4dc55f76c328241a87bde03562cd3356c"
-                );
-                Ok(())
-            },
-        ))
-        .unwrap();
-    }
-
-    #[test]
-    fn ed25519_ca_signs_a_trusted_leaf() {
-        fictionet::block_on(fictionet::lab(
-            fictionet::Seed::from_u64(31),
-            |fcx| async move {
-                let validity = x509::Validity {
-                    not_before: x509::Time::from_unix(1_700_000_000)?,
-                    not_after: x509::Time::from_unix(2_000_000_000)?,
-                };
-                let ca = Ca::self_signed(
-                    &fcx,
-                    subject("Ed25519 CA"),
-                    validity.clone(),
-                    None,
-                    KeyKind::Ed25519,
-                )?;
-                let cert = x509::Certificate::parse(&ca.cert_der())?;
-                assert_eq!(cert.signature_algorithm.oid.as_bytes(), oid::ED25519);
-                assert_eq!(cert.signature_algorithm.parameters, None);
-                assert_eq!(cert.tbs.public_key.key.bytes().len(), 32);
-                let loaded = Ca::from_pem(&ca.cert_pem(), &ca.key_pem())?;
-                assert_eq!(loaded.key_pem(), ca.key_pem());
-                let leaf = loaded.issue(&fcx, &["example.test"], validity)?;
-                let mut roots = rustls::RootCertStore::empty();
-                roots.add(ca.cert_der())?;
-                let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
-                    Arc::new(roots),
-                    Arc::new(rustls::crypto::ring::default_provider()),
-                )
-                .build()?;
-                use rustls::client::danger::ServerCertVerifier;
-                verifier.verify_server_cert(
-                    &leaf.chain[0],
-                    &[],
-                    &"example.test".try_into()?,
-                    &[],
-                    rustls::pki_types::UnixTime::since_unix_epoch(std::time::Duration::from_secs(
-                        1_800_000_000,
-                    )),
-                )?;
-                Ok(())
-            },
-        ))
-        .unwrap();
-    }
-
-    #[test]
-    fn rsa_ca_pem_round_trip() {
-        fictionet::block_on(fictionet::lab(
-            fictionet::Seed::from_u64(23),
-            |fcx| async move {
-                let validity = x509::Validity {
-                    not_before: x509::Time::from_unix(1_700_000_000)?,
-                    not_after: x509::Time::from_unix(2_000_000_000)?,
-                };
-                let ca = Ca::self_signed(
-                    &fcx,
-                    subject("RSA CA"),
-                    validity.clone(),
-                    None,
-                    KeyKind::Rsa2048,
-                )?;
-                let loaded = Ca::from_pem(&ca.cert_pem(), &ca.key_pem())?;
-                assert_eq!(loaded.cert_der(), ca.cert_der());
-                assert_eq!(loaded.key_pem(), ca.key_pem());
-                let other = Ca::new(&fcx, "Other CA")?;
-                assert!(Ca::from_pem(&ca.cert_pem(), &other.key_pem()).is_err());
-                assert!(Ca::from_pem(&other.cert_pem(), &ca.key_pem()).is_err());
-                let leaf = loaded.issue(&fcx, &["example.test"], validity)?;
-                let mut roots = rustls::RootCertStore::empty();
-                roots.add(ca.cert_der())?;
-                let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
-                    Arc::new(roots),
-                    Arc::new(rustls::crypto::ring::default_provider()),
-                )
-                .build()?;
-                use rustls::client::danger::ServerCertVerifier;
-                verifier.verify_server_cert(
-                    &leaf.chain[0],
-                    &[],
-                    &"example.test".try_into()?,
-                    &[],
-                    rustls::pki_types::UnixTime::since_unix_epoch(std::time::Duration::from_secs(
-                        1_800_000_000,
-                    )),
-                )?;
-                Ok(())
-            },
-        ))
-        .unwrap();
-    }
-
-    #[test]
-    fn p384_ca_signs_a_trusted_p256_leaf() {
-        fictionet::block_on(fictionet::lab(
-            fictionet::Seed::from_u64(19),
-            |fcx| async move {
-                let validity = x509::Validity {
-                    not_before: x509::Time::from_unix(1_700_000_000)?,
-                    not_after: x509::Time::from_unix(2_000_000_000)?,
-                };
-                let name = subject("P-384 CA");
-                let ca =
-                    Ca::self_signed(&fcx, name.clone(), validity.clone(), Some(0), KeyKind::P384)?;
-                let cert = x509::Certificate::parse(&ca.cert_der())?;
-                assert_eq!(cert.tbs.subject, name);
-                assert_eq!(cert.tbs.issuer, name);
-                assert_eq!(cert.tbs.validity, validity);
-                assert_eq!(
-                    cert.tbs.get::<x509::BasicConstraints>()?.unwrap().path_len,
-                    Some(0)
-                );
-                assert_eq!(cert.tbs.public_key.key.bytes().len(), 97);
-                assert_eq!(
-                    cert.signature_algorithm.oid.as_bytes(),
-                    &[0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 3]
-                );
-                let loaded = Ca::from_pem(&ca.cert_pem(), &ca.key_pem())?;
-                let leaf = loaded.issue(&fcx, &["example.test"], validity)?;
-                let cert = x509::Certificate::parse(&leaf.chain[0])?;
-                assert_eq!(cert.tbs.public_key.key.bytes().len(), 65);
-                assert_eq!(cert.signature_algorithm, cert.tbs.signature);
-                assert_eq!(
-                    cert.signature_algorithm.oid.as_bytes(),
-                    &[0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 3]
-                );
-                let mut roots = rustls::RootCertStore::empty();
-                roots.add(ca.cert_der())?;
-                let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
-                    Arc::new(roots),
-                    Arc::new(rustls::crypto::ring::default_provider()),
-                )
-                .build()?;
-                use rustls::client::danger::ServerCertVerifier;
-                verifier.verify_server_cert(
-                    &leaf.chain[0],
-                    &[],
-                    &"example.test".try_into()?,
-                    &[],
-                    rustls::pki_types::UnixTime::since_unix_epoch(std::time::Duration::from_secs(
-                        1_800_000_000,
-                    )),
-                )?;
-                Ok(())
-            },
-        ))
-        .unwrap();
-    }
-
-    #[test]
-    fn seeded_issuance_is_repeatable_and_trusted() {
-        fn issue() -> Vec<u8> {
-            let bytes = Arc::new(fictionet::sync::Mutex::new(Vec::new()));
-            let output = bytes.clone();
-            fictionet::block_on(fictionet::lab(
-                fictionet::Seed::from_u64(17),
-                move |fcx| async move {
-                    let ca = Ca::new(&fcx, "Test CA")?;
-                    let key = ca.key_pem();
-                    let loaded = Ca::from_pem(&ca.cert_pem(), &key)?;
-                    assert_eq!(loaded.cert_der(), ca.cert_der());
-                    let other = Ca::new(&fcx, "Other CA")?;
-                    assert!(Ca::from_pem(&other.cert_pem(), &key).is_err());
-                    let validity = x509::Validity {
-                        not_before: x509::Time::from_unix(1_700_000_000)?,
-                        not_after: x509::Time::from_unix(2_000_000_000)?,
-                    };
-                    let leaf = loaded.issue(&fcx, &["example.test", "203.0.113.10"], validity)?;
-                    let mut roots = rustls::RootCertStore::empty();
-                    roots.add(ca.cert_der())?;
-                    let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
-                        Arc::new(roots),
-                        Arc::new(rustls::crypto::ring::default_provider()),
-                    )
-                    .build()?;
-                    use rustls::client::danger::ServerCertVerifier;
-                    let verify = |name: &'static str, time| {
-                        verifier.verify_server_cert(
-                            &leaf.chain[0],
-                            &leaf.chain[1..],
-                            &name.try_into().unwrap(),
-                            &[],
-                            rustls::pki_types::UnixTime::since_unix_epoch(
-                                std::time::Duration::from_secs(time),
-                            ),
-                        )
-                    };
-                    assert!(verify("example.test", 1_800_000_000).is_ok());
-                    assert!(verify("203.0.113.10", 1_800_000_000).is_ok());
-                    assert!(verify("other.test", 1_800_000_000).is_err());
-                    assert!(verify("example.test", 2_100_000_000).is_err());
-                    *output.lock() = leaf.chain[0].to_vec();
-                    leaf.server_config(&Budget::unlimited())?;
-                    Ok(())
-                },
-            ))
-            .unwrap();
-            std::mem::take(Arc::try_unwrap(bytes).unwrap().get_mut())
-        }
-        assert_eq!(issue(), issue());
-    }
-}

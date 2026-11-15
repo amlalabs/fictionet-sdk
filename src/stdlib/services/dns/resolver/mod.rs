@@ -52,7 +52,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use fictionet::Entropy;
 use fictionet::stdlib::layer::{Budgets, Charge};
 use fictionet::stdlib::protocols::dns::dnssec::{Ring, Validation, Verified, Verify};
 use fictionet::stdlib::protocols::dns::op::ResponseCode;
@@ -72,7 +71,7 @@ use super::zone::{Answered, answer_onward};
 mod cache;
 mod config;
 mod front;
-mod heap;
+pub(super) mod heap;
 mod resolution;
 mod servers;
 
@@ -121,6 +120,17 @@ pub struct Resolver<V: Verify = Ring> {
     restart: Vec<AskerId>,
     queue: VecDeque<Action>,
     now: Instant,
+}
+
+impl<V: Verify> fictionet_buf::Audit for Resolver<V> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.cache.audit(held);
+        for asker in self.askers.values() { asker._charge.audit(held); }
+        // Local authorities, policy callbacks and signature providers may
+        // retain application-owned charges behind their erased interfaces.
+        held.unseen::<Config>();
+        held.unseen::<V>();
+    }
 }
 
 /// Why [`Resolver::new`] made no resolver: its
@@ -366,7 +376,7 @@ impl<V: Verify> Resolver<V> {
         &self.cache
     }
 
-    fn query(&mut self, query: ClientQuery, entropy: &dyn Entropy) {
+    fn query(&mut self, query: ClientQuery, entropy: &mut fictionet::Stream) {
         let ClientQuery {
             client,
             bytes,
@@ -526,7 +536,7 @@ impl<V: Verify> Resolver<V> {
 
     /// Moves the client query `id` on as far as it can go now: along its
     /// aliases, then through validation, then to its answer.
-    fn step_asker(&mut self, id: AskerId, entropy: &dyn Entropy) {
+    fn step_asker(&mut self, id: AskerId, entropy: &mut fictionet::Stream) {
         loop {
             let Some(asker) = self.askers.get(&id) else {
                 return;
@@ -798,7 +808,7 @@ impl<V: Verify> Resolver<V> {
 
     /// Starts the validations the answer of client query `id` still needs,
     /// and answers it once there are none.
-    fn validate_asker(&mut self, id: AskerId, entropy: &dyn Entropy) {
+    fn validate_asker(&mut self, id: AskerId, entropy: &mut fictionet::Stream) {
         let Some(asker) = self.askers.get(&id) else {
             return;
         };
@@ -858,7 +868,7 @@ impl<V: Verify> Resolver<V> {
         id: AskerId,
         lookup: LookupId,
         found: resolution::Found,
-        entropy: &dyn Entropy,
+        entropy: &mut fictionet::Stream,
     ) {
         let Some(asker) = self.askers.get_mut(&id) else {
             return;
@@ -878,7 +888,7 @@ impl<V: Verify> Resolver<V> {
         check: CheckId,
         subject: &Subject,
         verdict: resolution::Verdict,
-        entropy: &dyn Entropy,
+        entropy: &mut fictionet::Stream,
     ) {
         let Some(asker) = self.askers.get_mut(&id) else {
             return;
@@ -912,7 +922,7 @@ impl<V: Verify> Resolver<V> {
     /// cached CNAME whose TTL ended while its target was chased. The chain
     /// is then followed again from the question, as the cache has it now.
     /// The work spent so far stays counted against the question.
-    fn answer_asker(&mut self, id: AskerId, entropy: &dyn Entropy) {
+    fn answer_asker(&mut self, id: AskerId, entropy: &mut fictionet::Stream) {
         if self.ran_out(id) {
             if let Some(asker) = self.askers.get_mut(&id) {
                 asker.pieces.clear();
@@ -977,7 +987,7 @@ impl<V: Verify> Resolver<V> {
     /// client that asked for validation: stale data must already be
     /// validated, and the aliases the query followed to it are validated
     /// before the answer goes out.
-    fn stale_timeouts(&mut self, entropy: &dyn Entropy) {
+    fn stale_timeouts(&mut self, entropy: &mut fictionet::Stream) {
         let Some(stale) = self.config.serve_stale else {
             return;
         };
@@ -1042,7 +1052,7 @@ impl<V: Verify> Resolver<V> {
     }
 
     /// Takes what became ready and hands it on, until nothing is left.
-    fn run(&mut self, entropy: &dyn Entropy) {
+    fn run(&mut self, entropy: &mut fictionet::Stream) {
         while let Some(ready) = self.graph.ready.pop_front() {
             match ready {
                 resolution::Ready::Looked {
@@ -1077,7 +1087,7 @@ impl<V: Verify> Resolver<V> {
 }
 
 impl<V: Verify> Engine for Resolver<V> {
-    fn handle(&mut self, input: Input, now: Instant, entropy: &dyn Entropy) {
+    fn handle(&mut self, input: Input, now: Instant, entropy: &mut fictionet::Stream) {
         self.now = now;
         self.cache.expire(now);
         for id in std::mem::take(&mut self.restart) {

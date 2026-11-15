@@ -28,7 +28,6 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::protocols::modbus::{
     self, Exception, Frame, MAX_PDU, Request, Response, function,
 };
-use fictionet::stdlib::world::net::Host;
 use fictionet::sync::Mutex;
 
 use super::identity::Identity;
@@ -519,7 +518,7 @@ impl Layer for ModbusServer {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }

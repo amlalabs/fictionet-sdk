@@ -20,20 +20,16 @@
 //! client's write does.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::future::Future;
 use std::net::SocketAddr;
-use std::pin::Pin;
 use std::task::Poll;
 use std::time::Duration;
 
 use fictionet::stdlib::codec::Wire;
-use fictionet::stdlib::network::tcp::TcpConnection;
-use fictionet::stdlib::network::{ConnError, Connection};
+use fictionet::stdlib::network::ConnError;
 use fictionet::stdlib::protocols::modbus::{Exception, Frame, Request, Response};
-use fictionet::stdlib::world::net::{Endpoints, Program};
 use fictionet::time::Instant;
 use fictionet::world::{Env, Step};
-use fictionet::{Cx, Spawn, Spawned};
+use fictionet_buf::Audit;
 
 use super::modbus::{Client, ClientError, Encoding};
 use super::process::Shared;
@@ -267,28 +263,11 @@ struct HmiProgram {
 }
 
 impl Program for HmiProgram {
-    fn run(
-        &self,
-        fcx: Cx,
-        machine: Endpoints,
-    ) -> Pin<Box<dyn Future<Output = fictionet::Result> + Send>> {
-        let poller = Poller::new(self.hmi.clone(), machine);
-        Box::pin(async move {
-            // The poller never finishes, and a cancel does not end a step
-            // run in a task, so the task races it with the cancel of its
-            // region.
-            let _ = fcx.race(None, fcx.run(poller)).await;
-            Ok(())
-        })
-    }
-}
+    type Work = Poller;
 
-/// What one poll does at one device: the writes to send, then the tags to
-/// read.
-#[derive(Default)]
-struct Due {
-    writes: Vec<(TagId, Request)>,
-    reads: Vec<TagId>,
+    fn run(&self, fcx: Cx, machine: Endpoints) -> Poller {
+        Poller::new(self.hmi.clone(), machine, fcx)
+    }
 }
 
 /// One thing a poll does at a device.
@@ -303,13 +282,10 @@ enum Item {
 /// the devices in address order, then a wait of the poll period. It keeps
 /// one session per device. It never finishes, and runs until it is
 /// cancelled.
-///
-/// Opening a session is still async code, run as a job the step holds:
-/// it waits on the old TCP engine's connect, and becomes the connect step
-/// once the world's hosts are on EndHost (M5.N).
 struct Poller {
     hmi: Shared<Hmi>,
     machine: Endpoints,
+    fcx: Cx,
     sessions: BTreeMap<SocketAddr, Session>,
     /// The poll under way, or `None` between polls.
     round: Option<Round>,
@@ -320,10 +296,9 @@ struct Poller {
 /// One poll: the tags and timers as it started, the devices still to
 /// visit, and the device it is at.
 struct Round {
-    tags: Vec<Tag>,
     poll: Duration,
     timeout: Duration,
-    devices: VecDeque<(SocketAddr, Due)>,
+    devices: BTreeMap<SocketAddr, VecDeque<Item>>,
     at: Option<AtDevice>,
 }
 
@@ -339,10 +314,7 @@ struct AtDevice {
 /// What a poll does now at a device.
 enum Doing {
     /// Opens the device's session, until `until`.
-    Opening {
-        job: Spawned<Result<TcpConnection, ConnError>>,
-        until: Instant,
-    },
+    Opening { job: Connect, until: Instant },
     /// Moves on to its next item.
     Next,
     /// Sends `item`'s request, framed in `bytes`, of which `written` are
@@ -356,11 +328,30 @@ enum Doing {
     },
 }
 
+impl Audit for Poller {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        // Tags, requests, readings and Modbus buffers contain plain data.
+        // Connections carry the retained transport storage.
+        for session in self.sessions.values() {
+            session.conn.audit(held);
+        }
+        if let Some(at) = self.round.as_ref().and_then(|round| round.at.as_ref())
+            && let Doing::Opening { job, .. } = &at.doing
+        {
+            job.audit(held);
+        }
+        // Runtime handles reach callbacks beyond this program's state.
+        held.unseen::<Endpoints>();
+        held.unseen::<Cx>();
+    }
+}
+
 impl Poller {
-    fn new(hmi: Shared<Hmi>, machine: Endpoints) -> Poller {
+    fn new(hmi: Shared<Hmi>, machine: Endpoints, fcx: Cx) -> Poller {
         Poller {
             hmi,
             machine,
+            fcx,
             sessions: BTreeMap::new(),
             round: None,
             next: None,
@@ -371,21 +362,24 @@ impl Poller {
     /// grouped by device.
     fn round(&self) -> Round {
         let mut hmi = self.hmi.lock();
-        let writes: Vec<_> = hmi.writes.drain(..).collect();
-        let tags = hmi.tags.clone();
-        let mut devices: BTreeMap<SocketAddr, Due> = BTreeMap::new();
-        for (id, request) in writes {
-            let due = devices.entry(tags[id.0].device).or_default();
-            due.writes.push((id, request));
+        let Hmi { writes, tags, .. } = &mut *hmi;
+        let mut devices: BTreeMap<SocketAddr, VecDeque<Item>> = BTreeMap::new();
+        for (id, request) in writes.drain(..) {
+            devices
+                .entry(tags[id.0].device)
+                .or_default()
+                .push_back(Item::Write(id, request));
         }
         for (i, tag) in tags.iter().enumerate() {
-            devices.entry(tag.device).or_default().reads.push(TagId(i));
+            devices
+                .entry(tag.device)
+                .or_default()
+                .push_back(Item::Read(TagId(i)));
         }
         Round {
-            tags,
             poll: hmi.poll,
             timeout: hmi.timeout,
-            devices: devices.into_iter().collect(),
+            devices,
             at: None,
         }
     }
@@ -393,13 +387,7 @@ impl Poller {
 
 /// Records in `hmi` the outcome of `item`: a write's result, or a read's
 /// value at `at`.
-fn record(
-    hmi: &Shared<Hmi>,
-    tags: &[Tag],
-    item: Item,
-    result: Result<Response, Failure>,
-    at: Instant,
-) {
+fn record(hmi: &Shared<Hmi>, item: Item, result: Result<Response, Failure>, at: Instant) {
     let mut hmi = hmi.lock();
     match item {
         Item::Write(id, _) => {
@@ -411,7 +399,7 @@ fn record(
             hmi.results.push((id, outcome));
         }
         Item::Read(id) => {
-            let value = result.and_then(|response| Hmi::value(&tags[id.0], response));
+            let value = result.and_then(|response| Hmi::value(&hmi.tags[id.0], response));
             hmi.record(id, value, at);
         }
     }
@@ -423,20 +411,14 @@ fn breaks(result: &Result<Response, Failure>) -> bool {
     matches!(result, Err(Failure::Connection(_) | Failure::Reply(_)))
 }
 
-/// A connect to `device` from `machine`, as a job.
-fn opening(machine: &Endpoints, device: SocketAddr) -> Spawned<Result<TcpConnection, ConnError>> {
-    let machine = machine.clone();
-    Spawned::new(move |fcx| async move { machine.tcp.connect(&fcx, device).await })
-}
-
 impl<S, P> Step<S, P> for Poller
 where
-    S: Spawn,
+    Connect: Step<S, P, Output = Result<TcpConnection, ConnError>>,
     TcpConnection: Connection<S, P>,
 {
-    type Output = ();
+    type Output = fictionet::Result;
 
-    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
         loop {
             let now = env.now();
             let Some(round) = &mut self.round else {
@@ -450,22 +432,17 @@ where
                 continue;
             };
             let Some(at) = &mut round.at else {
-                let Some((device, due)) = round.devices.pop_front() else {
+                let Some((device, items)) = round.devices.pop_first() else {
                     self.next = Some(now + round.poll);
                     self.round = None;
-                    continue;
+                    env.again();
+                    return Poll::Pending;
                 };
-                let items = due
-                    .writes
-                    .into_iter()
-                    .map(|(id, request)| Item::Write(id, request))
-                    .chain(due.reads.into_iter().map(Item::Read))
-                    .collect();
                 let doing = if self.sessions.contains_key(&device) {
                     Doing::Next
                 } else {
                     Doing::Opening {
-                        job: opening(&self.machine, device),
+                        job: self.machine.tcp.connect(&self.fcx, device),
                         until: now + round.timeout,
                     }
                 };
@@ -480,8 +457,7 @@ where
             match &mut at.doing {
                 Doing::Opening { job, until } => {
                     let opened = match job.step(env) {
-                        Poll::Ready(Ok(opened)) => opened,
-                        Poll::Ready(Err(_)) => Err(ConnError::Cancelled),
+                        Poll::Ready(opened) => opened,
                         Poll::Pending if now < *until => {
                             env.wake_at(*until)
                                 .expect("the connect's deadline is later than now");
@@ -515,7 +491,7 @@ where
                             let failure = Failure::Connection(error);
                             let at = round.at.take().expect("the poll is at a device");
                             for item in at.items {
-                                record(&self.hmi, &round.tags, item, Err(failure), now);
+                                record(&self.hmi, item, Err(failure), now);
                             }
                         }
                     }
@@ -530,16 +506,19 @@ where
                     };
                     if !at.usable {
                         let broken = Err(Failure::Connection(ConnError::Broken));
-                        record(&self.hmi, &round.tags, item, broken, now);
+                        record(&self.hmi, item, broken, now);
                         continue;
                     }
                     let read;
-                    let (unit, request) = match &item {
-                        Item::Write(id, request) => (round.tags[id.0].unit, request),
-                        Item::Read(id) => {
-                            let tag = &round.tags[id.0];
-                            read = Hmi::read_request(tag);
-                            (tag.unit, &read)
+                    let (unit, request) = {
+                        let hmi = self.hmi.lock();
+                        match &item {
+                            Item::Write(id, request) => (hmi.tags[id.0].unit, request),
+                            Item::Read(id) => {
+                                let tag = &hmi.tags[id.0];
+                                read = Hmi::read_request(tag);
+                                (tag.unit, &read)
+                            }
                         }
                     };
                     let session = self
@@ -570,7 +549,7 @@ where
                         }
                         Err(failure) => {
                             at.usable = false;
-                            record(&self.hmi, &round.tags, item, Err(failure), now);
+                            record(&self.hmi, item, Err(failure), now);
                         }
                     }
                 }
@@ -599,7 +578,9 @@ where
                         unreachable!("the poll is calling a device");
                     };
                     at.usable &= !breaks(&result);
-                    record(&self.hmi, &round.tags, item, result, now);
+                    record(&self.hmi, item, result, now);
+                    env.again();
+                    return Poll::Pending;
                 }
             }
         }
@@ -634,6 +615,7 @@ where
 {
     while *written < bytes.len() {
         match session.conn.poll_write(env, &bytes[*written..]) {
+            Poll::Ready(Ok(0)) => return Poll::Ready(Err(Failure::Connection(ConnError::Closed))),
             Poll::Ready(Ok(n)) => *written += n,
             Poll::Ready(Err(e)) => return Poll::Ready(Err(Failure::Connection(e))),
             Poll::Pending => return Poll::Pending,

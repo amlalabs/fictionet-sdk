@@ -1152,19 +1152,20 @@ pub(crate) mod tests {
     ) -> Line {
         use crate::evidence::{ClockSource, Event, Health};
         Line {
-            schema_version: 1,
+            schema_version: 2,
             sensor_id: "sensor".into(),
             run_id: "run".into(),
             sequence,
             recorded_at_us,
             elapsed_us: recorded_at_us,
             clock_source: ClockSource::HostSystemTimeAndMonotonicAdmission,
-            backend: crate::record::BackendKind::InMemory,
+            backend: crate::record::BackendKind::InMemory.into(),
             persona: crate::record::Persona {
                 os: crate::record::Os::Ubuntu2404,
                 http: Default::default(),
-            },
-            capture_boundary: crate::record::CaptureBoundary::EthernetAndDerivedIp,
+            }
+            .into(),
+            capture_boundary: crate::record::CaptureBoundary::EthernetAndDerivedIp.into(),
             restricted_evidence: false,
             evidence_health: Health {
                 dropped_events: 0,

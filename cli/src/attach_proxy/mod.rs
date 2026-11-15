@@ -11,7 +11,6 @@
 pub mod auth;
 pub mod dns;
 pub mod http;
-pub mod socks5_handshake;
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 

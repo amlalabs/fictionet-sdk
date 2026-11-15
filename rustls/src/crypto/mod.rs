@@ -289,6 +289,17 @@ pub trait SecureRandom: Send + Sync + Debug {
     }
 }
 
+impl SecureRandom for fictionet_buf::Stream {
+    fn fill(&mut self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
+        fictionet_buf::Stream::fill(self, buf);
+        Ok(())
+    }
+
+    fn fork(&self) -> Box<dyn SecureRandom> {
+        Box::new(fictionet_buf::Fork::fork(self))
+    }
+}
+
 /// A mechanism for loading private [`SigningKey`]s from [`PrivateKeyDer`].
 ///
 /// This trait is intended to be used with private key material that is sourced from DER,

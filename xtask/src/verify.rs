@@ -33,7 +33,7 @@ pub fn run(args: &[String]) -> Result {
     let mut report = crate::report::Report::new("verify");
     let mut attempted = false;
     if kind.is_none() || kind == Some(Kind::Tla) {
-        for config in files(&dir.join("tla"), "cfg")? {
+        for config in files(&dir, "cfg")? {
             attempted = true;
             let name = config.strip_prefix(&dir)?.display().to_string();
             verdict(
@@ -44,7 +44,13 @@ pub fn run(args: &[String]) -> Result {
         }
     }
     if kind.is_none() || kind == Some(Kind::Kani) {
-        let sources = files(&dir.join("kani"), "rs")?;
+        let mut sources = Vec::new();
+        for source in files(&dir, "rs")? {
+            let text = std::fs::read_to_string(&source)?;
+            if text.contains("kani::proof") || text.contains("counted_proof!") {
+                sources.push(source);
+            }
+        }
         if !sources.is_empty() {
             attempted = true;
             let limit = KaniArea::of(area)?.limit();
@@ -57,7 +63,6 @@ pub fn run(args: &[String]) -> Result {
                             proof.target.argument(),
                             proof.name
                         );
-                        let open = OPEN.iter().find(|open| open.holds(&proof));
                         let result = crate::gate::kani(&[
                             "--timeout-secs".into(),
                             limit.to_string(),
@@ -65,13 +70,7 @@ pub fn run(args: &[String]) -> Result {
                             proof.target.argument().into(),
                             proof.name,
                         ]);
-                        match (open, result) {
-                            (Some(open), Err(error)) => {
-                                println!("OPEN {name}: {error}");
-                                report.open(format!("{name}: {}; this run: {error}", open.why));
-                            }
-                            (_, result) => verdict(&mut report, &name, result),
-                        }
+                        verdict(&mut report, &name, result);
                     }
                 }
                 Err(error) => verdict(&mut report, "Kani discovery", Err(error)),
@@ -83,12 +82,16 @@ pub fn run(args: &[String]) -> Result {
         && dir.join("lean").exists()
         && !steps.iter().any(|step| step.kind == Kind::Lean)
     {
-        attempted = true;
-        verdict(
-            &mut report,
-            "Lean",
-            Err("no runner owns this area's Lean sources".into()),
-        );
+        for source in files(&dir.join("lean"), "lean")? {
+            attempted = true;
+            let name = source.strip_prefix(&dir)?.display().to_string();
+            let status = std::process::Command::new("lean").arg(&source).current_dir(source.parent().unwrap()).status();
+            verdict(&mut report, &name, match status {
+                Ok(status) if status.success() => Ok(()),
+                Ok(status) => Err(format!("Lean failed: {status}").into()),
+                Err(error) => Err(error.into()),
+            });
+        }
     }
     for step in steps {
         if kind.is_some_and(|kind| kind != step.kind) {
@@ -161,40 +164,6 @@ impl Step {
     }
 }
 
-/// Kani harnesses known not to finish, each module with why. One that
-/// does not pass is reported as open and is neither a pass nor a failure;
-/// one that passes counts as any other.
-struct OpenHarnesses {
-    package: &'static str,
-    /// The module that holds the harnesses, with its trailing `::`.
-    module: &'static str,
-    why: &'static str,
-}
-
-impl OpenHarnesses {
-    fn holds(&self, proof: &Proof) -> bool {
-        proof.package == self.package && proof.name.starts_with(self.module)
-    }
-}
-
-/// Kani 0.68 with CBMC 6.11 drops variants of a joined enum value that
-/// neither path built, and the phantom chunk's drop reaches the retry in
-/// its pool link's `Weak::upgrade` (`verification/tls/VERIFICATION.md`,
-/// "Open since November 13, 2026"): the TLS layer's three harnesses and
-/// the PLC's 18. They move to the core's integer budgets in M7.
-const OPEN: [OpenHarnesses; 2] = [
-    OpenHarnesses {
-        package: "fictionet",
-        module: "stdlib::services::tls::layer::proofs::",
-        why: "open: Kani's phantom chunk drops, until M7's integer budgets",
-    },
-    OpenHarnesses {
-        package: "nuclear-world",
-        module: "plc::proofs::",
-        why: "open: Kani's phantom chunk drops, until M7's integer budgets",
-    },
-];
-
 /// The areas under `verification` that have Kani harnesses, one each. An
 /// area that gains harnesses gets a variant here and a limit of its own.
 #[derive(Clone, Copy)]
@@ -215,6 +184,7 @@ enum KaniArea {
     S7,
     SshLayer,
     TcpStore,
+    TcpPortZero,
     TlsContract,
     Tls,
     Websocket,
@@ -244,6 +214,7 @@ impl KaniArea {
             "s7" => KaniArea::S7,
             "ssh-layer" => KaniArea::SshLayer,
             "tcp-store" => KaniArea::TcpStore,
+            "tcp-port-zero" => KaniArea::TcpPortZero,
             "tls-contract" => KaniArea::TlsContract,
             "tls" => KaniArea::Tls,
             "websocket" => KaniArea::Websocket,
@@ -287,6 +258,7 @@ impl KaniArea {
             | KaniArea::S7
             | KaniArea::SshLayer
             | KaniArea::TcpStore
+            | KaniArea::TcpPortZero
             | KaniArea::TlsContract
             | KaniArea::Tls
             | KaniArea::Websocket
@@ -624,7 +596,9 @@ impl Discovery<'_> {
                 .rsplit_once("::")
                 .map(|(p, _)| p.replace("::", "/"))
                 .unwrap_or_default();
-            let path = if child.explicit {
+            let path = if child.file_relative {
+                parent.join(&child.path)
+            } else if child.explicit {
                 if inline.is_empty() {
                     parent.join(&child.path)
                 } else {
@@ -652,7 +626,9 @@ impl Discovery<'_> {
 }
 
 fn qualified(prefix: &str, name: &str) -> String {
-    if prefix.is_empty() {
+    if name.is_empty() {
+        prefix.into()
+    } else if prefix.is_empty() {
         name.into()
     } else {
         format!("{prefix}::{name}")
@@ -747,6 +723,7 @@ struct Inclusion {
     module: String,
     path: std::path::PathBuf,
     explicit: bool,
+    file_relative: bool,
 }
 
 fn inclusions(source: &str, package: &str, target: Target) -> Result<Vec<Inclusion>> {
@@ -778,6 +755,22 @@ fn inclusions(source: &str, package: &str, target: Target) -> Result<Vec<Inclusi
         found: &mut Vec<Inclusion>,
     ) -> Result {
         for item in items {
+            if let syn::Item::Macro(mac) = item
+                && mac.mac.path.is_ident("include")
+            {
+                let Ok(path) = syn::parse2::<syn::LitStr>(mac.mac.tokens.clone()) else {
+                    continue;
+                };
+                found.push(Inclusion {
+                    package: package.into(),
+                    target,
+                    module: prefix.into(),
+                    path: path.value().into(),
+                    explicit: true,
+                    file_relative: true,
+                });
+                continue;
+            }
             let syn::Item::Mod(module) = item else {
                 continue;
             };
@@ -809,6 +802,7 @@ fn inclusions(source: &str, package: &str, target: Target) -> Result<Vec<Inclusi
                     target,
                     module: name,
                     explicit: path.is_some(),
+                    file_relative: false,
                     path: path.unwrap_or_default(),
                 });
             }
@@ -896,6 +890,18 @@ mod tests {
                 .iter()
                 .any(|name| name.ends_with("helper") || name.ends_with("comment"))
         );
+    }
+
+    #[test]
+    fn included_proofs_keep_the_including_module() {
+        let source = r#"mod proofs { include!("proof.rs"); }"#;
+        let included = inclusions(source, "buffer", Target::Lib).unwrap();
+        let declared = inclusions("mod proofs;", "buffer", Target::Lib).unwrap();
+        assert!(included.iter().zip(&declared).all(|(included, declared)|
+            included.file_relative && included.module == declared.module
+                && included.package == declared.package && included.target == declared.target));
+        let generated = r#"include!(concat!(env!("OUT_DIR"), "/generated.rs"));"#;
+        assert!(inclusions(generated, "buffer", Target::Lib).unwrap().is_empty());
     }
 
     #[test]

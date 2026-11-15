@@ -17,7 +17,7 @@ use std::convert::Infallible;
 #[derive(Audit)]
 pub struct HopLimit {
     hops: u8,
-    reassembly: Reassembly,
+    reassembly: Option<Reassembly>,
     up: Option<PacketEvent<CheckedIpPacket>>,
     answer: Option<Packet>,
     down: Option<PacketCommand<Packet>>,
@@ -30,7 +30,7 @@ impl HopLimit {
     pub fn new(hops: std::num::NonZeroU8) -> Self {
         Self {
             hops: hops.get(),
-            reassembly: Reassembly::default(),
+            reassembly: None,
             up: None,
             answer: None,
             down: None,
@@ -42,7 +42,10 @@ impl HopLimit {
     /// Takes in one raw packet the layer has room for, after the packets
     /// whose time is up have gone, as their timer would take them.
     fn take_in(&mut self, env: &mut Env<'_, IpReport>, raw: Packet) {
-        self.reassembly.expire(env.now());
+        let reassembly = self
+            .reassembly
+            .get_or_insert_with(|| Reassembly::new(env.budget().clone()));
+        reassembly.expire(env.now());
         let bytes = raw.into_chunk();
         let before = Header::parse(&bytes);
         let fragment = before.as_ref().is_some_and(|h| h.fragment.is_some());
@@ -51,7 +54,7 @@ impl HopLimit {
                 .as_ref()
                 .is_some_and(|h| h.src.is_ipv6() && h.payload.start != 40))
         .then(|| bytes.clone());
-        match self.reassembly.push(bytes, env.now()) {
+        match reassembly.push(bytes, env.now()) {
             Intake::Whole(whole) => {
                 let origin = match (fragment, original) {
                     (true, _) => Origin::Reassembled,
@@ -81,7 +84,7 @@ impl HopLimit {
     /// expires, or disarms it when none waits. Called after the call
     /// expired what was due, so the time armed is later than now.
     fn rearm(&self, env: &mut Env<'_, IpReport>) {
-        match self.reassembly.next_expiry() {
+        match self.reassembly.as_ref().and_then(Reassembly::next_expiry) {
             Some(at) => {
                 let _ = env.arm((), at);
             }
@@ -160,7 +163,9 @@ impl Layer for HopLimit {
     }
 
     fn on_timer(&mut self, env: &mut Env<'_, IpReport>, (): ()) -> Result<(), Infallible> {
-        self.reassembly.expire(env.now());
+        if let Some(reassembly) = &mut self.reassembly {
+            reassembly.expire(env.now());
+        }
         self.rearm(env);
         Ok(())
     }
@@ -169,11 +174,15 @@ impl Layer for HopLimit {
         // Drain timed-out first fragments before transport output, as the core
         // IP layer does. Keep an answer here if its hop-limit rewrite must wait.
         while self.answer.is_none() {
-            let Some(first) = self.reassembly.take_expired() else {
+            let Some(first) = self.reassembly.as_mut().and_then(Reassembly::take_expired) else {
                 break;
             };
             if !self.output_closed {
-                self.answer = fictionet::stdlib::network::ip::reassembly_time_exceeded(&first);
+                self.answer = self
+                    .reassembly
+                    .as_ref()
+                    .and_then(|reassembly| reassembly.expired_answer(&first))
+                    .map(Packet::from_chunk);
             }
         }
         let packet = self.answer.as_mut().or(match &mut self.down {
@@ -200,7 +209,10 @@ impl Layer for HopLimit {
             .or_else(|| self.down.take())
     }
 
-    fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<Self::Upper>> {
         self.up.take()
     }
 }
@@ -229,6 +241,7 @@ mod tests {
             ip::set_header_checksum(&mut packet[..20]);
             Packet::new(packet)
         }
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut driver = Driver::new(
             HopLimit::new(std::num::NonZeroU8::new(32).unwrap()),
             Arc::new(SeededEntropy::new(Seed::from_u64(1))),
@@ -240,21 +253,24 @@ mod tests {
         let mut answers = 0;
         for id in 0..rounds {
             assert!(matches!(
-                driver.deliver(PacketEvent::Packet(fragment(id, 0x2000, size))),
+                world.enter(driver.now(), |room| driver
+                    .deliver(room, PacketEvent::Packet(fragment(id, 0x2000, size)))),
                 Ok(Admit::Taken)
             ));
             driver.set_now(Instant::from_since_start(std::time::Duration::from_secs(
                 u64::from(id + 1) * 31,
             )));
-            driver.run().unwrap();
-            while driver.send_below(|command| {
-                let PacketCommand::Send(packet) = command else {
-                    panic!("expected a timeout answer")
-                };
-                let header = Header::parse_whole(&packet).unwrap();
-                assert_eq!(header.protocol, ip::protocol::ICMP);
-                answers += 1;
-                Admit::Taken
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
+            while world.enter(driver.now(), |room| {
+                driver.send_below(room, |command| {
+                    let PacketCommand::Send(packet) = command else {
+                        panic!("expected a timeout answer")
+                    };
+                    let header = Header::parse_whole(&packet).unwrap();
+                    assert_eq!(header.protocol, ip::protocol::ICMP);
+                    answers += 1;
+                    Admit::Taken
+                })
             }) {}
         }
         for packet in [
@@ -262,15 +278,18 @@ mod tests {
             fragment(rounds, (size / 8) as u16, 8),
         ] {
             assert!(matches!(
-                driver.deliver(PacketEvent::Packet(packet)),
+                world.enter(driver.now(), |room| driver
+                    .deliver(room, PacketEvent::Packet(packet))),
                 Ok(Admit::Taken)
             ));
         }
         let mut reassembled = false;
-        driver.send_above(|event| {
-            assert!(matches!(event, PacketEvent::Packet(_)));
-            reassembled = true;
-            Admit::Taken
+        world.enter(driver.now(), |room| {
+            driver.send_above(room, |event| {
+                assert!(matches!(event, PacketEvent::Packet(_)));
+                reassembled = true;
+                Admit::Taken
+            })
         });
         assert!(
             reassembled,
@@ -293,6 +312,7 @@ mod tests {
         .to_vec();
         first[6..8].copy_from_slice(&0x2000u16.to_be_bytes());
         ip::set_header_checksum(&mut first[..20]);
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut driver = Driver::new(
             HopLimit::new(std::num::NonZeroU8::new(32).unwrap()),
             Arc::new(SeededEntropy::new(Seed::from_u64(1))),
@@ -300,21 +320,26 @@ mod tests {
             Instant::ZERO,
         );
         assert!(matches!(
-            driver.deliver(PacketEvent::Packet(Packet::new(first))),
+            world.enter(driver.now(), |room| driver
+                .deliver(room, PacketEvent::Packet(Packet::new(first)))),
             Ok(Admit::Taken)
         ));
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert!(driver.deadline().is_some(), "the fragment waits");
         assert!(matches!(
-            driver.deliver(PacketEvent::Ended),
+            world.enter(driver.now(), |room| driver
+                .deliver(room, PacketEvent::Ended)),
             Ok(Admit::Taken)
         ));
         assert!(matches!(
-            driver.command(PacketCommand::End),
+            world.enter(driver.now(), |room| driver
+                .command(room, PacketCommand::End)),
             Ok(Admit::Taken)
         ));
         assert!(driver.timers().is_empty());
-        driver.run().expect("a closed layer has no timer to keep");
+        world
+            .enter(driver.now(), |room| driver.run(room))
+            .expect("a closed layer has no timer to keep");
         assert!(driver.layer().is_terminal());
         assert_eq!(driver.deadline(), None);
     }
@@ -330,6 +355,7 @@ mod tests {
         .to_vec();
         fragment[6..8].copy_from_slice(&0x2000u16.to_be_bytes());
         ip::set_header_checksum(&mut fragment[..20]);
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut driver = Driver::new(
             HopLimit::new(std::num::NonZeroU8::new(32).unwrap()),
             Arc::new(SeededEntropy::new(Seed::from_u64(1))),
@@ -338,10 +364,13 @@ mod tests {
         );
         for bytes in [vec![0x45], fragment] {
             assert!(matches!(
-                driver.deliver(PacketEvent::Packet(Packet::new(bytes))),
+                world.enter(driver.now(), |room| driver
+                    .deliver(room, PacketEvent::Packet(Packet::new(bytes)))),
                 Ok(Admit::Taken)
             ));
-            driver.send_above(|_| panic!("malformed input reached a transport"));
+            world.enter(driver.now(), |room| {
+                driver.send_above(room, |_| panic!("malformed input reached a transport"))
+            });
             assert!(matches!(
                 driver.observations().drain().collect::<Vec<_>>().as_slice(),
                 [IpReport::Malformed]

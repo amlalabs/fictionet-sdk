@@ -67,7 +67,7 @@ mod rfc_trace {
                 ip_addr: IpAddress::Ipv4(LOCAL_ADDR),
             };
             let cx = crate::iface::Context::new(config, 1500, Instant::ZERO);
-            let mut socket = Socket::new(CAP, DATA, Budget::unlimited(), &pool());
+            let mut socket = Socket::new(CAP, DATA, Budget::unlimited(), &pool()).unwrap();
             socket.set_ack_delay(None);
             Driver {
                 s: TestSocket { socket, cx },

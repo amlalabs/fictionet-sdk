@@ -123,12 +123,8 @@
 //!   The long-irradiation comparison used here is 0.066 t^-0.2 for t in seconds.
 
 pub mod command;
-pub mod driver;
-pub mod facts;
 pub mod faults;
-pub mod hmi;
 pub mod kinetics;
-pub mod network;
 pub mod pace;
 pub mod plant;
 pub mod plc;
@@ -140,7 +136,6 @@ pub mod severe;
 pub mod snapshot;
 pub mod stages;
 pub mod steam;
-pub mod story;
 pub mod stylized;
 
 pub use plant::{Config, InitialPower, Plant};
