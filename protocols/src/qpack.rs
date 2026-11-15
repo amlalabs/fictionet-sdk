@@ -1806,11 +1806,14 @@ mod tests {
         reader.end().map(|_| ())
     }
 
+    /// A name and a value.
+    type Pair = (Vec<u8>, Vec<u8>);
+
     /// The fields of a field section, resolved against a table.
     fn fields<const B: usize, const E: usize>(
         table: &Table<B, E>,
         bytes: &[u8],
-    ) -> Result<Vec<(Vec<u8>, Vec<u8>)>, Error> {
+    ) -> Result<Vec<Pair>, Error> {
         let mut reader = FieldSection::<64>::new();
         let mut found = Vec::new();
         let mut base = None;
