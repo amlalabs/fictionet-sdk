@@ -58,39 +58,60 @@ inductive Command (now : U64) (q : Query) : ResolverState → ResolverState → 
 inductive Publish : ResolverState → Resolution → ResolverState → Prop
   | result (r) : Publish (.complete r) r .idle
 
-/-- Positive authority messages, under RFC 1035 sections 4.1 and 6.2.
-The configured table supplies one Internet address per name and type.
-Unserved questions are refused without claiming authority for them. -/
-structure AuthorityRecord where
-  «name» : Name
-  address : Address
-  ttl : U32
+/-- An authority retains each question, announces it once, accepts one
+matching answer, and keeps the answer only until transport pull or expiry. -/
+inductive AuthorityState where
+  | empty
+  | question (id : U64) (query : Query) (recursion announced : Bool)
+  | answer (query : Query) (recursion : Bool) (address : Option Address) (ttl : U32)
+
+def observeSlot : Slot → AuthorityState
+  | .Empty => .empty
+  | .Question id q rd shown => .question id q rd shown
+  | .Answer q rd a ttl => .answer q rd a ttl
 
 def addressKind : Address → U16
   | .V4 _ => 1#u16
   | .V6 _ => 28#u16
 
-structure AuthorityAnswer where
-  question : Query
-  record : Option AuthorityRecord
-  authoritative : Bool
-  code : U8
+def ValidAnswer (q : Query) : Option Address → Prop
+  | none => True
+  | some a => addressKind a = q.kind
 
-inductive AuthorityState where
-  | ready
-  | pending (answer : AuthorityAnswer)
-
-inductive AuthorityReceive (records : List AuthorityRecord) (q : Query) :
+inductive AuthorityReceive (id : U64) (q : Query) (rd : Bool) :
     AuthorityState → AuthorityState → Prop
-  | positive (record) : record ∈ records → record.name = q.name →
-      addressKind record.address = q.kind →
-      AuthorityReceive records q .ready (.pending ⟨q, some record, true, 0#u8⟩)
-  | refused : (∀ record ∈ records,
-      record.name ≠ q.name ∨ addressKind record.address ≠ q.kind) →
-      AuthorityReceive records q .ready (.pending ⟨q, none, false, 5#u8⟩)
+  | question : AuthorityReceive id q rd .empty (.question id q rd false)
 
-inductive AuthorityPublish : AuthorityState → AuthorityAnswer → AuthorityState → Prop
-  | answer (a) : AuthorityPublish (.pending a) a .ready
+inductive AuthorityAnnounce : AuthorityState → Option AuthorityEvent → AuthorityState → Prop
+  | question (id q rd) : AuthorityAnnounce (.question id q rd false)
+      (some (.Question id q)) (.question id q rd true)
+  | quiet (s) : (∀ id q rd, s ≠ .question id q rd false) →
+      AuthorityAnnounce s none s
+
+inductive AuthorityAnswer (id : U64) (a : Option Address) (ttl : U32) :
+    AuthorityState → AuthorityState → Prop
+  | answer (q rd) : ValidAnswer q a →
+      AuthorityAnswer id a ttl (.question id q rd true) (.answer q rd a ttl)
+  | discard (s) : (∀ q rd, s = .question id q rd true → ¬ ValidAnswer q a) →
+      AuthorityAnswer id a ttl s s
+
+inductive AuthorityExpire (now : U64) : AuthorityState → AuthorityState → Prop
+  | empty : AuthorityExpire now .empty .empty
+  | question (id q rd shown) : now ≥ q.deadline →
+      AuthorityExpire now (.question id q rd shown) .empty
+  | answer (q rd a ttl) : now ≥ q.deadline →
+      AuthorityExpire now (.answer q rd a ttl) .empty
+  | waiting (id q rd shown) : now < q.deadline →
+      AuthorityExpire now (.question id q rd shown) (.question id q rd shown)
+  | sending (q rd a ttl) : now < q.deadline →
+      AuthorityExpire now (.answer q rd a ttl) (.answer q rd a ttl)
+
+inductive AuthorityPublish : AuthorityState → AuthorityState → Prop
+  | answer (q rd a ttl) : AuthorityPublish (.answer q rd a ttl) .empty
+
+/-- The bounded table never has more live entries than storage slots. -/
+def occupied (slots : List AuthorityState) : Nat :=
+  (slots.filter fun s => match s with | .empty => false | _ => true).length
 
 /-- The decoded reply obligation for the translated receive function.
 Correspondence from datagram bytes to Reply is a separate obligation. -/

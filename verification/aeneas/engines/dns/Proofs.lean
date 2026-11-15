@@ -108,11 +108,106 @@ theorem expired_lookup_cannot_accept_an_address (q : Query) (r : Reply) (now : U
     State.receive (.Waiting q) now r = ok (.Complete ⟨q, .Err .Timeout⟩) := by
   simp [State.receive, expired]
 
+theorem authority_address_kind (a : Address) :
+    Address.kind a = ok (addressKind a) := by
+  cases a <;> rfl
+
+theorem authority_announcement_refines_spec (s : Slot) :
+    ∃ next event, Slot.announce s = ok (next, event) ∧
+      AuthorityAnnounce (observeSlot s) event (observeSlot next) := by
+  cases s with
+  | Empty => exact ⟨_, _, rfl, .quiet _ (by simp [observeSlot])⟩
+  | Answer q rd a ttl => exact ⟨_, _, rfl, .quiet _ (by simp [observeSlot])⟩
+  | Question id q rd shown =>
+      cases shown with
+      | false => exact ⟨_, _, rfl, .question id q rd⟩
+      | true => exact ⟨_, _, rfl, .quiet _ (by simp [observeSlot])⟩
+
+theorem authority_answer_refines_spec (s : Slot) (id : U64) (a : Option Address)
+    (ttl : U32) :
+    ∃ next, Slot.answer s id a ttl = ok next ∧
+      AuthorityAnswer id a ttl (observeSlot s) (observeSlot next) := by
+  cases s with
+  | Empty => exact ⟨_, rfl, .discard _ (by simp [observeSlot])⟩
+  | Answer q rd value lifetime => exact ⟨_, rfl, .discard _ (by simp [observeSlot])⟩
+  | Question questionName q rd shown =>
+      cases shown with
+      | false => exact ⟨_, rfl, .discard _ (by simp [observeSlot])⟩
+      | true =>
+          by_cases same : questionName = id
+          · subst id
+            cases a with
+            | none =>
+                exact ⟨.Answer q rd none ttl, by simp [Slot.answer], .answer q rd trivial⟩
+            | some value =>
+                by_cases valid : addressKind value = q.kind
+                · exact ⟨.Answer q rd (some value) ttl,
+                    by simp [Slot.answer, authority_address_kind, valid],
+                    .answer q rd valid⟩
+                · have values : (addressKind value).val ≠ q.kind.val :=
+                    fun equal => valid (UScalar.eq_of_val_eq equal)
+                  refine ⟨.Question questionName q rd true,
+                    by simp [Slot.answer, authority_address_kind, values], .discard _ ?_⟩
+                  intro other otherRd equal
+                  cases equal
+                  exact valid
+          · refine ⟨.Question questionName q rd true,
+                by simp [Slot.answer, same], .discard _ ?_⟩
+            intro other otherRd equal
+            cases equal
+            contradiction
+
+theorem authority_expiration_refines_spec (s : Slot) (now : U64) :
+    ∃ next, Slot.expire s now = ok next ∧
+      AuthorityExpire now (observeSlot s) (observeSlot next) := by
+  cases s with
+  | Empty => exact ⟨_, rfl, .empty⟩
+  | Question id q rd shown =>
+      by_cases expired : now ≥ q.deadline
+      · exact ⟨.Empty, by simp [Slot.expire, expired], .question id q rd shown expired⟩
+      · exact ⟨.Question id q rd shown, by simp [Slot.expire, expired],
+          .waiting id q rd shown (lt_of_not_ge expired)⟩
+  | Answer q rd a ttl =>
+      by_cases expired : now ≥ q.deadline
+      · exact ⟨.Empty, by simp [Slot.expire, expired], .answer q rd a ttl expired⟩
+      · exact ⟨.Answer q rd a ttl, by simp [Slot.expire, expired],
+          .sending q rd a ttl (lt_of_not_ge expired)⟩
+
+theorem authority_announces_each_question_once (id : U64) (q : Query) (rd : Bool) :
+    Slot.announce (.Question id q rd true) = ok (.Question id q rd true, none) := by
+  rfl
+
+theorem authority_accepts_at_most_one_answer (q : Query) (rd : Bool)
+    (first second : Option Address) (firstTtl secondTtl : U32) (id : U64) :
+    Slot.answer (.Answer q rd first firstTtl) id second secondTtl =
+      ok (.Answer q rd first firstTtl) := by
+  rfl
+
+theorem dead_question_cannot_be_answered (id : U64) (a : Option Address) (ttl : U32) :
+    Slot.answer .Empty id a ttl = ok .Empty := by
+  rfl
+
+theorem expired_question_cannot_be_answered (id questionName : U64) (q : Query) (rd shown : Bool)
+    (now : U64) (a : Option Address) (ttl : U32) (expired : now ≥ q.deadline) :
+    (do let s ← Slot.expire (.Question questionName q rd shown) now
+        Slot.answer s id a ttl) = ok .Empty := by
+  simp [Slot.expire, expired, Slot.answer]
+
+theorem authority_pending_is_bounded (capacity : Usize) (engine : dns.Authority capacity) :
+    occupied (engine.slots.val.map observeSlot) ≤ capacity.val := by
+  calc
+    _ ≤ (engine.slots.val.map observeSlot).length := List.length_filter_le _ _
+    _ = capacity.val := by simp
+
 #print axioms receive_refines_spec
 #print axioms expiration_refines_spec
 #print axioms accepted_address_matches_query
 #print axioms id_alone_does_not_authorize_an_answer
 #print axioms expired_lookup_cannot_accept_an_address
+#print axioms authority_announcement_refines_spec
+#print axioms authority_answer_refines_spec
+#print axioms authority_expiration_refines_spec
+#print axioms authority_pending_is_bounded
 
 end
 end DnsProofs
