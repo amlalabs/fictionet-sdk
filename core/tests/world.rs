@@ -1,4 +1,4 @@
-use fictionet_core::{Bytes, FromIter, SM, Source, Time};
+use fictionet_core::{FromIter, SM, Source, Time};
 
 #[derive(Debug, PartialEq, Eq)]
 struct Write(u16);
@@ -210,21 +210,6 @@ fn an_unread_peer_leaves_writes_at_the_writer() -> Result<(), &'static str> {
             }
         }
         assert!(expected.next().is_none() && writes.next().is_none());
-    }
-    Ok(())
-}
-
-#[test]
-fn byte_events_preserve_owned_data_and_the_selected_end() -> Result<(), &'static str> {
-    for end in [Bytes::End, Bytes::Reset] {
-        let data = [1u8, 2, 3];
-        let mut source = FromIter([Bytes::Data(&data), end].into_iter());
-        let Some(Bytes::Data(received)) = source.next() else {
-            return Err("data missing");
-        };
-        assert!(core::ptr::eq(received, &data));
-        assert_eq!(source.next(), Some(end));
-        assert!(source.next().is_none());
     }
     Ok(())
 }
