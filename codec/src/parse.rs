@@ -713,15 +713,6 @@ impl<A: Parse, B: Parse> Parse for Seq<A, B> {
     }
 }
 
-/// One of two emitters.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Arm<X, Y> {
-    /// The first choice.
-    A(X),
-    /// The second choice.
-    B(Y),
-}
-
 /// What a [`Repeat`] found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item<X> {

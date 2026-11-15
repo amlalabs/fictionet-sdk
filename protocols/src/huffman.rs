@@ -13,6 +13,7 @@
 //! says it is coded belong to the format around it.
 
 use fictionet_codec::Emit;
+use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::{Fed, Parse};
 use fictionet_codec::view::{Name, Place, Value, View};
 
@@ -286,6 +287,26 @@ impl Emit for Encode<'_> {
             written = written.saturating_add(1);
         }
         (written, self.rest.is_empty() && self.bits == 0)
+    }
+}
+
+/// A string's octets as they go on the wire: as they are, or in the
+/// Huffman code. HPACK and QPACK both write a string one of these two ways.
+#[derive(Clone, Copy, Debug)]
+pub enum Body<'a> {
+    /// The octets as they are.
+    Plain(PutBytes<'a>),
+    /// The octets in the Huffman code.
+    Huffman(Encode<'a>),
+}
+
+impl Emit for Body<'_> {
+    #[inline]
+    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
+        match self {
+            Body::Plain(plain) => plain.emit(out),
+            Body::Huffman(coded) => coded.emit(out),
+        }
     }
 }
 

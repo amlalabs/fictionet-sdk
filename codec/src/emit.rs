@@ -8,7 +8,7 @@
 
 use core::marker::PhantomData;
 
-use crate::parse::{Arm, Endian, Seq};
+use crate::parse::{Endian, Seq};
 
 /// An emitter. It holds what is left to write and fills the room it is
 /// given.
@@ -181,16 +181,6 @@ impl<A: Emit, B: Emit> Emit for Seq<A, B> {
         }
         let (count, done) = self.second.emit(room(out, written));
         (written.saturating_add(count), done)
-    }
-}
-
-impl<A: Emit, B: Emit> Emit for Arm<A, B> {
-    #[inline]
-    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-        match self {
-            Arm::A(emitter) => emitter.emit(out),
-            Arm::B(emitter) => emitter.emit(out),
-        }
     }
 }
 
