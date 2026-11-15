@@ -77,29 +77,33 @@ fn send_all(engine: &mut Streams<Vec<u8>>, bounds: &mut [u64; 2]) -> Result<u64,
 
 #[test]
 fn every_grant_and_transmission_respects_both_peer_limits() -> Result<(), Error> {
-    for maximum in 0..40 {
-        let mut engine = Streams::new(settings(false, maximum))?;
-        for _ in 0..2 {
-            command(
-                &mut engine,
-                Command::Open {
-                    unidirectional: false,
-                },
+    for stream_limit in [0, 1, 7, 15, 16, 17, MAX] {
+        for maximum in 0..40 {
+            let mut limits = settings(false, maximum);
+            limits.peer_bidi_remote = stream_limit;
+            let mut engine = Streams::new(limits)?;
+            for _ in 0..2 {
+                command(
+                    &mut engine,
+                    Command::Open {
+                        unidirectional: false,
+                    },
+                );
+            }
+            let mut granted = 0;
+            offer_credit(&mut engine, &mut granted);
+            assert!(granted <= maximum);
+            let mut ends = [0; 2];
+            let sent = send_all(&mut engine, &mut ends)?;
+            assert!(sent <= maximum);
+            assert!(
+                ends.iter()
+                    .all(|end| *end <= engine.settings.peer_bidi_remote)
             );
-        }
-        let mut granted = 0;
-        offer_credit(&mut engine, &mut granted);
-        assert!(granted <= maximum);
-        let mut ends = [0; 2];
-        let sent = send_all(&mut engine, &mut ends)?;
-        assert!(sent <= maximum);
-        assert!(
-            ends.iter()
-                .all(|end| *end <= engine.settings.peer_bidi_remote)
-        );
-        assert!(engine.claimed <= engine.settings.peer_max_data);
-        for slot in &engine.slots {
-            assert!(slot.written.saturating_add(slot.credit) <= slot.peer_limit);
+            assert!(engine.claimed <= engine.settings.peer_max_data);
+            for slot in &engine.slots {
+                assert!(slot.written.saturating_add(slot.credit) <= slot.peer_limit);
+            }
         }
     }
     Ok(())
@@ -615,6 +619,50 @@ fn reading_does_not_grant_wire_credit_until_the_limit_is_sent() -> Result<(), Er
             }),
         );
         assert!(engine.closed != advertise);
+    }
+    Ok(())
+}
+
+#[test]
+fn stopping_a_completed_or_completing_stream_releases_its_storage() -> Result<(), Error> {
+    for complete_first in [false, true] {
+        let mut engine = Streams::new(settings(true, 16))?;
+        input(
+            &mut engine,
+            Input::Frame(Frame::Stream {
+                stream: 2,
+                offset: 0,
+                bytes: vec![1],
+                length: 1,
+                fin: complete_first,
+            }),
+        );
+        command(
+            &mut engine,
+            Command::Stop {
+                stream: 2,
+                error: 0,
+            },
+        );
+        if !complete_first {
+            input(
+                &mut engine,
+                Input::Frame(Frame::Stream {
+                    stream: 2,
+                    offset: 1,
+                    bytes: vec![2],
+                    length: 1,
+                    fin: true,
+                }),
+            );
+        }
+        assert!(!engine.closed);
+        for slot in &engine.slots {
+            assert!(receive_terminal(slot.receive));
+            assert!(slot.rx.is_empty());
+            assert!(slot.read == slot.high);
+        }
+        assert!(engine.receive_maximum > engine.receive_limit);
     }
     Ok(())
 }
