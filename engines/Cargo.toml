@@ -1,0 +1,18 @@
+[package]
+name = "fictionet-engines"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Fictionet's protocol engines: stateful machines built on the protocol parsers."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+fictionet-core = { path = "../core" }
+fictionet-codec = { path = "../codec" }
+fictionet-protocols = { path = "../protocols" }
+fictionet-crypto = { path = "../crypto" }
+smoltcp = { path = "../smoltcp" }

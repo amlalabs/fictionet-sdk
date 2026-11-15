@@ -802,6 +802,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engines"
+version = "0.1.0"
+dependencies = [
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-crypto",
+ "fictionet-protocols",
+ "smoltcp",
+]
+
+[[package]]
 name = "fictionet-protocols"
 version = "0.1.0"
 dependencies = [
