@@ -1,7 +1,0 @@
-#![no_std]
-//! Fictionet's protocol engines. Each engine is a state machine (`SM`) that
-//! holds its bytes in `Piece`s, calls the proved parsers in
-//! `fictionet-protocols`, and keeps its own policy: limits, its table of
-//! children, and the order they run in. A world wires engines together.
-
-extern crate alloc;
