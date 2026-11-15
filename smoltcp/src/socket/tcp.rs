@@ -119,8 +119,9 @@ pub fn encode_options_within(
     options: &[TcpOption],
     room: usize,
 ) -> Result<Vec<u8>, SynOptionsError> {
-    let len: usize = options.iter().map(TcpOption::buffer_len).sum();
-    if len > room {
+    let len = options.iter().try_fold(0usize, |len, option| len.checked_add(option.buffer_len()))
+        .ok_or(SynOptionsError::TooLong)?;
+    if len > room.min(TCP_OPTIONS_MAX_LEN) {
         return Err(SynOptionsError::TooLong);
     }
     let mut encoded = vec![0; len];
@@ -696,9 +697,15 @@ pub trait SegmentOptions: Send {
     /// Transforms newly contiguous subflow bytes into application bytes.
     /// May hold bytes until a complete mapping can be validated, then return
     /// them in data sequence order. Output must fit the receive buffer.
-    fn arrived(&mut self, seq: u32, data: &[u8], out: &mut Vec<u8>) -> Verdict {
-        let _ = seq;
+    fn arrived(&mut self, seq: u32, data: &[u8], room: usize, out: &mut Vec<u8>) -> Verdict {
+        let _ = (seq, room);
         out.extend_from_slice(data);
+        Verdict::Take
+    }
+
+    /// Releases held application bytes when a read opens receive room.
+    fn drain(&mut self, room: usize, out: &mut Vec<u8>) -> Verdict {
+        let _ = (room, out);
         Verdict::Take
     }
 
@@ -983,9 +990,13 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         let mut data = vec![0; contiguous];
         self.rx_buffer.read_unallocated(0, &mut data);
         let mut kept = Vec::new();
-        let verdict = options.arrived(seq.0 as u32, &data, &mut kept);
         let after = self.assembler.iter_data().last().map_or(0, |(_, end)| end);
-        if kept.len() + after > self.rx_buffer.window() {
+        let room = self.rx_buffer.window().saturating_sub(after);
+        let verdict = options.arrived(seq.0 as u32, &data, room, &mut kept);
+        if matches!(verdict, Verdict::Reset(_)) {
+            return verdict;
+        }
+        if kept.len() > room {
             let mut reset = Vec::new();
             options.reset(&mut reset);
             return Verdict::Reset(reset);
@@ -1002,6 +1013,26 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         }
         self.rx_buffer.enqueue_unallocated(kept.len());
         verdict
+    }
+
+    fn drain_received(&mut self) {
+        let Some(options) = self.segment_options.as_mut() else { return; };
+        let after = self.assembler.iter_data().last().map_or(0, |(_, end)| end);
+        let room = self.rx_buffer.window().saturating_sub(after);
+        let mut ready = Vec::new();
+        let mut verdict = options.drain(room, &mut ready);
+        if ready.len() > room && !matches!(verdict, Verdict::Reset(_)) {
+            let mut reset = Vec::new();
+            options.reset(&mut reset);
+            verdict = Verdict::Reset(reset);
+        }
+        if self.heed(verdict) || ready.is_empty() { return; }
+        let mut later = vec![0; after];
+        self.rx_buffer.read_unallocated(0, &mut later);
+        self.rx_buffer.write_unallocated(ready.len(), &later);
+        self.rx_buffer.write_unallocated(0, &ready);
+        self.rx_buffer.enqueue_unallocated(ready.len());
+        self.remote_seq_no = self.remote_seq_no - ready.len();
     }
 
     /// Acts on what the segment options said of a segment. Returns whether
@@ -1526,14 +1557,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         Ok(())
     }
 
-    fn recv_impl<'b, F, R>(&'b mut self, f: F) -> Result<R, RecvError>
+    fn recv_impl<F, R>(&mut self, f: F) -> Result<R, RecvError>
     where
-        F: FnOnce(&'b mut SocketBuffer<'a>) -> (usize, R),
+        F: FnOnce(&mut SocketBuffer<'a>) -> (usize, R),
     {
         self.recv_error_check()?;
 
         let (size, result) = f(&mut self.rx_buffer);
         self.remote_seq_no += size;
+        if size > 0 { self.drain_received(); }
         Ok(result)
     }
 
@@ -1544,9 +1576,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     ///
     /// After FIN and buffered data, returns [`RecvError::Finished`].
     /// Other closed states return [`RecvError::InvalidState`].
-    pub fn recv<'b, F, R>(&'b mut self, f: F) -> Result<R, RecvError>
+    pub fn recv<F, R>(&mut self, f: F) -> Result<R, RecvError>
     where
-        F: FnOnce(&'b mut [u8]) -> (usize, R),
+        F: FnOnce(&mut [u8]) -> (usize, R),
     {
         self.recv_impl(|rx_buffer| rx_buffer.dequeue_many_with(f))
     }
