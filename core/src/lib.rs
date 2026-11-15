@@ -48,7 +48,6 @@ mod entropy;
 pub mod fork;
 mod kind;
 mod machine;
-mod mem;
 mod over;
 mod then;
 
@@ -58,6 +57,4 @@ pub use entropy::{Label, Stream};
 pub use fictionet_derive::Fork;
 pub use kind::{Bytes, Lossy, Rise};
 pub use machine::{Cx, Gave, Gives, In, Input, Machine, Next, Out, Output, Side, Takes, Time};
-pub use mem::{AccountId, Buffer, Fault, Mem, Packet, Refused, Size, Table, View};
-pub use over::Over;
 pub use then::Then;
