@@ -1,7 +1,7 @@
 //! Simulation instants and durations in microseconds.
 
 /// Microseconds since the simulation's clock origin.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Instant {
     micros: i64,
 }

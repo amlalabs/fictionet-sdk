@@ -154,7 +154,7 @@ pub type SocketBuffer<'a> = RingBuffer<'a>;
 /// The state of a TCP socket, according to [RFC 793].
 ///
 /// [RFC 793]: https://tools.ietf.org/html/rfc793
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 pub enum State {
     Closed,
     Listen,
@@ -182,7 +182,7 @@ const RTTE_MIN_RTO: u32 = 1000;
 
 const RTTE_MAX_RTO: u32 = 60_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct RttEstimator {
     have_measurement: bool,
     srtt: u32,
@@ -269,7 +269,7 @@ impl RttEstimator {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Timer {
     Idle {
         keep_alive_at: Option<Instant>,
@@ -428,14 +428,14 @@ impl Timer {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 enum AckDelayTimer {
     Idle,
     Waiting(Option<Instant>),
     Immediate,
 }
 
-#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
 struct Tuple {
     local: IpEndpoint,
     remote: IpEndpoint,
@@ -562,10 +562,121 @@ pub struct Socket<'a, O = NoSegments> {
     rst_options: Option<Vec<u8>>,
 }
 
+/// Socket state for exploration without callbacks or an absolute timestamp clock.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SocketState {
+    state: State,
+    timer: Timer,
+    rtte: RttEstimator,
+    assembler: Assembler,
+    rx_buffer: (usize, usize, Vec<u8>),
+    rx_fin_received: bool,
+    tx_buffer: (usize, usize, Vec<u8>),
+    timeout: Option<Duration>,
+    keep_alive: Option<Duration>,
+    hop_limit: Option<u8>,
+    syn_mss: SynMss,
+    remote_syn_mss: Option<u16>,
+    listen_endpoint: Option<IpListenEndpoint>,
+    tuple: Option<Tuple>,
+    local_seq_no: TcpSeqNumber,
+    remote_seq_no: TcpSeqNumber,
+    remote_last_seq: TcpSeqNumber,
+    local_seq_max: TcpSeqNumber,
+    remote_last_ack: Option<TcpSeqNumber>,
+    remote_last_win: u16,
+    remote_win_end: Option<TcpSeqNumber>,
+    remote_win_shift: u8,
+    remote_win_len: usize,
+    remote_win_scale: Option<u8>,
+    remote_has_sack: bool,
+    remote_mss: usize,
+    remote_last_ts: Option<Instant>,
+    local_rx_last_seq: Option<TcpSeqNumber>,
+    local_rx_last_ack: Option<TcpSeqNumber>,
+    local_rx_dup_acks: u8,
+    pending_fast_retransmit: bool,
+    closed_before_syn_ack: bool,
+    ack_delay: Option<Duration>,
+    ack_delay_timer: AckDelayTimer,
+    challenge_ack_timer: Instant,
+    nagle: bool,
+    congestion_controller: reno::Reno,
+    timestamps_enabled: bool,
+    timestamp_offset: u32,
+    ipv4_identification: Option<u16>,
+    settings: Settings,
+    last_remote_tsval: u32,
+    syn_options: Vec<u8>,
+    syn_ipv4_options: crate::wire::Ipv4OptionBytes,
+    syn_ipv4_destination: Option<core::net::Ipv4Addr>,
+    segment_extra: Vec<u8>,
+    ack_asked: bool,
+    rst_options: Option<Vec<u8>>,
+}
+
+impl<O: SegmentOptions> Socket<'_, O> {
+    /// Reads the state without external callback identity.
+    pub fn explore_state(&self, now: Instant) -> Option<SocketState> {
+        if self.tsval_generator.is_some() || self.segment_options.is_some() { return None; }
+        let _ = now;
+        Some(SocketState {
+            state: self.state,
+            timer: self.timer,
+            rtte: self.rtte,
+            assembler: self.assembler.clone(),
+            rx_buffer: self.rx_buffer.state(),
+            rx_fin_received: self.rx_fin_received,
+            tx_buffer: self.tx_buffer.state(),
+            timeout: self.timeout,
+            keep_alive: self.keep_alive,
+            hop_limit: self.hop_limit,
+            syn_mss: self.syn_mss,
+            remote_syn_mss: self.remote_syn_mss,
+            listen_endpoint: self.listen_endpoint,
+            tuple: self.tuple,
+            local_seq_no: self.local_seq_no,
+            remote_seq_no: self.remote_seq_no,
+            remote_last_seq: self.remote_last_seq,
+            local_seq_max: self.local_seq_max,
+            remote_last_ack: self.remote_last_ack,
+            remote_last_win: self.remote_last_win,
+            remote_win_end: self.remote_win_end,
+            remote_win_shift: self.remote_win_shift,
+            remote_win_len: self.remote_win_len,
+            remote_win_scale: self.remote_win_scale,
+            remote_has_sack: self.remote_has_sack,
+            remote_mss: self.remote_mss,
+            remote_last_ts: self.remote_last_ts,
+            local_rx_last_seq: self.local_rx_last_seq,
+            local_rx_last_ack: self.local_rx_last_ack,
+            local_rx_dup_acks: self.local_rx_dup_acks,
+            pending_fast_retransmit: self.pending_fast_retransmit,
+            closed_before_syn_ack: self.closed_before_syn_ack,
+            ack_delay: self.ack_delay,
+            ack_delay_timer: self.ack_delay_timer,
+            challenge_ack_timer: self.challenge_ack_timer,
+            nagle: self.nagle,
+            congestion_controller: self.congestion_controller.clone(),
+            timestamps_enabled: self.timestamps_enabled,
+            timestamp_offset: self.timestamp_offset,
+            ipv4_identification: self.ipv4_identification,
+            settings: self.settings,
+            last_remote_tsval: self.last_remote_tsval,
+            syn_options: self.syn_options.clone(),
+            syn_ipv4_options: self.syn_ipv4_options,
+            syn_ipv4_destination: self.syn_ipv4_destination,
+            segment_extra: self.segment_extra.clone(),
+            ack_asked: self.ack_asked,
+            rst_options: self.rst_options.clone(),
+        })
+    }
+}
+
 const DEFAULT_MSS: usize = 536;
 
 /// Payload on a keep-alive probe, both forms permitted by RFC 1122 section 4.2.3.6.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeepAlivePayload {
     /// Send only the acknowledgment with the preceding sequence number.
     Empty,
@@ -575,7 +686,7 @@ pub enum KeepAlivePayload {
 
 /// The maximum segment size a socket advertises in its SYN or SYN-ACK
 /// (RFC 9293 section 3.7.1).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SynMss {
     /// The interface MTU less the IP and TCP headers (RFC 6691). The default.
     #[default]
@@ -592,7 +703,7 @@ pub enum SynMss {
 }
 
 /// Transport choices supplied by the world.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Settings {
     /// Order and padding of emitted options.
     pub layout: crate::wire::OptionLayout,
@@ -3132,7 +3243,7 @@ impl<'a, O> Socket<'a, O> {
 }
 
 /// The absence of segment options.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NoSegments {}
 
 impl SegmentOptions for NoSegments {
