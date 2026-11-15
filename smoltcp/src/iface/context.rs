@@ -1,65 +1,53 @@
-//! Explicit clock, address, and sequence-number context for TCP sockets.
+//! Explicit address, clock, and seeded randomness for TCP sockets.
+
+use crate::rand::Rand;
 use crate::time::Instant;
-use crate::wire::*;
+use crate::wire::{IpAddress, IpEndpoint, TcpSeqNumber};
 
-/// Picks each connection's initial sequence number from its endpoints and time.
-pub type InitialSeq = fn(IpEndpoint, IpEndpoint, Instant) -> u32;
-
-/// The local address and initial sequence-number source.
+#[derive(Clone, Copy, Debug)]
 pub struct Config {
     pub ip_addr: IpAddress,
-    pub initial_seq: InitialSeq,
+    pub random_seed: u64,
 }
 
-/// State shared by sockets belonging to one endpoint.
+#[derive(Clone, Debug)]
 pub struct Context {
-    pub(crate) mtu: usize,
-    pub(crate) now: Instant,
-    pub(crate) initial_seq: InitialSeq,
-    pub(crate) ip_addr: IpAddress,
-    #[cfg(test)]
-    pub(crate) ignore_malformed_options: bool,
-    #[cfg(test)]
-    pub(crate) reset_closed_ports: bool,
-    #[cfg(test)]
-    pub(crate) ingress_target: Option<super::SocketHandle>,
+    mtu: usize,
+    now: Instant,
+    rand: Rand,
+    ip_addr: IpAddress,
 }
 
 impl Context {
-    pub fn new(config: Config, mtu: usize, now: Instant) -> Self {
-        assert!(config.ip_addr.is_unicast() || config.ip_addr.is_unspecified());
-        Self {
+    pub fn new(config: Config, mtu: usize, now: Instant) -> Option<Self> {
+        if !(config.ip_addr.is_unicast() || config.ip_addr.is_unspecified()) || mtu < 60 {
+            return None;
+        }
+        Some(Self {
             mtu,
             now,
-            initial_seq: config.initial_seq,
+            rand: Rand::new(config.random_seed),
             ip_addr: config.ip_addr,
-            #[cfg(test)]
-            ignore_malformed_options: false,
-            #[cfg(test)]
-            reset_closed_ports: true,
-            #[cfg(test)]
-            ingress_target: None,
-        }
+        })
     }
-    /// Advance the endpoint's explicit simulation clock.
+
     pub fn set_now(&mut self, now: Instant) {
         self.now = now;
     }
-    pub(crate) fn now(&self) -> Instant {
+
+    pub fn now(&self) -> Instant {
         self.now
     }
+
     pub(crate) fn ip_mtu(&self) -> usize {
         self.mtu
     }
-    pub(crate) fn initial_seq(&self, local: IpEndpoint, remote: IpEndpoint) -> TcpSeqNumber {
-        TcpSeqNumber((self.initial_seq)(local, remote, self.now) as i32)
+
+    pub(crate) fn initial_seq(&mut self, _: IpEndpoint, _: IpEndpoint) -> TcpSeqNumber {
+        TcpSeqNumber(self.rand.rand_u32() as i32)
     }
+
     pub fn has_ip_addr(&self, addr: impl Into<IpAddress>) -> bool {
         self.ip_addr == addr.into()
     }
-    #[cfg(test)]
-    pub(crate) fn set_ip_addr(&mut self, addr: IpAddress) {
-        self.ip_addr = addr;
-    }
 }
-
