@@ -69,7 +69,7 @@ fn under_a_stalled_stream_datagrams_are_dropped_and_counted() {
             .collect()
     };
     step(&mut driver, T0, &frames(0, 30));
-    let held = |driver: &Driver<'_, _>| driver.mem.held(driver.mem.root()) / Size::Small.bytes();
+    let held = |driver: &Driver<_, _>| driver.mem.held(driver.mem.root()) / Size::Small.bytes();
     let (reorder, wire) = (&driver.root.lower.upper, &driver.root.lower.lower);
     assert_eq!(
         reorder.ready(),

@@ -1,9 +1,9 @@
 //! One machine, then another on the same lower side.
 
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
 use crate::machine::{Cx, In, Input, Machine, Out, Output};
-use crate::mem::Mem;
+use crate::mem::{Backing, Mem};
 
 /// `first` until it says it is finished, then `second` on the same sides.
 ///
@@ -13,8 +13,10 @@ use crate::mem::Mem;
 #[derive(Debug, Fork)]
 pub struct Then<A, B> {
     /// The machine that runs first.
+    #[fork]
     pub first: A,
     /// The machine that runs after it.
+    #[fork]
     pub second: B,
     handed: bool,
 }
@@ -55,7 +57,7 @@ where
     type UpperKey = A::UpperKey;
     type Fact = A::Fact;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<Bk: Backing>(&mut self, mem: &mut Mem<Bk>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if self.handed {
             return self.second.step(mem, cx, input);
         }

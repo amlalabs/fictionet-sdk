@@ -4,10 +4,10 @@
 use super::super::tests::every_sequence;
 use super::super::{IndexedArena, Keys};
 use super::PairedArena;
-use crate::{Fork, Id};
+use crate::Id;
 
 /// A keyed part that names up to two keys.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Named {
     names: [Option<u8>; 2],
 }
@@ -23,7 +23,7 @@ impl Keys for Named {
 
 /// A whole value, for the model: the keyed part and the rest together,
 /// found by the keyed part's keys.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Whole {
     named: Named,
     rest: u32,
@@ -156,10 +156,10 @@ fn a_paired_arena_answers_as_an_arena_of_whole_values() {
                     }
                 }
                 _ => {
-                    let fork = paired.fork();
+                    let fork = paired.clone();
                     assert!(fork == paired);
                     paired = fork;
-                    model = model.fork();
+                    model = model.clone();
                 }
             }
             assert_eq!(

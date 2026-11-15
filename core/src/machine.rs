@@ -2,29 +2,21 @@
 
 use core::fmt::Debug;
 
-use fictionet_buf::Fork;
-
 use crate::kind::Held;
-use crate::mem::{AccountId, Buffer, Mem, Path, Size};
+use crate::mem::{AccountId, Backing, Buffer, Mem, Path, Size};
 
 /// The units of work one child of an `Each` gets in one turn. One transfer
 /// between two parts is one unit.
 pub const TURN: u32 = 64;
 
 /// A moment on the world's clock, in nanoseconds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Time(pub u64);
 
 /// The type with no values. It is the key of a side with no keys, and the
 /// data of a side no data crosses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Never {}
-
-impl Fork for Never {
-    fn fork(&self) -> Self {
-        match *self {}
-    }
-}
 
 /// What a machine is stepped with besides the memory and its input: the
 /// time, and where it sits. It is plain data and borrows nothing.
@@ -53,19 +45,19 @@ impl Cx {
     /// the machine is stepped with [`Input::Retry`] once the memory is held
     /// for it. Asking again then gives the buffer.
     #[inline]
-    pub fn alloc(&self, mem: &mut Mem<'_>, size: Size) -> Option<Buffer> {
+    pub fn alloc<B: Backing>(&self, mem: &mut Mem<B>, size: Size) -> Option<Buffer> {
         mem.alloc(self.account, size, &self.path)
     }
 
     /// The bytes this machine's account can still be charged.
     #[inline]
-    pub fn room(&self, mem: &Mem<'_>) -> usize {
+    pub fn room<B: Backing>(&self, mem: &Mem<B>) -> usize {
         mem.room(self.account)
     }
 }
 
 /// Whether a machine takes an input on one side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Takes<K> {
     /// No data. A fact is still taken.
     Nothing,
@@ -77,7 +69,7 @@ pub enum Takes<K> {
 }
 
 /// What a machine would give on one side if pulled without a name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gives {
     /// Nothing.
     Nothing,
@@ -88,7 +80,7 @@ pub enum Gives {
 }
 
 /// One side of a machine, as it stands after a step.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Side<K> {
     /// What it takes from this side.
     pub takes: Takes<K>,
@@ -108,7 +100,7 @@ impl<K> Side<K> {
 /// what each side takes and gives from now until its next step.
 ///
 /// `L` is the key of the lower side and `U` the key of the upper side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Next<L, U> {
     /// When to step it with [`Input::Time`], if ever.
     pub at: Option<Time>,
@@ -278,17 +270,17 @@ pub trait Machine: Sized {
     type ToAbove: Held;
     /// What a pull on its lower side can name. A side with nothing to name
     /// uses [`Never`].
-    type LowerKey: Copy + Ord + Debug + Fork;
+    type LowerKey: Copy + Ord + Debug;
     /// What a pull on its upper side can name. A side with nothing to name
     /// uses [`Never`].
-    type UpperKey: Copy + Ord + Debug + Fork;
+    type UpperKey: Copy + Ord + Debug;
     /// The facts it hears from below, among what it is given from there.
     type Fact;
 
     /// Takes one input, changes the machine's fields, and says when it next
     /// wants to run and what each side takes and gives. `mem` is the one
     /// allocator, and `cx` the time and where the machine sits.
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self>;
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self>;
 }
 
 /// The input of machine `M`.

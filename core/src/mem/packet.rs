@@ -5,9 +5,9 @@
 //! its own in front. A layer that keeps bytes to send again shares them
 //! and chains the share behind a header of its own.
 
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
-use super::{AccountId, Buffer, Mem};
+use super::{AccountId, Backing, Buffer, Mem};
 use crate::kind::Held;
 
 /// The most buffers one packet chains.
@@ -20,6 +20,7 @@ pub struct Packet<M> {
     /// What the layers know about the packet without reading its bytes.
     pub meta: M,
     /// The buffers, with every `Some` before every `None`.
+    #[fork]
     parts: [Option<Buffer>; CHAIN],
 }
 
@@ -112,7 +113,7 @@ impl<M> Packet<M> {
     }
 
     /// Gives every buffer back and returns the metadata.
-    pub fn free(self, mem: &mut Mem<'_>) -> M {
+    pub fn free<B: Backing>(self, mem: &mut Mem<B>) -> M {
         for part in self.parts.into_iter().flatten() {
             mem.free(part);
         }
@@ -123,7 +124,7 @@ impl<M> Packet<M> {
 /// A packet crosses to another account whole: every buffer of its chain is
 /// charged to the new holder, or none is.
 impl<M> Held for Packet<M> {
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
         let mut from = [None; CHAIN];
         let mut moved = true;
         for (part, from) in self.parts().zip(from.iter_mut()) {

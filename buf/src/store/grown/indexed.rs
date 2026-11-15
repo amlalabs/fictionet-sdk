@@ -10,7 +10,7 @@ use std::ops::{Bound, RangeBounds};
 
 use super::super::FIXED_PLACES;
 use super::super::indexed::{Keys, Places, owned};
-use crate::{Arena, Audit, Fork, Held, Id, Table};
+use crate::{Arena, Id, Table};
 
 #[cfg(all(verus_keep_ghost, verus_arena))]
 use vstd::prelude::*;
@@ -659,19 +659,12 @@ impl<T: Keys + fmt::Debug, const N: usize> fmt::Debug for IndexedArena<T, N> {
 
 /// A fork has every value forked under the same id, found by the same
 /// keys.
-impl<T: Keys + Fork, const N: usize> Fork for IndexedArena<T, N> {
-    fn fork(&self) -> Self {
+impl<T: Keys + Clone, const N: usize> Clone for IndexedArena<T, N> {
+    fn clone(&self) -> Self {
         IndexedArena {
-            values: self.values.fork(),
+            values: self.values.clone(),
             index: self.index.clone(),
         }
-    }
-}
-
-/// It holds what its values hold.
-impl<T: Keys + Audit, const N: usize> Audit for IndexedArena<T, N> {
-    fn audit(&self, held: &mut Held) {
-        self.values.audit(held);
     }
 }
 
@@ -970,19 +963,12 @@ impl<K: Ord + Copy + fmt::Debug, V: Keys + fmt::Debug, const N: usize> fmt::Debu
 
 /// A fork has every value forked under the same key, found by the same
 /// keys.
-impl<K: Ord + Copy + Fork, V: Keys + Fork, const N: usize> Fork for IndexedTable<K, V, N> {
-    fn fork(&self) -> Self {
+impl<K: Ord + Copy + Clone, V: Keys + Clone, const N: usize> Clone for IndexedTable<K, V, N> {
+    fn clone(&self) -> Self {
         IndexedTable {
-            entries: self.entries.fork(),
+            entries: self.entries.clone(),
             index: self.index.clone(),
         }
-    }
-}
-
-/// It holds what its keys and values hold.
-impl<K: Ord + Copy + Audit, V: Keys + Audit, const N: usize> Audit for IndexedTable<K, V, N> {
-    fn audit(&self, held: &mut Held) {
-        self.entries.audit(held);
     }
 }
 
