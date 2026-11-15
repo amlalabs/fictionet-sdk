@@ -388,6 +388,7 @@ impl<T: Layout> Show for Listed<T> {
 /// ```text
 /// Record [0..6]
 ///   kind [0..1]: 7 (0x7)
+///   serial [1..3]: 258 (0x102)
 ///   name [3..6]
 ///     length [3..4]: 2 (0x2)
 ///     bytes [4..6]: 68 69

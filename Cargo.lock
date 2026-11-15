@@ -700,6 +700,7 @@ dependencies = [
  "ctr",
  "fictionet-buf",
  "fictionet-codec",
+ "fictionet-core",
  "hickory-proto",
  "httparse",
  "miniz_oxide",

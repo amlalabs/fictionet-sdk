@@ -28,17 +28,25 @@
 //!
 //! [`Table`] is the dynamic table, the same at both ends: instructions are
 //! applied to it, and field lines are resolved against it and the static
-//! table. Its storage is in the table itself and is fixed when it is made.
+//! table. Its storage comes from the allocator, charged to an account, and
+//! grows as entries are inserted, up to what the capacity the two ends
+//! agreed on needs.
+//!
+//! Each reader can feed a packet view: it shows an instruction, a prefix
+//! or a field line as named fields, with the name and value of a static
+//! entry beside its index.
 //!
 //! ```
 //! use fictionet_codec::Parse;
+//! use fictionet_core::Mem;
 //! use fictionet_protocols::qpack::{Base, FieldSection, Section, Table};
 //!
 //! // RFC 9204 Appendix B.1: a literal value with static name entry 1.
 //! let mut bytes = [0u8; 15];
 //! bytes[..4].copy_from_slice(&[0x00, 0x00, 0x51, 0x0b]);
 //! bytes[4..].copy_from_slice(b"/index.html");
-//! let table = Table::<512, 8>::new(220)?;
+//! let mem = Mem::heap(1 << 16);
+//! let table = Table::new(mem.root(), 220);
 //! let mut reader = FieldSection::<64>::new();
 //! let mut at = 0;
 //! let mut base = Base { required: 0, base: 0 };
@@ -63,7 +71,9 @@
 
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::{Arm, Fed, Parse, Seq, rest};
+use fictionet_codec::view::{Name, Place, Show, Value, View};
 use fictionet_codec::{Emit, Scratch, Text};
+use fictionet_core::{AccountId, Backing, Mem, Table as Row};
 
 use crate::huffman::{self, Decode, Encode};
 use crate::prefix_int::{self, Integer, PutInteger};
@@ -253,6 +263,8 @@ pub enum Error {
     ZeroIncrement,
     /// For a writer: a text that is not in the bytes it was given with.
     Text,
+    /// The account the table is charged to has no room for it to grow.
+    Memory,
 }
 
 impl From<prefix_int::Error> for Error {
@@ -285,6 +297,7 @@ impl core::fmt::Display for Error {
             Error::EntryTooLarge => f.write_str("an entry larger than the table capacity"),
             Error::ZeroIncrement => f.write_str("an Insert Count Increment of 0"),
             Error::Text => f.write_str("a text outside its bytes"),
+            Error::Memory => f.write_str("no memory for the table to grow"),
         }
     }
 }
@@ -1247,14 +1260,649 @@ pub struct Field<'a> {
     pub never_indexed: bool,
 }
 
+/// Values in a row from the allocator, in the order they joined: they
+/// join at the back and leave at the front. The row grows as values join.
+/// When it may grow no further, the values still held are moved to its
+/// front.
+#[derive(Clone, Debug)]
+struct Run<T> {
+    row: Row<T>,
+    /// The values held are the ones from `head` up to `tail`.
+    head: usize,
+    tail: usize,
+}
+
+impl<T: Copy + Default> Run<T> {
+    fn new(account: AccountId) -> Self {
+        Run {
+            row: Row::new(account),
+            head: 0,
+            tail: 0,
+        }
+    }
+
+    /// The values held, oldest first.
+    fn held(&self) -> &[T] {
+        match self.row.as_slice().get(self.head..self.tail) {
+            Some(held) => held,
+            None => &[],
+        }
+    }
+
+    fn held_mut(&mut self) -> &mut [T] {
+        match self.row.as_mut_slice().get_mut(self.head..self.tail) {
+            Some(held) => held,
+            None => &mut [],
+        }
+    }
+
+    /// Lets the `count` oldest values go.
+    fn leave(&mut self, count: usize) {
+        self.head = self.head.saturating_add(count).min(self.tail);
+    }
+
+    /// Makes room for `more` values after the ones held, in a row of at
+    /// most `most` values. Gives how far the values held were moved
+    /// toward the front, which is 0 unless the row was at its most.
+    fn room<B: Backing>(
+        &mut self,
+        mem: &mut Mem<B>,
+        more: usize,
+        most: usize,
+    ) -> Result<usize, Error> {
+        let mut end = self.tail.checked_add(more).ok_or(Error::EntryTooLarge)?;
+        let mut moved = 0;
+        if end > self.row.len() && end > most {
+            let (head, tail) = (self.head, self.tail);
+            if head <= tail && tail <= self.row.len() {
+                self.row.as_mut_slice().copy_within(head..tail, 0);
+            }
+            moved = head;
+            self.head = 0;
+            self.tail = tail.saturating_sub(head);
+            end = self.tail.saturating_add(more);
+        }
+        while self.row.len() < end {
+            self.row
+                .push(mem, T::default())
+                .map_err(|_| Error::Memory)?;
+        }
+        Ok(moved)
+    }
+
+    /// The `count` values after the ones held join them. They are the
+    /// ones [`Run::room`] made room for.
+    fn join(&mut self, count: usize) {
+        self.tail = self.tail.saturating_add(count).min(self.row.len());
+    }
+}
+
+/// Where one entry of the dynamic table is in the table's bytes.
+#[derive(Clone, Copy, Debug, Default)]
+struct Slot {
+    at: usize,
+    name: usize,
+    value: usize,
+}
+
+/// Bytes for a new entry: given, or already in the table.
+#[derive(Clone, Copy)]
+enum Source<'a> {
+    Given(&'a [u8]),
+    Kept { at: usize, len: usize },
+}
+
+impl Source<'_> {
+    fn len(&self) -> usize {
+        match *self {
+            Source::Given(bytes) => bytes.len(),
+            Source::Kept { len, .. } => len,
+        }
+    }
+
+    /// The same bytes after the table's bytes moved `by` toward the front.
+    fn moved(self, by: usize) -> Self {
+        match self {
+            Source::Kept { at, len } => Source::Kept {
+                at: at.saturating_sub(by),
+                len,
+            },
+            given => given,
+        }
+    }
+}
+
+/// The dynamic table (RFC 9204 section 3.2), as both ends keep it: the
+/// encoder applies each instruction it sends, the decoder each one it
+/// reads, and the two tables then hold the same entries.
+///
+/// The table takes its storage from the allocator and is charged to one
+/// account. It starts with none and grows as entries are inserted. The
+/// bytes of its entries grow to at most twice the capacity: with that
+/// much, the entries still held are moved only once for every capacity's
+/// worth of bytes inserted. Its record of the entries grows to at most
+/// twice the entries the capacity can hold. An insert the account has no
+/// room for is refused with [`Error::Memory`] and leaves the table as it
+/// was. Closing the account gives the storage back. [`Table::free`] gives
+/// it back sooner.
+#[derive(Clone, Debug)]
+pub struct Table {
+    /// The names and values of the entries, oldest first.
+    bytes: Run<u8>,
+    /// Where each entry is in `bytes`, oldest first.
+    slots: Run<Slot>,
+    size: u64,
+    capacity: u64,
+    maximum: u64,
+    inserted: u64,
+}
+
+impl Table {
+    /// An empty table of capacity 0, charged to `account`, whose capacity
+    /// may be set up to `maximum`: the SETTINGS_QPACK_MAX_TABLE_CAPACITY
+    /// of the decoder.
+    pub fn new(account: AccountId, maximum: u64) -> Self {
+        Table {
+            bytes: Run::new(account),
+            slots: Run::new(account),
+            size: 0,
+            capacity: 0,
+            maximum,
+            inserted: 0,
+        }
+    }
+
+    /// The most the capacity may be set to.
+    pub fn maximum(&self) -> u64 {
+        self.maximum
+    }
+
+    /// The capacity: the most the size may be.
+    pub fn capacity(&self) -> u64 {
+        self.capacity
+    }
+
+    /// The size: for each entry, the bytes of its name and value and 32.
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    /// How many entries the table holds.
+    pub fn len(&self) -> usize {
+        self.slots.held().len()
+    }
+
+    /// Whether the table holds no entry.
+    pub fn is_empty(&self) -> bool {
+        self.slots.held().is_empty()
+    }
+
+    /// How many entries have ever been inserted: the absolute index the
+    /// next entry gets.
+    pub fn insert_count(&self) -> u64 {
+        self.inserted
+    }
+
+    /// The most entries the table could hold at its maximum capacity,
+    /// which the Required Insert Count is encoded with.
+    pub fn max_entries(&self) -> u64 {
+        self.maximum / ENTRY_OVERHEAD
+    }
+
+    /// The bytes the table's account is charged for it.
+    pub fn charged(&self) -> usize {
+        self.bytes
+            .row
+            .charged()
+            .saturating_add(self.slots.row.charged())
+    }
+
+    /// Ends the table before its account ends, and gives its storage
+    /// back.
+    pub fn free<B: Backing>(self, mem: &mut Mem<B>) {
+        self.bytes.row.free(mem);
+        self.slots.row.free(mem);
+    }
+
+    /// The name and value of the entry with this absolute index, if the
+    /// table holds it.
+    pub fn get(&self, absolute: u64) -> Option<(&[u8], &[u8])> {
+        let slot = self.slot(absolute)?;
+        let value = slot.at.checked_add(slot.name)?;
+        let bytes = self.bytes.row.as_slice();
+        Some((
+            bytes.get(slot.at..value)?,
+            bytes.get(value..value.checked_add(slot.value)?)?,
+        ))
+    }
+
+    /// The absolute index of the entry that many inserts back from the
+    /// newest, as the encoder stream counts.
+    pub fn back(&self, relative: u64) -> Option<u64> {
+        self.inserted.checked_sub(1)?.checked_sub(relative)
+    }
+
+    fn slot(&self, absolute: u64) -> Option<Slot> {
+        let held = self.slots.held();
+        let first = self.inserted.checked_sub(held.len() as u64)?;
+        let offset = usize::try_from(absolute.checked_sub(first)?).ok()?;
+        held.get(offset).copied()
+    }
+
+    /// Sets the capacity, and evicts the oldest entries until the size is
+    /// within it.
+    pub fn set_capacity(&mut self, capacity: u64) -> Result<(), Error> {
+        if capacity > self.maximum {
+            return Err(Error::Capacity(capacity));
+        }
+        self.capacity = capacity;
+        self.evict_to(capacity);
+        Ok(())
+    }
+
+    /// Evicts the oldest entries until the size is at most `room`.
+    fn evict_to(&mut self, room: u64) {
+        while self.size > room {
+            let Some(slot) = self.slots.held().first().copied() else {
+                self.size = 0;
+                break;
+            };
+            let bytes = slot.name.saturating_add(slot.value);
+            self.size = self
+                .size
+                .saturating_sub((bytes as u64).saturating_add(ENTRY_OVERHEAD));
+            self.slots.leave(1);
+            self.bytes.leave(bytes);
+        }
+    }
+
+    /// Inserts an entry, after evicting the oldest entries to make room.
+    /// Gives its absolute index.
+    pub fn insert<B: Backing>(
+        &mut self,
+        mem: &mut Mem<B>,
+        name: &[u8],
+        value: &[u8],
+    ) -> Result<u64, Error> {
+        self.place(mem, Source::Given(name), Source::Given(value))
+    }
+
+    /// Inserts an entry with the name of the dynamic entry `absolute`,
+    /// which may be one the insertion evicts.
+    pub fn insert_named<B: Backing>(
+        &mut self,
+        mem: &mut Mem<B>,
+        absolute: u64,
+        value: &[u8],
+    ) -> Result<u64, Error> {
+        let slot = self.slot(absolute).ok_or(Error::DynamicIndex(absolute))?;
+        let name = Source::Kept {
+            at: slot.at,
+            len: slot.name,
+        };
+        self.place(mem, name, Source::Given(value))
+    }
+
+    /// Inserts the dynamic entry `absolute` again.
+    pub fn duplicate<B: Backing>(&mut self, mem: &mut Mem<B>, absolute: u64) -> Result<u64, Error> {
+        let slot = self.slot(absolute).ok_or(Error::DynamicIndex(absolute))?;
+        let name = Source::Kept {
+            at: slot.at,
+            len: slot.name,
+        };
+        let value = Source::Kept {
+            at: slot.at.saturating_add(slot.name),
+            len: slot.value,
+        };
+        self.place(mem, name, value)
+    }
+
+    fn place<B: Backing>(
+        &mut self,
+        mem: &mut Mem<B>,
+        name: Source<'_>,
+        value: Source<'_>,
+    ) -> Result<u64, Error> {
+        let bytes = name
+            .len()
+            .checked_add(value.len())
+            .ok_or(Error::EntryTooLarge)?;
+        let size = (bytes as u64)
+            .checked_add(ENTRY_OVERHEAD)
+            .ok_or(Error::EntryTooLarge)?;
+        if size > self.capacity {
+            return Err(Error::EntryTooLarge);
+        }
+        // Room first, for the bytes and for the record of them, so an
+        // insert the account cannot hold changes nothing. The entry's
+        // bytes are copied in before any entry is evicted, since they may
+        // come from one that is.
+        let capacity = match usize::try_from(self.capacity) {
+            Ok(capacity) => capacity,
+            Err(_) => usize::MAX,
+        };
+        let entries = capacity / (ENTRY_OVERHEAD as usize);
+        let moved = self.bytes.room(mem, bytes, capacity.saturating_mul(2))?;
+        for slot in self.slots.held_mut() {
+            slot.at = slot.at.saturating_sub(moved);
+        }
+        self.slots
+            .room(mem, 1, entries.saturating_mul(2).saturating_add(1))?;
+        let at = self.bytes.tail;
+        let middle = at.checked_add(name.len()).ok_or(Error::EntryTooLarge)?;
+        self.put(name.moved(moved), at)?;
+        self.put(value.moved(moved), middle)?;
+        self.evict_to(self.capacity.saturating_sub(size));
+        let slot = Slot {
+            at,
+            name: name.len(),
+            value: value.len(),
+        };
+        *self
+            .slots
+            .row
+            .as_mut_slice()
+            .get_mut(self.slots.tail)
+            .ok_or(Error::EntryTooLarge)? = slot;
+        self.slots.join(1);
+        self.bytes.join(bytes);
+        self.size = self.size.saturating_add(size);
+        let absolute = self.inserted;
+        self.inserted = self.inserted.saturating_add(1);
+        Ok(absolute)
+    }
+
+    /// Copies the bytes of `source` to position `to` of the table's
+    /// bytes, past the entries held.
+    fn put(&mut self, source: Source<'_>, to: usize) -> Result<(), Error> {
+        let row = self.bytes.row.as_mut_slice();
+        let end = to.checked_add(source.len()).ok_or(Error::EntryTooLarge)?;
+        if end > row.len() {
+            return Err(Error::EntryTooLarge);
+        }
+        match source {
+            Source::Given(bytes) => row
+                .get_mut(to..end)
+                .ok_or(Error::EntryTooLarge)?
+                .copy_from_slice(bytes),
+            Source::Kept { at, len } => {
+                let from_end = at.checked_add(len).ok_or(Error::EntryTooLarge)?;
+                if from_end > row.len() {
+                    return Err(Error::EntryTooLarge);
+                }
+                row.copy_within(at..from_end, to);
+            }
+        }
+        Ok(())
+    }
+
+    /// Applies an instruction of the encoder stream, as the decoder does
+    /// with each one it reads. The instruction's texts point into `held`.
+    pub fn apply<B: Backing>(
+        &mut self,
+        mem: &mut Mem<B>,
+        instruction: &EncoderInstruction,
+        held: &[u8],
+    ) -> Result<(), Error> {
+        let dynamic =
+            |table: &Self, index: u64| table.back(index).ok_or(Error::DynamicIndex(index));
+        // An entry that is not there is refused by the index as sent.
+        let as_sent = |index: u64| {
+            move |error: Error| match error {
+                Error::DynamicIndex(_) => Error::DynamicIndex(index),
+                other => other,
+            }
+        };
+        match *instruction {
+            EncoderInstruction::SetCapacity(capacity) => self.set_capacity(capacity)?,
+            EncoderInstruction::InsertWithNameRef {
+                is_static: true,
+                index,
+                value,
+            } => {
+                let (name, _) = static_entry(index).ok_or(Error::StaticIndex(index))?;
+                self.insert(mem, name.as_bytes(), text_in(value, held)?)?;
+            }
+            EncoderInstruction::InsertWithNameRef {
+                is_static: false,
+                index,
+                value,
+            } => {
+                let absolute = dynamic(self, index)?;
+                self.insert_named(mem, absolute, text_in(value, held)?)
+                    .map_err(as_sent(index))?;
+            }
+            EncoderInstruction::InsertWithLiteralName { name, value } => {
+                self.insert(mem, text_in(name, held)?, text_in(value, held)?)?;
+            }
+            EncoderInstruction::Duplicate(index) => {
+                let absolute = dynamic(self, index)?;
+                self.duplicate(mem, absolute).map_err(as_sent(index))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The field a field line stands for, in a section whose prefix
+    /// stands for `at`. The line's texts point into `held`. A prefix and
+    /// the end of a section stand for no field. A reference to a dynamic
+    /// entry at or past the Required Insert Count, or to one the table no
+    /// longer holds, is refused (RFC 9204 section 4.5).
+    pub fn field<'a>(
+        &'a self,
+        at: Base,
+        line: &Section,
+        held: &'a [u8],
+    ) -> Result<Option<Field<'a>>, Error> {
+        let fixed = |index: u64| {
+            let (name, value) = static_entry(index).ok_or(Error::StaticIndex(index))?;
+            Ok::<_, Error>((name.as_bytes(), value.as_bytes()))
+        };
+        let dynamic = |absolute: Option<u64>, index: u64| {
+            absolute
+                .filter(|&absolute| absolute < at.required)
+                .and_then(|absolute| self.get(absolute))
+                .ok_or(Error::DynamicIndex(index))
+        };
+        let below = |index: u64| {
+            at.base
+                .checked_sub(1)
+                .and_then(|top| top.checked_sub(index))
+        };
+        let (name, value, never_indexed) = match *line {
+            Section::Prefix(_) | Section::End => return Ok(None),
+            Section::Indexed {
+                is_static: true,
+                index,
+            } => {
+                let (name, value) = fixed(index)?;
+                (name, value, false)
+            }
+            Section::Indexed {
+                is_static: false,
+                index,
+            } => {
+                let (name, value) = dynamic(below(index), index)?;
+                (name, value, false)
+            }
+            Section::IndexedPostBase(index) => {
+                let (name, value) = dynamic(at.base.checked_add(index), index)?;
+                (name, value, false)
+            }
+            Section::LiteralWithNameRef {
+                never_indexed,
+                is_static,
+                index,
+                value,
+            } => {
+                let (name, _) = if is_static {
+                    fixed(index)?
+                } else {
+                    dynamic(below(index), index)?
+                };
+                (name, text_in(value, held)?, never_indexed)
+            }
+            Section::LiteralWithPostBaseName {
+                never_indexed,
+                index,
+                value,
+            } => {
+                let (name, _) = dynamic(at.base.checked_add(index), index)?;
+                (name, text_in(value, held)?, never_indexed)
+            }
+            Section::LiteralWithLiteralName {
+                never_indexed,
+                name,
+                value,
+            } => (text_in(name, held)?, text_in(value, held)?, never_indexed),
+        };
+        Ok(Some(Field {
+            name,
+            value,
+            never_indexed,
+        }))
+    }
+}
+
+/// Shows an index into the static or the dynamic table: whether it is
+/// static, the index as sent, and for a static entry its name, and its
+/// value too if the line stands for both.
+fn show_index<V: View>(is_static: bool, index: u64, both: bool, at: Place<'_>, view: &mut V) {
+    view.field(Name::Is("static"), at.at, Value::Flag(is_static));
+    view.field(Name::Is("index"), at.at, Value::Number(index.into()));
+    if is_static && let Some((name, value)) = static_entry(index) {
+        view.field(Name::Is("name"), at.at, Value::Text(name.as_bytes()));
+        if both {
+            view.field(Name::Is("value"), at.at, Value::Text(value.as_bytes()));
+        }
+    }
+}
+
+/// Shows a string of an instruction or a field line. The reader keeps
+/// every string decoded, so its place is all the bytes of the line.
+fn show_text<V: View>(name: &'static str, text: Text, held: &[u8], at: Place<'_>, view: &mut V) {
+    let (span, value) = at.text(text, held);
+    view.field(Name::Is(name), span, value);
+}
+
+impl<const CAP: usize> Show for EncoderStream<CAP> {
+    fn show<V: View>(&self, found: &EncoderInstruction, place: Place<'_>, view: &mut V) {
+        let at = place.at;
+        match *found {
+            EncoderInstruction::SetCapacity(capacity) => {
+                let name = Name::Is("set dynamic table capacity");
+                view.field(name, at, Value::Number(capacity.into()));
+            }
+            EncoderInstruction::Duplicate(index) => {
+                view.field(Name::Is("duplicate"), at, Value::Number(index.into()));
+            }
+            EncoderInstruction::InsertWithNameRef {
+                is_static,
+                index,
+                value,
+            } => {
+                view.open(Name::Is("insert with name reference"), at);
+                show_index(is_static, index, false, place, view);
+                show_text("value", value, self.held(), place, view);
+                view.close();
+            }
+            EncoderInstruction::InsertWithLiteralName { name, value } => {
+                view.open(Name::Is("insert with literal name"), at);
+                show_text("name", name, self.held(), place, view);
+                show_text("value", value, self.held(), place, view);
+                view.close();
+            }
+        }
+    }
+}
+
+impl Show for DecoderStream {
+    fn show<V: View>(&self, found: &DecoderInstruction, place: Place<'_>, view: &mut V) {
+        let (name, number) = match *found {
+            DecoderInstruction::SectionAck(stream) => ("section acknowledgment", stream),
+            DecoderInstruction::StreamCancel(stream) => ("stream cancellation", stream),
+            DecoderInstruction::InsertCountIncrement(count) => ("insert count increment", count),
+        };
+        view.field(Name::Is(name), place.at, Value::Number(number.into()));
+    }
+}
+
+impl<const CAP: usize> Show for FieldSection<CAP> {
+    fn show<V: View>(&self, found: &Section, place: Place<'_>, view: &mut V) {
+        let at = place.at;
+        let never = |never_indexed: bool, view: &mut V| {
+            view.field(Name::Is("never indexed"), at, Value::Flag(never_indexed));
+        };
+        match *found {
+            Section::End => {}
+            Section::Prefix(prefix) => {
+                view.open(Name::Is("prefix"), at);
+                let count = Value::Number(prefix.insert_count.into());
+                view.field(Name::Is("encoded required insert count"), at, count);
+                view.field(Name::Is("sign"), at, Value::Flag(prefix.sign));
+                let delta = Value::Number(prefix.delta_base.into());
+                view.field(Name::Is("delta base"), at, delta);
+                view.close();
+            }
+            Section::Indexed { is_static, index } => {
+                view.open(Name::Is("indexed field line"), at);
+                show_index(is_static, index, true, place, view);
+                view.close();
+            }
+            Section::IndexedPostBase(index) => {
+                let name = Name::Is("indexed field line with post-base index");
+                view.field(name, at, Value::Number(index.into()));
+            }
+            Section::LiteralWithNameRef {
+                never_indexed,
+                is_static,
+                index,
+                value,
+            } => {
+                view.open(Name::Is("literal field line with name reference"), at);
+                never(never_indexed, view);
+                show_index(is_static, index, false, place, view);
+                show_text("value", value, self.held(), place, view);
+                view.close();
+            }
+            Section::LiteralWithPostBaseName {
+                never_indexed,
+                index,
+                value,
+            } => {
+                let name = Name::Is("literal field line with post-base name reference");
+                view.open(name, at);
+                never(never_indexed, view);
+                view.field(Name::Is("index"), at, Value::Number(index.into()));
+                show_text("value", value, self.held(), place, view);
+                view.close();
+            }
+            Section::LiteralWithLiteralName {
+                never_indexed,
+                name,
+                value,
+            } => {
+                view.open(Name::Is("literal field line with literal name"), at);
+                never(never_indexed, view);
+                show_text("name", name, self.held(), place, view);
+                show_text("value", value, self.held(), place, view);
+                view.close();
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
 
     use fictionet_codec::parse::Span;
 
+    use fictionet_codec::view::read;
+    use fictionet_core::Heap;
+
     use super::*;
-    use crate::drive::{Token, Varied, emit_in, same_however_cut};
+    use crate::drive::{Kept, Token, Tree, Varied, emit_in, same_however_cut};
 
     fn hex(text: &str) -> Vec<u8> {
         let digits: Vec<u8> = text.bytes().filter(u8::is_ascii_hexdigit).collect();
@@ -1394,17 +2042,14 @@ mod tests {
 
     /// Applies every instruction of an encoder stream to a table, as a
     /// decoder does.
-    fn apply<const B: usize, const E: usize>(
-        table: &mut Table<B, E>,
-        stream: &[u8],
-    ) -> Result<(), Error> {
+    fn apply(mem: &mut Mem<Heap>, table: &mut Table, stream: &[u8]) -> Result<(), Error> {
         let mut reader = EncoderStream::<64>::new();
         let mut at = 0;
         while at < stream.len() {
             let (used, fed) = reader.feed(&stream[at..])?;
             at += used;
             if let Fed::Last(instruction) = fed {
-                table.apply(&instruction, reader.held())?;
+                table.apply(mem, &instruction, reader.held())?;
                 reader.reset();
             }
         }
@@ -1415,10 +2060,7 @@ mod tests {
     type Pair = (Vec<u8>, Vec<u8>);
 
     /// The fields of a field section, resolved against a table.
-    fn fields<const B: usize, const E: usize>(
-        table: &Table<B, E>,
-        bytes: &[u8],
-    ) -> Result<Vec<Pair>, Error> {
+    fn fields(table: &Table, bytes: &[u8]) -> Result<Vec<Pair>, Error> {
         let mut reader = FieldSection::<64>::new();
         let mut found = Vec::new();
         let mut base = None;
@@ -1448,7 +2090,8 @@ mod tests {
 
     #[test]
     fn qpack_the_examples_of_rfc_9204_appendix_b_read_as_the_rfc_says() {
-        let mut table = Table::<512, 8>::new(220).expect("storage for 220");
+        let mut mem = Mem::heap(1 << 16);
+        let mut table = Table::new(mem.root(), 220);
         // B.1: a literal with a static name, and no dynamic table.
         let b1 = hex("0000 510b 2f69 6e64 6578 2e68 746d 6c");
         assert_eq!(fields(&table, &b1), Ok(vec![pair(":path", "/index.html")]));
@@ -1484,7 +2127,7 @@ mod tests {
             })
         );
         assert!(needs.is_ok_and(|base| base.required > table.insert_count()));
-        apply(&mut table, &b2).expect("the inserts fit");
+        apply(&mut mem, &mut table, &b2).expect("the inserts fit");
         assert_eq!(table.size(), 106);
         assert_eq!(
             fields(&table, &s4),
@@ -1507,7 +2150,7 @@ mod tests {
                 b"custom-value".to_vec()
             )])
         );
-        apply(&mut table, &b3).expect("the insert fits");
+        apply(&mut mem, &mut table, &b3).expect("the insert fits");
         assert_eq!(table.size(), 160);
         assert_eq!(
             acks(&hex("01")),
@@ -1517,7 +2160,7 @@ mod tests {
         // B.4: a duplicate, and a section with a static and two dynamic
         // references.
         assert_eq!(instructions(&hex("02")), marks(&[Plain::Duplicate(2)]));
-        apply(&mut table, &hex("02")).expect("the duplicate fits");
+        apply(&mut mem, &mut table, &hex("02")).expect("the duplicate fits");
         assert_eq!(table.size(), 217);
         assert_eq!(
             table.get(3),
@@ -1543,7 +2186,7 @@ mod tests {
             instructions(&b5),
             marks(&[Plain::NameRef(false, 1, b"custom-value2".to_vec())])
         );
-        apply(&mut table, &b5).expect("the insert fits");
+        apply(&mut mem, &mut table, &b5).expect("the insert fits");
         assert_eq!(table.size(), 215);
         assert_eq!(table.get(0), None);
         assert_eq!(
@@ -1589,6 +2232,172 @@ mod tests {
             plain.push(plain_instruction(instruction, &store.0));
         }
         (stream, plain)
+    }
+
+    /// The view of every value a reader reads from `bytes`: each value is
+    /// viewed and the reader reset, until the bytes run out.
+    fn viewed<P: Show>(mut reader: P, bytes: &[u8]) -> Tree
+    where
+        P::Error: core::fmt::Debug,
+    {
+        let mut tree = Tree::default();
+        let mut at = 0;
+        loop {
+            at = read(&mut reader, bytes, at, &mut tree).expect("a value");
+            reader.reset();
+            if at >= bytes.len() {
+                break;
+            }
+        }
+        tree.closed();
+        tree
+    }
+
+    /// The lines of a view that are in no group, in the order of their
+    /// bytes: the name and the bytes of each.
+    fn top(tree: &Tree) -> Vec<(Name, Span)> {
+        let groups = tree.groups.iter().map(|(path, span)| (path, *span));
+        let leaves = tree.leaves.iter().map(|leaf| (&leaf.path, leaf.span));
+        let mut lines: Vec<(Name, Span)> = groups
+            .chain(leaves)
+            .filter(|(path, _)| path.len() == 1)
+            .map(|(path, span)| (path[0], span))
+            .collect();
+        lines.sort_by_key(|(_, span)| span.start);
+        lines
+    }
+
+    /// The spans of pieces of these lengths, one after another.
+    fn spans(lengths: &[usize]) -> Vec<Span> {
+        let mut start = 0;
+        lengths
+            .iter()
+            .map(|length| {
+                let span = Span {
+                    start,
+                    end: start + length,
+                };
+                start = span.end;
+                span
+            })
+            .collect()
+    }
+
+    #[test]
+    fn qpack_the_view_of_the_rfc_examples_names_what_each_line_stands_for() {
+        // B.1: the prefix, then a literal value with static name entry 1.
+        let b1 = hex("0000 510b 2f69 6e64 6578 2e68 746d 6c");
+        let tree = viewed(FieldSection::<64>::new(), &b1);
+        let line = Name::Is("literal field line with name reference");
+        let field = |name| tree.one(&[line, Name::Is(name)]).value.clone();
+        assert_eq!(field("static"), Kept::Flag(true));
+        assert_eq!(field("index"), Kept::Number(1));
+        assert_eq!(field("name"), Kept::Text(b":path".to_vec()));
+        assert_eq!(field("value"), Kept::Text(b"/index.html".to_vec()));
+        assert_eq!(field("never indexed"), Kept::Flag(false));
+        let places = spans(&[2, b1.len() - 2]);
+        assert_eq!(
+            top(&tree),
+            [(Name::Is("prefix"), places[0]), (line, places[1])]
+        );
+
+        // B.2: the capacity and two inserts that name static entries.
+        let pieces = [
+            hex("3fbd01"),
+            hex("c00f7777772e6578616d706c652e636f6d"),
+            hex("c10c2f73616d706c652f70617468"),
+        ];
+        let tree = viewed(EncoderStream::<64>::new(), &pieces.concat());
+        let places = spans(&pieces.each_ref().map(Vec::len));
+        let insert = Name::Is("insert with name reference");
+        let capacity = Name::Is("set dynamic table capacity");
+        assert_eq!(
+            top(&tree),
+            [
+                (capacity, places[0]),
+                (insert, places[1]),
+                (insert, places[2])
+            ]
+        );
+        assert_eq!(tree.one(&[capacity]).value, Kept::Number(220));
+        let texts = |name| -> Vec<Kept> {
+            let found = tree.at(&[insert, Name::Is(name)]);
+            found.into_iter().map(|leaf| leaf.value.clone()).collect()
+        };
+        assert_eq!(
+            texts("name"),
+            [
+                Kept::Text(b":authority".to_vec()),
+                Kept::Text(b":path".to_vec())
+            ]
+        );
+        assert_eq!(
+            texts("value"),
+            [
+                Kept::Text(b"www.example.com".to_vec()),
+                Kept::Text(b"/sample/path".to_vec())
+            ]
+        );
+
+        // The decoder stream of B.2 to B.4: an acknowledgment of stream 4,
+        // an increment of 1, and a cancellation of stream 8.
+        let tree = viewed(DecoderStream::new(), &hex("84 01 48"));
+        let shown: Vec<(Name, Kept)> = tree
+            .leaves
+            .iter()
+            .map(|leaf| (leaf.path[0], leaf.value.clone()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (Name::Is("section acknowledgment"), Kept::Number(4)),
+                (Name::Is("insert count increment"), Kept::Number(1)),
+                (Name::Is("stream cancellation"), Kept::Number(8)),
+            ]
+        );
+        tree.covers(Span { start: 0, end: 3 });
+    }
+
+    #[test]
+    fn qpack_the_view_of_an_encoder_stream_has_a_line_on_the_bytes_of_each_instruction() {
+        let mut varied = Varied(87);
+        let (stream, plain) = encoder_stream(&mut varied, 120);
+        let tree = viewed(EncoderStream::<300>::new(), &stream);
+        let lines = top(&tree);
+        assert_eq!(lines.len(), plain.len());
+        // The lines take every byte of the stream, in order.
+        let mut at = 0;
+        for (_, span) in &lines {
+            assert_eq!(span.start, at);
+            assert!(span.end > at, "an instruction has bytes");
+            at = span.end;
+        }
+        assert_eq!(at, stream.len());
+        // Every string an instruction carries is shown as it was sent.
+        let sent: Vec<Vec<u8>> = plain
+            .iter()
+            .flat_map(|instruction| match instruction {
+                Plain::NameRef(false, _, value) => vec![value.clone()],
+                // An index past the static table names nothing to show.
+                Plain::NameRef(true, index, value) => STATIC_TABLE
+                    .get(*index as usize)
+                    .map(|(name, _)| name.as_bytes().to_vec())
+                    .into_iter()
+                    .chain([value.clone()])
+                    .collect(),
+                Plain::Literal(name, value) => vec![name.clone(), value.clone()],
+                _ => Vec::new(),
+            })
+            .collect();
+        let shown: Vec<Vec<u8>> = tree
+            .leaves
+            .iter()
+            .filter_map(|leaf| match &leaf.value {
+                Kept::Text(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shown, sent);
     }
 
     #[test]
@@ -1817,10 +2626,13 @@ mod tests {
 
     #[test]
     fn qpack_a_reference_must_be_to_an_entry_the_section_may_use() {
-        let mut table = Table::<512, 8>::new(200).expect("storage");
+        let mut mem = Mem::heap(1 << 16);
+        let mut table = Table::new(mem.root(), 200);
         table.set_capacity(200).expect("within the maximum");
         for value in ["a", "b", "c"] {
-            table.insert(b"name", value.as_bytes()).expect("room");
+            table
+                .insert(&mut mem, b"name", value.as_bytes())
+                .expect("room");
         }
         let at = Base {
             required: 2,
@@ -1865,19 +2677,17 @@ mod tests {
 
     #[test]
     fn qpack_the_table_refuses_what_its_capacity_cannot_hold() {
-        assert_eq!(Table::<512, 8>::MOST, 256);
-        assert_eq!(Table::<512, 4>::MOST, 128);
-        assert_eq!(Table::<512, 8>::new(257).err(), Some(Error::Capacity(257)));
-        let mut table = Table::<512, 8>::new(100).expect("storage");
+        let mut mem = Mem::heap(1 << 16);
+        let mut table = Table::new(mem.root(), 100);
         assert_eq!(table.set_capacity(101), Err(Error::Capacity(101)));
         // The capacity starts at 0, where nothing fits.
-        assert_eq!(table.insert(b"", b""), Err(Error::EntryTooLarge));
+        assert_eq!(table.insert(&mut mem, b"", b""), Err(Error::EntryTooLarge));
         table.set_capacity(100).expect("within the maximum");
         // Name, value and 32 must be within the capacity.
-        assert_eq!(table.insert(&[b'n'; 30], &[b'v'; 38]), Ok(0));
+        assert_eq!(table.insert(&mut mem, &[b'n'; 30], &[b'v'; 38]), Ok(0));
         assert_eq!(table.size(), 100);
         assert_eq!(
-            table.insert(&[b'n'; 30], &[b'v'; 39]),
+            table.insert(&mut mem, &[b'n'; 30], &[b'v'; 39]),
             Err(Error::EntryTooLarge)
         );
         // What does not fit leaves the table as it was.
@@ -1887,13 +2697,75 @@ mod tests {
         );
         // An instruction that names an entry that is not there.
         let none = EncoderInstruction::Duplicate(1);
-        assert_eq!(table.apply(&none, &[]), Err(Error::DynamicIndex(1)));
+        assert_eq!(
+            table.apply(&mut mem, &none, &[]),
+            Err(Error::DynamicIndex(1))
+        );
         let far = EncoderInstruction::InsertWithNameRef {
             is_static: true,
             index: 99,
             value: Text::EMPTY,
         };
-        assert_eq!(table.apply(&far, &[]), Err(Error::StaticIndex(99)));
+        assert_eq!(
+            table.apply(&mut mem, &far, &[]),
+            Err(Error::StaticIndex(99))
+        );
+    }
+
+    #[test]
+    fn qpack_the_table_takes_its_storage_from_its_account_and_gives_it_back() {
+        let mut mem = Mem::heap(1 << 16);
+        let account = mem.open(mem.root(), 4096).expect("an account");
+        let mut table = Table::new(account, 1000);
+        table.set_capacity(1000).expect("within the maximum");
+        // An empty table holds nothing of its account.
+        assert_eq!((table.charged(), mem.used(account)), (0, 0));
+        // It grows with what is inserted, and what the account is charged
+        // is what the table says it holds.
+        let mut before = 0;
+        for round in 0..200u64 {
+            let value = vec![b'v'; (round % 90) as usize];
+            table.insert(&mut mem, b"name", &value).expect("room");
+            assert_eq!(mem.used(account), table.charged());
+            assert!(table.charged() >= before, "the storage never shrinks");
+            before = table.charged();
+        }
+        // The entries are a row of at most twice the capacity, and the
+        // record of them one of at most twice the entries the capacity
+        // holds and one more. The allocator's row doubles its room as it
+        // grows, so the charge is under twice those.
+        let entries = 2 * (1000 / 32) + 1;
+        let most = 2 * (2 * 1000 + entries * 3 * size_of::<usize>());
+        assert!(table.charged() <= most, "{} bytes charged", table.charged());
+        table.free(&mut mem);
+        assert_eq!(mem.used(account), 0);
+    }
+
+    #[test]
+    fn qpack_an_insert_the_account_has_no_room_for_leaves_the_table_as_it_was() {
+        let mut mem = Mem::heap(1 << 16);
+        let account = mem.open(mem.root(), 300).expect("an account");
+        let mut table = Table::new(account, 4000);
+        table.set_capacity(4000).expect("within the maximum");
+        let mut held = Vec::new();
+        let refused = loop {
+            let value = vec![b'a' + (held.len() % 26) as u8; 20];
+            match table.insert(&mut mem, b"name", &value) {
+                Ok(absolute) => held.push((absolute, value)),
+                Err(error) => break error,
+            }
+            assert!(held.len() < 100, "an account of 300 bytes holds the table");
+        };
+        // The capacity would hold more: it is the account that is full.
+        assert_eq!(refused, Error::Memory);
+        assert!(!held.is_empty());
+        assert!(table.size() + 56 <= table.capacity());
+        assert_eq!(table.len(), held.len());
+        assert_eq!(table.insert_count(), held.len() as u64);
+        for (absolute, value) in &held {
+            assert_eq!(table.get(*absolute), Some((&b"name"[..], &value[..])));
+        }
+        assert!(mem.used(account) <= 300);
     }
 
     /// The dynamic table by its definition: a queue of entries.
@@ -1931,7 +2803,7 @@ mod tests {
         }
     }
 
-    fn same<const B: usize, const E: usize>(table: &Table<B, E>, model: &Model) {
+    fn same(table: &Table, model: &Model) {
         assert_eq!(table.size(), model.size());
         assert_eq!(table.capacity(), model.capacity);
         assert_eq!(table.insert_count(), model.inserted);
@@ -1953,11 +2825,16 @@ mod tests {
         // An encoder applies each instruction to its table and writes it.
         // A decoder reads the stream, cut into pieces, and applies each
         // one to its own. After every instruction the two tables and a
-        // queue kept by the definition hold the same entries. The storage
-        // is exactly twice the largest capacity.
+        // queue kept by the definition hold the same entries. Each table
+        // has an account of its own in one allocator.
         let mut varied = Varied(85);
-        let mut encoder = Table::<600, 12>::new(300).expect("storage");
-        let mut decoder = Table::<600, 12>::new(300).expect("storage");
+        let mut mem = Mem::heap(1 << 16);
+        let ends = [mem.root(), mem.root()].map(|root| mem.open(root, 4096));
+        let [Some(sender), Some(receiver)] = ends else {
+            panic!("two accounts");
+        };
+        let mut encoder = Table::new(sender, 300);
+        let mut decoder = Table::new(receiver, 300);
         let mut model = Model::default();
         let mut reader = EncoderStream::<300>::new();
         let mut applied = 0;
@@ -2010,7 +2887,7 @@ mod tests {
                 Plain::Literal(name, value) => model.insert(name, value),
                 other => panic!("not an instruction: {other:?}"),
             };
-            let did = encoder.apply(&instruction, &store.0);
+            let did = encoder.apply(&mut mem, &instruction, &store.0);
             assert_eq!(did.is_ok(), expected, "round {round}: {instruction:?}");
             same(&encoder, &model);
             if !expected {
@@ -2025,7 +2902,7 @@ mod tests {
                 assert_eq!(used, piece.len());
                 if let Fed::Last(read) = fed {
                     decoder
-                        .apply(&read, reader.held())
+                        .apply(&mut mem, &read, reader.held())
                         .expect("as the encoder did");
                     reader.reset();
                     applied += 1;
@@ -2039,7 +2916,8 @@ mod tests {
     #[test]
     fn qpack_agrees_with_quiche_on_field_sections() {
         let mut varied = Varied(86);
-        let table = Table::<64, 1>::new(0).expect("no dynamic table");
+        let mem = Mem::heap(0);
+        let table = Table::new(mem.root(), 0);
         for _ in 0..200 {
             let mut headers = Vec::new();
             for _ in 0..1 + varied.next() % 8 {

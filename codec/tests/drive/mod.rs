@@ -217,6 +217,22 @@ impl Tree {
         }
     }
 
+    /// The one field with this path of names whose bytes are inside
+    /// `span`: a field of one of several groups with the same name.
+    pub fn one_in(&self, path: &[Name], span: Span) -> &Leaf {
+        let inside = |leaf: &&Leaf| span.start <= leaf.span.start && leaf.span.end <= span.end;
+        match self
+            .at(path)
+            .into_iter()
+            .filter(inside)
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            [leaf] => leaf,
+            found => panic!("{} fields at {path:?} inside {span:?}", found.len()),
+        }
+    }
+
     /// The span of the one group with this path of names.
     pub fn group(&self, path: &[Name]) -> Span {
         let found: Vec<Span> = self
