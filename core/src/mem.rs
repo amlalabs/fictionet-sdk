@@ -1108,11 +1108,17 @@ impl Mem {
         let record = self.records.get_mut(index as usize)?;
         let (account, slab) = (record.account, record.slab);
         let bytes = record.span();
-        record.life = record.life.wrapping_add(1);
         record.account = NONE;
         record.prev = NONE;
-        record.next = free;
-        self.free_record = index;
+        // A record whose generation is spent is never reused, so no old
+        // buffer can ever match a new one.
+        if let Some(life) = record.life.checked_add(1) {
+            record.life = life;
+            record.next = free;
+            self.free_record = index;
+        } else {
+            record.next = NONE;
+        }
         let last = self.slabs.get_mut(slab as usize).is_some_and(|slab| {
             slab.refs = slab.refs.saturating_sub(1);
             slab.refs == 0
@@ -1567,13 +1573,18 @@ impl Mem {
         };
         let (parent, prev, next, life) = (account.parent, account.prev, account.next, account.life);
         account.open = false;
-        account.life = life.wrapping_add(1);
         account.used = 0;
         account.aside = 0;
         account.plain = 0;
         account.records = NONE;
-        account.next = free_account;
-        self.free_account = index;
+        // An account whose generation is spent is never reused.
+        if let Some(life) = life.checked_add(1) {
+            account.life = life;
+            account.next = free_account;
+            self.free_account = index;
+        } else {
+            account.next = NONE;
+        }
         if let Some(before) = self.accounts.get_mut(prev as usize) {
             before.next = next;
         } else if let Some(above) = self.accounts.get_mut(parent as usize) {
