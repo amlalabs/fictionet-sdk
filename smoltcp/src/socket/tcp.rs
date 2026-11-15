@@ -616,6 +616,19 @@ pub struct SocketState {
 }
 
 impl<O: SegmentOptions> Socket<'_, O> {
+    pub fn listener_endpoint(&self) -> Option<IpListenEndpoint> {
+        self.listen_endpoint
+    }
+
+    pub fn timer_at(&self) -> Option<Instant> {
+        match self.timer {
+            Timer::Idle { keep_alive_at } => keep_alive_at,
+            Timer::Retransmit { expires_at } | Timer::ZeroWindowProbe { expires_at, .. }
+                | Timer::Close { expires_at } => expires_at,
+            Timer::FastRetransmit => None,
+        }
+    }
+
     /// Reads the state without external callback identity.
     pub fn explore_state(&self, now: Instant) -> Option<SocketState> {
         if self.tsval_generator.is_some() || self.segment_options.is_some() { return None; }
@@ -634,7 +647,14 @@ impl<O: SegmentOptions> Socket<'_, O> {
             timestamp: match self.rtte.timestamp { None => None, Some((at, seq)) => Some((relative(at)?, seq)) },
             ..self.rtte
         };
-        let remote_last_ts = match self.remote_last_ts { None => None, Some(at) => Some(relative(at)?) };
+        let remote_last_ts = match self.remote_last_ts {
+            None => None,
+            Some(_) if self.timeout.is_none() => Some(Instant::ZERO),
+            Some(at) => {
+                let cutoff = self.timeout.and_then(|timeout| now.checked_sub(timeout));
+                Some(relative(cutoff.map_or(at, |cutoff| at.max(cutoff)))?)
+            }
+        };
         let ack_delay_timer = match self.ack_delay_timer {
             AckDelayTimer::Waiting(at) => AckDelayTimer::Waiting(deadline(at)?),
             other => other,
