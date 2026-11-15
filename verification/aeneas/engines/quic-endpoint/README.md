@@ -24,8 +24,9 @@ A returned token can produce one application question. Accept and reject
 require an offered, live question; late and duplicate answers do nothing.
 
 Locally issued identifiers take precedence over original Initial aliases.
-Retired local identifiers cannot become aliases for new connections. Names
-and local identifiers come from an increasing cursor that refuses exhaustion.
+Retired local identifiers cannot become aliases for new connections. Changing
+the source identifier on a later Initial does not create another association.
+Names and local identifiers come from an increasing cursor that refuses exhaustion.
 The reuse control rewinds that actual cursor and demonstrates a late packet
 reaching another connection lifetime.
 
@@ -189,7 +190,7 @@ cargo fmt -p fictionet-engines -- --config reorder_modules=false
 [exit 0, no output]
 
 cargo test -p fictionet-engines
-test result: ok. 126 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 127 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
    Doc-tests fictionet_engines
 running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
@@ -197,14 +198,14 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 cargo clippy -p fictionet-engines --all-targets --no-deps
 warning: `fictionet-engines` (lib) generated 6 warnings (run `cargo clippy --fix --lib -p fictionet-engines -- --no-deps` to apply 2 suggestions)
 warning: `fictionet-engines` (lib test) generated 6 warnings (6 duplicates)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.37s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.32s
 
 cargo doc -p fictionet-engines --no-deps
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.34s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
    Generated /home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-quic-endpoint-target/doc/fictionet_engines/index.html
 
 cargo bench -p fictionet-engines --no-run
-    Finished `bench` profile [optimized] target(s) in 2.10s
+    Finished `bench` profile [optimized] target(s) in 2.00s
   Executable benches src/lib.rs (/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-quic-endpoint-target/release/deps/fictionet_engines-72b57c11ebed9c11)
 
 Charon whole endpoint extraction
@@ -213,10 +214,10 @@ Charon whole endpoint extraction
 Aeneas whole endpoint translation
 [Info ] Generated: verification/aeneas/engines/quic-endpoint/FictionetEngines.lean
 [Warn ] The crate contains extracted external, unknown definitions: we advise using the option -split-files to allow manually providing these definitions in separate files.
-[Info ] Total execution time: 27.349134 seconds
+[Info ] Total execution time: 26.679042 seconds
 
 lake build
-✔ [3593/3597] Built FictionetEngines (3.6s)
+✔ [3593/3597] Built Spec (1.1s)
 ✔ [3595/3597] Built Proofs (1.4s)
 Build completed successfully (3597 jobs).
 ```

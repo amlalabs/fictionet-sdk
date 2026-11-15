@@ -231,18 +231,14 @@ impl Slot {
         }
     }
 
-    fn matches_route(self, dcid: Id, scid: Id, peer: Peer, long: bool) -> (bool, bool) {
+    fn matches_route(self, dcid: Id, peer: Peer, long: bool) -> (bool, bool) {
         let identity = self.identity;
         let live = matches!(
             self.state,
             State::Retry | State::Retrying | State::Pending | State::Active | State::Draining
         );
         let local = live && identity.conn.0.to_be_bytes() == dcid.bytes();
-        let alias = live
-            && long
-            && identity.peer == peer
-            && identity.original_id == dcid
-            && identity.peer_id == scid;
+        let alias = live && long && identity.peer == peer && identity.original_id == dcid;
         (local, alias)
     }
 
@@ -324,6 +320,16 @@ fn next_index(cursor: usize, length: usize) -> (usize, usize) {
     (at, at.saturating_add(1))
 }
 
+fn check_header(identity: Identity, route: Route, bytes: &[u8]) -> Result<(), Error> {
+    if route.first & 128 != 0 {
+        let scid = route.source.of(bytes).ok_or(Error::Encoding)?;
+        if route.version != identity.version || scid != identity.peer_id.bytes() {
+            return Err(Error::Encoding);
+        }
+    }
+    Ok(())
+}
+
 fn reset_route(slots: &[Slot], peer: Peer, suffix: [u8; 16]) -> Option<usize> {
     let mut found = None;
     let mut at = 0usize;
@@ -337,13 +343,13 @@ fn reset_route(slots: &[Slot], peer: Peer, suffix: [u8; 16]) -> Option<usize> {
     found
 }
 
-fn connection_route(slots: &[Slot], dcid: Id, scid: Id, peer: Peer, long: bool) -> Option<usize> {
+fn connection_route(slots: &[Slot], dcid: Id, peer: Peer, long: bool) -> Option<usize> {
     let mut local_match = None;
     let mut alias_match = None;
     let mut at = 0usize;
     while at < slots.len() {
         let slot = slots[at];
-        let (local, alias) = slot.matches_route(dcid, scid, peer, long);
+        let (local, alias) = slot.matches_route(dcid, peer, long);
         if local {
             local_match = Some(at);
         }
@@ -533,16 +539,8 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
 
     fn route(&self, route: Route, datagram: &Datagram<B>) -> Option<usize> {
         let dcid = route.destination.of(datagram.bytes.as_ref())?;
-        let scid = route.source.of(datagram.bytes.as_ref())?;
         let dcid = Id::new(dcid).ok()?;
-        let scid = Id::new(scid).ok()?;
-        connection_route(
-            &self.slots,
-            dcid,
-            scid,
-            datagram.peer,
-            route.first & 128 != 0,
-        )
+        connection_route(&self.slots, dcid, datagram.peer, route.first & 128 != 0)
     }
 
     fn receive_known(
@@ -551,30 +549,21 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         route: Route,
         datagram: Datagram<B>,
     ) -> Result<(), Error> {
-        let Some(slot) = self.slots.get_mut(at) else {
-            return Err(Error::Encoding);
-        };
+        let slot = self.slots.get(at).copied().ok_or(Error::Encoding)?;
         let identity = slot.identity;
-        if route.first & 128 != 0 && route.version != identity.version {
-            return Err(Error::Encoding);
-        }
+        check_header(identity, route, datagram.bytes.as_ref())?;
         match slot.state {
             State::Retrying => {
+                let kind = (route.first >> 4) & 3;
+                let initial = (route.version == VERSION_1 && kind == 0)
+                    || (route.version == VERSION_2 && kind == 1);
                 let token = route
                     .token
                     .of(datagram.bytes.as_ref())
                     .ok_or(Error::Encoding)?;
-                let scid = route
-                    .source
-                    .of(datagram.bytes.as_ref())
-                    .ok_or(Error::Encoding)?;
-                let kind = (route.first >> 4) & 3;
-                let initial = (route.version == VERSION_1 && kind == 0)
-                    || (route.version == VERSION_2 && kind == 1);
                 if !initial
                     || datagram.bytes.len() < 1200
                     || identity.peer != datagram.peer
-                    || scid != identity.peer_id.bytes()
                     || token.len() != 32
                 {
                     return Err(Error::Encoding);
@@ -589,7 +578,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
                 if !(equal_token(&left, &expected_left) & equal_token(&right, &expected_right)) {
                     return Err(Error::Encoding);
                 }
-                slot.advance(Signal::Validated);
+                self.advance(at, Signal::Validated);
                 let Some(place) = self.received.get_mut(at) else {
                     return Err(Error::Capacity);
                 };

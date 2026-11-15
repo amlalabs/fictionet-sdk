@@ -236,6 +236,40 @@ fn an_initial_alias_cannot_steal_an_issued_identifier() -> Result<(), Error> {
 }
 
 #[test]
+fn changing_the_initial_source_identifier_cannot_create_another_association() -> Result<(), Error> {
+    let mut machine = machine(false, 2)?;
+    let original = [41; 12];
+    receive(
+        &mut machine,
+        0,
+        peer(1),
+        packet(VERSION_1, &original, &[71; 8], &[])?,
+    );
+    let Some(Event::Request { conn, .. }) = Source::<Event>::next(&mut machine) else {
+        return Err(Error::Encoding);
+    };
+    command(&mut machine, 0, Command::Accept { conn });
+    Source::<ConnectionOutput<_>>::next(&mut machine);
+    receive(
+        &mut machine,
+        0,
+        peer(1),
+        packet(VERSION_1, &original, &[72; 8], &[])?,
+    );
+    assert!(Source::<Event>::next(&mut machine).is_none());
+    assert!(Source::<ConnectionOutput<_>>::next(&mut machine).is_none());
+    receive(
+        &mut machine,
+        0,
+        peer(1),
+        packet(VERSION_1, &original, &[71; 8], &[])?,
+    );
+    assert!(matches!(Source::<ConnectionOutput<_>>::next(&mut machine),
+        Some(ConnectionOutput::Datagram { conn: routed, .. }) if routed == conn));
+    Ok(())
+}
+
+#[test]
 fn retry_validates_the_path_once_and_its_integrity_in_both_versions() -> Result<(), Error> {
     for version in [VERSION_1, VERSION_2] {
         let mut machine = machine(true, 2)?;
