@@ -829,12 +829,13 @@ impl<'a> Repr<'a> {
             return Err(Error);
         }
 
+        // RFC 9293 processes RST before SYN or FIN.
         let control = match (packet.syn(), packet.fin(), packet.rst(), packet.psh()) {
             (false, false, false, false) => Control::None,
             (false, false, false, true) => Control::Psh,
             (true, false, false, _) => Control::Syn,
             (false, true, false, _) => Control::Fin,
-            (false, false, true, _) => Control::Rst,
+            (_, _, true, _) => Control::Rst,
             _ => return Err(Error),
         };
         let ack_number = match packet.ack() {
