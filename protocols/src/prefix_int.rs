@@ -1,174 +1,325 @@
-//! RFC 7541 prefix integers shared by HPACK and QPACK.
+//! The prefix integers of HPACK and QPACK, with no I/O.
 //!
-//! Use [`Integer`] for a complete wire value. [`read`] and [`write`](fn@write) handle
-//! integers inside a larger header block while preserving its prefix bits.
+//! Messages, after RFC 7541 section 5.1:
+//!
+//! - One integer: its low bits fill the last `prefix` bits of a byte whose
+//!   higher bits belong to whoever wrote the byte. A number too large for
+//!   them goes on in bytes of seven bits each, least significant first,
+//!   the top bit set on every byte but the last.
+//!
+//! [`Integer`] reads one and [`PutInteger`] writes one. The bits above the
+//! prefix are the caller's: it looks at the first byte before it feeds it.
 
-use crate::codec::Wire;
+use fictionet_codec::Emit;
+use fictionet_codec::parse::{Fed, Parse};
+use fictionet_codec::view::{Name, Place, Show, Value, View};
 
-/// The most bytes read or written for one `u64`, including its prefix byte.
+/// The most bytes an integer is read from: the prefix byte and ten more,
+/// which hold any number of 64 bits.
 pub const MAX_BYTES: usize = 11;
 
-/// Why an RFC 7541 prefix integer could not be read or written.
+/// Why bytes are not a prefix integer, or why one cannot be written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// Input ends before the integer is complete.
-    Truncated,
-    /// Bytes follow a complete integer.
-    Trailing,
-    /// The value exceeds `u64` or needs more than [`MAX_BYTES`] bytes.
+    /// The number does not fit 64 bits, or goes on past [`MAX_BYTES`].
     Overflow,
-    /// The prefix width is outside one through eight bits.
-    Prefix,
-    /// Flags overlap the integer prefix.
+    /// The input ended inside the integer.
+    Cut,
+    /// For a writer: bits given for the byte's higher part lie inside the
+    /// prefix.
     Flags,
 }
 
-impl core::fmt::Display for Error {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(match self {
-            Self::Truncated => "truncated prefix integer",
-            Self::Trailing => "trailing prefix integer bytes",
-            Self::Overflow => "prefix integer overflow",
-            Self::Prefix => "invalid integer prefix width",
-            Self::Flags => "flags overlap the integer prefix",
-        })
+/// The largest number the last `prefix` bits of a byte hold. A prefix is
+/// one to eight bits.
+const fn mask(prefix: u8) -> u8 {
+    match prefix {
+        0 | 1 => 1,
+        2..=7 => (1u8 << prefix).wrapping_sub(1),
+        _ => 0xff,
     }
 }
-impl core::error::Error for Error {}
 
-fn mask(prefix: u8) -> Result<u8, Error> {
-    if !matches!(prefix, 1..=8) {
-        return Err(Error::Prefix);
-    }
-    Ok(((1u16 << prefix) - 1) as u8)
+/// Reads one integer with a prefix of one to eight bits.
+#[derive(Clone, Copy, Debug)]
+pub struct Integer {
+    prefix: u8,
+    value: u64,
+    /// How many bytes after the prefix byte have been read, or `None`
+    /// before the prefix byte.
+    more: Option<u8>,
+    given: bool,
 }
 
-/// Reads one RFC 7541 section 5.1 integer and returns its value and byte count.
-///
-/// `prefix` is the number of low bits used in the first byte, from one to eight.
-/// Higher flag bits are ignored. Trailing bytes belong to the caller. Nonminimal
-/// encodings are accepted within [`MAX_BYTES`]. Refuses invalid widths,
-/// truncation, and overflow. Reads at most [`MAX_BYTES`] bytes and allocates none.
-///
-/// ```
-/// use fictionet_protocols::prefix_int;
-/// assert_eq!(prefix_int::read(&[0x1f, 0x9a, 0x0a, 0xff], 5)?, (1337, 3));
-/// # Ok::<(), prefix_int::Error>(())
-/// ```
-pub fn read(bytes: &[u8], prefix: u8) -> Result<(u64, usize), Error> {
-    let mask = u64::from(mask(prefix)?);
-    let value = u64::from(*bytes.first().ok_or(Error::Truncated)?) & mask;
-    if value < mask {
-        return Ok((value, 1));
-    }
-    continuation(bytes, 0, value)
-}
-
-/// Adds continuation byte `i`, counted from zero after the prefix byte, to
-/// `value`, and reads on until a byte without the continuation bit. Calls
-/// itself at most `MAX_BYTES - 1` times, in tail position.
-fn continuation(bytes: &[u8], i: usize, value: u64) -> Result<(u64, usize), Error> {
-    if i == MAX_BYTES - 1 {
-        return Err(Error::Overflow);
-    }
-    let shift = 7 * i;
-    let byte = *bytes.get(i + 1).ok_or(Error::Truncated)?;
-    let low = u64::from(byte & 0x7f);
-    if low > (u64::MAX >> shift) {
-        return Err(Error::Overflow);
-    }
-    let value = value.checked_add(low << shift).ok_or(Error::Overflow)?;
-    if byte & 0x80 == 0 {
-        return Ok((value, i + 2));
-    }
-    continuation(bytes, i + 1, value)
-}
-
-/// Appends an RFC 7541 section 5.1 integer with the given prefix and flags.
-///
-/// Refuses widths outside one through eight and flags inside the prefix.
-/// Leaves `out` unchanged on error. Appends at most [`MAX_BYTES`] bytes.
-/// Protocols with a smaller integer limit must check that limit before calling.
-pub fn write(out: &mut impl Extend<u8>, prefix: u8, flags: u8, value: u64) -> Result<(), Error> {
-    let mask = mask(prefix)?;
-    if flags & mask != 0 {
-        return Err(Error::Flags);
-    }
-    let max = u64::from(mask);
-    if value < max {
-        out.extend([flags | value as u8]);
-        return Ok(());
-    }
-    out.extend([flags | mask]);
-    let mut rest = value - max;
-    while rest >= 128 {
-        out.extend([(rest & 127) as u8 | 128]);
-        rest >>= 7;
-    }
-    out.extend([rest as u8]);
-    Ok(())
-}
-
-/// How many bytes [`write`] appends for `value` behind a `prefix`-bit
-/// prefix, without writing them. A width outside one through eight is
-/// read as eight, the shortest form; [`write`] refuses it.
-pub fn len(prefix: u8, value: u64) -> usize {
-    let max = mask(prefix).map_or(u64::from(u8::MAX), u64::from);
-    if value < max {
-        return 1;
-    }
-    let mut rest = value - max;
-    let mut n = 2;
-    while rest >= 128 {
-        rest >>= 7;
-        n += 1;
-    }
-    n
-}
-
-/// An RFC 7541 integer with a prefix width from one to eight bits.
-///
-/// This shared wire form accepts all `u64` values. Enclosing protocols apply
-/// their own limits. HPACK and QPACK use the same prefix representation.
-///
-/// ```
-/// use fictionet_protocols::{codec::Wire, prefix_int::Integer};
-/// let integer = Integer::<5> { flags: 0x20, value: 1337 };
-/// let bytes = integer.to_bytes()?;
-/// assert_eq!(bytes, [0x3f, 0x9a, 0x0a]);
-/// assert_eq!(Integer::<5>::parse(&bytes)?, integer);
-/// # Ok::<(), fictionet_protocols::prefix_int::Error>(())
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Integer<const PREFIX: u8> {
-    /// Bits above the integer prefix.
-    pub flags: u8,
-    /// The unsigned integer. Protocol limits are checked by the enclosing format.
-    pub value: u64,
-}
-
-impl<const PREFIX: u8> Wire for Integer<PREFIX> {
-    type ParseError = Error;
-    type WriteError = Error;
-
-    /// Reads exactly one integer. Refuses invalid widths, overflow, truncation,
-    /// and trailing bytes. Preserves the flags above the prefix.
-    fn parse(bytes: &[u8]) -> Result<Self, Error> {
-        let (value, used) = read(bytes, PREFIX)?;
-        if used != bytes.len() {
-            return Err(Error::Trailing);
+impl Integer {
+    /// A reader at the start of an integer whose prefix is `prefix` bits.
+    pub const fn new(prefix: u8) -> Self {
+        Integer {
+            prefix,
+            value: 0,
+            more: None,
+            given: false,
         }
-        Ok(Self {
-            flags: bytes.first().copied().ok_or(Error::Truncated)? & !mask(PREFIX)?,
-            value,
-        })
-    }
-
-    /// Appends one integer. Refuses invalid widths and flags inside the prefix.
-    /// Leaves `out` unchanged on error.
-    fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
-        write(out, PREFIX, self.flags, self.value)
     }
 }
 
+impl Parse for Integer {
+    type Out<'a> = u64;
+    type Error = Error;
 
+    #[inline]
+    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<u64>), Error> {
+        if self.given {
+            return Ok((0, Fed::Nothing));
+        }
+        let mut used = 0usize;
+        for &byte in input {
+            used = used.saturating_add(1);
+            let Some(place) = self.more else {
+                let mask = mask(self.prefix);
+                self.value = u64::from(byte & mask);
+                if byte & mask != mask {
+                    self.given = true;
+                    return Ok((used, Fed::Last(self.value)));
+                }
+                self.more = Some(0);
+                continue;
+            };
+            if usize::from(place) >= MAX_BYTES - 1 {
+                return Err(Error::Overflow);
+            }
+            // Seven more bits, above the ones read so far. Bits that would
+            // be shifted out of 64 are an overflow.
+            let low = u64::from(byte & 0x7f);
+            let shift = u32::from(place).saturating_mul(7);
+            let placed = low.checked_shl(shift).ok_or(Error::Overflow)?;
+            if placed.checked_shr(shift) != Some(low) {
+                return Err(Error::Overflow);
+            }
+            self.value = self.value.checked_add(placed).ok_or(Error::Overflow)?;
+            if byte & 0x80 == 0 {
+                self.given = true;
+                return Ok((used, Fed::Last(self.value)));
+            }
+            self.more = Some(place.saturating_add(1));
+        }
+        Ok((used, Fed::Nothing))
+    }
+
+    fn end(&mut self) -> Result<Option<u64>, Error> {
+        if self.given || self.more.is_none() {
+            Ok(None)
+        } else {
+            Err(Error::Cut)
+        }
+    }
+
+    fn reset(&mut self) {
+        *self = Integer::new(self.prefix);
+    }
+}
+
+/// The number, on every byte it was read from. The bits above the prefix
+/// in the first byte are in that span too: whoever owns them shows them.
+impl Show for Integer {
+    fn show<V: View>(&self, found: &u64, place: Place<'_>, view: &mut V) {
+        view.field(
+            Name::Is("integer"),
+            place.at,
+            Value::Number(u128::from(*found)),
+        );
+    }
+}
+
+/// Writes one integer in its shortest form.
+#[derive(Clone, Copy, Debug)]
+pub struct PutInteger {
+    /// The first byte, if it is still to be written.
+    first: Option<u8>,
+    /// What is left of the number for the bytes after the first, if any
+    /// are still to be written.
+    rest: Option<u64>,
+}
+
+impl PutInteger {
+    /// An emitter with all of `value` left to write, in a prefix of
+    /// `prefix` bits, under the higher bits `flags`.
+    pub const fn new(prefix: u8, flags: u8, value: u64) -> Result<Self, Error> {
+        let mask = mask(prefix);
+        if flags & mask != 0 {
+            return Err(Error::Flags);
+        }
+        Ok(if value < mask as u64 {
+            PutInteger {
+                first: Some(flags | value as u8),
+                rest: None,
+            }
+        } else {
+            PutInteger {
+                first: Some(flags | mask),
+                rest: Some(value.saturating_sub(mask as u64)),
+            }
+        })
+    }
+
+    /// The count of bytes `value` is written in with a prefix of `prefix`
+    /// bits.
+    pub const fn size(prefix: u8, value: u64) -> usize {
+        let mask = mask(prefix) as u64;
+        if value < mask {
+            return 1;
+        }
+        let mut rest = value.saturating_sub(mask);
+        let mut size = 2usize;
+        while rest >= 128 {
+            rest >>= 7;
+            size = size.saturating_add(1);
+        }
+        size
+    }
+}
+
+impl Emit for PutInteger {
+    #[inline]
+    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
+        let mut written = 0usize;
+        for slot in out {
+            if let Some(first) = self.first.take() {
+                *slot = first;
+            } else if let Some(rest) = self.rest {
+                if rest >= 128 {
+                    *slot = (rest & 127) as u8 | 128;
+                    self.rest = Some(rest >> 7);
+                } else {
+                    *slot = rest as u8;
+                    self.rest = None;
+                }
+            } else {
+                break;
+            }
+            written = written.saturating_add(1);
+        }
+        (written, self.first.is_none() && self.rest.is_none())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drive::{Token, Varied, emit_in, same_however_cut};
+
+    /// The bytes an integer is written in: the same into rooms of 1, 2, 7
+    /// and 4096 bytes.
+    fn written(prefix: u8, flags: u8, value: u64) -> Vec<u8> {
+        let make = || PutInteger::new(prefix, flags, value).expect("flags above the prefix");
+        let whole = emit_in(make(), 4096);
+        for room in [1, 2, 7] {
+            assert_eq!(emit_in(make(), room), whole, "rooms of {room}");
+        }
+        whole
+    }
+
+    /// The integers a stream holds, read however it is cut.
+    fn read(prefix: u8, stream: &[u8]) -> Result<Vec<Token>, Error> {
+        same_however_cut(
+            || Integer::new(prefix),
+            stream,
+            |_, _, value, _, tokens| tokens.push(Token::Mark(value.to_string())),
+        )
+    }
+
+    fn marks(values: &[u64]) -> Result<Vec<Token>, Error> {
+        Ok(values
+            .iter()
+            .map(|value| Token::Mark(value.to_string()))
+            .collect())
+    }
+
+    #[test]
+    fn prefix_int_the_examples_of_rfc_7541_read_and_write() {
+        // Appendix C.1: 10 and 1337 in a prefix of five bits, 42 in eight.
+        for (prefix, value, bytes) in [
+            (5u8, 10u64, &[0x0a][..]),
+            (5, 1337, &[0x1f, 0x9a, 0x0a]),
+            (8, 42, &[0x2a]),
+        ] {
+            assert_eq!(written(prefix, 0, value), bytes);
+            assert_eq!(read(prefix, bytes), marks(&[value]));
+        }
+        // The bits above the prefix are not part of the number.
+        assert_eq!(read(5, &[0xea]), marks(&[10]));
+        assert_eq!(written(5, 0xe0, 10), [0xea]);
+    }
+
+    #[test]
+    fn prefix_int_what_is_written_reads_back_however_cut() {
+        let mut varied = Varied(71);
+        for prefix in 1..=8u8 {
+            let most = u64::from(mask(prefix));
+            let mut values = vec![
+                0,
+                most - 1,
+                most,
+                most + 1,
+                most + 127,
+                most + 128,
+                u64::MAX,
+            ];
+            values.extend((0..40).map(|shift| varied.next() >> (shift % 64)));
+            let mut stream = Vec::new();
+            for &value in &values {
+                let flags = (varied.next() as u8) & !mask(prefix);
+                let bytes = written(prefix, flags, value);
+                // The size is the count of bytes, the flags sit above the
+                // prefix, and every byte but the last says more follow.
+                assert_eq!(bytes.len(), PutInteger::size(prefix, value));
+                assert_eq!(bytes[0] & !mask(prefix), flags);
+                assert!(bytes.len() <= MAX_BYTES);
+                let (last, before) = bytes[1..].split_last().unwrap_or((&0, &[]));
+                assert!(before.iter().all(|byte| byte & 0x80 != 0) && last & 0x80 == 0);
+                stream.extend(bytes);
+            }
+            assert_eq!(read(prefix, &stream), marks(&values), "prefix {prefix}");
+        }
+    }
+
+    #[test]
+    fn prefix_int_flags_inside_the_prefix_are_not_written() {
+        for prefix in 1..=8u8 {
+            for flags in 0..=255u8 {
+                let made = PutInteger::new(prefix, flags, 3);
+                assert_eq!(made.is_ok(), flags & mask(prefix) == 0);
+                assert_eq!(
+                    made.err(),
+                    (flags & mask(prefix) != 0).then_some(Error::Flags)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn prefix_int_a_number_past_64_bits_is_refused() {
+        // One more than the largest number, and a number of eleven bytes
+        // after the prefix.
+        let mut over = written(5, 0, u64::MAX);
+        *over.last_mut().expect("bytes") += 1;
+        assert_eq!(read(5, &over), Err(Error::Overflow));
+        let mut long = vec![0x1f];
+        long.extend([0x80; 10]);
+        long.push(0x00);
+        assert_eq!(read(5, &long), Err(Error::Overflow));
+        // A form longer than the shortest is read, within the limit.
+        assert_eq!(read(5, &[0x1f, 0x80, 0x00]), marks(&[31]));
+    }
+
+    #[test]
+    fn prefix_int_the_end_of_input_inside_an_integer_is_an_error() {
+        let bytes = written(3, 0, 100_000);
+        for cut in 0..bytes.len() {
+            let mut reader = Integer::new(3);
+            assert_eq!(reader.feed(&bytes[..cut]), Ok((cut, Fed::Nothing)));
+            let ended = reader.end();
+            assert_eq!(ended, if cut == 0 { Ok(None) } else { Err(Error::Cut) });
+        }
+    }
+}

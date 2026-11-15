@@ -1,39 +1,47 @@
 //! The driver: the outermost machine, the memory, and the loop that steps
 //! them.
 
-use fictionet_buf::Fork;
+use crate::fork::Fork;
 
-use crate::kind::{Frames, Rise};
-use crate::machine::{
-    Cx, FromAbove, Gave, Gives, In, Input, Machine, Next, NextOf, Out, Takes, Time, Up, UpperKey,
-};
-use crate::mem::{Mem, Path, Size};
+use crate::kind::{Rise, frames};
+use crate::machine::{Cx, Gave, Gives, In, Input, Machine, Next, NextOf, Out, Takes, Time};
+use crate::mem::{Backing, Fixed, Heap, Mem, Path, Size};
 
-/// A world: its outermost machine and its memory.
-pub struct Driver<'m, R: Machine<Lower = Frames>> {
+/// A world: its outermost machine and its memory. The outermost machine
+/// needs frames below.
+pub struct Driver<R: Machine, B> {
     /// The outermost machine.
     pub root: R,
     /// The allocator.
-    pub mem: Mem<'m>,
+    pub mem: Mem<B>,
     next: NextOf<R>,
-    path: Path,
-    target: Path,
-    turn: u64,
+    cx: Cx,
     /// The frames that arrived and were not taken: the root took nothing,
     /// or there was no buffer for them.
     pub dropped: u64,
 }
 
-impl<'m, R: Machine<Lower = Frames>> Driver<'m, R> {
+/// The context of the outermost machine before its first turn.
+fn outermost<B: Backing>(mem: &Mem<B>, turn: u64) -> Cx {
+    Cx {
+        now: Time(0),
+        account: mem.root(),
+        path: Path::new(),
+        to: Path::new(),
+        work: 0,
+        turn,
+    }
+}
+
+impl<R: Machine, B: Backing> Driver<R, B> {
     /// A world of `root` over `mem`.
-    pub fn new(root: R, mem: Mem<'m>) -> Self {
+    pub fn new(root: R, mem: Mem<B>) -> Self {
+        let cx = outermost(&mem, 0);
         Driver {
             root,
             mem,
             next: Next::START,
-            path: Path::new(),
-            target: Path::new(),
-            turn: 0,
+            cx,
             dropped: 0,
         }
     }
@@ -43,22 +51,42 @@ impl<'m, R: Machine<Lower = Frames>> Driver<'m, R> {
         &self.next
     }
 
-    fn run(&mut self, now: Time, retry: bool, input: In<R>) -> Out<R> {
-        self.path.clear();
-        let mut cx = Cx {
-            now,
-            account: self.mem.root(),
-            mem: &mut self.mem,
-            path: &mut self.path,
-            to: if retry { self.target.keys() } else { &[] },
-            work: u32::MAX,
-            turn: self.turn,
-        };
-        let out = self.root.step(&mut cx, input);
+    /// Steps the root once.
+    fn run(&mut self, now: Time, input: In<R>) -> Out<R> {
+        self.cx.now = now;
+        self.cx.work = u32::MAX;
+        let out = self.root.step(&mut self.mem, &mut self.cx, input);
         self.next = out.next;
         out
     }
 
+    /// Pulls one thing from the root's upper side: what the world asks of
+    /// the outside. With a key on a keyed side.
+    pub fn pull(&mut self, now: Time, pick: Option<R::UpperKey>) -> Option<R::ToAbove> {
+        if pick.is_none() && self.next.above.gives == Gives::Nothing {
+            return None;
+        }
+        match self.run(now, Input::PullUp(pick)).gave {
+            Gave::Up(up) => Some(up),
+            Gave::Down(_) | Gave::Nothing => None,
+        }
+    }
+
+    /// Gives the root something on its upper side: the outside's answer.
+    /// Handed back untouched when the root does not take from above.
+    pub fn give(&mut self, now: Time, down: R::FromAbove) -> Result<(), R::FromAbove> {
+        if self.next.above.takes == Takes::Nothing {
+            return Err(down);
+        }
+        self.run(now, Input::Above(down));
+        Ok(())
+    }
+}
+
+impl<R, B: Backing> Driver<R, B>
+where
+    R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
+{
     /// One turn at time `now`. Tells the root the time when its time has
     /// come, hands it the frames that arrived, sends "try again" down the
     /// path of each waiter the allocator holds a buffer for, and gives
@@ -69,9 +97,9 @@ impl<'m, R: Machine<Lower = Frames>> Driver<'m, R> {
         I: IntoIterator<Item = &'f [u8]>,
         O: FnMut(&[u8]),
     {
-        self.turn = self.turn.wrapping_add(1);
+        self.cx.turn = self.cx.turn.wrapping_add(1);
         if self.next.due(now) {
-            self.run(now, false, Input::Time);
+            self.run(now, Input::Time);
         }
         for frame in frames {
             let buffer = if self.next.below.takes == Takes::Nothing {
@@ -82,16 +110,17 @@ impl<'m, R: Machine<Lower = Frames>> Driver<'m, R> {
             match buffer {
                 Some(mut buffer) => {
                     self.mem.append(&mut buffer, frame);
-                    self.run(now, false, Input::Below(Rise::Item(buffer)));
+                    self.run(now, Input::Below(Rise::Item(buffer)));
                 }
                 None => self.dropped = self.dropped.saturating_add(1),
             }
         }
-        while self.mem.next_ready(&mut self.target) {
-            self.run(now, true, Input::Retry);
+        while self.mem.next_ready(&mut self.cx.to) {
+            self.run(now, Input::Retry);
+            self.cx.to.clear();
         }
         while self.next.below.gives != Gives::Nothing {
-            let Gave::Down(frame) = self.run(now, false, Input::PullDown(None)).gave else {
+            let Gave::Down(frame) = self.run(now, Input::PullDown(None)).gave else {
                 break;
             };
             out(self.mem.bytes(&frame));
@@ -103,55 +132,33 @@ impl<'m, R: Machine<Lower = Frames>> Driver<'m, R> {
             self.next.at
         }
     }
-
-    /// Pulls one thing from the root's upper side: what the world asks of
-    /// the outside. With a key on a keyed side.
-    pub fn pull(&mut self, now: Time, pick: Option<UpperKey<R>>) -> Option<Up<R>> {
-        if pick.is_none() && self.next.above.gives == Gives::Nothing {
-            return None;
-        }
-        match self.run(now, false, Input::PullUp(pick)).gave {
-            Gave::Up(up) => Some(up),
-            _ => None,
-        }
-    }
-
-    /// Gives the root something on its upper side: the outside's answer.
-    /// Handed back untouched when the root does not take from above.
-    pub fn give(&mut self, now: Time, down: FromAbove<R>) -> Result<(), FromAbove<R>> {
-        if self.next.above.takes == Takes::Nothing {
-            return Err(down);
-        }
-        self.run(now, false, Input::Above(down));
-        Ok(())
-    }
 }
 
-impl<R: Machine<Lower = Frames> + Fork> Driver<'_, R> {
-    /// A fork: a copy of the root and of the memory, on the heap. The two
-    /// worlds share nothing from here on.
-    pub fn fork(&self) -> Driver<'static, R> {
+/// A fork: a copy of the memory, on the heap, and of the root. The two
+/// worlds share nothing from here on.
+impl<R: Machine + Fork> Clone for Driver<R, Heap> {
+    fn clone(&self) -> Self {
+        let (mem, root) = self.mem.fork(&self.root);
         Driver {
-            root: self.root.fork(),
-            mem: self.mem.fork(),
+            root,
+            mem,
             next: self.next,
-            path: Path::new(),
-            target: Path::new(),
-            turn: self.turn,
+            cx: outermost(&self.mem, self.cx.turn),
             dropped: self.dropped,
         }
     }
+}
 
-    /// A fork over other memory the caller owns. Nothing when that memory
-    /// is smaller than this world's.
-    pub fn fork_onto<'b>(&self, bytes: &'b mut [u8]) -> Option<Driver<'b, R>> {
-        Some(Driver {
-            root: self.root.fork(),
-            mem: self.mem.fork_onto(bytes)?,
+impl<R: Machine + Fork, B: Backing> Driver<R, B> {
+    /// A fork over other memory the caller hands over. Hands that memory
+    /// back when it is smaller than this world's.
+    pub fn fork_onto(&self, bytes: Box<[u8]>) -> Result<Driver<R, Fixed>, Box<[u8]>> {
+        let (mem, root) = self.mem.fork_onto(bytes, &self.root)?;
+        Ok(Driver {
+            root,
+            mem,
             next: self.next,
-            path: Path::new(),
-            target: Path::new(),
-            turn: self.turn,
+            cx: outermost(&self.mem, self.cx.turn),
             dropped: self.dropped,
         })
     }
@@ -161,9 +168,10 @@ impl<R: Machine<Lower = Frames> + Fork> Driver<'_, R> {
 /// the world asks for, until it asks for nothing or for a time after
 /// `until`. `out` is given each frame the world sends and when. Returns
 /// the time it stopped at.
-pub fn lab<R, O>(driver: &mut Driver<'_, R>, from: Time, until: Time, mut out: O) -> Time
+pub fn lab<R, B, O>(driver: &mut Driver<R, B>, from: Time, until: Time, mut out: O) -> Time
 where
-    R: Machine<Lower = Frames>,
+    B: Backing,
+    R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
     O: FnMut(Time, &[u8]),
 {
     let mut now = from;

@@ -1,7 +1,0 @@
-# A nightly, for -Zbuild-std: the riscv64 builds compile the standard
-# library without compressed instructions. Pinned, so that the binaries
-# `cargo xtask fv` makes do not change under it.
-[toolchain]
-channel = "nightly-2026-08-21"
-targets = ["riscv64gc-unknown-linux-musl"]
-components = ["rust-src"]

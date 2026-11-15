@@ -20,7 +20,7 @@ mod subworld;
 mod then;
 mod turns;
 
-use fictionet_core::{Buffer, Driver, Frames, Machine, Mem, Rise, Time};
+use fictionet_core::{Backing, Buffer, Driver, Machine, Mem, Rise, Route, Time, frames};
 
 use stack::Note;
 
@@ -29,8 +29,11 @@ pub const T0: Time = Time(1_000);
 
 /// One turn: hands the world the frames and returns the frames it sent
 /// and when it wants to be stepped again.
-pub fn step<R: Machine<Lower = Frames>>(
-    driver: &mut Driver<'_, R>,
+pub fn step<
+    R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
+    B: Backing,
+>(
+    driver: &mut Driver<R, B>,
     now: Time,
     frames: &[Vec<u8>],
 ) -> (Vec<Vec<u8>>, Option<Time>) {
@@ -43,8 +46,11 @@ pub fn step<R: Machine<Lower = Frames>>(
 
 /// Hands the world the frames and steps it at `now` until it has no work
 /// left over. Returns the frames it sent.
-pub fn run<R: Machine<Lower = Frames>>(
-    driver: &mut Driver<'_, R>,
+pub fn run<
+    R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
+    B: Backing,
+>(
+    driver: &mut Driver<R, B>,
     now: Time,
     frames: &[Vec<u8>],
 ) -> Vec<Vec<u8>> {
@@ -60,11 +66,21 @@ pub fn run<R: Machine<Lower = Frames>>(
     out
 }
 
+/// The key of a frame: the byte at a place.
+#[derive(Clone, Copy)]
+pub struct ByteAt(usize);
+
 /// The key of a frame: the byte at `at`.
-pub fn byte(at: usize) -> impl Fn(&Mem<'_>, &Rise<Buffer, Note>) -> Option<u8> + Clone {
-    move |mem: &Mem<'_>, up: &Rise<Buffer, Note>| match up {
-        Rise::Item(frame) => mem.bytes(frame).get(at).copied(),
-        Rise::Fact(_) => None,
+pub fn byte(at: usize) -> ByteAt {
+    ByteAt(at)
+}
+
+impl Route<u8, Rise<Buffer, Note>> for ByteAt {
+    fn route<B: Backing>(&self, mem: &Mem<B>, up: &Rise<Buffer, Note>) -> Option<u8> {
+        match up {
+            Rise::Item(frame) => mem.bytes(frame).get(self.0).copied(),
+            Rise::Fact(_) => None,
+        }
     }
 }
 

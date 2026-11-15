@@ -153,23 +153,3 @@ pub fn verify_retry_tag(
     Aes128Gcm::new(&key)?.open(&nonce, pseudo_packet, &mut [], tag)
 }
 
-#[cfg(kani)]
-#[kani::proof]
-#[kani::unwind(5)]
-fn header_unprotection_is_bounded() {
-    let mut packet: [u8; 64] = kani::any();
-    let length: usize = kani::any();
-    kani::assume(length <= 64);
-    let offset: usize = kani::any();
-    let mask: [u8; 5] = kani::any();
-    if let Some(packet) = packet.get_mut(..length) {
-        match unprotect_header(&mask, packet, offset) {
-            Ok(length) => {
-                assert!((1..=4).contains(&length));
-            }
-            Err(error) => {
-                assert!(error == Error::Length);
-            }
-        }
-    }
-}

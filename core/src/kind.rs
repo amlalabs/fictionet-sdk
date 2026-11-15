@@ -1,37 +1,74 @@
 //! The kinds of side.
 //!
 //! A side is where two machines meet. Its kind fixes the type of what
-//! crosses it in each direction, and makes one promise. A machine names the
-//! kind it needs below and the kind it gives above. A proof of a machine
-//! reads: if what is below keeps its kind's promise, then what I give above
-//! keeps mine.
+//! crosses it in each direction, and makes one promise. There are four
+//! kinds, [`frames`], [`datagrams`], [`stream`] and [`messages`], and
+//! [`keyed`] makes one side of a kind for each key.
+//!
+//! A kind is two type names, `Up` and `Down`. A machine names a kind by
+//! using its two types for one of its sides:
+//!
+//! ```
+//! # use fictionet_core::{messages, stream};
+//! # struct Request; struct Reply; struct Fact;
+//! type FromBelow = stream::Up<Fact>;
+//! type ToBelow = stream::Down;
+//! type FromAbove = messages::Down<Reply>;
+//! type ToAbove = messages::Up<Request, Fact>;
+//! ```
+//!
+//! Two machines compose when the types match, so a machine written against
+//! a kind runs over anything that gives that kind. A proof of a machine
+//! reads: if what is below keeps its kind's promise, then what I give
+//! above keeps mine.
+//!
+//! Each promise is stated over two sequences. `sent` is what the giving
+//! end was handed, in the order it was handed. `got` is what the taking
+//! end took, in the order it took it.
 
-use core::fmt::Debug;
-use core::marker::PhantomData;
-
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
 use crate::machine::Never;
-use crate::mem::{AccountId, Buffer, Mem, View};
+use crate::mem::{AccountId, Backing, Buffer, Mem, View};
 
-/// Something that crosses a side and may hold buffers. When it crosses
-/// from one account to another, which happens only at the edge of an
-/// `Each` child, its buffers are charged to the account that now holds
-/// them. A machine never does this itself.
+/// Something that crosses a side.
+///
+/// It may hold buffers. When it crosses from one account to another, which
+/// happens only at the edge of an `Each` child, its buffers are charged to
+/// the account that now holds them. A machine never does this itself.
 pub trait Held {
+    /// True when the thing is lent, not handed over: the giver keeps the
+    /// bytes, the taker says how many it used, and the rest stays in the
+    /// giver.
+    const LENT: bool = false;
+
     /// Moves the charge of every buffer this holds to `to`. False, with
     /// nothing changed, when that account has no room.
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool;
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool;
+}
+
+/// Something going up that may be a fact of type `F`.
+pub trait Tells<F> {
+    /// The fact, when this is one.
+    fn fact(&self) -> Option<&F>;
+}
+
+/// Something going up a side whose promise allows loss. When it is not
+/// taken it is given back to the memory, and the machine that did so
+/// counts it.
+pub trait Lossy: Held {
+    /// Gives back the memory this holds. It will not be delivered.
+    fn discard<B: Backing>(self, mem: &mut Mem<B>);
 }
 
 impl Held for Buffer {
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
         mem.adopt(self, to)
     }
 }
 
 impl Held for Never {
-    fn hand(&self, _mem: &mut Mem<'_>, _to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
         match *self {}
     }
 }
@@ -40,7 +77,7 @@ impl Held for Never {
 macro_rules! holds_nothing {
     ($($plain:ty),*) => {$(
         impl Held for $plain {
-            fn hand(&self, _mem: &mut Mem<'_>, _to: AccountId) -> bool {
+            fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
                 true
             }
         }
@@ -64,44 +101,20 @@ holds_nothing!(
     isize
 );
 
-/// What a side carries.
-pub trait Kind {
-    /// What crosses the side going up, with the facts of type `F` that
-    /// travel up among the data, in order.
-    type Up<F>: Held;
-    /// What crosses the side going down.
-    type Down: Held;
-    /// What a pull on this side can name. A plain side has nothing to name
-    /// and uses [`Never`]. A [`Keyed`] side names one key.
-    type Key: Copy + Ord + Debug + Fork;
-    /// True when what crosses is lent, not handed over: the giver keeps the
-    /// bytes, the taker says how many it used, and the rest stays in the
-    /// giver.
-    const LENT: bool;
-    /// The fact in something going up, when it is one.
-    fn fact<F>(up: &Self::Up<F>) -> Option<&F>;
-}
-
-/// A kind whose promise allows loss. What is not taken on such a side may
-/// be given back to the memory and counted.
-pub trait Lossy: Kind {
-    /// Gives back the memory of something going up that will not be
-    /// delivered.
-    fn discard<F>(up: Self::Up<F>, mem: &mut Mem<'_>);
-}
-
-/// One thing going up a plain side: a piece of data, or a fact about what
-/// the giver saw. Facts keep their place among the data.
+/// One thing going up a side: a piece of the side's data, or a fact about
+/// what the giver saw. Facts keep their place among the data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
 pub enum Rise<T, F> {
     /// Data of the side's kind.
-    Item(T),
+    Item(#[fork] T),
     /// A fact. A fact is always taken, whatever the taker said it takes.
     Fact(F),
 }
 
 impl<T: Held, F> Held for Rise<T, F> {
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool {
+    const LENT: bool = T::LENT;
+
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
         match self {
             Rise::Item(item) => item.hand(mem, to),
             Rise::Fact(_) => true,
@@ -109,33 +122,26 @@ impl<T: Held, F> Held for Rise<T, F> {
     }
 }
 
-/// Whole link frames.
-///
-/// Promise: every frame given is a frame that was taken, whole. Frames may
-/// be lost. With `sent` the sequence taken on one end and `got` the
-/// sequence given on the other, every element of `got` is an element of
-/// `sent`.
-#[derive(Clone, Copy, Debug)]
-pub struct Frames;
-
-impl Kind for Frames {
-    type Up<F> = Rise<Buffer, F>;
-    type Down = Buffer;
-    type Key = Never;
-    const LENT: bool = false;
-    fn fact<F>(up: &Self::Up<F>) -> Option<&F> {
-        match up {
+impl<T, F> Tells<F> for Rise<T, F> {
+    fn fact(&self) -> Option<&F> {
+        match self {
             Rise::Fact(fact) => Some(fact),
             Rise::Item(_) => None,
         }
     }
 }
 
-impl Lossy for Frames {
-    fn discard<F>(up: Self::Up<F>, mem: &mut Mem<'_>) {
-        if let Rise::Item(frame) = up {
-            mem.free(frame);
+impl<T: Lossy, F> Lossy for Rise<T, F> {
+    fn discard<B: Backing>(self, mem: &mut Mem<B>) {
+        if let Rise::Item(item) = self {
+            item.discard(mem);
         }
+    }
+}
+
+impl Lossy for Buffer {
+    fn discard<B: Backing>(self, mem: &mut Mem<B>) {
+        mem.free(self);
     }
 }
 
@@ -144,43 +150,20 @@ impl Lossy for Frames {
 pub struct Datagram<Addr> {
     /// The other end.
     pub addr: Addr,
+    #[fork]
     /// The message.
     pub data: Buffer,
 }
 
 impl<Addr> Held for Datagram<Addr> {
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
         self.data.hand(mem, to)
     }
 }
 
-/// Whole messages with an address.
-///
-/// Promise: every datagram given is a datagram that was taken, whole and
-/// with its address. Datagrams may be lost, repeated, or given in any
-/// order. With `sent` and `got` as for [`Frames`], every element of `got`
-/// is an element of `sent`, and nothing more is promised.
-#[derive(Clone, Copy, Debug)]
-pub struct Datagrams<Addr>(PhantomData<Addr>);
-
-impl<Addr> Kind for Datagrams<Addr> {
-    type Up<F> = Rise<Datagram<Addr>, F>;
-    type Down = Datagram<Addr>;
-    type Key = Never;
-    const LENT: bool = false;
-    fn fact<F>(up: &Self::Up<F>) -> Option<&F> {
-        match up {
-            Rise::Fact(fact) => Some(fact),
-            Rise::Item(_) => None,
-        }
-    }
-}
-
-impl<Addr> Lossy for Datagrams<Addr> {
-    fn discard<F>(up: Self::Up<F>, mem: &mut Mem<'_>) {
-        if let Rise::Item(datagram) = up {
-            mem.free(datagram.data);
-        }
+impl<Addr> Lossy for Datagram<Addr> {
+    fn discard<B: Backing>(self, mem: &mut Mem<B>) {
+        mem.free(self.data);
     }
 }
 
@@ -199,56 +182,10 @@ pub enum Bytes {
 
 /// Lent bytes stay with the giver, so nothing is charged to the taker.
 impl Held for Bytes {
-    fn hand(&self, _mem: &mut Mem<'_>, _to: AccountId) -> bool {
-        true
-    }
-}
-
-/// Bytes in order.
-///
-/// Promise: the bytes used by the taker, joined in the order they were
-/// used, are a prefix of the bytes the far end wrote, each byte once. After
-/// [`Bytes::End`] the two are equal. After `End` or [`Bytes::Reset`]
-/// nothing more is given.
-///
-/// The side is lent ([`Kind::LENT`]): a taker that uses only part of what
-/// it was lent leaves the rest in the giver.
-#[derive(Clone, Copy, Debug)]
-pub struct Stream;
-
-impl Kind for Stream {
-    type Up<F> = Rise<Bytes, F>;
-    type Down = Bytes;
-    type Key = Never;
     const LENT: bool = true;
-    fn fact<F>(up: &Self::Up<F>) -> Option<&F> {
-        match up {
-            Rise::Fact(fact) => Some(fact),
-            Rise::Item(_) => None,
-        }
-    }
-}
 
-/// Whole typed requests going up and whole typed replies going down.
-///
-/// Promise: in each direction, the sequence given equals the sequence
-/// taken: in order, each once, none lost.
-///
-/// `Messages<Never, Never>` is a side nothing can cross: the upper side of
-/// a machine with nothing above it.
-#[derive(Clone, Copy, Debug)]
-pub struct Messages<In, Out>(PhantomData<(In, Out)>);
-
-impl<In: Held, Out: Held> Kind for Messages<In, Out> {
-    type Up<F> = Rise<In, F>;
-    type Down = Out;
-    type Key = Never;
-    const LENT: bool = false;
-    fn fact<F>(up: &Self::Up<F>) -> Option<&F> {
-        match up {
-            Rise::Fact(fact) => Some(fact),
-            Rise::Item(_) => None,
-        }
+    fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
+        true
     }
 }
 
@@ -267,13 +204,15 @@ pub enum Told<K, T> {
     /// The key's line has something. A key not seen before is opened.
     Ready(K),
     /// The next thing of the key's line.
-    Item(K, T),
+    Item(K, #[fork] T),
     /// The key's line is empty.
     Dry(K),
 }
 
 impl<K, T: Held> Held for Told<K, T> {
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool {
+    const LENT: bool = T::LENT;
+
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
         match self {
             Told::Item(_, item) => item.hand(mem, to),
             Told::Ready(_) | Told::Dry(_) => true,
@@ -281,24 +220,89 @@ impl<K, T: Held> Held for Told<K, T> {
     }
 }
 
-/// One side of kind `S` for each key: the streams of a connection, the
-/// replies of each request.
-///
-/// Promise: for each key, the `Item`s given for it keep the promise of
-/// `S`. Keys do not wait for each other: a key that is not pulled keeps
-/// its line in the giver and the other keys carry on.
-#[derive(Clone, Copy, Debug)]
-pub struct Keyed<K, S>(PhantomData<(K, S)>);
-
-impl<K: Copy + Ord + Debug + Fork, S: Kind> Kind for Keyed<K, S> {
-    type Up<F> = Told<K, S::Up<F>>;
-    type Down = Told<K, S::Down>;
-    type Key = K;
-    const LENT: bool = S::LENT;
-    fn fact<F>(up: &Self::Up<F>) -> Option<&F> {
-        match up {
-            Told::Item(_, inner) => S::fact(inner),
+impl<K, T: Tells<F>, F> Tells<F> for Told<K, T> {
+    fn fact(&self) -> Option<&F> {
+        match self {
+            Told::Item(_, item) => item.fact(),
             Told::Ready(_) | Told::Dry(_) => None,
         }
     }
+}
+
+/// Whole link frames.
+///
+/// Promise: every frame given is a frame that was taken, whole. Frames may
+/// be lost. Every element of `got` is an element of `sent`.
+pub mod frames {
+    use super::{Buffer, Rise};
+
+    /// A frame going up, or a fact of type `F`.
+    pub type Up<F> = Rise<Buffer, F>;
+    /// A frame going down.
+    pub type Down = Buffer;
+}
+
+/// Whole messages with an address.
+///
+/// Promise: every datagram given is a datagram that was taken, whole and
+/// with its address. Datagrams may be lost, repeated, or given in any
+/// order. Every element of `got` is an element of `sent`, and nothing more
+/// is promised.
+pub mod datagrams {
+    use super::{Datagram, Rise};
+
+    /// A datagram going up, or a fact of type `F`.
+    pub type Up<Addr, F> = Rise<Datagram<Addr>, F>;
+    /// A datagram going down.
+    pub type Down<Addr> = Datagram<Addr>;
+}
+
+/// Bytes in order.
+///
+/// Promise: the bytes used by the taker, joined in the order they were
+/// used, are a prefix of the bytes the far end wrote, each byte once.
+/// After [`Bytes::End`](super::Bytes::End) the two are equal. After `End`
+/// or [`Bytes::Reset`](super::Bytes::Reset) nothing more is given.
+///
+/// The side is lent: a taker that uses only part of what it was lent
+/// leaves the rest in the giver.
+pub mod stream {
+    use super::{Bytes, Rise};
+
+    /// Lent bytes or an end going up, or a fact of type `F`.
+    pub type Up<F> = Rise<Bytes, F>;
+    /// Lent bytes or an end going down.
+    pub type Down = Bytes;
+}
+
+/// Whole typed requests going up and whole typed replies going down.
+///
+/// Promise: in each direction `got` is a prefix of `sent`: in order, each
+/// once, none lost.
+///
+/// `messages::Up<Never, F>` and `messages::Down<Never>` are a side no data
+/// can cross: the upper side of a machine with nothing above it.
+pub mod messages {
+    use super::Rise;
+
+    /// A request going up, or a fact of type `F`.
+    pub type Up<In, F> = Rise<In, F>;
+    /// A reply going down.
+    pub type Down<Out> = Out;
+}
+
+/// One side of another kind for each key: the streams of a connection,
+/// the replies of each request. `keyed::Up<K, stream::Up<F>>` is the
+/// upward half of a stream for each key `K`.
+///
+/// Promise: for each key, the `Item`s given for it keep the promise of the
+/// kind inside. Keys do not wait for each other: a key that is not pulled
+/// keeps its line in the giver and the other keys carry on.
+pub mod keyed {
+    use super::Told;
+
+    /// What goes up for key `K`. `Inner` is the inner kind's `Up`.
+    pub type Up<K, Inner> = Told<K, Inner>;
+    /// What goes down for key `K`. `Inner` is the inner kind's `Down`.
+    pub type Down<K, Inner> = Told<K, Inner>;
 }

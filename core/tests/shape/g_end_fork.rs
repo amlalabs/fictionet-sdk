@@ -6,7 +6,7 @@ use crate::c_memory::{A, B, blocked, frames_for};
 use crate::machines::{Holder, Once};
 use crate::{T0, byte, of_key, run, step};
 
-fn holder(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Holder> {
+fn holder(_key: &u8, _cx: &Cx) -> Option<Holder> {
     Some(Holder::default())
 }
 
@@ -86,10 +86,9 @@ fn a_fork_and_its_original_agree() {
         "the fork is taken with a waiter in the line"
     );
 
-    let mut on_heap = original.fork();
-    let mut bytes = vec![0u8; 1 << 16];
+    let mut on_heap = original.clone();
     let mut on_fixed = original
-        .fork_onto(&mut bytes)
+        .fork_onto(vec![0u8; 1 << 16].into_boxed_slice())
         .expect("the memory is large enough");
 
     let mut all = first;
@@ -125,7 +124,7 @@ fn a_fork_and_its_original_agree() {
 /// the same key later gets a new child.
 #[test]
 fn a_finished_child_is_removed_and_its_account_closed() {
-    let make = |_key: &u8, _cx: &mut Cx<'_, '_>| Some(Once::default());
+    let make = |_key: &u8, _cx: &Cx| Some(Once::default());
     let mut driver = Driver::new(
         Each::new(By {
             route: byte(0),

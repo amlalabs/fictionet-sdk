@@ -2,7 +2,7 @@
 //! second, the outer `Each` is keyed by a protocol byte, and one arm of
 //! its `Either` is a whole `Each` tree with an account of its own.
 
-use fictionet_core::{Buffer, By, Chosen, Cx, Driver, Each, Either, Mem, Rise};
+use fictionet_core::{Backing, Buffer, By, Chosen, Cx, Driver, Each, Either, Mem, Rise, Route};
 
 use crate::machines::{Echo, Worker};
 use crate::stack::Note;
@@ -12,26 +12,31 @@ use crate::{T0, byte, run};
 const UDP: u8 = 17;
 const TCP: u8 = 6;
 
-fn echo(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Echo> {
+fn echo(_key: &u8, _cx: &Cx) -> Option<Echo> {
     Some(Echo::default())
 }
 
-fn worker(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Worker> {
+fn worker(_key: &u8, _cx: &Cx) -> Option<Worker> {
     Some(Worker::default())
 }
 
 /// Flat: one table, keyed by protocol and port, each child one of two.
-fn pair(mem: &Mem<'_>, up: &Rise<Buffer, Note>) -> Option<(u8, u8)> {
-    match up {
-        Rise::Item(frame) => match mem.bytes(frame) {
-            [protocol, port, ..] => Some((*protocol, *port)),
-            _ => None,
-        },
-        Rise::Fact(_) => None,
+#[derive(Clone, Copy)]
+struct Pair;
+
+impl Route<(u8, u8), Rise<Buffer, Note>> for Pair {
+    fn route<B: Backing>(&self, mem: &Mem<B>, up: &Rise<Buffer, Note>) -> Option<(u8, u8)> {
+        match up {
+            Rise::Item(frame) => match mem.bytes(frame) {
+                [protocol, port, ..] => Some((*protocol, *port)),
+                _ => None,
+            },
+            Rise::Fact(_) => None,
+        }
     }
 }
 
-fn flat_child(key: &(u8, u8), _cx: &mut Cx<'_, '_>) -> Option<Either<Echo, Worker>> {
+fn flat_child(key: &(u8, u8), _cx: &Cx) -> Option<Either<Echo, Worker>> {
     match key.0 {
         UDP => Some(Either::A(Echo::default())),
         TCP => Some(Either::B(Worker::default())),
@@ -45,7 +50,7 @@ macro_rules! nested {
     ($limit:expr) => {
         Each::new(By {
             route: byte(0),
-            make: |protocol: &u8, _cx: &mut Cx<'_, '_>| match *protocol {
+            make: |protocol: &u8, _cx: &Cx| match *protocol {
                 UDP => Some(Either::<_, _, Chosen>::A(
                     Each::new(By {
                         route: byte(1),
@@ -76,7 +81,7 @@ fn traffic() -> Vec<Vec<u8>> {
 fn flat_and_nested_agree() {
     let mut flat = Driver::new(
         Each::new(By {
-            route: pair,
+            route: Pair,
             make: flat_child,
         }),
         Mem::heap(1 << 18),

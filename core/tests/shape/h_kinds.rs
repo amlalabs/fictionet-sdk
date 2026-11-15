@@ -4,7 +4,7 @@
 //! stream back into datagrams, with the same machines stacked on it
 //! again.
 
-use fictionet_core::{Driver, Frames, Machine, Mem, Over};
+use fictionet_core::{Driver, Heap, Machine, Mem, Over, frames};
 
 use crate::far::Far;
 use crate::machines::Carry;
@@ -28,12 +28,14 @@ pub fn messages(count: usize) -> Vec<Vec<u8>> {
 /// Sends every message through the far end, with the frames of each
 /// batch out of order and some of them twice, and checks that the echo at
 /// the top answered each message once, in order.
-pub fn echoes_each_message_once_in_order<R: Machine<Lower = Frames>>(
+pub fn echoes_each_message_once_in_order<
+    R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
+>(
     root: R,
     layers: usize,
     piece: usize,
     count: usize,
-) -> Driver<'static, R> {
+) -> Driver<R, Heap> {
     let mut driver = Driver::new(root, Mem::heap(1 << 20));
     let mut far = Far::new(layers, piece);
     let sent = messages(count);

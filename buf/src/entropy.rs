@@ -1,5 +1,6 @@
 use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng, TryRng};
+use sha2::{Digest, Sha256};
 use std::net::{IpAddr, SocketAddr};
 
 /// A protocol identity that names an independent random stream.
@@ -27,14 +28,12 @@ pub enum Label<'a> {
     Named(&'static str),
 }
 
-/// A ChaCha20 random stream, read in order. A proc of a
-/// world that draws holds its own.
-///
-/// It is plain state, owned by whoever reads it, so a fork of it draws
-/// the same bytes next as the original.
+/// An owned ChaCha20 stream. Cloning it preserves the next bytes drawn.
+#[derive(Clone)]
 pub struct Stream {
     rng: ChaCha20Rng,
     bytes: [u8; 64],
+    // The next unread byte, from zero through the block length.
     at: usize,
 }
 
@@ -48,63 +47,61 @@ impl Stream {
         }
     }
 
-    /// Derives a stream from this stream's original key and a protocol
-    /// identity. Neither the parent's position nor calls for other labels
-    /// affect its bytes, and making a child consumes no parent bytes.
+    /// Derives a stream from the original seed and a protocol identity.
+    /// Neither stream's position changes, and other labels do not affect it.
     pub fn child(&self, label: Label<'_>) -> Self {
-        let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+        let mut hash = Sha256::new();
         hash.update(b"fictionet.stream.child.v1\0");
-        hash.update(&self.rng.get_seed());
+        hash.update(self.rng.get_seed());
         match label {
             Label::Host(address) => {
-                hash.update(&[0]);
+                hash.update([0]);
                 hash_ip(&mut hash, address);
             }
             Label::Program(number) => {
-                hash.update(&[1]);
-                hash.update(&number.to_le_bytes());
+                hash.update([1]);
+                hash.update(number.to_le_bytes());
             }
             Label::Tcp { local, remote, nth } => {
-                hash.update(&[2]);
+                hash.update([2]);
                 hash_socket(&mut hash, local);
                 hash_socket(&mut hash, remote);
-                hash.update(&nth.to_le_bytes());
+                hash.update(nth.to_le_bytes());
             }
             Label::Udp(address) => {
-                hash.update(&[3]);
+                hash.update([3]);
                 hash_socket(&mut hash, address);
             }
             Label::Quic(id) => {
-                hash.update(&[4]);
-                hash.update(&(id.len() as u64).to_le_bytes());
+                hash.update([4]);
+                hash.update((id.len() as u64).to_le_bytes());
                 hash.update(id);
             }
             Label::Child(number) => {
-                hash.update(&[5]);
-                hash.update(&number.to_le_bytes());
+                hash.update([5]);
+                hash.update(number.to_le_bytes());
             }
             Label::Lookup(number) => {
-                hash.update(&[6]);
-                hash.update(&number.to_le_bytes());
+                hash.update([6]);
+                hash.update(number.to_le_bytes());
             }
             Label::Named(name) => {
-                hash.update(&[7]);
-                hash.update(&(name.len() as u64).to_le_bytes());
+                hash.update([7]);
+                hash.update((name.len() as u64).to_le_bytes());
                 hash.update(name.as_bytes());
             }
         }
-        Self::new(<[u8; 32]>::try_from(hash.finish().as_ref()).unwrap())
+        Self::new(<[u8; 32]>::from(hash.finalize()))
     }
 
-    /// Fills every byte of `out` from the stream, advancing it by exactly
-    /// the length of `out`.
+    /// Fills every byte of `out`, advancing by exactly its length.
     pub fn fill(&mut self, mut out: &mut [u8]) {
         while !out.is_empty() {
-            if self.at == 64 {
+            if self.at == self.bytes.len() {
                 self.rng.fill_bytes(&mut self.bytes);
                 self.at = 0;
             }
-            let n = out.len().min(64 - self.at);
+            let n = out.len().min(self.bytes.len() - self.at);
             out[..n].copy_from_slice(&self.bytes[self.at..self.at + n]);
             self.at += n;
             out = &mut out[n..];
@@ -137,25 +134,25 @@ impl Stream {
     }
 }
 
-fn hash_ip(hash: &mut ring::digest::Context, address: IpAddr) {
+fn hash_ip(hash: &mut Sha256, address: IpAddr) {
     match address {
         IpAddr::V4(address) => {
-            hash.update(&[4]);
-            hash.update(&address.octets());
+            hash.update([4]);
+            hash.update(address.octets());
         }
         IpAddr::V6(address) => {
-            hash.update(&[6]);
-            hash.update(&address.octets());
+            hash.update([6]);
+            hash.update(address.octets());
         }
     }
 }
 
-fn hash_socket(hash: &mut ring::digest::Context, address: SocketAddr) {
+fn hash_socket(hash: &mut Sha256, address: SocketAddr) {
     hash_ip(hash, address.ip());
-    hash.update(&address.port().to_le_bytes());
+    hash.update(address.port().to_le_bytes());
     if let SocketAddr::V6(address) = address {
-        hash.update(&address.flowinfo().to_le_bytes());
-        hash.update(&address.scope_id().to_le_bytes());
+        hash.update(address.flowinfo().to_le_bytes());
+        hash.update(address.scope_id().to_le_bytes());
     }
 }
 
@@ -196,21 +193,7 @@ impl std::fmt::Debug for Stream {
     }
 }
 
-/// A fork continues from the same place: the generator's state is plain
-/// data, copied whole.
-impl crate::Fork for Stream {
-    fn fork(&self) -> Stream {
-        Stream {
-            rng: self.rng.clone(),
-            bytes: self.bytes,
-            at: self.at,
-        }
-    }
-}
-
-/// Two streams are equal when they draw the same bytes from here on: the
-/// same generator at the same place, and the same bytes left of its last
-/// block.
+/// Equality means the same bytes remain to be drawn.
 impl PartialEq for Stream {
     fn eq(&self, other: &Stream) -> bool {
         self.rng == other.rng && self.bytes[self.at..] == other.bytes[other.at..]
@@ -228,20 +211,14 @@ impl std::hash::Hash for Stream {
     }
 }
 
-/// A stream holds no charge.
-impl crate::Audit for Stream {
-    fn audit(&self, _: &mut crate::Held) {}
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Fork;
 
     #[test]
     fn children_do_not_consume_or_depend_on_parent_draws() {
         let mut parent = Stream::new([3; 32]);
-        let mut untouched = parent.fork();
+        let mut untouched = parent.clone();
         let mut first = parent.child(Label::Quic(b"first"));
         let mut extra = parent.child(Label::Quic(b"extra"));
         extra.fill(&mut [0; 79]);
@@ -261,14 +238,26 @@ mod tests {
     #[test]
     fn labels_separate_protocols_and_connection_counts() {
         let parent = Stream::new([7; 32]);
-        let local: SocketAddr = "127.0.0.1:1000".parse().unwrap();
-        let remote: SocketAddr = "127.0.0.2:2000".parse().unwrap();
+        let local = SocketAddr::from(([127, 0, 0, 1], 1000));
+        let remote = SocketAddr::from(([127, 0, 0, 2], 2000));
         let labels = [
             Label::Host(local.ip()),
             Label::Program(1),
-            Label::Tcp { local, remote, nth: 0 },
-            Label::Tcp { local, remote, nth: 1 },
-            Label::Tcp { local: remote, remote: local, nth: 0 },
+            Label::Tcp {
+                local,
+                remote,
+                nth: 0,
+            },
+            Label::Tcp {
+                local,
+                remote,
+                nth: 1,
+            },
+            Label::Tcp {
+                local: remote,
+                remote: local,
+                nth: 0,
+            },
             Label::Udp(local),
             Label::Quic(b"one"),
             Label::Child(1),
@@ -289,12 +278,12 @@ mod tests {
     fn fork_and_rand_reads_keep_partial_bytes() {
         let mut stream = Stream::new([5; 32]);
         let mut expected = [0; 141];
-        stream.fork().fill(&mut expected);
+        stream.clone().fill(&mut expected);
         let mut prefix = [0; 3];
         stream.fill(&mut prefix);
         assert_eq!(prefix, expected[..3]);
         assert_eq!(stream.next_u32().to_le_bytes(), expected[3..7]);
-        let mut fork = stream.fork();
+        let mut fork = stream.clone();
         assert_eq!(stream.next_u64().to_le_bytes(), expected[7..15]);
         let mut tail = [0; 126];
         stream.fill_bytes(&mut tail);
@@ -304,4 +293,3 @@ mod tests {
         assert_eq!(forked, expected[7..]);
     }
 }
-

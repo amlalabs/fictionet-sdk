@@ -1,0 +1,15 @@
+# Parsers and encoders as plain state machines: the two traits every codec
+# has, the small machines codecs are built from, `layout!` for fixed
+# layouts, and checksums, base64, BER and LEB128. It uses the `core`
+# library alone: no allocation and no other crate.
+[package]
+name = "fictionet-codec"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Parsers and encoders for Fictionet as plain state machines."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
