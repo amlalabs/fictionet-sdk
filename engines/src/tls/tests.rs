@@ -461,6 +461,130 @@ fn incorrect_finished_and_finished_crossing_a_key_boundary_never_connect() -> Te
     Ok(())
 }
 
+#[test]
+fn key_update_with_trailing_bytes_cannot_replace_the_read_key() -> TestResult {
+    let (mut server, trust) = server()?;
+    let mut client = client(&trust)?;
+    supply(&mut server, Bytes::empty())?;
+    exchange(&mut server, &mut client, 11)?;
+    let before = server.client_application;
+    let record = protected(&server, &[24, 0, 0, 1, 0, 24, 0, 0, 1, 0], 22)?;
+    rejected_without_application(&mut server, record)?;
+    assert!(before.iter().eq(server.client_application.iter()));
+    Ok(())
+}
+
+#[test]
+fn invalid_record_tags_and_exhausted_sequences_never_release_application_bytes() -> TestResult {
+    for exhausted in [false, true] {
+        let (mut server, trust) = server()?;
+        let mut client = client(&trust)?;
+        supply(&mut server, Bytes::empty())?;
+        exchange(&mut server, &mut client, 13)?;
+        if exhausted {
+            server.read_sequence = u64::MAX;
+        }
+        let mut record = protected(&server, b"authenticated bytes", 23)?;
+        if !exhausted {
+            let byte = record.as_mut().last_mut().ok_or("tag byte")?;
+            *byte ^= 1;
+        }
+        let sequence = server.read_sequence;
+        rejected_without_application(&mut server, record)?;
+        assert!(server.read_sequence >= sequence);
+    }
+    Ok(())
+}
+
+#[test]
+fn declining_psk_still_requires_modes_and_the_last_extension_position() -> TestResult {
+    let (_, trust) = server()?;
+    let mut peer = client(&trust)?;
+    let mut original = Bytes::empty();
+    let mut writer = Cursor::new(original.as_mut());
+    peer.write_tls(&mut writer)
+        .map_err(|_| "ClientHello write")?;
+    let header =
+        read::<wire::HandshakeHeader>(original.as_ref().get(5..9).ok_or("ClientHello envelope")?)
+            .map_err(|_| "ClientHello header")?;
+    let end = usize::try_from(header.length)
+        .map_err(|_| "ClientHello length")?
+        .checked_add(9)
+        .ok_or("ClientHello end")?;
+    let body = original.as_ref().get(9..end).ok_or("ClientHello body")?;
+    let hello = read::<wire::ClientHello13>(body).map_err(|_| "ClientHello parse")?;
+    let extension_at = hello
+        .extensions
+        .entries
+        .span
+        .start
+        .checked_sub(2)
+        .ok_or("extension vector")?;
+    for last in [false, true] {
+        for modes in [false, true] {
+            let (mut server, _) = server()?;
+            let mut message = Bytes::empty();
+            let mut at = 4;
+            put(
+                message.as_mut(),
+                &mut at,
+                body.get(..extension_at).ok_or("ClientHello prefix")?,
+            )
+            .map_err(|_| "ClientHello prefix copy")?;
+            let length_at = at;
+            put(message.as_mut(), &mut at, &[0, 0]).map_err(|_| "extension length space")?;
+            let entries_at = at;
+            for extension in hello.extensions.entries.items(body) {
+                if extension.kind != 45 {
+                    let data = extension.data.of(body).ok_or("extension bytes")?;
+                    put(message.as_mut(), &mut at, &extension.kind.to_be_bytes())
+                        .map_err(|_| "extension kind")?;
+                    put(
+                        message.as_mut(),
+                        &mut at,
+                        &u16::try_from(data.len())
+                            .map_err(|_| "extension length")?
+                            .to_be_bytes(),
+                    )
+                    .map_err(|_| "extension length")?;
+                    put(message.as_mut(), &mut at, data).map_err(|_| "extension body")?;
+                }
+            }
+            if modes {
+                put(message.as_mut(), &mut at, &[0, 45, 0, 2, 1, 1]).map_err(|_| "PSK modes")?;
+            }
+            put(
+                message.as_mut(),
+                &mut at,
+                &[0, 41, 0, 44, 0, 7, 0, 1, 7, 0, 0, 0, 0, 0, 33, 32],
+            )
+            .map_err(|_| "PSK identity and binder prefix")?;
+            put(message.as_mut(), &mut at, &[0; 32]).map_err(|_| "declined PSK binder")?;
+            if !last {
+                put(message.as_mut(), &mut at, &[0xfa, 0xfa, 0, 0])
+                    .map_err(|_| "trailing extension")?;
+            }
+            let entries_length = at.checked_sub(entries_at).ok_or("entries length")?;
+            put(
+                message.as_mut(),
+                &mut { length_at },
+                &u16::try_from(entries_length)
+                    .map_err(|_| "entries length")?
+                    .to_be_bytes(),
+            )
+            .map_err(|_| "extension vector length")?;
+            let body_length = length24(at.checked_sub(4).ok_or("handshake body length")?)
+                .map_err(|_| "handshake length")?;
+            put(message.as_mut(), &mut 0, &[1]).map_err(|_| "handshake kind")?;
+            put(message.as_mut(), &mut 1, &body_length).map_err(|_| "handshake length")?;
+            let result =
+                server.client_hello(message.as_ref().get(..at).ok_or("handshake message")?, true);
+            assert!(result.is_ok() == (last && modes));
+        }
+    }
+    Ok(())
+}
+
 fn serve_peer(server: &mut Server, stream: &mut std::net::TcpStream) -> TestResult {
     supply(server, Bytes::empty())?;
     let mut responded = false;
@@ -578,12 +702,12 @@ fn openssl_and_curl_can_request_and_receive_https() -> TestResult {
             .stderr(std::process::Stdio::piped())
             .spawn()
             .map_err(|_| "external peer spawn")?;
-        if let Some(mut input) = child.stdin.take() {
-            if openssl {
-                input
-                    .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
-                    .map_err(|_| "OpenSSL request")?;
-            }
+        if let Some(mut input) = child.stdin.take()
+            && openssl
+        {
+            input
+                .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .map_err(|_| "OpenSSL request")?;
         }
         let (mut stream, _) = listener.accept().map_err(|_| "peer accept")?;
         stream

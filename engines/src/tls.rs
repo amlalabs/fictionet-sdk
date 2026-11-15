@@ -265,6 +265,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash, K: KeyExchange, S: Sign, R:
         let mut version = false;
         let mut group = false;
         let mut signature = false;
+        let mut psk = false;
+        let mut psk_modes = false;
         let mut offer = &[][..];
         let mut result = Ok(());
         for extension in hello.extensions.entries.items(body) {
@@ -305,6 +307,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash, K: KeyExchange, S: Sign, R:
                             }
                             Err(error) => result = Err(error),
                         },
+                        41 => {
+                            psk = true;
+                            result = if extension.data.end != hello.extensions.entries.span.end {
+                                Err(Error::IllegalParameter)
+                            } else {
+                                read::<wire::OfferedPsks>(data).map(|_| ())
+                            };
+                        }
+                        45 => {
+                            result = read::<wire::PskModes>(data).map(|_| ());
+                            psk_modes = result.is_ok();
+                        }
                         // Early data requires PSK selection, which this path declines.
                         42 => result = Err(Error::HandshakeFailure),
                         _ => {}
@@ -313,6 +327,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash, K: KeyExchange, S: Sign, R:
             }
         }
         result?;
+        if psk && !psk_modes {
+            return Err(Error::MissingExtension);
+        }
         if !version {
             return Err(Error::ProtocolVersion);
         }
@@ -616,32 +633,33 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash, K: KeyExchange, S: Sign, R:
         let mut result = Ok(());
         while running {
             running = false;
-            if self.record_used < self.record_length && result.is_ok() {
-                if let Some(byte) = piece.next() {
-                    did = true;
-                    result = put(buffer.as_mut(), &mut self.record_used, &[byte]);
-                    if result.is_ok() && self.record_used == 5 {
-                        result = match buffer
-                            .as_ref()
-                            .get(..5)
-                            .ok_or(Error::DecodeError)
-                            .and_then(read::<wire::RecordHeader>)
-                        {
-                            Ok(header) => {
-                                self.record_length = usize::from(header.length).saturating_add(5);
-                                if self.record_length > buffer.as_ref().len() {
-                                    Err(Error::Capacity)
-                                } else if header.length > 16640 {
-                                    Err(Error::RecordOverflow)
-                                } else {
-                                    Ok(())
-                                }
+            if self.record_used < self.record_length
+                && result.is_ok()
+                && let Some(byte) = piece.next()
+            {
+                did = true;
+                result = put(buffer.as_mut(), &mut self.record_used, &[byte]);
+                if result.is_ok() && self.record_used == 5 {
+                    result = match buffer
+                        .as_ref()
+                        .get(..5)
+                        .ok_or(Error::DecodeError)
+                        .and_then(read::<wire::RecordHeader>)
+                    {
+                        Ok(header) => {
+                            self.record_length = usize::from(header.length).saturating_add(5);
+                            if self.record_length > buffer.as_ref().len() {
+                                Err(Error::Capacity)
+                            } else if header.length > 16640 {
+                                Err(Error::RecordOverflow)
+                            } else {
+                                Ok(())
                             }
-                            Err(error) => Err(error),
-                        };
-                    }
-                    running = result.is_ok() && self.record_used < self.record_length;
+                        }
+                        Err(error) => Err(error),
+                    };
                 }
+                running = result.is_ok() && self.record_used < self.record_length;
             }
         }
         if !piece.is_empty() {
@@ -954,11 +972,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash, K: KeyExchange, S: Sign, R:
             && self.incoming.is_empty()
             && !self.record.is_empty()
             && !matches!(self.state, State::Closed | State::Failed)
+            && let Some(piece) = inputs.next()
         {
-            if let Some(piece) = inputs.next() {
-                self.incoming = Held::Bytes(piece);
-                did = true;
-            }
+            self.incoming = Held::Bytes(piece);
+            did = true;
         }
         self.drive(now, did)
     }
@@ -972,15 +989,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash, K: KeyExchange, S: Sign, R:
         if self.outgoing.is_none()
             && !matches!(self.state, State::Closed | State::Failed)
             && (self.record.is_empty() || self.transmit.is_empty())
+            && let Some(buffer) = inputs.next()
         {
-            if let Some(buffer) = inputs.next() {
-                if self.record.is_empty() {
-                    self.record = Held::Bytes(buffer);
-                } else {
-                    self.transmit = Held::Bytes(buffer);
-                }
-                did = true;
+            if self.record.is_empty() {
+                self.record = Held::Bytes(buffer);
+            } else {
+                self.transmit = Held::Bytes(buffer);
             }
+            did = true;
         }
         self.drive(now, did)
     }
@@ -995,13 +1011,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash, K: KeyExchange, S: Sign, R:
             && !self.transmit.is_empty()
             && !self.update_response
             && !matches!(self.state, State::Closed | State::Failed)
+            && let Some(command) = inputs.next()
         {
-            if let Some(command) = inputs.next() {
-                if let Err(error) = self.command(command) {
-                    self.fail(error);
-                }
-                did = true;
+            if let Err(error) = self.command(command) {
+                self.fail(error);
             }
+            did = true;
         }
         self.drive(now, did)
     }
