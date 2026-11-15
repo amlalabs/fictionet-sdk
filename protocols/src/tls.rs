@@ -1325,6 +1325,7 @@ layout! {
 mod tests {
     use super::*;
     use crate::drive::{Kept, Tree, emit_in};
+    use std::vec::Vec;
     use core::fmt::Debug;
 
     fn span(bytes: &[u8]) -> Span {

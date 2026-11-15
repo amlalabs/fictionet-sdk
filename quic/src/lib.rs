@@ -7,4 +7,6 @@
 //! time, and says which packets were lost, when it next wants to run, and
 //! how much may be in flight.
 
+extern crate alloc;
+
 pub mod recovery;
