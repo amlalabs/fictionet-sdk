@@ -16,3 +16,6 @@ fictionet-codec = { path = "../codec" }
 fictionet-protocols = { path = "../protocols" }
 fictionet-crypto = { path = "../crypto" }
 smoltcp = { path = "../smoltcp" }
+
+[dev-dependencies]
+hickory-proto = { version = "0.26.3", default-features = false, features = ["std"] }
