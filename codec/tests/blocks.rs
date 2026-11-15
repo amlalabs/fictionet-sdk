@@ -9,7 +9,7 @@ use fictionet_codec::emit::{Each, PutArray, PutBytes, PutLine, PutUint};
 use fictionet_codec::layout::{Int, Layout, Prefixed};
 use fictionet_codec::leb128::{self, Leb128, Leb128Error, PutLeb128};
 use fictionet_codec::parse::{
-    ReadArray, Be, Item, Le, LineError, Part, Repeat, Seq, Span, Uint, UintError, Until,
+    Be, Item, Le, LineError, Part, ReadArray, Repeat, Seq, Span, Uint, UintError, Until,
 };
 use fictionet_codec::{Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
@@ -82,7 +82,10 @@ fn arrays_round_trip_and_empty_arrays_leave_input_alone() -> Result<(), fictione
     assert_eq!(joined, input);
     let bytes = [3, 4, 5];
     let wire = same_in_any_room(|| PutArray::new(bytes));
-    assert_eq!(run(ReadArray::<3>::new(), &[&wire])?, vec![Fed::Last(bytes)]);
+    assert_eq!(
+        run(ReadArray::<3>::new(), &[&wire])?,
+        vec![Fed::Last(bytes)]
+    );
     let mut empty = ReadArray::<0>::new();
     let mut piece = Piece::new(bytes);
     empty.step(Time(0), &mut piece);

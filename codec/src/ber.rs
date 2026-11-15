@@ -234,7 +234,10 @@ impl Emit for PutBase128 {
         let mut written = 0usize;
         while written < out.len() && self.left != 0 {
             self.left = self.left.min(MOST_DIGITS as u8).saturating_sub(1);
-            let digit = match self.value.checked_shr(u32::from(self.left).saturating_mul(7)) {
+            let digit = match self
+                .value
+                .checked_shr(u32::from(self.left).saturating_mul(7))
+            {
                 Some(shifted) => shifted as u8 & 0x7f,
                 None => 0,
             };

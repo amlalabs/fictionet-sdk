@@ -29,7 +29,8 @@ impl Internet {
             let Some(&low) = data.first() else {
                 return;
             };
-            self.sum = fold_to_33(self.sum).saturating_add(u64::from(u16::from_be_bytes([high, low])));
+            self.sum =
+                fold_to_33(self.sum).saturating_add(u64::from(u16::from_be_bytes([high, low])));
             self.odd = None;
             at = 1;
         }

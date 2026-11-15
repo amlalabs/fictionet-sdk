@@ -36,8 +36,18 @@ impl PartialEq for Value<'_> {
     fn eq(&self, other: &Self) -> bool {
         match (*self, *other) {
             (Self::Number(a), Self::Number(b)) => a == b,
-            (Self::Bits { value: a, below: ab, width: aw },
-             Self::Bits { value: b, below: bb, width: bw }) => a == b && ab == bb && aw == bw,
+            (
+                Self::Bits {
+                    value: a,
+                    below: ab,
+                    width: aw,
+                },
+                Self::Bits {
+                    value: b,
+                    below: bb,
+                    width: bw,
+                },
+            ) => a == b && ab == bb && aw == bw,
             (Self::Flag(a), Self::Flag(b)) => a == b,
             (Self::Word(a), Self::Word(b)) => <str as PartialEq>::eq(a, b),
             (Self::Bytes(a), Self::Bytes(b)) | (Self::Text(a), Self::Text(b)) => {
@@ -56,18 +66,18 @@ impl fmt::Debug for Name {
 }
 
 fn debug_name(name: Name, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match name {
-            Name::Is(name) => {
-                f.write_str("Is(")?;
-                <str as fmt::Debug>::fmt(name, f)?;
-                f.write_str(")")
-            },
-            Name::Nth(nth) => {
-                f.write_str("Nth(")?;
-                fmt::Debug::fmt(&nth, f)?;
-                f.write_str(")")
-            },
+    match name {
+        Name::Is(name) => {
+            f.write_str("Is(")?;
+            <str as fmt::Debug>::fmt(name, f)?;
+            f.write_str(")")
         }
+        Name::Nth(nth) => {
+            f.write_str("Nth(")?;
+            fmt::Debug::fmt(&nth, f)?;
+            f.write_str(")")
+        }
+    }
 }
 
 impl fmt::Debug for Value<'_> {
@@ -77,40 +87,55 @@ impl fmt::Debug for Value<'_> {
 }
 
 fn debug_value(value: Value<'_>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match value {
-            Value::Number(number) => {
-                f.write_str("Number(")?;
-                fmt::Debug::fmt(&number, f)?;
-                f.write_str(")")
-            },
-            Value::Bits { value, below, width } => {
-                #[derive(Debug)]
-                #[expect(dead_code, reason = "Fields are read by the derived formatter.")]
-                struct Bits { value: u64, below: u32, width: u32 }
-                fmt::Debug::fmt(&Bits { value, below, width }, f)
-            }
-            Value::Flag(flag) => {
-                f.write_str("Flag(")?;
-                fmt::Debug::fmt(&flag, f)?;
-                f.write_str(")")
-            },
-            Value::Word(word) => {
-                f.write_str("Word(")?;
-                <str as fmt::Debug>::fmt(word, f)?;
-                f.write_str(")")
-            },
-            Value::Bytes(bytes) => {
-                f.write_str("Bytes(")?;
-                <[u8] as fmt::Debug>::fmt(bytes, f)?;
-                f.write_str(")")
-            },
-            Value::Text(text) => {
-                f.write_str("Text(")?;
-                <[u8] as fmt::Debug>::fmt(text, f)?;
-                f.write_str(")")
-            },
-            Value::Missing => f.write_str("Missing"),
+    match value {
+        Value::Number(number) => {
+            f.write_str("Number(")?;
+            fmt::Debug::fmt(&number, f)?;
+            f.write_str(")")
         }
+        Value::Bits {
+            value,
+            below,
+            width,
+        } => {
+            #[derive(Debug)]
+            #[expect(dead_code, reason = "Fields are read by the derived formatter.")]
+            struct Bits {
+                value: u64,
+                below: u32,
+                width: u32,
+            }
+            fmt::Debug::fmt(
+                &Bits {
+                    value,
+                    below,
+                    width,
+                },
+                f,
+            )
+        }
+        Value::Flag(flag) => {
+            f.write_str("Flag(")?;
+            fmt::Debug::fmt(&flag, f)?;
+            f.write_str(")")
+        }
+        Value::Word(word) => {
+            f.write_str("Word(")?;
+            <str as fmt::Debug>::fmt(word, f)?;
+            f.write_str(")")
+        }
+        Value::Bytes(bytes) => {
+            f.write_str("Bytes(")?;
+            <[u8] as fmt::Debug>::fmt(bytes, f)?;
+            f.write_str(")")
+        }
+        Value::Text(text) => {
+            f.write_str("Text(")?;
+            <[u8] as fmt::Debug>::fmt(text, f)?;
+            f.write_str(")")
+        }
+        Value::Missing => f.write_str("Missing"),
+    }
 }
 
 /// A tree of fields with positions in the caller's bytes.
@@ -242,13 +267,7 @@ pub fn laid_out<'a, L: Layout<'a>, V: View>(
     place: Place<'_>,
     output: &mut V,
 ) {
-    L::show(
-        value,
-        name,
-        place.fed,
-        rest(place.input, place.fed),
-        output,
-    );
+    L::show(value, name, place.fed, rest(place.input, place.fed), output);
 }
 
 /// Write a packet tree as indented text, preserving the first output error.
@@ -381,17 +400,17 @@ impl<W: fmt::Write> Print<W> {
                 let mut at = 0usize;
                 while at < text.len() && self.sound.is_ok() {
                     if let Some(byte) = text.get(at).copied() {
-                    match byte {
-                        b'"' | b'\\' => {
-                            self.character(char::from(92));
-                            self.character(char::from(byte));
+                        match byte {
+                            b'"' | b'\\' => {
+                                self.character(char::from(92));
+                                self.character(char::from(byte));
+                            }
+                            0x20..=0x7e => self.character(char::from(byte)),
+                            _ => {
+                                self.text("\\x");
+                                self.octet(byte);
+                            }
                         }
-                        0x20..=0x7e => self.character(char::from(byte)),
-                        _ => {
-                            self.text("\\x");
-                            self.octet(byte);
-                        }
-                    }
                     }
                     at = at.saturating_add(1);
                 }

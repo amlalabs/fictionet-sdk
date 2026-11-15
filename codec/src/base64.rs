@@ -111,12 +111,7 @@ impl Emit for Encode<'_> {
                             b'='
                         };
                         let fourth = if digits > 3 { symbol(c) } else { b'=' };
-                        self.group = [
-                            symbol(a >> 2),
-                            symbol((a << 4) | (b >> 4)),
-                            third,
-                            fourth,
-                        ];
+                        self.group = [symbol(a >> 2), symbol((a << 4) | (b >> 4)), third, fourth];
                         self.rest = crate::parse::rest(self.rest, self.rest.len().min(3));
                         self.at = 0;
                     }

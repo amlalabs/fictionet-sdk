@@ -533,19 +533,22 @@ impl Parse for FrameParser {
     fn show<V: View>(&self, found: &Frame, place: Place<'_>, view: &mut V) {
         let bytes = rest(place.input, place.fed);
         show_header(self.seen, place.fed, view);
-        let at = place.fed.saturating_add(HEADER_LEN).saturating_add(usize::from(matches!(
-            found.payload,
-            Payload::Data {
-                padding: Some(_),
-                ..
-            } | Payload::Headers {
-                padding: Some(_),
-                ..
-            } | Payload::PushPromise {
-                padding: Some(_),
-                ..
-            }
-        )));
+        let at = place
+            .fed
+            .saturating_add(HEADER_LEN)
+            .saturating_add(usize::from(matches!(
+                found.payload,
+                Payload::Data {
+                    padding: Some(_),
+                    ..
+                } | Payload::Headers {
+                    padding: Some(_),
+                    ..
+                } | Payload::PushPromise {
+                    padding: Some(_),
+                    ..
+                }
+            )));
         let padding = match found.payload {
             Payload::Data { data, padding } => {
                 show_bytes("data", data, bytes, place.fed, view);
@@ -618,7 +621,13 @@ impl Parse for FrameParser {
             }
         };
         if let Some(padding) = padding {
-            show_number("pad length", padding.len() as u32, place.fed.saturating_add(HEADER_LEN), 1, view);
+            show_number(
+                "pad length",
+                padding.len() as u32,
+                place.fed.saturating_add(HEADER_LEN),
+                1,
+                view,
+            );
             show_bytes("padding", padding, bytes, place.fed, view);
         }
     }
@@ -811,14 +820,29 @@ fn show_number<V: View>(name: &'static str, n: u32, start: usize, len: usize, vi
 }
 fn show_header<V: View>(header: FrameHeader, base: usize, view: &mut V) {
     show_number("length", header.length, base, 3, view);
-    show_number("type", u32::from(header.kind), base.saturating_add(3), 1, view);
-    show_number("flags", u32::from(header.flags), base.saturating_add(4), 1, view);
+    show_number(
+        "type",
+        u32::from(header.kind),
+        base.saturating_add(3),
+        1,
+        view,
+    );
+    show_number(
+        "flags",
+        u32::from(header.flags),
+        base.saturating_add(4),
+        1,
+        view,
+    );
     show_number("stream", header.stream, base.saturating_add(5), 4, view);
 }
 fn show_bytes<V: View>(name: &'static str, span: Span, bytes: &[u8], base: usize, view: &mut V) {
     view.field(
         Name::Is(name),
-        Span { start: span.start.saturating_add(base), end: span.end.saturating_add(base) },
+        Span {
+            start: span.start.saturating_add(base),
+            end: span.end.saturating_add(base),
+        },
         match span.of(bytes) {
             Some(b) => Value::Bytes(b),
             None => Value::Missing,

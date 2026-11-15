@@ -129,12 +129,7 @@ fn moved_views_preserve_values_and_printed_views_preserve_tree_shape()
     read(&mut Uint::<4, Be>::new(), &input, 0, &mut tree)?;
     for by in [0usize, 1, 1000] {
         let mut moved = Moved::new(Tree::default(), by);
-        read(
-            &mut Uint::<4, Be>::new(),
-            &input,
-            0,
-            &mut moved,
-        )?;
+        read(&mut Uint::<4, Be>::new(), &input, 0, &mut moved)?;
         let moved = moved.finish();
         for (far, near) in moved.leaves.iter().zip(&tree.leaves) {
             assert_eq!(far.value, near.value);
