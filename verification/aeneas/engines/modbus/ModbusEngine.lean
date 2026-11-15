@@ -21,7 +21,7 @@ set_option maxRecDepth 2048
 namespace modbus_engine
 
 /-- [modbus_engine::modbus::Phase]
-    Source: 'engines/src/modbus.rs', lines 57:0-63:1 -/
+    Source: 'engines/src/modbus.rs', lines 51:0-57:1 -/
 @[discriminant isize]
 inductive modbus.Phase where
 | Idle : modbus.Phase
@@ -31,7 +31,7 @@ inductive modbus.Phase where
 | Closed : modbus.Phase
 
 /-- [modbus_engine::modbus::Event]
-    Source: 'engines/src/modbus.rs', lines 66:0-72:1 -/
+    Source: 'engines/src/modbus.rs', lines 60:0-66:1 -/
 @[discriminant isize]
 inductive modbus.Event where
 | Submit : modbus.Event
@@ -41,7 +41,7 @@ inductive modbus.Event where
 | Close : modbus.Event
 
 /-- [modbus_engine::modbus::advance]:
-    Source: 'engines/src/modbus.rs', lines 76:0-85:1 -/
+    Source: 'engines/src/modbus.rs', lines 70:0-79:1 -/
 def modbus.advance
   (phase : modbus.Phase) (event : modbus.Event) :
   Result (Option modbus.Phase)
@@ -78,7 +78,7 @@ def modbus.advance
   | modbus.Event.Close => ok (some modbus.Phase.Closed)
 
 /-- [modbus_engine::modbus::Pending]
-    Source: 'engines/src/modbus.rs', lines 88:0-95:1 -/
+    Source: 'engines/src/modbus.rs', lines 82:0-89:1 -/
 structure modbus.Pending where
   transaction : Std.U16
   unit : Std.U8
@@ -88,7 +88,7 @@ structure modbus.Pending where
   value : Std.U16
 
 /-- [modbus_engine::modbus::matches_header]:
-    Source: 'engines/src/modbus.rs', lines 97:0-101:1 -/
+    Source: 'engines/src/modbus.rs', lines 91:0-95:1 -/
 def modbus.matches_header
   (pending : modbus.Pending) (transaction : Std.U16) (unit : Std.U8)
   (function : Std.U8) :
@@ -106,7 +106,7 @@ def modbus.matches_header
   else ok false
 
 /-- [modbus_engine::modbus::matches_write]:
-    Source: 'engines/src/modbus.rs', lines 103:0-105:1 -/
+    Source: 'engines/src/modbus.rs', lines 97:0-99:1 -/
 def modbus.matches_write
   (pending : modbus.Pending) (address : Std.U16) (value : Std.U16) :
   Result Bool

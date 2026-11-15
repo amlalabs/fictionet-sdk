@@ -237,7 +237,8 @@ fn same_transaction_does_not_authorize_an_unrelated_write_response() -> TestResu
 
 #[test]
 fn tcp_cuts_and_coalescing_preserve_transactions_and_backpressure() -> TestResult {
-    let (_, first) = make(6, 0, 1, 71, 1, 3)?;
+    let written = 71;
+    let (_, first) = make(6, 0, 1, written, 1, 3)?;
     let (_, second) = make(3, 0, 1, 0, 2, 3)?;
     let mut stream = first.clone();
     stream.extend_from_slice(&second);
@@ -266,7 +267,7 @@ fn tcp_cuts_and_coalescing_preserve_transactions_and_backpressure() -> TestResul
             parse(Frame::parser(), &second)?.transaction,
         ];
         assert!(ids.iter().eq(requested.iter()));
-        assert!(server.holding_registers.first() == Some(&71));
+        assert!(server.holding_registers.first() == Some(&written));
     }
     Ok(())
 }
@@ -307,6 +308,108 @@ fn invalid_requests_do_not_mutate_storage_and_bad_headers_close() -> TestResult 
             );
         } else {
             assert!(matches!(server.next(), Some(Ok(_))));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn client_confirmation_is_independent_of_tcp_piece_boundaries() -> TestResult {
+    for function in [1, 2, 3, 4, 5, 6, 15, 16] {
+        let (_, request) = make(function, 5, 3, 0xa55a, 71, 9)?;
+        let response = independent_server(&request, 9, &mut ModbusStorageSmall::new())?;
+        for cut in 0..=response.len() {
+            let (front, back) = response.split_at(cut);
+            let mut client = Client::new();
+            submit(&mut client, &request)?;
+            let first = receive(&mut client, front);
+            let second = receive(&mut client, back);
+            let replies = [first, second]
+                .into_iter()
+                .filter(|out| matches!(out, Some(ClientOutput::Reply(_))))
+                .count();
+            assert!(replies == 1 && client.phase == Phase::Idle);
+        }
+        let mut unrelated = response.clone();
+        *unrelated.get_mut(6).ok_or(Flaw::Span)? ^= 1;
+        unrelated.extend_from_slice(&response);
+        let mut client = Client::new();
+        submit(&mut client, &request)?;
+        assert!(receive(&mut client, &unrelated).is_none());
+        client.step(Time(0), &mut FromIter(core::iter::empty()));
+        assert!(matches!(client.next(), Some(ClientOutput::Reply(_))));
+    }
+    Ok(())
+}
+
+#[test]
+fn read_confirmations_require_the_requested_count_and_zero_padding() -> TestResult {
+    for function in [1, 2, 3, 4] {
+        let (_, request) = make(function, 0, 3, 0, 71, 9)?;
+        let (_, other) = make(function, 0, 9, 0, 71, 9)?;
+        let response = independent_server(&other, 9, &mut ModbusStorageSmall::new())?;
+        let mut client = Client::new();
+        submit(&mut client, &request)?;
+        assert!(receive(&mut client, &response).is_none());
+        assert!(client.phase == Phase::Waiting);
+        let mut response = independent_server(&request, 9, &mut ModbusStorageSmall::new())?;
+        if function <= 2 {
+            *response.last_mut().ok_or(Flaw::Cut)? |= 0x80;
+            assert!(receive(&mut client, &response).is_none());
+            assert!(client.phase == Phase::Waiting);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn read_limits_preserve_bit_order_register_order_and_padding() -> TestResult {
+    for function in [1, 2, 3, 4] {
+        let maximum = if function <= 2 {
+            wire::MAX_READ_BITS
+        } else {
+            wire::MAX_READ_REGISTERS
+        };
+        for quantity in [1, 7, 8, 9, maximum] {
+            let address = 17;
+            let (reference, request) = make(function, address, quantity, 0, 71, 9)?;
+            let mut server = Server::<&[u8], 2048>::new();
+            for (offset, cell) in server.coils.iter_mut().enumerate() {
+                *cell = offset % 3 == 0;
+            }
+            server.discrete_inputs = server.coils;
+            for (offset, cell) in server.holding_registers.iter_mut().enumerate() {
+                *cell = (offset as u16).rotate_left(3);
+            }
+            server.input_registers = server.holding_registers;
+            let response = drive_server(&mut server, &request)?;
+            if function <= 2 {
+                let mut values = Vec::new();
+                reference.parse_bool(response.as_ref(), &mut values)?;
+                assert!(values.len() == usize::from(quantity));
+                assert!(values.iter().enumerate().all(|(offset, bit)| {
+                    server
+                        .coils
+                        .get(usize::from(address).saturating_add(offset))
+                        == Some(bit)
+                }));
+            } else {
+                let mut values = Vec::new();
+                reference.parse_u16(response.as_ref(), &mut values)?;
+                assert!(values.len() == usize::from(quantity));
+                assert!(values.iter().enumerate().all(|(offset, word)| {
+                    server
+                        .holding_registers
+                        .get(usize::from(address).saturating_add(offset))
+                        == Some(word)
+                }));
+            }
+            let mut client = Client::new();
+            submit(&mut client, &request)?;
+            assert!(matches!(
+                receive(&mut client, response.as_ref()),
+                Some(ClientOutput::Reply(_))
+            ));
         }
     }
     Ok(())
