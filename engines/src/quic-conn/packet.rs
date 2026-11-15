@@ -10,63 +10,104 @@ pub(super) struct Keys<A: Aead> {
 
 impl<A: Aead> Keys<A> {
     pub(super) fn new<H: Hash>(secret: &H::Out) -> Result<Self, Error> {
-        let (key, iv, header) = quic::packet_keys::<H, 16>(quic::Version::V1, secret).or(Err(Error::Keys))?;
-        Ok(Self { cipher: A::new(&key).or(Err(Error::Keys))?, iv, header, sealed: 0 })
+        let (key, iv, header) =
+            quic::packet_keys::<H, 16>(quic::Version::V1, secret).or(Err(Error::Keys))?;
+        Ok(Self {
+            cipher: A::new(&key).or(Err(Error::Keys))?,
+            iv,
+            header,
+            sealed: 0,
+        })
     }
 
     fn seal(&mut self, number: u64, bytes: &mut [u8], pn: usize, body: usize) -> Result<(), Error> {
-        if self.sealed >= 1 << 23 { return Err(Error::Exhausted); }
+        if self.sealed >= 1 << 23 {
+            return Err(Error::Exhausted);
+        }
         self.sealed = self.sealed.checked_add(1).ok_or(Error::Exhausted)?;
         let tag_at = bytes.len().checked_sub(16).ok_or(Error::Capacity)?;
-        if body > tag_at { return Err(Error::Capacity); }
+        if body > tag_at {
+            return Err(Error::Capacity);
+        }
         let (header, rest) = bytes.split_at_mut_checked(body).ok_or(Error::Capacity)?;
         let data_length = rest.len().checked_sub(16).ok_or(Error::Capacity)?;
-        let (data, tag) = rest.split_at_mut_checked(data_length).ok_or(Error::Capacity)?;
+        let (data, tag) = rest
+            .split_at_mut_checked(data_length)
+            .ok_or(Error::Capacity)?;
         let tag: &mut [u8; 16] = tag.try_into().or(Err(Error::Capacity))?;
-        self.cipher.seal(&quic::nonce(&self.iv, number), header, data, tag).or(Err(Error::Protection))?;
+        self.cipher
+            .seal(&quic::nonce(&self.iv, number), header, data, tag)
+            .or(Err(Error::Protection))?;
         let start = pn.checked_add(4).ok_or(Error::Capacity)?;
         let end = start.checked_add(16).ok_or(Error::Capacity)?;
-        let sample = bytes.get(start..end).ok_or(Error::Capacity)?.try_into().or(Err(Error::Capacity))?;
+        let sample = bytes
+            .get(start..end)
+            .ok_or(Error::Capacity)?
+            .try_into()
+            .or(Err(Error::Capacity))?;
         let mask = A::header_mask(&self.header, sample).or(Err(Error::Protection))?;
         quic::protect_header(&mask, bytes, pn).or(Err(Error::Protection))
     }
 
-    fn open(&self, bytes: &mut [u8], pn: usize, largest: Option<u64>) -> Result<(u64, usize), Error> {
+    fn open(
+        &self,
+        bytes: &mut [u8],
+        pn: usize,
+        largest: Option<u64>,
+    ) -> Result<(u64, usize), Error> {
         let start = pn.checked_add(4).ok_or(Error::Encoding)?;
         let end = start.checked_add(16).ok_or(Error::Encoding)?;
-        let sample = bytes.get(start..end).ok_or(Error::Encoding)?.try_into().or(Err(Error::Encoding))?;
+        let sample = bytes
+            .get(start..end)
+            .ok_or(Error::Encoding)?
+            .try_into()
+            .or(Err(Error::Encoding))?;
         let mask = A::header_mask(&self.header, sample).or(Err(Error::Protection))?;
         let length = quic::unprotect_header(&mask, bytes, pn).or(Err(Error::Protection))?;
-        let (number, _) = parse(wire::PacketNumber::parser(u8::try_from(length).or(Err(Error::Encoding))?)
-            .or(Err(Error::Encoding))?, bytes.get(pn..).ok_or(Error::Encoding)?)?;
+        let (number, _) = parse(
+            wire::PacketNumber::parser(u8::try_from(length).or(Err(Error::Encoding))?)
+                .or(Err(Error::Encoding))?,
+            bytes.get(pn..).ok_or(Error::Encoding)?,
+        )?;
         let number = reconstruct(number.value, length, largest)?;
         let body = pn.checked_add(length).ok_or(Error::Encoding)?;
         let (header, rest) = bytes.split_at_mut_checked(body).ok_or(Error::Encoding)?;
         let length = rest.len().checked_sub(16).ok_or(Error::Encoding)?;
         let (data, tag) = rest.split_at_mut_checked(length).ok_or(Error::Encoding)?;
         let tag: &[u8; 16] = tag.as_ref().try_into().or(Err(Error::Encoding))?;
-        self.cipher.open(&quic::nonce(&self.iv, number), header, data, tag).or(Err(Error::Protection))?;
+        self.cipher
+            .open(&quic::nonce(&self.iv, number), header, data, tag)
+            .or(Err(Error::Protection))?;
         Ok((number, body))
     }
 }
 
 fn reconstruct(truncated: u32, length: usize, largest: Option<u64>) -> Result<u64, Error> {
-    let expected = match largest { Some(n) => n.checked_add(1).ok_or(Error::Exhausted)?, None => 0 };
-    let bits = u32::try_from(length.checked_mul(8).ok_or(Error::Encoding)?).or(Err(Error::Encoding))?;
-    if !(8..=32).contains(&bits) { return Err(Error::Encoding); }
+    let expected = match largest {
+        Some(n) => n.checked_add(1).ok_or(Error::Exhausted)?,
+        None => 0,
+    };
+    let bits =
+        u32::try_from(length.checked_mul(8).ok_or(Error::Encoding)?).or(Err(Error::Encoding))?;
+    if !(8..=32).contains(&bits) {
+        return Err(Error::Encoding);
+    }
     let window = 1u64.checked_shl(bits).ok_or(Error::Encoding)?;
     let half = window / 2;
     let mask = window.checked_sub(1).ok_or(Error::Encoding)?;
     let mut number = (expected & !mask) | u64::from(truncated);
-    if let Some(edge) = expected.checked_sub(half) {
-        if number <= edge && number < (1u64 << 62).saturating_sub(window) {
-            number = number.checked_add(window).ok_or(Error::Encoding)?;
-        }
+    if let Some(edge) = expected.checked_sub(half)
+        && number <= edge
+        && number < (1u64 << 62).saturating_sub(window)
+    {
+        number = number.checked_add(window).ok_or(Error::Encoding)?;
     }
     if number > expected.saturating_add(half) && number >= window {
         number = number.checked_sub(window).ok_or(Error::Encoding)?;
     }
-    if number > wire::MAX_VARINT { return Err(Error::Encoding); }
+    if number > wire::MAX_VARINT {
+        return Err(Error::Encoding);
+    }
     Ok(number)
 }
 
@@ -74,59 +115,102 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
     fn invariant(&self, bytes: &[u8]) -> Result<(Space, usize, usize), Error> {
         let first = *bytes.first().ok_or(Error::Encoding)?;
         if first & 0x80 == 0 {
-            if bytes.get(1..9) != Some(self.settings.local_id.as_slice()) { return Err(Error::Encoding); }
+            if bytes.get(1..9) != Some(self.settings.local_id.as_slice()) {
+                return Err(Error::Encoding);
+            }
             return Ok((Space::Application, 9, bytes.len()));
         }
-        let (header, used) = parse(wire::LongFields::parser(), bytes.get(1..).ok_or(Error::Encoding)?)?;
-        if header.version != wire::VERSION_1 { return Err(Error::Encoding); }
-        let fields = bytes.get(1..).ok_or(Error::Encoding)?;
-        let destination = header.dcid.of(fields).ok_or(Error::Encoding)?;
-        if destination != self.settings.local_id && !(self.settings.role == Role::Server && destination == self.settings.initial_id) {
+        let (header, used) = parse(
+            wire::LongFields::parser(),
+            bytes.get(1..).ok_or(Error::Encoding)?,
+        )?;
+        if header.version != wire::VERSION_1 {
             return Err(Error::Encoding);
         }
-        if header.scid.of(fields) != Some(self.settings.peer_id.as_slice()) { return Err(Error::Encoding); }
+        let fields = bytes.get(1..).ok_or(Error::Encoding)?;
+        let destination = header.dcid.of(fields).ok_or(Error::Encoding)?;
+        if destination != self.settings.local_id
+            && !(self.settings.role == Role::Server && destination == self.settings.initial_id)
+        {
+            return Err(Error::Encoding);
+        }
+        if header.scid.of(fields) != Some(self.settings.peer_id.as_slice()) {
+            return Err(Error::Encoding);
+        }
         let mut at = used.checked_add(1).ok_or(Error::Encoding)?;
         let space = match first & 0x30 {
             0 => {
-                let (_, used) = parse(wire::Octets::parser(), bytes.get(at..).ok_or(Error::Encoding)?)?;
+                let (_, used) = parse(
+                    wire::Octets::parser(),
+                    bytes.get(at..).ok_or(Error::Encoding)?,
+                )?;
                 at = at.checked_add(used).ok_or(Error::Encoding)?;
                 Space::Initial
             }
             0x20 => Space::Handshake,
             _ => return Err(Error::Encoding),
         };
-        let (length, used) = parse(wire::VarInt::parser(), bytes.get(at..).ok_or(Error::Encoding)?)?;
+        let (length, used) = parse(
+            wire::VarInt::parser(),
+            bytes.get(at..).ok_or(Error::Encoding)?,
+        )?;
         at = at.checked_add(used).ok_or(Error::Encoding)?;
-        let end = at.checked_add(usize::try_from(length.value).or(Err(Error::Encoding))?).ok_or(Error::Encoding)?;
-        if end > bytes.len() { return Err(Error::Encoding); }
+        let end = at
+            .checked_add(usize::try_from(length.value).or(Err(Error::Encoding))?)
+            .ok_or(Error::Encoding)?;
+        if end > bytes.len() {
+            return Err(Error::Encoding);
+        }
         Ok((space, at, end))
     }
 
     pub(super) fn receive_datagram(&mut self, bytes: &mut [u8]) -> Result<(), Error> {
-        if !state::sending(self.state) { return Ok(()); }
-        if bytes.len() > wire::MAX_DATAGRAM { return Err(Error::Encoding); }
+        if !state::sending(self.state) {
+            return Ok(());
+        }
+        if bytes.len() > wire::MAX_DATAGRAM {
+            return Err(Error::Encoding);
+        }
         let mut at = 0;
         let mut count = 0usize;
         let mut result = Ok(());
         let mut attributed = false;
         let datagram_length = bytes.len();
-        while at < bytes.len() && result.is_ok() && count < wire::MAX_COALESCED && state::sending(self.state) {
-            match self.receive_packet(bytes.get_mut(at..).ok_or(Error::Encoding)?, datagram_length, &mut attributed) {
+        while at < bytes.len()
+            && result.is_ok()
+            && count < wire::MAX_COALESCED
+            && state::sending(self.state)
+        {
+            match self.receive_packet(
+                bytes.get_mut(at..).ok_or(Error::Encoding)?,
+                datagram_length,
+                &mut attributed,
+            ) {
                 Ok(used) => at = at.saturating_add(used),
                 Err(error) => result = Err(error),
             }
             count = count.saturating_add(1);
         }
         if attributed {
-            self.received_bytes = self.received_bytes.saturating_add(u64::try_from(bytes.len()).or(Err(Error::Capacity))?);
+            self.received_bytes = self
+                .received_bytes
+                .saturating_add(u64::try_from(bytes.len()).or(Err(Error::Capacity))?);
         }
         result
     }
 
-    fn receive_packet(&mut self, bytes: &mut [u8], datagram_length: usize, attributed: &mut bool) -> Result<usize, Error> {
+    fn receive_packet(
+        &mut self,
+        bytes: &mut [u8],
+        datagram_length: usize,
+        attributed: &mut bool,
+    ) -> Result<usize, Error> {
         let (space, pn, end) = self.invariant(bytes)?;
-        if space == Space::Initial && self.settings.role == Role::Server && datagram_length < 1200 { return Err(Error::Encoding); }
+        if space == Space::Initial && self.settings.role == Role::Server && datagram_length < 1200 {
+            return Err(Error::Encoding);
+        }
         if self.state == State::Closing {
+            *attributed = true;
             self.close_pending = true;
             return Ok(end);
         }
@@ -134,9 +218,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         let key = slot.read.as_ref().ok_or(Error::Keys)?;
         let packet = bytes.get_mut(..end).ok_or(Error::Encoding)?;
         let (number, body) = key.open(packet, pn, slot.largest)?;
-        let (decoded, used) = parse(wire::ReadPacket::new(8).or(Err(Error::Encoding))?, packet).or(Err(Error::Protocol))?;
-        if used != end { return Err(Error::Protocol); }
-        if let wire::Packet::Short { key_phase: true, .. } = decoded { return Err(Error::Protocol); }
+        let (decoded, used) = parse(wire::ReadPacket::new(8).or(Err(Error::Encoding))?, packet)
+            .or(Err(Error::Protocol))?;
+        if used != end {
+            return Err(Error::Protocol);
+        }
+        if let wire::Packet::Short {
+            key_phase: true, ..
+        } = decoded
+        {
+            return Err(Error::Protocol);
+        }
         *attributed = true;
         let slot = self.space_ref(space)?;
         if slot.received.contains(&number) {
@@ -147,15 +239,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         let eliciting = self.frames(space, packet.get(body..tag).ok_or(Error::Encoding)?)?;
         let capacity = self.settings.sent_capacity.max(1024);
         let slot = self.space_mut(space)?;
-        slot.largest = Some(match slot.largest { Some(old) => old.max(number), None => number });
-        if slot.received.len() >= capacity { slot.received.remove(0); }
+        slot.largest = Some(match slot.largest {
+            Some(old) => old.max(number),
+            None => number,
+        });
+        if slot.received.len() >= capacity {
+            slot.received.remove(0);
+        }
         slot.received.try_reserve(1).or(Err(Error::Capacity))?;
         slot.received.push(number);
         slot.received.sort_unstable();
         slot.ack_pending |= eliciting;
         if space == Space::Handshake {
             self.validated = true;
-            if self.settings.role == Role::Server && self.space_ref(Space::Initial)?.read.is_some() {
+            if self.settings.role == Role::Server && self.space_ref(Space::Initial)?.read.is_some()
+            {
                 self.discard(Space::Initial)?;
             }
         }
@@ -165,17 +263,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
     fn emit_frame(frame: wire::Frame, source: &[u8], output: &mut [u8]) -> Result<usize, Error> {
         let mut emitter = wire::Frame::emitter(&frame, source).or(Err(Error::Encoding))?;
         let (length, finished) = emitter.emit(output);
-        if finished { Ok(length) } else { Err(Error::Capacity) }
+        if finished {
+            Ok(length)
+        } else {
+            Err(Error::Capacity)
+        }
     }
 
     fn build(&mut self, space: Space, buffer: &mut B) -> Result<Option<usize>, Error> {
-        if !state::sending(self.state) || self.space_ref(space)?.write.is_none() { return Ok(None); }
-        if buffer.as_ref().len() < 1200 { return Err(Error::Capacity); }
-        if self.settings.role == Role::Server && !self.validated && self.sent_bytes.saturating_add(1200) > self.received_bytes.saturating_mul(3) {
+        if !state::sending(self.state) || self.space_ref(space)?.write.is_none() {
+            return Ok(None);
+        }
+        if buffer.as_ref().len() < 1200 {
+            return Err(Error::Capacity);
+        }
+        if self.settings.role == Role::Server
+            && !self.validated
+            && self.sent_bytes.saturating_add(1200) > self.received_bytes.saturating_mul(3)
+        {
             return Ok(None);
         }
         let probe = self.probe == Some(space);
-        if self.sent.len() >= self.settings.sent_capacity || !probe && self.in_flight.saturating_add(1200) > self.window {
+        if self.state != State::Closing
+            && (self.sent.len() >= self.settings.sent_capacity
+                || !probe && self.in_flight.saturating_add(1200) > self.window)
+        {
             return Ok(None);
         }
         let mut body_bytes = [0u8; 1200];
@@ -189,41 +301,58 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         let ack_pending = self.space_ref(space)?.ack_pending;
         let mut eliciting = false;
         if close {
-            body_length = Self::emit_frame(wire::Frame::ConnectionClose(wire::ConnectionClose {
-                error_code: integer(self.error)?, frame_type: integer(0)?,
-                reason: wire::Octets { width: 1, data: Span::EMPTY },
-            }), &[], &mut body_bytes)?;
+            body_length = Self::emit_frame(
+                wire::Frame::ConnectionClose(wire::ConnectionClose {
+                    error_code: integer(self.error)?,
+                    frame_type: integer(0)?,
+                    reason: wire::Octets {
+                        width: 1,
+                        data: Span::EMPTY,
+                    },
+                }),
+                &[],
+                &mut body_bytes,
+            )?;
         } else if done {
             body_length = Self::emit_frame(wire::Frame::HandshakeDone([]), &[], &mut body_bytes)?;
             eliciting = true;
         } else if self.state != State::Closing {
             let slot = self.space_ref(space)?;
-            let mut at = 0;
-            while at < slot.transmit.len() && selected.is_none() {
-                let transmit = slot.transmit.get(at).ok_or(Error::Capacity)?;
-                let mut byte = 0;
-                while byte < transmit.sent.len() && selected.is_none() {
-                    if !*transmit.sent.get(byte).ok_or(Error::Capacity)? && !*transmit.acked.get(byte).ok_or(Error::Capacity)? {
-                        selected = Some(at);
-                        first_byte = byte;
-                    }
-                    byte = byte.saturating_add(1);
+            let mut last_byte = 0;
+            for (at, transmit) in slot.transmit.iter().enumerate() {
+                if selected.is_none()
+                    && let Some((start, end)) = transmit.pending()
+                {
+                    selected = Some(at);
+                    first_byte = start;
+                    last_byte = end;
                 }
-                at = at.saturating_add(1);
             }
             if let Some(at) = selected {
                 let transmit = slot.transmit.get(at).ok_or(Error::Capacity)?;
-                let mut end = first_byte;
-                while end < transmit.sent.len() && end.saturating_sub(first_byte) < 1000
-                    && !*transmit.sent.get(end).ok_or(Error::Capacity)? && !*transmit.acked.get(end).ok_or(Error::Capacity)? {
-                    end = end.saturating_add(1);
-                }
+                let end = last_byte;
                 crypto_length = end.checked_sub(first_byte).ok_or(Error::Capacity)?;
-                crypto_offset = transmit.offset.checked_add(u64::try_from(first_byte).or(Err(Error::Capacity))?).ok_or(Error::Capacity)?;
-                let data = transmit.bytes.as_ref().get(first_byte..end).ok_or(Error::Capacity)?;
-                body_length = Self::emit_frame(wire::Frame::Crypto(wire::Crypto {
-                    offset: integer(crypto_offset)?, data: wire::Octets { width: integer(u64::try_from(data.len()).or(Err(Error::Capacity))?)?.width, data: span(0, data.len())? },
-                }), data, &mut body_bytes)?;
+                crypto_offset = transmit
+                    .offset
+                    .checked_add(u64::try_from(first_byte).or(Err(Error::Capacity))?)
+                    .ok_or(Error::Capacity)?;
+                let data = transmit
+                    .bytes
+                    .as_ref()
+                    .get(first_byte..end)
+                    .ok_or(Error::Capacity)?;
+                body_length = Self::emit_frame(
+                    wire::Frame::Crypto(wire::Crypto {
+                        offset: integer(crypto_offset)?,
+                        data: wire::Octets {
+                            width: integer(u64::try_from(data.len()).or(Err(Error::Capacity))?)?
+                                .width,
+                            data: span(0, data.len())?,
+                        },
+                    }),
+                    data,
+                    &mut body_bytes,
+                )?;
                 eliciting = true;
             } else if probe {
                 body_length = Self::emit_frame(wire::Frame::Ping([]), &[], &mut body_bytes)?;
@@ -235,61 +364,172 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             if let Some(largest) = slot.received.last().copied() {
                 let mut low = largest;
                 for number in slot.received.iter().rev().skip(1) {
-                    if Some(*number) == low.checked_sub(1) { low = *number; }
+                    if Some(*number) == low.checked_sub(1) {
+                        low = *number;
+                    }
                 }
                 let ack = wire::Frame::Ack(wire::Ack {
-                    head: wire::AckHead { largest: integer(largest)?, delay: integer(0)?, count: integer(0)?, first_range: integer(largest.checked_sub(low).ok_or(Error::Encoding)?)? },
+                    head: wire::AckHead {
+                        largest: integer(largest)?,
+                        delay: integer(0)?,
+                        count: integer(0)?,
+                        first_range: integer(largest.checked_sub(low).ok_or(Error::Encoding)?)?,
+                    },
                     ranges: List::new(Span::EMPTY, 0),
                 });
-                body_length = body_length.checked_add(Self::emit_frame(ack, &[], body_bytes.get_mut(body_length..).ok_or(Error::Capacity)?)?).ok_or(Error::Capacity)?;
+                body_length = body_length
+                    .checked_add(Self::emit_frame(
+                        ack,
+                        &[],
+                        body_bytes.get_mut(body_length..).ok_or(Error::Capacity)?,
+                    )?)
+                    .ok_or(Error::Capacity)?;
             }
         }
-        if body_length == 0 { return Ok(None); }
-        self.sent.try_reserve(1).or(Err(Error::Capacity))?;
+        if body_length == 0 {
+            return Ok(None);
+        }
+        if !close {
+            self.sent.try_reserve(1).or(Err(Error::Capacity))?;
+        }
         let slot = self.space_mut(space)?;
         let (number, next) = state::reserve(slot.next).ok_or(Error::Exhausted)?;
         slot.next = next;
         let mut source = [0u8; 1240];
-        source.get_mut(..8).ok_or(Error::Capacity)?.copy_from_slice(&self.settings.peer_id);
-        source.get_mut(8..16).ok_or(Error::Capacity)?.copy_from_slice(&self.settings.local_id);
+        source
+            .get_mut(..8)
+            .ok_or(Error::Capacity)?
+            .copy_from_slice(&self.settings.peer_id);
+        source
+            .get_mut(8..16)
+            .ok_or(Error::Capacity)?
+            .copy_from_slice(&self.settings.local_id);
         if space == Space::Initial && self.settings.role == Role::Client {
-            source.get_mut(..8).ok_or(Error::Capacity)?.copy_from_slice(&self.settings.initial_id);
+            source
+                .get_mut(..8)
+                .ok_or(Error::Capacity)?
+                .copy_from_slice(&self.settings.initial_id);
         }
-        let pn_offset: usize = match space { Space::Initial => 26, Space::Handshake => 25, Space::Application => 9 };
+        let pn_offset: usize = match space {
+            Space::Initial => 26,
+            Space::Handshake => 25,
+            Space::Application => 9,
+        };
         let body_start = pn_offset.checked_add(4).ok_or(Error::Capacity)?;
         let payload_length = 1200usize.checked_sub(body_start).ok_or(Error::Capacity)?;
         let plaintext_length = payload_length.checked_sub(16).ok_or(Error::Capacity)?;
-        if body_length > plaintext_length { return Err(Error::Capacity); }
+        if body_length > plaintext_length {
+            return Err(Error::Capacity);
+        }
         let end = 16usize.checked_add(body_length).ok_or(Error::Capacity)?;
-        source.get_mut(16..end).ok_or(Error::Capacity)?.copy_from_slice(body_bytes.get(..body_length).ok_or(Error::Capacity)?);
-        let header = wire::LongFields { version: wire::VERSION_1, dcid: span(0, 8)?, scid: span(8, 8)? };
-        let number_field = wire::PacketNumber { value: number as u32, len: 4 };
+        source
+            .get_mut(16..end)
+            .ok_or(Error::Capacity)?
+            .copy_from_slice(body_bytes.get(..body_length).ok_or(Error::Capacity)?);
+        let header = wire::LongFields {
+            version: wire::VERSION_1,
+            dcid: span(0, 8)?,
+            scid: span(8, 8)?,
+        };
+        let number_field = wire::PacketNumber {
+            value: number as u32,
+            len: 4,
+        };
         let payload = span(16, payload_length)?;
-        let length = integer(u64::try_from(payload_length.checked_add(4).ok_or(Error::Capacity)?).or(Err(Error::Capacity))?)?;
+        let length = integer(
+            u64::try_from(payload_length.checked_add(4).ok_or(Error::Capacity)?)
+                .or(Err(Error::Capacity))?,
+        )?;
         let packet = match space {
-            Space::Initial => wire::Packet::Initial { header, token: wire::Octets { width: 1, data: Span::EMPTY }, length, number: number_field, payload },
-            Space::Handshake => wire::Packet::Handshake { header, length, number: number_field, payload },
-            Space::Application => wire::Packet::Short { spin: false, key_phase: false, dcid: span(0, 8)?, number: number_field, payload },
+            Space::Initial => wire::Packet::Initial {
+                header,
+                token: wire::Octets {
+                    width: 1,
+                    data: Span::EMPTY,
+                },
+                length,
+                number: number_field,
+                payload,
+            },
+            Space::Handshake => wire::Packet::Handshake {
+                header,
+                length,
+                number: number_field,
+                payload,
+            },
+            Space::Application => wire::Packet::Short {
+                spin: false,
+                key_phase: false,
+                dcid: span(0, 8)?,
+                number: number_field,
+                payload,
+            },
         };
         let mut emitter = packet.emitter(&source).or(Err(Error::Encoding))?;
-        let (length, finished) = emitter.emit(buffer.as_mut().get_mut(..1200).ok_or(Error::Capacity)?);
-        if !finished || length != 1200 { return Err(Error::Capacity); }
-        self.space_mut(space)?.write.as_mut().ok_or(Error::Keys)?.seal(number,
-            buffer.as_mut().get_mut(..length).ok_or(Error::Capacity)?, pn_offset, body_start)?;
-        if let Some(at) = selected {
-            let transmit = self.space_mut(space)?.transmit.get_mut(at).ok_or(Error::Capacity)?;
-            let end = first_byte.checked_add(crypto_length).ok_or(Error::Capacity)?;
-            for byte in transmit.sent.get_mut(first_byte..end).ok_or(Error::Capacity)? { *byte = true; }
+        let (length, finished) =
+            emitter.emit(buffer.as_mut().get_mut(..1200).ok_or(Error::Capacity)?);
+        if !finished || length != 1200 {
+            return Err(Error::Capacity);
         }
-        self.sent.push(Sent { space, number, bytes: 1200, offset: crypto_offset, length: crypto_length,
-            eliciting, done, reported: false, acknowledged: false, ack_reported: false });
+        self.space_mut(space)?
+            .write
+            .as_mut()
+            .ok_or(Error::Keys)?
+            .seal(
+                number,
+                buffer.as_mut().get_mut(..length).ok_or(Error::Capacity)?,
+                pn_offset,
+                body_start,
+            )?;
+        if let Some(at) = selected {
+            let transmit = self
+                .space_mut(space)?
+                .transmit
+                .get_mut(at)
+                .ok_or(Error::Capacity)?;
+            let end = first_byte
+                .checked_add(crypto_length)
+                .ok_or(Error::Capacity)?;
+            for byte in transmit
+                .sent
+                .get_mut(first_byte..end)
+                .ok_or(Error::Capacity)?
+            {
+                *byte = true;
+            }
+        }
+        if !close {
+            self.sent.push(Sent {
+                space,
+                number,
+                bytes: 1200,
+                offset: crypto_offset,
+                length: crypto_length,
+                eliciting,
+                done,
+                reported: false,
+                acknowledged: false,
+                ack_reported: false,
+            });
+        }
         self.sent_bytes = self.sent_bytes.saturating_add(1200);
-        self.in_flight = self.in_flight.saturating_add(1200);
+        if !close {
+            self.in_flight = self.in_flight.saturating_add(1200);
+        }
         self.space_mut(space)?.ack_pending = false;
-        if close { self.close_pending = false; }
-        if done { self.done_pending = false; }
-        if probe { self.probe = None; }
-        if space == Space::Handshake && self.settings.role == Role::Client && self.space_ref(Space::Initial)?.write.is_some() {
+        if close {
+            self.close_pending = false;
+        }
+        if done {
+            self.done_pending = false;
+        }
+        if probe {
+            self.probe = None;
+        }
+        if space == Space::Handshake
+            && self.settings.role == Role::Client
+            && self.space_ref(Space::Initial)?.write.is_some()
+        {
             self.discard(Space::Initial)?;
         }
         Ok(Some(length))
@@ -310,10 +550,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<Datagram<B>> for Con
             }
         }
         match (result, output) {
-            (Ok(()), Some(length)) => Some(Datagram { bytes: buffer, length }),
+            (Ok(()), Some(length)) => Some(Datagram {
+                bytes: buffer,
+                length,
+            }),
             (result, _) => {
                 self.network_buffer = Some(buffer);
-                if let Err(error) = result { self.fail(error); }
+                if let Err(error) = result {
+                    self.fail(error);
+                }
                 None
             }
         }

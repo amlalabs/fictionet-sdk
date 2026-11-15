@@ -28,7 +28,11 @@ pub(crate) fn transition(state: State, signal: Signal, server: bool) -> State {
         (State::Closing, _) => State::Closing,
         (_, Signal::Close) => State::Closing,
         (State::Handshaking, Signal::Complete) => {
-            if server { State::Confirmed } else { State::Active }
+            if server {
+                State::Confirmed
+            } else {
+                State::Active
+            }
         }
         (State::Active, Signal::Confirm) => State::Confirmed,
         _ => state,
@@ -58,5 +62,9 @@ pub(crate) fn accept_byte(present: bool, old: u8, incoming: u8) -> u8 {
 }
 
 pub(crate) fn deliver(cursor: usize, limit: usize, present: bool) -> Option<usize> {
-    if present && cursor < limit { cursor.checked_add(1) } else { None }
+    if present && cursor < limit {
+        cursor.checked_add(1)
+    } else {
+        None
+    }
 }
