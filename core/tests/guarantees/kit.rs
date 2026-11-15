@@ -2,14 +2,12 @@
 //! memory for what it carries, the walk over every choice, and the two
 //! worlds the compositions are put in.
 
-use core::convert::Infallible;
-
 use std::collections::VecDeque;
 
 use fictionet_core::fork::Fork;
 use fictionet_core::{
-    Cx, Driver, Either, Gave, Gives, In, Input, Machine, Mem, Next, NextOf, Out, Output, Over,
-    Rise, Side, Takes, Then, Time,
+    Cx, Driver, Either, Gave, Gives, In, Input, Machine, Mem, Next, Out, Output, Over, Rise, Side,
+    Takes, Then, Time,
 };
 
 /// A fact. Its value says which fact it is.
@@ -21,29 +19,13 @@ pub type Up = Rise<u32, Note>;
 
 /// A machine with one line of numbers each way.
 pub trait Lined:
-    Machine<
-        FromBelow = Up,
-        ToBelow = u32,
-        FromAbove = u32,
-        ToAbove = Up,
-        LowerKey = Infallible,
-        UpperKey = Infallible,
-        Fact = Note,
-    > + Fork
-    + Look
+    Machine<FromBelow = Up, ToBelow = u32, FromAbove = u32, ToAbove = Up, Fact = Note> + Fork + Look
 {
 }
 
 impl<M> Lined for M where
-    M: Machine<
-            FromBelow = Up,
-            ToBelow = u32,
-            FromAbove = u32,
-            ToAbove = Up,
-            LowerKey = Infallible,
-            UpperKey = Infallible,
-            Fact = Note,
-        > + Fork
+    M: Machine<FromBelow = Up, ToBelow = u32, FromAbove = u32, ToAbove = Up, Fact = Note>
+        + Fork
         + Look
 {
 }
@@ -133,8 +115,6 @@ impl Machine for Pipe {
     type ToBelow = u32;
     type FromAbove = u32;
     type ToAbove = Up;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -263,8 +243,6 @@ impl<R: Machine> Machine for Hushed<R> {
     type ToBelow = R::ToBelow;
     type FromAbove = R::FromAbove;
     type ToAbove = R::ToAbove;
-    type LowerKey = R::LowerKey;
-    type UpperKey = R::UpperKey;
     type Fact = R::Fact;
 
     fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -418,7 +396,7 @@ pub enum Seen {
 /// and pulls only where the machine says it gives.
 pub struct OneLine<R: Lined> {
     pub driver: Driver<R>,
-    pub next: NextOf<R>,
+    pub next: Next,
     /// The most numbers and facts the environment hands in each way.
     limit: u32,
     /// The numbers the machine uses up itself before it passes any on.

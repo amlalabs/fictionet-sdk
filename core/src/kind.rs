@@ -97,36 +97,3 @@ impl Lossy for Bytes {
         }
     }
 }
-
-/// One thing crossing a keyed side.
-///
-/// The giver keeps a line per key. It says once, with `Ready`, that a
-/// key's line has something. A taker that takes by key
-/// ([`Takes::Key`](crate::Takes::Key)) then pulls that key by name
-/// whenever it can take for it, and gets `Item` until the line is empty
-/// and it gets `Dry`. After `Dry` the giver says `Ready` again when the
-/// line next has something. A taker told `Ready` owes the giver those
-/// pulls: until it has heard `Dry` it is not told again.
-///
-/// A taker that takes the next thing of any key
-/// ([`Takes::Next`](crate::Takes::Next)) is given `Item` with the key the
-/// giver chose, and needs no `Ready`.
-///
-/// `Ready`, and a fact at the head of a key's line, are always taken.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
-pub enum Told<K, T> {
-    /// The key's line has something. A key not seen before is opened.
-    Ready(K),
-    /// The next thing of the key's line.
-    Item(K, #[fork] T),
-    /// The key's line is empty.
-    Dry(K),
-}
-
-impl<K, T: Lossy> Lossy for Told<K, T> {
-    fn discard(self, mem: &mut Mem) {
-        if let Told::Item(_, item) = self {
-            item.discard(mem);
-        }
-    }
-}

@@ -8,10 +8,10 @@ use std::collections::{BTreeSet, BinaryHeap};
 
 use fictionet_core::Time;
 use fictionet_quic::recovery::{
-    Bbr, BbrState, Controller, Cubic, Flight, Flown, Input, NewReno, Packet, Role, Rtt, Space,
+    Bbr, BbrState, Controller, Cubic, Flight, Flown, Gave, Input, NewReno, Packet, Role, Rtt, Space,
 };
 
-use crate::schedule::{Random, Run, Told};
+use crate::schedule::{Random, Run};
 
 const DATAGRAM: u16 = 1200;
 const SIZE: u64 = DATAGRAM as u64;
@@ -99,12 +99,13 @@ fn transfer<C: Controller>(link: Link, controller: C, length: u64) -> Transfer<C
         let mut output = run.step(Input::Time).unwrap();
         for told in run.drain() {
             match told {
-                Told::Acked(..) => out.late_acked += if run.now >= half { SIZE } else { 0 },
-                Told::Lost(..) => {
+                Gave::Acked { .. } => out.late_acked += if run.now >= half { SIZE } else { 0 },
+                Gave::Lost { .. } => {
                     out.lost += 1;
                     out.late_lost += if run.now >= half { SIZE } else { 0 };
                 }
-                Told::Probe(_) => probes += 1,
+                Gave::Nothing => assert_ne!(told, Gave::Nothing, "an empty notification"),
+                Gave::Probe(_) => probes += 1,
             }
         }
         if run.now >= half {

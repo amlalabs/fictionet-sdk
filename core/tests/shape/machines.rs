@@ -26,8 +26,6 @@ impl Machine for Carry {
     type ToBelow = Buffer;
     type FromAbove = Bytes;
     type ToAbove = Rise<Bytes, Note>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -98,8 +96,6 @@ impl Machine for Mirror {
     type ToBelow = Bytes;
     type FromAbove = Infallible;
     type ToAbove = Rise<Infallible, Note>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -155,8 +151,6 @@ impl Machine for Sink {
     type ToBelow = Bytes;
     type FromAbove = Infallible;
     type ToAbove = Rise<Infallible, Note>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -205,8 +199,6 @@ impl Machine for Sniff {
     type ToBelow = Bytes;
     type FromAbove = Bytes;
     type ToAbove = Rise<Bytes, Note>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
@@ -281,8 +273,6 @@ impl Machine for Greeter {
     type ToBelow = Bytes;
     type FromAbove = Infallible;
     type ToAbove = Rise<Infallible, Note>;
-    type LowerKey = Infallible;
-    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {

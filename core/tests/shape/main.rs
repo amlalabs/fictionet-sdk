@@ -1,5 +1,5 @@
-//! The shape, shown on running worlds: the one `Each`, streams whose
-//! buffers are handed over, an `Either` and a `Then` that build what they
+//! The shape, shown on running worlds: streams whose buffers are handed
+//! over, an `Either` and a `Then` that build what they
 //! go on with, steps with no count, and the driver. Every test states a
 //! property of what the world must do. None compares against bytes the
 //! code under test produced.
@@ -29,8 +29,6 @@ pub fn step<R>(
 ) -> (Vec<Vec<u8>>, Option<Time>)
 where
     R: Machine<FromBelow = Rise<Buffer, Note>, ToBelow = Buffer, Fact = Note>,
-    R::LowerKey: Copy,
-    R::UpperKey: Copy,
 {
     let mut out = Vec::new();
     let next = driver.step(now, frames.iter().map(Vec::as_slice), |frame| {
@@ -43,18 +41,8 @@ where
 pub fn send<R>(driver: &mut Driver<R>, frames: &[Vec<u8>]) -> Vec<Vec<u8>>
 where
     R: Machine<FromBelow = Rise<Buffer, Note>, ToBelow = Buffer, Fact = Note>,
-    R::LowerKey: Copy,
-    R::UpperKey: Copy,
 {
     step(driver, T0, frames).0
-}
-
-/// The frames of `all` whose first byte is `key`.
-pub fn of_key(all: &[Vec<u8>], key: u8) -> Vec<Vec<u8>> {
-    all.iter()
-        .filter(|frame| frame[0] == key)
-        .cloned()
-        .collect()
 }
 
 /// What a test that steps a machine itself steps it with: the memory and

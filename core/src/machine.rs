@@ -37,14 +37,11 @@ impl Cx {
 /// What a machine takes on one side. A pull carries it to the giver, so
 /// the giver knows what the taker will accept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Takes<K> {
+pub enum Takes {
     /// No data. A fact is still taken.
     Nothing,
-    /// The next thing the giver has. On a keyed side, the next thing of
-    /// any key.
+    /// The next thing the giver has.
     Next,
-    /// The next thing of this key's line, and of no other.
-    Key(K),
 }
 
 /// What a machine would give on one side.
@@ -54,21 +51,20 @@ pub enum Gives {
     Nothing,
     /// Data: a pull that takes the next thing would get something.
     Item,
-    /// Something that is taken whatever the taker takes: a fact, or on a
-    /// keyed side the news that a key's line has something.
+    /// A fact, taken whatever the taker takes.
     Fact,
 }
 
 /// One side of a machine, as it stands after a step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Side<K> {
+pub struct Side {
     /// What it takes from this side.
-    pub takes: Takes<K>,
+    pub takes: Takes,
     /// What it would give on this side.
     pub gives: Gives,
 }
 
-impl<K> Side<K> {
+impl Side {
     /// A side that takes nothing and gives nothing.
     pub const SHUT: Self = Side {
         takes: Takes::Nothing,
@@ -78,10 +74,8 @@ impl<K> Side<K> {
 
 /// What a machine says after every step: when it next wants to run, and
 /// what each side takes and gives from now until its next step.
-///
-/// `L` is the key of the lower side and `U` the key of the upper side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Next<L, U> {
+pub struct Next {
     /// When to step it with [`Input::Time`], if ever.
     pub at: Option<Time>,
     /// True when it has more to do at this same time: step it with
@@ -94,12 +88,12 @@ pub struct Next<L, U> {
     /// nothing more.
     pub done: bool,
     /// The lower side.
-    pub below: Side<L>,
+    pub below: Side,
     /// The upper side.
-    pub above: Side<U>,
+    pub above: Side,
 }
 
-impl<L, U> Next<L, U> {
+impl Next {
     /// Takes nothing, gives nothing, and never asks to run.
     pub const IDLE: Self = Next {
         at: None,
@@ -133,31 +127,17 @@ impl<L, U> Next<L, U> {
     }
 }
 
-impl<K> Takes<K> {
+impl Takes {
     /// The pull a container makes for one direction of one side, given what
-    /// the taker takes and what the giver gives. `None` pulls nothing.
-    /// Otherwise the pull carries what the giver may answer with:
-    /// [`Takes::Nothing`] asks only for what is always taken, [`Takes::Next`]
-    /// for the next thing, and [`Takes::Key`] for the next thing of one key.
+    /// the taker takes and what the giver gives. Facts are always taken.
+    /// Data is pulled only when the taker takes the next item.
     ///
-    /// This is the whole of backpressure: when it says `None` the giver keeps
-    /// what it has.
+    /// When this says `None`, the giver keeps what it has.
     #[inline]
     pub fn pull(self, gives: Gives) -> Option<Self> {
-        match gives {
-            Gives::Fact => match self {
-                Takes::Next => Some(Takes::Next),
-                Takes::Nothing | Takes::Key(_) => Some(Takes::Nothing),
-            },
-            Gives::Item => match self {
-                Takes::Nothing => None,
-                Takes::Next => Some(Takes::Next),
-                Takes::Key(key) => Some(Takes::Key(key)),
-            },
-            Gives::Nothing => match self {
-                Takes::Nothing | Takes::Next => None,
-                Takes::Key(key) => Some(Takes::Key(key)),
-            },
+        match (self, gives) {
+            (_, Gives::Fact) | (Takes::Next, Gives::Item) => Some(self),
+            (_, Gives::Nothing) | (Takes::Nothing, Gives::Item) => None,
         }
     }
 }
@@ -165,12 +145,11 @@ impl<K> Takes<K> {
 /// One input to a machine.
 ///
 /// `B` is what the machine is given from below and `A` what it is given
-/// from above. `L` is the key of its lower side and `U` the key of its
-/// upper side.
+/// from above.
 ///
 /// What a machine is given is its own from then on. A machine that uses
 /// only part of a buffer keeps the rest in its own state.
-pub enum Input<B, A, L, U> {
+pub enum Input<B, A> {
     /// Something from below. Offered only when the machine said it takes
     /// from below, or when it is a fact.
     Below(B),
@@ -184,9 +163,9 @@ pub enum Input<B, A, L, U> {
     /// unavailable to a child, which keeps saying it waits.
     Retry,
     /// Give one thing to send down, of what the taker below takes.
-    PullDown(Takes<L>),
+    PullDown(Takes),
     /// Give one thing to pass up, of what the taker above takes.
-    PullUp(Takes<U>),
+    PullUp(Takes),
 }
 
 /// What a pull gave. `D` is what the machine sends down and `U` what it
@@ -202,18 +181,17 @@ pub enum Gave<D, U> {
 
 /// What a step returns.
 ///
-/// `D` is what the machine sends down and `P` what it passes up. `L` is
-/// the key of its lower side and `U` the key of its upper side.
-pub struct Output<D, P, L, U> {
+/// `D` is what the machine sends down and `P` what it passes up.
+pub struct Output<D, P> {
     /// The answer to a pull.
     pub gave: Gave<D, P>,
     /// When it next wants to run, and what its sides take and give.
-    pub next: Next<L, U>,
+    pub next: Next,
 }
 
-impl<D, P, L, U> Output<D, P, L, U> {
+impl<D, P> Output<D, P> {
     /// A step that gave nothing.
-    pub fn of(next: Next<L, U>) -> Self {
+    pub fn of(next: Next) -> Self {
         Output {
             gave: Gave::Nothing,
             next,
@@ -236,8 +214,7 @@ impl<D, P, L, U> Output<D, P, L, U> {
 /// an end or reset, and the receiver owns every unconsumed remainder.
 /// Typed requests and replies use their ordinary types, with `Rise<T, F>`
 /// upward; delivery is an ordered prefix with no loss. Producers and their
-/// behavioral proofs establish these contracts. `Told<K, T>` adds discovery
-/// and selective pulling for each key, preserving the contract per key.
+/// behavioral proofs establish these contracts.
 ///
 /// A machine reaches nothing outside itself. It never calls another
 /// machine. The machine that contains two machines carries things between
@@ -257,12 +234,6 @@ pub trait Machine: Sized {
     type FromAbove;
     /// What it passes up: the concrete request or event type.
     type ToAbove;
-    /// What a pull on its lower side can name. A side with nothing to name
-    /// uses [`core::convert::Infallible`].
-    type LowerKey;
-    /// What a pull on its upper side can name. A side with nothing to name
-    /// uses [`core::convert::Infallible`].
-    type UpperKey;
     /// The facts it hears from below, among what it is given from there.
     type Fact;
 
@@ -273,18 +244,6 @@ pub trait Machine: Sized {
 }
 
 /// The input of machine `M`.
-pub type In<M> = Input<
-    <M as Machine>::FromBelow,
-    <M as Machine>::FromAbove,
-    <M as Machine>::LowerKey,
-    <M as Machine>::UpperKey,
->;
+pub type In<M> = Input<<M as Machine>::FromBelow, <M as Machine>::FromAbove>;
 /// The output of machine `M`.
-pub type Out<M> = Output<
-    <M as Machine>::ToBelow,
-    <M as Machine>::ToAbove,
-    <M as Machine>::LowerKey,
-    <M as Machine>::UpperKey,
->;
-/// The [`Next`] of machine `M`.
-pub type NextOf<M> = Next<<M as Machine>::LowerKey, <M as Machine>::UpperKey>;
+pub type Out<M> = Output<<M as Machine>::ToBelow, <M as Machine>::ToAbove>;

@@ -39,7 +39,7 @@ pub(crate) struct Slot<M> {
 
 /// The sent packets of one space, lowest packet number first.
 ///
-/// Told packets stay until every packet before them has gone, so a run
+/// Reported packets stay until every packet before them has gone, so a run
 /// of lost packets can still be broken by an acknowledged packet.
 /// Retired slots are reused as a ring within the charged table.
 #[derive(Debug, Fork)]

@@ -56,10 +56,8 @@ pub use driver::Driver;
 pub use either::Either;
 pub use entropy::{Label, Stream};
 pub use fictionet_derive::Fork;
-pub use kind::{Bytes, Lossy, Rise, Told};
-pub use machine::{
-    Cx, Gave, Gives, In, Input, Machine, Next, NextOf, Out, Output, Side, Takes, Time,
-};
+pub use kind::{Bytes, Lossy, Rise};
+pub use machine::{Cx, Gave, Gives, In, Input, Machine, Next, Out, Output, Side, Takes, Time};
 pub use mem::{AccountId, Buffer, Fault, Mem, Packet, Refused, Size, Table, View};
 pub use over::Over;
 pub use then::Then;
