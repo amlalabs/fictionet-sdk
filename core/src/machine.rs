@@ -23,11 +23,10 @@ pub struct Cx {
 
 impl Cx {
     /// Takes a buffer charged to this machine's account. When there is no
-    /// memory now ([`Refused::Wait`]) the allocator queues the allocation
-    /// for this account and size. The machine reports [`Next::wait`] and
-    /// asks again when stepped with [`Input::Retry`]. If memory is held
-    /// for its request, asking again gives the buffer. A request that can
-    /// never be met ([`Refused::Never`]) leaves no one in the line.
+    /// memory now ([`Refused::Wait`]), the machine reports [`Next::wait`]
+    /// and asks again when stepped with [`Input::Retry`]. No request or
+    /// buffer is kept by the allocator. The first request that fits gets
+    /// memory. An impossible request returns [`Refused::Never`].
     #[inline]
     pub fn alloc(&self, mem: &mut Mem, size: Size) -> Result<Buffer, Refused> {
         mem.alloc(self.account, size)

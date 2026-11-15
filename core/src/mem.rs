@@ -1,5 +1,5 @@
 //! The allocator: the accounts that pay, the buffers and the storage they
-//! pay for, and the line of machines waiting for memory.
+//! pay for.
 //!
 //! The allocator is the one thing that is not a machine. It is passed by
 //! reference into every step, and nothing else allocates what a world
@@ -43,10 +43,11 @@
 //! writes it again.
 //!
 //! **Requests.** [`Mem::grant`] gives a buffer now or nothing.
-//! [`Mem::alloc`] gives a buffer, or says [`Refused::Wait`] and puts the
-//! machine in the line, or says [`Refused::Never`] when the request is
-//! larger than the account, or an account above it, may ever hold. A
-//! request that can never be met is not put in the line.
+//! [`Mem::alloc`] gives a buffer, or says [`Refused::Wait`] to ask again
+//! when stepped, or [`Refused::Never`] when the request cannot be met.
+//! No request or buffer is kept for a machine that waits. When memory is
+//! freed, machines that reported waiting are stepped; the first to ask
+//! gets the available memory.
 //!
 //! **Reclaim.** [`Mem::close`] gives back everything an account and the
 //! accounts under it hold, and what was set aside for them.
@@ -62,9 +63,7 @@
 //!   is spare exactly when that count is zero;
 //! - two buffers reach the same bytes only when they are kept together as
 //!   shares, and a share writes no byte another of them spans;
-//! - no waiter asks for what it can never have, and none is left waiting
-//!   for what it can have now;
-//! - after an account is closed, no holding and no waiter names it.
+//! - after an account is closed, no holding names it.
 //!
 //! # What the heap holds
 //!
@@ -73,7 +72,7 @@
 //! only a part. A slab with none is kept spare for the next request while
 //! all the slabs together are within the root's limit, and goes back to
 //! the heap otherwise. The allocator's own tables (one entry per holding,
-//! per slab, per account and per waiter) are on the heap and are not
+//! per slab and per account) are on the heap and are not
 //! charged.
 
 use alloc::vec;
@@ -183,13 +182,11 @@ pub struct AccountId {
 /// Why [`Mem::alloc`] gave no buffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// There is no room now. The machine is in the line: when memory
-    /// comes back, a buffer is held for it and it is told to ask again.
+    /// There is no buffer now. Ask again when stepped, reporting the
+    /// wait in the machine's next state. No memory is reserved.
     Wait,
-    /// The request will not be met and the machine is not in the line.
     /// The size is more than the account, or an account above it, may
-    /// ever hold, or the account is closed, or the heap had no memory to
-    /// note the wait.
+    /// ever hold, or the account is closed.
     Never,
 }
 
@@ -287,11 +284,7 @@ pub trait Adopted {
 impl Adopted for Buffer {
     #[inline]
     fn adopted(&self, mem: &mut Mem, to: AccountId) -> bool {
-        if !mem.shift(self.record, self.life, to) {
-            return false;
-        }
-        mem.serve();
-        true
+        mem.shift(self.record, self.life, to)
     }
 }
 
@@ -372,14 +365,10 @@ pub enum Fault {
     /// Two buffers reach the same bytes and are not kept together as
     /// shares, so one could write what the other reads.
     Overlap,
-    /// A holding or a waiter names an account that is closed.
+    /// A holding names an account that is closed.
     Stale,
     /// One of the lists is broken.
     Links,
-    /// A waiter's held buffer is not a whole fresh slab of its own, or a
-    /// waiter is left waiting for a request that can be met now, or for
-    /// one that can never be met.
-    Waiting,
 }
 
 /// One piece of heap memory for buffers.
@@ -454,28 +443,6 @@ impl Account {
     }
 }
 
-/// A machine waiting for a buffer.
-#[derive(Debug)]
-struct Waiter {
-    account: AccountId,
-    size: Size,
-    /// The buffer held for it, once there is one.
-    held: Option<Buffer>,
-    /// True once the driver was told memory is available.
-    told: bool,
-}
-
-impl Waiter {
-    fn twin(&self) -> Waiter {
-        Waiter {
-            account: self.account,
-            size: self.size,
-            held: self.held.as_ref().map(|buffer| buffer.twin()),
-            told: self.told,
-        }
-    }
-}
-
 /// The allocator of one world, or of one sub-world that wants its own
 /// memory.
 #[derive(Debug)]
@@ -491,12 +458,8 @@ pub struct Mem {
     free_record: u32,
     accounts: Vec<Account>,
     free_account: u32,
-    /// The waiters, oldest first.
-    line: Vec<Waiter>,
-    /// The waiters with no buffer held for them yet.
-    unready: usize,
-    /// The held buffers whose availability has not been reported.
-    untold: usize,
+    /// Memory was freed since the driver last checked.
+    freed: bool,
 }
 
 impl Mem {
@@ -525,9 +488,7 @@ impl Mem {
             free_record: NONE,
             accounts: vec![root],
             free_account: NONE,
-            line: Vec::new(),
-            unready: 0,
-            untold: 0,
+            freed: false,
         }
     }
 
@@ -643,18 +604,6 @@ impl Mem {
         }
     }
 
-    /// The machines waiting for a buffer that is not yet held for them.
-    #[inline]
-    pub fn waiting(&self) -> usize {
-        self.unready
-    }
-
-    /// The held buffers whose availability has not been reported yet.
-    #[inline]
-    pub fn ready(&self) -> usize {
-        self.untold
-    }
-
     /// True when the account and every account above it can be charged
     /// `bytes` more.
     #[inline]
@@ -739,7 +688,7 @@ impl Mem {
         };
         account.plain = plain;
         self.sub(id.index, bytes);
-        self.serve();
+        self.freed |= bytes > 0;
         true
     }
 
@@ -1072,7 +1021,7 @@ impl Mem {
         Some((account, bytes))
     }
 
-    /// A buffer for an account right now, or nothing. Leaves no waiter.
+    /// A buffer for an account right now, or nothing.
     #[inline]
     pub fn grant(&mut self, id: AccountId, size: Size) -> Option<Buffer> {
         self.account(id)?;
@@ -1114,98 +1063,23 @@ impl Mem {
         }
     }
 
-    /// A buffer charged to `id`, or a pending allocation.
-    ///
-    /// When there is no room now, the request joins the line and returns
-    /// [`Refused::Wait`]. The machine reports that wait in its
-    /// [`Next`](crate::Next). When memory becomes available,
-    /// [`Mem::next_ready`] tells the driver to step waiting machines again.
-    /// Asking again for the same account and size claims the held buffer.
-    ///
-    /// When the request can never be met, the machine is told
-    /// [`Refused::Never`] and does not join the line.
+    /// A buffer charged to `id`, or a refusal. A temporary refusal keeps
+    /// no request and reserves no memory. The machine reports its wait
+    /// in its [`Next`](crate::Next) and asks again when stepped.
     #[inline]
     pub fn alloc(&mut self, id: AccountId, size: Size) -> Result<Buffer, Refused> {
-        if let Some((at, held)) = self.waiter_at(id, size) {
-            if !held {
-                return Err(Refused::Wait);
-            }
-            let waiter = self.line.remove(at);
-            if !waiter.told {
-                self.untold = self.untold.saturating_sub(1);
-            }
-            return waiter.held.ok_or(Refused::Wait);
+        match self.grant(id, size) {
+            Some(buffer) => Ok(buffer),
+            None if self.possible(id, size) => Err(Refused::Wait),
+            None => Err(Refused::Never),
         }
-        if let Some(buffer) = self.grant(id, size) {
-            return Ok(buffer);
-        }
-        if !self.possible(id, size) {
-            return Err(Refused::Never);
-        }
-        if self.line.try_reserve(1).is_err() {
-            return Err(Refused::Never);
-        }
-        self.line.push(Waiter {
-            account: id,
-            size,
-            held: None,
-            told: false,
-        });
-        self.unready = self.unready.saturating_add(1);
-        Err(Refused::Wait)
     }
 
-    /// The waiter for this account and size, and whether its buffer is held.
-    #[inline]
-    fn waiter_at(&self, id: AccountId, size: Size) -> Option<(usize, bool)> {
-        let mut at = 0usize;
-        while let Some(waiter) = self.line.get(at) {
-            if waiter.account == id && waiter.size == size {
-                return Some((at, waiter.held.is_some()));
-            }
-            at = at.saturating_add(1);
-        }
-        None
-    }
-
-    /// Reports newly available memory once. Carries no machine address.
-    /// A parent retries its waiting children; a child whose allocation
-    /// still cannot be met continues to report its wait.
+    /// Consumes the signal that memory was freed. A parent retries its
+    /// children that reported waiting; the first request that fits wins.
     #[inline]
     pub fn next_ready(&mut self) -> bool {
-        if self.untold == 0 {
-            return false;
-        }
-        for waiter in &mut self.line {
-            if waiter.held.is_some() {
-                waiter.told = true;
-            }
-        }
-        self.untold = 0;
-        true
-    }
-
-    /// Holds a buffer for each waiter whose request is now possible,
-    /// oldest first. A waiter whose request is not possible holds no one
-    /// back.
-    #[inline]
-    fn serve(&mut self) {
-        if self.unready == 0 {
-            return;
-        }
-        let mut at = 0usize;
-        while let Some(waiter) = self.line.get(at) {
-            let (account, size, waits) = (waiter.account, waiter.size, waiter.held.is_none());
-            if waits
-                && let Some(buffer) = self.grant(account, size)
-                && let Some(waiter) = self.line.get_mut(at)
-            {
-                waiter.held = Some(buffer);
-                self.unready = self.unready.saturating_sub(1);
-                self.untold = self.untold.saturating_add(1);
-            }
-            at = at.saturating_add(1);
-        }
+        core::mem::take(&mut self.freed)
     }
 
     /// The record of a holding that is still held.
@@ -1245,8 +1119,7 @@ impl Mem {
     }
 
     /// Gives a buffer back. Its account is charged that much less, its
-    /// slab is spare once no other buffer refers to it, and the oldest
-    /// waiter this makes room for has a buffer held for it.
+    /// slab is spare once no other buffer refers to it.
     #[inline]
     pub fn free(&mut self, buffer: Buffer) {
         self.give_back(buffer.record, buffer.life);
@@ -1260,13 +1133,12 @@ impl Mem {
         }
         if let Some((account, bytes)) = self.end(index) {
             self.sub(account, bytes);
-            self.serve();
+            self.freed |= bytes > 0;
         }
     }
 
-    /// Moves a holding and its charge to another account. Serves no
-    /// waiter. False, with nothing changed, when that account has no
-    /// room.
+    /// Moves a holding and its charge to another account. False, with
+    /// nothing changed, when that account has no room.
     #[inline]
     fn shift(&mut self, index: u32, life: u32, to: AccountId) -> bool {
         let Some(record) = self.record(index, life) else {
@@ -1286,6 +1158,7 @@ impl Mem {
         }
         self.add(to.index, bytes);
         self.relist(index, to.index);
+        self.freed |= bytes > 0;
         true
     }
 
@@ -1307,10 +1180,12 @@ impl Mem {
             return false;
         }
         let (mut bytes, mut at) = (0usize, 0usize);
+        let mut moved = false;
         while let Some(buffer) = buffers.get(at) {
             let Some(span) = self.span_of(buffer.record, buffer.life) else {
                 return false;
             };
+            moved |= span > 0 && self.holder(buffer) != Some(to);
             bytes = bytes.saturating_add(span);
             at = at.saturating_add(1);
         }
@@ -1318,6 +1193,7 @@ impl Mem {
             let Some(span) = self.span_of(store.record, store.life) else {
                 return false;
             };
+            moved |= span > 0 && self.holder_of(store.record, store.life) != Some(to);
             bytes = bytes.saturating_add(span);
         }
         // Take every charge off its holder, and ask whether the recipient
@@ -1336,7 +1212,7 @@ impl Mem {
         if let Some(store) = store {
             self.relist(store.record, to.index);
         }
-        self.serve();
+        self.freed |= moved;
         true
     }
 
@@ -1453,8 +1329,7 @@ impl Mem {
 
     /// Closes an account: gives back every buffer, all storage and every
     /// charge it and the accounts under it hold, with what was set aside
-    /// for them, and forgets their waiters. Returns the bytes that were
-    /// charged to it.
+    /// for them. Returns the bytes that were charged to it.
     pub fn close(&mut self, id: AccountId) -> usize {
         if id.index == 0 {
             return 0;
@@ -1471,7 +1346,7 @@ impl Mem {
                 break;
             }
         }
-        self.serve();
+        self.freed |= due > 0;
         given
     }
 
@@ -1519,24 +1394,6 @@ impl Mem {
         }
         if let Some(after) = self.accounts.get_mut(next as usize) {
             after.prev = prev;
-        }
-        self.forget(AccountId { index, life });
-    }
-
-    /// Takes the waiters of a closed account out of the line.
-    fn forget(&mut self, closed: AccountId) {
-        let mut at = 0usize;
-        while let Some(waiter) = self.line.get(at) {
-            if waiter.account != closed {
-                at = at.saturating_add(1);
-                continue;
-            }
-            let waiter = self.line.remove(at);
-            if waiter.held.is_none() {
-                self.unready = self.unready.saturating_sub(1);
-            } else if !waiter.told {
-                self.untold = self.untold.saturating_sub(1);
-            }
         }
     }
 
@@ -1815,7 +1672,7 @@ impl Mem {
             record.hi = hi;
         }
         self.sub(account, less);
-        self.serve();
+        self.freed |= less > 0;
     }
 
     /// Gives storage back.
@@ -1827,12 +1684,6 @@ impl Mem {
     /// the machines that live in it. Every buffer id and account id means
     /// the same in the copy.
     pub fn fork<R: Fork>(&self, root: &R) -> (Mem, R) {
-        let mut line = Vec::new();
-        let mut at = 0usize;
-        while let Some(waiter) = self.line.get(at) {
-            line.push(waiter.twin());
-            at = at.saturating_add(1);
-        }
         let copy = Mem {
             slabs: self.slabs.clone(),
             spare: self.spare,
@@ -1842,9 +1693,7 @@ impl Mem {
             free_record: self.free_record,
             accounts: self.accounts.clone(),
             free_account: self.free_account,
-            line,
-            unready: self.unready,
-            untold: self.untold,
+            freed: self.freed,
         };
         (copy, root.fork(&Forking::new()))
     }
@@ -1866,8 +1715,7 @@ impl Mem {
         self.audit_accounts(&tally)?;
         self.audit_slabs(&tally.refs)?;
         tally.spans.sort_unstable();
-        self.audit_overlaps(&tally.spans)?;
-        self.audit_line()
+        self.audit_overlaps(&tally.spans)
     }
 
     /// Checks every held record and counts it for its account and its
@@ -2162,55 +2010,6 @@ impl Mem {
             at = slab.next;
         }
         Ok(count)
-    }
-
-    /// True when a waiter's held buffer is a whole fresh slab of its
-    /// size, held by its account, with no other buffer on it.
-    fn held_whole(&self, buffer: &Buffer, account: AccountId, size: Size) -> bool {
-        let Some(record) = self.record(buffer.record, buffer.life) else {
-            return false;
-        };
-        let Some(slab) = self.slabs.get(record.slab as usize) else {
-            return false;
-        };
-        slab.size == size
-            && slab.refs == 1
-            && record.account == account.index
-            && record.lo == 0
-            && record.hi == size.span()
-    }
-
-    fn audit_line(&self) -> Result<(), Fault> {
-        let (mut unready, mut untold, mut at) = (0usize, 0usize, 0usize);
-        while let Some(waiter) = self.line.get(at) {
-            at = at.saturating_add(1);
-            if self.account(waiter.account).is_none() {
-                return Err(Fault::Stale);
-            }
-            match &waiter.held {
-                Some(buffer) => {
-                    if !self.held_whole(buffer, waiter.account, waiter.size) {
-                        return Err(Fault::Waiting);
-                    }
-                    if !waiter.told {
-                        untold = untold.saturating_add(1);
-                    }
-                }
-                None => {
-                    if self.fits(waiter.account.index, waiter.size.bytes())
-                        || !self.possible(waiter.account, waiter.size)
-                    {
-                        return Err(Fault::Waiting);
-                    }
-                    unready = unready.saturating_add(1);
-                }
-            }
-        }
-        if (unready, untold) == (self.unready, self.untold) {
-            Ok(())
-        } else {
-            Err(Fault::Waiting)
-        }
     }
 }
 

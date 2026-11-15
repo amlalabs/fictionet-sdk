@@ -92,7 +92,7 @@ where
 {
     /// Brings the world to rest at `now`. Each round does three things,
     /// each when there is cause: retries machines that reported waiting
-    /// when the allocator has made memory available, gives `out` one frame the
+    /// when memory has been freed, gives `out` one frame the
     /// root wants sent, and steps the root with the time when it says it
     /// has more to do or its time has come. A round that did none of the
     /// three is the last. Every round offers all three, so frames going
@@ -101,7 +101,7 @@ where
     fn rest<O: FnMut(&[u8])>(&mut self, now: Time, out: &mut O) {
         loop {
             let mut acted = false;
-            if self.next.wait && !self.next.done && self.mem.next_ready() {
+            if self.mem.next_ready() && self.next.wait && !self.next.done {
                 self.run(now, Input::Retry);
                 acted = true;
             }
