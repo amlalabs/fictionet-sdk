@@ -48,6 +48,7 @@ miniz_oxide = "0.9"
 
 [dev-dependencies]
 etherparse = "0.21"
+pnet_packet = "0.35"
 # Independent implementations of Modbus, of HTTP/1 heads and of QPACK
 # field sections, for the tests to agree with.
 rmodbus = "0.13"

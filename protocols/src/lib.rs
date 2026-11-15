@@ -22,5 +22,6 @@ pub mod ethernet;
 pub mod http1;
 pub mod huffman;
 pub mod modbus;
+pub mod ndp;
 pub mod prefix_int;
 pub mod qpack;
