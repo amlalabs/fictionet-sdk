@@ -136,9 +136,11 @@ where
                     self.upper_next = self.upper.step(memory, cx, Input::Time).next;
                 }
             }
-            Input::Retry => {
-                self.lower_next = self.lower.step(memory, cx, Input::Retry).next;
-                self.upper_next = self.upper.step(memory, cx, Input::Retry).next;
+            Input::Retry(target) => {
+                if memory.contains(cx.account, target) {
+                    self.lower_next = self.lower.step(memory, cx, Input::Retry(target)).next;
+                    self.upper_next = self.upper.step(memory, cx, Input::Retry(target)).next;
+                }
             }
             Input::PullDown(pick) => {
                 let out = self.lower.step(memory, cx, Input::PullDown(pick));

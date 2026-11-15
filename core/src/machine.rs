@@ -1,6 +1,6 @@
 //! The machine trait: one step function, and what goes in and comes out.
 
-use crate::mem::{AccountId, Buffer, Mem, Path, Refused, Size};
+use crate::mem::{AccountId, Buffer, Mem, Refused, Size};
 
 /// A moment on the world's clock, in nanoseconds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -12,19 +12,13 @@ pub struct Time(pub u64);
 pub enum Never {}
 
 /// What a machine is stepped with besides the memory and its input: the
-/// time, and where it sits. It is plain data and borrows nothing.
-#[derive(Clone, Debug)]
+/// time and current account. It is plain data and borrows nothing.
+#[derive(Clone, Copy, Debug)]
 pub struct Cx {
     /// The time now.
     pub now: Time,
     /// The account this machine's memory is charged to.
     pub account: AccountId,
-    /// Where this machine sits: the place of each `Each` child on the way
-    /// down to it. The allocator keeps a copy for a machine that waits.
-    pub path: Path,
-    /// On [`Input::Retry`], where the machine that waited sits. A machine
-    /// on the way there sends the input on to the next place.
-    pub to: Path,
 }
 
 impl Cx {
@@ -36,7 +30,7 @@ impl Cx {
     /// ([`Refused::Never`]) leaves no one in the line.
     #[inline]
     pub fn alloc(&self, mem: &mut Mem, size: Size) -> Result<Buffer, Refused> {
-        mem.alloc(self.account, size, &self.path)
+        mem.alloc(self.account, size)
     }
 
     /// The bytes this machine's account can still be charged.
@@ -184,8 +178,9 @@ pub enum Input<B, A, L, U> {
     /// The time, in [`Cx::now`]. Also the first step of a new machine.
     Time,
     /// Try again: memory this machine, or a machine inside it, waited for
-    /// is now held for it.
-    Retry,
+    /// is now held for it. The account names the destination, including
+    /// its generation; containers route through its live ancestors.
+    Retry(AccountId),
     /// Give one thing to send down, of what the taker below takes.
     PullDown(Takes<L>),
     /// Give one thing to pass up, of what the taker above takes.

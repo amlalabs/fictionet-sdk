@@ -21,9 +21,10 @@ use divan::counter::ItemsCount;
 use divan::{AllocProfiler, Bencher};
 use fictionet_core::{
     Buffer, Cx, Driver, Each, Gave, Gives, In, Input, Machine, Mem, Never, Next, Out, Output, Over,
-    Rise, Side, Takes, Time, frames, messages,
+    Rise, Side, Takes, Time, Told, frames, messages,
 };
 
+use machines::Hoard;
 use machines::Tag;
 use stack::Note;
 
@@ -240,6 +241,39 @@ fn through_an_each_on_the_heap(bencher: Bencher) {
 #[divan::bench]
 fn up_and_down_an_over_on_the_heap(bencher: Bencher) {
     measure(bencher, Driver::new(stack(), Mem::heap(MEMORY)));
+}
+
+/// The routing search alone, with destinations spread over the children.
+/// The child has no pending allocation, so it only records the retry.
+#[divan::bench(args = [1, 16, 256, 4096])]
+fn retries_through_an_each(bencher: Bencher, children: u32) {
+    fn make(_key: &u32, _cx: &Cx) -> Option<Hoard> {
+        Some(Hoard::default())
+    }
+
+    let mut mem = Mem::heap(1 << 26);
+    let mut cx = Cx {
+        now: Time(0),
+        account: mem.root(),
+    };
+    let mut each = Each::new(make as fn(&u32, &Cx) -> Option<Hoard>);
+    for key in 0..children {
+        each.step(&mut mem, &mut cx, Input::Below(Told::Ready(key)));
+    }
+    let targets: Vec<_> = (0..children)
+        .filter_map(|key| each.account_of(&key))
+        .collect();
+    assert_eq!(targets.len(), children as usize);
+    bencher.counter(ItemsCount::new(PACKETS)).bench_local(|| {
+        for &target in targets
+            .iter()
+            .step_by((targets.len() / 16).max(1))
+            .cycle()
+            .take(PACKETS)
+        {
+            divan::black_box(each.step(&mut mem, &mut cx, Input::Retry(target)));
+        }
+    });
 }
 
 /// Every frame sent comes back once, unchanged and in order.

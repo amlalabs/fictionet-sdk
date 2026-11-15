@@ -355,57 +355,6 @@ impl Fork for Store {
     }
 }
 
-/// Where a machine sits: the place of each `Each` child on the way down to
-/// it. Four bytes for each `Each` on the way.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Path {
-    keys: Vec<u32>,
-}
-
-impl Path {
-    /// The path of the outermost machine.
-    pub fn new() -> Self {
-        Path { keys: Vec::new() }
-    }
-
-    /// Goes one `Each` deeper. False when there is no memory for it.
-    #[inline]
-    pub fn push(&mut self, place: u32) -> bool {
-        if self.keys.try_reserve(1).is_err() {
-            return false;
-        }
-        self.keys.push(place);
-        true
-    }
-
-    /// Comes back up one `Each`.
-    #[inline]
-    pub fn pop(&mut self) {
-        self.keys.pop();
-    }
-
-    /// Back to the outermost machine.
-    #[inline]
-    pub fn clear(&mut self) {
-        self.keys.clear();
-    }
-
-    /// The places, outermost first.
-    #[inline]
-    pub fn keys(&self) -> &[u32] {
-        &self.keys
-    }
-
-    fn set(&mut self, keys: &[u32]) -> bool {
-        self.keys.clear();
-        if self.keys.try_reserve(keys.len()).is_err() {
-            return false;
-        }
-        self.keys.extend_from_slice(keys);
-        true
-    }
-}
-
 /// What [`Mem::audit`] found wrong with the ledger.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
@@ -508,19 +457,17 @@ impl Account {
 /// A machine waiting for a buffer.
 #[derive(Debug)]
 struct Waiter {
-    path: Vec<u32>,
     account: AccountId,
     size: Size,
     /// The buffer held for it, once there is one.
     held: Option<Buffer>,
-    /// True once the driver was given its path.
+    /// True once the driver was given its account.
     told: bool,
 }
 
 impl Waiter {
     fn twin(&self) -> Waiter {
         Waiter {
-            path: self.path.clone(),
             account: self.account,
             size: self.size,
             held: self.held.as_ref().map(|buffer| buffer.twin()),
@@ -548,10 +495,8 @@ pub struct Mem {
     line: Vec<Waiter>,
     /// The waiters with no buffer held for them yet.
     unready: usize,
-    /// The waiters with a buffer held whose path the driver has not taken.
+    /// The waiters with a buffer held whose account the driver has not taken.
     untold: usize,
-    /// Path storage of waiters that left the line, to use again.
-    paths: Vec<Vec<u32>>,
 }
 
 impl Mem {
@@ -583,7 +528,6 @@ impl Mem {
             line: Vec::new(),
             unready: 0,
             untold: 0,
-            paths: Vec::new(),
         }
     }
 
@@ -598,6 +542,23 @@ impl Mem {
         self.accounts
             .get(id.index as usize)
             .filter(|account| account.open && account.life == id.life)
+    }
+
+    /// True when both accounts are live and the target is the account
+    /// itself or one of its descendants. Generations are checked before
+    /// walking the tree, so an old retry cannot reach a reused account.
+    pub(crate) fn contains(&self, parent: AccountId, target: AccountId) -> bool {
+        if self.account(parent).is_none() || self.account(target).is_none() {
+            return false;
+        }
+        let mut at = target.index;
+        while let Some(account) = self.accounts.get(at as usize) {
+            if at == parent.index {
+                return true;
+            }
+            at = account.parent;
+        }
+        false
     }
 
     /// Opens an account under `parent` with `aside` bytes set aside for
@@ -705,7 +666,7 @@ impl Mem {
         self.unready
     }
 
-    /// The waiters whose buffer is held and whose path the driver has not
+    /// The waiters whose buffer is held and whose account the driver has not
     /// taken yet.
     #[inline]
     pub fn ready(&self) -> usize {
@@ -1171,19 +1132,22 @@ impl Mem {
         }
     }
 
-    /// A buffer for the machine at `who`, charged to `id`.
+    /// A buffer charged to `id`, with any wait addressed to that account.
+    ///
+    /// A machine must use its current account or one of its descendants.
+    /// A wait cannot charge an unrelated account and route elsewhere.
     ///
     /// When there is no room now, the machine joins the line and is told
     /// [`Refused::Wait`]. When memory comes back that makes its request
     /// possible, the allocator holds a buffer for it and
-    /// [`Mem::next_ready`] gives its path. Asking again from the same
-    /// place then gives the held buffer.
+    /// [`Mem::next_ready`] gives its account. Asking again for that
+    /// account and size then gives the held buffer.
     ///
     /// When the request can never be met, the machine is told
     /// [`Refused::Never`] and does not join the line.
     #[inline]
-    pub fn alloc(&mut self, id: AccountId, size: Size, who: &Path) -> Result<Buffer, Refused> {
-        if let Some((at, held)) = self.waiter_at(id, size, who) {
+    pub fn alloc(&mut self, id: AccountId, size: Size) -> Result<Buffer, Refused> {
+        if let Some((at, held)) = self.waiter_at(id, size) {
             if !held {
                 return Err(Refused::Wait);
             }
@@ -1191,7 +1155,6 @@ impl Mem {
             if !waiter.told {
                 self.untold = self.untold.saturating_sub(1);
             }
-            self.keep(waiter.path);
             return waiter.held.ok_or(Refused::Wait);
         }
         if let Some(buffer) = self.grant(id, size) {
@@ -1200,14 +1163,10 @@ impl Mem {
         if !self.possible(id, size) {
             return Err(Refused::Never);
         }
-        let mut path = self.paths.pop().unwrap_or_default();
-        path.clear();
-        if path.try_reserve(who.keys.len()).is_err() || self.line.try_reserve(1).is_err() {
+        if self.line.try_reserve(1).is_err() {
             return Err(Refused::Never);
         }
-        path.extend_from_slice(&who.keys);
         self.line.push(Waiter {
-            path,
             account: id,
             size,
             held: None,
@@ -1217,13 +1176,12 @@ impl Mem {
         Err(Refused::Wait)
     }
 
-    /// The place in the line of the waiter that asked for this from this
-    /// place, and whether a buffer is held for it.
+    /// The waiter for this account and size, and whether its buffer is held.
     #[inline]
-    fn waiter_at(&self, id: AccountId, size: Size, who: &Path) -> Option<(usize, bool)> {
+    fn waiter_at(&self, id: AccountId, size: Size) -> Option<(usize, bool)> {
         let mut at = 0usize;
         while let Some(waiter) = self.line.get(at) {
-            if waiter.account == id && waiter.size == size && same(&waiter.path, &who.keys) {
+            if waiter.account == id && waiter.size == size {
                 return Some((at, waiter.held.is_some()));
             }
             at = at.saturating_add(1);
@@ -1231,31 +1189,21 @@ impl Mem {
         None
     }
 
-    /// Keeps a path's storage for the next waiter.
+    /// The account of the oldest waiter whose buffer is now held.
+    /// Each ready wait is returned once, until its buffer is claimed.
     #[inline]
-    fn keep(&mut self, path: Vec<u32>) {
-        if self.paths.try_reserve(1).is_ok() {
-            self.paths.push(path);
-        }
-    }
-
-    /// The path of the oldest waiter whose buffer is now held, for the
-    /// driver to send "try again" down. False when there is none.
-    #[inline]
-    pub fn next_ready(&mut self, into: &mut Path) -> bool {
+    pub fn next_ready(&mut self) -> Option<AccountId> {
         if self.untold == 0 {
-            return false;
+            return None;
         }
-        let mut at = 0usize;
-        while let Some(waiter) = self.line.get_mut(at) {
+        for waiter in &mut self.line {
             if waiter.held.is_some() && !waiter.told {
                 waiter.told = true;
                 self.untold = self.untold.saturating_sub(1);
-                return into.set(&waiter.path);
+                return Some(waiter.account);
             }
-            at = at.saturating_add(1);
         }
-        false
+        None
     }
 
     /// Holds a buffer for each waiter whose request is now possible,
@@ -1610,7 +1558,6 @@ impl Mem {
             } else if !waiter.told {
                 self.untold = self.untold.saturating_sub(1);
             }
-            self.keep(waiter.path);
         }
     }
 
@@ -1919,7 +1866,6 @@ impl Mem {
             line,
             unready: self.unready,
             untold: self.untold,
-            paths: Vec::new(),
         };
         (copy, root.fork(&Forking::new()))
     }
@@ -2303,19 +2249,4 @@ struct Tally {
     refs: Vec<u32>,
     /// Each buffer's slab, span and record.
     spans: Vec<(u32, u32, u32, u32)>,
-}
-
-/// True when two paths are the same places in the same order.
-fn same(one: &[u32], other: &[u32]) -> bool {
-    if one.len() != other.len() {
-        return false;
-    }
-    let mut at = 0usize;
-    while let (Some(left), Some(right)) = (one.get(at), other.get(at)) {
-        if left != right {
-            return false;
-        }
-        at = at.saturating_add(1);
-    }
-    true
 }

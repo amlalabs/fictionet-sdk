@@ -19,7 +19,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use super::{AccountId, Buffer, Fault, Mem, Path, Refused, Size};
+use super::{AccountId, Buffer, Fault, Mem, Refused, Size};
 
 const SLAB: usize = Size::Small.bytes();
 /// The root's limit: three small slabs.
@@ -204,12 +204,6 @@ struct World {
     tag: u8,
 }
 
-fn path(who: usize) -> Path {
-    let mut path = Path::new();
-    path.push(who as u32);
-    path
-}
-
 impl World {
     fn start() -> Option<Self> {
         let mut mem = Mem::heap(LIMIT);
@@ -351,7 +345,7 @@ impl World {
     fn alloc(&mut self, who: usize) -> Option<Broken> {
         let waiting = self.waits.iter().position(|wait| wait.who == who);
         let room = self.fits(who, SLAB);
-        let got = self.mem.alloc(self.id(who), Size::Small, &path(who));
+        let got = self.mem.alloc(self.id(who), Size::Small);
         match (got, waiting) {
             (Ok(buffer), Some(at)) if self.waits[at].held => {
                 self.waits.remove(at);
@@ -561,14 +555,14 @@ impl World {
     }
 
     fn retry(&mut self) -> Option<Broken> {
-        let mut ready = Path::new();
-        if !self.mem.next_ready(&mut ready) {
-            return Some(Broken::Line);
-        }
-        let Some(&who) = ready.keys().first() else {
+        let Some(ready) = self.mem.next_ready() else {
             return Some(Broken::Line);
         };
-        self.alloc(who as usize)
+        let who = self.ids.iter().position(|&id| id == ready).unwrap_or(ROOT);
+        if self.id(who) != ready {
+            return Some(Broken::Line);
+        }
+        self.alloc(who)
     }
 
     fn stale(&mut self) -> Option<Broken> {
@@ -604,10 +598,9 @@ impl World {
             Op::Alloc(who) => self.alloc(who),
             Op::Big => {
                 let id = self.id(B);
-                let got = self.mem.alloc(id, Size::Large, &path(B));
+                let got = self.mem.alloc(id, Size::Large);
                 if control == Control::NeverQueued && self.is_open(B) {
                     self.mem.line.push(super::Waiter {
-                        path: vec![B as u32],
                         account: id,
                         size: Size::Large,
                         held: None,
@@ -698,7 +691,11 @@ impl World {
             .line
             .iter()
             .map(|waiter| Wait {
-                who: waiter.path.first().map_or(ROOT, |&who| who as usize),
+                who: self
+                    .ids
+                    .iter()
+                    .position(|&id| id == waiter.account)
+                    .unwrap_or(ROOT),
                 held: waiter.held.is_some(),
             })
             .collect();
@@ -753,6 +750,31 @@ fn every_order_of_calls_keeps_the_ledger() {
     let (broken, walked) = explore(Control::None, Checks::Both);
     assert_eq!(broken, None);
     assert!(walked > u64::from(DEPTH), "the walk went somewhere");
+}
+
+#[test]
+fn ancestry_requires_live_generations_at_both_ends() -> Result<(), &'static str> {
+    let mut mem = Mem::heap(usize::MAX);
+    let root = mem.root();
+    let parent = mem.open(root, 0, LIMIT).ok_or("missing parent")?;
+    let child = mem.open(parent, 0, LIMIT).ok_or("missing child")?;
+    let sibling = mem.open(root, 0, LIMIT).ok_or("missing sibling")?;
+    assert!(mem.contains(parent, parent));
+    assert!(mem.contains(root, child));
+    assert!(mem.contains(parent, child));
+    assert!(!mem.contains(child, parent));
+    assert!(!mem.contains(sibling, child));
+    mem.close(parent);
+    let replacement = mem.open(root, 0, LIMIT).ok_or("missing replacement")?;
+    let descendant = mem
+        .open(replacement, 0, LIMIT)
+        .ok_or("missing descendant")?;
+    assert!(!mem.contains(root, child));
+    assert!(!mem.contains(parent, descendant));
+    assert!(!mem.contains(replacement, child));
+    assert!(mem.contains(replacement, descendant));
+    assert!(mem.audit().is_ok());
+    Ok(())
 }
 
 /// The walk over a broken allocator: what a caller sees from outside

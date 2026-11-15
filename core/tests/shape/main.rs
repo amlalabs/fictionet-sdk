@@ -16,7 +16,7 @@ mod keyed;
 mod siblings;
 mod streams;
 
-use fictionet_core::{Buffer, Cx, Driver, In, Machine, Mem, Out, Path, Size, Time, frames};
+use fictionet_core::{Buffer, Cx, Driver, In, Machine, Mem, Out, Size, Time, frames};
 
 use stack::Note;
 
@@ -74,8 +74,6 @@ impl Hand {
         let cx = Cx {
             now: T0,
             account: mem.root(),
-            path: Path::new(),
-            to: Path::new(),
         };
         Hand { mem, cx }
     }
