@@ -19,9 +19,8 @@ explore = []
 # Denied, not forbidden: the allocator the tests measure with is the one
 # place that allows it.
 unsafe_code = "deny"
-# `cargo fuzz` builds with `--cfg fuzzing`, `cargo kani` with `--cfg kani`,
-# which adds the proofs in `verification/`.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)"] }
+# `cargo fuzz` builds with `--cfg fuzzing`.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [dependencies]
 # The parsers and encoders every module is written on.

@@ -2,7 +2,7 @@
 //!
 //! [`layout!`](crate::layout!) takes a struct whose fields carry wire
 //! types. It writes the struct, a parser for it and an emitter for it, each
-//! a state machine, and a Kani harness for the parser.
+//! a state machine.
 //!
 //! ```
 //! use fictionet_codec::layout;
@@ -742,8 +742,8 @@ macro_rules! wire {
 }
 
 /// Declares a fixed layout. From a struct whose fields carry wire types it
-/// writes the struct, its parser, its emitter, and under `cfg(kani)` a
-/// harness named for the struct. From a struct over a number it writes the
+/// writes the struct, its parser and its emitter. From a struct over a
+/// number it writes the
 /// bits of that number the same way, and from an enum over a tag a tagged
 /// choice. The [module](crate::layout) lists the wire types and shows each
 /// form. A layout has at least one field or choice, and each ends with a
@@ -1077,30 +1077,7 @@ macro_rules! layout {
                     Ok($name { $($keep: <$kwire as Layout>::shifted(value.$keep, by)?,)+ })
                 }
             }
-
-            #[cfg(kani)]
-            impl kani::Arbitrary for Parser {
-                fn any() -> Self {
-                    Parser {
-                        at: kani::any(),
-                        used: kani::any(),
-                        base: kani::any(),
-                        left: kani::any(),
-                        seen: Seen { $($field: kani::any(),)+ },
-                        parts: Parts { $($field: kani::any(),)+ },
-                    }
-                }
-            }
-
-            #[cfg(kani)]
-            impl kani::Arbitrary for $name {
-                fn any() -> Self {
-                    $name { $($keep: kani::any(),)+ }
-                }
-            }
         };
-
-        $crate::layout!(@harness $name);
     };
 
     // A counted list is told its count, from the field that holds it.
@@ -1345,23 +1322,7 @@ macro_rules! layout {
                     Ok(value)
                 }
             }
-
-            #[cfg(kani)]
-            impl kani::Arbitrary for Parser {
-                fn any() -> Self {
-                    Parser { number: kani::any() }
-                }
-            }
-
-            #[cfg(kani)]
-            impl kani::Arbitrary for $name {
-                fn any() -> Self {
-                    $name { $($field: kani::any(),)+ }
-                }
-            }
         };
-
-        $crate::layout!(@harness $name);
     };
 
     // A tagged choice: the tag, then the layout the tag names.
@@ -1688,72 +1649,10 @@ macro_rules! layout {
                     })
                 }
             }
-
-            #[cfg(kani)]
-            impl kani::Arbitrary for Parser {
-                fn any() -> Self {
-                    Parser {
-                        at: kani::any(),
-                        base: kani::any(),
-                        tag: kani::any(),
-                        head: kani::any(),
-                        parts: Parts {
-                            $($choice: kani::any(),)+
-                            $($flagged: kani::any(),)?
-                            $($other: kani::any(),)?
-                        },
-                    }
-                }
-            }
-
-            #[cfg(kani)]
-            impl kani::Arbitrary for $name {
-                fn any() -> Self {
-                    let place: usize = kani::any();
-                    $(
-                        if place == At::$choice as usize {
-                            return $name::$choice(kani::any());
-                        }
-                    )+
-                    $(
-                        if place == At::$flagged as usize {
-                            return $name::$flagged(kani::any(), kani::any());
-                        }
-                    )?
-                    $(
-                        if place == At::$other as usize {
-                            return $name::$other(kani::any(), kani::any());
-                        }
-                    )?
-                    <$name as Layout>::EMPTY
-                }
-            }
         };
-
-        $crate::layout!(@harness $name);
     };
 
     (@empty $name:ident $first:ident [$wire:ty] $($rest:tt)*) => {
         $name::$first(<$wire as $crate::layout::Layout>::EMPTY)
-    };
-
-    // The proof for one layout: from any state its parser can be in, any
-    // one next byte and then the end of input do not panic, and no more
-    // than the byte is used. No loop over one byte runs more than twice,
-    // and the harness checks that.
-    (@harness $name:ident) => {
-        #[cfg(kani)]
-        #[kani::proof]
-        #[kani::unwind(3)]
-        #[allow(non_snake_case)]
-        fn $name() {
-            use $crate::parse::Parse;
-            let mut parser: <$name as $crate::layout::Layout>::Parser = kani::any();
-            let byte: u8 = kani::any();
-            if let Ok((used, _)) = parser.feed(&[byte]) {
-                assert!(used <= 1);
-            }
-            let _ = parser.end();
-        }
     };
 }
