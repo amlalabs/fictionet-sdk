@@ -4,11 +4,9 @@
 extern crate alloc;
 
 mod entropy;
-mod kind;
 mod timers;
 
-pub use entropy::{Label, Stream};
-pub use kind::Bytes;
+pub use entropy::Stream;
 pub use timers::{TimerHeap, TimerList, Timers};
 
 /// A moment on the world's clock.

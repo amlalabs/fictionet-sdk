@@ -1,32 +1,6 @@
-use core::net::{IpAddr, SocketAddr};
 use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng, TryRng};
 use sha2::{Digest, Sha256};
-
-/// A protocol identity that names an independent random stream.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Label<'a> {
-    /// A machine's address.
-    Host(IpAddr),
-    /// An author's program number.
-    Program(u32),
-    /// An address pair and its connection count.
-    Tcp {
-        local: SocketAddr,
-        remote: SocketAddr,
-        nth: u32,
-    },
-    /// A bound datagram socket.
-    Udp(SocketAddr),
-    /// The connection ID from the first QUIC packet.
-    Quic(&'a [u8]),
-    /// A protocol child, such as a stream number.
-    Child(u64),
-    /// A lookup's number within its owner.
-    Lookup(u64),
-    /// An author's fixed name.
-    Named(&'static str),
-}
 
 /// An owned random stream. Cloning it preserves the next bytes drawn.
 #[derive(Clone)]
@@ -42,50 +16,16 @@ impl Stream {
         Self::from_seed(seed.into())
     }
 
-    /// Derives a stream from the original seed and a protocol identity.
-    /// Neither stream's position changes, and other labels do not affect it.
-    pub fn child(&self, label: Label<'_>) -> Self {
+    /// Derives a stream from the original seed and a name. Each engine
+    /// names its own children (an address, a connection, a stream number)
+    /// as bytes. Neither stream's position changes, and other names do not
+    /// affect it.
+    pub fn child(&self, name: &[u8]) -> Self {
         let mut hash = Sha256::new();
         hash.update(b"fictionet.stream.child.v1\0");
         hash.update(self.rng.get_seed());
-        match label {
-            Label::Host(address) => {
-                hash.update([0]);
-                hash_ip(&mut hash, address);
-            }
-            Label::Program(number) => {
-                hash.update([1]);
-                hash.update(number.to_le_bytes());
-            }
-            Label::Tcp { local, remote, nth } => {
-                hash.update([2]);
-                hash_socket(&mut hash, local);
-                hash_socket(&mut hash, remote);
-                hash.update(nth.to_le_bytes());
-            }
-            Label::Udp(address) => {
-                hash.update([3]);
-                hash_socket(&mut hash, address);
-            }
-            Label::Quic(id) => {
-                hash.update([4]);
-                hash.update((id.len() as u64).to_le_bytes());
-                hash.update(id);
-            }
-            Label::Child(number) => {
-                hash.update([5]);
-                hash.update(number.to_le_bytes());
-            }
-            Label::Lookup(number) => {
-                hash.update([6]);
-                hash.update(number.to_le_bytes());
-            }
-            Label::Named(name) => {
-                hash.update([7]);
-                hash.update((name.len() as u64).to_le_bytes());
-                hash.update(name.as_bytes());
-            }
-        }
+        hash.update((name.len() as u64).to_le_bytes());
+        hash.update(name);
         Self::new(<[u8; 32]>::from(hash.finalize()))
     }
 }
@@ -132,28 +72,6 @@ impl<R: Rng> Stream<R> {
                 return value % bound;
             }
         }
-    }
-}
-
-fn hash_ip(hash: &mut Sha256, address: IpAddr) {
-    match address {
-        IpAddr::V4(address) => {
-            hash.update([4]);
-            hash.update(address.octets());
-        }
-        IpAddr::V6(address) => {
-            hash.update([6]);
-            hash.update(address.octets());
-        }
-    }
-}
-
-fn hash_socket(hash: &mut Sha256, address: SocketAddr) {
-    hash_ip(hash, address.ip());
-    hash.update(address.port().to_le_bytes());
-    if let SocketAddr::V6(address) = address {
-        hash.update(address.flowinfo().to_le_bytes());
-        hash.update(address.scope_id().to_le_bytes());
     }
 }
 
@@ -225,15 +143,15 @@ mod tests {
     fn children_do_not_consume_or_depend_on_parent_draws() {
         let mut parent = Stream::new([3; 32]);
         let mut untouched = parent.clone();
-        let mut first = parent.child(Label::Quic(b"first"));
-        let mut extra = parent.child(Label::Quic(b"extra"));
+        let mut first = parent.child(b"first");
+        let mut extra = parent.child(b"extra");
         extra.fill(&mut [0; 79]);
         let mut bytes = [0; 101];
         let mut expected = [0; 101];
         parent.fill(&mut bytes);
         untouched.fill(&mut expected);
         assert_eq!(bytes, expected);
-        let mut again = parent.child(Label::Quic(b"first"));
+        let mut again = parent.child(b"first");
         first.fill(&mut bytes);
         again.fill(&mut expected);
         assert_eq!(bytes, expected);
@@ -242,37 +160,12 @@ mod tests {
     }
 
     #[test]
-    fn labels_separate_protocols_and_connection_counts() {
+    fn different_names_give_different_children() {
         let parent = Stream::new([7; 32]);
-        let local = SocketAddr::from(([127, 0, 0, 1], 1000));
-        let remote = SocketAddr::from(([127, 0, 0, 2], 2000));
-        let labels = [
-            Label::Host(local.ip()),
-            Label::Program(1),
-            Label::Tcp {
-                local,
-                remote,
-                nth: 0,
-            },
-            Label::Tcp {
-                local,
-                remote,
-                nth: 1,
-            },
-            Label::Tcp {
-                local: remote,
-                remote: local,
-                nth: 0,
-            },
-            Label::Udp(local),
-            Label::Quic(b"one"),
-            Label::Child(1),
-            Label::Lookup(1),
-            Label::Named("one"),
-        ];
-        let outputs = labels.map(|label| {
+        let names: [&[u8]; 4] = [b"", b"one", b"onE", b"one\0"];
+        let outputs = names.map(|name| {
             let mut bytes = [0; 32];
-            parent.child(label).fill(&mut bytes);
+            parent.child(name).fill(&mut bytes);
             bytes
         });
         for (index, bytes) in outputs.iter().enumerate() {
