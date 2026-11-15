@@ -60,7 +60,6 @@ where
     type ToBelow = A::ToBelow;
     type FromAbove = A::FromAbove;
     type ToAbove = A::ToAbove;
-    type Fact = A::Fact;
 
     fn step(&mut self, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if let Some(second) = self.second.as_mut() {
