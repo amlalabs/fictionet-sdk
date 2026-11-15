@@ -315,7 +315,7 @@ impl<const N: usize> Http2<N> {
             if !server
                 || stream % 2 != 1
                 || promised % 2 != 0
-                || self.state(promised) != Ok(State::Idle)
+                || !matches!(self.state(promised), Ok(State::Idle))
             {
                 return Decision::ConnectionError(ErrorCode::ProtocolError);
             }
