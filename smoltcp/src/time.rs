@@ -164,7 +164,7 @@ impl ops::Sub<Instant> for Instant {
     type Output = Duration;
 
     fn sub(self, rhs: Instant) -> Duration {
-        Duration::from_micros((self.micros - rhs.micros).unsigned_abs())
+        Duration::from_micros(self.micros.abs_diff(rhs.micros))
     }
 }
 
