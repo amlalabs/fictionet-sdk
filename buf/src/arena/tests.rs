@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
 
 use super::{Arena, Id};
-use crate::Fork;
 
 /// Removing values frees their slots, and new values take the free slot
 /// with the lowest index first, whatever order the slots were freed in.
@@ -175,7 +174,7 @@ fn a_forked_arena_resolves_the_same_ids_to_its_own_values() {
     let b = arena.insert(vec![2u8]);
     let c = arena.insert(vec![3u8]);
     arena.remove(b);
-    let mut fork = arena.fork();
+    let mut fork = arena.clone();
     assert_eq!(fork.get(a), arena.get(a));
     assert_eq!(fork.get(b), None);
     assert_eq!(fork.len(), arena.len());
@@ -270,7 +269,7 @@ fn a_forked_arena_keeps_its_room_and_grows_when_it_would() {
     for &i in &[3, 7, 1, 9, 5] {
         arena.remove(ids[i]);
     }
-    let mut fork = arena.fork();
+    let mut fork = arena.clone();
     assert_eq!(fork.slots.capacity(), arena.slots.capacity());
     assert_eq!(fork.free.capacity(), arena.free.capacity());
 

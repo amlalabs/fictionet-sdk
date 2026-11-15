@@ -4,7 +4,6 @@
 //! proof size and at a smaller one, two places.
 
 use super::{FIXED_PLACES, fixed, grown};
-use crate::Fork;
 
 /// The smaller proof size the comparisons also run at.
 pub(super) const SMALL: usize = 2;
@@ -367,39 +366,39 @@ fn a_full_array_table_still_takes_a_known_key() {
 fn forks_of_the_containers_are_their_own() {
     let mut seq = grown::Seq::<_>::with_capacity(16);
     seq.push(vec![1u8]);
-    let mut fork = seq.fork();
+    let mut fork = seq.clone();
     assert_eq!(fork.capacity(), seq.capacity());
     fork.get_mut(0).unwrap().push(2);
     assert_eq!(seq.get(0), Some(&vec![1]));
 
     let mut seq = fixed::Seq::<_>::new();
     seq.push(vec![1u8]);
-    let mut fork = seq.fork();
+    let mut fork = seq.clone();
     fork.get_mut(0).unwrap().push(2);
     assert_eq!(seq.get(0), Some(&vec![1]));
 
     let mut queue = grown::Fifo::<_>::new();
     queue.push_back(1u8);
-    let mut fork = queue.fork();
+    let mut fork = queue.clone();
     fork.push_back(2);
     assert!(queue.iter().eq([1].iter()));
     let mut queue = fixed::Fifo::<_>::new();
     queue.push_back(1u8);
     queue.pop_front();
     queue.push_back(3);
-    let mut fork = queue.fork();
+    let mut fork = queue.clone();
     assert!(fork.iter().eq(queue.iter()));
     fork.push_back(4);
     assert!(queue.iter().eq([3].iter()));
 
     let mut table = grown::Table::<_, _>::new();
     table.insert(1u8, String::from("a"));
-    let mut fork = table.fork();
+    let mut fork = table.clone();
     fork.get_mut(&1).unwrap().push('b');
     assert_eq!(table.get(&1).map(String::as_str), Some("a"));
     let mut table = fixed::Table::<_, _>::new();
     table.insert(1u8, String::from("a"));
-    let mut fork = table.fork();
+    let mut fork = table.clone();
     fork.get_mut(&1).unwrap().push('b');
     assert_eq!(table.get(&1).map(String::as_str), Some("a"));
 }
