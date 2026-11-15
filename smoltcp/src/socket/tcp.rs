@@ -993,6 +993,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 false
             }
             Verdict::Reset(options) => {
+                self.remote_seq_no += self.rx_buffer.len();
+                self.rx_buffer.clear();
+                self.assembler = Assembler::new();
+                self.rx_fin_received = false;
                 self.abort_with(options);
                 true
             }
