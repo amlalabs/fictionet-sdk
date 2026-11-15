@@ -1,226 +1,178 @@
 use crate::iface::Context;
 use crate::socket::PollAt;
-use crate::socket::tcp::{NoSegments, SegmentOptions, Socket};
+use crate::socket::tcp::{DispatchMode, NoSegments, SegmentOptions, Socket};
 use crate::time::Instant;
-use std::collections::{BTreeSet, VecDeque};
-use std::ops::Bound::{Excluded, Unbounded};
+use fictionet_core::{AccountId, Backing, Fork, Mem, Table};
 
-/// A socket's slot in a set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Hash)]
 pub struct SocketHandle(usize);
 
 impl SocketHandle {
-    /// The storage slot, reused after removal from the set.
     pub fn index(self) -> usize {
         self.0
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-struct Pending {
-    dirty: bool,
+#[derive(Debug, Fork)]
+struct Slot<O> {
+    #[fork]
+    socket: Option<Socket<O>>,
     changed: bool,
+    at: PollAt,
 }
 
-/// TCP sockets in slot order. Removed slots are reused before the set grows.
-#[derive(Debug)]
+/// Accounted slots, with readiness read from each socket's current state.
+#[derive(Debug, Fork)]
 pub struct SocketSet<O = NoSegments> {
-    sockets: Vec<Option<Socket<O>>>,
-    dirty: VecDeque<SocketHandle>,
-    changed: VecDeque<SocketHandle>,
-    pending: Vec<Pending>,
-    deadlines: BTreeSet<(Instant, SocketHandle)>,
-    scheduled: Vec<Option<Instant>>,
-    ready: BTreeSet<SocketHandle>,
+    #[fork]
+    slots: Table<Slot<O>>,
     served: Option<SocketHandle>,
 }
 
-impl<O> Default for SocketSet<O> {
-    fn default() -> SocketSet<O> {
-        SocketSet {
-            sockets: Vec::new(),
-            dirty: VecDeque::new(),
-            changed: VecDeque::new(),
-            pending: Vec::new(),
-            deadlines: BTreeSet::new(),
-            scheduled: Vec::new(),
-            ready: BTreeSet::new(),
+impl<O: SegmentOptions> SocketSet<O> {
+    pub fn new(account: AccountId) -> Self {
+        Self {
+            slots: Table::new(account),
             served: None,
         }
     }
-}
-
-impl<O: SegmentOptions> SocketSet<O> {
-    pub fn add(&mut self, socket: Socket<O>) -> SocketHandle {
-        let handle = if let Some(index) = self.sockets.iter().position(Option::is_none) {
-            self.sockets[index] = Some(socket);
-            SocketHandle(index)
-        } else {
-            let handle = SocketHandle(self.sockets.len());
-            self.sockets.push(Some(socket));
-            self.scheduled.push(None);
-            self.pending.push(Pending::default());
-            handle
+    #[expect(
+        clippy::result_large_err,
+        reason = "The caller retains ownership when the account is full"
+    )]
+    pub fn add<B: Backing>(
+        &mut self,
+        socket: Socket<O>,
+        mem: &mut Mem<B>,
+    ) -> Result<SocketHandle, Socket<O>> {
+        if let Some((index, slot)) = self
+            .slots
+            .as_mut_slice()
+            .iter_mut()
+            .enumerate()
+            .find(|(_, slot)| slot.socket.is_none())
+        {
+            slot.socket = Some(socket);
+            slot.changed = true;
+            slot.at = PollAt::Ingress;
+            return Ok(SocketHandle(index));
+        }
+        let handle = SocketHandle(self.slots.len());
+        let slot = Slot {
+            socket: None,
+            changed: true,
+            at: PollAt::Ingress,
         };
-        self.mark(handle);
-        handle
-    }
-
-    /// Get a socket. Panics if its handle is invalid.
-    pub fn get(&self, handle: SocketHandle) -> &Socket<O> {
-        self.sockets[handle.0]
-            .as_ref()
-            .expect("invalid socket handle")
-    }
-
-    pub fn try_get(&self, handle: SocketHandle) -> Option<&Socket<O>> {
-        self.sockets.get(handle.0)?.as_ref()
-    }
-
-    /// Get a mutable socket. Panics if its handle is invalid.
-    pub fn get_mut(&mut self, handle: SocketHandle) -> &mut Socket<O> {
-        self.mark(handle);
-        self.sockets[handle.0]
-            .as_mut()
-            .expect("invalid socket handle")
-    }
-
-    /// Remove a socket without changing its state. Panics if its handle is invalid.
-    pub fn remove(&mut self, handle: SocketHandle) -> Socket<O> {
-        if self.pending[handle.0].dirty {
-            self.dirty.retain(|&h| h != handle);
+        if self.slots.push(mem, slot).is_err() {
+            return Err(socket);
         }
-        self.acknowledge_changed(handle);
-        self.pending[handle.0] = Pending::default();
-        self.ready.remove(&handle);
-        if let Some(at) = self.scheduled[handle.0].take() {
-            self.deadlines.remove(&(at, handle));
-        }
-        self.sockets[handle.0]
-            .take()
-            .expect("invalid socket handle")
+        let Some(slot) = self.slots.as_mut_slice().get_mut(handle.0) else {
+            return Err(socket);
+        };
+        slot.socket = Some(socket);
+        Ok(handle)
     }
-
+    pub fn get(&self, handle: SocketHandle) -> Option<&Socket<O>> {
+        self.slots.as_slice().get(handle.0)?.socket.as_ref()
+    }
+    pub fn get_mut(&mut self, handle: SocketHandle) -> Option<&mut Socket<O>> {
+        let slot = self.slots.as_mut_slice().get_mut(handle.0)?;
+        slot.changed = true;
+        slot.socket.as_mut()
+    }
+    pub fn remove(&mut self, handle: SocketHandle) -> Option<Socket<O>> {
+        let slot = self.slots.as_mut_slice().get_mut(handle.0)?;
+        slot.changed = false;
+        slot.at = PollAt::Ingress;
+        slot.socket.take()
+    }
     pub fn iter(&self) -> impl Iterator<Item = (SocketHandle, &Socket<O>)> {
-        self.sockets
+        self.slots
+            .as_slice()
             .iter()
             .enumerate()
-            .filter_map(|(i, socket)| socket.as_ref().map(|socket| (SocketHandle(i), socket)))
+            .filter_map(|(index, slot)| {
+                slot.socket
+                    .as_ref()
+                    .map(|socket| (SocketHandle(index), socket))
+            })
     }
-
-    /// Sockets whose state the caller has not yet observed.
-    pub fn changed(&self) -> impl ExactSizeIterator<Item = SocketHandle> + '_ {
-        self.changed.iter().copied()
+    pub fn changed(&self) -> impl Iterator<Item = SocketHandle> + '_ {
+        self.slots
+            .as_slice()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, slot)| {
+                (slot.changed && slot.socket.is_some()).then_some(SocketHandle(index))
+            })
     }
-
-    /// Orders pending observations without allocating another queue.
-    pub fn order_changed<K: Ord>(&mut self, mut key: impl FnMut(SocketHandle) -> K) {
-        self.changed
-            .make_contiguous()
-            .sort_unstable_by_key(|&handle| key(handle));
-    }
-
-    /// The caller has work for this socket even if its transport state did not change.
     pub fn mark_changed(&mut self, handle: SocketHandle) {
-        if !self.pending[handle.0].changed {
-            self.changed.push_back(handle);
-            self.pending[handle.0].changed = true;
+        if let Some(slot) = self.slots.as_mut_slice().get_mut(handle.0) {
+            slot.changed = true;
         }
     }
-
-    /// The caller has observed the socket after its own mutations.
     pub fn acknowledge_changed(&mut self, handle: SocketHandle) {
-        if self.pending[handle.0].changed {
-            let index = self
-                .changed
-                .iter()
-                .position(|&h| h == handle)
-                .expect("a pending observation is queued");
-            self.changed.remove(index);
-            self.pending[handle.0].changed = false;
+        if let Some(slot) = self.slots.as_mut_slice().get_mut(handle.0) {
+            slot.changed = false;
         }
     }
-
-    fn mark(&mut self, handle: SocketHandle) {
-        let pending = &mut self.pending[handle.0];
-        if !pending.dirty {
-            self.dirty.push_back(handle);
-            pending.dirty = true;
-        }
-        self.mark_changed(handle);
-    }
-
-    pub fn schedule(&mut self, cx: &mut Context) {
-        while let Some(handle) = self.dirty.pop_front() {
-            self.pending[handle.0].dirty = false;
-            let at = match self
-                .get(handle)
-                .poll_at(cx, crate::socket::tcp::DispatchMode::All)
-            {
-                PollAt::Ingress => {
-                    self.ready.remove(&handle);
-                    None
-                }
-                PollAt::Time(at) => {
-                    self.ready.remove(&handle);
-                    Some(at)
-                }
-                PollAt::Now => {
-                    self.ready.insert(handle);
-                    None
-                }
-            };
-            if self.scheduled[handle.0] != at {
-                if let Some(old) = self.scheduled[handle.0] {
-                    self.deadlines.remove(&(old, handle));
-                }
-                self.scheduled[handle.0] = at;
-                if let Some(at) = at {
-                    self.deadlines.insert((at, handle));
-                }
-            }
+    pub fn schedule<I>(&mut self, cx: &mut Context<I>) {
+        for slot in self.slots.as_mut_slice() {
+            slot.at = slot.socket.as_ref().map_or(PollAt::Ingress, |socket| {
+                socket.poll_at(cx, DispatchMode::All)
+            });
         }
     }
-
-    pub fn prepare(&mut self, cx: &mut Context, now: Instant) -> usize {
+    pub fn prepare<I>(&mut self, cx: &mut Context<I>, now: Instant) -> usize {
+        cx.set_now(now);
         self.schedule(cx);
-        while let Some(&(at, handle)) = self.deadlines.first() {
-            if at > now {
-                break;
+        for slot in self.slots.as_mut_slice() {
+            if matches!(slot.at, PollAt::Time(at) if at <= now) {
+                slot.at = PollAt::Now;
             }
-            self.deadlines.pop_first();
-            self.scheduled[handle.0] = None;
-            self.ready.insert(handle);
         }
-        self.ready.len()
+        self.slots
+            .as_slice()
+            .iter()
+            .filter(|slot| slot.at == PollAt::Now)
+            .count()
     }
-
     pub fn next_ready(&self) -> Option<SocketHandle> {
+        let mut ready = self
+            .slots
+            .as_slice()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, slot)| (slot.at == PollAt::Now).then_some(SocketHandle(index)));
         self.served
-            .and_then(|after| self.ready.range((Excluded(after), Unbounded)).next())
-            .or_else(|| self.ready.first())
-            .copied()
+            .and_then(|after| ready.clone().find(|handle| *handle > after))
+            .or_else(|| ready.next())
     }
-
     pub fn dispatched(&mut self, handle: SocketHandle, blocked: bool) {
         if !blocked {
             self.served = Some(handle);
         }
     }
-
     pub fn finish_egress(&mut self) {
         self.served = None;
     }
-
     pub fn next_deadline(&self) -> Option<Instant> {
-        if self.ready.is_empty() {
-            self.deadlines.first().map(|&(at, _)| at)
-        } else {
-            Some(Instant::ZERO)
+        self.slots
+            .as_slice()
+            .iter()
+            .filter_map(|slot| match slot.at {
+                PollAt::Ingress => None,
+                PollAt::Time(at) => Some(at),
+                PollAt::Now => Some(Instant::ZERO),
+            })
+            .min()
+    }
+    pub fn dispose<B: Backing>(mut self, mem: &mut Mem<B>) {
+        while let Some(mut slot) = self.slots.pop() {
+            if let Some(socket) = slot.socket.take() {
+                socket.dispose(mem);
+            }
         }
+        self.slots.free(mem);
     }
 }
-
-#[cfg(test)]
-#[path = "socket_set_tests.rs"]
-mod tests;

@@ -1,150 +1,144 @@
-//! A packet: what a layer knows about it, and a short chain of buffers.
+//! Packet metadata and an account-charged chain of buffers.
 //!
-//! The chain is what keeps a packet from being copied. A layer that adds a
-//! header writes it into the first buffer's headroom, or puts a buffer of
-//! its own in front. A layer that keeps bytes to send again shares them
-//! and chains the share behind a header of its own.
+//! Headers and retained payloads can occupy separate buffers. The chain
+//! grows while its account and the heap have room.
 
 use fictionet_derive::Fork;
 
-use super::{AccountId, Backing, Buffer, Mem};
+use super::{AccountId, Backing, Buffer, Mem, Table};
 use crate::kind::Held;
 
-/// The most buffers one packet chains.
-pub const CHAIN: usize = 4;
-
-/// Metadata of type `M` and up to [`CHAIN`] buffers, first to last. The
-/// packet's bytes are the bytes of its buffers, joined in that order.
-#[derive(Debug, PartialEq, Eq, Fork)]
+/// Metadata and buffers in wire order. The chain's storage is charged to
+/// the account chosen at construction, until it is freed.
+#[derive(Debug, Fork)]
 pub struct Packet<M> {
-    /// What the layers know about the packet without reading its bytes.
+    /// What the layers know without reading the bytes.
     pub meta: M,
-    /// The buffers, with every `Some` before every `None`.
     #[fork]
-    parts: [Option<Buffer>; CHAIN],
+    parts: Table<Buffer>,
 }
 
-impl<M> Packet<M> {
-    /// A packet with no buffers yet.
-    pub fn new(meta: M) -> Self {
-        Packet {
-            meta,
-            parts: [None, None, None, None],
-        }
+impl<M: PartialEq> PartialEq for Packet<M> {
+    fn eq(&self, other: &Self) -> bool {
+        self.meta == other.meta
+            && self.parts.account() == other.parts.account()
+            && self.parts.charged() == other.parts.charged()
+            && self.parts.as_slice() == other.parts.as_slice()
     }
+}
 
-    /// A packet of one buffer.
-    pub fn of(meta: M, buffer: Buffer) -> Self {
-        Packet {
+impl<M: Eq> Eq for Packet<M> {}
+
+impl<M> Packet<M> {
+    /// An empty packet whose chain storage will be charged to `account`.
+    pub fn new(meta: M, account: AccountId) -> Self {
+        Self {
             meta,
-            parts: [Some(buffer), None, None, None],
+            parts: Table::new(account),
         }
     }
 
     /// The buffers, first to last.
-    #[inline]
-    pub fn parts(&self) -> impl DoubleEndedIterator<Item = &Buffer> {
-        self.parts.iter().flatten()
+    pub fn parts(&self) -> impl DoubleEndedIterator<Item = &Buffer> + Clone {
+        self.parts.as_slice().iter()
     }
 
-    /// The buffers, first to last, to trim or to write into their room.
-    #[inline]
+    /// The buffers, first to last, to trim or write into their room.
     pub fn parts_mut(&mut self) -> impl DoubleEndedIterator<Item = &mut Buffer> {
-        self.parts.iter_mut().flatten()
+        self.parts.as_mut_slice().iter_mut()
     }
 
     /// How many buffers it chains.
-    #[inline]
     pub fn count(&self) -> usize {
-        self.parts().count()
+        self.parts.len()
     }
 
-    /// The bytes of the packet: the sum over its buffers.
-    #[inline]
+    /// The sum of its buffers' lengths.
     pub fn len(&self) -> usize {
         self.parts()
             .fold(0usize, |sum, part| sum.saturating_add(part.len()))
     }
 
     /// True when it has no bytes.
-    #[inline]
     pub fn is_empty(&self) -> bool {
         self.parts().all(Buffer::is_empty)
     }
 
-    /// Puts a buffer in front of the others. Hands it back when the chain
-    /// is full.
-    pub fn push_front(&mut self, buffer: Buffer) -> Result<(), Buffer> {
-        if self.parts.last().is_some_and(Option::is_some) {
-            return Err(buffer);
-        }
-        self.parts.rotate_right(1);
-        match self.parts.first_mut() {
-            Some(first) => {
-                *first = Some(buffer);
-                Ok(())
-            }
-            None => Err(buffer),
-        }
+    /// Adds a buffer in front. Hands it back when storage cannot grow.
+    pub fn push_front<B: Backing>(
+        &mut self,
+        mem: &mut Mem<B>,
+        buffer: Buffer,
+    ) -> Result<(), Buffer> {
+        self.parts.push(mem, buffer)?;
+        self.parts.as_mut_slice().rotate_right(1);
+        Ok(())
     }
 
-    /// Puts a buffer behind the others. Hands it back when the chain is
-    /// full.
-    pub fn push_back(&mut self, buffer: Buffer) -> Result<(), Buffer> {
-        match self.parts.iter_mut().find(|part| part.is_none()) {
-            Some(place) => {
-                *place = Some(buffer);
-                Ok(())
-            }
-            None => Err(buffer),
-        }
+    /// Adds a buffer at the end. Hands it back when storage cannot grow.
+    pub fn push_back<B: Backing>(
+        &mut self,
+        mem: &mut Mem<B>,
+        buffer: Buffer,
+    ) -> Result<(), Buffer> {
+        self.parts.push(mem, buffer)
     }
 
-    /// Takes the first buffer off the chain.
+    /// Takes the first buffer.
     pub fn pop_front(&mut self) -> Option<Buffer> {
-        let first = self.parts.first_mut()?.take()?;
-        self.parts.rotate_left(1);
-        Some(first)
+        let rotate = usize::from(!self.parts.is_empty());
+        self.parts.as_mut_slice().rotate_left(rotate);
+        self.parts.pop()
     }
 
-    /// Takes the last buffer off the chain.
+    /// Takes the last buffer.
     pub fn pop_back(&mut self) -> Option<Buffer> {
-        self.parts.iter_mut().rev().find_map(Option::take)
+        self.parts.pop()
     }
 
-    /// Gives every buffer back and returns the metadata.
-    pub fn free<B: Backing>(self, mem: &mut Mem<B>) -> M {
-        for part in self.parts.into_iter().flatten() {
+    /// Returns all buffers and the chain's storage charge, keeping metadata.
+    pub fn free<B: Backing>(mut self, mem: &mut Mem<B>) -> M {
+        while let Some(part) = self.parts.pop() {
             mem.free(part);
         }
+        self.parts.free(mem);
         self.meta
     }
 }
 
-/// A packet crosses to another account whole: every buffer of its chain is
-/// charged to the new holder, or none is.
+/// Every buffer moves to the recipient or none does. The chain's storage
+/// remains charged to the account chosen at construction, like a table.
 impl<M> Held for Packet<M> {
     fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
-        let mut from = [None; CHAIN];
-        let mut moved = true;
-        for (part, from) in self.parts().zip(from.iter_mut()) {
-            match mem.holder(part) {
-                Some(holder) if mem.shift(part, to) => *from = Some(holder),
-                _ => {
-                    moved = false;
-                    break;
-                }
+        if mem.account(to).is_none() {
+            return false;
+        }
+        let Some(bytes) = self.parts().try_fold(0usize, |sum, part| {
+            sum.checked_add(mem.record(part.record, part.life)?.span())
+        }) else {
+            return false;
+        };
+        // Check the final ledger before changing any buffer's holder.
+        for part in self.parts() {
+            if let Some(record) = mem.record(part.record, part.life) {
+                mem.sub(record.account, record.span());
             }
         }
+        let fits = mem.fits(to.index, bytes);
+        for part in self.parts() {
+            if let Some(record) = mem.record(part.record, part.life) {
+                mem.add(record.account, record.span());
+            }
+        }
+        if !fits {
+            return false;
+        }
+        // Usage on the destination's ancestors only increases towards
+        // the checked final ledger, so every individual shift fits.
+        let moved = self.parts().all(|part| mem.shift(part, to));
         if moved {
             mem.serve();
-            return true;
         }
-        for (part, from) in self.parts.iter().zip(from).rev() {
-            if let (Some(part), Some(holder)) = (part, from) {
-                mem.shift(part, holder);
-            }
-        }
-        false
+        moved
     }
 }

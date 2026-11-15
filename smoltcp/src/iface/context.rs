@@ -1,49 +1,57 @@
-//! Explicit clock, address, and sequence-number context for TCP sockets.
+//! Explicit address, clock, and sequence number source.
+
 use crate::time::Instant;
-use crate::wire::*;
+use crate::wire::{IpAddress, IpEndpoint, TcpSeqNumber};
+use fictionet_buf::Stream;
 
-/// Picks each connection's initial sequence number from its endpoints and time.
-pub type InitialSeq = Box<dyn Fn(IpEndpoint, IpEndpoint, Instant) -> u32 + Send + Sync>;
+/// Picks a connection's sequence number using the caller's stream.
+pub type InitialSeq = fn(IpEndpoint, IpEndpoint, Instant, &mut Stream) -> u32;
 
-/// The local address and initial sequence-number source.
-pub struct Config {
+pub struct Config<I = InitialSeq> {
     pub ip_addr: IpAddress,
-    pub initial_seq: InitialSeq,
+    pub initial_seq: I,
 }
 
-/// State shared by sockets belonging to one endpoint.
-pub struct Context {
+pub struct Context<I = InitialSeq> {
     pub(crate) mtu: usize,
     pub(crate) now: Instant,
-    pub(crate) initial_seq: InitialSeq,
+    initial_seq: I,
     pub(crate) ip_addr: IpAddress,
 }
 
-impl Context {
-    pub fn new(config: Config, mtu: usize, now: Instant) -> Self {
-        assert!(config.ip_addr.is_unicast() || config.ip_addr.is_unspecified());
-        Self {
+impl<I> Context<I> {
+    pub fn new(config: Config<I>, mtu: usize, now: Instant) -> Option<Self> {
+        if !(config.ip_addr.is_unicast() || config.ip_addr.is_unspecified()) || mtu < 60 {
+            return None;
+        }
+        Some(Self {
             mtu,
             now,
             initial_seq: config.initial_seq,
             ip_addr: config.ip_addr,
-        }
+        })
     }
-    /// Advance the endpoint's explicit simulation clock.
     pub fn set_now(&mut self, now: Instant) {
         self.now = now;
     }
-    /// The time the context was last set to.
     pub fn now(&self) -> Instant {
         self.now
     }
     pub(crate) fn ip_mtu(&self) -> usize {
         self.mtu
     }
-    pub(crate) fn initial_seq(&self, local: IpEndpoint, remote: IpEndpoint) -> TcpSeqNumber {
-        TcpSeqNumber((self.initial_seq)(local, remote, self.now) as i32)
-    }
     pub fn has_ip_addr(&self, addr: impl Into<IpAddress>) -> bool {
         self.ip_addr == addr.into()
+    }
+}
+
+impl<I: FnMut(IpEndpoint, IpEndpoint, Instant, &mut Stream) -> u32> Context<I> {
+    pub(crate) fn initial_seq(
+        &mut self,
+        local: IpEndpoint,
+        remote: IpEndpoint,
+        stream: &mut Stream,
+    ) -> TcpSeqNumber {
+        TcpSeqNumber((self.initial_seq)(local, remote, self.now, stream) as i32)
     }
 }

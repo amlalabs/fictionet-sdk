@@ -50,7 +50,7 @@ pub use machine::{
     pull,
 };
 pub use mem::{
-    AccountId, Backing, Buffer, CHAIN, Fault, Fixed, Heap, Mem, Packet, Path, Size, Table, View,
+    AccountId, Backing, Buffer, Fault, Fixed, Heap, Mem, Packet, Path, Size, Table, View,
 };
 pub use over::Over;
 pub use then::Then;

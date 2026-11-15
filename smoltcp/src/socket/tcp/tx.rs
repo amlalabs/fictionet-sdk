@@ -1,349 +1,300 @@
-//! What a socket keeps of the bytes it sends: the application's chunks,
-//! retained until acknowledged, not copied into a ring.
+//! Application buffers retained until acknowledged.
 
-use std::collections::VecDeque;
+use super::rx::{SMALL, part};
+use fictionet_core::{AccountId, Backing, Buffer, Fork, Mem, Table};
 use std::ops::Range;
 
-use fictionet_buf::{Budget, Chunk, Pool};
-
-#[cfg(feature = "explore")]
-use super::rx::ChunkState;
-use super::rx::{SEGMENTS, SLOT, SMALL, copies, copy_in, join_pair};
-
-/// What a send store holds, as an exploration's key reads it: its window,
-/// each chunk queued, in order, and whether the last gathers short writes.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct TxState {
-    capacity: usize,
-    queued: usize,
-    chunks: Vec<ChunkState>,
-    gathering: bool,
-}
-
-/// Room for the IP and TCP headers in front of a segment's payload: an
-/// IPv4 header with options or an IPv6 header, and a TCP header with
-/// options. A chunk written with this much headroom can go out as its own
-/// segment with no copy.
 pub const HEADROOM: usize = 120;
 
-/// The send side of a socket.
-///
-/// The chunks the application wrote, in order, retained until the peer
-/// acknowledges them; the first may be partly acknowledged. Admission is
-/// by bytes, as a ring's was: a write fits when the capacity less what is
-/// queued holds all of it. Writes shorter than [`SMALL`] are appended to
-/// the last chunk when it has room no other piece shares, or gathered into
-/// a packet-sized block. When [`SEGMENTS`] chunks are held, the two
-/// neighbors with the fewest bytes are joined first. Blocks the store
-/// makes are charged to its budget, and a refusal refuses the write.
-/// Compaction allocates only the combined bytes; admission detaches
-/// excessive pinned slack before another write can exceed the window
-/// plus the bounded slack of its packet slots.
-#[derive(Debug)]
+#[derive(Debug, Fork)]
 pub(crate) struct TxStore {
     capacity: usize,
     queued: usize,
-    chunks: VecDeque<Chunk>,
-    /// The last chunk is a block gathering short writes. Sending it must
-    /// not share its backing while it still has room for another write.
-    gathering: bool,
-    budget: Budget,
-    pool: Pool,
+    account: AccountId,
+    #[fork]
+    chunks: Table<Buffer>,
 }
 
 impl TxStore {
-    /// A store with the same bytes as this one, each chunk copied and
-    /// charged to `budget`, which must have room for them all, and new
-    /// blocks taken from `pool`: see [`Socket::fork_in`](super::Socket::fork_in).
-    /// A copy has no room past its bytes, so the next short write starts a
-    /// block of its own.
-    pub(crate) fn fork_in(&self, budget: Budget, pool: &Pool) -> TxStore {
-        TxStore {
-            capacity: self.capacity,
-            queued: self.queued,
-            chunks: copies(self.chunks.iter().map(|c| copy_in(c, &budget))),
-            gathering: false,
-            budget,
-            pool: pool.clone(),
-        }
-    }
-
-    pub(crate) fn new(capacity: usize, budget: Budget, pool: &Pool) -> TxStore {
-        TxStore {
+    pub(crate) fn new(capacity: usize, account: AccountId) -> Self {
+        Self {
             capacity,
             queued: 0,
-            chunks: VecDeque::with_capacity(SEGMENTS),
-            gathering: false,
-            budget,
-            pool: pool.clone(),
+            account,
+            chunks: Table::new(account),
         }
     }
-
-    pub(crate) fn rebind_budget(&mut self, budget: &Budget) {
-        self.budget = budget.clone();
-    }
-
     pub(crate) fn capacity(&self) -> usize {
         self.capacity
     }
-
-    /// Bytes queued and not yet acknowledged.
     pub(crate) fn len(&self) -> usize {
         self.queued
     }
-
     pub(crate) fn is_empty(&self) -> bool {
         self.queued == 0
     }
-
-    /// The bytes a write may still add.
     pub(crate) fn window(&self) -> usize {
-        self.capacity - self.queued
+        self.capacity.saturating_sub(self.queued)
     }
-
-    /// What the store holds, as an exploration's key reads it.
-    #[cfg(feature = "explore")]
-    pub(crate) fn state(&self) -> TxState {
-        TxState {
-            capacity: self.capacity,
-            queued: self.queued,
-            chunks: self.chunks.iter().map(ChunkState::of).collect(),
-            gathering: self.gathering,
-        }
+    pub(crate) fn chunks(&self) -> impl Iterator<Item = &Buffer> {
+        self.chunks.as_slice().iter()
     }
-
-    /// Each chunk retained, in order, for an exploration to read what pays
-    /// for it.
-    pub(crate) fn chunks(&self) -> impl Iterator<Item = &Chunk> {
-        self.chunks.iter()
-    }
-
-    /// The chunks retained.
-    #[cfg(any(test, kani))]
-    pub(crate) fn descriptors(&self) -> usize {
-        self.chunks.len()
-    }
-
-    /// The memory the retained chunks keep alive, counting a backing once
-    /// for every chunk that holds it.
-    pub(crate) fn held(&self) -> usize {
-        self.chunks.iter().map(Chunk::capacity).sum()
-    }
-
-    /// Where each retained chunk ends, as offsets from the first byte
-    /// queued.
-    #[cfg(any(test, kani))]
-    pub(crate) fn ends(&self) -> impl Iterator<Item = usize> + '_ {
-        self.chunks.iter().scan(0, |end, chunk| {
-            *end += chunk.len();
-            Some(*end)
+    pub(crate) fn held<B: Backing>(&self, mem: &Mem<B>) -> usize {
+        self.chunks().fold(self.chunks.charged(), |sum, buffer| {
+            sum.saturating_add(mem.charged(buffer))
         })
     }
-
-    pub(crate) fn clear(&mut self) {
-        self.chunks.clear();
+    pub(crate) fn clear<B: Backing>(&mut self, mem: &mut Mem<B>) {
+        while let Some(buffer) = self.chunks.pop() {
+            mem.free(buffer);
+        }
+        std::mem::replace(&mut self.chunks, Table::new(self.account)).free(mem);
         self.queued = 0;
-        self.gathering = false;
     }
-
-    /// Queues all of `chunk` after what is queued, or none of it: back,
-    /// unchanged, when it does not fit the window or a block it needs is
-    /// refused.
-    pub(crate) fn push(&mut self, chunk: Chunk) -> Result<(), Chunk> {
-        if chunk.len() > self.window() {
-            return Err(chunk);
+    pub(crate) fn push<B: Backing>(
+        &mut self,
+        buffer: Buffer,
+        mem: &mut Mem<B>,
+    ) -> Result<(), Buffer> {
+        if buffer.len() > self.window() || mem.holder(&buffer).is_none() {
+            return Err(buffer);
         }
-        if chunk.is_empty() {
+        if buffer.is_empty() {
+            mem.free(buffer);
             return Ok(());
         }
-        let short = chunk.len() < SMALL;
-        if (short || self.chunks.len() >= SEGMENTS)
-            && let Some(last) = self.chunks.back_mut()
-            && last.extend_within(&chunk).is_ok()
+        let len = buffer.len();
+        if len < SMALL
+            && let Some(last) = self.chunks.as_mut_slice().last_mut()
+            && last.len() < SMALL
+            && mem.tailroom(last) >= len
+            && mem.append_view(last, buffer.view()) == len
         {
-            self.queued += chunk.len();
+            mem.free(buffer);
+            self.queued = self.queued.saturating_add(len);
             return Ok(());
         }
-        while self.chunks.len() >= SEGMENTS {
-            if self.join().is_err() {
-                return Err(chunk);
-            }
+        if !mem.adopt(&buffer, self.account) {
+            return Err(buffer);
         }
-        let gathered = short
-            .then(|| {
-                // Active tails are copied on send, so header space here
-                // would only reduce how many short writes fit together.
-                let mut block = self.pool.take(&self.budget, 0)?;
-                block.extend_within(&chunk).ok()?;
-                Some(block)
-            })
-            .flatten();
-        // A small view must not pin an arbitrarily large application
-        // backing. Normal packet slots and whole writes stay untouched.
-        let gathering = gathered.is_some();
-        let bounded = match gathered {
-            Some(block) => Some(block),
-            None if chunk.capacity().saturating_sub(chunk.len()) >= SLOT => {
-                let Some(copy) = Chunk::copy_of(&self.budget, &chunk) else {
-                    return Err(chunk);
-                };
-                Some(copy)
-            }
-            None => None,
-        };
-        let incoming = bounded.as_ref().unwrap_or(&chunk).capacity();
-        let bound = self.capacity.saturating_add(SLOT + SEGMENTS * (SLOT - 1));
-        // A partial acknowledgement can leave a small view at the front
-        // of a large backing. Reclaim that slack before admitting enough
-        // new bytes to exceed the retention bound; ACK itself never needs
-        // to allocate or refuse.
-        while self.held().saturating_add(incoming) > bound {
-            let Some(held) = self
-                .chunks
-                .iter_mut()
-                .max_by_key(|c| c.capacity() - c.len())
-            else {
-                return Err(chunk);
-            };
-            let Some(copy) = Chunk::copy_of(&self.budget, held) else {
-                return Err(chunk);
-            };
-            *held = copy;
-        }
-        let mut kept = bounded.unwrap_or(chunk);
-        if kept.charged() == 0 && !kept.repay(&self.budget) {
-            return Err(kept);
-        }
-        self.queued += kept.len();
-        self.gathering = gathering;
-        self.chunks.push_back(kept);
+        self.chunks.push(mem, buffer)?;
+        self.queued = self.queued.saturating_add(len);
         Ok(())
     }
-
-    /// Joins the two neighbors with the fewest bytes between them.
-    fn join(&mut self) -> Result<(), super::rx::Full> {
-        let i = (1..self.chunks.len())
-            .min_by_key(|&i| self.chunks[i - 1].len() + self.chunks[i].len())
-            .ok_or(super::rx::Full)?;
-        let len = self.chunks[i - 1].len() + self.chunks[i].len();
-        // Compaction must not increase retained capacity on a write that
-        // may still be refused. These combined chunks need no spare room.
-        join_pair(&self.budget, 0, len, self.chunks.range_mut(i - 1..=i))?;
-        drop(self.chunks.remove(i));
-        Ok(())
-    }
-
-    /// Where the byte at `offset` is: the chunk's index and the offset in it.
     fn locate(&self, mut offset: usize) -> Option<(usize, usize)> {
-        for (i, chunk) in self.chunks.iter().enumerate() {
-            if offset < chunk.len() {
-                return Some((i, offset));
+        for (index, buffer) in self.chunks.as_slice().iter().enumerate() {
+            if offset < buffer.len() {
+                return Some((index, offset));
             }
-            offset -= chunk.len();
+            offset = offset.saturating_sub(buffer.len());
         }
         None
     }
-
-    /// Up to `len` bytes from `offset`, within one chunk: fewer at a
-    /// chunk's end, as a ring's slice stopped at its wrap. Empty past the
-    /// end.
-    pub(crate) fn bytes(&self, offset: usize, len: usize) -> &[u8] {
-        match self.locate(offset) {
-            Some((i, at)) => {
-                let chunk = &self.chunks[i];
-                &chunk[at..chunk.len().min(at.saturating_add(len))]
-            }
-            None => &[],
-        }
+    pub(crate) fn bytes<'a, B: Backing>(
+        &self,
+        offset: usize,
+        len: usize,
+        mem: &'a Mem<B>,
+    ) -> &'a [u8] {
+        let Some((index, at)) = self.locate(offset) else {
+            return &[];
+        };
+        let Some(buffer) = self.chunks.as_slice().get(index) else {
+            return &[];
+        };
+        mem.bytes(buffer)
+            .get(at..buffer.len().min(at.saturating_add(len)))
+            .unwrap_or(&[])
     }
-
-    /// The bytes [`bytes`](Self::bytes) names, as a piece of the chunk
-    /// that holds them, to send. `None` when there are none.
     pub(crate) fn piece(&mut self, offset: usize, len: usize) -> Option<Piece<'_>> {
-        let (i, at) = self.locate(offset)?;
-        let gathering = self.gathering && i + 1 == self.chunks.len();
-        let chunk = &mut self.chunks[i];
-        let range = at..chunk.len().min(at.saturating_add(len));
-        let writable_tail = gathering && chunk.room() > 0;
-        (!range.is_empty()).then_some(Piece {
-            chunk,
-            range,
-            writable_tail,
+        let (index, at) = self.locate(offset)?;
+        let buffer = self.chunks.as_mut_slice().get_mut(index)?;
+        let end = buffer.len().min(at.saturating_add(len));
+        if at == end {
+            return None;
+        }
+        Some(Piece {
+            buffer,
+            range: at..end,
             probe: false,
         })
     }
-
-    /// Lets go of the first `bytes` queued, which the peer acknowledged.
-    pub(crate) fn ack(&mut self, mut bytes: usize) {
-        debug_assert!(bytes <= self.queued);
-        self.queued -= bytes;
-        while bytes > 0 {
-            let front = self
-                .chunks
-                .front_mut()
-                .expect("acknowledged bytes are queued");
-            if front.len() <= bytes {
-                bytes -= front.len();
-                self.chunks.pop_front();
+    pub(crate) fn ack<B: Backing>(&mut self, mut bytes: usize, mem: &mut Mem<B>) {
+        bytes = bytes.min(self.queued);
+        self.queued = self.queued.saturating_sub(bytes);
+        while bytes != 0 {
+            let Some(front) = self.chunks.as_mut_slice().first_mut() else {
+                break;
+            };
+            let consumed = bytes.min(front.len());
+            bytes = bytes.saturating_sub(consumed);
+            if consumed == front.len() {
+                self.chunks.as_mut_slice().rotate_left(1);
+                if let Some(buffer) = self.chunks.pop() {
+                    mem.free(buffer);
+                }
             } else {
-                front.advance(bytes);
-                bytes = 0;
+                front.skip(consumed);
             }
+        }
+        if self.chunks.is_empty() {
+            std::mem::replace(&mut self.chunks, Table::new(self.account)).free(mem);
         }
     }
 }
 
-/// The payload of one segment: bytes of one retained chunk, never two.
+/// One retained buffer's payload range, lent for an emission.
 #[derive(Debug)]
 pub struct Piece<'a> {
-    chunk: &'a mut Chunk,
+    buffer: &'a mut Buffer,
     range: Range<usize>,
-    writable_tail: bool,
     pub(super) probe: bool,
 }
 
 impl Piece<'_> {
-    /// This byte probes a closed receive window and uses control storage.
     pub fn is_probe(&self) -> bool {
         self.probe
     }
-
-    /// The payload's bytes.
-    pub fn bytes(&self) -> &[u8] {
-        &self.chunk[self.range.clone()]
-    }
-
     pub fn len(&self) -> usize {
         self.range.len()
     }
-
     pub fn is_empty(&self) -> bool {
         self.range.is_empty()
     }
-
-    /// The segment as a chunk that shares the retained one, when the piece
-    /// is all of a chunk the socket alone holds with `header` bytes of
-    /// headroom: `write` gets the header's bytes followed by the payload,
-    /// and writes the header. The socket keeps its view of the payload.
-    /// `None`, calling nothing, otherwise: when another piece shares the
-    /// chunk, such as the packet of an earlier send still on its way, the
-    /// headroom is never written. A gathering tail with room stays unique
-    /// so later short writes can append while earlier packets are in flight.
-    pub fn in_place(&mut self, header: usize, write: impl FnOnce(&mut [u8])) -> Option<Chunk> {
-        if self.writable_tail || self.range != (0..self.chunk.len()) {
+    pub fn bytes<'a, B: Backing>(&self, mem: &'a Mem<B>) -> &'a [u8] {
+        mem.bytes(self.buffer)
+            .get(self.range.clone())
+            .unwrap_or(&[])
+    }
+    /// Shares just this payload range with its output account.
+    pub fn share<B: Backing>(&self, mem: &mut Mem<B>, account: AccountId) -> Option<Buffer> {
+        part(
+            mem,
+            self.buffer,
+            self.range.start,
+            self.range.len(),
+            account,
+        )
+    }
+    /// Writes a header in unique headroom, then shares the complete packet.
+    /// Shared storage is refused before the writer is called.
+    pub fn in_place<B: Backing>(
+        &mut self,
+        mem: &mut Mem<B>,
+        account: AccountId,
+        header: usize,
+        write: impl FnOnce(&mut [u8]),
+    ) -> Option<Buffer> {
+        if self.range != (0..self.buffer.len())
+            || header > HEADROOM
+            || mem.headroom(self.buffer) < header
+        {
             return None;
         }
-        self.chunk.prepend(header)?;
-        write(
-            self.chunk
-                .get_mut()
-                .expect("prepend needs this chunk alone"),
-        );
-        let packet = self.chunk.clone();
-        self.chunk.advance(header);
-        Some(packet)
+        mem.bytes_mut(self.buffer)?;
+        let zeros = [0; HEADROOM];
+        if !mem.prepend(self.buffer, zeros.get(..header)?) {
+            return None;
+        }
+        if let Some(bytes) = mem.bytes_mut(self.buffer) {
+            write(bytes);
+        }
+        let packet = mem.share(self.buffer, account);
+        self.buffer.skip(header);
+        packet
     }
 }
 
-impl fictionet_buf::Audit for TxStore {fn audit(&self,held:&mut fictionet_buf::Held){self.chunks.audit(held);self.pool.audit(held);}}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fictionet_core::{Heap, Size};
+
+    fn payload(mem: &mut Mem<Heap>, bytes: &[u8]) -> Result<Buffer, &'static str> {
+        let mut buffer = mem.grant(mem.root(), Size::Large).ok_or("payload")?;
+        if !mem.leave_front(&mut buffer, HEADROOM) || mem.append(&mut buffer, bytes) != bytes.len()
+        {
+            mem.free(buffer);
+            return Err("payload space");
+        }
+        Ok(buffer)
+    }
+
+    #[test]
+    fn growing_and_acknowledging_preserve_stream_order() -> Result<(), &'static str> {
+        let mut mem = Mem::heap(1 << 22);
+        let account = mem.open(mem.root(), 1 << 21).ok_or("account")?;
+        let input = [73; 256];
+        let mut store = TxStore::new(1 << 20, account);
+        for _ in 0..257 {
+            let buffer = payload(&mut mem, &input)?;
+            store.push(buffer, &mut mem).map_err(|_| "push")?;
+        }
+        let short = [84; 32];
+        let buffer = payload(&mut mem, &short)?;
+        store.push(buffer, &mut mem).map_err(|_| "coalesce")?;
+        let buffer = payload(&mut mem, &input)?;
+        store.push(buffer, &mut mem).map_err(|_| "grow")?;
+        let expected = input
+            .into_iter()
+            .cycle()
+            .take(257 * input.len())
+            .chain(short)
+            .chain(input);
+        assert!(
+            store
+                .chunks()
+                .flat_map(|buffer| mem.bytes(buffer))
+                .copied()
+                .eq(expected)
+        );
+        assert_eq!(store.held(&mem), mem.used(account));
+        let before = store.len();
+        store.ack(37, &mut mem);
+        assert_eq!(store.len().checked_add(37), Some(before));
+        assert!(
+            store
+                .bytes(0, usize::MAX, &mem)
+                .iter()
+                .all(|byte| input.contains(byte))
+        );
+        store.ack(usize::MAX, &mut mem);
+        assert!(store.is_empty());
+        assert_eq!(mem.used(account), 0);
+        assert!(mem.audit().is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn in_place_headers_preserve_payload_and_refuse_shared_storage() -> Result<(), &'static str> {
+        let mut mem = Mem::heap(16384);
+        let root = mem.root();
+        let input = [28; 256];
+        let mut store = TxStore::new(4096, root);
+        let buffer = payload(&mut mem, &input)?;
+        store.push(buffer, &mut mem).map_err(|_| "push")?;
+        let mut piece = store.piece(0, input.len()).ok_or("piece")?;
+        let packet = piece
+            .in_place(&mut mem, root, 8, |bytes| {
+                if let Some(header) = bytes.get_mut(..8) {
+                    header.fill(0xff);
+                }
+            })
+            .ok_or("header")?;
+        assert_eq!(mem.bytes(&packet).get(8..), Some(input.as_slice()));
+        assert_eq!(piece.bytes(&mem), input.as_slice());
+        let mut called = false;
+        assert!(
+            piece
+                .in_place(&mut mem, root, 8, |_| {
+                    called = true;
+                })
+                .is_none()
+        );
+        assert!(!called);
+        mem.free(packet);
+        store.clear(&mut mem);
+        assert!(mem.audit().is_ok());
+        Ok(())
+    }
+}
