@@ -19,3 +19,5 @@ lean_lib SshProtocols
 @[default_target] lean_lib Proofs
 @[default_target] lean_lib SshProofs
 @[default_target] lean_lib SshCuts
+lean_lib Tls
+@[default_target] lean_lib TlsProofs

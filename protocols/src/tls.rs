@@ -128,31 +128,49 @@ impl<T: Layout<Error = Error>> List24<T> {
                     self.left = Some(usize::try_from(length).map_err(|_| Error::Length)?);
                 }
                 Some(Err(error)) => return Err(Flaw::from(error).into()),
-                _ => return Ok(did),
+                _ => {}
             }
         }
-        while let Some(left) = self.left {
-            if left == 0 {
-                self.entries.end()?;
-                let Some(Ok(Fed::Last(entries))) = self.entries.next() else {
-                    return Err(Flaw::Cut.into());
-                };
-                self.out = Some(Ok(Fed::Last(ListOf::<T>::shifted(entries, 3)?)));
-                self.done = true;
-                return Ok(true);
+        let mut running = true;
+        let mut result = Ok(did);
+        while running {
+            running = false;
+            if let Some(left) = self.left {
+                if left == 0 {
+                    result = match self.entries.end() {
+                        Err(error) => Err(error),
+                        Ok(()) => match self.entries.next() {
+                            Some(Ok(Fed::Last(entries))) => {
+                                match ListOf::<T>::shifted(entries, 3) {
+                                    Ok(entries) => {
+                                        self.out = Some(Ok(Fed::Last(entries)));
+                                        self.done = true;
+                                        Ok(true)
+                                    }
+                                    Err(error) => Err(error.into()),
+                                }
+                            }
+                            _ => Err(Flaw::Cut.into()),
+                        },
+                    };
+                } else if let Some(byte) = inputs.next() {
+                    result = Ok(true);
+                    let mut one = FromIter(core::iter::once(byte));
+                    self.entries.step(now, &mut one);
+                    match self.entries.next() {
+                        Some(Err(error)) => result = Err(error),
+                        _ => match left.checked_sub(1) {
+                            Some(left) => {
+                                self.left = Some(left);
+                                running = true;
+                            }
+                            None => result = Err(Error::Length),
+                        },
+                    }
+                }
             }
-            let Some(byte) = inputs.next() else {
-                return Ok(did);
-            };
-            did = true;
-            let mut one = FromIter(core::iter::once(byte));
-            self.entries.step(now, &mut one);
-            if let Some(Err(error)) = self.entries.next() {
-                return Err(error);
-            }
-            self.left = Some(left.checked_sub(1).ok_or(Error::Length)?);
         }
-        Ok(did)
+        result
     }
 }
 
@@ -311,10 +329,110 @@ layout! {
     }
 }
 
-layout! {
-    /// The TLS 1.2 change and TLS 1.3 compatibility message.
-    pub struct ChangeCipherSpec else Error {
-        value: u8 where (1, else Error::Value),
+/// The TLS 1.2 change and TLS 1.3 compatibility message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChangeCipherSpec {
+    pub value: u8,
+}
+
+mod change_cipher_spec {
+    use super::*;
+    pub struct Parser {
+        done: bool,
+        out: Option<Result<Fed<ChangeCipherSpec>, Error>>,
+    }
+
+    impl SM<u8> for Parser {
+        fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+            if self.done {
+                None
+            } else {
+                match inputs.next() {
+                    None => None,
+                    Some(byte) => {
+                        self.out = Some(if byte == 1 {
+                            Ok(Fed::Last(ChangeCipherSpec { value: byte }))
+                        } else {
+                            Err(Error::Value)
+                        });
+                        self.done = true;
+                        Some(now)
+                    }
+                }
+            }
+        }
+    }
+
+    impl Source<Result<Fed<ChangeCipherSpec>, Error>> for Parser {
+        fn next(&mut self) -> Option<Result<Fed<ChangeCipherSpec>, Error>> {
+            self.out.take()
+        }
+    }
+
+    impl Parse for Parser {
+        type Out = ChangeCipherSpec;
+        type Error = Error;
+
+        fn end(&mut self) -> Result<(), Error> {
+            Ok(())
+        }
+
+        fn reset(&mut self) {
+            self.done = false;
+            self.out = None;
+        }
+
+        fn show<V: View>(&self, found: &ChangeCipherSpec, place: Place<'_>, view: &mut V) {
+            let at = span_at(place.fed, 1);
+            view.open(Name::Is("ChangeCipherSpec"), at);
+            view.field(
+                Name::Is("value"),
+                at,
+                Value::Number(u128::from(found.value)),
+            );
+            view.close();
+        }
+    }
+
+    impl Layout for ChangeCipherSpec {
+        type Value = ChangeCipherSpec;
+        type Error = Error;
+        type Parser = Parser;
+        type Emitter<'a> = PutUint<1, Be>;
+        const EMPTY: ChangeCipherSpec = ChangeCipherSpec { value: 0 };
+
+        fn parser() -> Parser {
+            Parser {
+                done: false,
+                out: None,
+            }
+        }
+
+        fn emitter<'a>(value: &ChangeCipherSpec, _: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+            if value.value == 1 {
+                Ok(PutUint::new(u64::from(value.value)))
+            } else {
+                Err(Error::Value)
+            }
+        }
+
+        fn size(_: &ChangeCipherSpec) -> usize {
+            1
+        }
+
+        fn shifted(value: ChangeCipherSpec, _: usize) -> Result<ChangeCipherSpec, Flaw> {
+            Ok(value)
+        }
+
+        fn show<V: View>(value: &ChangeCipherSpec, name: Name, at: usize, _: &[u8], view: &mut V) {
+            view.open(name, span_at(at, 1));
+            view.field(
+                Name::Is("value"),
+                span_at(at, 1),
+                Value::Number(u128::from(value.value)),
+            );
+            view.close();
+        }
     }
 }
 
@@ -337,13 +455,20 @@ pub struct Extensions {
 }
 
 fn mark_extension(seen: &mut [u64; 1024], kind: u16) -> Result<(), Error> {
-    let word = seen.get_mut(usize::from(kind / 64)).ok_or(Error::Value)?;
-    let bit = 1u64.checked_shl(u32::from(kind % 64)).ok_or(Error::Value)?;
-    if *word & bit != 0 {
-        return Err(Error::DuplicateExtension);
+    let index = usize::from(kind / 64);
+    let bit = 1u64 << u32::from(kind % 64);
+    match seen.get(index) {
+        Some(word) => {
+            let word = *word;
+            if word & bit != 0 {
+                Err(Error::DuplicateExtension)
+            } else {
+                seen[index] = word | bit;
+                Ok(())
+            }
+        }
+        None => Err(Error::Value),
     }
-    *word |= bit;
-    Ok(())
 }
 
 /// The state machine for an ordered extension vector.
@@ -360,6 +485,41 @@ pub struct ReadExtensions {
 }
 
 impl ReadExtensions {
+    fn finish(&mut self) -> Result<(), Error> {
+        self.entry.end()?;
+        if self.entry.next().is_some() {
+            return Err(Error::Length);
+        }
+        self.out = Some(Ok(Fed::Last(Extensions {
+            entries: List::new(
+                Span {
+                    start: 2,
+                    end: self.taken.checked_add(2).ok_or(Error::Length)?,
+                },
+                self.count,
+            ),
+        })));
+        self.done = true;
+        Ok(())
+    }
+
+    fn byte(&mut self, now: Time, byte: u8, left: usize) -> Result<(), Error> {
+        let mut one = FromIter(core::iter::once(byte));
+        self.entry.step(now, &mut one);
+        self.taken = self.taken.checked_add(1).ok_or(Error::Length)?;
+        self.left = Some(left.checked_sub(1).ok_or(Error::Length)?);
+        match self.entry.next() {
+            Some(Ok(Fed::Last(entry))) => {
+                mark_extension(&mut self.seen, entry.kind)?;
+                self.count = self.count.checked_add(1).ok_or(Error::Count)?;
+                self.entry.reset();
+            }
+            Some(Err(error)) => return Err(error.into()),
+            _ => {}
+        }
+        Ok(())
+    }
+
     fn advance<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Result<bool, Error> {
         let mut did = false;
         if self.left.is_none() {
@@ -368,46 +528,23 @@ impl ReadExtensions {
             match self.length.next() {
                 Some(Ok(Fed::Last(length))) => self.left = Some(usize::from(length)),
                 Some(Err(error)) => return Err(Flaw::from(error).into()),
-                _ => return Ok(did),
-            }
-        }
-        while let Some(left) = self.left {
-            if left == 0 {
-                self.entry.end()?;
-                if self.entry.next().is_some() {
-                    return Err(Error::Length);
-                }
-                self.out = Some(Ok(Fed::Last(Extensions {
-                    entries: List::new(
-                        Span {
-                            start: 2,
-                            end: self.taken.checked_add(2).ok_or(Error::Length)?,
-                        },
-                        self.count,
-                    ),
-                })));
-                self.done = true;
-                return Ok(true);
-            }
-            let Some(byte) = inputs.next() else {
-                return Ok(did);
-            };
-            did = true;
-            let mut one = FromIter(core::iter::once(byte));
-            self.entry.step(now, &mut one);
-            self.taken = self.taken.checked_add(1).ok_or(Error::Length)?;
-            self.left = Some(left.checked_sub(1).ok_or(Error::Length)?);
-            match self.entry.next() {
-                Some(Ok(Fed::Last(entry))) => {
-                    mark_extension(&mut self.seen, entry.kind)?;
-                    self.count = self.count.checked_add(1).ok_or(Error::Count)?;
-                    self.entry.reset();
-                }
-                Some(Err(error)) => return Err(error.into()),
                 _ => {}
             }
         }
-        Ok(did)
+        let mut running = true;
+        let mut result = Ok(did);
+        while running {
+            running = false;
+            if let Some(left) = self.left {
+                if left == 0 {
+                    result = self.finish().map(|()| true);
+                } else if let Some(byte) = inputs.next() {
+                    result = self.byte(now, byte, left).map(|()| true);
+                    running = result.is_ok();
+                }
+            }
+        }
+        result
     }
 }
 
@@ -800,10 +937,112 @@ layout! {
     }
 }
 
-layout! {
-    /// TLS 1.3 KeyUpdate, including the peer update request.
-    pub struct KeyUpdate else Error {
-        request_update: u8 where (0 | 1, else Error::Value),
+/// TLS 1.3 KeyUpdate, including the peer update request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyUpdate {
+    pub request_update: u8,
+}
+
+mod key_update {
+    use super::*;
+    pub struct Parser {
+        done: bool,
+        out: Option<Result<Fed<KeyUpdate>, Error>>,
+    }
+
+    impl SM<u8> for Parser {
+        fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+            if self.done {
+                None
+            } else {
+                match inputs.next() {
+                    None => None,
+                    Some(byte) => {
+                        self.out = Some(if byte <= 1 {
+                            Ok(Fed::Last(KeyUpdate {
+                                request_update: byte,
+                            }))
+                        } else {
+                            Err(Error::Value)
+                        });
+                        self.done = true;
+                        Some(now)
+                    }
+                }
+            }
+        }
+    }
+
+    impl Source<Result<Fed<KeyUpdate>, Error>> for Parser {
+        fn next(&mut self) -> Option<Result<Fed<KeyUpdate>, Error>> {
+            self.out.take()
+        }
+    }
+
+    impl Parse for Parser {
+        type Out = KeyUpdate;
+        type Error = Error;
+
+        fn end(&mut self) -> Result<(), Error> {
+            Ok(())
+        }
+
+        fn reset(&mut self) {
+            self.done = false;
+            self.out = None;
+        }
+
+        fn show<V: View>(&self, found: &KeyUpdate, place: Place<'_>, view: &mut V) {
+            let at = span_at(place.fed, 1);
+            view.open(Name::Is("KeyUpdate"), at);
+            view.field(
+                Name::Is("request_update"),
+                at,
+                Value::Number(u128::from(found.request_update)),
+            );
+            view.close();
+        }
+    }
+
+    impl Layout for KeyUpdate {
+        type Value = KeyUpdate;
+        type Error = Error;
+        type Parser = Parser;
+        type Emitter<'a> = PutUint<1, Be>;
+        const EMPTY: KeyUpdate = KeyUpdate { request_update: 0 };
+
+        fn parser() -> Parser {
+            Parser {
+                done: false,
+                out: None,
+            }
+        }
+
+        fn emitter<'a>(value: &KeyUpdate, _: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+            if value.request_update <= 1 {
+                Ok(PutUint::new(u64::from(value.request_update)))
+            } else {
+                Err(Error::Value)
+            }
+        }
+
+        fn size(_: &KeyUpdate) -> usize {
+            1
+        }
+
+        fn shifted(value: KeyUpdate, _: usize) -> Result<KeyUpdate, Flaw> {
+            Ok(value)
+        }
+
+        fn show<V: View>(value: &KeyUpdate, name: Name, at: usize, _: &[u8], view: &mut V) {
+            view.open(name, span_at(at, 1));
+            view.field(
+                Name::Is("request_update"),
+                span_at(at, 1),
+                Value::Number(u128::from(value.request_update)),
+            );
+            view.close();
+        }
     }
 }
 
@@ -838,10 +1077,106 @@ layout! {
     }
 }
 
-layout! {
-    /// max_fragment_length data from RFC 6066 section 4.
-    pub struct MaxFragmentLength else Error {
-        code: u8 where (1..=4, else Error::Value),
+/// max_fragment_length data from RFC 6066 section 4.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MaxFragmentLength {
+    pub code: u8,
+}
+
+mod max_fragment_length {
+    use super::*;
+    pub struct Parser {
+        done: bool,
+        out: Option<Result<Fed<MaxFragmentLength>, Error>>,
+    }
+
+    impl SM<u8> for Parser {
+        fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+            if self.done {
+                None
+            } else {
+                match inputs.next() {
+                    None => None,
+                    Some(byte) => {
+                        self.out = Some(if byte >= 1 && byte <= 4 {
+                            Ok(Fed::Last(MaxFragmentLength { code: byte }))
+                        } else {
+                            Err(Error::Value)
+                        });
+                        self.done = true;
+                        Some(now)
+                    }
+                }
+            }
+        }
+    }
+
+    impl Source<Result<Fed<MaxFragmentLength>, Error>> for Parser {
+        fn next(&mut self) -> Option<Result<Fed<MaxFragmentLength>, Error>> {
+            self.out.take()
+        }
+    }
+
+    impl Parse for Parser {
+        type Out = MaxFragmentLength;
+        type Error = Error;
+
+        fn end(&mut self) -> Result<(), Error> {
+            Ok(())
+        }
+
+        fn reset(&mut self) {
+            self.done = false;
+            self.out = None;
+        }
+
+        fn show<V: View>(&self, found: &MaxFragmentLength, place: Place<'_>, view: &mut V) {
+            let at = span_at(place.fed, 1);
+            view.open(Name::Is("MaxFragmentLength"), at);
+            view.field(Name::Is("code"), at, Value::Number(u128::from(found.code)));
+            view.close();
+        }
+    }
+
+    impl Layout for MaxFragmentLength {
+        type Value = MaxFragmentLength;
+        type Error = Error;
+        type Parser = Parser;
+        type Emitter<'a> = PutUint<1, Be>;
+        const EMPTY: MaxFragmentLength = MaxFragmentLength { code: 0 };
+
+        fn parser() -> Parser {
+            Parser {
+                done: false,
+                out: None,
+            }
+        }
+
+        fn emitter<'a>(value: &MaxFragmentLength, _: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+            if value.code >= 1 && value.code <= 4 {
+                Ok(PutUint::new(u64::from(value.code)))
+            } else {
+                Err(Error::Value)
+            }
+        }
+
+        fn size(_: &MaxFragmentLength) -> usize {
+            1
+        }
+
+        fn shifted(value: MaxFragmentLength, _: usize) -> Result<MaxFragmentLength, Flaw> {
+            Ok(value)
+        }
+
+        fn show<V: View>(value: &MaxFragmentLength, name: Name, at: usize, _: &[u8], view: &mut V) {
+            view.open(name, span_at(at, 1));
+            view.field(
+                Name::Is("code"),
+                span_at(at, 1),
+                Value::Number(u128::from(value.code)),
+            );
+            view.close();
+        }
     }
 }
 
@@ -966,10 +1301,106 @@ layout! {
     }
 }
 
-layout! {
-    /// heartbeat mode, RFC 6520 section 2.
-    pub struct HeartbeatMode else Error {
-        mode: u8 where (1 | 2, else Error::Value),
+/// heartbeat mode, RFC 6520 section 2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeartbeatMode {
+    pub mode: u8,
+}
+
+mod heartbeat_mode {
+    use super::*;
+    pub struct Parser {
+        done: bool,
+        out: Option<Result<Fed<HeartbeatMode>, Error>>,
+    }
+
+    impl SM<u8> for Parser {
+        fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+            if self.done {
+                None
+            } else {
+                match inputs.next() {
+                    None => None,
+                    Some(byte) => {
+                        self.out = Some(if byte == 1 || byte == 2 {
+                            Ok(Fed::Last(HeartbeatMode { mode: byte }))
+                        } else {
+                            Err(Error::Value)
+                        });
+                        self.done = true;
+                        Some(now)
+                    }
+                }
+            }
+        }
+    }
+
+    impl Source<Result<Fed<HeartbeatMode>, Error>> for Parser {
+        fn next(&mut self) -> Option<Result<Fed<HeartbeatMode>, Error>> {
+            self.out.take()
+        }
+    }
+
+    impl Parse for Parser {
+        type Out = HeartbeatMode;
+        type Error = Error;
+
+        fn end(&mut self) -> Result<(), Error> {
+            Ok(())
+        }
+
+        fn reset(&mut self) {
+            self.done = false;
+            self.out = None;
+        }
+
+        fn show<V: View>(&self, found: &HeartbeatMode, place: Place<'_>, view: &mut V) {
+            let at = span_at(place.fed, 1);
+            view.open(Name::Is("HeartbeatMode"), at);
+            view.field(Name::Is("mode"), at, Value::Number(u128::from(found.mode)));
+            view.close();
+        }
+    }
+
+    impl Layout for HeartbeatMode {
+        type Value = HeartbeatMode;
+        type Error = Error;
+        type Parser = Parser;
+        type Emitter<'a> = PutUint<1, Be>;
+        const EMPTY: HeartbeatMode = HeartbeatMode { mode: 0 };
+
+        fn parser() -> Parser {
+            Parser {
+                done: false,
+                out: None,
+            }
+        }
+
+        fn emitter<'a>(value: &HeartbeatMode, _: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+            if value.mode == 1 || value.mode == 2 {
+                Ok(PutUint::new(u64::from(value.mode)))
+            } else {
+                Err(Error::Value)
+            }
+        }
+
+        fn size(_: &HeartbeatMode) -> usize {
+            1
+        }
+
+        fn shifted(value: HeartbeatMode, _: usize) -> Result<HeartbeatMode, Flaw> {
+            Ok(value)
+        }
+
+        fn show<V: View>(value: &HeartbeatMode, name: Name, at: usize, _: &[u8], view: &mut V) {
+            view.open(name, span_at(at, 1));
+            view.field(
+                Name::Is("mode"),
+                span_at(at, 1),
+                Value::Number(u128::from(value.mode)),
+            );
+            view.close();
+        }
     }
 }
 
@@ -988,10 +1419,106 @@ layout! {
     pub struct SelectedCertificateType { certificate_type: u8, }
 }
 
-layout! {
-    /// A zero byte in padding, RFC 7685 section 3.
-    pub struct PaddingByte else Error {
-        zero: u8 where (0, else Error::Value),
+/// A zero byte in padding, RFC 7685 section 3.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PaddingByte {
+    pub zero: u8,
+}
+
+mod padding_byte {
+    use super::*;
+    pub struct Parser {
+        done: bool,
+        out: Option<Result<Fed<PaddingByte>, Error>>,
+    }
+
+    impl SM<u8> for Parser {
+        fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+            if self.done {
+                None
+            } else {
+                match inputs.next() {
+                    None => None,
+                    Some(byte) => {
+                        self.out = Some(if byte == 0 {
+                            Ok(Fed::Last(PaddingByte { zero: byte }))
+                        } else {
+                            Err(Error::Value)
+                        });
+                        self.done = true;
+                        Some(now)
+                    }
+                }
+            }
+        }
+    }
+
+    impl Source<Result<Fed<PaddingByte>, Error>> for Parser {
+        fn next(&mut self) -> Option<Result<Fed<PaddingByte>, Error>> {
+            self.out.take()
+        }
+    }
+
+    impl Parse for Parser {
+        type Out = PaddingByte;
+        type Error = Error;
+
+        fn end(&mut self) -> Result<(), Error> {
+            Ok(())
+        }
+
+        fn reset(&mut self) {
+            self.done = false;
+            self.out = None;
+        }
+
+        fn show<V: View>(&self, found: &PaddingByte, place: Place<'_>, view: &mut V) {
+            let at = span_at(place.fed, 1);
+            view.open(Name::Is("PaddingByte"), at);
+            view.field(Name::Is("zero"), at, Value::Number(u128::from(found.zero)));
+            view.close();
+        }
+    }
+
+    impl Layout for PaddingByte {
+        type Value = PaddingByte;
+        type Error = Error;
+        type Parser = Parser;
+        type Emitter<'a> = PutUint<1, Be>;
+        const EMPTY: PaddingByte = PaddingByte { zero: 0 };
+
+        fn parser() -> Parser {
+            Parser {
+                done: false,
+                out: None,
+            }
+        }
+
+        fn emitter<'a>(value: &PaddingByte, _: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+            if value.zero == 0 {
+                Ok(PutUint::new(u64::from(value.zero)))
+            } else {
+                Err(Error::Value)
+            }
+        }
+
+        fn size(_: &PaddingByte) -> usize {
+            1
+        }
+
+        fn shifted(value: PaddingByte, _: usize) -> Result<PaddingByte, Flaw> {
+            Ok(value)
+        }
+
+        fn show<V: View>(value: &PaddingByte, name: Name, at: usize, _: &[u8], view: &mut V) {
+            view.open(name, span_at(at, 1));
+            view.field(
+                Name::Is("zero"),
+                span_at(at, 1),
+                Value::Number(u128::from(value.zero)),
+            );
+            view.close();
+        }
     }
 }
 
