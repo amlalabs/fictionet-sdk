@@ -7,6 +7,8 @@
 //! IPv6 the pseudo-header specified by RFC 4443 section 2.3. Unused fields
 //! are ignored on receipt and emitted as zero.
 
+use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
+
 use fictionet_codec::{Emit, Fed, Parse};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -282,6 +284,245 @@ impl Parse for ReadHeader {
 
     fn reset(&mut self) {
         *self = Header::parser(self.family);
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        view.open(Name::Is("icmp"), place.at);
+        view.field(
+            Name::Is("checksum"),
+            place.at,
+            ViewValue::Number(u128::from(found.checksum)),
+        );
+        match &found.message {
+            Message::V4EchoReply(echo) => {
+                view.open(Name::Is("V4EchoReply"), place.at);
+                view.field(
+                    Name::Is("identifier"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.identifier)),
+                );
+                view.field(
+                    Name::Is("sequence"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.sequence)),
+                );
+                view.close();
+            }
+            Message::V4EchoRequest(echo) => {
+                view.open(Name::Is("V4EchoRequest"), place.at);
+                view.field(
+                    Name::Is("identifier"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.identifier)),
+                );
+                view.field(
+                    Name::Is("sequence"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.sequence)),
+                );
+                view.close();
+            }
+            Message::V4InformationRequest(echo) => {
+                view.open(Name::Is("V4InformationRequest"), place.at);
+                view.field(
+                    Name::Is("identifier"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.identifier)),
+                );
+                view.field(
+                    Name::Is("sequence"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.sequence)),
+                );
+                view.close();
+            }
+            Message::V4InformationReply(echo) => {
+                view.open(Name::Is("V4InformationReply"), place.at);
+                view.field(
+                    Name::Is("identifier"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.identifier)),
+                );
+                view.field(
+                    Name::Is("sequence"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.sequence)),
+                );
+                view.close();
+            }
+            Message::V6EchoRequest(echo) => {
+                view.open(Name::Is("V6EchoRequest"), place.at);
+                view.field(
+                    Name::Is("identifier"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.identifier)),
+                );
+                view.field(
+                    Name::Is("sequence"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.sequence)),
+                );
+                view.close();
+            }
+            Message::V6EchoReply(echo) => {
+                view.open(Name::Is("V6EchoReply"), place.at);
+                view.field(
+                    Name::Is("identifier"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.identifier)),
+                );
+                view.field(
+                    Name::Is("sequence"),
+                    place.at,
+                    ViewValue::Number(u128::from(echo.sequence)),
+                );
+                view.close();
+            }
+            Message::V4TimestampRequest(stamp) => {
+                view.open(Name::Is("V4TimestampRequest"), place.at);
+                view.field(
+                    Name::Is("identifier"),
+                    place.at,
+                    ViewValue::Number(u128::from(stamp.echo.identifier)),
+                );
+                view.field(
+                    Name::Is("sequence"),
+                    place.at,
+                    ViewValue::Number(u128::from(stamp.echo.sequence)),
+                );
+                view.field(
+                    Name::Is("originate"),
+                    place.at,
+                    ViewValue::Number(u128::from(stamp.originate)),
+                );
+                view.field(
+                    Name::Is("receive"),
+                    place.at,
+                    ViewValue::Number(u128::from(stamp.receive)),
+                );
+                view.field(
+                    Name::Is("transmit"),
+                    place.at,
+                    ViewValue::Number(u128::from(stamp.transmit)),
+                );
+                view.close();
+            }
+            Message::V4TimestampReply(stamp) => {
+                view.open(Name::Is("V4TimestampReply"), place.at);
+                view.field(
+                    Name::Is("identifier"),
+                    place.at,
+                    ViewValue::Number(u128::from(stamp.echo.identifier)),
+                );
+                view.field(
+                    Name::Is("sequence"),
+                    place.at,
+                    ViewValue::Number(u128::from(stamp.echo.sequence)),
+                );
+                view.field(
+                    Name::Is("originate"),
+                    place.at,
+                    ViewValue::Number(u128::from(stamp.originate)),
+                );
+                view.field(
+                    Name::Is("receive"),
+                    place.at,
+                    ViewValue::Number(u128::from(stamp.receive)),
+                );
+                view.field(
+                    Name::Is("transmit"),
+                    place.at,
+                    ViewValue::Number(u128::from(stamp.transmit)),
+                );
+                view.close();
+            }
+            Message::V4DestinationUnreachable { code } => {
+                view.open(Name::Is("V4DestinationUnreachable"), place.at);
+                view.field(
+                    Name::Is("code"),
+                    place.at,
+                    ViewValue::Number(u128::from(*code)),
+                );
+                view.close();
+            }
+            Message::V4TimeExceeded { code } => {
+                view.open(Name::Is("V4TimeExceeded"), place.at);
+                view.field(
+                    Name::Is("code"),
+                    place.at,
+                    ViewValue::Number(u128::from(*code)),
+                );
+                view.close();
+            }
+            Message::V6DestinationUnreachable { code } => {
+                view.open(Name::Is("V6DestinationUnreachable"), place.at);
+                view.field(
+                    Name::Is("code"),
+                    place.at,
+                    ViewValue::Number(u128::from(*code)),
+                );
+                view.close();
+            }
+            Message::V6TimeExceeded { code } => {
+                view.open(Name::Is("V6TimeExceeded"), place.at);
+                view.field(
+                    Name::Is("code"),
+                    place.at,
+                    ViewValue::Number(u128::from(*code)),
+                );
+                view.close();
+            }
+            Message::V4SourceQuench => {
+                view.field(
+                    Name::Is("source_quench"),
+                    place.at,
+                    ViewValue::Word("source_quench"),
+                );
+            }
+            Message::V4Redirect { code, gateway } => {
+                view.open(Name::Is("redirect"), place.at);
+                view.field(
+                    Name::Is("code"),
+                    place.at,
+                    ViewValue::Number(u128::from(*code)),
+                );
+                view.field(Name::Is("gateway"), place.at, ViewValue::Bytes(gateway));
+                view.close();
+            }
+            Message::V4ParameterProblem { pointer } => {
+                view.open(Name::Is("parameter_problem"), place.at);
+                view.field(
+                    Name::Is("pointer"),
+                    place.at,
+                    ViewValue::Number(u128::from(*pointer)),
+                );
+                view.close();
+            }
+            Message::V6PacketTooBig { mtu } => {
+                view.open(Name::Is("packet_too_big"), place.at);
+                view.field(
+                    Name::Is("mtu"),
+                    place.at,
+                    ViewValue::Number(u128::from(*mtu)),
+                );
+                view.close();
+            }
+            Message::V6ParameterProblem { code, pointer } => {
+                view.open(Name::Is("parameter_problem"), place.at);
+                view.field(
+                    Name::Is("code"),
+                    place.at,
+                    ViewValue::Number(u128::from(*code)),
+                );
+                view.field(
+                    Name::Is("pointer"),
+                    place.at,
+                    ViewValue::Number(u128::from(*pointer)),
+                );
+                view.close();
+            }
+        }
+        view.close();
     }
 }
 

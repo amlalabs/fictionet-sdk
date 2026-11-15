@@ -10,6 +10,8 @@
 //! on receipt and emitted as zero. IPv6 framing and neighbor state belong
 //! to the caller.
 
+use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
+
 use core::net::Ipv6Addr;
 
 use fictionet_codec::emit::{PutArray, PutBytes, room};
@@ -382,6 +384,171 @@ impl Parse for Message {
         self.option_size = 0;
         self.option_start = 0;
         self.done = false;
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        match found {
+            Event::Header(header) => match header {
+                Header::RouterSolicitation => {
+                    view.field(
+                        Name::Is("router_solicitation"),
+                        place.at,
+                        ViewValue::Word("router_solicitation"),
+                    );
+                }
+                Header::RouterAdvertisement {
+                    cur_hop_limit,
+                    managed,
+                    other,
+                    router_lifetime,
+                    reachable_time,
+                    retrans_timer,
+                } => {
+                    view.open(Name::Is("router_advertisement"), place.at);
+                    view.field(
+                        Name::Is("cur_hop_limit"),
+                        place.at,
+                        ViewValue::Number(u128::from(*cur_hop_limit)),
+                    );
+                    view.field(
+                        Name::Is("router_lifetime"),
+                        place.at,
+                        ViewValue::Number(u128::from(*router_lifetime)),
+                    );
+                    view.field(
+                        Name::Is("reachable_time"),
+                        place.at,
+                        ViewValue::Number(u128::from(*reachable_time)),
+                    );
+                    view.field(
+                        Name::Is("retrans_timer"),
+                        place.at,
+                        ViewValue::Number(u128::from(*retrans_timer)),
+                    );
+                    view.field(Name::Is("managed"), place.at, ViewValue::Flag(*managed));
+                    view.field(Name::Is("other"), place.at, ViewValue::Flag(*other));
+                    view.close();
+                }
+                Header::NeighborSolicitation { target } => {
+                    view.open(Name::Is("neighbor_solicitation"), place.at);
+                    view.field(
+                        Name::Is("target"),
+                        place.at,
+                        ViewValue::Bytes(&target.octets()),
+                    );
+                    view.close();
+                }
+                Header::NeighborAdvertisement {
+                    router,
+                    solicited,
+                    overrides,
+                    target,
+                } => {
+                    view.open(Name::Is("neighbor_advertisement"), place.at);
+                    view.field(Name::Is("router"), place.at, ViewValue::Flag(*router));
+                    view.field(Name::Is("solicited"), place.at, ViewValue::Flag(*solicited));
+                    view.field(Name::Is("overrides"), place.at, ViewValue::Flag(*overrides));
+                    view.field(
+                        Name::Is("target"),
+                        place.at,
+                        ViewValue::Bytes(&target.octets()),
+                    );
+                    view.close();
+                }
+                Header::Redirect {
+                    target,
+                    destination,
+                } => {
+                    view.open(Name::Is("redirect"), place.at);
+                    view.field(
+                        Name::Is("target"),
+                        place.at,
+                        ViewValue::Bytes(&target.octets()),
+                    );
+                    view.field(
+                        Name::Is("destination"),
+                        place.at,
+                        ViewValue::Bytes(&destination.octets()),
+                    );
+                    view.close();
+                }
+            },
+            Event::Option(option) => match option {
+                NdOption::SourceLinkLayer(address) => {
+                    view.field(
+                        Name::Is("source_link_layer"),
+                        place.at,
+                        ViewValue::Bytes(address),
+                    );
+                }
+                NdOption::TargetLinkLayer(address) => {
+                    view.field(
+                        Name::Is("target_link_layer"),
+                        place.at,
+                        ViewValue::Bytes(address),
+                    );
+                }
+                NdOption::PrefixInformation(prefix) => {
+                    view.open(Name::Is("prefix_information"), place.at);
+                    view.field(
+                        Name::Is("prefix_len"),
+                        place.at,
+                        ViewValue::Number(u128::from(prefix.prefix_len)),
+                    );
+                    view.field(
+                        Name::Is("valid_lifetime"),
+                        place.at,
+                        ViewValue::Number(u128::from(prefix.valid_lifetime)),
+                    );
+                    view.field(
+                        Name::Is("preferred_lifetime"),
+                        place.at,
+                        ViewValue::Number(u128::from(prefix.preferred_lifetime)),
+                    );
+                    view.field(
+                        Name::Is("on_link"),
+                        place.at,
+                        ViewValue::Flag(prefix.on_link),
+                    );
+                    view.field(
+                        Name::Is("autonomous"),
+                        place.at,
+                        ViewValue::Flag(prefix.autonomous),
+                    );
+                    view.field(
+                        Name::Is("prefix"),
+                        place.at,
+                        ViewValue::Bytes(&prefix.prefix.octets()),
+                    );
+                    view.close();
+                }
+                NdOption::RedirectedHeader(span) => {
+                    let span = place.span(*span);
+                    view.field(Name::Is("redirected_header"), span, place.bytes(span));
+                }
+                NdOption::Mtu(mtu) => {
+                    view.field(
+                        Name::Is("mtu"),
+                        place.at,
+                        ViewValue::Number(u128::from(*mtu)),
+                    );
+                }
+                NdOption::Unknown { kind, data } => {
+                    view.open(Name::Is("unknown"), place.at);
+                    view.field(
+                        Name::Is("kind"),
+                        place.at,
+                        ViewValue::Number(u128::from(*kind)),
+                    );
+                    let span = place.span(*data);
+                    view.field(Name::Is("data"), span, place.bytes(span));
+                    view.close();
+                }
+            },
+            Event::End => {
+                view.field(Name::Is("end"), place.at, ViewValue::Word("end"));
+            }
+        }
     }
 }
 

@@ -70,7 +70,7 @@ impl TxStore {
             self.queued = self.queued.saturating_add(len);
             return Ok(());
         }
-        if !mem.adopt(&buffer, self.account) {
+        if !buffer.adopt(mem, self.account) {
             return Err(buffer);
         }
         self.chunks.push(mem, buffer)?;

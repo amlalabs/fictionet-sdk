@@ -1,24 +1,25 @@
 //! The driver: one frame in, then what is ready out; the clock; memory
 //! that a machine waits for; and a world copied.
 
-use fictionet_core::{Cx, Machine, Mem, Over};
+use fictionet_core::{Cx, Driver, Machine, Mem, Over};
 
 use crate::T0;
 
-#[derive(Default)]
+#[derive(Default, fictionet_core::Fork)]
 struct Allocation {
+    #[fork]
     buffer: Option<fictionet_core::Buffer>,
     steps: u32,
 }
 
 impl Machine for Allocation {
-    type FromBelow = fictionet_core::Never;
-    type ToBelow = fictionet_core::Never;
-    type FromAbove = fictionet_core::Never;
-    type ToAbove = fictionet_core::Never;
-    type LowerKey = fictionet_core::Never;
-    type UpperKey = fictionet_core::Never;
-    type Fact = fictionet_core::Never;
+    type FromBelow = core::convert::Infallible;
+    type ToBelow = core::convert::Infallible;
+    type FromAbove = core::convert::Infallible;
+    type ToAbove = core::convert::Infallible;
+    type LowerKey = core::convert::Infallible;
+    type UpperKey = core::convert::Infallible;
+    type Fact = core::convert::Infallible;
 
     fn step(
         &mut self,
@@ -116,6 +117,48 @@ fn either_and_then_preserve_a_wait_until_the_allocation_completes() -> Result<()
     Ok(())
 }
 
+#[test]
+fn a_ready_wait_is_copied_with_its_account_and_owned_independently() -> Result<(), &'static str> {
+    let mut world = Driver::new(
+        Allocation::default(),
+        Mem::heap(fictionet_core::Size::Small.bytes()),
+    );
+    let root = world.mem.root();
+    let account = world
+        .mem
+        .open(root, 0, fictionet_core::Size::Small.bytes())
+        .ok_or("missing account")?;
+    let blocker = world
+        .mem
+        .grant(root, fictionet_core::Size::Small)
+        .ok_or("missing buffer")?;
+    assert!(matches!(
+        world.mem.alloc(account, fictionet_core::Size::Small),
+        Err(fictionet_core::Refused::Wait)
+    ));
+    world.mem.free(blocker);
+    let mut copy = world.clone();
+    assert!(world.mem.next_ready());
+    assert!(!world.mem.next_ready());
+    let original = world
+        .mem
+        .alloc(account, fictionet_core::Size::Small)
+        .map_err(|_| "unserved wait")?;
+    world.mem.close(account);
+    assert!(world.mem.holder(&original).is_none());
+    assert!(copy.mem.next_ready());
+    let copied = copy
+        .mem
+        .alloc(account, fictionet_core::Size::Small)
+        .map_err(|_| "unserved copied wait")?;
+    assert_eq!(copy.mem.holder(&copied), Some(account));
+    assert!(!copy.mem.next_ready());
+    copy.mem.free(copied);
+    assert!(world.mem.audit().is_ok());
+    assert!(copy.mem.audit().is_ok());
+    Ok(())
+}
+
 struct Frames<'a> {
     remaining: &'a [&'a [u8]],
     held: Option<fictionet_core::Buffer>,
@@ -126,13 +169,13 @@ struct Frames<'a> {
 }
 
 impl Machine for Frames<'_> {
-    type FromBelow = fictionet_core::frames::Up<fictionet_core::Never>;
-    type ToBelow = fictionet_core::frames::Down;
-    type FromAbove = fictionet_core::Never;
-    type ToAbove = fictionet_core::Never;
-    type LowerKey = fictionet_core::Never;
-    type UpperKey = fictionet_core::Never;
-    type Fact = fictionet_core::Never;
+    type FromBelow = fictionet_core::Rise<fictionet_core::Buffer, core::convert::Infallible>;
+    type ToBelow = fictionet_core::Buffer;
+    type FromAbove = core::convert::Infallible;
+    type ToAbove = core::convert::Infallible;
+    type LowerKey = core::convert::Infallible;
+    type UpperKey = core::convert::Infallible;
+    type Fact = core::convert::Infallible;
 
     fn step(
         &mut self,
@@ -281,9 +324,9 @@ fn a_full_host_keeps_frames_in_the_machine_and_receives_them_all_in_order()
 }
 
 #[test]
-fn a_full_host_still_allows_time_to_run_and_lab_resumes_the_pending_frame()
+fn a_full_host_still_allows_time_to_run_and_run_until_resumes_the_pending_frame()
 -> Result<(), &'static str> {
-    use fictionet_core::{Driver, Size, Time, lab};
+    use fictionet_core::{Driver, Size, Time};
 
     let payload = [0; 8];
     let traffic = [&payload[..]];
@@ -303,21 +346,14 @@ fn a_full_host_still_allows_time_to_run_and_lab_resumes_the_pending_frame()
     let times = driver.root.times;
     let pulls = driver.root.pulls;
     let used = driver.mem.used(driver.mem.root());
-    lab(
-        &mut driver,
-        Time(0),
-        Time(5),
-        || false,
-        |_, _| received = true,
-    );
+    driver.run_until(Time(0), Time(5), || false, |_, _| received = true);
     assert!(!received);
     assert!(driver.root.times > times);
     assert!(driver.root.pulls == pulls);
     assert!(driver.root.held.is_some());
     assert!(driver.mem.used(driver.mem.root()) == used);
     assert!(driver.next().at.is_none());
-    lab(
-        &mut driver,
+    driver.run_until(
         Time(5),
         Time(5),
         || true,

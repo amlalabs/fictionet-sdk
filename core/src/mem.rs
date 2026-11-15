@@ -28,7 +28,7 @@
 //! - a plain count ([`Mem::charge`]) pays for memory a vendored engine
 //!   keeps inside itself.
 //!
-//! **Handing over.** [`Mem::adopt`] moves a buffer to another account,
+//! **Handing over.** [`Buffer::adopt`] moves a buffer to another account,
 //! and a packet moves whole, its chain's storage with its buffers, or not
 //! at all. The charge always follows the holder.
 //!
@@ -255,6 +255,13 @@ impl Buffer {
         mem.copy(self)
     }
 
+    /// Moves this buffer's charge to its holder. Refuses a closed account,
+    /// insufficient room, or a returned buffer without changing the ledger.
+    #[inline]
+    pub fn adopt(&self, mem: &mut Mem, to: AccountId) -> bool {
+        mem.shift(self.record, self.life, to)
+    }
+
     fn twin(&self) -> Buffer {
         Buffer {
             record: self.record,
@@ -271,20 +278,6 @@ impl Buffer {
 impl Fork for Buffer {
     fn fork(&self, _: &Forking) -> Self {
         self.twin()
-    }
-}
-
-/// The two things [`Mem::adopt`] moves: a [`Buffer`] and a [`Packet`]. It
-/// is not exported, and is here only so that one `adopt` takes either.
-pub trait Adopted {
-    /// Moves this to `to`, whole or not at all.
-    fn adopted(&self, mem: &mut Mem, to: AccountId) -> bool;
-}
-
-impl Adopted for Buffer {
-    #[inline]
-    fn adopted(&self, mem: &mut Mem, to: AccountId) -> bool {
-        mem.shift(self.record, self.life, to)
     }
 }
 
@@ -1162,15 +1155,6 @@ impl Mem {
         true
     }
 
-    /// Moves the charge of a [`Buffer`], or of a [`Packet`] with every
-    /// buffer of its chain and the chain's storage, to the account that
-    /// now holds it. False, with nothing changed, when that account has
-    /// no room for all of it, or is closed, or a buffer was given back.
-    #[inline]
-    pub fn adopt<H: Adopted>(&mut self, held: &H, to: AccountId) -> bool {
-        held.adopted(self, to)
-    }
-
     /// Moves every one of some buffers, and the storage of the chain that
     /// names them, to one account, or none of them. False, with nothing
     /// changed, when the account has no room for them all or one of them
@@ -1683,7 +1667,7 @@ impl Mem {
     /// A fork of a world: a copy of the memory, and the copy of `root`,
     /// the machines that live in it. Every buffer id and account id means
     /// the same in the copy.
-    pub fn fork<R: Fork>(&self, root: &R) -> (Mem, R) {
+    pub(crate) fn fork<R: Fork>(&self, root: &R) -> (Mem, R) {
         let copy = Mem {
             slabs: self.slabs.clone(),
             spare: self.spare,

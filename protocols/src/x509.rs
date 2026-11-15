@@ -19,7 +19,7 @@
 use crate::asn1::{self, Class, Header, Length, Rules, Tag};
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Span, rest};
-use fictionet_codec::view::{Name as ViewName, Place, Show, Value as ViewValue, View};
+use fictionet_codec::view::{Name as ViewName, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
 
 pub const MAX_CERT: usize = 64 * 1024;
@@ -1314,9 +1314,7 @@ impl Parse for Get<'_> {
         self.algorithm_len = 0;
         self.id_count = 0;
     }
-}
 
-impl Show for Get<'_> {
     fn show<V: View>(&self, event: &Event, place: Place<'_>, view: &mut V) {
         let base = place.at.end.saturating_sub(self.position);
         let shifted = |span: Span| Span {
@@ -1682,9 +1680,7 @@ impl Parse for PemBlocks {
     fn reset(&mut self) {
         *self = Self::new();
     }
-}
 
-impl Show for PemBlocks {
     fn show<V: View>(&self, event: &PemEvent, place: Place<'_>, view: &mut V) {
         use fictionet_codec::view::Value;
         match event {

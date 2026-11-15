@@ -14,7 +14,7 @@ use crate::ssh::{Boolean, Error, Language, MAX_NAME, MAX_PAYLOAD, Octets, Servic
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::layout::{Layout, ToEnd, span_at};
 use fictionet_codec::parse::{Span, rest};
-use fictionet_codec::view::{Name, Place, Show, Value, View};
+use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
 
 pub const STDERR: u32 = 1;
@@ -92,9 +92,7 @@ impl Parse for ReadSignalName {
     fn reset(&mut self) {
         *self = SignalName::parser();
     }
-}
 
-impl Show for ReadSignalName {
     fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
         self.name.show(found, place, view);
     }
@@ -185,9 +183,7 @@ impl Parse for ReadModes {
     fn reset(&mut self) {
         *self = Modes::parser();
     }
-}
 
-impl Show for ReadModes {
     fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<Modes, V>(found, Name::Is("modes"), place, view);
     }
@@ -401,12 +397,13 @@ macro_rules! named {
                     Ok(Some(self.found(request)?))
                 }
                 fn reset(&mut self) { *self = $message::parser(); }
-            }
-            impl Show for Reader {
+
                 fn show<V: View>(&self, found: &$message, place: Place<'_>, view: &mut V) {
                     fictionet_codec::view::laid_out::<$message, V>(found, Name::Is(stringify!($message)), place, view);
                 }
-            }
+
+}
+
             pub struct Writer<'a> {
                 name: <ServiceName as Layout>::Emitter<'a>,
                 head: <$prefix as Layout>::Emitter<'a>,

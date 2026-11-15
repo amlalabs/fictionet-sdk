@@ -5,6 +5,8 @@
 //! so a caller can interpret overloaded options in their specified order.
 //! A message ends at its datagram boundary, supplied by `Parse::end`.
 
+use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
+
 use fictionet_codec::emit::{PutArray, PutBytes};
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::{Fed, Parse, layout};
@@ -300,6 +302,75 @@ impl Parse for ReadMessage {
 
     fn reset(&mut self) {
         *self = Message::parser();
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        view.open(Name::Is("dhcp"), place.at);
+        view.field(
+            Name::Is("op"),
+            place.at,
+            ViewValue::Number(u128::from(found.op)),
+        );
+        view.field(
+            Name::Is("htype"),
+            place.at,
+            ViewValue::Number(u128::from(found.htype)),
+        );
+        view.field(
+            Name::Is("hlen"),
+            place.at,
+            ViewValue::Number(u128::from(found.hlen)),
+        );
+        view.field(
+            Name::Is("hops"),
+            place.at,
+            ViewValue::Number(u128::from(found.hops)),
+        );
+        view.field(
+            Name::Is("xid"),
+            place.at,
+            ViewValue::Number(u128::from(found.xid)),
+        );
+        view.field(
+            Name::Is("secs"),
+            place.at,
+            ViewValue::Number(u128::from(found.secs)),
+        );
+        view.field(
+            Name::Is("broadcast"),
+            place.at,
+            ViewValue::Flag(found.broadcast),
+        );
+        view.field(
+            Name::Is("ciaddr"),
+            place.at,
+            ViewValue::Bytes(&found.ciaddr),
+        );
+        view.field(
+            Name::Is("yiaddr"),
+            place.at,
+            ViewValue::Bytes(&found.yiaddr),
+        );
+        view.field(
+            Name::Is("siaddr"),
+            place.at,
+            ViewValue::Bytes(&found.siaddr),
+        );
+        view.field(
+            Name::Is("giaddr"),
+            place.at,
+            ViewValue::Bytes(&found.giaddr),
+        );
+        view.field(
+            Name::Is("chaddr"),
+            place.at,
+            ViewValue::Bytes(&found.chaddr),
+        );
+        view.field(Name::Is("sname"), place.at, ViewValue::Bytes(&found.sname));
+        view.field(Name::Is("file"), place.at, ViewValue::Bytes(&found.file));
+        let span = place.span(found.options);
+        view.field(Name::Is("options"), span, place.bytes(span));
+        view.close();
     }
 }
 

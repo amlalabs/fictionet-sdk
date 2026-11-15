@@ -6,7 +6,7 @@
 
 use fictionet_derive::Fork;
 
-use crate::machine::{Cx, Gave, In, Input, Machine, Next, NextOf, Out, Output, Time, pull};
+use crate::machine::{Cx, Gave, In, Input, Machine, Next, NextOf, Out, Output, Time};
 use crate::mem::Mem;
 
 /// `upper` over `lower`. It is a machine only when what `lower` passes up
@@ -73,7 +73,12 @@ where
     /// When the lower part takes and the upper part gives: pulls one thing
     /// from the upper part and steps the lower part with it.
     fn carry_down(&mut self, memory: &mut Mem, cx: &mut Cx) {
-        let Some(pick) = pull(self.lower_next.above.takes, self.upper_next.below.gives) else {
+        let Some(pick) = self
+            .lower_next
+            .above
+            .takes
+            .pull(self.upper_next.below.gives)
+        else {
             return;
         };
         let gave = self.upper.step(memory, cx, Input::PullDown(pick));
@@ -86,7 +91,12 @@ where
     /// When the upper part takes and the lower part gives: pulls one thing
     /// from the lower part and steps the upper part with it.
     fn carry_up(&mut self, memory: &mut Mem, cx: &mut Cx) {
-        let Some(pick) = pull(self.upper_next.below.takes, self.lower_next.above.gives) else {
+        let Some(pick) = self
+            .upper_next
+            .below
+            .takes
+            .pull(self.lower_next.above.gives)
+        else {
             return;
         };
         let gave = self.lower.step(memory, cx, Input::PullUp(pick));
@@ -98,8 +108,17 @@ where
 
     /// True when something can be carried between the two parts.
     fn moves(&self) -> bool {
-        pull(self.lower_next.above.takes, self.upper_next.below.gives).is_some()
-            || pull(self.upper_next.below.takes, self.lower_next.above.gives).is_some()
+        self.lower_next
+            .above
+            .takes
+            .pull(self.upper_next.below.gives)
+            .is_some()
+            || self
+                .upper_next
+                .below
+                .takes
+                .pull(self.lower_next.above.gives)
+                .is_some()
     }
 }
 
