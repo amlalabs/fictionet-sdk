@@ -872,6 +872,20 @@ impl TcpTimestampRepr {
 }
 
 impl<'a> Repr<'a> {
+    pub fn is_reset(&self) -> bool {
+        self.control == Control::Rst
+    }
+
+    pub fn ignore_extensions(&mut self, window_scale: bool, sack: bool) {
+        if !window_scale {
+            self.window_scale = None;
+        }
+        if !sack {
+            self.sack_permitted = false;
+            self.sack_ranges = [None; 3];
+        }
+    }
+
     /// Parse a Transmission Control Protocol packet and return a high-level representation.
     pub fn parse<T>(
         packet: &Packet<&'a T>,
