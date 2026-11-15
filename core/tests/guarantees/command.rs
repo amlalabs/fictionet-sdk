@@ -5,9 +5,9 @@
 //! In every state every command given has reached it, and a command can
 //! always be given.
 
-use fictionet_core::{Cx, In, Keyed, Machine, Out, Over, Takes};
+use fictionet_core::{Cx, In, Machine, Mem, Out, Over, Takes};
 
-use crate::kit::{Bent, Broke, Lend, Limits, Look, Note, OneLine, Pipe, Twist, TwoLines};
+use crate::kit::{Bent, Broke, Lent, LentByKey, Limits, Look, OneLine, Pipe, Twist, TwoLines};
 use crate::{Make, Stack, breaks, holds, table};
 
 const LIMITS: Limits = Limits {
@@ -22,13 +22,13 @@ fn stack() -> Stack {
     Over::new(Pipe::new().cap(2).passes(), Pipe::new().cap(2))
 }
 
-fn child(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Stack> {
+fn child(_key: &u8, _cx: &Cx) -> Option<Stack> {
     Some(stack())
 }
 
 fn reached<R>(world: &OneLine<R>) -> Option<Broke>
 where
-    R: Machine<Lower = Lend, Upper = Lend, Fact = Note> + fictionet_core::Fork + Look,
+    R: Lent + fictionet_core::Fork + Look,
 {
     let kept = world.pipes().first().map_or(0, |lowest| lowest.commands);
     (world.next.above.takes == Takes::Nothing || kept != world.line.commanded)
@@ -39,7 +39,7 @@ where
 /// waiting for it.
 fn held<R>(world: &OneLine<R>) -> bool
 where
-    R: Machine<Lower = Lend, Upper = Lend, Fact = Note> + fictionet_core::Fork + Look,
+    R: Lent + fictionet_core::Fork + Look,
 {
     world.line.waits()
         && world.line.commanded > 0
@@ -57,8 +57,8 @@ fn a_command_reaches_the_lower_part_of_over_that_holds_blocked_data() {
 struct DataFirst;
 
 impl<R: Machine> Twist<R> for DataFirst {
-    fn step(&mut self, root: &mut R, cx: &mut Cx<'_, '_>, input: In<R>) -> Out<R> {
-        let mut out = root.step(cx, input);
+    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
+        let mut out = root.step(mem, cx, input);
         if out.next.below.takes == Takes::Nothing {
             out.next.above.takes = Takes::Nothing;
         }
@@ -81,9 +81,7 @@ fn control_an_over_that_stops_commands_behind_blocked_data_is_caught() {
 
 fn reached_each<R>(world: &TwoLines<R>) -> Option<Broke>
 where
-    R: Machine<Lower = Keyed<u8, Lend>, Upper = Keyed<u8, Lend>, Fact = Note>
-        + fictionet_core::Fork
-        + Look,
+    R: LentByKey + fictionet_core::Fork + Look,
 {
     world
         .lines
@@ -100,9 +98,7 @@ where
 /// full with more waiting for it.
 fn held_each<R>(world: &TwoLines<R>) -> bool
 where
-    R: Machine<Lower = Keyed<u8, Lend>, Upper = Keyed<u8, Lend>, Fact = Note>
-        + fictionet_core::Fork
-        + Look,
+    R: LentByKey + fictionet_core::Fork + Look,
 {
     let [first, _] = &world.lines;
     first.waits()
@@ -135,10 +131,10 @@ struct DataFirstEach;
 
 impl<R> Twist<R> for DataFirstEach
 where
-    R: Machine<Upper = Keyed<u8, Lend>> + Look,
+    R: Machine<UpperKey = u8> + Look,
 {
-    fn step(&mut self, root: &mut R, cx: &mut Cx<'_, '_>, input: In<R>) -> Out<R> {
-        let mut out = root.step(cx, input);
+    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
+        let mut out = root.step(mem, cx, input);
         if let Takes::Key(key) = out.next.above.takes {
             let mut pipes = Vec::new();
             root.pipes(key, &mut pipes);

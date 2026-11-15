@@ -7,8 +7,8 @@
 //! answer to a pull, and it never raises the work left in the turn.
 
 use fictionet_core::{
-    Arm, Cx, Either, Gave, Gives, In, Input, Kind, Machine, Mem, Never, Next, Out, Output, Over,
-    Path, Rise, Side, Takes, Then, Time, pull,
+    AccountId, Arm, Cx, Either, Gave, Gives, Held, In, Input, Machine, Mem, Never, Next, Out,
+    Output, Over, Path, Rise, Side, Takes, Then, Time, pull,
 };
 
 /// The most work a proved step is given, and so the most things it can
@@ -56,20 +56,15 @@ impl Tally {
     }
 }
 
-/// A plain side of bytes with facts, lent or not.
+/// One byte of a plain side with facts, lent or not.
 #[derive(Clone, Copy)]
-struct Bytes<const LENT: bool>;
+struct Byte<const LENT: bool>(u8);
 
-impl<const LENT: bool> Kind for Bytes<LENT> {
-    type Up<F> = Rise<u8, F>;
-    type Down = u8;
-    type Key = Never;
+impl<const LENT: bool> Held for Byte<LENT> {
     const LENT: bool = LENT;
-    fn fact<F>(up: &Self::Up<F>) -> Option<&F> {
-        match up {
-            Rise::Fact(fact) => Some(fact),
-            Rise::Item(_) => None,
-        }
+
+    fn hand(&self, _mem: &mut Mem<'_>, _to: AccountId) -> bool {
+        true
     }
 }
 
@@ -106,9 +101,9 @@ fn any_next() -> Next<Never, Never> {
 }
 
 /// How a thing going up reads in a tally: a fact apart from a byte.
-fn read(up: &Rise<u8, u8>) -> u32 {
+fn read<const LENT: bool>(up: &Rise<Byte<LENT>, u8>) -> u32 {
     match up {
-        Rise::Item(byte) => u32::from(*byte),
+        Rise::Item(byte) => u32::from(byte.0),
         Rise::Fact(fact) => 256 + u32::from(*fact),
     }
 }
@@ -152,11 +147,15 @@ impl<const LENT: bool> Part<LENT> {
 }
 
 impl<const LENT: bool> Machine for Part<LENT> {
-    type Lower = Bytes<LENT>;
-    type Upper = Bytes<LENT>;
+    type FromBelow = Rise<Byte<LENT>, u8>;
+    type ToBelow = Byte<LENT>;
+    type FromAbove = Byte<LENT>;
+    type ToAbove = Rise<Byte<LENT>, u8>;
+    type LowerKey = Never;
+    type UpperKey = Never;
     type Fact = u8;
 
-    fn step(&mut self, _cx: &mut Cx<'_, '_>, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, _mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if self.steps == 0 {
             self.first_was_time = matches!(input, Input::Time);
         }
@@ -172,20 +171,20 @@ impl<const LENT: bool> Machine for Part<LENT> {
                 self.used_below.add(used as u32);
             }
             Input::Above(byte) => {
-                self.took_above.add(u32::from(byte));
+                self.took_above.add(u32::from(byte.0));
                 self.used_above.add(used as u32);
             }
             Input::PullDown(_) => {
                 if kani::any() {
-                    let byte = kani::any();
+                    let byte: u8 = kani::any();
                     self.gave_down.add(u32::from(byte));
-                    gave = Gave::Down(byte);
+                    gave = Gave::Down(Byte(byte));
                 }
             }
             Input::PullUp(_) => {
                 if kani::any() {
                     let up = if kani::any() {
-                        Rise::Item(kani::any())
+                        Rise::Item(Byte(kani::any()))
                     } else {
                         Rise::Fact(kani::any())
                     };
@@ -209,9 +208,9 @@ impl<const LENT: bool> Machine for Part<LENT> {
 
 fn any_input<const LENT: bool>() -> In<Part<LENT>> {
     match kani::any::<u8>() % 8 {
-        0 => Input::Below(Rise::Item(kani::any())),
+        0 => Input::Below(Rise::Item(Byte(kani::any()))),
         1 => Input::Below(Rise::Fact(kani::any())),
-        2 => Input::Above(kani::any()),
+        2 => Input::Above(Byte(kani::any())),
         3 => Input::Time,
         4 => Input::Retry,
         5 => Input::PullDown(None),
@@ -223,17 +222,15 @@ fn any_input<const LENT: bool>() -> In<Part<LENT>> {
 /// Steps a machine once with any time and up to `WORK` units of work.
 fn step_any<M: Machine>(machine: &mut M, mem: &mut Mem<'_>, input: In<M>) -> (Out<M>, u32, u32) {
     let work = u32::from(kani::any::<u8>()) % (WORK + 1);
-    let mut path = Path::new();
     let mut cx = Cx {
         now: Time(kani::any()),
         account: mem.root(),
-        mem,
-        path: &mut path,
-        to: &[],
+        path: Path::new(),
+        to: Path::new(),
         work,
         turn: 1,
     };
-    let out = machine.step(&mut cx, input);
+    let out = machine.step(mem, &mut cx, input);
     (out, work, cx.work)
 }
 
@@ -378,7 +375,7 @@ fn then_hands_over_once() {
             match out.gave {
                 Gave::Up(up) => assert!(then.first.gave_up.last() == Some(read(&up))),
                 Gave::Down(byte) => {
-                    assert!(then.first.gave_down.last() == Some(u32::from(byte)));
+                    assert!(then.first.gave_down.last() == Some(u32::from(byte.0)));
                 }
                 Gave::Nothing => {}
             }

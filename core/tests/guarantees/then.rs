@@ -6,10 +6,10 @@
 //! after the ones the first machine used, from the very next one, in
 //! order, and at rest all of them have come out.
 
-use fictionet_core::{Cx, In, Input, Machine, Out, Rise, Then};
+use fictionet_core::{Cx, In, Input, Machine, Mem, Out, Rise, Then};
 
 use crate::facts::after_the_head;
-use crate::kit::{Bent, Broke, Lend, Limits, Look, Note, OneLine, Pipe, Seen, Twist, in_place};
+use crate::kit::{Bent, Broke, Lent, Limits, Look, OneLine, Pipe, Seen, Twist, in_place};
 use crate::{HEAD, Handover, Stack, breaks, holds};
 
 const LIMITS: Limits = Limits {
@@ -28,7 +28,7 @@ fn then() -> Handover {
 
 fn handed_whole<R>(world: &OneLine<R>) -> Option<Broke>
 where
-    R: Machine<Lower = Lend, Upper = Lend, Fact = Note> + fictionet_core::Fork + Look,
+    R: Lent + fictionet_core::Fork + Look,
 {
     if let Some(broke) = in_place(&after_the_head(&world.line.sent), &world.line.seen, false) {
         return Some(broke);
@@ -66,7 +66,8 @@ impl Twist<Handover> for TakesTheRest {
     fn step(
         &mut self,
         root: &mut Handover,
-        cx: &mut Cx<'_, '_>,
+        mem: &mut Mem<'_>,
+        cx: &mut Cx,
         input: In<Handover>,
     ) -> Out<Handover> {
         let lent = match &input {
@@ -74,7 +75,7 @@ impl Twist<Handover> for TakesTheRest {
             _ => None,
         };
         let before = root.handed();
-        let mut out = root.step(cx, input);
+        let mut out = root.step(mem, cx, input);
         if let Some(lent) = lent
             && !before
             && root.handed()
