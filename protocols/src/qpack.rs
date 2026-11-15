@@ -777,8 +777,8 @@ impl Prefix {
 }
 
 /// One part of an encoded field section (RFC 9204 section 4.5): its
-/// prefix, a field line, or its end. The texts of a line are read with
-/// [`FieldSection::held`].
+/// prefix, a field line, or its end. Literal spans refer to the encoded
+/// section and carry their Huffman flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     /// The prefix, which comes first.
@@ -1680,18 +1680,15 @@ fn show_index<V: View>(is_static: bool, index: u64, both: bool, at: Place<'_>, v
 }
 
 fn show_text<V: View>(name: &'static str, literal: Literal, place: Place<'_>, view: &mut V) {
-    let span = literal.value.shifted(place.fed);
-    view.field(
-        Name::Is(name),
-        span.map_or(place.at, |span| span),
-        span.and_then(|span| span.of(place.input))
-            .map_or(Value::Missing, Value::Bytes),
-    );
-    view.field(
-        Name::Is("Huffman"),
-        span.map_or(place.at, |span| span),
-        Value::Flag(literal.huffman),
-    );
+    let (span, value) = match literal.value.shifted(place.fed) {
+        Some(span) => (
+            span,
+            span.of(place.input).map_or(Value::Missing, Value::Bytes),
+        ),
+        None => (place.at, Value::Missing),
+    };
+    view.field(Name::Is(name), span, value);
+    view.field(Name::Is("Huffman"), span, Value::Flag(literal.huffman));
 }
 fn copy_text(bytes: &[u8], capacity: u64) -> Result<Vec<u8>, Error> {
     if u64::try_from(bytes.len()).map_err(|_| Error::EntryTooLarge)? > capacity {
@@ -2260,6 +2257,235 @@ mod tests {
                 use quiche::h3::NameValue;
                 assert!(name.as_slice() == header.name() && value.as_slice() == header.value());
             }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn independently_encoded_fields_resolve_to_the_original_headers() -> Result<(), Error> {
+        let headers = [
+            quiche::h3::Header::new(b":method", b"GET"),
+            quiche::h3::Header::new(b"x-custom", b"a literal value"),
+        ];
+        let mut wire = vec![0; 4096];
+        let size = quiche::h3::qpack::Encoder::new()
+            .encode(&headers, &mut wire)
+            .map_err(|_| Error::Text)?;
+        wire.truncate(size);
+        let table = Table::new(0);
+        for cut in 0..=wire.len() {
+            let lines = section(&wire, cut)?;
+            let mut expected = headers.iter();
+            for line in lines {
+                let Some(field) = table.field(
+                    Base {
+                        required: 0,
+                        base: 0,
+                    },
+                    &line,
+                    &wire,
+                )?
+                else {
+                    continue;
+                };
+                let header = expected.next().ok_or(Error::Text)?;
+                let (name, value) = match line {
+                    Section::LiteralWithNameRef { value, .. } => {
+                        (field.name.to_vec(), owned_text(value, &wire, 4096)?)
+                    }
+                    Section::LiteralWithLiteralName { name, value, .. } => (
+                        owned_text(name, &wire, 4096)?,
+                        owned_text(value, &wire, 4096)?,
+                    ),
+                    _ => (field.name.to_vec(), field.value.to_vec()),
+                };
+                use quiche::h3::NameValue;
+                assert!(name.as_slice() == header.name() && value.as_slice() == header.value());
+            }
+            assert!(expected.next().is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn tables_follow_an_independent_queue_through_inserts_references_and_eviction()
+    -> Result<(), Error> {
+        let mut encoder = Table::new(300);
+        let mut decoder = Table::new(300);
+        let mut model: VecDeque<(Vec<u8>, Vec<u8>)> = VecDeque::new();
+        let mut capacity = 0u64;
+        let mut inserted = 0u64;
+        let mut seed = 83u64;
+        for round in 0..20000usize {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let length = (seed % 120) as usize;
+            let source = vec![(seed >> 32) as u8; length];
+            let index = (seed >> 16) % 4;
+            let instruction = match round % 6 {
+                0 => EncoderInstruction::SetCapacity(seed % 301),
+                1 => EncoderInstruction::Duplicate(index),
+                2 => EncoderInstruction::InsertWithNameRef {
+                    is_static: true,
+                    index: seed % 99,
+                    value: literal(&source),
+                },
+                3 => EncoderInstruction::InsertWithNameRef {
+                    is_static: false,
+                    index,
+                    value: literal(&source),
+                },
+                _ => EncoderInstruction::InsertWithLiteralName {
+                    name: literal(&source),
+                    value: literal(&source),
+                },
+            };
+            let relative = |index: u64| {
+                model
+                    .len()
+                    .checked_sub(1)
+                    .and_then(|top| top.checked_sub(index as usize))
+                    .and_then(|at| model.get(at))
+                    .cloned()
+            };
+            let pair = match instruction {
+                EncoderInstruction::SetCapacity(_) => None,
+                EncoderInstruction::Duplicate(index) => relative(index),
+                EncoderInstruction::InsertWithNameRef {
+                    is_static: true,
+                    index,
+                    ..
+                } => {
+                    let (name, _) = STATIC_TABLE
+                        .get(index as usize)
+                        .ok_or(Error::StaticIndex(index))?;
+                    Some((name.as_bytes().to_vec(), source.clone()))
+                }
+                EncoderInstruction::InsertWithNameRef { index, .. } => {
+                    relative(index).map(|(name, _)| (name, source.clone()))
+                }
+                EncoderInstruction::InsertWithLiteralName { .. } => {
+                    Some((source.clone(), source.clone()))
+                }
+            };
+            let accepted = if let EncoderInstruction::SetCapacity(next) = instruction {
+                capacity = next;
+                true
+            } else if let Some((name, value)) = pair {
+                let size = (name.len() as u64)
+                    .saturating_add(value.len() as u64)
+                    .saturating_add(ENTRY_OVERHEAD);
+                if size > capacity {
+                    false
+                } else {
+                    let current = |model: &VecDeque<(Vec<u8>, Vec<u8>)>| {
+                        model
+                            .iter()
+                            .map(|(name, value)| {
+                                (name.len() as u64)
+                                    .saturating_add(value.len() as u64)
+                                    .saturating_add(ENTRY_OVERHEAD)
+                            })
+                            .sum::<u64>()
+                    };
+                    while current(&model).saturating_add(size) > capacity {
+                        model.pop_front();
+                    }
+                    model.push_back((name, value));
+                    inserted = inserted.checked_add(1).ok_or(Error::InsertCount)?;
+                    true
+                }
+            } else {
+                false
+            };
+            if matches!(instruction, EncoderInstruction::SetCapacity(_)) {
+                while model
+                    .iter()
+                    .map(|(name, value)| {
+                        (name.len() as u64)
+                            .saturating_add(value.len() as u64)
+                            .saturating_add(ENTRY_OVERHEAD)
+                    })
+                    .sum::<u64>()
+                    > capacity
+                {
+                    model.pop_front();
+                }
+            }
+            let result = encoder.apply(&instruction, &source);
+            assert!(result.is_ok() == accepted);
+            if accepted {
+                let wire =
+                    drive::emit_in(instruction.emitter(&source, round.is_multiple_of(2))?, 3);
+                let parsed = super::tests::instruction(&wire, wire.len() / 2)?;
+                decoder.apply(&parsed, &wire)?;
+            }
+            for table in [&encoder, &decoder] {
+                assert!(
+                    table.capacity() == capacity
+                        && table.len() == model.len()
+                        && table.insert_count() == inserted
+                );
+                let size = model
+                    .iter()
+                    .map(|(name, value)| {
+                        (name.len() as u64)
+                            .saturating_add(value.len() as u64)
+                            .saturating_add(ENTRY_OVERHEAD)
+                    })
+                    .sum::<u64>();
+                assert!(table.size() == size && size <= capacity);
+                let first = inserted
+                    .checked_sub(model.len() as u64)
+                    .ok_or(Error::InsertCount)?;
+                for (offset, (name, value)) in model.iter().enumerate() {
+                    assert!(
+                        table.get(first.saturating_add(offset as u64))
+                            == Some((name.as_slice(), value.as_slice()))
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn wire_views_use_the_section_origin_for_each_literal() -> Result<(), Error> {
+        let bytes = b"field";
+        let mut wire = drive::emit_in(
+            Section::Prefix(Prefix {
+                insert_count: 0,
+                sign: false,
+                delta_base: 0,
+            })
+            .emitter(&[], false)?,
+            1,
+        );
+        for line in [
+            Section::LiteralWithLiteralName {
+                never_indexed: true,
+                name: literal(bytes),
+                value: literal(bytes),
+            },
+            Section::LiteralWithNameRef {
+                never_indexed: false,
+                is_static: true,
+                index: 1,
+                value: literal(bytes),
+            },
+            Section::LiteralWithPostBaseName {
+                never_indexed: true,
+                index: 17,
+                value: literal(bytes),
+            },
+        ] {
+            wire.extend(drive::emit_in(line.emitter(bytes, true)?, 1));
+        }
+        let mut tree = Tree::default();
+        let used = fictionet_codec::view::read(&mut FieldSection::new(), &wire, 0, &mut tree)?;
+        tree.closed();
+        assert!(used == wire.len());
+        for leaf in tree.leaves {
+            assert!(leaf.span.end <= wire.len());
         }
         Ok(())
     }
