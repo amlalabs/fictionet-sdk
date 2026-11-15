@@ -1979,10 +1979,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         control = control.quash_psh();
 
         // Ignore a FIN past a gap or outside the receive window.
-        if control == TcpControl::Fin && (window_start < segment_start || segment_end > window_end)
+        if control == TcpControl::Fin
+            && (window_start < segment_start || segment_end > window_end || self.rx_fin_received)
         {
             control = TcpControl::None;
         }
+        let fin_taken = control == TcpControl::Fin;
 
         // Validate and update the state.
         match (self.state, control) {
@@ -2110,6 +2112,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
             (State::CloseWait, TcpControl::None) => {}
 
+            (State::TimeWait, TcpControl::None) => {}
+
             // ACK packets in LAST-ACK state change it to CLOSED.
             (State::LastAck, TcpControl::None) => {
                 if ack_of_fin {
@@ -2222,6 +2226,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             .add_then_remove_front(payload_offset, payload_len)
         else {
             return Some(self.ack_reply(cx, ip_repr, repr));
+        };
+        let contig_len = if fin_taken {
+            self.assembler = Assembler::new();
+            contig_len.min(payload_offset + payload_len)
+        } else {
+            contig_len
         };
 
         // Place payload octets into the buffer.
