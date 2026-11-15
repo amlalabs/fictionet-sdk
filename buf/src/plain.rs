@@ -1,35 +1,14 @@
-//! Plain data: values that hold no charge. This is the one list of
-//! primitive and standard types for both [`Audit`] and [`Fork`].
+//! Plain data: the primitive and standard types whose [`Fork`] is a copy.
 
-use crate::budget::{Refusals, Waiter};
-use crate::wake::{ChildWake, StackWake, Visit, Visits, WakeTarget};
-use crate::{Audit, Fork, Held};
+use crate::Fork;
 
-/// Values that hold no charge and that a fork copies: an audit finds
-/// nothing in them, and a fork is a clone.
+/// Values whose fork is a clone.
 macro_rules! plain {
     ($($ty:ty),* $(,)?) => {
-        $(impl Audit for $ty {
-            fn audit(&self, _: &mut Held) {}
-        }
-        impl Fork for $ty {
+        $(impl Fork for $ty {
             fn fork(&self) -> $ty {
                 Clone::clone(self)
             }
-        })*
-    };
-}
-
-/// Values that hold no charge and whose fork is not a clone. A `String`
-/// and a `PathBuf` have room beyond their length, which a clone drops, so
-/// their forks are written below. The rest have no fork: an unsized
-/// string, which no fork can return by value, and types that are there to
-/// be shared, across threads or with a budget, so that a clone would be
-/// another handle to the same thing.
-macro_rules! holds_nothing {
-    ($($ty:ty),* $(,)?) => {
-        $(impl Audit for $ty {
-            fn audit(&self, _: &mut Held) {}
         })*
     };
 }
@@ -70,33 +49,12 @@ plain!(
     std::net::SocketAddrV6,
     std::any::TypeId,
     std::panic::Location<'static>,
-    Refusals,
 );
 
 // In the browser (wasm32-unknown-unknown) the standard clocks panic, so
 // code there reads web-time's, which are their own types on that target.
 #[cfg(all(target_family = "wasm", target_os = "unknown"))]
 plain!(web_time::Instant, web_time::SystemTime);
-
-holds_nothing!(
-    String,
-    std::path::PathBuf,
-    str,
-    std::sync::atomic::AtomicBool,
-    std::sync::atomic::AtomicU8,
-    std::sync::atomic::AtomicU16,
-    std::sync::atomic::AtomicU32,
-    std::sync::atomic::AtomicU64,
-    std::sync::atomic::AtomicUsize,
-    std::sync::atomic::AtomicI64,
-    std::task::Waker,
-    Waiter,
-    WakeTarget,
-    StackWake,
-    ChildWake,
-    Visit,
-    Visits,
-);
 
 /// A string forks into storage with the original's capacity.
 impl Fork for String {

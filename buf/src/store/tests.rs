@@ -4,7 +4,7 @@
 //! proof size and at a smaller one, two places.
 
 use super::{FIXED_PLACES, fixed, grown};
-use crate::{Audit, Budget, Charge, Fork, Held};
+use crate::Fork;
 
 /// The smaller proof size the comparisons also run at.
 pub(super) const SMALL: usize = 2;
@@ -127,42 +127,6 @@ fn sequences_retain_alike<const N: usize>() {
                 assert!(std.iter().eq(fixed.iter()));
             }
         }
-    }
-}
-
-/// A child's wake keeps its visits in a sequence, built as
-/// `ChildWake::within` builds it: its own first, then those of the wake
-/// around it. Built so to every depth up to the places, the array sequence
-/// holds the same items in the same order as a `Vec`: at the wake's own
-/// proof size, and at [`MAX_DEPTH`], the deepest a composition goes.
-///
-/// [`MAX_DEPTH`]: crate::MAX_DEPTH
-#[test]
-fn a_child_wakes_visits_are_the_same_in_both_forms_to_its_full_depth() {
-    child_visits_agree::<{ crate::wake::VISIT_PLACES }>();
-    child_visits_agree::<{ crate::MAX_DEPTH }>();
-}
-
-fn child_visits_agree<const N: usize>() {
-    let mut std = grown::Seq::<usize, N>::with_capacity(1);
-    let mut fixed = fixed::Seq::<usize, N>::with_capacity(1);
-    std.push(0);
-    fixed.push(0);
-    for depth in 1..N {
-        let mut std_within = grown::Seq::<usize, N>::with_capacity(std.len() + 1);
-        let mut fixed_within = fixed::Seq::<usize, N>::with_capacity(fixed.len() + 1);
-        std_within.push(depth);
-        fixed_within.push(depth);
-        for &outer in std.iter() {
-            std_within.push(outer);
-        }
-        for &outer in fixed.iter() {
-            fixed_within.push(outer);
-        }
-        (std, fixed) = (std_within, fixed_within);
-        assert_eq!(std.len(), depth + 1);
-        assert_eq!(fixed.len(), std.len());
-        assert!(std.iter().eq(fixed.iter()));
     }
 }
 
@@ -438,34 +402,4 @@ fn forks_of_the_containers_are_their_own() {
     let mut fork = table.fork();
     fork.get_mut(&1).unwrap().push('b');
     assert_eq!(table.get(&1).map(String::as_str), Some("a"));
-}
-
-/// The audit finds the charges each container holds, in either form.
-#[test]
-fn the_audit_finds_what_the_containers_hold() {
-    let budget = Budget::new(1000);
-    let charge = |bytes| -> Charge { budget.charge(bytes).unwrap() };
-
-    let mut seq = grown::Seq::<_>::new();
-    seq.push(charge(1));
-    let mut fixed_seq = fixed::Seq::<_>::new();
-    fixed_seq.push(charge(2));
-    let mut queue = grown::Fifo::<_>::new();
-    queue.push_back(charge(4));
-    let mut fixed_queue = fixed::Fifo::<_>::new();
-    fixed_queue.push_back(charge(8));
-    let mut table = grown::Table::<_, _>::new();
-    table.insert(0u8, charge(16));
-    let mut fixed_table = fixed::Table::<_, _>::new();
-    fixed_table.insert(0u8, charge(32));
-
-    let mut held = Held::new();
-    seq.audit(&mut held);
-    fixed_seq.audit(&mut held);
-    queue.audit(&mut held);
-    fixed_queue.audit(&mut held);
-    table.audit(&mut held);
-    fixed_table.audit(&mut held);
-    assert_eq!(held.accounts_for(&budget), Ok(()));
-    assert!(held.of(&budget) > 0);
 }

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::ops::RangeBounds;
 
 use super::FIXED_PLACES;
-use crate::{Audit, Fork};
+use crate::Fork;
 
 pub(super) mod indexed;
 
@@ -15,7 +15,7 @@ pub use indexed::{IndexedArena, IndexedTable};
 use vstd::prelude::*;
 
 /// A sequence of items, added and taken at the end.
-#[derive(Fork, Audit, PartialEq, Eq, Hash)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_store), verus_verify)]
 pub struct Seq<T, const N: usize = FIXED_PLACES>(Vec<T>);
 
@@ -149,7 +149,7 @@ impl<T, const N: usize> Default for Seq<T, N> {
 }
 
 /// A queue: items go in at the back and come out at the front.
-#[derive(Fork, Audit, PartialEq, Eq, Hash)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_store), verus_verify)]
 pub struct Fifo<T, const N: usize = FIXED_PLACES>(VecDeque<T>);
 
@@ -227,7 +227,7 @@ impl<T, const N: usize> Default for Fifo<T, N> {
 }
 
 /// Values by key, kept in key order.
-#[derive(Fork, Audit, PartialEq, Eq, Hash)]
+#[derive(Fork, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_store), verus_verify)]
 pub struct Table<K, V, const N: usize = FIXED_PLACES>(BTreeMap<K, V>);
 

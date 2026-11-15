@@ -12,7 +12,7 @@ use std::ops::{Bound, RangeBounds};
 use super::super::FIXED_PLACES;
 use super::super::indexed::{Keys, Places, owned};
 use crate::arena::ArenaIter;
-use crate::{Arena, Audit, Fork, Held, Id, Table};
+use crate::{Arena, Fork, Id, Table};
 
 #[cfg(all(verus_keep_ghost, verus_arena))]
 use vstd::prelude::*;
@@ -472,13 +472,6 @@ impl<T: Keys + Fork, const N: usize> Fork for IndexedArena<T, N> {
     }
 }
 
-/// It holds what its values hold.
-impl<T: Keys + Audit, const N: usize> Audit for IndexedArena<T, N> {
-    fn audit(&self, held: &mut Held) {
-        self.values.audit(held);
-    }
-}
-
 /// A table that also answers which of its values name a key, as the tree
 /// form does, by a scan of its places.
 #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
@@ -735,13 +728,6 @@ impl<K: Ord + Copy + Fork, V: Keys + Fork, const N: usize> Fork for IndexedTable
         IndexedTable {
             entries: self.entries.fork(),
         }
-    }
-}
-
-/// It holds what its keys and values hold.
-impl<K: Ord + Copy + Audit, V: Keys + Audit, const N: usize> Audit for IndexedTable<K, V, N> {
-    fn audit(&self, held: &mut Held) {
-        self.entries.audit(held);
     }
 }
 

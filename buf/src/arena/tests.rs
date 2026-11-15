@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::{Arena, Id};
-use crate::{Audit, Budget, Charge, Fork, Held};
+use crate::Fork;
 
 /// Removing values frees their slots, and new values take the free slot
 /// with the lowest index first, whatever order the slots were freed in.
@@ -189,21 +189,6 @@ fn a_forked_arena_resolves_the_same_ids_to_its_own_values() {
     assert_eq!(fork.insert(vec![]), arena.insert(vec![]));
     fork.remove(a);
     assert_eq!(arena.get(a), Some(&vec![1]));
-}
-
-/// An arena holds what its values hold, and an id holds nothing.
-#[test]
-fn an_arena_holds_what_its_values_hold() {
-    let budget = Budget::new(100);
-    let mut arena: Arena<Charge> = Arena::<_>::new();
-    let a = arena.insert(budget.charge(10).unwrap());
-    arena.insert(budget.charge(20).unwrap());
-    drop(arena.remove(a));
-    let mut held = Held::new();
-    arena.audit(&mut held);
-    a.audit(&mut held);
-    assert_eq!(held.of(&budget), 20);
-    assert_eq!(held.accounts_for(&budget), Ok(()));
 }
 
 /// A small deterministic stream of choices, so a failing order repeats.

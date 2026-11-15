@@ -228,11 +228,6 @@ impl std::hash::Hash for Stream {
     }
 }
 
-/// A stream holds no charge.
-impl crate::Audit for Stream {
-    fn audit(&self, _: &mut crate::Held) {}
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,9 +261,21 @@ mod tests {
         let labels = [
             Label::Host(local.ip()),
             Label::Program(1),
-            Label::Tcp { local, remote, nth: 0 },
-            Label::Tcp { local, remote, nth: 1 },
-            Label::Tcp { local: remote, remote: local, nth: 0 },
+            Label::Tcp {
+                local,
+                remote,
+                nth: 0,
+            },
+            Label::Tcp {
+                local,
+                remote,
+                nth: 1,
+            },
+            Label::Tcp {
+                local: remote,
+                remote: local,
+                nth: 0,
+            },
             Label::Udp(local),
             Label::Quic(b"one"),
             Label::Child(1),
@@ -304,4 +311,3 @@ mod tests {
         assert_eq!(forked, expected[7..]);
     }
 }
-

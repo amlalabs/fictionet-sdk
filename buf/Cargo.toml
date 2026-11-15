@@ -1,7 +1,6 @@
-# Fictionet's bytes and budgets: Chunk, Budget, Charge, Waiter and Pool;
-# ids and arenas; and the Audit and Fork traits.
-# Containers use only the standard library and their own derives, so the
-# vendored smoltcp can hold chunks. Entropy is optional. In the browser it
+# Ids and arenas, the stores a world keeps its state in, and the Fork
+# trait. Containers use only the standard library and their own derives.
+# Entropy is optional. In the browser it
 # also takes web-time, whose clocks stand in
 # for the standard ones there and are plain data like them.
 [package]
@@ -9,7 +8,7 @@ name = "fictionet-buf"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
-description = "Bytes on their way through a Fictionet world, and what pays for them."
+description = "The stores a Fictionet world keeps its state in, and forking them."
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -17,7 +16,6 @@ publish = false
 verify = true
 
 [features]
-explore = []
 entropy = ["dep:rand_chacha", "dep:ring"]
 
 [lints.rust]
@@ -28,14 +26,6 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(verus_keep_gh
 fictionet-derive = { path = "../derive" }
 rand_chacha = { version = "0.10.0", optional = true }
 ring = { version = "0.17", optional = true }
-
-# A budget's charge and release, measured.
-[dev-dependencies]
-divan = "0.1.21"
-
-[[bench]]
-name = "budget"
-harness = false
 
 # web-time has clocks of its own only on this target; elsewhere it
 # re-exports the standard ones, which the plain list already covers.
