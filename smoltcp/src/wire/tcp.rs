@@ -12,7 +12,7 @@ use crate::wire::{IpAddress, IpProtocol};
 /// Pairwise ordering is defined within a half-space; numbers exactly 2^31
 /// apart are unordered. Addition and subtraction of lengths require a length
 /// smaller than that half-space.
-#[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Default, Hash)]
 pub struct SeqNumber(pub(crate) i32);
 
 impl SeqNumber {

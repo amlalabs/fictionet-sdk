@@ -25,7 +25,7 @@ the hop limit, IPv4 identification, and advertised MSS. IPv4 packet helpers
 expose the DF flag, identification, and TTL; TCP representations can ignore
 unsupported window scaling and SACK extensions.
 
-`SocketState` reads callback-free connections with instants relative to an
+`SocketState` reads connections without callbacks, with instants relative to an
 explicit time. `shift_times` moves retained instants with a cloned world's
 clock. A state projection returns `None` when an installed callback or an
 unrepresentable clock difference prevents a complete projection.
