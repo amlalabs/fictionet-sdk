@@ -3,8 +3,8 @@
 //! that chooses later, by a fact.
 
 use fictionet_core::{
-    Arm, By, Cx, Driver, Each, Either, In, Input, Machine, Mem, Never, Next, Out, Output, Over,
-    Path, Rise, frames, messages,
+    Arm, Backing, By, Cx, Driver, Each, Either, Heap, In, Input, Machine, Mem, Never, Next, Out,
+    Output, Over, Path, Rise, frames, messages,
 };
 
 use crate::machines::{Carry, Echo, Mirror, Sniff};
@@ -116,7 +116,7 @@ fn by_first_byte(note: &Note) -> Option<Arm> {
 /// The choice function, as a type that can be named.
 type Choice = fn(&Note) -> Option<Arm>;
 
-fn sniffed() -> Driver<'static, Sniffed<Choice>> {
+fn sniffed() -> Driver<Sniffed<Choice>, Heap> {
     let either = Either::open(
         Mirror::default(),
         Over::new(Reply::default(), Framer::default()),
@@ -168,7 +168,7 @@ impl Machine for Started {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, _mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, _mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if self.steps == 0 {
             self.first_was_the_time = matches!(input, Input::Time);
         }

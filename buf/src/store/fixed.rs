@@ -21,7 +21,6 @@ use std::hash::{Hash, Hasher};
 use std::ops::{Bound, RangeBounds};
 
 use super::FIXED_PLACES;
-use crate::{Audit, Fork};
 
 pub(super) mod indexed;
 
@@ -31,7 +30,7 @@ pub use indexed::{IndexedArena, IndexedTable};
 use vstd::{laws_cmp::obeys_cmp, laws_eq::obeys_concrete_eq, prelude::*, std_specs::cmp::OrdSpec};
 
 /// A sequence of items, added and taken at the end.
-#[derive(Fork, Audit, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_fixed), verus_verify)]
 pub struct Seq<T, const N: usize = FIXED_PLACES> {
     items: [Option<T>; N],
@@ -211,7 +210,7 @@ impl<T, const N: usize> Default for Seq<T, N> {
 
 /// A queue: items go in at the back and come out at the front. The items
 /// sit in a ring that starts at `head`.
-#[derive(Fork, Audit)]
+#[derive(Clone)]
 #[cfg_attr(all(verus_keep_ghost, verus_fixed), verus_verify)]
 pub struct Fifo<T, const N: usize = FIXED_PLACES> {
     items: [Option<T>; N],
@@ -343,7 +342,7 @@ impl<T: Hash, const N: usize> Hash for Fifo<T, N> {
 
 /// Values by key. The entries are kept in key order in the places below
 /// the length.
-#[derive(Fork, Audit, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_fixed), verus_verify)]
 pub struct Table<K, V, const N: usize = FIXED_PLACES> {
     entries: [Option<(K, V)>; N],

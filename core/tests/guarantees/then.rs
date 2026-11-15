@@ -6,7 +6,7 @@
 //! after the ones the first machine used, from the very next one, in
 //! order, and at rest all of them have come out.
 
-use fictionet_core::{Cx, In, Input, Machine, Mem, Out, Rise, Then};
+use fictionet_core::{Backing, Cx, In, Input, Machine, Mem, Out, Rise, Then};
 
 use crate::facts::after_the_head;
 use crate::kit::{Bent, Broke, Lent, Limits, Look, OneLine, Pipe, Seen, Twist, in_place};
@@ -63,10 +63,10 @@ fn then_hands_over_at_the_byte_after_the_last_the_first_machine_used() {
 struct TakesTheRest;
 
 impl Twist<Handover> for TakesTheRest {
-    fn step(
+    fn step<B: Backing>(
         &mut self,
         root: &mut Handover,
-        mem: &mut Mem<'_>,
+        mem: &mut Mem<B>,
         cx: &mut Cx,
         input: In<Handover>,
     ) -> Out<Handover> {

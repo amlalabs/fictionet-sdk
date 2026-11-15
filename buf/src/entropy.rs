@@ -198,8 +198,8 @@ impl std::fmt::Debug for Stream {
 
 /// A fork continues from the same place: the generator's state is plain
 /// data, copied whole.
-impl crate::Fork for Stream {
-    fn fork(&self) -> Stream {
+impl Clone for Stream {
+    fn clone(&self) -> Stream {
         Stream {
             rng: self.rng.clone(),
             bytes: self.bytes,
@@ -228,20 +228,14 @@ impl std::hash::Hash for Stream {
     }
 }
 
-/// A stream holds no charge.
-impl crate::Audit for Stream {
-    fn audit(&self, _: &mut crate::Held) {}
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Fork;
 
     #[test]
     fn children_do_not_consume_or_depend_on_parent_draws() {
         let mut parent = Stream::new([3; 32]);
-        let mut untouched = parent.fork();
+        let mut untouched = parent.clone();
         let mut first = parent.child(Label::Quic(b"first"));
         let mut extra = parent.child(Label::Quic(b"extra"));
         extra.fill(&mut [0; 79]);
@@ -266,9 +260,21 @@ mod tests {
         let labels = [
             Label::Host(local.ip()),
             Label::Program(1),
-            Label::Tcp { local, remote, nth: 0 },
-            Label::Tcp { local, remote, nth: 1 },
-            Label::Tcp { local: remote, remote: local, nth: 0 },
+            Label::Tcp {
+                local,
+                remote,
+                nth: 0,
+            },
+            Label::Tcp {
+                local,
+                remote,
+                nth: 1,
+            },
+            Label::Tcp {
+                local: remote,
+                remote: local,
+                nth: 0,
+            },
             Label::Udp(local),
             Label::Quic(b"one"),
             Label::Child(1),
@@ -289,12 +295,12 @@ mod tests {
     fn fork_and_rand_reads_keep_partial_bytes() {
         let mut stream = Stream::new([5; 32]);
         let mut expected = [0; 141];
-        stream.fork().fill(&mut expected);
+        stream.clone().fill(&mut expected);
         let mut prefix = [0; 3];
         stream.fill(&mut prefix);
         assert_eq!(prefix, expected[..3]);
         assert_eq!(stream.next_u32().to_le_bytes(), expected[3..7]);
-        let mut fork = stream.fork();
+        let mut fork = stream.clone();
         assert_eq!(stream.next_u64().to_le_bytes(), expected[7..15]);
         let mut tail = [0; 126];
         stream.fill_bytes(&mut tail);
@@ -304,4 +310,3 @@ mod tests {
         assert_eq!(forked, expected[7..]);
     }
 }
-

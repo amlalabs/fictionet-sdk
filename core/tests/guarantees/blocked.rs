@@ -6,7 +6,7 @@
 //! it while it has room, and at rest all of them have come out on top,
 //! in order.
 
-use fictionet_core::{Cx, In, Machine, Mem, Out, Takes};
+use fictionet_core::{Backing, Cx, In, Machine, Mem, Out, Takes};
 
 use crate::kit::{
     Bent, Broke, KEYS, LentByKey, Limits, Look, Pipe, Twist, TwoLines, in_place, owed,
@@ -71,7 +71,13 @@ impl<R> Twist<R> for HeadOfLine
 where
     R: Machine<LowerKey = u8> + Look,
 {
-    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
+    fn step<B: Backing>(
+        &mut self,
+        root: &mut R,
+        mem: &mut Mem<B>,
+        cx: &mut Cx,
+        input: In<R>,
+    ) -> Out<R> {
         let mut out = root.step(mem, cx, input);
         let mut first = Vec::new();
         root.pipes(KEYS[0], &mut first);

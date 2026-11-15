@@ -26,10 +26,10 @@
 //! end was handed, in the order it was handed. `got` is what the taking
 //! end took, in the order it took it.
 
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
 use crate::machine::Never;
-use crate::mem::{AccountId, Buffer, Mem, View};
+use crate::mem::{AccountId, Backing, Buffer, Mem, View};
 
 /// Something that crosses a side.
 ///
@@ -44,7 +44,7 @@ pub trait Held {
 
     /// Moves the charge of every buffer this holds to `to`. False, with
     /// nothing changed, when that account has no room.
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool;
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool;
 }
 
 /// Something going up that may be a fact of type `F`.
@@ -58,17 +58,17 @@ pub trait Tells<F> {
 /// counts it.
 pub trait Lossy: Held {
     /// Gives back the memory this holds. It will not be delivered.
-    fn discard(self, mem: &mut Mem<'_>);
+    fn discard<B: Backing>(self, mem: &mut Mem<B>);
 }
 
 impl Held for Buffer {
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
         mem.adopt(self, to)
     }
 }
 
 impl Held for Never {
-    fn hand(&self, _mem: &mut Mem<'_>, _to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
         match *self {}
     }
 }
@@ -77,7 +77,7 @@ impl Held for Never {
 macro_rules! holds_nothing {
     ($($plain:ty),*) => {$(
         impl Held for $plain {
-            fn hand(&self, _mem: &mut Mem<'_>, _to: AccountId) -> bool {
+            fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
                 true
             }
         }
@@ -106,7 +106,7 @@ holds_nothing!(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
 pub enum Rise<T, F> {
     /// Data of the side's kind.
-    Item(T),
+    Item(#[fork] T),
     /// A fact. A fact is always taken, whatever the taker said it takes.
     Fact(F),
 }
@@ -114,7 +114,7 @@ pub enum Rise<T, F> {
 impl<T: Held, F> Held for Rise<T, F> {
     const LENT: bool = T::LENT;
 
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
         match self {
             Rise::Item(item) => item.hand(mem, to),
             Rise::Fact(_) => true,
@@ -132,7 +132,7 @@ impl<T, F> Tells<F> for Rise<T, F> {
 }
 
 impl<T: Lossy, F> Lossy for Rise<T, F> {
-    fn discard(self, mem: &mut Mem<'_>) {
+    fn discard<B: Backing>(self, mem: &mut Mem<B>) {
         if let Rise::Item(item) = self {
             item.discard(mem);
         }
@@ -140,7 +140,7 @@ impl<T: Lossy, F> Lossy for Rise<T, F> {
 }
 
 impl Lossy for Buffer {
-    fn discard(self, mem: &mut Mem<'_>) {
+    fn discard<B: Backing>(self, mem: &mut Mem<B>) {
         mem.free(self);
     }
 }
@@ -150,18 +150,19 @@ impl Lossy for Buffer {
 pub struct Datagram<Addr> {
     /// The other end.
     pub addr: Addr,
+    #[fork]
     /// The message.
     pub data: Buffer,
 }
 
 impl<Addr> Held for Datagram<Addr> {
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
         self.data.hand(mem, to)
     }
 }
 
 impl<Addr> Lossy for Datagram<Addr> {
-    fn discard(self, mem: &mut Mem<'_>) {
+    fn discard<B: Backing>(self, mem: &mut Mem<B>) {
         mem.free(self.data);
     }
 }
@@ -183,7 +184,7 @@ pub enum Bytes {
 impl Held for Bytes {
     const LENT: bool = true;
 
-    fn hand(&self, _mem: &mut Mem<'_>, _to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
         true
     }
 }
@@ -203,7 +204,7 @@ pub enum Told<K, T> {
     /// The key's line has something. A key not seen before is opened.
     Ready(K),
     /// The next thing of the key's line.
-    Item(K, T),
+    Item(K, #[fork] T),
     /// The key's line is empty.
     Dry(K),
 }
@@ -211,7 +212,7 @@ pub enum Told<K, T> {
 impl<K, T: Held> Held for Told<K, T> {
     const LENT: bool = T::LENT;
 
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
         match self {
             Told::Item(_, item) => item.hand(mem, to),
             Told::Ready(_) | Told::Dry(_) => true,

@@ -5,7 +5,7 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 
 use super::{FIXED_PLACES, IndexedArena, Keys};
-use crate::{Arena, Audit, Fork, Held, Id};
+use crate::{Arena, Id};
 
 #[cfg(all(verus_keep_ghost, verus_arena))]
 use vstd::prelude::*;
@@ -424,20 +424,12 @@ impl<K: Keys + fmt::Debug, R: fmt::Debug, const N: usize> fmt::Debug for PairedA
 }
 
 /// A fork forks both parts, at the same ids.
-impl<K: Keys + Fork, R: Fork, const N: usize> Fork for PairedArena<K, R, N> {
-    fn fork(&self) -> Self {
+impl<K: Keys + Clone, R: Clone, const N: usize> Clone for PairedArena<K, R, N> {
+    fn clone(&self) -> Self {
         PairedArena {
-            keyed: self.keyed.fork(),
-            rest: self.rest.fork(),
+            keyed: self.keyed.clone(),
+            rest: self.rest.clone(),
         }
-    }
-}
-
-/// It holds what both parts hold.
-impl<K: Keys + Audit, R: Audit, const N: usize> Audit for PairedArena<K, R, N> {
-    fn audit(&self, held: &mut Held) {
-        self.keyed.audit(held);
-        self.rest.audit(held);
     }
 }
 

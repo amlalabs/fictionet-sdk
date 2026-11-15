@@ -13,8 +13,8 @@
 use std::collections::VecDeque;
 
 use fictionet_core::{
-    Buffer, Bytes, Cx, Datagram, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next, NextOf,
-    Out, Output, Rise, Side, Size, Takes, View, datagrams, frames, messages, stream,
+    Backing, Buffer, Bytes, Cx, Datagram, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next,
+    NextOf, Out, Output, Rise, Side, Size, Takes, View, datagrams, frames, messages, stream,
 };
 
 /// How many things a machine keeps before it says it takes nothing.
@@ -24,7 +24,7 @@ pub const CAP: usize = 8;
 pub const FRONT: usize = 8;
 
 /// The facts of these worlds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Note {
     /// The first byte of a stream.
     First(u8),
@@ -43,7 +43,9 @@ fn takes<K>(does: bool) -> Takes<K> {
 /// frame that arrives while that one is not yet pulled back to the memory.
 #[derive(Default, Fork)]
 pub struct Wire {
+    #[fork]
     up: Option<Datagram<u8>>,
+    #[fork]
     down: VecDeque<Buffer>,
     /// Frames and datagrams given back to the memory.
     pub dropped: u64,
@@ -58,7 +60,7 @@ impl Machine for Wire {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(mut frame)) => match mem.bytes(&frame).first().copied() {
@@ -115,11 +117,15 @@ impl Machine for Wire {
 #[derive(Default, Fork)]
 pub struct Reorder {
     want: u32,
+    #[fork]
     early: VecDeque<(u32, Buffer)>,
+    #[fork]
     ready: VecDeque<Buffer>,
     sent: u32,
+    #[fork]
     out: VecDeque<Datagram<u8>>,
     peer: u8,
+    #[fork]
     spare: Option<Buffer>,
     need: Option<Size>,
     /// Datagrams it had seen before.
@@ -134,7 +140,7 @@ impl Reorder {
         self.ready.len()
     }
 
-    fn accept(&mut self, mem: &mut Mem<'_>, mut data: Buffer) {
+    fn accept<B: Backing>(&mut self, mem: &mut Mem<B>, mut data: Buffer) {
         data.skip(4);
         self.want = self.want.wrapping_add(1);
         if data.is_empty() {
@@ -168,7 +174,7 @@ impl Machine for Reorder {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -271,9 +277,12 @@ impl Machine for Reorder {
 pub struct Lengths<const H: usize> {
     head: [u8; H],
     have: usize,
+    #[fork]
     body: Option<Buffer>,
     need: Option<Size>,
+    #[fork]
     ready: VecDeque<(u8, Buffer)>,
+    #[fork]
     down: VecDeque<Buffer>,
     broken: bool,
 }
@@ -293,7 +302,7 @@ impl<const H: usize> Default for Lengths<H> {
 }
 
 impl<const H: usize> Lengths<H> {
-    fn body(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, size: Size) {
+    fn body<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, size: Size) {
         match cx.alloc(mem, size) {
             Some(mut body) => {
                 mem.leave_front(&mut body, FRONT);
@@ -306,7 +315,7 @@ impl<const H: usize> Lengths<H> {
 
     /// Reads as much of the lent bytes as it has room for. Returns how
     /// many it used.
-    fn feed(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, mut view: View) -> usize {
+    fn feed<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, mut view: View) -> usize {
         let mut used = 0;
         while !self.broken && self.need.is_none() && self.ready.len() < CAP {
             if self.have < H {
@@ -354,13 +363,13 @@ impl<const H: usize> Lengths<H> {
         used
     }
 
-    fn retry(&mut self, mem: &mut Mem<'_>, cx: &mut Cx) {
+    fn retry<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
         if let Some(size) = self.need {
             self.body(mem, cx, size);
         }
     }
 
-    fn send(&mut self, mem: &mut Mem<'_>, mut buffer: Buffer, header: [u8; H]) {
+    fn send<B: Backing>(&mut self, mem: &mut Mem<B>, mut buffer: Buffer, header: [u8; H]) {
         if mem.prepend(&mut buffer, &header) {
             self.down.push_back(buffer);
         } else {
@@ -372,7 +381,7 @@ impl<const H: usize> Lengths<H> {
         self.down.front().map(|front| Bytes::Lent(front.view()))
     }
 
-    fn lent(&mut self, mem: &mut Mem<'_>, count: usize) {
+    fn lent<B: Backing>(&mut self, mem: &mut Mem<B>, count: usize) {
         if let Some(front) = self.down.front_mut() {
             front.skip(count);
             if front.is_empty()
@@ -402,6 +411,7 @@ impl<const H: usize> Lengths<H> {
 /// message on the stream is two bytes of length and then its bytes.
 #[derive(Default, Fork)]
 pub struct Framer {
+    #[fork]
     lengths: Lengths<2>,
 }
 
@@ -414,7 +424,7 @@ impl Machine for Framer {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -453,6 +463,7 @@ impl Machine for Framer {
 /// the stream is two bytes of length, one address byte, and its bytes.
 #[derive(Default, Fork)]
 pub struct Tunnel {
+    #[fork]
     lengths: Lengths<3>,
 }
 
@@ -465,7 +476,7 @@ impl Machine for Tunnel {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -506,6 +517,7 @@ impl Machine for Tunnel {
 /// An echo of whole messages: every message it is given, it sends back.
 #[derive(Default, Fork)]
 pub struct Reply {
+    #[fork]
     out: VecDeque<Buffer>,
     /// The messages it was given.
     pub seen: u64,
@@ -520,7 +532,7 @@ impl Machine for Reply {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, _mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, _mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(message)) => {
