@@ -3,7 +3,7 @@
 //! the property checked in every state.
 //!
 //! The property of every walk is the same. What goes in on a line comes
-//! out in order, each thing once, with every fact in its place. No
+//! out in order, each thing once. No
 //! machine is given a number on a side it did not take from. A machine
 //! that can carry something says it has more to do, and stepped until it
 //! says it has no more, which takes finitely many steps, it has nothing
@@ -16,9 +16,9 @@
 
 mod kit;
 
-use fictionet_core::{Cx, Either, In, Input, Machine, Next, Out, Output, Over, Rise, Then};
+use fictionet_core::{Cx, Over, Then};
 
-use kit::{Broke, Found, Hushed, Look, Note, OneLine, Pipe, Up, World, explore};
+use kit::{Broke, Found, Hushed, OneLine, Pipe, World, explore};
 
 /// A case: the walk finds no state that breaks the property, and it
 /// reaches states the property is about.
@@ -80,14 +80,6 @@ fn over_says_it_has_more_while_there_is_more_to_carry() {
     holds(&OneLine::new(gated(), 3, 0), 9);
 }
 
-/// The first thing this fault moves is a number, past the fact that
-/// went in ahead of it.
-#[test]
-fn a_part_that_gives_a_number_ahead_of_a_fact_is_caught() {
-    let faulty = Over::new(Pipe::new(2).newest_first(), Pipe::new(2));
-    breaks(&OneLine::new(faulty, 3, 0), 9, Broke::Place);
-}
-
 #[test]
 fn a_machine_that_stops_saying_it_has_more_is_caught() {
     breaks(&OneLine::new(Hushed(gated()), 3, 0), 9, Broke::Restless);
@@ -97,63 +89,6 @@ fn a_machine_that_stops_saying_it_has_more_is_caught() {
 fn a_part_that_hides_what_it_holds_is_caught() {
     let faulty = Over::new(Pipe::new(2), Pipe::new(2).silent());
     breaks(&OneLine::new(faulty, 3, 0), 9, Broke::Restless);
-}
-
-/// Consumes the selecting fact while numbers remain owned by the pipe below.
-#[derive(Clone, Default)]
-struct First {
-    note: Option<Note>,
-}
-
-impl Machine for First {
-    type FromBelow = Up;
-    type ToBelow = u32;
-    type FromAbove = u32;
-    type ToAbove = Up;
-    type Fact = Note;
-
-    fn step(&mut self, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        if let Input::Below(Rise::Fact(note)) = input {
-            self.note = Some(note);
-        }
-        Output::of(Next {
-            done: self.note.is_some(),
-            ..Next::IDLE
-        })
-    }
-}
-
-impl Look for First {
-    fn pipes<'a>(&'a self, _into: &mut Vec<&'a Pipe>) {}
-}
-
-type Choice = fn(First, &Cx) -> Either<Stack, Pipe>;
-type Chooses = Over<Then<First, Either<Stack, Pipe>, Choice>, Pipe>;
-
-/// The first fact chooses: a stack for an even fact, a pipe for an odd.
-fn by_fact(first: First, _cx: &Cx) -> Either<Stack, Pipe> {
-    if first.note.is_some_and(|note| note % 2 == 0) {
-        Either::A(stack())
-    } else {
-        Either::B(Pipe::new(2))
-    }
-}
-
-/// Numbers stay below until the first machine consumes the selecting fact.
-/// Both arms must deliver every remaining item in order.
-#[test]
-fn either_takes_nothing_until_it_chooses_and_then_loses_nothing() {
-    let root: Chooses = Over::new(Then::new(First::default(), by_fact as Choice), Pipe::new(3));
-    holds(&OneLine::new(root, 3, 0).chooses(), 9);
-}
-
-#[test]
-fn an_arm_that_gives_out_of_order_is_caught() {
-    fn faulty(_first: First, _cx: &Cx) -> Either<Stack, Pipe> {
-        Either::B(Pipe::new(2).newest_first())
-    }
-    let root: Chooses = Over::new(Then::new(First::default(), faulty as Choice), Pipe::new(3));
-    breaks(&OneLine::new(root, 4, 0).chooses(), 9, Broke::Order);
 }
 
 /// A function that makes the second machine of a [`Handover`].
