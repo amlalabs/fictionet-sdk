@@ -14,3 +14,4 @@ pub mod http2;
 pub mod ssh;
 pub mod dns;
 pub mod modbus;
+pub mod tcp;
