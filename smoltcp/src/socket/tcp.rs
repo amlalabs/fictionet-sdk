@@ -2179,6 +2179,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         let payload_len = payload.len();
         if payload_len == 0 {
             if control == TcpControl::Fin {
+                self.assembler = Assembler::new();
                 self.receive_fin(cx.now());
             }
             return dropped_probe.then(|| self.ack_reply(cx, ip_repr, repr));
