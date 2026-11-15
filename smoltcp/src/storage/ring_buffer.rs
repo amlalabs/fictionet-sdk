@@ -21,6 +21,10 @@ impl Clone for RingBuffer<'_> {
 }
 
 impl<'a> RingBuffer<'a> {
+    pub(crate) fn state(&self) -> (usize, usize, alloc::vec::Vec<u8>) {
+        (self.read_at, self.length, self.storage.to_vec())
+    }
+
     /// Create a ring buffer with the given storage.
     ///
     pub fn new<S>(storage: S) -> RingBuffer<'a>
