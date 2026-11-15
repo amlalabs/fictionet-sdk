@@ -100,4 +100,19 @@ def Reset (before after : Connection) (id : Nat) : Prop :=
   after.localHigh = before.localHigh ∧ after.remoteHigh = before.remoteHigh ∧
   ∀ other, other ≠ id → after.streams other = before.streams other
 
+/- RFC 9113 sections 5.2 and 6.9. Credit reserves room in the per-stream
+   buffer, the stream window and the connection window simultaneously. -/
+def Grant (queued outstanding more capacity window connection : Nat) : Prop :=
+  queued + outstanding + more ≤ capacity ∧ more ≤ connection ∧
+    more ≤ window - (queued + outstanding)
+
+def ReceiveDebit (before after bytes padding : Nat) : Prop :=
+  after + bytes + padding = before
+
+def WindowIncrease (before after : Int) (more : Nat) : Prop :=
+  0 < more ∧ more ≤ 2 ^ 31 - 1 ∧ after = before + more ∧ after ≤ 2 ^ 31 - 1
+
+def InitialWindowChange (before after : Int) (old new : Nat) : Prop :=
+  after = before + (new : Int) - old ∧ after ≤ 2 ^ 31 - 1
+
 end Http2Spec

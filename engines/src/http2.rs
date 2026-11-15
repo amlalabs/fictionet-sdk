@@ -1,26 +1,21 @@
-//! HTTP/2 stream admission and lifecycle, RFC 9113 sections 5.1 and 6.
-//!
-//! Inputs describe sent or received stream frames after frame syntax and
-//! connection processing. Payload bytes do not enter this machine. The table
-//! contains only live streams; closed identifiers are represented by two high
-//! water marks. A world must consume a decision before supplying another input.
+//! HTTP/2 streams after frame syntax, field compression and settings exchange.
+//! Buffers contain DATA payloads. Padding consumes wire credit but is discarded.
+//! The table includes one spare row for a refused stream's unsent reset.
 
+use alloc::vec::Vec;
 use fictionet_core::{SM, Source, Time};
 use fictionet_protocols::http2::ErrorCode;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+const WINDOW: u32 = 65_535;
+const MAX_WINDOW: u32 = 0x7fff_ffff;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Client,
     Server,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Direction {
-    Send,
-    Receive,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Idle,
     ReservedLocal,
@@ -29,49 +24,86 @@ pub enum State {
     HalfClosedLocal,
     HalfClosedRemote,
     Closed,
+    Refused,
 }
 
-/// Only stream lifecycle fields. Flow control and field compression are not
-/// represented by these messages.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Typed frames. Padding is the total discarded flow-controlled octet count,
+/// including the pad length octet, or zero for an unpadded frame.
 pub enum Message {
-    Headers { end_stream: bool },
-    Data { end_stream: bool },
-    PushPromise { promised: u32 },
-    Reset,
+    Headers {
+        end_stream: bool,
+    },
+    Data {
+        bytes: Vec<u8>,
+        padding: u16,
+        end_stream: bool,
+    },
+    PushPromise {
+        promised: u32,
+    },
+    Reset {
+        error: ErrorCode,
+    },
     Priority,
-    WindowUpdate,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Input {
-    PeerLimit(u32),
-    LocalLimit(u32),
-    Frame {
-        direction: Direction,
-        stream: u32,
-        message: Message,
+    WindowUpdate {
+        more: u32,
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Decision {
-    Accepted,
-    Refused,
-    StreamError(ErrorCode),
-    ConnectionError(ErrorCode),
+pub enum Input {
+    PeerLimit(u32),
+    InitialWindow(u32),
+    Frame { stream: u32, message: Message },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Output {
-    pub input: Input,
-    pub decision: Decision,
+/// Commands for dead names are consumed without effect. Open and Promise
+/// allocate names; if admission is unavailable they leave the table unchanged.
+pub enum Command {
+    LocalLimit(u32),
+    Open { end_stream: bool },
+    Promise { stream: u32 },
+    Answer { stream: u32, end_stream: bool },
+    Accept { stream: u32 },
+    Reject { stream: u32 },
+    Write { stream: u32, bytes: Vec<u8> },
+    Read { stream: u32, more: usize },
+    Close { stream: u32 },
+    Trailers { stream: u32 },
+    Reset { stream: u32 },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Stream {
-    id: u32,
-    state: State,
+pub enum Event {
+    Request { stream: u32 },
+    Opened { stream: u32 },
+    Promised { stream: u32, parent: u32 },
+    Response { stream: u32 },
+    Writable { stream: u32, more: u32 },
+    Data { stream: u32, bytes: Vec<u8> },
+    End { stream: u32 },
+    Reset { stream: u32, error: ErrorCode },
+    Closed { stream: u32 },
+    Error(ErrorCode),
+}
+
+pub enum Wire {
+    Frame { stream: u32, message: Message },
+    Goaway(ErrorCode),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Send,
+    Receive,
+}
+
+#[derive(Clone, Copy)]
+enum Signal {
+    Headers(bool),
+    Data(bool),
+    Promise,
+    Reset,
+    Priority,
+    Window,
 }
 
 fn active(state: State) -> bool {
@@ -81,582 +113,1102 @@ fn active(state: State) -> bool {
     )
 }
 
-fn end(state: State, direction: Direction, end_stream: bool) -> State {
-    if end_stream {
-        match (state, direction) {
-            (State::Open, Direction::Send) => State::HalfClosedLocal,
-            (State::Open, Direction::Receive) => State::HalfClosedRemote,
-            (State::HalfClosedLocal, Direction::Receive)
-            | (State::HalfClosedRemote, Direction::Send) => State::Closed,
-            _ => state,
-        }
-    } else {
-        state
+fn end(state: State, direction: Direction, flag: bool) -> State {
+    if !flag {
+        return state;
+    }
+    match (state, direction) {
+        (State::Open, Direction::Send) => State::HalfClosedLocal,
+        (State::Open, Direction::Receive) => State::HalfClosedRemote,
+        (State::HalfClosedLocal, Direction::Receive)
+        | (State::HalfClosedRemote, Direction::Send) => State::Closed,
+        _ => state,
     }
 }
 
-fn transition(state: State, direction: Direction, message: Message) -> Result<State, ErrorCode> {
-    match message {
-        Message::Priority => Ok(state),
-        Message::Reset => match (state, direction) {
+fn transition(state: State, direction: Direction, signal: Signal) -> Result<State, ErrorCode> {
+    match signal {
+        Signal::Priority => Ok(state),
+        Signal::Reset => match (state, direction) {
             (State::Idle, _) => Err(ErrorCode::ProtocolError),
-            (State::Closed, Direction::Send) => Err(ErrorCode::StreamClosed),
+            (State::Closed | State::Refused, Direction::Send) => Err(ErrorCode::StreamClosed),
             _ => Ok(State::Closed),
         },
-        Message::WindowUpdate => match (state, direction) {
+        Signal::Window => match (state, direction) {
             (State::Idle, _)
             | (State::ReservedLocal, Direction::Send)
             | (State::ReservedRemote, Direction::Receive) => Err(ErrorCode::ProtocolError),
-            (State::Closed, Direction::Send) => Err(ErrorCode::StreamClosed),
+            (State::Closed | State::Refused, Direction::Send) => Err(ErrorCode::StreamClosed),
             _ => Ok(state),
         },
-        Message::Headers { end_stream } => {
+        Signal::Headers(flag) => {
             let opened = match (state, direction) {
-                (State::Idle, _) => Ok(State::Open),
-                (State::ReservedLocal, Direction::Send) => Ok(State::HalfClosedRemote),
-                (State::ReservedRemote, Direction::Receive) => Ok(State::HalfClosedLocal),
+                (State::Idle, _) => State::Open,
+                (State::ReservedLocal, Direction::Send) => State::HalfClosedRemote,
+                (State::ReservedRemote, Direction::Receive) => State::HalfClosedLocal,
                 (State::Open, _)
                 | (State::HalfClosedLocal, Direction::Receive)
-                | (State::HalfClosedRemote, Direction::Send) => Ok(state),
-                (State::Closed, Direction::Receive) => Ok(State::Closed),
+                | (State::HalfClosedRemote, Direction::Send) => state,
+                (State::Closed | State::Refused, Direction::Receive) => return Ok(state),
                 (State::HalfClosedLocal, Direction::Send)
                 | (State::HalfClosedRemote, Direction::Receive)
-                | (State::Closed, Direction::Send) => Err(ErrorCode::StreamClosed),
-                _ => Err(ErrorCode::ProtocolError),
+                | (State::Closed | State::Refused, Direction::Send) => {
+                    return Err(ErrorCode::StreamClosed);
+                }
+                _ => return Err(ErrorCode::ProtocolError),
             };
-            match opened {
-                Ok(next) => Ok(end(next, direction, end_stream)),
-                Err(error) => Err(error),
-            }
+            Ok(end(opened, direction, flag))
         }
-        Message::Data { end_stream } => match (state, direction) {
+        Signal::Data(flag) => match (state, direction) {
             (State::Open, _)
             | (State::HalfClosedLocal, Direction::Receive)
-            | (State::HalfClosedRemote, Direction::Send) => Ok(end(state, direction, end_stream)),
-            (State::Closed, Direction::Receive) => Ok(State::Closed),
+            | (State::HalfClosedRemote, Direction::Send) => Ok(end(state, direction, flag)),
+            (State::Closed | State::Refused, Direction::Receive) => Ok(state),
             (State::HalfClosedLocal, Direction::Send)
             | (State::HalfClosedRemote, Direction::Receive)
-            | (State::Closed, Direction::Send) => Err(ErrorCode::StreamClosed),
+            | (State::Closed | State::Refused, Direction::Send) => Err(ErrorCode::StreamClosed),
             _ => Err(ErrorCode::ProtocolError),
         },
-        Message::PushPromise { .. } => match (state, direction) {
+        Signal::Promise => match (state, direction) {
             (State::Open, _)
             | (State::HalfClosedLocal, Direction::Receive)
             | (State::HalfClosedRemote, Direction::Send)
-            | (State::Closed, Direction::Receive) => Ok(state),
+            | (State::Closed | State::Refused, Direction::Receive) => Ok(state),
             (State::HalfClosedLocal, Direction::Send)
             | (State::HalfClosedRemote, Direction::Receive)
-            | (State::Closed, Direction::Send) => Err(ErrorCode::StreamClosed),
+            | (State::Closed | State::Refused, Direction::Send) => Err(ErrorCode::StreamClosed),
             _ => Err(ErrorCode::ProtocolError),
         },
     }
 }
 
-/// One connection's stream table. Neither reservations nor closed streams
-/// consume concurrency credit; reservations do consume table capacity.
-#[derive(Clone, Debug, PartialEq, Eq)]
+// Credit reserves both windows before a writer can offer bytes.
+fn grant(queued: u32, credit: u32, window: i64, connection: u32) -> u32 {
+    let used = queued.saturating_add(credit);
+    let positive = window.clamp(0, MAX_WINDOW as i64) as u32;
+    WINDOW
+        .saturating_sub(used)
+        .min(positive.saturating_sub(used))
+        .min(connection)
+}
+
+fn written(credit: u32, bytes: usize) -> Option<u32> {
+    if bytes > credit as usize {
+        None
+    } else {
+        Some(credit.saturating_sub(bytes as u32))
+    }
+}
+
+fn window_update(window: i64, more: u32) -> Result<i64, ErrorCode> {
+    if more == 0 || more > MAX_WINDOW {
+        return Err(ErrorCode::ProtocolError);
+    }
+    let next = match window.checked_add(more as i64) {
+        Some(next) => next,
+        None => return Err(ErrorCode::FlowControlError),
+    };
+    if next > MAX_WINDOW as i64 {
+        Err(ErrorCode::FlowControlError)
+    } else {
+        Ok(next)
+    }
+}
+
+fn initial_window(window: i64, old: u32, new: u32) -> Result<i64, ErrorCode> {
+    if new > MAX_WINDOW {
+        return Err(ErrorCode::FlowControlError);
+    }
+    let delta = (new as i64).saturating_sub(old as i64);
+    let next = match window.checked_add(delta) {
+        Some(next) => next,
+        None => return Err(ErrorCode::FlowControlError),
+    };
+    if next > MAX_WINDOW as i64 {
+        Err(ErrorCode::FlowControlError)
+    } else {
+        Ok(next)
+    }
+}
+
+fn received(window: u32, bytes: usize, padding: u16) -> Result<u32, ErrorCode> {
+    if padding > 256 {
+        return Err(ErrorCode::FrameSizeError);
+    }
+    if bytes > window as usize {
+        return Err(ErrorCode::FlowControlError);
+    }
+    match window
+        .saturating_sub(bytes as u32)
+        .checked_sub(padding as u32)
+    {
+        Some(next) => Ok(next),
+        None => Err(ErrorCode::FlowControlError),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Slot {
+    id: u32,
+    state: State,
+    parent: u32,
+    pending: bool,
+    request: bool,
+    deadline: u64,
+    opened: bool,
+    promised: bool,
+    promise_out: bool,
+    response: bool,
+    headers_out: Option<bool>,
+    end_in: bool,
+    end_out: bool,
+    trailers: bool,
+    reset_out: Option<ErrorCode>,
+    reset_event: Option<ErrorCode>,
+    write_credit: u32,
+    read_credit: usize,
+    send_window: i64,
+    recv_window: u32,
+}
+
+impl Slot {
+    const EMPTY: Self = Self {
+        id: 0,
+        state: State::Closed,
+        parent: 0,
+        pending: false,
+        request: false,
+        deadline: 0,
+        opened: false,
+        promised: false,
+        promise_out: false,
+        response: false,
+        headers_out: None,
+        end_in: false,
+        end_out: false,
+        trailers: false,
+        reset_out: None,
+        reset_event: None,
+        write_credit: 0,
+        read_credit: 0,
+        send_window: 0,
+        recv_window: WINDOW,
+    };
+}
+
+/// A bounded table for one connection. At most N minus one streams are
+/// admitted; the remaining row carries a refusal until its reset is pulled.
+/// Each direction buffers at most the initial window per stream; receive
+/// buffering across the connection is also bounded by the initial window.
 pub struct Http2<const N: usize> {
     role: Role,
-    streams: [Stream; N],
+    slots: [Slot; N],
+    rx: Vec<Vec<u8>>,
+    tx: Vec<Vec<u8>>,
     local_high: u32,
     remote_high: u32,
     peer_limit: u32,
     local_limit: u32,
-    closed: bool,
-    output: Option<Output>,
+    timeout: u64,
+    initial_send: u32,
+    send_window: u32,
+    reserved: u32,
+    recv_window: u32,
+    buffered: u32,
+    error: Option<ErrorCode>,
+    wire_error: bool,
+    event_error: bool,
+    wire_cursor: usize,
+    event_cursor: usize,
 }
 
 impl<const N: usize> Http2<N> {
-    pub const fn new(role: Role, local_limit: u32) -> Self {
+    pub fn new(role: Role, local_limit: u32, timeout: u64) -> Self {
+        let mut rx = Vec::new();
+        let mut tx = Vec::new();
+        let mut i = 0usize;
+        while i < N {
+            rx.push(Vec::new());
+            tx.push(Vec::new());
+            i = i.saturating_add(1);
+        }
         Self {
             role,
-            streams: [Stream {
-                id: 0,
-                state: State::Closed,
-            }; N],
+            slots: [Slot::EMPTY; N],
+            rx,
+            tx,
             local_high: 0,
             remote_high: 0,
             peer_limit: u32::MAX,
             local_limit,
-            closed: false,
-            output: None,
+            timeout,
+            initial_send: WINDOW,
+            send_window: WINDOW,
+            reserved: 0,
+            recv_window: WINDOW,
+            buffered: 0,
+            error: None,
+            wire_error: false,
+            event_error: false,
+            wire_cursor: 0,
+            event_cursor: 0,
         }
     }
 
-    fn local(&self, stream: u32) -> bool {
+    fn local(&self, id: u32) -> bool {
         match self.role {
-            Role::Client => stream % 2 == 1,
-            Role::Server => stream & 1 == 0,
+            Role::Client => id % 2 == 1,
+            Role::Server => id % 2 == 0,
         }
     }
 
-    pub fn state(&self, stream: u32) -> Result<State, ErrorCode> {
-        if stream == 0 || stream > 0x7fff_ffff {
+    fn find(&self, id: u32) -> Option<usize> {
+        if id == 0 {
+            return None;
+        }
+        let mut i = 0usize;
+        while i < N {
+            let slot = *self.slots.get(i)?;
+            if slot.id == id {
+                return Some(i);
+            }
+            i = i.saturating_add(1);
+        }
+        None
+    }
+
+    fn vacancy(&self) -> (Option<usize>, usize) {
+        let mut first = None;
+        let mut count = 0usize;
+        let mut i = 0usize;
+        while i < N {
+            if let Some(&slot) = self.slots.get(i) {
+                if slot.id == 0 {
+                    if first.is_none() {
+                        first = Some(i);
+                    }
+                    count = count.saturating_add(1);
+                }
+            }
+            i = i.saturating_add(1);
+        }
+        (first, count)
+    }
+
+    pub fn state(&self, id: u32) -> Result<State, ErrorCode> {
+        if id == 0 || id > MAX_WINDOW {
             return Err(ErrorCode::ProtocolError);
         }
-        let high = if self.local(stream) {
+        if let Some(i) = self.find(id) {
+            if let Some(&slot) = self.slots.get(i) {
+                return Ok(slot.state);
+            }
+        }
+        let high = if self.local(id) {
             self.local_high
         } else {
             self.remote_high
         };
-        let mut state = if stream <= high {
+        Ok(if id <= high {
             State::Closed
         } else {
             State::Idle
-        };
-        let mut index = 0usize;
-        while index < N {
-            if let Some(entry) = self.streams.get(index)
-                && entry.id == stream
-            {
-                state = entry.state;
-            }
-            index = index.saturating_add(1);
-        }
-        Ok(state)
+        })
     }
 
     pub fn active_streams(&self, local: bool) -> u32 {
         let mut count = 0u32;
-        let mut index = 0usize;
-        while index < N {
-            if let Some(entry) = self.streams.get(index)
-                && entry.id != 0
-                && self.local(entry.id) == local
-                && active(entry.state)
-            {
-                count = count.saturating_add(1);
+        let mut i = 0usize;
+        while i < N {
+            if let Some(&slot) = self.slots.get(i) {
+                if slot.id != 0 && self.local(slot.id) == local && active(slot.state) {
+                    count = count.saturating_add(1);
+                }
             }
-            index = index.saturating_add(1);
+            i = i.saturating_add(1);
         }
         count
     }
 
-    fn store(&mut self, stream: u32, state: State) -> bool {
-        let mut index = 0usize;
-        let mut slot = N;
-        let mut vacant = N;
-        while index < N {
-            if let Some(entry) = self.streams.get(index) {
-                if entry.id == stream {
-                    slot = index;
-                } else if entry.id == 0 && vacant == N {
-                    vacant = index;
-                }
-            }
-            index = index.saturating_add(1);
+    fn put(&mut self, i: usize, slot: Slot) {
+        if let Some(entry) = self.slots.get_mut(i) {
+            *entry = slot;
         }
-        if slot == N && state != State::Closed {
-            slot = vacant;
+    }
+
+    fn release(&mut self, i: usize) {
+        if let Some(&slot) = self.slots.get(i) {
+            self.reserved = self.reserved.saturating_sub(slot.write_credit);
         }
-        if let Some(entry) = self.streams.get_mut(slot) {
-            *entry = if state == State::Closed {
-                Stream {
-                    id: 0,
-                    state: State::Closed,
-                }
-            } else {
-                Stream { id: stream, state }
+        if let Some(bytes) = self.rx.get_mut(i) {
+            self.buffered = self.buffered.saturating_sub(bytes.len() as u32);
+            bytes.clear();
+        }
+        if let Some(bytes) = self.tx.get_mut(i) {
+            self.reserved = self.reserved.saturating_sub(bytes.len() as u32);
+            bytes.clear();
+        }
+        self.put(i, Slot::EMPTY);
+    }
+
+    fn reset(&mut self, i: usize, error: ErrorCode, send: bool) {
+        if let Some(mut slot) = self.slots.get(i).copied() {
+            self.release(i);
+            slot = Slot {
+                id: slot.id,
+                state: State::Closed,
+                reset_out: if send { Some(error) } else { None },
+                reset_event: Some(error),
+                ..Slot::EMPTY
             };
-            true
-        } else {
-            state == State::Closed
+            self.put(i, slot);
         }
     }
 
-    fn remember(&mut self, stream: u32) {
-        if self.local(stream) {
-            self.local_high = self.local_high.max(stream);
-        } else {
-            self.remote_high = self.remote_high.max(stream);
+    fn fail(&mut self, error: ErrorCode) {
+        if self.error.is_some() {
+            return;
+        }
+        self.error = Some(error);
+        self.wire_error = true;
+        self.event_error = true;
+        let mut i = 0usize;
+        while i < N {
+            self.release(i);
+            i = i.saturating_add(1);
         }
     }
 
-    fn refuse(&mut self, direction: Direction, stream: u32) -> Decision {
-        // A received identifier has been used even when admission is refused.
-        // A refused local send has not appeared on the wire.
-        if direction == Direction::Receive {
-            self.remember(stream);
-            self.store(stream, State::Closed);
-        }
-        Decision::Refused
-    }
-
-    fn frame(&mut self, direction: Direction, stream: u32, message: Message) -> Decision {
-        let state = match self.state(stream) {
-            Ok(state) => state,
-            Err(error) => return Decision::ConnectionError(error),
-        };
-        if matches!(message, Message::Priority) {
-            return Decision::Accepted;
-        }
-        if state == State::Idle && matches!(message, Message::Headers { .. }) {
-            let client = matches!(
-                (self.role, direction),
-                (Role::Client, Direction::Send) | (Role::Server, Direction::Receive)
-            );
-            if !client || stream % 2 != 1 {
-                return Decision::ConnectionError(ErrorCode::ProtocolError);
-            }
-        }
-        let next = match transition(state, direction, message) {
-            Ok(next) => next,
-            Err(ErrorCode::StreamClosed) => {
-                if direction == Direction::Receive {
-                    self.store(stream, State::Closed);
+    fn tick(&mut self, now: Time) -> Option<Time> {
+        let mut due = None;
+        let mut i = 0usize;
+        while i < N {
+            if let Some(slot) = self.slots.get(i).copied() {
+                if slot.id != 0 && slot.pending {
+                    if now.0 >= slot.deadline {
+                        self.reset(i, ErrorCode::Cancel, true);
+                        due = Some(now);
+                    } else {
+                        due = Some(Time(match due {
+                            Some(Time(t)) => t.min(slot.deadline),
+                            None => slot.deadline,
+                        }));
+                    }
                 }
-                return Decision::StreamError(ErrorCode::StreamClosed);
             }
-            Err(error) => return Decision::ConnectionError(error),
+            i = i.saturating_add(1);
+        }
+        due
+    }
+
+    fn refuse(&mut self, i: usize, id: u32) {
+        self.remote_high = self.remote_high.max(id);
+        self.put(
+            i,
+            Slot {
+                id,
+                state: State::Refused,
+                reset_out: Some(ErrorCode::RefusedStream),
+                ..Slot::EMPTY
+            },
+        );
+    }
+
+    fn open(&mut self, end_stream: bool, parent: u32) -> bool {
+        let (vacant, free) = self.vacancy();
+        if free <= 1 || (parent == 0 && self.active_streams(true) >= self.peer_limit) {
+            return false;
+        }
+        let Some(i) = vacant else {
+            return false;
         };
-        if let Message::PushPromise { promised } = message {
-            let server = matches!(
-                (self.role, direction),
-                (Role::Server, Direction::Send) | (Role::Client, Direction::Receive)
-            );
-            if !server
-                || stream % 2 != 1
-                || promised % 2 != 0
-                || !matches!(self.state(promised), Ok(State::Idle))
-            {
-                return Decision::ConnectionError(ErrorCode::ProtocolError);
+        let id = if self.local_high == 0 {
+            match self.role {
+                Role::Client => 1,
+                Role::Server => 2,
             }
-            let reserved = match direction {
-                Direction::Send => State::ReservedLocal,
-                Direction::Receive => State::ReservedRemote,
-            };
-            if !self.store(promised, reserved) {
-                return Decision::ConnectionError(ErrorCode::EnhanceYourCalm);
-            }
-            self.remember(promised);
         } else {
-            // Opening and END_STREAM are separate transitions. Even an opening
-            // HEADERS that immediately closes a reserved stream needs credit.
-            let opening = matches!(message, Message::Headers { .. })
-                && matches!(
-                    state,
-                    State::Idle | State::ReservedLocal | State::ReservedRemote
-                );
-            if opening {
-                let local = self.local(stream);
-                let limit = if local {
-                    self.peer_limit
+            let Some(id) = self.local_high.checked_add(2) else {
+                return false;
+            };
+            id
+        };
+        if id > MAX_WINDOW {
+            return false;
+        }
+        if parent == 0 && self.role != Role::Client {
+            return false;
+        }
+        if parent != 0 {
+            if self.role != Role::Server || parent % 2 == 0 {
+                return false;
+            }
+            let Some(p) = self.find(parent) else {
+                return false;
+            };
+            let Some(&slot) = self.slots.get(p) else {
+                return false;
+            };
+            if transition(slot.state, Direction::Send, Signal::Promise).is_err() {
+                return false;
+            }
+        }
+        self.local_high = id;
+        self.put(
+            i,
+            Slot {
+                id,
+                parent,
+                opened: true,
+                state: if parent == 0 {
+                    end(State::Open, Direction::Send, end_stream)
                 } else {
-                    self.local_limit
-                };
-                if self.active_streams(local) >= limit {
-                    return self.refuse(direction, stream);
-                }
-            }
-            if !self.store(stream, next) {
-                return self.refuse(direction, stream);
-            }
-            if state == State::Idle && next != State::Idle {
-                self.remember(stream);
-            }
-        }
-        Decision::Accepted
+                    State::ReservedLocal
+                },
+                headers_out: if parent == 0 { Some(end_stream) } else { None },
+                promise_out: parent != 0,
+                send_window: i64::from(self.initial_send),
+                ..Slot::EMPTY
+            },
+        );
+        true
     }
 
-    fn apply(&mut self, input: Input) -> Decision {
-        if self.closed {
-            return Decision::ConnectionError(ErrorCode::ProtocolError);
-        }
-        let decision = match input {
-            Input::PeerLimit(limit) => {
-                self.peer_limit = limit;
-                Decision::Accepted
+    fn peer_headers(&mut self, now: Time, id: u32, flag: bool) {
+        let state = match self.state(id) {
+            Ok(s) => s,
+            Err(e) => {
+                self.fail(e);
+                return;
             }
-            Input::LocalLimit(limit) => {
-                self.local_limit = limit;
-                Decision::Accepted
-            }
-            Input::Frame {
-                direction,
-                stream,
-                message,
-            } => self.frame(direction, stream, message),
         };
-        if matches!(
-            input,
-            Input::Frame {
-                direction: Direction::Receive,
-                ..
+        if state == State::Idle {
+            if self.role != Role::Server || id % 2 == 0 {
+                self.fail(ErrorCode::ProtocolError);
+                return;
             }
-        ) && matches!(decision, Decision::ConnectionError(_))
-        {
-            self.closed = true;
+            let (vacant, free) = self.vacancy();
+            let Some(i) = vacant else {
+                return;
+            };
+            if free <= 1 || self.active_streams(false) >= self.local_limit {
+                self.refuse(i, id);
+                return;
+            }
+            self.remote_high = id;
+            self.put(
+                i,
+                Slot {
+                    id,
+                    state: end(State::Open, Direction::Receive, flag),
+                    pending: true,
+                    request: true,
+                    deadline: now.0.saturating_add(self.timeout),
+                    end_in: flag,
+                    send_window: i64::from(self.initial_send),
+                    ..Slot::EMPTY
+                },
+            );
+            return;
         }
-        decision
+        let next = match transition(state, Direction::Receive, Signal::Headers(flag)) {
+            Ok(s) => s,
+            Err(ErrorCode::StreamClosed) => {
+                if let Some(i) = self.find(id) {
+                    self.reset(i, ErrorCode::StreamClosed, true);
+                }
+                return;
+            }
+            Err(e) => {
+                self.fail(e);
+                return;
+            }
+        };
+        if let Some(i) = self.find(id) {
+            if let Some(mut slot) = self.slots.get(i).copied() {
+                if state == State::ReservedRemote && self.active_streams(false) >= self.local_limit
+                {
+                    self.release(i);
+                    self.refuse(i, id);
+                    return;
+                }
+                if matches!(state, State::Closed | State::Refused) {
+                    return;
+                }
+                slot.state = next;
+                slot.response = true;
+                slot.end_in |= flag;
+                self.put(i, slot);
+            }
+        }
+    }
+
+    fn peer_data(&mut self, id: u32, bytes: Vec<u8>, padding: u16, flag: bool) {
+        let remaining = match received(self.recv_window, bytes.len(), padding) {
+            Ok(n) => n,
+            Err(e) => {
+                self.fail(e);
+                return;
+            }
+        };
+        self.recv_window = remaining;
+        let state = match self.state(id) {
+            Ok(s) => s,
+            Err(e) => {
+                self.fail(e);
+                return;
+            }
+        };
+        let next = match transition(state, Direction::Receive, Signal::Data(flag)) {
+            Ok(s) => s,
+            Err(ErrorCode::StreamClosed) => {
+                if let Some(i) = self.find(id) {
+                    self.reset(i, ErrorCode::StreamClosed, true);
+                }
+                return;
+            }
+            Err(e) => {
+                self.fail(e);
+                return;
+            }
+        };
+        if matches!(state, State::Closed | State::Refused) {
+            return;
+        }
+        if let Some(i) = self.find(id) {
+            if let Some(mut slot) = self.slots.get(i).copied() {
+                slot.recv_window = match received(slot.recv_window, bytes.len(), padding) {
+                    Ok(n) => n,
+                    Err(e) => {
+                        self.reset(i, e, true);
+                        return;
+                    }
+                };
+                if let Some(buffer) = self.rx.get_mut(i) {
+                    buffer.extend_from_slice(&bytes);
+                }
+                self.buffered = self.buffered.saturating_add(bytes.len() as u32);
+                slot.state = next;
+                slot.end_in |= flag;
+                self.put(i, slot);
+            }
+        }
+    }
+
+    fn peer(&mut self, now: Time, input: Input) {
+        match input {
+            Input::PeerLimit(limit) => self.peer_limit = limit,
+            Input::InitialWindow(new) => {
+                if new > MAX_WINDOW {
+                    self.fail(ErrorCode::FlowControlError);
+                    return;
+                }
+                let mut i = 0usize;
+                while i < N && self.error.is_none() {
+                    if let Some(mut slot) = self.slots.get(i).copied() {
+                        if slot.id != 0 {
+                            match initial_window(slot.send_window, self.initial_send, new) {
+                                Ok(n) => {
+                                    slot.send_window = n;
+                                    self.put(i, slot);
+                                }
+                                Err(e) => self.fail(e),
+                            }
+                        }
+                    }
+                    i = i.saturating_add(1);
+                }
+                self.initial_send = new;
+            }
+            Input::Frame { stream, message } => {
+                if stream == 0 {
+                    if let Message::WindowUpdate { more } = message {
+                        match window_update(i64::from(self.send_window), more) {
+                            Ok(n) => self.send_window = n as u32,
+                            Err(e) => self.fail(e),
+                        }
+                    } else {
+                        self.fail(ErrorCode::ProtocolError);
+                    }
+                    return;
+                }
+                if stream > MAX_WINDOW {
+                    self.fail(ErrorCode::ProtocolError);
+                    return;
+                }
+                match message {
+                    Message::Headers { end_stream } => self.peer_headers(now, stream, end_stream),
+                    Message::Data {
+                        bytes,
+                        padding,
+                        end_stream,
+                    } => self.peer_data(stream, bytes, padding, end_stream),
+                    Message::Priority => {
+                        if let Ok(state) = self.state(stream) {
+                            if let Err(e) = transition(state, Direction::Receive, Signal::Priority)
+                            {
+                                self.fail(e);
+                            }
+                        }
+                    }
+                    Message::Reset { error } => {
+                        let state = match self.state(stream) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                self.fail(e);
+                                return;
+                            }
+                        };
+                        if let Err(e) = transition(state, Direction::Receive, Signal::Reset) {
+                            self.fail(e);
+                        } else if let Some(i) = self.find(stream) {
+                            if let Some(&slot) = self.slots.get(i) {
+                                if !matches!(slot.state, State::Closed | State::Refused) {
+                                    self.reset(i, error, false);
+                                }
+                            }
+                        }
+                    }
+                    Message::WindowUpdate { more } => {
+                        let state = match self.state(stream) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                self.fail(e);
+                                return;
+                            }
+                        };
+                        if let Err(e) = transition(state, Direction::Receive, Signal::Window) {
+                            self.fail(e);
+                            return;
+                        }
+                        if let Some(i) = self.find(stream) {
+                            if let Some(mut slot) = self.slots.get(i).copied() {
+                                if matches!(slot.state, State::Closed | State::Refused) {
+                                    return;
+                                }
+                                match window_update(slot.send_window, more) {
+                                    Ok(n) => {
+                                        slot.send_window = n;
+                                        self.put(i, slot);
+                                    }
+                                    Err(e) => self.reset(i, e, true),
+                                }
+                            }
+                        }
+                    }
+                    Message::PushPromise { promised } => {
+                        let state = match self.state(stream) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                self.fail(e);
+                                return;
+                            }
+                        };
+                        if self.role != Role::Client
+                            || stream % 2 == 0
+                            || promised % 2 != 0
+                            || !matches!(self.state(promised), Ok(State::Idle))
+                            || transition(state, Direction::Receive, Signal::Promise).is_err()
+                        {
+                            self.fail(ErrorCode::ProtocolError);
+                            return;
+                        }
+                        let (vacant, free) = self.vacancy();
+                        if let Some(i) = vacant {
+                            if free <= 1 {
+                                self.refuse(i, promised);
+                            } else {
+                                self.remote_high = promised;
+                                self.put(
+                                    i,
+                                    Slot {
+                                        id: promised,
+                                        parent: stream,
+                                        state: State::ReservedRemote,
+                                        promised: true,
+                                        pending: true,
+                                        deadline: now.0.saturating_add(self.timeout),
+                                        send_window: i64::from(self.initial_send),
+                                        ..Slot::EMPTY
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn command(&mut self, command: Command) {
+        match command {
+            Command::LocalLimit(limit) => self.local_limit = limit,
+            Command::Open { end_stream } => {
+                self.open(end_stream, 0);
+            }
+            Command::Promise { stream } => {
+                if self.role == Role::Server && stream != 0 {
+                    self.open(false, stream);
+                }
+            }
+            command => {
+                let id = match &command {
+                    Command::Answer { stream, .. }
+                    | Command::Accept { stream }
+                    | Command::Reject { stream }
+                    | Command::Write { stream, .. }
+                    | Command::Read { stream, .. }
+                    | Command::Close { stream }
+                    | Command::Trailers { stream }
+                    | Command::Reset { stream } => *stream,
+                    _ => return,
+                };
+                let Some(i) = self.find(id) else {
+                    return;
+                };
+                let Some(mut slot) = self.slots.get(i).copied() else {
+                    return;
+                };
+                if matches!(command, Command::Accept { .. }) {
+                    if slot.pending && slot.parent != 0 && !self.local(id) && !slot.promised {
+                        slot.pending = false;
+                        self.put(i, slot);
+                    }
+                    return;
+                }
+                if matches!(command, Command::Reject { .. }) {
+                    if slot.pending {
+                        self.reset(i, ErrorCode::RefusedStream, true);
+                    }
+                    return;
+                }
+                if matches!(slot.state, State::Closed | State::Refused) {
+                    // A naturally closed stream may still have unread bytes.
+                    if let Command::Read { more, .. } = command {
+                        if slot.reset_event.is_none()
+                            && slot.reset_out.is_none()
+                            && slot.state != State::Refused
+                        {
+                            slot.read_credit = slot.read_credit.saturating_add(more);
+                            self.put(i, slot);
+                        }
+                    }
+                    return;
+                }
+                match command {
+                    Command::Answer { end_stream, .. } => {
+                        if slot.request || slot.headers_out.is_some() {
+                            return;
+                        }
+                        if !slot.pending && slot.state != State::ReservedLocal {
+                            return;
+                        }
+                        if slot.state == State::ReservedLocal
+                            && self.active_streams(true) >= self.peer_limit
+                        {
+                            return;
+                        }
+                        if let Ok(next) =
+                            transition(slot.state, Direction::Send, Signal::Headers(end_stream))
+                        {
+                            slot.state = next;
+                            slot.pending = false;
+                            slot.headers_out = Some(end_stream);
+                        }
+                    }
+                    Command::Reset { .. } => {
+                        self.reset(i, ErrorCode::Cancel, true);
+                        return;
+                    }
+                    Command::Read { more, .. } => {
+                        slot.read_credit = slot.read_credit.saturating_add(more)
+                    }
+                    Command::Write { bytes, .. } => {
+                        if slot.pending
+                            || slot.end_out
+                            || slot.trailers
+                            || transition(slot.state, Direction::Send, Signal::Data(false)).is_err()
+                        {
+                            self.reset(i, ErrorCode::StreamClosed, true);
+                            return;
+                        }
+                        let Some(credit) = written(slot.write_credit, bytes.len()) else {
+                            self.reset(i, ErrorCode::FlowControlError, true);
+                            return;
+                        };
+                        slot.write_credit = credit;
+                        if let Some(buffer) = self.tx.get_mut(i) {
+                            buffer.extend_from_slice(&bytes);
+                        }
+                    }
+                    Command::Close { .. } | Command::Trailers { .. } => {
+                        if slot.pending || slot.state == State::ReservedLocal {
+                            return;
+                        }
+                        if transition(slot.state, Direction::Send, Signal::Data(true)).is_ok() {
+                            slot.end_out = true;
+                            slot.trailers = matches!(command, Command::Trailers { .. });
+                            self.reserved = self.reserved.saturating_sub(slot.write_credit);
+                            slot.write_credit = 0;
+                        }
+                    }
+                    _ => return,
+                }
+                self.put(i, slot);
+            }
+        }
+    }
+
+    fn wire(&mut self, i: usize) -> Option<Wire> {
+        let mut slot = *self.slots.get(i)?;
+        if slot.id == 0 {
+            return None;
+        }
+        let stream = slot.id;
+        let message;
+        if let Some(error) = slot.reset_out {
+            slot.reset_out = None;
+            if slot.state == State::Refused || slot.reset_event.is_none() {
+                self.release(i);
+            } else {
+                self.put(i, slot);
+            }
+            return Some(Wire::Frame {
+                stream,
+                message: Message::Reset { error },
+            });
+        } else if slot.promise_out {
+            slot.promise_out = false;
+            self.put(i, slot);
+            return Some(Wire::Frame {
+                stream: slot.parent,
+                message: Message::PushPromise { promised: stream },
+            });
+        } else if let Some(flag) = slot.headers_out {
+            slot.headers_out = None;
+            message = Message::Headers { end_stream: flag };
+        } else {
+            let queued = self.tx.get(i)?.len();
+            if queued != 0 && slot.send_window > 0 && self.send_window > 0 {
+                let count = queued
+                    .min(16_384)
+                    .min(slot.send_window as usize)
+                    .min(self.send_window as usize);
+                let tx = match self.tx.get_mut(i) {
+                    Some(tx) => tx,
+                    None => return None,
+                };
+                let mut bytes = core::mem::take(tx);
+                *tx = bytes.split_off(count);
+                slot.send_window = slot.send_window.saturating_sub(count as i64);
+                self.send_window = self.send_window.saturating_sub(count as u32);
+                self.reserved = self.reserved.saturating_sub(count as u32);
+                message = Message::Data {
+                    bytes,
+                    padding: 0,
+                    end_stream: false,
+                };
+            } else if queued == 0 && slot.end_out {
+                slot.end_out = false;
+                slot.state = end(slot.state, Direction::Send, true);
+                self.put(i, slot);
+                if slot.trailers {
+                    return Some(Wire::Frame {
+                        stream,
+                        message: Message::Headers { end_stream: true },
+                    });
+                }
+                return Some(Wire::Frame {
+                    stream,
+                    message: Message::Data {
+                        bytes: Vec::new(),
+                        padding: 0,
+                        end_stream: true,
+                    },
+                });
+            } else {
+                let room = WINDOW.saturating_sub(self.rx.get(i)?.len() as u32);
+                let more = room.saturating_sub(slot.recv_window);
+                if more == 0 || !active(slot.state) || slot.state == State::HalfClosedRemote {
+                    return None;
+                }
+                slot.recv_window = slot.recv_window.saturating_add(more);
+                message = Message::WindowUpdate { more };
+            }
+        }
+        self.put(i, slot);
+        Some(Wire::Frame { stream, message })
+    }
+
+    fn event(&mut self, i: usize) -> Option<Event> {
+        let mut slot = *self.slots.get(i)?;
+        if slot.id == 0 || slot.state == State::Refused {
+            return None;
+        }
+        let stream = slot.id;
+        let event;
+        if let Some(error) = slot.reset_event {
+            slot.reset_event = None;
+            self.put(i, slot);
+            if slot.reset_out.is_none() {
+                self.release(i);
+            }
+            return Some(Event::Reset { stream, error });
+        } else if slot.request {
+            slot.request = false;
+            event = Event::Request { stream };
+        } else if slot.opened {
+            slot.opened = false;
+            event = Event::Opened { stream };
+        } else if slot.promised {
+            slot.promised = false;
+            event = Event::Promised {
+                stream,
+                parent: slot.parent,
+            };
+        } else if slot.pending && slot.parent != 0 {
+            return None;
+        } else if slot.response {
+            slot.response = false;
+            event = Event::Response { stream };
+        } else {
+            let unread = self.rx.get(i)?.len();
+            if unread != 0 && slot.read_credit != 0 {
+                let count = unread.min(slot.read_credit);
+                let rx = match self.rx.get_mut(i) {
+                    Some(rx) => rx,
+                    None => return None,
+                };
+                let mut bytes = core::mem::take(rx);
+                *rx = bytes.split_off(count);
+                slot.read_credit = slot.read_credit.saturating_sub(count);
+                self.buffered = self.buffered.saturating_sub(count as u32);
+                event = Event::Data { stream, bytes };
+            } else if unread == 0 && slot.end_in {
+                slot.end_in = false;
+                event = Event::End { stream };
+            } else if slot.state == State::Closed
+                && unread == 0
+                && self.tx.get(i)?.is_empty()
+                && slot.headers_out.is_none()
+                && slot.reset_out.is_none()
+            {
+                self.release(i);
+                return Some(Event::Closed { stream });
+            } else {
+                if slot.pending || slot.end_out || slot.trailers || slot.headers_out.is_some() {
+                    return None;
+                }
+                if !active(slot.state) || slot.state == State::HalfClosedLocal {
+                    return None;
+                }
+                let more = grant(
+                    self.tx.get(i)?.len() as u32,
+                    slot.write_credit,
+                    slot.send_window,
+                    self.send_window.saturating_sub(self.reserved),
+                );
+                if more == 0 {
+                    return None;
+                }
+                slot.write_credit = slot.write_credit.saturating_add(more);
+                self.reserved = self.reserved.saturating_add(more);
+                event = Event::Writable { stream, more };
+            }
+        }
+        self.put(i, slot);
+        Some(event)
     }
 }
 
 impl<const N: usize> SM<Input> for Http2<N> {
     fn step<I: Source<Input>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.output.is_some() {
-            return None;
+        let due = self.tick(now);
+        let mut did = false;
+        while self.error.is_none() && self.vacancy().0.is_some() {
+            let Some(input) = inputs.next() else {
+                break;
+            };
+            self.peer(now, input);
+            did = true;
         }
-        match inputs.next() {
-            Some(input) => {
-                let decision = self.apply(input);
-                self.output = Some(Output { input, decision });
-                Some(now)
-            }
-            None => None,
-        }
+        if did { Some(now) } else { due }
     }
 }
 
-impl<const N: usize> Source<Output> for Http2<N> {
-    fn next(&mut self) -> Option<Output> {
-        self.output.take()
+impl<const N: usize> SM<Command> for Http2<N> {
+    fn step<I: Source<Command>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let due = self.tick(now);
+        let mut did = false;
+        while let Some(command) = inputs.next() {
+            if self.error.is_none() {
+                self.command(command);
+            }
+            did = true;
+        }
+        if did { Some(now) } else { due }
+    }
+}
+
+impl<const N: usize> Source<Wire> for Http2<N> {
+    fn next(&mut self) -> Option<Wire> {
+        if let Some(error) = self.error {
+            if !self.wire_error {
+                return None;
+            }
+            self.wire_error = false;
+            return Some(Wire::Goaway(error));
+        }
+        let more = WINDOW.saturating_sub(self.recv_window.saturating_add(self.buffered));
+        if more != 0 {
+            self.recv_window = self.recv_window.saturating_add(more);
+            return Some(Wire::Frame {
+                stream: 0,
+                message: Message::WindowUpdate { more },
+            });
+        }
+        let mut scanned = 0usize;
+        while scanned < N {
+            let i = self.wire_cursor;
+            self.wire_cursor = if i.saturating_add(1) >= N {
+                0
+            } else {
+                i.saturating_add(1)
+            };
+            if let Some(wire) = self.wire(i) {
+                return Some(wire);
+            }
+            scanned = scanned.saturating_add(1);
+        }
+        None
+    }
+}
+
+impl<const N: usize> Source<Event> for Http2<N> {
+    fn next(&mut self) -> Option<Event> {
+        if let Some(error) = self.error {
+            if !self.event_error {
+                return None;
+            }
+            self.event_error = false;
+            return Some(Event::Error(error));
+        }
+        let mut scanned = 0usize;
+        while scanned < N {
+            let i = self.event_cursor;
+            self.event_cursor = if i.saturating_add(1) >= N {
+                0
+            } else {
+                i.saturating_add(1)
+            };
+            if let Some(event) = self.event(i) {
+                return Some(event);
+            }
+            scanned = scanned.saturating_add(1);
+        }
+        None
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use fictionet_core::FromIter;
-
-    fn headers(direction: Direction, stream: u32, end_stream: bool) -> Input {
-        Input::Frame {
-            direction,
-            stream,
-            message: Message::Headers { end_stream },
-        }
-    }
-
-    fn reset(direction: Direction, stream: u32) -> Input {
-        Input::Frame {
-            direction,
-            stream,
-            message: Message::Reset,
-        }
-    }
-
-    #[test]
-    fn local_refusal_preserves_every_field() {
-        for limit in 0..=4 {
-            let mut machine = Http2::<4>::new(Role::Client, 4);
-            machine.apply(Input::PeerLimit(limit));
-            for id in (1..=7).step_by(2).take(limit as usize) {
-                assert!(matches!(
-                    machine.apply(headers(Direction::Send, id, false)),
-                    Decision::Accepted
-                ));
-            }
-            let before = machine.clone();
-            let decision = machine.apply(headers(Direction::Send, 9, false));
-            assert!(matches!(decision, Decision::Refused));
-            assert!(machine == before);
-        }
-    }
-
-    #[test]
-    fn reset_releases_credit_before_the_next_stream() {
-        for role in [Role::Client, Role::Server] {
-            let direction = match role {
-                Role::Client => Direction::Send,
-                Role::Server => Direction::Receive,
-            };
-            let mut machine = Http2::<1>::new(role, 1);
-            machine.apply(Input::PeerLimit(1));
-            for id in (1..=511).step_by(2) {
-                assert!(matches!(
-                    machine.apply(headers(direction, id, false)),
-                    Decision::Accepted
-                ));
-                let before = machine.active_streams(role == Role::Client);
-                assert!(matches!(
-                    machine.apply(reset(direction, id)),
-                    Decision::Accepted
-                ));
-                assert!(machine.active_streams(role == Role::Client) < before);
-                assert!(machine.streams.iter().all(|entry| entry.id == 0));
-                let closed = machine.clone();
-                assert!(matches!(
-                    machine.apply(reset(Direction::Receive, id)),
-                    Decision::Accepted
-                ));
-                assert!(machine == closed);
-            }
-        }
-    }
-
-    #[test]
-    fn half_closed_streams_consume_credit_until_both_ends_close() {
-        let mut machine = Http2::<2>::new(Role::Client, 2);
-        machine.apply(Input::PeerLimit(1));
-        assert!(matches!(
-            machine.apply(headers(Direction::Send, 1, true)),
-            Decision::Accepted
-        ));
-        let before = machine.clone();
-        assert!(matches!(
-            machine.apply(headers(Direction::Send, 3, false)),
-            Decision::Refused
-        ));
-        assert!(machine == before);
-        assert!(matches!(
-            machine.apply(headers(Direction::Receive, 1, true)),
-            Decision::Accepted
-        ));
-        assert!(machine.active_streams(true) < before.active_streams(true));
-        assert!(matches!(
-            machine.apply(headers(Direction::Send, 3, false)),
-            Decision::Accepted
-        ));
-    }
-
-    #[test]
-    fn reservations_need_no_credit_but_activation_does() {
-        let mut machine = Http2::<3>::new(Role::Server, 3);
-        assert!(matches!(
-            machine.apply(headers(Direction::Receive, 1, false)),
-            Decision::Accepted
-        ));
-        machine.apply(Input::PeerLimit(0));
-        let promise = Input::Frame {
-            direction: Direction::Send,
-            stream: 1,
-            message: Message::PushPromise { promised: 2 },
-        };
-        let before = machine.active_streams(true);
-        assert!(matches!(machine.apply(promise), Decision::Accepted));
-        assert!(machine.active_streams(true) == before);
-        let reserved = machine.clone();
-        assert!(matches!(
-            machine.apply(headers(Direction::Send, 2, true)),
-            Decision::Refused
-        ));
-        assert!(machine == reserved);
-        machine.apply(Input::PeerLimit(1));
-        assert!(matches!(
-            machine.apply(headers(Direction::Send, 2, true)),
-            Decision::Accepted
-        ));
-        assert!(machine.streams.iter().all(|entry| entry.id != 2));
-    }
-
-    #[test]
-    fn refused_received_identifiers_cannot_be_reused() {
-        let mut machine = Http2::<2>::new(Role::Server, 0);
-        assert!(matches!(
-            machine.apply(headers(Direction::Receive, 5, false)),
-            Decision::Refused
-        ));
-        machine.apply(Input::LocalLimit(2));
-        for id in [1, 3, 5] {
-            assert!(matches!(machine.state(id), Ok(State::Closed)));
-            machine.apply(headers(Direction::Receive, id, false));
-            assert!(machine.streams.iter().all(|entry| entry.id == 0));
-        }
-        assert!(matches!(
-            machine.apply(headers(Direction::Receive, 7, false)),
-            Decision::Accepted
-        ));
-    }
-
-    #[test]
-    fn capacity_is_an_admission_limit_even_without_a_peer_limit() {
-        let mut full = Http2::<1>::new(Role::Client, u32::MAX);
-        full.apply(headers(Direction::Send, 1, false));
-        let before = full.clone();
-        assert!(matches!(
-            full.apply(headers(Direction::Send, 3, false)),
-            Decision::Refused
-        ));
-        assert!(full == before);
-        let mut empty = Http2::<0>::new(Role::Client, u32::MAX);
-        let before = empty.clone();
-        assert!(matches!(
-            empty.apply(headers(Direction::Send, 1, false)),
-            Decision::Refused
-        ));
-        assert!(empty == before);
-    }
-
-    #[test]
-    fn lowered_limits_preserve_existing_streams() {
-        let mut machine = Http2::<3>::new(Role::Client, 3);
-        for id in [1, 3, 5] {
-            machine.apply(headers(Direction::Send, id, false));
-        }
-        let streams = machine.streams;
-        machine.apply(Input::PeerLimit(0));
-        assert!(machine.streams == streams);
-        let before = machine.clone();
-        assert!(matches!(
-            machine.apply(headers(Direction::Send, 7, false)),
-            Decision::Refused
-        ));
-        assert!(machine == before);
-        machine.apply(reset(Direction::Receive, 3));
-        assert!(machine.active_streams(true) < before.active_streams(true));
-    }
-
-    #[test]
-    fn idle_resets_and_invalid_identifiers_do_not_allocate() {
-        for id in [0, 1, 2, 0x8000_0000, u32::MAX] {
-            let mut machine = Http2::<2>::new(Role::Server, 2);
-            assert!(matches!(
-                machine.apply(reset(Direction::Receive, id)),
-                Decision::ConnectionError(_)
-            ));
-            assert!(machine.streams.iter().all(|entry| entry.id == 0));
-            let terminal = machine.clone();
-            machine.apply(headers(Direction::Receive, 3, false));
-            assert!(machine == terminal);
-        }
-    }
-
-    #[test]
-    fn priority_never_creates_a_stream() {
-        let mut machine = Http2::<0>::new(Role::Server, 0);
-        let before = machine.clone();
-        for id in [1, 2, 0x7fff_ffff] {
-            assert!(matches!(
-                machine.apply(Input::Frame {
-                    direction: Direction::Receive,
-                    stream: id,
-                    message: Message::Priority
-                }),
-                Decision::Accepted
-            ));
-            assert!(machine == before);
-        }
-    }
-
-    #[test]
-    fn output_backpressure_preserves_the_next_input() {
-        let mut machine = Http2::<2>::new(Role::Server, 2);
-        let mut inputs = FromIter(
-            [
-                headers(Direction::Receive, 1, false),
-                reset(Direction::Receive, 1),
-            ]
-            .into_iter(),
-        );
-        assert!(machine.step(Time(10), &mut inputs).is_some());
-        let before = machine.clone();
-        assert!(machine.step(Time(20), &mut inputs).is_none());
-        assert!(machine == before);
-        assert!(matches!(
-            machine.next(),
-            Some(Output {
-                decision: Decision::Accepted,
-                ..
-            })
-        ));
-        assert!(machine.step(Time(20), &mut inputs).is_some());
-        assert!(machine.active_streams(false) < before.active_streams(false));
-        assert!(matches!(
-            machine.next(),
-            Some(Output {
-                decision: Decision::Accepted,
-                ..
-            })
-        ));
-        assert!(machine.step(Time(30), &mut inputs).is_none());
-    }
-}
+mod tests;

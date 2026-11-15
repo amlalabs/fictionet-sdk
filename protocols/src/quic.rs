@@ -27,6 +27,8 @@ pub const RESET_TOKEN_LEN: usize = 16;
 pub const RETRY_TAG_LEN: usize = 16;
 pub const MAX_REASSEMBLY: usize = 65_536;
 
+pub mod route;
+
 pub mod frame_type {
     pub const PADDING: u64 = 0x00;
     pub const PING: u64 = 0x01;

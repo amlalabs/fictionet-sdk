@@ -21,10 +21,6 @@ pub const LAST_CHUNK: &[u8] = b"0\r\n";
 /// `N` runs of borrowed bytes, written one after another.
 type Runs<'a, const N: usize> = Each<array::IntoIter<PutBytes<'a>, N>>;
 
-fn runs<const N: usize>(runs: [&[u8]; N]) -> Runs<'_, N> {
-    Each::new(runs.map(|bytes| PutBytes::new(bytes)).into_iter())
-}
-
 /// Writes a request line: the method, the target and the version, then
 /// CRLF.
 #[derive(Clone, Debug)]
@@ -37,14 +33,17 @@ impl<'a> PutRequestLine<'a> {
         if !token(method) || !valid_target(method, target) {
             return Err(Error::StartLine);
         }
-        Ok(PutRequestLine(runs([
-            method,
-            b" ",
-            target,
-            b" ",
-            version.as_bytes(),
-            b"\r\n",
-        ])))
+        Ok(PutRequestLine(Each::new(
+            [
+                PutBytes::new(method),
+                PutBytes::new(b" "),
+                PutBytes::new(target),
+                PutBytes::new(b" "),
+                PutBytes::new(version.as_bytes()),
+                PutBytes::new(b"\r\n"),
+            ]
+            .into_iter(),
+        )))
     }
 }
 
@@ -70,10 +69,17 @@ impl<'a> PutStatusLine<'a> {
         }
         let digit = |place: u16| b'0'.saturating_add((status / place % 10) as u8);
         Ok(PutStatusLine(Seq::new(
-            runs([version.as_bytes(), b" "]),
+            Each::new([PutBytes::new(version.as_bytes()), PutBytes::new(b" ")].into_iter()),
             Seq::new(
                 PutArray::new([digit(100), digit(10), digit(1)]),
-                runs([b" ", reason, b"\r\n"]),
+                Each::new(
+                    [
+                        PutBytes::new(b" "),
+                        PutBytes::new(reason),
+                        PutBytes::new(b"\r\n"),
+                    ]
+                    .into_iter(),
+                ),
             ),
         )))
     }
@@ -105,7 +111,15 @@ impl<'a> PutField<'a> {
         {
             return Err(Error::Field);
         }
-        Ok(PutField(runs([name, b": ", value, b"\r\n"])))
+        Ok(PutField(Each::new(
+            [
+                PutBytes::new(name),
+                PutBytes::new(b": "),
+                PutBytes::new(value),
+                PutBytes::new(b"\r\n"),
+            ]
+            .into_iter(),
+        )))
     }
 }
 
@@ -175,7 +189,14 @@ impl<'a> PutChunk<'a> {
             Ok(size) if size != 0 => Ok(PutChunk {
                 size: Size::new(size),
                 sized: false,
-                rest: runs([b"\r\n", data, b"\r\n"]),
+                rest: Each::new(
+                    [
+                        PutBytes::new(b"\r\n"),
+                        PutBytes::new(data),
+                        PutBytes::new(b"\r\n"),
+                    ]
+                    .into_iter(),
+                ),
             }),
             _ => Err(Error::ChunkSize),
         }
