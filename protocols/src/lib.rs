@@ -30,6 +30,7 @@ pub mod ethernet;
 pub mod hpack;
 pub mod http1;
 pub mod http2;
+pub mod http3;
 pub mod huffman;
 pub mod icmp;
 pub mod ip;
