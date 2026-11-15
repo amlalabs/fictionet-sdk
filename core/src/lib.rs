@@ -61,6 +61,6 @@ pub use kind::{Bytes, Datagram, Lossy, Rise, Told, datagrams, frames, keyed, mes
 pub use machine::{
     Cx, Gave, Gives, In, Input, Machine, Never, Next, NextOf, Out, Output, Side, Takes, Time, pull,
 };
-pub use mem::{AccountId, Buffer, Fault, Mem, Packet, Path, Refused, Size, Table, View};
+pub use mem::{AccountId, Buffer, Fault, Mem, Packet, Refused, Size, Table, View};
 pub use over::Over;
 pub use then::Then;
