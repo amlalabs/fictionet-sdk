@@ -1,6 +1,6 @@
 const DEFAULT_MSS: usize = 1024;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Reno {
     cwnd: usize,
     mss: usize,
