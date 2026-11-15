@@ -18,6 +18,7 @@
 mod drive;
 
 pub mod arp;
+pub mod dhcp;
 #[path = "dns/framing.rs"]
 pub mod dns_framing;
 #[path = "dns/options.rs"]

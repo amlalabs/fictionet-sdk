@@ -20,6 +20,7 @@ fictionet-codec = { path = "../codec" }
 fictionet-core = { path = "../core" }
 
 [dev-dependencies]
+dhcproto = { version = "0.15", default-features = false }
 pnet_packet = "0.35"
 hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
 rmodbus = "0.13"
