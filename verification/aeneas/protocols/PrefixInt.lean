@@ -822,4 +822,3 @@ theorem step_wire_read (pfx flags : U8) (value : U64) (p : PutInteger)
   simpa [hnonempty, queued] using hs
 
 end PrefixInt
-

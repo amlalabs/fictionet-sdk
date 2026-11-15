@@ -17,5 +17,5 @@ systemd-run --user --scope --quiet --slice=fictionet-build.slice -p MemoryMax=16
   --exclude '{impl core::fmt::Debug for _}' \
   --exclude '{impl core::convert::TryFrom<_> for _}' \
   --exclude 'crate::prefix_int::_::write' \
-  --dest-file "$CARGO_TARGET_DIR/protocols-integers.llbc"
-"$aeneas" -backend lean -dest "$out" "$CARGO_TARGET_DIR/protocols-integers.llbc"
+  --dest-file "$CARGO_TARGET_DIR/fictionet_protocols.llbc"
+"$aeneas" -backend lean -dest "$out" "$CARGO_TARGET_DIR/fictionet_protocols.llbc"
