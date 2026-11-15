@@ -10,7 +10,7 @@ pub use fictionet_core::{Piece, SM, Source, Time};
 
 use crate::emit::{Emit, PutArray, PutBytes, PutUint};
 use crate::error::Flaw;
-use crate::parse::{ReadArray, Endian, Fed, Parse, Seq, Span, Uint, UintError, rest};
+use crate::parse::{Endian, Fed, Parse, ReadArray, Seq, Span, Uint, UintError, rest};
 
 impl From<UintError> for Flaw {
     fn from(found: UintError) -> Flaw {
@@ -231,22 +231,22 @@ where
         let mut exhausted = false;
         while !self.given && !exhausted {
             if let Some(left) = self.left {
-            if left == 0 {
-                self.out = Some(match self.head.checked_add(self.count) {
-                    Some(end) => Ok(Fed::Last(Span {
-                        start: self.head,
-                        end,
-                    })),
-                    None => Err(Flaw::Long),
-                });
-                self.given = true;
-                did = true;
-            } else if inputs.next().is_none() {
-                exhausted = true;
-            } else {
-                self.left = Some(left.saturating_sub(1));
-                did = true;
-            }
+                if left == 0 {
+                    self.out = Some(match self.head.checked_add(self.count) {
+                        Some(end) => Ok(Fed::Last(Span {
+                            start: self.head,
+                            end,
+                        })),
+                        None => Err(Flaw::Long),
+                    });
+                    self.given = true;
+                    did = true;
+                } else if inputs.next().is_none() {
+                    exhausted = true;
+                } else {
+                    self.left = Some(left.saturating_sub(1));
+                    did = true;
+                }
             } else {
                 exhausted = true;
             }

@@ -94,7 +94,14 @@ fn the_view_of_a_modbus_frame_shows_the_header_and_the_request_in_it() {
     frame.covers(whole(&wire));
     let pdu = frame.one(&path(&["Frame", "pdu"])).span;
     let request = shown("Modbus request in the PDU", |view| {
-        let mut inside = Moved::new(core::mem::take(view), pdu.start);
+        let output = core::mem::replace(
+            view,
+            Both {
+                tree: Tree::default(),
+                print: Print::new(String::new()),
+            },
+        );
+        let mut inside = Moved::new(output, pdu.start);
         let end = read(&mut Request::parser(), on(&wire, pdu), 0, &mut inside).expect("a request");
         *view = inside.finish();
         assert_eq!(end, pdu.len(), "the request takes every byte of the PDU");

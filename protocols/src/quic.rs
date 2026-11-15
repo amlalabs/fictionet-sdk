@@ -415,7 +415,13 @@ impl Parse for ReadOctets {
         *self = Self::default();
     }
     fn show<V: View>(&self, found: &Octets, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<Octets, V>(found, Name::Is("octets"), place, view);
+        Octets::show_fields(
+            found,
+            Name::Is("octets"),
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
+            view,
+        );
     }
 }
 impl<'a> Layout<'a> for Octets {
@@ -442,7 +448,7 @@ impl<'a> Layout<'a> for Octets {
         ))
     }
     fn size(value: &Self) -> usize {
-        usize::from(value.width).saturating_add(value.data.len())
+        Self::wire_size(value)
     }
     fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
         Ok(Self {
@@ -451,7 +457,15 @@ impl<'a> Layout<'a> for Octets {
         })
     }
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl Octets {
+    fn wire_size(value: &Self) -> usize {
+        usize::from(value.width).saturating_add(value.data.len())
+    }
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         view.field(
             Name::Is("length"),
             span_at(at, usize::from(value.width)),
@@ -463,7 +477,10 @@ impl<'a> Layout<'a> for Octets {
                 at.saturating_add(usize::from(value.width)),
                 value.data.len(),
             ),
-            value.data.of(bytes).map_or(Value::Missing, Value::Bytes),
+            value
+                .data
+                .of(bytes)
+                .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
         );
         view.close();
     }
@@ -606,7 +623,13 @@ impl Parse for ReadAck {
         *self = Ack::parser();
     }
     fn show<V: View>(&self, found: &Ack, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<Ack, V>(found, Name::Is("acknowledgment"), place, view);
+        Ack::show_fields(
+            found,
+            Name::Is("acknowledgment"),
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
+            view,
+        );
     }
 }
 impl<'a> Layout<'a> for Ack {
@@ -643,13 +666,20 @@ impl<'a> Layout<'a> for Ack {
             .value
             .checked_sub(value.head.first_range.value)
             .ok_or(Error::Range)?;
+        let mut result = Ok(());
         for range in value.ranges.items(bytes) {
-            low = range_low(low, range)?;
+            if result.is_ok() {
+                match range_low(low, range) {
+                    Ok(next) => low = next,
+                    Err(error) => result = Err(error),
+                }
+            }
         }
+        result?;
         Ok(Seq::new(header, ranges))
     }
     fn size(value: &Self) -> usize {
-        AckHead::size(&value.head).saturating_add(value.ranges.span.len())
+        Self::wire_size(value)
     }
     fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
         Ok(Self {
@@ -661,7 +691,15 @@ impl<'a> Layout<'a> for Ack {
         })
     }
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl Ack {
+    fn wire_size(value: &Self) -> usize {
+        AckHead::size(&value.head).saturating_add(value.ranges.span.len())
+    }
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         AckHead::show(&value.head, Name::Is("header"), at, bytes, view);
         ListOf::<AckRange>::show(
             &value.ranges,
@@ -881,12 +919,12 @@ pub struct PutPacketNumber {
 impl Emit for PutPacketNumber {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut used = 0usize;
-        for slot in out {
+        while used < out.len() {
             if self.at >= self.value.len {
                 break;
             }
             let shift = u32::from(self.value.len.saturating_sub(self.at).saturating_sub(1)) * 8;
-            *slot = self.value.value.checked_shr(shift).map_or(0, |n| n as u8);
+            out[used] = self.value.value.checked_shr(shift).map_or(0, |n| n as u8);
             self.at = self.at.saturating_add(1);
             used = used.saturating_add(1);
         }
@@ -1608,10 +1646,11 @@ impl Parse for ReadPreferredAddress {
         *self = PreferredAddress::parser();
     }
     fn show<V: View>(&self, found: &PreferredAddress, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<PreferredAddress, V>(
+        PreferredAddress::show_fields(
             found,
             Name::Is("preferred address"),
-            place,
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
             view,
         );
     }
@@ -1664,7 +1703,7 @@ impl<'a> Layout<'a> for PreferredAddress {
         ))
     }
     fn size(value: &Self) -> usize {
-        41usize.saturating_add(value.connection_id.len())
+        Self::wire_size(value)
     }
     fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
         Ok(Self {
@@ -1673,7 +1712,15 @@ impl<'a> Layout<'a> for PreferredAddress {
         })
     }
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl PreferredAddress {
+    fn wire_size(value: &Self) -> usize {
+        41usize.saturating_add(value.connection_id.len())
+    }
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         view.field(Name::Is("ipv4"), span_at(at, 4), Value::Bytes(&value.ipv4));
         view.field(
             Name::Is("ipv4 port"),
@@ -1701,7 +1748,7 @@ impl<'a> Layout<'a> for PreferredAddress {
             value
                 .connection_id
                 .of(bytes)
-                .map_or(Value::Missing, Value::Bytes),
+                .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
         );
         view.field(
             Name::Is("reset token"),
@@ -1889,10 +1936,11 @@ impl Parse for ReadTransportParameter {
         *self = TransportParameter::parser();
     }
     fn show<V: View>(&self, found: &TransportParameter, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<TransportParameter, V>(
+        TransportParameter::show_fields(
             found,
             Name::Is("transport parameter"),
-            place,
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
             view,
         );
     }
@@ -1958,9 +2006,7 @@ impl<'a> Layout<'a> for TransportParameter {
         ))
     }
     fn size(value: &Self) -> usize {
-        VarInt::size(&value.id)
-            .saturating_add(usize::from(value.width))
-            .saturating_add(value.value.size())
+        Self::wire_size(value)
     }
     fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
         Ok(Self {
@@ -1969,7 +2015,17 @@ impl<'a> Layout<'a> for TransportParameter {
         })
     }
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl TransportParameter {
+    fn wire_size(value: &Self) -> usize {
+        VarInt::size(&value.id)
+            .saturating_add(usize::from(value.width))
+            .saturating_add(value.value.size())
+    }
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         VarInt::show(&value.id, Name::Is("identifier"), at, bytes, view);
         let at = at.saturating_add(VarInt::size(&value.id));
         view.field(
@@ -1986,7 +2042,8 @@ impl<'a> Layout<'a> for TransportParameter {
             ParameterValue::Bytes(data) => view.field(
                 Name::Is("value"),
                 span_at(at, data.len()),
-                data.of(bytes).map_or(Value::Missing, Value::Bytes),
+                data.of(bytes)
+                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
             ),
         }
         view.close();
@@ -2099,7 +2156,8 @@ impl Packet {
             view.field(
                 Name::Is("destination connection id"),
                 span_at(at, dcid.len()),
-                dcid.of(bytes).map_or(Value::Missing, Value::Bytes),
+                dcid.of(bytes)
+                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
             );
             at = at.saturating_add(dcid.len());
         }
@@ -2127,18 +2185,22 @@ impl Packet {
                 view.field(
                     Name::Is("token"),
                     span_at(at, token.len()),
-                    token.of(bytes).map_or(Value::Missing, Value::Bytes),
+                    token
+                        .of(bytes)
+                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
                 );
                 view.field(
                     Name::Is("integrity tag"),
                     span_at(at.saturating_add(token.len()), tag.len()),
-                    tag.of(bytes).map_or(Value::Missing, Value::Bytes),
+                    tag.of(bytes)
+                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
                 );
             }
             _ => view.field(
                 Name::Is("payload"),
                 span_at(at, body.len()),
-                body.of(bytes).map_or(Value::Missing, Value::Bytes),
+                body.of(bytes)
+                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
             ),
         }
         view.close();

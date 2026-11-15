@@ -594,7 +594,7 @@ impl<P: Parse> Parse for Repeat<P> {
             self.end_ready = true;
             return Ok(());
         }
-            self.part.end().map_err(|error| RepeatError::Item(error))?;
+        self.part.end().map_err(|error| RepeatError::Item(error))?;
         if self.done == 0 {
             Ok(())
         } else {
