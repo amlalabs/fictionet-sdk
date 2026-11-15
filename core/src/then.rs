@@ -3,6 +3,7 @@
 use fictionet_buf::Fork;
 
 use crate::machine::{Cx, In, Input, Machine, Out, Output};
+use crate::mem::Mem;
 
 /// `first` until it says it is finished, then `second` on the same sides.
 ///
@@ -37,25 +38,37 @@ impl<A, B> Then<A, B> {
 impl<A, B> Machine for Then<A, B>
 where
     A: Machine,
-    B: Machine<Lower = A::Lower, Upper = A::Upper, Fact = A::Fact>,
+    B: Machine<
+            FromBelow = A::FromBelow,
+            ToBelow = A::ToBelow,
+            FromAbove = A::FromAbove,
+            ToAbove = A::ToAbove,
+            LowerKey = A::LowerKey,
+            UpperKey = A::UpperKey,
+        >,
 {
-    type Lower = A::Lower;
-    type Upper = A::Upper;
+    type FromBelow = A::FromBelow;
+    type ToBelow = A::ToBelow;
+    type FromAbove = A::FromAbove;
+    type ToAbove = A::ToAbove;
+    type LowerKey = A::LowerKey;
+    type UpperKey = A::UpperKey;
     type Fact = A::Fact;
 
-    fn step(&mut self, cx: &mut Cx<'_, '_>, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if self.handed {
-            return self.second.step(cx, input);
+            return self.second.step(mem, cx, input);
         }
-        let last = self.first.step(cx, input);
+        let last = self.first.step(mem, cx, input);
         if !last.next.done {
             return last;
         }
         self.handed = true;
+        let start = self.second.step(mem, cx, Input::Time);
         Output {
             gave: last.gave,
             used: last.used,
-            next: self.second.step(cx, Input::Time).next,
+            next: start.next,
         }
     }
 }

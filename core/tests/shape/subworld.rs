@@ -12,11 +12,11 @@ use crate::{T0, byte, run};
 const UDP: u8 = 17;
 const TCP: u8 = 6;
 
-fn echo(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Echo> {
+fn echo(_key: &u8, _cx: &Cx) -> Option<Echo> {
     Some(Echo::default())
 }
 
-fn worker(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Worker> {
+fn worker(_key: &u8, _cx: &Cx) -> Option<Worker> {
     Some(Worker::default())
 }
 
@@ -31,7 +31,7 @@ fn pair(mem: &Mem<'_>, up: &Rise<Buffer, Note>) -> Option<(u8, u8)> {
     }
 }
 
-fn flat_child(key: &(u8, u8), _cx: &mut Cx<'_, '_>) -> Option<Either<Echo, Worker>> {
+fn flat_child(key: &(u8, u8), _cx: &Cx) -> Option<Either<Echo, Worker>> {
     match key.0 {
         UDP => Some(Either::A(Echo::default())),
         TCP => Some(Either::B(Worker::default())),
@@ -45,7 +45,7 @@ macro_rules! nested {
     ($limit:expr) => {
         Each::new(By {
             route: byte(0),
-            make: |protocol: &u8, _cx: &mut Cx<'_, '_>| match *protocol {
+            make: |protocol: &u8, _cx: &Cx| match *protocol {
                 UDP => Some(Either::<_, _, Chosen>::A(
                     Each::new(By {
                         route: byte(1),
