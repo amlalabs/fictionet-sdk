@@ -1,58 +1,30 @@
-//! The RFC 7541 Huffman code shared by HPACK and QPACK.
+//! The Huffman code that HPACK and QPACK write strings in, with no I/O.
 //!
-//! Use [`HuffmanString`] for a complete coded string, or [`encode`] and
-//! [`decode`] for borrowed bytes. Length prefixes and the Huffman flag
-//! belong to the enclosing header compression format.
+//! Messages, after RFC 7541 section 5.2 and Appendix B:
+//!
+//! - One coded string: the code of each byte, most significant bit first,
+//!   then the most significant bits of the end-of-string code, to fill the
+//!   last byte.
+//!
+//! [`Decode`] reads a coded string, cut anywhere, and gives the bytes it
+//! stands for a few at a time. The string ends where its input does, so
+//! the padding is checked when the reader is told the input is over.
+//! [`Encode`] writes one. The length before the string and the flag that
+//! says it is coded belong to the format around it.
 
-use crate::codec::Wire;
+use fictionet_codec::Emit;
+use fictionet_codec::parse::{Fed, Parse};
+use fictionet_codec::view::{Name, Place, Show, Value, View};
 
-/// The decoded string limit for [`decode`], [`encode`], and [`HuffmanString`].
-pub const MAX_STRING: usize = 64 << 10;
-/// The largest encoded string, in bytes, at thirty bits per symbol.
-pub const MAX_ENCODED: usize = MAX_STRING * 30 / 8;
-
-/// Why Huffman coding failed.
+/// Why bytes are not a Huffman-coded string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// Invalid code, EOS in the string, or padding that is not at most seven one bits.
-    InvalidCode,
-    /// The encoded or decoded string exceeds its limit.
-    TooLong,
-    /// The value exceeds the writer's limit.
-    Unwritable,
-}
-
-impl core::fmt::Display for Error {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(match self {
-            Self::InvalidCode => "invalid Huffman code or padding",
-            Self::TooLong => "Huffman string exceeds its limit",
-            Self::Unwritable => "Huffman string cannot be written",
-        })
-    }
-}
-impl core::error::Error for Error {}
-
-/// Decoded octets whose wire form is an RFC 7541 Huffman string.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HuffmanString(
-    /// Decoded bytes, at most [`MAX_STRING`].
-    pub Vec<u8>,
-);
-
-impl Wire for HuffmanString {
-    type ParseError = Error;
-    type WriteError = Error;
-
-    /// Reads a complete string. Refuses EOS, invalid padding, and size limits.
-    fn parse(bytes: &[u8]) -> Result<Self, Error> {
-        decode(bytes).map(Self)
-    }
-
-    /// Appends the coded string. Refuses values above [`MAX_STRING`].
-    fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
-        encode(&self.0, out)
-    }
+    /// Bits that are no symbol's code, or the end-of-string code inside
+    /// the string.
+    Code,
+    /// The string ends in eight bits or more of padding, or in padding
+    /// that is not all ones.
+    Padding,
 }
 
 /// The length in bits of each symbol's Huffman code, 256 being the
@@ -116,155 +88,344 @@ const fn build_huffman() -> Huffman {
     h
 }
 
-/// The encoded byte count, including padding. Refuses input above [`MAX_STRING`].
-pub fn encoded_len(s: &[u8]) -> Result<usize, Error> {
-    if s.len() > MAX_STRING {
-        return Err(Error::Unwritable);
+/// The symbol whose code is the low `len` bits of `code`, if one has that
+/// code.
+fn symbol(code: u32, len: u8) -> Option<u16> {
+    let len = usize::from(len);
+    let offset = code.checked_sub(*HUFFMAN.first.get(len)?)?;
+    if offset >= *HUFFMAN.count.get(len)? {
+        return None;
     }
-    let bits: usize = s
-        .iter()
-        .map(|&b| usize::from(HUFFMAN_LENGTHS[usize::from(b)]))
-        .sum();
-    Ok(bits.div_ceil(8))
+    let place = usize::from(*HUFFMAN.start.get(len)?).checked_add(usize::try_from(offset).ok()?)?;
+    HUFFMAN.symbols.get(place).copied()
 }
 
-/// Appends encoded bytes with EOS prefix padding. Refuses input above
-/// [`MAX_STRING`] and leaves `out` unchanged on error.
-pub fn encode(s: &[u8], out: &mut impl Extend<u8>) -> Result<(), Error> {
-    if s.len() > MAX_STRING {
-        return Err(Error::Unwritable);
-    }
-    let (mut acc, mut bits) = (0u64, 0u32);
-    for &b in s {
-        let len = u32::from(HUFFMAN_LENGTHS[usize::from(b)]);
-        acc = (acc << len) | u64::from(HUFFMAN.codes[usize::from(b)]);
-        bits += len;
-        while bits >= 8 {
-            bits -= 8;
-            out.extend([(acc >> bits) as u8]);
+/// The count of bytes `plain` is coded in, padding included.
+pub fn encoded_len(plain: &[u8]) -> usize {
+    let bits = plain.iter().fold(0usize, |bits, &byte| {
+        match HUFFMAN_LENGTHS.get(usize::from(byte)) {
+            Some(&length) => bits.saturating_add(usize::from(length)),
+            None => bits,
         }
-        acc &= (1 << bits) - 1;
-    }
-    if bits > 0 {
-        let pad = 8 - bits;
-        out.extend([((acc << pad) | ((1 << pad) - 1)) as u8]);
-    }
-    Ok(())
+    });
+    bits.div_ceil(8)
 }
 
-/// Decodes a Huffman-coded string. Padding must be fewer than 8 bits, all
-/// 1s, and the end-of-string code may not appear. The result is at most
-/// [`MAX_STRING`] bytes.
-pub fn decode(bytes: &[u8]) -> Result<Vec<u8>, Error> {
-    if bytes.len() > MAX_ENCODED {
-        return Err(Error::TooLong);
-    }
-    decode_limited(bytes, MAX_STRING)
+/// A few bytes a [`Decode`] found: at most sixteen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Decoded {
+    bytes: [u8; 16],
+    len: u8,
 }
 
-/// The symbol whose code is the low `len` bits of `code`, from one to 30
-/// bits, if one has that code.
-fn symbol(code: u32, len: usize) -> Option<u16> {
-    let h = &HUFFMAN;
-    let offset = code.checked_sub(h.first[len])?;
-    (offset < h.count[len]).then(|| h.symbols[usize::from(h.start[len]) + offset as usize])
-}
+impl Decoded {
+    /// No bytes: what the end of a well-formed string gives.
+    pub const EMPTY: Decoded = Decoded {
+        bytes: [0; 16],
+        len: 0,
+    };
 
-/// Decodes a Huffman string with at most `limit` decoded octets.
-/// Refuses invalid codes, EOS, padding, and output above the limit.
-/// The caller bounds the encoded input. Allocation is bounded by the smaller
-/// of `limit` and the input length times eight fifths.
-///
-/// ```
-/// use fictionet_protocols::huffman::decode_limited;
-/// assert_eq!(decode_limited(&[0x1f], 1)?, b"a");
-/// # Ok::<(), fictionet_protocols::huffman::Error>(())
-/// ```
-pub fn decode_limited(bytes: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
-    let mut out = Vec::with_capacity(most_decoded(bytes.len()).min(limit));
-    walk(bytes, |octet| {
-        if out.len() >= limit {
-            return Err(Error::TooLong);
+    /// The bytes.
+    pub fn as_slice(&self) -> &[u8] {
+        match self.bytes.get(..usize::from(self.len)) {
+            Some(bytes) => bytes,
+            None => &self.bytes,
         }
-        out.push(octet);
-        Ok(())
-    })?;
-    Ok(out)
-}
+    }
 
-/// Decodes a Huffman string into the start of `out`, writing nothing
-/// past it, and returns how many octets it wrote. Refuses invalid codes,
-/// EOS and padding as [`decode_limited`] does, and output longer than
-/// `out` as [`Error::TooLong`]. Allocates nothing. The code may lie in
-/// pieces: `bytes` yields its octets in order.
-pub fn decode_into<'a>(
-    bytes: impl IntoIterator<Item = &'a u8>,
-    out: &mut [u8],
-) -> Result<usize, Error> {
-    let mut written = 0;
-    walk(bytes, |octet| {
-        let slot = out.get_mut(written).ok_or(Error::TooLong)?;
-        *slot = octet;
-        written += 1;
-        Ok(())
-    })?;
-    Ok(written)
-}
-
-/// How many octets a Huffman string decodes to, checking it as
-/// [`decode_limited`] does, with at most `limit` of them. Allocates
-/// nothing. The code may lie in pieces, as for [`decode_into`].
-pub fn decoded_len<'a>(
-    bytes: impl IntoIterator<Item = &'a u8>,
-    limit: usize,
-) -> Result<usize, Error> {
-    let mut len = 0usize;
-    walk(bytes, |_| {
-        if len >= limit {
-            return Err(Error::TooLong);
+    fn push(&mut self, byte: u8) {
+        if let Some(slot) = self.bytes.get_mut(usize::from(self.len)) {
+            *slot = byte;
+            self.len = self.len.saturating_add(1);
         }
-        len += 1;
-        Ok(())
-    })?;
-    Ok(len)
+    }
 }
 
-/// The most octets `len` encoded bytes decode to: the shortest code is
-/// five bits.
-pub fn most_decoded(len: usize) -> usize {
-    len.saturating_mul(8) / 5
+/// Reads one coded string. Each feed gives the bytes its input completed,
+/// and the end of the input gives the last, empty output if the padding is
+/// right.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Decode {
+    /// The bits of a code read so far, and how many they are.
+    code: u32,
+    len: u8,
+    given: bool,
 }
 
-/// Reads the codes of `bytes` in order, handing each decoded octet to
-/// `emit`, and checks the padding at the end. The one decoder every
-/// entry point above shares.
-fn walk<'a>(
-    bytes: impl IntoIterator<Item = &'a u8>,
-    mut emit: impl FnMut(u8) -> Result<(), Error>,
-) -> Result<(), Error> {
-    let (mut code, mut len) = (0u32, 0usize);
-    for byte in bytes {
-        for bit in (0..8).rev() {
-            code = (code << 1) | u32::from((byte >> bit) & 1);
-            len += 1;
-            if len > 30 {
-                return Err(Error::InvalidCode);
+impl Decode {
+    /// A reader at the start of a string.
+    pub const fn new() -> Self {
+        Decode {
+            code: 0,
+            len: 0,
+            given: false,
+        }
+    }
+}
+
+impl Parse for Decode {
+    type Out<'a> = Decoded;
+    type Error = Error;
+
+    #[inline]
+    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Decoded>), Error> {
+        if self.given {
+            return Ok((0, Fed::Nothing));
+        }
+        let mut found = Decoded::EMPTY;
+        let mut used = 0usize;
+        // A byte completes at most two codes, so fourteen found leave room.
+        for &byte in input {
+            if found.len > 14 {
+                break;
             }
-            if let Some(sym) = symbol(code, len) {
-                if sym == 256 {
-                    return Err(Error::InvalidCode);
+            used = used.saturating_add(1);
+            for bit in (0..8u32).rev() {
+                self.code = self.code << 1 | u32::from(byte >> bit & 1);
+                self.len = self.len.saturating_add(1);
+                match symbol(self.code, self.len) {
+                    Some(256) => return Err(Error::Code),
+                    Some(symbol) => {
+                        found.push(symbol as u8);
+                        self.code = 0;
+                        self.len = 0;
+                    }
+                    None if self.len >= 30 => return Err(Error::Code),
+                    None => {}
                 }
-                emit(sym as u8)?;
-                code = 0;
-                len = 0;
             }
         }
+        if found.len == 0 {
+            Ok((used, Fed::Nothing))
+        } else {
+            Ok((used, Fed::More(found)))
+        }
     }
-    if len < 8 && code == (1 << len) - 1 {
-        Ok(())
-    } else {
-        Err(Error::InvalidCode)
+
+    fn end(&mut self) -> Result<Option<Decoded>, Error> {
+        if self.given {
+            return Ok(None);
+        }
+        let ones = 1u32
+            .checked_shl(u32::from(self.len))
+            .map(|above| above.wrapping_sub(1));
+        if self.len >= 8 || Some(self.code) != ones {
+            return Err(Error::Padding);
+        }
+        self.given = true;
+        Ok(Some(Decoded::EMPTY))
+    }
+
+    fn reset(&mut self) {
+        *self = Decode::new();
     }
 }
 
+/// The text a run of coded bytes completed, on those bytes. A code may
+/// start in the bytes before, so the bytes are not the text's alone. The
+/// empty output that ends a string shows nothing.
+impl Show for Decode {
+    fn show<V: View>(&self, found: &Decoded, place: Place<'_>, view: &mut V) {
+        let text = found.as_slice();
+        if !text.is_empty() {
+            view.field(Name::Is("text"), place.at, Value::Text(text));
+        }
+    }
+}
 
+/// Writes the code of a string, padded to a whole byte.
+#[derive(Clone, Copy, Debug)]
+pub struct Encode<'a> {
+    rest: &'a [u8],
+    /// Bits made and not yet written, in the low `bits` bits.
+    pending: u64,
+    bits: u32,
+}
+
+impl<'a> Encode<'a> {
+    /// An emitter with all of the code of `plain` left to write.
+    pub const fn new(plain: &'a [u8]) -> Self {
+        Encode {
+            rest: plain,
+            pending: 0,
+            bits: 0,
+        }
+    }
+}
+
+impl Emit for Encode<'_> {
+    #[inline]
+    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
+        let mut written = 0usize;
+        for slot in out {
+            // Make bits until there is a byte of them, or no more to make.
+            while self.bits < 8 {
+                let Some((&byte, rest)) = self.rest.split_first() else {
+                    break;
+                };
+                let place = usize::from(byte);
+                let (Some(&code), Some(&length)) =
+                    (HUFFMAN.codes.get(place), HUFFMAN_LENGTHS.get(place))
+                else {
+                    break;
+                };
+                self.pending = self.pending << length | u64::from(code);
+                self.bits = self.bits.saturating_add(u32::from(length));
+                self.rest = rest;
+            }
+            if self.bits >= 8 {
+                self.bits = self.bits.saturating_sub(8);
+                *slot = (self.pending >> self.bits) as u8;
+            } else if self.bits > 0 {
+                // The last bits, then ones: the start of the end-of-string
+                // code.
+                let pad = 8u32.saturating_sub(self.bits);
+                *slot = (self.pending << pad) as u8 | (0xffu8 >> self.bits);
+                self.bits = 0;
+            } else {
+                break;
+            }
+            self.pending &= (1u64 << self.bits).wrapping_sub(1);
+            written = written.saturating_add(1);
+        }
+        (written, self.rest.is_empty() && self.bits == 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drive::{Token, Varied, emit_in, run, same_however_cut};
+
+    fn hex(text: &str) -> Vec<u8> {
+        let digits: Vec<u8> = text.bytes().filter(u8::is_ascii_hexdigit).collect();
+        digits
+            .chunks(2)
+            .map(|pair| {
+                u8::from_str_radix(std::str::from_utf8(pair).expect("hex"), 16).expect("hex")
+            })
+            .collect()
+    }
+
+    /// The code of `plain`: the same into rooms of 1, 2, 7 and 4096 bytes.
+    fn coded(plain: &[u8]) -> Vec<u8> {
+        let whole = emit_in(Encode::new(plain), 4096);
+        for room in [1, 2, 7] {
+            assert_eq!(emit_in(Encode::new(plain), room), whole, "rooms of {room}");
+        }
+        whole
+    }
+
+    /// The bytes a coded string stands for, read however it is cut.
+    fn plain(coded: &[u8]) -> Result<Vec<u8>, Error> {
+        let tokens = same_however_cut(Decode::new, coded, |_, _, found, _, tokens| {
+            tokens.push(Token::Data(found.as_slice().to_vec()))
+        })?;
+        Ok(match tokens.as_slice() {
+            [] => Vec::new(),
+            [Token::Data(bytes)] => bytes.clone(),
+            other => panic!("more than the bytes of one string: {other:?}"),
+        })
+    }
+
+    #[test]
+    fn huffman_the_examples_of_rfc_7541_read_and_write() {
+        // Appendix C.4 and C.6: strings and their codes.
+        for (text, code) in [
+            ("www.example.com", "f1e3 c2e5 f23a 6ba0 ab90 f4ff"),
+            ("no-cache", "a8eb 1064 9cbf"),
+            ("custom-key", "25a8 49e9 5ba9 7d7f"),
+            ("custom-value", "25a8 49e9 5bb8 e8b4 bf"),
+            ("302", "6402"),
+            ("private", "aec3 771a 4b"),
+            (
+                "Mon, 21 Oct 2013 20:13:21 GMT",
+                "d07a be94 1054 d444 a820 0595 040b 8166 e082 a62d 1bff",
+            ),
+            (
+                "https://www.example.com",
+                "9d29 ad17 1863 c78f 0b97 c8e9 ae82 ae43 d3",
+            ),
+        ] {
+            assert_eq!(coded(text.as_bytes()), hex(code), "{text}");
+            assert_eq!(plain(&hex(code)), Ok(text.as_bytes().to_vec()), "{text}");
+        }
+    }
+
+    #[test]
+    fn huffman_the_code_is_a_whole_prefix_code() {
+        // Kraft's sum over every code, end of string included, is exactly
+        // one: no code is a prefix of another and no bits are left over.
+        let sum: u64 = HUFFMAN_LENGTHS
+            .iter()
+            .map(|&length| 1u64 << (30 - u32::from(length)))
+            .sum();
+        assert_eq!(sum, 1 << 30);
+        // Each symbol is found from its own code, and from no shorter
+        // start of it.
+        for (place, (&code, &length)) in HUFFMAN.codes.iter().zip(&HUFFMAN_LENGTHS).enumerate() {
+            assert_eq!(symbol(code, length), Some(place as u16));
+            for shorter in 1..length {
+                assert_eq!(symbol(code >> (length - shorter), shorter), None);
+            }
+        }
+    }
+
+    #[test]
+    fn huffman_what_is_written_reads_back_however_cut() {
+        let mut varied = Varied(72);
+        let every: Vec<u8> = (0..=255).collect();
+        assert_eq!(plain(&coded(&every)), Ok(every));
+        for round in 0..300 {
+            let length = (varied.next() % 60) as usize;
+            // Text mostly, and some rounds any bytes.
+            let bytes: Vec<u8> = if round % 3 == 0 {
+                varied.bytes(length)
+            } else {
+                varied.bytes(length).iter().map(|b| b' ' + b % 95).collect()
+            };
+            let code = coded(&bytes);
+            assert_eq!(code.len(), encoded_len(&bytes));
+            assert_eq!(plain(&code), Ok(bytes));
+        }
+        assert_eq!(coded(b""), b"");
+        assert_eq!(plain(b""), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn huffman_padding_is_under_eight_bits_and_all_ones() {
+        // "a" is 00011, so its byte is padded with three ones.
+        assert_eq!(coded(b"a"), [0x1f]);
+        assert_eq!(plain(&[0x1f]), Ok(b"a".to_vec()));
+        // A zero in the padding.
+        assert_eq!(plain(&[0x1e]), Err(Error::Padding));
+        assert_eq!(plain(&[0x1b]), Err(Error::Padding));
+        // A whole byte of ones after the string is eight bits of padding.
+        assert_eq!(plain(&[0x1f, 0xff]), Err(Error::Padding));
+        assert_eq!(plain(&[0xff]), Err(Error::Padding));
+    }
+
+    #[test]
+    fn huffman_the_end_of_string_code_is_refused_inside_a_string() {
+        // Thirty ones are the end-of-string code.
+        assert_eq!(plain(&[0xff, 0xff, 0xff, 0xff]), Err(Error::Code));
+        let mut after = coded(b"abc");
+        after.extend([0xff, 0xff, 0xff, 0xff]);
+        assert_eq!(plain(&after), Err(Error::Code));
+    }
+
+    #[test]
+    fn huffman_a_finished_string_gives_nothing_more_until_reset() {
+        let mut reader = Decode::new();
+        let found = run(
+            &mut reader,
+            &[&coded(b"hello")],
+            |_, _, found, _, tokens| tokens.push(Token::Data(found.as_slice().to_vec())),
+        );
+        assert_eq!(found, Ok(vec![Token::Data(b"hello".to_vec())]));
+        assert_eq!(reader.feed(&[0x1f]), Ok((0, Fed::Nothing)));
+        assert_eq!(reader.end(), Ok(None));
+        reader.reset();
+        assert!(matches!(reader.feed(&[0x1f]), Ok((1, Fed::More(_)))));
+    }
+}

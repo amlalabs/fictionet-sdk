@@ -1,35 +1,31 @@
-//! Wire formats: message types, parsers, encoders and framers, with no
-//! I/O.
+//! Wire formats: the messages of each protocol, with their parsers and
+//! encoders, and no I/O.
 //!
-//! [`codec`] holds the pieces every module is built from: a `Wire` value
-//! reads one message from a slice and writes it back, a `Decode` is a
-//! framer, and a `Stream` drives one over unread input. Each protocol is a
-//! module at the crate root. [`test_support`] is
-//! what the tests of a codec are written with.
+//! Every message is a `layout!` declaration, or a struct with a
+//! hand-written `Parse` and `Emit`, from `fictionet_codec`. A parser is
+//! fed the bytes there are, cut anywhere, and an encoder fills the room it
+//! is given. Nothing here allocates, and nothing names a network, a
+//! service or the web.
 //!
-//! Nothing here names a network, a service or the web: the crate depends
-//! on the world core and the layer framework alone.
+//! Each protocol is a module at the crate root. The modules listed here
+//! are the ones written on `fictionet_codec` so far.
 
-pub mod codec;
-pub mod test_support;
+/// The driver the tests of every module share: it feeds a parser its input
+/// whole and cut at every position, and writes an emitter into rooms of
+/// several sizes.
+#[cfg(test)]
+#[path = "../../codec/tests/drive/mod.rs"]
+mod drive;
 
-pub mod arp;
 pub mod asn1;
-pub mod dhcp;
-pub mod dns;
-pub mod ethernet;
-pub mod hpack;
+#[path = "dns/framing.rs"]
+pub mod dns_framing;
+#[path = "dns/options.rs"]
+pub mod dns_options;
 pub mod http1;
-pub mod http2;
-pub mod http3;
 pub mod huffman;
-pub mod ip;
-pub mod keys;
 pub mod modbus;
 pub mod mptcp;
-pub mod ndp;
 pub mod prefix_int;
 pub mod qpack;
-pub mod quic;
-pub mod ssh;
-pub mod x509;
+pub mod tcp;

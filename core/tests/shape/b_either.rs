@@ -2,7 +2,10 @@
 //! of machine for odd keys and another for even keys. And an `Either`
 //! that chooses later, by a fact.
 
-use fictionet_core::{Arm, By, Cx, Driver, Each, Either, Mem, Over};
+use fictionet_core::{
+    Arm, Backing, By, Cx, Driver, Each, Either, Heap, In, Input, Machine, Mem, Never, Next, Out,
+    Output, Over, Path, Rise, frames, messages,
+};
 
 use crate::machines::{Carry, Echo, Mirror, Sniff};
 use crate::stack::{Framer, Note, Reply};
@@ -13,7 +16,7 @@ type Framed = Over<Reply, Over<Framer, Carry>>;
 
 /// What the author writes: a framed echo for odd keys, a plain echo for
 /// even keys.
-fn by_parity(key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Either<Framed, Echo>> {
+fn by_parity(key: &u8, _cx: &Cx) -> Option<Either<Framed, Echo>> {
     Some(if key % 2 == 1 {
         Either::A(Over::new(
             Reply::default(),
@@ -113,7 +116,7 @@ fn by_first_byte(note: &Note) -> Option<Arm> {
 /// The choice function, as a type that can be named.
 type Choice = fn(&Note) -> Option<Arm>;
 
-fn sniffed() -> Driver<'static, Sniffed<Choice>> {
+fn sniffed() -> Driver<Sniffed<Choice>, Heap> {
     let either = Either::open(
         Mirror::default(),
         Over::new(Reply::default(), Framer::default()),
@@ -146,4 +149,74 @@ fn a_fact_chooses_and_no_byte_is_replayed_or_lost() {
     );
     assert!(matches!(framed.root.upper, Either::B(_)));
     assert_eq!(messages(&back.concat()).0, [message.to_vec()]);
+}
+
+/// A machine that remembers how it was started.
+#[derive(Default)]
+struct Started {
+    steps: u32,
+    first_was_the_time: bool,
+    facts: Vec<Note>,
+}
+
+impl Machine for Started {
+    type FromBelow = frames::Up<Note>;
+    type ToBelow = frames::Down;
+    type FromAbove = messages::Down<Never>;
+    type ToAbove = messages::Up<Never, Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step<B: Backing>(&mut self, _mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        if self.steps == 0 {
+            self.first_was_the_time = matches!(input, Input::Time);
+        }
+        self.steps += 1;
+        if let Input::Below(Rise::Fact(note)) = input {
+            self.facts.push(note);
+        }
+        Output::of(Next::IDLE)
+    }
+}
+
+/// Until a fact chooses, an `Either` says it takes nothing, gives nothing
+/// and wants no time, whatever it is stepped with. The machine the fact
+/// chooses is started with the time, then hears the fact that chose it,
+/// and has heard nothing else. The other machine is gone.
+#[test]
+fn the_chosen_machine_starts_with_the_time_and_then_hears_the_fact() {
+    for (first, arm) in [(b'#', Arm::A), (b'x', Arm::B)] {
+        let mut mem = Mem::heap(1 << 12);
+        let mut cx = Cx {
+            now: T0,
+            account: mem.root(),
+            path: Path::new(),
+            to: Path::new(),
+            work: u32::MAX,
+            turn: 1,
+        };
+        let mut either = Either::open(
+            Started::default(),
+            Started::default(),
+            by_first_byte as Choice,
+        );
+        for input in [Input::Time, Input::Retry, Input::PullDown(None)] {
+            let out = either.step(&mut mem, &mut cx, input);
+            assert!(out.next == Next::IDLE, "it takes nothing before it chooses");
+            assert!(matches!(either, Either::Open(_)));
+        }
+        let note = Note::First(first);
+        either.step(&mut mem, &mut cx, Input::Below(Rise::Fact(note)));
+        let chosen = match (&either, arm) {
+            (Either::A(chosen), Arm::A) | (Either::B(chosen), Arm::B) => chosen,
+            _ => panic!("the choice function was not followed"),
+        };
+        assert!(chosen.first_was_the_time);
+        assert_eq!(
+            chosen.steps, 2,
+            "the time, then the fact, and nothing before"
+        );
+        assert_eq!(chosen.facts, [note]);
+    }
 }

@@ -2,14 +2,14 @@
 //! time limit. No select and no timeout combinator: the limit is a field
 //! of the machine and the time it returns.
 
-use fictionet_core::{By, Cx, Driver, Each, Mem, Rise, Takes, Time, Told, lab};
+use fictionet_core::{By, Cx, Driver, Each, Heap, Mem, Rise, Takes, Time, Told, lab};
 
 use crate::machines::{Answer, Asker, Outcome, Question};
 use crate::{T0, byte, step};
 
 const LIMIT: u64 = 5_000;
 
-fn asked() -> Driver<'static, Asker> {
+fn asked() -> Driver<Asker, Heap> {
     let mut driver = Driver::new(Asker::new(LIMIT), Mem::heap(1 << 12));
     let (_, next) = step(&mut driver, T0, &[vec![7]]);
     assert_eq!(
@@ -57,7 +57,7 @@ fn the_time_arrives_before_the_answer() {
 /// and each child that is not answered times out at its own limit.
 #[test]
 fn each_asker_keeps_its_own_time() {
-    let make = |_key: &u8, _cx: &mut Cx<'_, '_>| Some(Asker::new(LIMIT));
+    let make = |_key: &u8, _cx: &Cx| Some(Asker::new(LIMIT));
     let mut driver = Driver::new(
         Each::new(By {
             route: byte(0),
