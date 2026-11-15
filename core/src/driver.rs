@@ -1,6 +1,7 @@
 //! The driver: the outermost machine, the memory, and the loop that steps
 //! them.
 
+use alloc::boxed::Box;
 use crate::fork::Fork;
 
 use crate::kind::{Rise, frames};
