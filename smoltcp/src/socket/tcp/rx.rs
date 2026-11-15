@@ -1,6 +1,6 @@
 //! Received buffers, retained until the application takes them.
 
-use fictionet_core::{AccountId, Backing, Buffer, Fork, Mem, Packet, Table};
+use fictionet_core::{AccountId, Buffer, Fork, Mem, Packet, Table};
 
 pub(crate) const SMALL: usize = 128;
 
@@ -19,8 +19,8 @@ pub(crate) struct RxStore {
 }
 
 /// Shares a range, releasing the spans outside it. No payload is copied.
-pub(crate) fn part<B: Backing>(
-    mem: &mut Mem<B>,
+pub(crate) fn part(
+    mem: &mut Mem,
     source: &Buffer,
     start: usize,
     len: usize,
@@ -77,13 +77,13 @@ impl RxStore {
     pub(crate) fn unread(&self) -> impl Iterator<Item = &Buffer> {
         self.ready.as_slice().iter().flatten()
     }
-    pub(crate) fn held<B: Backing>(&self, mem: &Mem<B>) -> usize {
+    pub(crate) fn held(&self, mem: &Mem) -> usize {
         self.chunks().fold(
             self.ready.charged().saturating_add(self.waiting.charged()),
             |sum, buffer| sum.saturating_add(mem.charged(buffer)),
         )
     }
-    pub(crate) fn clear<B: Backing>(&mut self, mem: &mut Mem<B>) {
+    pub(crate) fn clear(&mut self, mem: &mut Mem) {
         while let Some(entry) = self.ready.pop() {
             if let Some(buffer) = entry {
                 mem.free(buffer);
@@ -96,7 +96,7 @@ impl RxStore {
         core::mem::replace(&mut self.waiting, Table::new(self.account)).free(mem);
         self.unread = 0;
     }
-    pub(crate) fn end_at<B: Backing>(&mut self, end: usize, mem: &mut Mem<B>) {
+    pub(crate) fn end_at(&mut self, end: usize, mem: &mut Mem) {
         let mut index = self.waiting.len();
         while let Some(previous) = index.checked_sub(1) {
             index = previous;
@@ -111,13 +111,13 @@ impl RxStore {
             }
         }
     }
-    pub(crate) fn insert<B: Backing>(
+    pub(crate) fn insert(
         &mut self,
         offset: usize,
         payload: &Packet<()>,
         start: usize,
         len: usize,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
     ) -> Result<(), Full> {
         let end = offset.checked_add(len).ok_or(Full)?;
         if end > self.window() || start.checked_add(len).ok_or(Full)? > payload.len() {
@@ -192,11 +192,7 @@ impl RxStore {
         }
         Some(buffer)
     }
-    pub(crate) fn commit<B: Backing>(
-        &mut self,
-        buffer: Buffer,
-        mem: &mut Mem<B>,
-    ) -> Result<(), Buffer> {
+    pub(crate) fn commit(&mut self, buffer: Buffer, mem: &mut Mem) -> Result<(), Buffer> {
         if buffer.is_empty() {
             mem.free(buffer);
             return Ok(());
@@ -215,7 +211,7 @@ impl RxStore {
         self.unread = self.unread.saturating_add(len);
         Ok(())
     }
-    pub(crate) fn pop<B: Backing>(&mut self, most: usize, mem: &mut Mem<B>) -> Option<Buffer> {
+    pub(crate) fn pop(&mut self, most: usize, mem: &mut Mem) -> Option<Buffer> {
         if most == 0 {
             return None;
         }
@@ -235,10 +231,10 @@ impl RxStore {
         }
         Some(buffer)
     }
-    pub(crate) fn rewrite<B: Backing>(
+    pub(crate) fn rewrite(
         &mut self,
-        mem: &mut Mem<B>,
-        mut f: impl FnMut(Buffer, usize, &mut Mem<B>) -> Option<Buffer>,
+        mem: &mut Mem,
+        mut f: impl FnMut(Buffer, usize, &mut Mem) -> Option<Buffer>,
     ) {
         for index in 0..self.ready.len() {
             let Some(chunk) = self
@@ -290,6 +286,7 @@ impl RxStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec::Vec;
     use fictionet_core::Size;
 
     #[test]
@@ -302,7 +299,7 @@ mod tests {
             for byte in conflict.get_mut(128..512).ok_or("overlap")? {
                 *byte = byte.wrapping_add(1);
             }
-            let mut packets = [Packet::new((), mem.root()), Packet::new((), mem.root())];
+            let mut packets = [Packet::new(()), Packet::new(())];
             for (packet, bytes) in packets.iter_mut().zip([&input, &conflict]) {
                 for bytes in bytes.chunks(width) {
                     let size = Size::fitting(bytes.len()).ok_or("size")?;
@@ -346,7 +343,7 @@ mod tests {
     fn a_chain_refused_partway_keeps_no_partial_payload() -> Result<(), &'static str> {
         let mut mem = Mem::heap(1 << 20);
         let account = mem.open(mem.root(), 512).ok_or("account")?;
-        let mut packet = Packet::new((), mem.root());
+        let mut packet = Packet::new(());
         for byte in 0..64 {
             let mut buffer = mem.grant(mem.root(), Size::Small).ok_or("buffer")?;
             assert_eq!(mem.append(&mut buffer, &[byte]), 1);
@@ -385,7 +382,7 @@ mod tests {
         let input = [31; 512];
         let mut payload = mem.grant(mem.root(), Size::Large).ok_or("payload")?;
         assert_eq!(mem.append(&mut payload, &input), input.len());
-        let mut packet = Packet::new((), mem.root());
+        let mut packet = Packet::new(());
         packet.push_back(&mut mem, payload).map_err(|_| "chain")?;
         let payload = packet;
         let mut store = RxStore::new(input.len(), account);
@@ -426,7 +423,7 @@ mod tests {
         let account = mem.open(mem.root(), 512).ok_or("account")?;
         let mut payload = mem.grant(mem.root(), Size::Small).ok_or("payload")?;
         mem.append(&mut payload, &[1]);
-        let mut packet = Packet::new((), mem.root());
+        let mut packet = Packet::new(());
         packet.push_back(&mut mem, payload).map_err(|_| "chain")?;
         let payload = packet;
         let mut store = RxStore::new(1 << 18, account);

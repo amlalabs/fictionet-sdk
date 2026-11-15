@@ -55,8 +55,6 @@ pub use machine::{
     Cx, Gave, Gives, In, Input, Machine, Never, Next, NextOf, Out, Output, Side, TURN, Takes, Time,
     pull,
 };
-pub use mem::{
-    AccountId, Backing, Buffer, Fault, Fixed, Heap, Mem, Packet, Path, Size, Table, View,
-};
+pub use mem::{AccountId, Buffer, Fault, Mem, Packet, Path, Refused, Size, Table, View};
 pub use over::Over;
 pub use then::Then;
