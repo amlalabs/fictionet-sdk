@@ -2408,7 +2408,9 @@ name = "smoltcp"
 version = "0.14.0"
 dependencies = [
  "byteorder",
+ "fictionet-codec",
  "fictionet-core",
+ "fictionet-protocols",
  "rand 0.8.8",
 ]
 
