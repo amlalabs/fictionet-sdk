@@ -356,16 +356,16 @@ impl ReadOctets {
         } else {
             self.left = self.left.checked_sub(1).ok_or(Flaw::Short)?;
         }
-        if let Some(length) = self.length {
-            if self.left == 0 {
-                return Ok(Some(Octets {
-                    data: Span {
-                        start: usize::from(length.width),
-                        end: self.used,
-                    },
-                    width: length.width,
-                }));
-            }
+        if let Some(length) = self.length
+            && self.left == 0
+        {
+            return Ok(Some(Octets {
+                data: Span {
+                    start: usize::from(length.width),
+                    end: self.used,
+                },
+                width: length.width,
+            }));
         }
         Ok(None)
     }
