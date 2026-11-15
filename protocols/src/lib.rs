@@ -27,6 +27,7 @@ pub mod dns_options;
 pub mod hpack;
 pub mod http1;
 pub mod http2;
+pub mod http3;
 pub mod huffman;
 pub mod modbus;
 pub mod mptcp;

@@ -26,7 +26,7 @@ hickory-proto = { version = "0.26.3", default-features = false, features = ["std
 http2-proto = "0.0.2"
 rmodbus = "0.13"
 httparse = "1"
-quiche = "0.30.1"
+quiche = { version = "0.30.1", features = ["internal", "sfv"] }
 octets = "0.3.7"
 mptcp-rs = "0.2"
 etherparse = "0.21"
