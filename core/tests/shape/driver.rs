@@ -156,3 +156,214 @@ fn a_ready_wait_is_copied_with_its_account_and_owned_independently() -> Result<(
     assert!(copy.mem.audit().is_ok());
     Ok(())
 }
+
+struct Frames<'a> {
+    remaining: &'a [&'a [u8]],
+    held: Option<fictionet_core::Buffer>,
+    pulls: usize,
+    times: usize,
+    at: Option<fictionet_core::Time>,
+    error: Option<&'static str>,
+}
+
+impl Machine for Frames<'_> {
+    type FromBelow = fictionet_core::Rise<fictionet_core::Buffer, core::convert::Infallible>;
+    type ToBelow = fictionet_core::Buffer;
+    type FromAbove = core::convert::Infallible;
+    type ToAbove = core::convert::Infallible;
+    type LowerKey = core::convert::Infallible;
+    type UpperKey = core::convert::Infallible;
+    type Fact = core::convert::Infallible;
+
+    fn step(
+        &mut self,
+        mem: &mut Mem,
+        cx: &mut Cx,
+        input: fictionet_core::In<Self>,
+    ) -> fictionet_core::Out<Self> {
+        use fictionet_core::{Gave, Gives, Input, Next, Output, Rise, Side, Size, Takes};
+
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Time => {
+                self.times = self.times.saturating_add(1);
+                self.at = self.at.filter(|at| *at > cx.now);
+                if self.held.is_none()
+                    && let Some((payload, rest)) = self.remaining.split_first()
+                {
+                    match Size::fitting(payload.len()).and_then(|size| cx.alloc(mem, size).ok()) {
+                        Some(mut frame) => {
+                            if mem.append(&mut frame, payload) == payload.len() {
+                                self.held = Some(frame);
+                                self.remaining = rest;
+                            } else {
+                                mem.free(frame);
+                                self.error = Some("frame could not be written");
+                            }
+                        }
+                        None => self.error = Some("frame could not be allocated"),
+                    }
+                }
+            }
+            Input::PullDown(Takes::Next) => {
+                self.pulls = self.pulls.saturating_add(1);
+                if let Some(frame) = self.held.take() {
+                    gave = Gave::Down(frame);
+                } else {
+                    self.error = Some("pulled an empty source");
+                }
+            }
+            Input::Above(never) | Input::Below(Rise::Fact(never)) => match never {},
+            Input::Below(Rise::Item(frame)) => {
+                mem.free(frame);
+                self.error = Some("unexpected incoming frame");
+            }
+            _ => {}
+        }
+        Output {
+            gave,
+            next: Next {
+                at: self.at,
+                more: self.error.is_none() && self.held.is_none() && !self.remaining.is_empty(),
+                below: Side {
+                    takes: Takes::Nothing,
+                    gives: if self.held.is_some() {
+                        Gives::Item
+                    } else {
+                        Gives::Nothing
+                    },
+                },
+                ..Next::IDLE
+            },
+        }
+    }
+}
+
+#[test]
+fn a_full_host_keeps_frames_in_the_machine_and_receives_them_all_in_order()
+-> Result<(), &'static str> {
+    use fictionet_core::{Driver, Size, Time};
+
+    let payload = [7; 32];
+    let traffic = [
+        &payload[..1],
+        &payload[..3],
+        &payload[..7],
+        &payload[..15],
+        &payload[..31],
+    ];
+    for capacity in 1..=traffic.len() {
+        let mut driver = Driver::new(
+            Frames {
+                remaining: &traffic,
+                held: None,
+                pulls: 0,
+                times: 0,
+                at: None,
+                error: None,
+            },
+            Mem::heap(Size::Small.bytes()),
+        );
+        let mut received = 0usize;
+        let mut bytes = 0usize;
+        let mut previous_len = None;
+        while received < traffic.len() {
+            for _ in 0..3 {
+                let pulls = driver.root.pulls;
+                let received_before = received;
+                driver.step(
+                    Time(0),
+                    core::iter::empty(),
+                    || false,
+                    |_| received = received.saturating_add(1),
+                );
+                assert!(driver.root.pulls == pulls);
+                assert!(received == received_before);
+                assert!(driver.root.held.is_some());
+                assert!(driver.root.error.is_none());
+                let held = driver.root.held.as_ref().ok_or("missing pending frame")?;
+                let used = driver.mem.used(driver.mem.root());
+                assert!(used >= held.len() && used > 0);
+                assert!(driver.mem.audit().is_ok());
+            }
+            let before = received;
+            let mut room = capacity;
+            driver.step(
+                Time(0),
+                core::iter::empty(),
+                || {
+                    if let Some(left) = room.checked_sub(1) {
+                        room = left;
+                        true
+                    } else {
+                        false
+                    }
+                },
+                |frame| {
+                    assert!(previous_len.is_none_or(|len| frame.len() > len));
+                    previous_len = Some(frame.len());
+                    bytes = bytes.saturating_add(frame.len());
+                    received = received.saturating_add(1);
+                },
+            );
+            assert!(received > before);
+            assert!(received.saturating_sub(before) <= capacity);
+            assert!(driver.root.pulls == received);
+            assert!(driver.root.error.is_none());
+            assert!(driver.mem.audit().is_ok());
+        }
+        assert!(received == traffic.len());
+        assert!(bytes == traffic.iter().map(|frame| frame.len()).sum());
+        assert!(driver.root.remaining.is_empty() && driver.root.held.is_none());
+        assert!(driver.mem.used(driver.mem.root()) == 0);
+        assert!(driver.mem.audit().is_ok());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_full_host_still_allows_time_to_run_and_run_until_resumes_the_pending_frame()
+-> Result<(), &'static str> {
+    use fictionet_core::{Driver, Size, Time};
+
+    let payload = [0; 8];
+    let traffic = [&payload[..]];
+    let mut driver = Driver::new(
+        Frames {
+            remaining: &traffic,
+            held: None,
+            pulls: 0,
+            times: 0,
+            at: Some(Time(5)),
+            error: None,
+        },
+        Mem::heap(Size::Small.bytes()),
+    );
+    let mut received = false;
+    driver.step(Time(0), core::iter::empty(), || false, |_| received = true);
+    let times = driver.root.times;
+    let pulls = driver.root.pulls;
+    let used = driver.mem.used(driver.mem.root());
+    driver.run_until(Time(0), Time(5), || false, |_, _| received = true);
+    assert!(!received);
+    assert!(driver.root.times > times);
+    assert!(driver.root.pulls == pulls);
+    assert!(driver.root.held.is_some());
+    assert!(driver.mem.used(driver.mem.root()) == used);
+    assert!(driver.next().at.is_none());
+    driver.run_until(
+        Time(5),
+        Time(5),
+        || true,
+        |_, frame| {
+            assert!(!received);
+            assert!(!frame.is_empty());
+            received = true;
+        },
+    );
+    assert!(received);
+    assert!(driver.root.held.is_none() && driver.root.remaining.is_empty());
+    assert!(driver.root.error.is_none());
+    assert!(driver.mem.used(driver.mem.root()) == 0 && driver.mem.audit().is_ok());
+    Ok(())
+}

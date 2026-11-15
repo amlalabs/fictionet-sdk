@@ -31,9 +31,12 @@ where
     R: Machine<FromBelow = Rise<Buffer, Note>, ToBelow = Buffer, Fact = Note>,
 {
     let mut out = Vec::new();
-    let next = driver.step(now, frames.iter().map(Vec::as_slice), |frame| {
-        out.push(frame.to_vec())
-    });
+    let next = driver.step(
+        now,
+        frames.iter().map(Vec::as_slice),
+        || true,
+        |frame| out.push(frame.to_vec()),
+    );
     (out, next)
 }
 

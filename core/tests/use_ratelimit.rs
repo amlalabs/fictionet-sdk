@@ -214,7 +214,12 @@ fn burst_is_bounded_and_blocked_traffic_stays_at_the_host() -> Result<(), &'stat
     let capacity = 16;
     let mut world = world(&traffic, capacity, 1, 3)?;
     let mut sent = 0usize;
-    let deadline = world.step(Time(0), core::iter::empty(), |frame| sent += frame.len());
+    let deadline = world.step(
+        Time(0),
+        core::iter::empty(),
+        || true,
+        |frame| sent += frame.len(),
+    );
     assert!(sent > 0 && sent <= capacity as usize);
     assert!(world.root.lower.held.is_some());
     assert!(!world.root.upper.remaining.is_empty());
@@ -223,14 +228,24 @@ fn burst_is_bounded_and_blocked_traffic_stays_at_the_host() -> Result<(), &'stat
     let deadline = deadline.ok_or("blocked packet has no deadline")?;
     let mut premature = false;
     for now in 0..deadline.0 {
-        world.step(Time(now), core::iter::empty(), |_| premature = true);
+        world.step(
+            Time(now),
+            core::iter::empty(),
+            || true,
+            |_| premature = true,
+        );
         assert!(!premature);
         assert!(sent <= capacity as usize);
         assert!(world.root.upper.remaining.len() == unsent);
         assert!(world.mem.used(world.mem.root()) == held_memory);
     }
     let before = sent;
-    world.step(deadline, core::iter::empty(), |frame| sent += frame.len());
+    world.step(
+        deadline,
+        core::iter::empty(),
+        || true,
+        |frame| sent += frame.len(),
+    );
     assert!(sent > before);
     assert!(world.root.upper.error.is_none() && world.root.lower.error.is_none());
     assert!(world.mem.audit().is_ok());
@@ -256,31 +271,36 @@ fn fractional_refills_preserve_order_and_obey_the_token_envelope() -> Result<(),
                 let mut previous_len = 0usize;
                 let mut previous_time = Time(0);
                 let mut available = u128::from(capacity) * u128::from(period);
-                world.run_until(Time(0), Time(10_000), |at, frame| {
-                    assert!(frame.len() > previous_len);
-                    assert!(frame.iter().all(|byte| Some(byte) == frame.first()));
-                    assert!(at >= previous_time);
-                    let elapsed = at.0.saturating_sub(previous_time.0);
-                    let cost = frame.len() as u128 * u128::from(period);
-                    if let Some(before) = elapsed.checked_sub(1) {
-                        // With a continuously ready host, the packet must
-                        // still have been unaffordable one nanosecond earlier.
-                        assert!(available + u128::from(before) * u128::from(rate) < cost);
-                    }
-                    available = (available + u128::from(elapsed) * u128::from(rate))
-                        .min(u128::from(capacity) * u128::from(period));
-                    assert!(cost <= available);
-                    available -= cost;
-                    sent += frame.len() as u128;
-                    assert!(
-                        sent * u128::from(period)
-                            <= u128::from(capacity) * u128::from(period)
-                                + u128::from(at.0) * u128::from(rate)
-                    );
-                    previous_len = frame.len();
-                    previous_time = at;
-                    count += 1;
-                });
+                world.run_until(
+                    Time(0),
+                    Time(10_000),
+                    || true,
+                    |at, frame| {
+                        assert!(frame.len() > previous_len);
+                        assert!(frame.iter().all(|byte| Some(byte) == frame.first()));
+                        assert!(at >= previous_time);
+                        let elapsed = at.0.saturating_sub(previous_time.0);
+                        let cost = frame.len() as u128 * u128::from(period);
+                        if let Some(before) = elapsed.checked_sub(1) {
+                            // With a continuously ready host, the packet must
+                            // still have been unaffordable one nanosecond earlier.
+                            assert!(available + u128::from(before) * u128::from(rate) < cost);
+                        }
+                        available = (available + u128::from(elapsed) * u128::from(rate))
+                            .min(u128::from(capacity) * u128::from(period));
+                        assert!(cost <= available);
+                        available -= cost;
+                        sent += frame.len() as u128;
+                        assert!(
+                            sent * u128::from(period)
+                                <= u128::from(capacity) * u128::from(period)
+                                    + u128::from(at.0) * u128::from(rate)
+                        );
+                        previous_len = frame.len();
+                        previous_time = at;
+                        count += 1;
+                    },
+                );
                 assert!(count == traffic.len());
                 assert!(sent == traffic.iter().map(|frame| frame.len() as u128).sum());
                 assert!(world.root.upper.remaining.is_empty() && world.root.lower.held.is_none());
@@ -298,9 +318,12 @@ fn idle_credit_is_capped_and_time_limits_report_errors() -> Result<(), &'static 
     let traffic = [&packet[..]; 4];
     let mut world = world(&traffic, 8, 1, 2)?;
     let mut sent = 0usize;
-    world.step(Time(u64::MAX - 1), core::iter::empty(), |frame| {
-        sent += frame.len()
-    });
+    world.step(
+        Time(u64::MAX - 1),
+        core::iter::empty(),
+        || true,
+        |frame| sent += frame.len(),
+    );
     assert!(sent > 0 && sent <= packet.len());
     assert!(world.root.lower.error.is_some());
     assert!(world.mem.audit().is_ok());
