@@ -47,12 +47,6 @@ pub enum ServerInput<B> {
     Close,
 }
 
-/// A server response or a request to close its connection.
-pub enum ServerOutput {
-    Send(Packet),
-    Closed(Error),
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Idle,
@@ -302,25 +296,25 @@ impl<B: AsRef<[u8]>> SM<ClientInput<B>> for Client<B> {
             return None;
         }
         let mut did = false;
-        if matches!(self.receiver.held, Held::Empty) {
-            if let Some(input) = inputs.next() {
-                did = true;
-                match input {
-                    ClientInput::Request(piece) => {
-                        if self.phase == Phase::Idle {
-                            self.output = Some(match self.submit(piece) {
-                                Ok(packet) => ClientOutput::Send(packet),
-                                Err(error) => ClientOutput::Rejected(error.into()),
-                            });
-                        } else {
-                            self.output = Some(ClientOutput::Rejected(Error::Busy));
-                        }
+        if matches!(self.receiver.held, Held::Empty)
+            && let Some(input) = inputs.next()
+        {
+            did = true;
+            match input {
+                ClientInput::Request(piece) => {
+                    if self.phase == Phase::Idle {
+                        self.output = Some(match self.submit(piece) {
+                            Ok(packet) => ClientOutput::Send(packet),
+                            Err(error) => ClientOutput::Rejected(error.into()),
+                        });
+                    } else {
+                        self.output = Some(ClientOutput::Rejected(Error::Busy));
                     }
-                    ClientInput::Bytes(piece) => self.receiver.held = Held::Bytes(piece),
-                    ClientInput::Close => {
-                        self.transition(Event::Close);
-                        self.output = Some(ClientOutput::Closed(Error::Closed));
-                    }
+                }
+                ClientInput::Bytes(piece) => self.receiver.held = Held::Bytes(piece),
+                ClientInput::Close => {
+                    self.transition(Event::Close);
+                    self.output = Some(ClientOutput::Closed(Error::Closed));
                 }
             }
         }
@@ -405,13 +399,14 @@ impl Writer {
 
 /// Four independent address spaces, each containing `N` zero-based cells.
 /// The world may read or update the process image between steps.
+/// Outputs are response packets; an error asks the world to close the connection.
 pub struct Server<B, const N: usize> {
     pub coils: [bool; N],
     pub discrete_inputs: [bool; N],
     pub holding_registers: [u16; N],
     pub input_registers: [u16; N],
     receiver: Receiver<B>,
-    output: Option<ServerOutput>,
+    output: Option<Result<Packet, Error>>,
     closed: bool,
 }
 
@@ -566,15 +561,15 @@ impl<B: AsRef<[u8]>, const N: usize> SM<ServerInput<B>> for Server<B, N> {
             return None;
         }
         let mut did = false;
-        if matches!(self.receiver.held, Held::Empty) {
-            if let Some(input) = inputs.next() {
-                did = true;
-                match input {
-                    ServerInput::Bytes(piece) => self.receiver.held = Held::Bytes(piece),
-                    ServerInput::Close => {
-                        self.closed = true;
-                        self.output = Some(ServerOutput::Closed(Error::Closed));
-                    }
+        if matches!(self.receiver.held, Held::Empty)
+            && let Some(input) = inputs.next()
+        {
+            did = true;
+            match input {
+                ServerInput::Bytes(piece) => self.receiver.held = Held::Bytes(piece),
+                ServerInput::Close => {
+                    self.closed = true;
+                    self.output = Some(Err(Error::Closed));
                 }
             }
         }
@@ -589,10 +584,10 @@ impl<B: AsRef<[u8]>, const N: usize> SM<ServerInput<B>> for Server<B, N> {
                 Err(error) => Err(error),
             };
             match result {
-                Ok(Some(packet)) => self.output = Some(ServerOutput::Send(packet)),
+                Ok(Some(packet)) => self.output = Some(Ok(packet)),
                 Err(error) => {
                     self.closed = true;
-                    self.output = Some(ServerOutput::Closed(error.into()));
+                    self.output = Some(Err(error.into()));
                 }
                 Ok(None) => {}
             }
@@ -601,8 +596,8 @@ impl<B: AsRef<[u8]>, const N: usize> SM<ServerInput<B>> for Server<B, N> {
     }
 }
 
-impl<B, const N: usize> Source<ServerOutput> for Server<B, N> {
-    fn next(&mut self) -> Option<ServerOutput> {
+impl<B, const N: usize> Source<Result<Packet, Error>> for Server<B, N> {
+    fn next(&mut self) -> Option<Result<Packet, Error>> {
         self.output.take()
     }
 }

@@ -1,0 +1,235 @@
+import Aeneas
+
+/- Modbus Application Protocol V1.1b3, sections 4, 6.1 through 6.6,
+6.11, 6.12 and 7; Messaging on TCP/IP Implementation Guide V1.0b,
+sections 3.1 and 4.4. These are the protocol's normative documents.
+https://www.modbus.org/docs/Modbus_Application_Protocol_V1_1b3.pdf
+https://www.modbus.org/file/secure/messagingimplementationguide.pdf
+
+The connection is already established. Requests below are decoded PDUs;
+byte framing is specified separately. Each connection has one pending
+client transaction and one undelivered server response. -/
+
+namespace Spec
+
+inductive Phase where
+  | idle | sending | waiting | reply | closed
+  deriving DecidableEq
+
+inductive Event where
+  | submit | sent | accept | deliver | close
+  deriving DecidableEq
+
+inductive Allowed : Phase → Event → Phase → Prop where
+  | submit : Allowed .idle .submit .sending
+  | sent : Allowed .sending .sent .waiting
+  | accept : Allowed .waiting .accept .reply
+  | deliver : Allowed .reply .deliver .idle
+  | close (s) : Allowed s .close .closed
+
+structure Header where
+  transaction : Nat
+  protocol : Nat
+  length : Nat
+  unit : Nat
+
+def Header.Valid (h : Header) : Prop :=
+  h.transaction < 65536 ∧ h.protocol = 0 ∧ 2 ≤ h.length ∧
+  h.length ≤ 254 ∧ h.unit < 256
+
+-- A prefix may wait for more bytes; a complete ADU consumes exactly its
+-- MBAP length plus the six bytes before the unit identifier.
+inductive Framing : List Nat → List Nat → List Nat → Prop where
+  | complete (h : Header) (headerWire pdu suffix : List Nat)
+      (valid : h.Valid) (headerSize : headerWire.length = 7)
+      (payloadSize : pdu.length + 1 = h.length)
+      (payloadBytes : ∀ byte ∈ pdu, byte < 256)
+      (headerBytes : headerWire = [h.transaction / 256, h.transaction % 256,
+        0, 0, h.length / 256, h.length % 256, h.unit]) :
+      Framing (headerWire ++ pdu ++ suffix) (headerWire ++ pdu) suffix
+
+structure Request where
+  transaction : Nat
+  unit : Nat
+  function : Nat
+  address : Nat
+  quantity : Nat
+  values : List Nat
+
+def supported (f : Nat) : Bool := f ∈ [1, 2, 3, 4, 5, 6, 15, 16]
+
+def quantityValid (q : Request) : Bool :=
+  match q.function with
+  | 1 | 2 => 1 ≤ q.quantity && q.quantity ≤ 2000
+  | 3 | 4 => 1 ≤ q.quantity && q.quantity ≤ 125
+  | 5 | 6 => q.quantity == 1
+  | 15 => 1 ≤ q.quantity && q.quantity ≤ 1968
+  | 16 => 1 ≤ q.quantity && q.quantity ≤ 123
+  | _ => false
+
+def valuesValid (q : Request) : Bool :=
+  match q.function with
+  | 1 | 2 | 3 | 4 => q.values.isEmpty
+  | 5 => q.values.length == 1 && q.values.all (fun v => v == 0 || v == 65280)
+  | 6 => q.values.length == 1 && q.values.all (fun v => v < 65536)
+  | 15 => q.values.length == q.quantity && q.values.all (fun v => v ≤ 1)
+  | 16 => q.values.length == q.quantity && q.values.all (fun v => v < 65536)
+  | _ => false
+
+-- Parser errors precede process-image address validation. A zero-based
+-- interval cannot extend past either the protocol or the local image.
+def requestError (capacity : Nat) (q : Request) : Option Nat :=
+  if !supported q.function then some 1
+  else if !quantityValid q then some 3
+  else if 65536 < q.address + q.quantity then some 2
+  else if !valuesValid q then some 3
+  else if capacity < q.address + q.quantity then some 2
+  else none
+
+structure Image where
+  coils : Nat → Bool
+  discreteInputs : Nat → Bool
+  holdingRegisters : Nat → Nat
+  inputRegisters : Nat → Nat
+
+inductive Payload where
+  | bits (bytes : List Nat)
+  | registers (values : List Nat)
+  | written (address value : Nat)
+  | exception (code : Nat)
+
+structure Response where
+  transaction : Nat
+  unit : Nat
+  function : Nat
+  payload : Payload
+
+def exceptionFunction (f : Nat) : Nat := f ||| 128
+
+def headerMatches (q : Request) (r : Response) : Prop :=
+  r.transaction = q.transaction ∧ r.unit = q.unit ∧
+  (r.function = q.function ∨ r.function = exceptionFunction q.function)
+
+def responseMatches (q : Request) (r : Response) : Prop :=
+  r.transaction = q.transaction ∧ r.unit = q.unit ∧
+  match r.payload with
+  | .exception code => r.function = exceptionFunction q.function ∧ code < 256
+  | .bits bytes => r.function = q.function ∧ (q.function = 1 ∨ q.function = 2) ∧
+      bytes.length = (q.quantity + 7) / 8 ∧ (∀ v ∈ bytes, v < 256) ∧
+      (q.quantity % 8 = 0 ∨ bytes.getLast?.getD 0 < 2 ^ (q.quantity % 8))
+  | .registers values => r.function = q.function ∧ (q.function = 3 ∨ q.function = 4) ∧
+      values.length = q.quantity ∧ (∀ v ∈ values, v < 65536)
+  | .written address value => r.function = q.function ∧ address = q.address ∧
+      ((q.function = 5 ∨ q.function = 6) ∧ value = q.values.headD 0 ∨
+       (q.function = 15 ∨ q.function = 16) ∧ value = q.quantity)
+
+def bitBytes (cells : Nat → Bool) (q : Request) : List Nat :=
+  (List.range ((q.quantity + 7) / 8)).map fun byte =>
+    (List.range 8).foldl (fun packed bit =>
+      let offset := 8 * byte + bit
+      if offset < q.quantity && cells (q.address + offset)
+      then packed + 2 ^ bit else packed) 0
+
+def updateCells (cells : Nat → α) (q : Request) (value : Nat → α) : Nat → α :=
+  fun address => if q.address ≤ address ∧ address < q.address + q.quantity
+    then value (address - q.address) else cells address
+
+def applyWrite (image : Image) (q : Request) : Image :=
+  match q.function with
+  | 5 => { image with coils := updateCells image.coils q (fun _ => q.values.headD 0 == 65280) }
+  | 6 => { image with holdingRegisters := updateCells image.holdingRegisters q (fun _ => q.values.headD 0) }
+  | 15 => { image with coils := updateCells image.coils q (fun i => q.values[i]?.getD 0 != 0) }
+  | 16 => { image with holdingRegisters := updateCells image.holdingRegisters q (fun i => q.values[i]?.getD 0) }
+  | _ => image
+
+def normalResponse (image : Image) (q : Request) : Payload :=
+  match q.function with
+  | 1 => .bits (bitBytes image.coils q)
+  | 2 => .bits (bitBytes image.discreteInputs q)
+  | 3 => .registers ((List.range q.quantity).map (fun i => image.holdingRegisters (q.address + i)))
+  | 4 => .registers ((List.range q.quantity).map (fun i => image.inputRegisters (q.address + i)))
+  | 5 | 6 => .written q.address (q.values.headD 0)
+  | _ => .written q.address q.quantity
+
+def execute (capacity : Nat) (image : Image) (q : Request) : Image × Response :=
+  match requestError capacity q with
+  | some code => (image, ⟨q.transaction, q.unit, exceptionFunction q.function, .exception code⟩)
+  | none => (applyWrite image q, ⟨q.transaction, q.unit, q.function, normalResponse image q⟩)
+
+inductive ClientState where
+  | idle
+  | sending (q : Request)
+  | waiting (q : Request)
+  | reply (q : Request) (r : Response)
+  | closed
+
+inductive ClientEvent where
+  | submit (q : Request)
+  | transmit
+  | receive (r : Response)
+  | deliver
+  | invalidHeader
+  | invalidPdu
+  | close
+  | blocked
+
+inductive ClientTransition : ClientState → ClientEvent → ClientState → Prop where
+  | submit (q) (valid : requestError 65536 q = none) :
+      ClientTransition .idle (.submit q) (.sending q)
+  | reject (q) (invalid : requestError 65536 q ≠ none) :
+      ClientTransition .idle (.submit q) .idle
+  | busy (q other) : ClientTransition (.waiting q) (.submit other) (.waiting q)
+  | transmit (q) : ClientTransition (.sending q) .transmit (.waiting q)
+  | accept (q r) (matched : responseMatches q r) :
+      ClientTransition (.waiting q) (.receive r) (.reply q r)
+  | discard (q r) (unmatched : ¬responseMatches q r) :
+      ClientTransition (.waiting q) (.receive r) (.waiting q)
+  | unsolicited (r) : ClientTransition .idle (.receive r) .idle
+  | invalidPduWaiting (q) : ClientTransition (.waiting q) .invalidPdu (.waiting q)
+  | invalidPduIdle : ClientTransition .idle .invalidPdu .idle
+  | deliver (q r) : ClientTransition (.reply q r) .deliver .idle
+  | invalidHeader (s) : ClientTransition s .invalidHeader .closed
+  | close (s) : ClientTransition s .close .closed
+  | blocked (s) : ClientTransition s .blocked s
+
+inductive ServerState where
+  | ready (image : Image)
+  | reply (image : Image) (r : Response)
+  | closed
+
+inductive ServerEvent where
+  | receive (q : Request)
+  | transmit
+  | invalidPdu (transaction unit function exception : Nat)
+  | invalidHeader
+  | close
+  | blocked
+
+inductive ServerTransition (capacity : Nat) : ServerState → ServerEvent → ServerState → Prop where
+  | receive (image q) :
+      ServerTransition capacity (.ready image) (.receive q)
+        (.reply (execute capacity image q).1 (execute capacity image q).2)
+  | invalidPdu (image transaction unit function exception)
+      (allowed : exception = 2 ∨ exception = 3) :
+      ServerTransition capacity (.ready image) (.invalidPdu transaction unit function exception)
+        (.reply image ⟨transaction, unit, exceptionFunction function, .exception exception⟩)
+  | transmit (image r) : ServerTransition capacity (.reply image r) .transmit (.ready image)
+  | invalidHeader (s) : ServerTransition capacity s .invalidHeader .closed
+  | close (s) : ServerTransition capacity s .close .closed
+  | blocked (s) : ServerTransition capacity s .blocked s
+
+-- These obligations have no proof yet. The full parser-dependent Rust
+-- translation must supply the implementation states, events and relations.
+def ClientRefinement {Implementation : Type} (rep : Implementation → ClientState)
+    (step : Implementation → ClientEvent → Implementation → Prop) : Prop :=
+  ∀ before event after, step before event after → ClientTransition (rep before) event (rep after)
+
+def ServerRefinement {Implementation : Type} (capacity : Nat) (rep : Implementation → ServerState)
+    (step : Implementation → ServerEvent → Implementation → Prop) : Prop :=
+  ∀ before event after, step before event after →
+    ServerTransition capacity (rep before) event (rep after)
+
+def FramingRefinement (step : List Nat → List Nat → List Nat → Prop) : Prop :=
+  ∀ input packet rest, step input packet rest → Framing input packet rest
+
+end Spec

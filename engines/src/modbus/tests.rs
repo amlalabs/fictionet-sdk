@@ -52,7 +52,7 @@ fn drive_server<'a, const N: usize>(
         &mut FromIter([ServerInput::Bytes(Piece::new(bytes))].into_iter()),
     );
     match server.next() {
-        Some(ServerOutput::Send(packet)) => Ok(packet),
+        Some(Ok(packet)) => Ok(packet),
         _ => Err(Flaw::Cut.into()),
     }
 }
@@ -257,7 +257,7 @@ fn tcp_cuts_and_coalescing_preserve_transactions_and_backpressure() -> TestResul
             if server.output.is_some() {
                 assert!(server.step(Time(1), &mut inputs).is_none());
             }
-            if let Some(ServerOutput::Send(packet)) = server.next() {
+            if let Some(Ok(packet)) = server.next() {
                 ids.push(parse(Frame::parser(), packet.as_ref())?.transaction);
             }
         }
@@ -294,7 +294,7 @@ fn invalid_requests_do_not_mutate_storage_and_bad_headers_close() -> TestResult 
         );
         assert!(server.holding_registers == before);
         if offset < 6 {
-            assert!(matches!(server.next(), Some(ServerOutput::Closed(_))));
+            assert!(matches!(server.next(), Some(Err(_))));
             assert!(
                 server
                     .step(
@@ -306,7 +306,7 @@ fn invalid_requests_do_not_mutate_storage_and_bad_headers_close() -> TestResult 
                     .is_none()
             );
         } else {
-            assert!(matches!(server.next(), Some(ServerOutput::Send(_))));
+            assert!(matches!(server.next(), Some(Ok(_))));
         }
     }
     Ok(())
