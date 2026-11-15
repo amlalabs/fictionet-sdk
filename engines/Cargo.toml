@@ -21,3 +21,4 @@ smoltcp = { path = "../smoltcp" }
 etherparse = "0.21"
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["ring"] }
+hickory-proto = { version = "0.26.3", default-features = false, features = ["std"] }
