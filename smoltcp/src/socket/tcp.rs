@@ -7,8 +7,9 @@ use crate::socket::PollAt;
 use crate::storage::{Assembler, RingBuffer};
 use crate::time::{Duration, Instant};
 use crate::wire::{
-    IpAddress, IpEndpoint, IpListenEndpoint, IpProtocol, IpRepr, TCP_HEADER_LEN, TcpControl,
-    TcpRepr, TcpSeqNumber, TcpTimestampGenerator, TcpTimestampRepr,
+    IpAddress, IpEndpoint, IpListenEndpoint, IpProtocol, IpRepr, TCP_HEADER_LEN,
+    TCP_OPTIONS_MAX_LEN, TcpControl, TcpOption, TcpOptions, TcpRepr, TcpSeqNumber,
+    TcpTimestampGenerator, TcpTimestampRepr,
 };
 
 mod reno;
@@ -82,6 +83,32 @@ impl Display for RecvError {
 }
 
 impl core::error::Error for RecvError {}
+
+/// Error returned by [`Socket::set_syn_options`]
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum SynOptionsError {
+    /// They take more than [`SYN_OPTIONS_ROOM`] bytes.
+    TooLong,
+    /// One would not read back as itself: End of Option List, an unknown
+    /// kind 0 or 1, or the bytes of a known option written as unknown.
+    Unreadable,
+}
+
+impl Display for SynOptionsError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match *self {
+            SynOptionsError::TooLong => write!(f, "options do not fit in a SYN"),
+            SynOptionsError::Unreadable => write!(f, "an option would not read back as written"),
+        }
+    }
+}
+
+impl core::error::Error for SynOptionsError {}
+
+/// The option bytes a SYN or SYN-ACK always has room for beside the
+/// socket's own: Maximum Segment Size (4), Window Scale (3),
+/// SACK-Permitted (2) and Timestamps (10) leave 21 of the 40.
+pub const SYN_OPTIONS_ROOM: usize = TCP_OPTIONS_MAX_LEN - 19;
 
 /// A TCP socket ring buffer.
 pub type SocketBuffer<'a> = RingBuffer<'a>;
@@ -479,6 +506,10 @@ pub struct Socket<'a> {
     /// 0 if not seen or timestamp not enabled
     last_remote_tsval: u32,
 
+    /// Options added to this connection's SYN or SYN-ACK, encoded: see
+    /// [`Socket::set_syn_options`].
+    syn_options: Vec<u8>,
+
 
 }
 
@@ -541,6 +572,7 @@ impl<'a> Socket<'a> {
             tsval_generator: None,
             last_remote_tsval: 0,
             congestion_controller: reno::Reno::new(),
+            syn_options: Vec::new(),
 
 
         }
@@ -554,6 +586,34 @@ impl<'a> Socket<'a> {
     /// Return whether TCP Timestamp is enabled.
     pub fn timestamp_enabled(&self) -> bool {
         self.tsval_generator.is_some()
+    }
+
+    /// Adds `options` to this connection's SYN or SYN-ACK, and to every
+    /// retransmission of it, after the socket's own options. Set them
+    /// once the connection exists: after [`connect`](Socket::connect), or
+    /// once a SYN has moved a listening socket to SYN-RECEIVED. The socket
+    /// drops them when it forgets the connection.
+    ///
+    /// Fails, changing nothing, if they take more than
+    /// [`SYN_OPTIONS_ROOM`] bytes or one would not read back as written.
+    pub fn set_syn_options(&mut self, options: &[TcpOption]) -> Result<(), SynOptionsError> {
+        let len: usize = options.iter().map(TcpOption::buffer_len).sum();
+        if len > SYN_OPTIONS_ROOM {
+            return Err(SynOptionsError::TooLong);
+        }
+        let mut encoded = vec![0; len];
+        let mut rest = &mut encoded[..];
+        for option in options {
+            rest = option.emit(rest);
+        }
+        if !TcpOptions::new(&encoded)
+            .map(|o| o.ok())
+            .eq(options.iter().map(|&o| Some(o)))
+        {
+            return Err(SynOptionsError::Unreadable);
+        }
+        self.syn_options = encoded;
+        Ok(())
     }
 
 
@@ -748,6 +808,7 @@ impl<'a> Socket<'a> {
         self.closed_before_syn_ack = false;
         self.last_remote_tsval = 0;
         self.congestion_controller = reno::Reno::new();
+        self.syn_options = Vec::new();
 
         {
         }
@@ -1082,6 +1143,7 @@ impl<'a> Socket<'a> {
             max_seg_size: None,
             sack_permitted: false,
             sack_ranges: [None, None, None],
+            extra: &[],
             timestamp: None,
             payload: &[],
         };
@@ -2022,6 +2084,7 @@ impl<'a> Socket<'a> {
             max_seg_size: None,
             sack_permitted: false,
             sack_ranges: [None, None, None],
+            extra: &[],
             timestamp: TcpTimestampRepr::generate_reply_with_tsval(
                 self.tsval_generator,
                 self.last_remote_tsval,
@@ -2153,6 +2216,7 @@ impl<'a> Socket<'a> {
             // Fill the MSS option. See RFC 6691 for an explanation of this calculation.
             let max_segment_size = cx.ip_mtu() - ip_repr.header_len() - TCP_HEADER_LEN;
             repr.max_seg_size = Some(max_segment_size as u16);
+            repr.extra = &self.syn_options;
         }
 
         // Advance send state only after the device accepts the packet.

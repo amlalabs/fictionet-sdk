@@ -112,6 +112,11 @@ mod field {
 
 pub(crate) const HEADER_LEN: usize = field::URGENT.end;
 
+/// The most option bytes a header holds. The data offset counts 32-bit
+/// words in four bits, so a header is at most 60 bytes (RFC 9293 section
+/// 3.1), and the fixed part takes 20 of them.
+pub const OPTIONS_MAX_LEN: usize = 40;
+
 impl<T: AsRef<[u8]>> Packet<T> {
     /// Imbue a raw octet buffer with TCP packet structure.
     pub const fn new_unchecked(buffer: T) -> Packet<T> {
@@ -270,7 +275,9 @@ impl<T: AsRef<[u8]>> Packet<T> {
                 TcpOption::MaxSegmentSize(mss) => summary.max_segment_size = Some(mss),
                 TcpOption::WindowScale(ws) => summary.window_scale = Some(ws),
                 TcpOption::SackPermitted => summary.sack_permitted = true,
-                TcpOption::SackRange(ranges) => summary.sack_ranges = ranges,
+                TcpOption::SackRange([first, second, third, _]) => {
+                    summary.sack_ranges = [first, second, third]
+                }
                 TcpOption::TimeStamp { tsval, tsecr } => summary.timestamp = Some((tsval, tsecr)),
                 TcpOption::Unknown { .. } => {}
             }
@@ -307,6 +314,14 @@ impl<'a, T: AsRef<[u8]> + ?Sized> Packet<&'a T> {
         let header_len = self.header_len();
         let data = self.buffer.as_ref();
         &data[field::OPTIONS(header_len)]
+    }
+
+    /// Return the options, in the order they appear, unknown kinds
+    /// included. Fails if the buffer is shorter than the fixed header or
+    /// the header length field says, or that field is under 20.
+    pub fn options_iter(&self) -> Result<TcpOptions<'a>> {
+        self.check_len()?;
+        Ok(TcpOptions::new(self.options()))
     }
 
     /// Return a pointer to the payload.
@@ -543,14 +558,23 @@ pub struct TcpOptionSummary {
 
 /// A representation of a single TCP option.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub(crate) enum TcpOption<'a> {
+pub enum TcpOption<'a> {
+    /// End of Option List: kind 0, one byte.
     EndOfList,
+    /// No-Operation: kind 1, one byte.
     NoOperation,
+    /// Maximum Segment Size: kind 2 (RFC 9293).
     MaxSegmentSize(u16),
+    /// Window Scale: kind 3 (RFC 7323).
     WindowScale(u8),
+    /// SACK-Permitted: kind 4 (RFC 2018).
     SackPermitted,
-    SackRange([Option<(u32, u32)>; 3]),
+    /// SACK: kind 5 (RFC 2018). The 40 option bytes hold at most four blocks.
+    SackRange([Option<(u32, u32)>; 4]),
+    /// Timestamps: kind 8 (RFC 7323).
     TimeStamp { tsval: u32, tsecr: u32 },
+    /// Any other kind, or Timestamps of another length: the bytes after
+    /// Kind and Length.
     Unknown { kind: u8, data: &'a [u8] },
 }
 
@@ -583,8 +607,8 @@ impl<'a> TcpOption<'a> {
                         if n < 10 || (n - 2) % 8 != 0 {
                             return Err(Error);
                         }
-                        // Keep up to three SACK blocks; RFC 2018 permits four without timestamps.
-                        let mut sack_ranges: [Option<(u32, u32)>; 3] = [None; 3];
+                        // Four blocks fill the option space; Repr keeps the first three.
+                        let mut sack_ranges: [Option<(u32, u32)>; 4] = [None; 4];
 
                         sack_ranges.iter_mut().enumerate().for_each(|(i, nmut)| {
                             let left = i * 8;
@@ -687,6 +711,44 @@ impl<'a> TcpOption<'a> {
     }
 }
 
+/// The options of one header, in order. Ends at End of Option List or at
+/// the end of the option space, and after the first malformed option,
+/// which it returns as an error.
+#[derive(Debug, Clone)]
+pub struct TcpOptions<'a> {
+    rest: &'a [u8],
+}
+
+impl<'a> TcpOptions<'a> {
+    pub(crate) fn new(area: &'a [u8]) -> TcpOptions<'a> {
+        TcpOptions { rest: area }
+    }
+}
+
+impl<'a> Iterator for TcpOptions<'a> {
+    type Item = Result<TcpOption<'a>>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.rest.is_empty() {
+            return None;
+        }
+        match TcpOption::parse(self.rest) {
+            Ok((_, TcpOption::EndOfList)) => {
+                self.rest = &[];
+                None
+            }
+            Ok((rest, option)) => {
+                self.rest = rest;
+                Some(Ok(option))
+            }
+            Err(e) => {
+                self.rest = &[];
+                Some(Err(e))
+            }
+        }
+    }
+}
+
 /// The possible control flags of a Transmission Control Protocol packet.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub(crate) enum Control {
@@ -730,6 +792,10 @@ pub struct Repr<'a> {
     pub(crate) sack_permitted: bool,
     pub(crate) sack_ranges: [Option<(u32, u32)>; 3],
     pub(crate) timestamp: Option<TcpTimestampRepr>,
+    /// Options emitted after the ones above, already encoded: whole
+    /// options, with no End of Option List. [`Repr::parse`] leaves this
+    /// empty; [`Packet::options_iter`] reads every option of a segment.
+    pub(crate) extra: &'a [u8],
     pub payload: &'a [u8],
 }
 
@@ -814,11 +880,14 @@ impl<'a> Repr<'a> {
                     window_scale = Some(value.min(14));
                 }
                 TcpOption::SackPermitted => sack_permitted = true,
-                TcpOption::SackRange(slice) => sack_ranges = slice,
+                TcpOption::SackRange([first, second, third, _]) => {
+                    sack_ranges = [first, second, third]
+                }
                 TcpOption::TimeStamp { tsval, tsecr } => {
                     timestamp = Some(TcpTimestampRepr::new(tsval, tsecr));
                 }
-                _ => (),
+                // The socket has no use for them; `Packet::options_iter` has them.
+                TcpOption::Unknown { .. } => (),
             }
             options = next_options;
         }
@@ -835,6 +904,7 @@ impl<'a> Repr<'a> {
             sack_permitted,
             sack_ranges,
             timestamp,
+            extra: &[],
             payload: packet.payload(),
         })
     }
@@ -865,6 +935,7 @@ impl<'a> Repr<'a> {
         if sack_range_len > 0 {
             length += sack_range_len + 2;
         }
+        length += self.extra.len();
         if !length.is_multiple_of(4) {
             length += 4 - length % 4;
         }
@@ -890,6 +961,8 @@ impl<'a> Repr<'a> {
         packet.set_seq_number(self.seq_number);
         packet.set_ack_number(self.ack_number.unwrap_or(SeqNumber(0)));
         packet.set_window_len(self.window_len);
+        // The data offset holds no more; sockets keep their options within it.
+        debug_assert!(self.header_len() <= HEADER_LEN + OPTIONS_MAX_LEN);
         packet.set_header_len(self.header_len() as u8);
         packet.clear_flags();
         match self.control {
@@ -916,7 +989,8 @@ impl<'a> Repr<'a> {
                 options = TcpOption::SackPermitted.emit(tmp);
             } else if self.ack_number.is_some() && self.sack_ranges.iter().any(|s| s.is_some()) {
                 let tmp = options;
-                options = TcpOption::SackRange(self.sack_ranges).emit(tmp);
+                let [first, second, third] = self.sack_ranges;
+                options = TcpOption::SackRange([first, second, third, None]).emit(tmp);
             }
             if let Some(timestamp) = self.timestamp {
                 let tmp = options;
@@ -926,6 +1000,9 @@ impl<'a> Repr<'a> {
                 }
                 .emit(tmp);
             }
+            let (extra, rest) = options.split_at_mut(self.extra.len());
+            extra.copy_from_slice(self.extra);
+            options = rest;
 
             if !options.is_empty() {
                 TcpOption::EndOfList.emit(options);
