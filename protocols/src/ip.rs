@@ -4,6 +4,7 @@
 //! These codecs end at the header boundary. Payload framing, extension
 //! ordering, forwarding and reassembly belong to the caller.
 
+use crate::icmp::Family;
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::emit::{PutBytes, room};
@@ -134,11 +135,17 @@ impl ReadIpv4 {
             10..=11 => {}
             12..=15 => {
                 let at = self.at.checked_sub(12).ok_or(Error::Length)?;
-                *self.value.source.get_mut(at).ok_or(Error::Length)? = byte;
+                let Some(slot) = self.value.source.get_mut(at) else {
+                    return Err(Error::Length);
+                };
+                *slot = byte;
             }
             16..=19 => {
                 let at = self.at.checked_sub(16).ok_or(Error::Length)?;
-                *self.value.destination.get_mut(at).ok_or(Error::Length)? = byte;
+                let Some(slot) = self.value.destination.get_mut(at) else {
+                    return Err(Error::Length);
+                };
+                *slot = byte;
             }
             _ => {
                 if self.padding {
@@ -176,8 +183,7 @@ impl ReadIpv4 {
         }
         self.value.payload_length = usize::from(self.total)
             .checked_sub(self.length)
-            .and_then(|n| u16::try_from(n).ok())
-            .ok_or(Error::Length)?;
+            .ok_or(Error::Length)? as u16;
         if self.sum.finish() != 0 {
             return Err(Error::Checksum);
         }
@@ -274,27 +280,47 @@ impl Parse for ReadIpv4 {
         view.close();
     }
 }
-fn check_v4_options(mut bytes: &[u8]) -> Result<(), Error> {
-    while let Some((&kind, rest)) = bytes.split_first() {
-        match kind {
-            0 => {
-                return if rest.iter().all(|b| *b == 0) {
-                    Ok(())
-                } else {
-                    Err(Error::Option)
-                };
-            }
-            1 => bytes = rest,
-            _ => {
-                let length = usize::from(*rest.first().ok_or(Error::Option)?);
-                if length < 2 {
-                    return Err(Error::Option);
+fn check_v4_options(bytes: &[u8]) -> Result<(), Error> {
+    let mut at = 0usize;
+    let mut left = 0usize;
+    let mut state = 0u8;
+    while at < bytes.len() {
+        if let Some(byte) = bytes.get(at).copied() {
+            match state {
+                0 => {
+                    if left != 0 {
+                        left = left.saturating_sub(1);
+                    } else {
+                        match byte {
+                            0 => state = 2,
+                            1 => {}
+                            _ => state = 1,
+                        }
+                    }
                 }
-                bytes = bytes.get(length..).ok_or(Error::Option)?;
+                1 => {
+                    if byte >= 2 {
+                        left = usize::from(byte).saturating_sub(2);
+                        state = 0;
+                    } else {
+                        state = 3;
+                    }
+                }
+                2 => {
+                    if byte != 0 {
+                        state = 3;
+                    }
+                }
+                _ => {}
             }
         }
+        at = at.saturating_add(1);
     }
-    Ok(())
+    if state == 1 || state == 3 || left != 0 {
+        Err(Error::Option)
+    } else {
+        Ok(())
+    }
 }
 
 /// An emitter holding only the at-most sixty header octets.
@@ -315,8 +341,11 @@ impl PutIpv4 {
         let length = 20usize.checked_add(options.len()).ok_or(Error::Length)?;
         let total = length
             .checked_add(usize::from(header.payload_length))
-            .and_then(|n| u16::try_from(n).ok())
             .ok_or(Error::Length)?;
+        if total > usize::from(u16::MAX) {
+            return Err(Error::Length);
+        }
+        let total = total as u16;
         let mut b = [0; 60];
         b[0] = 0x40 | u8::try_from(length / 4).map_err(|_| Error::Length)?;
         b[1] = header.traffic_class;
@@ -330,9 +359,10 @@ impl PutIpv4 {
         b[9] = header.protocol;
         b[12..16].copy_from_slice(&header.source);
         b[16..20].copy_from_slice(&header.destination);
-        b.get_mut(20..length)
-            .ok_or(Error::Length)?
-            .copy_from_slice(options);
+        let Some(target) = b.get_mut(20..length) else {
+            return Err(Error::Length);
+        };
+        target.copy_from_slice(options);
         let sum = checksum::checksum(b.get(..length).ok_or(Error::Length)?);
         b[10..12].copy_from_slice(&sum.to_be_bytes());
         Ok(Self {
@@ -422,6 +452,7 @@ pub enum Extension {
 
 pub struct ReadExtension {
     kind: ExtensionKind,
+    family: Family,
     value: Extension,
     at: usize,
     length: usize,
@@ -431,7 +462,7 @@ pub struct ReadExtension {
     out: Option<Result<Fed<Extension>, Error>>,
 }
 impl ReadExtension {
-    pub const fn new(kind: ExtensionKind) -> Self {
+    pub const fn new(kind: ExtensionKind, family: Family) -> Self {
         let value = match kind {
             ExtensionKind::HopByHop => Extension::HopByHop {
                 next_header: 0,
@@ -462,6 +493,7 @@ impl ReadExtension {
         };
         Self {
             kind,
+            family,
             value,
             at: 0,
             length: 8,
@@ -485,7 +517,7 @@ impl ReadExtension {
             self.length = match self.kind {
                 ExtensionKind::Fragment => 8,
                 ExtensionKind::Authentication => {
-                    if byte == 0 {
+                    if byte == 0 || (matches!(self.family, Family::V6) && byte & 1 != 0) {
                         return Err(Error::Length);
                     }
                     usize::from(byte)
@@ -598,7 +630,7 @@ impl Parse for ReadExtension {
         }
     }
     fn reset(&mut self) {
-        *self = Self::new(self.kind);
+        *self = Self::new(self.kind, self.family);
     }
     fn show<V: View>(&self, found: &Extension, place: Place<'_>, view: &mut V) {
         let span = |start, end| place.span(Span { start, end });
@@ -684,8 +716,38 @@ pub struct PutExtension<'a> {
     data: PutBytes<'a>,
 }
 
+fn check_padding(data: &[u8]) -> Result<(), Error> {
+    let mut tag = 0;
+    let mut left = 0usize;
+    let mut need_length = false;
+    let mut reserved = false;
+    let mut at = 0usize;
+    while at < data.len() {
+        if let Some(byte) = data.get(at).copied() {
+            if need_length {
+                left = usize::from(byte);
+                need_length = false;
+            } else if left != 0 {
+                if tag == 1 && byte != 0 {
+                    reserved = true;
+                }
+                left = left.saturating_sub(1);
+            } else if byte != 0 {
+                tag = byte;
+                need_length = true;
+            }
+        }
+        at = at.saturating_add(1);
+    }
+    if reserved {
+        Err(Error::Reserved)
+    } else {
+        Ok(())
+    }
+}
+
 impl<'a> PutExtension<'a> {
-    pub fn new(header: Extension, backing: &'a [u8]) -> Result<Self, Error> {
+    pub fn new(header: Extension, backing: &'a [u8], family: Family) -> Result<Self, Error> {
         let mut fixed = [0; 12];
         let (kind, length, data): (ExtensionKind, usize, &[u8]) = match header {
             Extension::HopByHop {
@@ -756,7 +818,9 @@ impl<'a> PutExtension<'a> {
         match kind {
             ExtensionKind::Fragment => {}
             ExtensionKind::Authentication => {
-                if !total.is_multiple_of(4) {
+                if !total.is_multiple_of(4)
+                    || (matches!(family, Family::V6) && !total.is_multiple_of(8))
+                {
                     return Err(Error::Length);
                 }
                 fixed[1] = total
@@ -776,33 +840,24 @@ impl<'a> PutExtension<'a> {
                     .ok_or(Error::Length)?;
             }
         }
-        let mut parser = ReadExtension::new(kind);
-        for part in [fixed.get(..length).ok_or(Error::Length)?, data] {
-            parser.step(Time(0), &mut Piece::new(part));
-            if let Some(output) = parser.next() {
-                output?;
-            }
+        let mut parser = ReadExtension::new(kind, family);
+        parser.step(
+            Time(0),
+            &mut Piece::new(fixed.get(..length).ok_or(Error::Length)?),
+        );
+        if let Some(output) = parser.next() {
+            output?;
+        }
+        parser.step(Time(0), &mut Piece::new(data));
+        if let Some(output) = parser.next() {
+            output?;
         }
         parser.end()?;
         if matches!(
             kind,
             ExtensionKind::HopByHop | ExtensionKind::DestinationOptions
         ) {
-            let mut rest = data;
-            while let Some((&tag, after)) = rest.split_first() {
-                if tag == 0 {
-                    rest = after;
-                    continue;
-                }
-                let (&len, payload) = after.split_first().ok_or(Error::Option)?;
-                let (value, after) = payload
-                    .split_at_checked(usize::from(len))
-                    .ok_or(Error::Option)?;
-                if tag == 1 && value.iter().any(|b| *b != 0) {
-                    return Err(Error::Reserved);
-                }
-                rest = after;
-            }
+            check_padding(data)?;
         }
         Ok(Self {
             fixed,
@@ -1010,22 +1065,81 @@ mod tests {
     }
 
     #[test]
+    fn authentication_alignment_depends_on_the_ip_family() -> Result<(), Error> {
+        let backing = [0; 1032];
+        for family in [Family::V4, Family::V6] {
+            for words in 0u16..=255 {
+                let length = usize::from(words)
+                    .checked_add(2)
+                    .and_then(|n| n.checked_mul(4))
+                    .ok_or(Error::Length)?;
+                let valid = length >= 12 && (family == Family::V4 || length.is_multiple_of(8));
+                let header = Extension::Authentication {
+                    next_header: protocol::UDP,
+                    spi: u32::MAX,
+                    sequence: u32::MAX,
+                    icv: Span {
+                        start: 12,
+                        end: length,
+                    },
+                };
+                let encoded = PutExtension::new(header, &backing, family);
+                assert!(encoded.is_ok() == valid);
+                let mut bytes = backing.get(..length).ok_or(Error::Length)?.to_vec();
+                *bytes.get_mut(1).ok_or(Error::Length)? =
+                    u8::try_from(words).map_err(|_| Error::Length)?;
+                let parsed = same_however_cut(
+                    || ReadExtension::new(ExtensionKind::Authentication, family),
+                    &bytes,
+                );
+                assert!(parsed.is_ok() == valid);
+                if let Ok(encoded) = encoded {
+                    let bytes = emit_in(encoded, 1);
+                    assert!(
+                        same_however_cut(
+                            || ReadExtension::new(ExtensionKind::Authentication, family),
+                            &bytes
+                        )?
+                        .into_iter()
+                        .all(|fed| fed.found() == header)
+                    );
+                }
+                let mut parser = ReadExtension::new(ExtensionKind::Authentication, family);
+                parser.step(Time(0), &mut Piece::new(bytes));
+                parser.reset();
+                let again = [
+                    protocol::UDP,
+                    u8::try_from(words).map_err(|_| Error::Length)?,
+                ];
+                parser.step(Time(0), &mut Piece::new(again));
+                assert!(parser.next().is_none() == valid);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn extensions_preserve_values_and_spans_at_every_cut_and_leave_payload() -> Result<(), Error> {
         for (kind, header) in extensions() {
-            let bytes = emit_in(PutExtension::new(header, &[0; 64])?, 1);
+            let family = Family::V4;
+            let bytes = emit_in(PutExtension::new(header, &[0; 64], family)?, 1);
             let mut tree = crate::drive::Tree::default();
             assert!(
-                fictionet_codec::view::read(&mut ReadExtension::new(kind), &bytes, 0, &mut tree)?
-                    == bytes.len()
+                fictionet_codec::view::read(
+                    &mut ReadExtension::new(kind, family),
+                    &bytes,
+                    0,
+                    &mut tree
+                )? == bytes.len()
             );
             tree.closed();
             assert!(
-                same_however_cut(|| ReadExtension::new(kind), &bytes)?
+                same_however_cut(|| ReadExtension::new(kind, family), &bytes)?
                     .into_iter()
                     .all(|fed| fed.found() == header)
             );
             for cut in 1..bytes.len() {
-                let mut parser = ReadExtension::new(kind);
+                let mut parser = ReadExtension::new(kind, family);
                 parser.step(
                     Time(0),
                     &mut Piece::new(bytes.get(..cut).ok_or(Error::Length)?),
@@ -1035,21 +1149,30 @@ mod tests {
             let mut joined = bytes.clone();
             joined.extend([255; 11]);
             let mut piece = Piece::new(joined);
-            let mut parser = ReadExtension::new(kind);
+            let mut parser = ReadExtension::new(kind, family);
             parser.step(Time(0), &mut piece);
             assert!(piece.len() == 11);
         }
         for kind in [ExtensionKind::HopByHop, ExtensionKind::DestinationOptions] {
+            let family = Family::V6;
             assert!(
-                same_however_cut(|| ReadExtension::new(kind), &[17, 0, 0, 0, 0, 0, 2, 1]).is_err()
+                same_however_cut(
+                    || ReadExtension::new(kind, family),
+                    &[17, 0, 0, 0, 0, 0, 2, 1]
+                )
+                .is_err()
             );
             assert!(
-                same_however_cut(|| ReadExtension::new(kind), &[17, 0, 0, 0, 0, 0, 0, 2]).is_err()
+                same_however_cut(
+                    || ReadExtension::new(kind, family),
+                    &[17, 0, 0, 0, 0, 0, 0, 2]
+                )
+                .is_err()
             );
         }
         assert!(
             same_however_cut(
-                || ReadExtension::new(ExtensionKind::Authentication),
+                || ReadExtension::new(ExtensionKind::Authentication, Family::V4),
                 &[17, 0]
             )
             .is_err()

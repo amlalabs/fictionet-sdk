@@ -116,4 +116,136 @@ theorem wrapping_control_violates_credit :
     (SshSpec.limit + 1) % (2 ^ 32) ≠ SshSpec.limit + 1 := by
   norm_num [SshSpec.limit]
 
+
+theorem names_are_total (next : U64) :
+    ∃ result, ssh_engine.name next = ok result := by
+  cases hc : U64.checked_add next 1#u64 <;> simp [ssh_engine.name, lift, hc]
+
+theorem names_advance (next id after : U64)
+    (h : ssh_engine.name next = ok (some (id, after))) :
+    id = next ∧ after.val = next.val + 1 := by
+  have spec := U64.checked_add_bv_spec next 1#u64
+  simp only [ssh_engine.name, lift, bind_ok] at h
+  cases hc : U64.checked_add next 1#u64 with
+  | none => simp [hc] at h
+  | some value =>
+    simp [hc] at h
+    rcases h with ⟨rfl, rfl⟩
+    simp only [hc] at spec
+    constructor
+    · rfl
+    · scalar_tac
+
+theorem names_never_wrap (next : U64) (h : next.val = 2^64-1) :
+    ssh_engine.name next = ok none := by
+  have spec := U64.checked_add_bv_spec next 1#u64
+  simp only [ssh_engine.name, lift, bind_ok]
+  cases hc : U64.checked_add next 1#u64 with
+  | none => rfl
+  | some value =>
+    simp only [hc] at spec
+    scalar_tac
+
+theorem grant_total (window buffered credit capacity : U32) :
+    ∃ result, ssh_engine.grant window buffered credit capacity = ok result := by
+  cases hr : U32.checked_sub capacity buffered with
+  | none => simp [ssh_engine.grant, lift, hr]
+  | some room =>
+    by_cases hc : window.val < room.val <;> simp [ssh_engine.grant, lift, hr, hc]
+
+theorem grant_exact (window buffered credit capacity more : U32)
+    (h : ssh_engine.grant window buffered credit capacity = ok (some more)) :
+    credit.val + more.val = min window.val (capacity.val - buffered.val) ∧
+    credit.val + more.val ≤ window.val ∧
+    buffered.val + credit.val + more.val ≤ capacity.val := by
+  have roomSpec := U32.checked_sub_bv_spec capacity buffered
+  cases hr : U32.checked_sub capacity buffered with
+  | none => simp [ssh_engine.grant, lift, hr] at h
+  | some room =>
+    simp only [hr] at roomSpec
+    by_cases hc : window.val < room.val
+    · have spec := U32.checked_sub_bv_spec window credit
+      simp [ssh_engine.grant, lift, hr, hc] at h
+      simp only [h] at spec
+      scalar_tac
+    · have spec := U32.checked_sub_bv_spec room credit
+      simp [ssh_engine.grant, lift, hr, hc] at h
+      simp only [h] at spec
+      scalar_tac
+
+theorem grant_succeeds (window buffered credit capacity : U32)
+    (hb : buffered.val + credit.val ≤ capacity.val)
+    (hw : credit.val ≤ window.val) :
+    ∃ more, ssh_engine.grant window buffered credit capacity = ok (some more) := by
+  have roomSpec := U32.checked_sub_bv_spec capacity buffered
+  cases hr : U32.checked_sub capacity buffered with
+  | none =>
+    simp only [hr] at roomSpec
+    omega
+  | some room =>
+    simp only [hr] at roomSpec
+    by_cases hc : window.val < room.val
+    · have spec := U32.checked_sub_bv_spec window credit
+      cases hs : U32.checked_sub window credit with
+      | none => simp only [hs] at spec; omega
+      | some more => exact ⟨more, by simp [ssh_engine.grant, lift, hr, hc, hs]⟩
+    · have spec := U32.checked_sub_bv_spec room credit
+      cases hs : U32.checked_sub room credit with
+      | none => simp only [hs] at spec; omega
+      | some more => exact ⟨more, by simp [ssh_engine.grant, lift, hr, hc, hs]⟩
+
+theorem channel_preserves_credit (packet : Nat) (before after : SshSpec.Channel)
+    (input : SshSpec.ChannelMessage) (h : SshSpec.Credit before)
+    (step : SshSpec.ChannelStep packet before input (some after)) :
+    SshSpec.Credit after := by
+  cases step <;> simp_all [SshSpec.Credit] <;> omega
+
+theorem delivered_data_requires_read_credit (packet : Nat) (before after : SshSpec.Channel)
+    (bytes : Nat)
+    (step : SshSpec.ChannelStep packet before (.delivered bytes) (some after)) :
+    bytes ≤ before.readCredit ∧ bytes ≤ before.buffered ∧
+    after.readCredit + bytes = before.readCredit := by
+  cases step <;> simp_all
+
+theorem a_decision_has_only_one_answer (password : Bool) (now id : Nat) (first second : Bool) (q : SshSpec.Pending) :
+    SshSpec.decideQuestion password now id second (SshSpec.decideQuestion password now id first q) =
+      SshSpec.decideQuestion password now id first q := by
+  unfold SshSpec.decideQuestion
+  split <;> simp_all
+
+theorem a_late_answer_does_nothing (password : Bool) (now id : Nat) (accepted : Bool) (q : SshSpec.Pending)
+    (h : q.deadline ≤ now) :
+    SshSpec.decideQuestion password now id accepted q = q := by
+  simp [SshSpec.decideQuestion, show ¬now < q.deadline by omega]
+
+theorem a_dead_name_does_nothing (password : Bool) (now id : Nat) (accepted : Bool) (q : SshSpec.Pending)
+    (h : q.id ≠ id) :
+    SshSpec.decideQuestion password now id accepted q = q := by
+  simp [SshSpec.decideQuestion, h]
+
+theorem a_wrong_answer_kind_does_nothing (password : Bool) (now id : Nat) (accepted : Bool)
+    (q : SshSpec.Pending) (h : q.owner.isNone ≠ password) :
+    SshSpec.decideQuestion password now id accepted q = q := by
+  simp [SshSpec.decideQuestion, h]
+
+theorem decisions_do_not_grow_the_table (password : Bool) (now id : Nat) (accepted : Bool) (pending : List SshSpec.Pending) :
+    (SshSpec.answer password now id accepted pending).length = pending.length := by
+  simp [SshSpec.answer]
+
+theorem timeouts_do_not_grow_the_table (now : Nat) (pending : List SshSpec.Pending) :
+    (SshSpec.expire now pending).length ≤ pending.length := by
+  unfold SshSpec.expire
+  split
+  · simp
+  · exact List.length_filter_le _ _
+
+theorem open_uses_a_fresh_name (before after : SshSpec.State) (c old : SshSpec.Channel)
+    (step : SshSpec.Open before c after) (member : old ∈ before.channels) :
+    old.localId < c.localId ∧ c.localId < after.nextChannel := by
+  cases step with
+  | session hp ha hr hs hc hw hn hi hl hm he hz hf =>
+    have fresh := (hn old member).2
+    simp_all
+
+
 end SshProofs

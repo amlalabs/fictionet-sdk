@@ -107,27 +107,31 @@ impl Header {
         }
         let mut parser = Options::new();
         let mut piece = Piece::new(options);
-        while !piece.is_empty() {
+        let mut result = Ok(());
+        while !piece.is_empty() && result.is_ok() {
             parser.step(Time(0), &mut piece);
             if let Some(fed) = parser.next() {
-                if let Fed::More(OptionEvent::Option(option)) = fed? {
-                    match option {
+                result = match fed {
+                    Err(error) => Err(error),
+                    Ok(Fed::More(OptionEvent::Option(option))) => match option {
                         TcpOption::MaximumSegmentSize(_) | TcpOption::WindowScale(_)
                             if self.flags & flags::SYN == 0 =>
                         {
-                            return Err(Error::Value);
+                            Err(Error::Value)
                         }
-                        TcpOption::WindowScale(shift) if shift > 14 => return Err(Error::Value),
+                        TcpOption::WindowScale(shift) if shift > 14 => Err(Error::Value),
                         TcpOption::Timestamp { echo, .. }
                             if self.flags & flags::ACK == 0 && echo != 0 =>
                         {
-                            return Err(Error::Value);
+                            Err(Error::Value)
                         }
-                        _ => {}
-                    }
-                }
+                        _ => Ok(()),
+                    },
+                    Ok(_) => Ok(()),
+                };
             }
         }
+        result?;
         parser.end()?;
         let length = HEADER_LEN.checked_add(options.len()).ok_or(Error::Length)?;
         let offset = u8::try_from(length / 4).map_err(|_| Error::Length)?;
