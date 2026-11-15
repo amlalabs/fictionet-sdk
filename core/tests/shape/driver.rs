@@ -440,10 +440,19 @@ fn either_and_then_preserve_a_wait_until_the_allocation_completes() -> Result<()
 
 #[test]
 fn a_ready_wait_is_copied_with_its_account_and_owned_independently() -> Result<(), &'static str> {
-    let mut world = Driver::new(Allocation::default(), Mem::heap(fictionet_core::Size::Small.bytes()));
+    let mut world = Driver::new(
+        Allocation::default(),
+        Mem::heap(fictionet_core::Size::Small.bytes()),
+    );
     let root = world.mem.root();
-    let account = world.mem.open(root, 0, fictionet_core::Size::Small.bytes()).ok_or("missing account")?;
-    let blocker = world.mem.grant(root, fictionet_core::Size::Small).ok_or("missing buffer")?;
+    let account = world
+        .mem
+        .open(root, 0, fictionet_core::Size::Small.bytes())
+        .ok_or("missing account")?;
+    let blocker = world
+        .mem
+        .grant(root, fictionet_core::Size::Small)
+        .ok_or("missing buffer")?;
     assert!(matches!(
         world.mem.alloc(account, fictionet_core::Size::Small),
         Err(fictionet_core::Refused::Wait)
@@ -452,13 +461,15 @@ fn a_ready_wait_is_copied_with_its_account_and_owned_independently() -> Result<(
     let mut copy = world.clone();
     assert!(world.mem.next_ready());
     assert!(!world.mem.next_ready());
-    let original = mem
+    let original = world
+        .mem
         .alloc(account, fictionet_core::Size::Small)
         .map_err(|_| "unserved wait")?;
     world.mem.close(account);
     assert!(world.mem.holder(&original).is_none());
     assert!(copy.mem.next_ready());
     let copied = copy
+        .mem
         .alloc(account, fictionet_core::Size::Small)
         .map_err(|_| "unserved copied wait")?;
     assert_eq!(copy.mem.holder(&copied), Some(account));

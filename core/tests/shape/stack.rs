@@ -660,3 +660,88 @@ impl Machine for Reply {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn addressed_payloads_keep_all_parts_across_every_boundary() -> Result<(), &'static str> {
+        use super::*;
+        let payload: Vec<u8> = (0..64).collect();
+        let numbered: Vec<u8> = 0u32
+            .to_be_bytes()
+            .into_iter()
+            .chain(payload.iter().copied())
+            .collect();
+        for cut in 0..=numbered.len() {
+            let mut mem = Mem::heap(4096);
+            let mut cx = Cx {
+                now: fictionet_core::Time(0),
+                account: mem.root(),
+            };
+            let mut packet = Packet::new(7u8);
+            for bytes in [numbered.get(..cut), numbered.get(cut..)] {
+                let bytes = bytes.ok_or("invalid cut")?;
+                let mut buffer = mem.grant(cx.account, Size::Small).ok_or("missing buffer")?;
+                if mem.append(&mut buffer, bytes) != bytes.len() {
+                    return Err("short write");
+                }
+                packet
+                    .push_back(&mut mem, buffer)
+                    .map_err(|_| "missing chain storage")?;
+            }
+            let mut reorder = Reorder::default();
+            let mut next = reorder
+                .step(&mut mem, &mut cx, Input::Below(Rise::Item(packet)))
+                .next;
+            let mut received = Vec::new();
+            while next.above.gives != Gives::Nothing {
+                let output = reorder.step(&mut mem, &mut cx, Input::PullUp(Takes::Next));
+                next = output.next;
+                let Gave::Up(Rise::Item(Bytes::Data(buffer))) = output.gave else {
+                    return Err("missing stream bytes");
+                };
+                received.extend_from_slice(mem.bytes(&buffer));
+                mem.free(buffer);
+            }
+            assert!(received.iter().eq(payload.iter()));
+            assert!(mem.used(cx.account) == 0 && mem.audit().is_ok());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_frame_preserves_an_addressed_packets_whole_chain() -> Result<(), &'static str> {
+        use super::*;
+        let payload: Vec<u8> = (0..64).collect();
+        for cut in 0..=payload.len() {
+            let mut mem = Mem::heap(4096);
+            let mut cx = Cx {
+                now: fictionet_core::Time(0),
+                account: mem.root(),
+            };
+            let address = 7u8;
+            let mut packet = Packet::new(address);
+            for bytes in [payload.get(..cut), payload.get(cut..)] {
+                let bytes = bytes.ok_or("invalid cut")?;
+                let mut buffer = mem.grant(cx.account, Size::Small).ok_or("missing buffer")?;
+                if mem.append(&mut buffer, bytes) != bytes.len() {
+                    return Err("short write");
+                }
+                packet
+                    .push_back(&mut mem, buffer)
+                    .map_err(|_| "missing chain storage")?;
+            }
+            let mut wire = Wire::default();
+            wire.step(&mut mem, &mut cx, Input::Above(packet));
+            let output = wire.step(&mut mem, &mut cx, Input::PullDown(Takes::Next));
+            let Gave::Down(frame) = output.gave else {
+                return Err("missing frame");
+            };
+            let (peer, bytes) = mem.bytes(&frame).split_first().ok_or("missing address")?;
+            assert!(*peer == address && bytes.iter().eq(payload.iter()));
+            mem.free(frame);
+            assert!(mem.used(cx.account) == 0 && mem.audit().is_ok());
+        }
+        Ok(())
+    }
+}

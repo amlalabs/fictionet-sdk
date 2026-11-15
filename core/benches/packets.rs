@@ -23,7 +23,7 @@ use divan::counter::ItemsCount;
 use divan::{AllocProfiler, Bencher};
 use fictionet_core::{
     Buffer, Cx, Driver, Each, Gave, Gives, In, Input, Machine, Mem, Next, Out, Output, Over, Rise,
-    Side, Takes, Time, Told,
+    Side, Takes, Time,
 };
 use fictionet_core::{Packet, Size};
 
@@ -45,6 +45,10 @@ const MEMORY: usize = 1 << 16;
 const HEADER: [u8; 4] = [0xF1, 0xC7, 0x10, 0x4E];
 
 fn main() {
+    if let Err(error) = addressed_packet_storage() {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
     divan::main();
 }
 
@@ -80,7 +84,6 @@ fn one_buffer_packet(bencher: Bencher) {
         });
 }
 
-#[divan::bench(sample_count = 1, sample_size = 1)]
 fn addressed_packet_storage() -> Result<(), &'static str> {
     let mut mem = Mem::heap(4096);
     let root = mem.root();

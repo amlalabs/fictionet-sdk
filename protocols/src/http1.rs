@@ -661,6 +661,8 @@ impl<const CAP: usize> Parse for Message<CAP> {
         self.reader = Reader::new(self.reader.side);
     }
 
+    /// Shows events on the bytes they came from. A line split across inputs
+    /// places its retained fields on the available span of that line.
     fn show<V: View>(&self, found: &Event, place: Place<'_>, view: &mut V) {
         let held = self.held();
         let at = place.at;
@@ -771,12 +773,6 @@ fn show_field<V: View>(
     view.field(Name::Is("value"), span, text);
     view.close();
 }
-
-/// Each event is shown on the bytes it was read from: a start line or a
-/// field line as a group with its parts inside, the end of the head as
-/// how the body is framed, and a piece of the body as its bytes. A line
-/// that was cut across inputs is in none of them whole, so each of its
-/// parts is placed on all the bytes of the line that the viewer has.
 
 #[cfg(test)]
 mod tests {

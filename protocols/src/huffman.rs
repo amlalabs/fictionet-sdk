@@ -220,6 +220,8 @@ impl Parse for Decode {
         *self = Decode::new();
     }
 
+    /// Shows the text completed by these bytes. A code may start in an
+    /// earlier input; an empty output ending the string shows nothing.
     fn show<V: View>(&self, found: &Decoded, place: Place<'_>, view: &mut V) {
         let text = found.as_slice();
         if !text.is_empty() {
@@ -227,10 +229,6 @@ impl Parse for Decode {
         }
     }
 }
-
-/// The text a run of coded bytes completed, on those bytes. A code may
-/// start in the bytes before, so the bytes are not the text's alone. The
-/// empty output that ends a string shows nothing.
 
 /// Writes the code of a string, padded to a whole byte.
 #[derive(Clone, Copy, Debug)]
