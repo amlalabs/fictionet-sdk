@@ -697,6 +697,7 @@ version = "0.1.0"
 dependencies = [
  "etherparse",
  "fictionet-codec",
+ "fictionet-core",
  "hickory-proto",
  "httparse",
  "mptcp-rs",
