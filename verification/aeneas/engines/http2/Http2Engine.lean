@@ -427,7 +427,7 @@ def http2.Http2.local
   match self.role with
   | http2.Role.Client => let i ← stream % 2#u32
                          ok (i = 1#u32)
-  | http2.Role.Server => let i ← stream % 2#u32
+  | http2.Role.Server => let i ← lift (stream &&& 1#u32)
                          ok (i = 0#u32)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::state]: loop body 0:
@@ -498,7 +498,7 @@ def http2.Http2.state
       ok (core.result.Result.Ok state1)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::active_streams]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 222:8-229:9
+    Source: 'engines/src/http2.rs', lines 222:8-231:9
     Visibility: public -/
 @[rust_loop_body]
 def http2.Http2.active_streams_loop.body
@@ -533,7 +533,7 @@ def http2.Http2.active_streams_loop.body
   else ok (done count)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::active_streams]: loop 0:
-    Source: 'engines/src/http2.rs', lines 222:8-229:9
+    Source: 'engines/src/http2.rs', lines 222:8-231:9
     Visibility: public -/
 @[rust_loop]
 def http2.Http2.active_streams_loop
@@ -547,7 +547,7 @@ def http2.Http2.active_streams_loop
     (count, index)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::active_streams]:
-    Source: 'engines/src/http2.rs', lines 219:4-231:5
+    Source: 'engines/src/http2.rs', lines 219:4-233:5
     Visibility: public -/
 @[reducible]
 def http2.Http2.active_streams
@@ -557,7 +557,7 @@ def http2.Http2.active_streams
   http2.Http2.active_streams_loop self «local» 0#u32 0#usize
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::store]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 237:8-246:9 -/
+    Source: 'engines/src/http2.rs', lines 239:8-248:9 -/
 @[rust_loop_body]
 def http2.Http2.store_loop.body
   {N : Std.Usize} (self : http2.Http2 N) (stream : Std.U32) (index : Std.Usize)
@@ -591,7 +591,7 @@ def http2.Http2.store_loop.body
   else ok (done (self, slot, vacant))
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::store]: loop 0:
-    Source: 'engines/src/http2.rs', lines 237:8-246:9 -/
+    Source: 'engines/src/http2.rs', lines 239:8-248:9 -/
 @[rust_loop]
 def http2.Http2.store_loop
   {N : Std.Usize} (self : http2.Http2 N) (stream : Std.U32) (index : Std.Usize)
@@ -604,7 +604,7 @@ def http2.Http2.store_loop
     (index, slot, vacant)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::store]:
-    Source: 'engines/src/http2.rs', lines 233:4-263:5 -/
+    Source: 'engines/src/http2.rs', lines 235:4-265:5 -/
 def http2.Http2.store
   {N : Std.Usize} (self : http2.Http2 N) (stream : Std.U32)
   (state : http2.State) :
@@ -648,7 +648,7 @@ def http2.Http2.store
       ok (true, { self1 with streams := a })
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::remember]:
-    Source: 'engines/src/http2.rs', lines 265:4-271:5 -/
+    Source: 'engines/src/http2.rs', lines 267:4-273:5 -/
 def http2.Http2.remember
   {N : Std.Usize} (self : http2.Http2 N) (stream : Std.U32) :
   Result (http2.Http2 N)
@@ -663,7 +663,7 @@ def http2.Http2.remember
     ok { self with remote_high := i }
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::refuse]:
-    Source: 'engines/src/http2.rs', lines 273:4-281:5 -/
+    Source: 'engines/src/http2.rs', lines 275:4-283:5 -/
 def http2.Http2.refuse
   {N : Std.Usize} (self : http2.Http2 N) (direction : http2.Direction)
   (stream : Std.U32) :
@@ -680,7 +680,7 @@ def http2.Http2.refuse
   else ok (http2.Decision.Refused, self)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::frame]:
-    Source: 'engines/src/http2.rs', lines 283:4-357:5 -/
+    Source: 'engines/src/http2.rs', lines 285:4-359:5 -/
 def http2.Http2.frame
   {N : Std.Usize} (self : http2.Http2 N) (direction : http2.Direction)
   (stream : Std.U32) (message : http2.Message) :
@@ -1487,7 +1487,7 @@ def http2.Http2.frame
     ok (http2.Decision.ConnectionError error, self)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::apply]:
-    Source: 'engines/src/http2.rs', lines 359:4-389:5 -/
+    Source: 'engines/src/http2.rs', lines 361:4-391:5 -/
 def http2.Http2.apply
   {N : Std.Usize} (self : http2.Http2 N) (input : http2.Input) :
   Result (http2.Decision × (http2.Http2 N))
@@ -1530,7 +1530,7 @@ def http2.Http2.apply
     else ok (decision, self1)
 
 /-- [http2_engine::http2::{impl fictionet_core::SM<http2_engine::http2::Input> for http2_engine::http2::Http2<N>}::step]:
-    Source: 'engines/src/http2.rs', lines 393:4-405:5
+    Source: 'engines/src/http2.rs', lines 395:4-407:5
     Visibility: public -/
 def http2.Http2.Insts.Fictionet_coreSMInput.step
   {I : Type _} {N : Std.Usize} (fictionet_coreSourceIInputInst :
@@ -1551,7 +1551,7 @@ def http2.Http2.Insts.Fictionet_coreSMInput.step
         inputs1)
 
 /-- Trait implementation: [http2_engine::http2::{impl fictionet_core::SM<http2_engine::http2::Input> for http2_engine::http2::Http2<N>}]
-    Source: 'engines/src/http2.rs', lines 392:0-406:1 -/
+    Source: 'engines/src/http2.rs', lines 394:0-408:1 -/
 @[reducible]
 def http2.Http2.Insts.Fictionet_coreSMInput (N : Std.Usize) : fictionet_core.SM
   (http2.Http2 N) http2.Input := {
@@ -1561,7 +1561,7 @@ def http2.Http2.Insts.Fictionet_coreSMInput (N : Std.Usize) : fictionet_core.SM
 }
 
 /-- [http2_engine::http2::{impl fictionet_core::Source<http2_engine::http2::Output> for http2_engine::http2::Http2<N>}::next]:
-    Source: 'engines/src/http2.rs', lines 409:4-411:5
+    Source: 'engines/src/http2.rs', lines 411:4-413:5
     Visibility: public -/
 def http2.Http2.Insts.Fictionet_coreSourceOutput.next
   {N : Std.Usize} (self : http2.Http2 N) :
@@ -1571,7 +1571,7 @@ def http2.Http2.Insts.Fictionet_coreSourceOutput.next
   ok (o, { self with output := o1 })
 
 /-- Trait implementation: [http2_engine::http2::{impl fictionet_core::Source<http2_engine::http2::Output> for http2_engine::http2::Http2<N>}]
-    Source: 'engines/src/http2.rs', lines 408:0-412:1 -/
+    Source: 'engines/src/http2.rs', lines 410:0-414:1 -/
 @[reducible]
 def http2.Http2.Insts.Fictionet_coreSourceOutput (N : Std.Usize) :
   fictionet_core.Source (http2.Http2 N) http2.Output := {
