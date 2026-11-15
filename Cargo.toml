@@ -5,6 +5,7 @@ members = [
     "codec",
     "protocols",
     "crypto",
+    "quic",
     "derive",
     "smoltcp",
 ]

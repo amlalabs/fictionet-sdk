@@ -1,0 +1,21 @@
+# Fictionet's own QUIC, as state machines. So far: loss detection and
+# congestion control (RFC 9002), with NewReno, CUBIC, and BBR.
+[package]
+name = "fictionet-quic"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "QUIC as state machines."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+fictionet-buf = { path = "../buf" }
+fictionet-core = { path = "../core" }
+
+[[test]]
+name = "recovery"
+path = "tests/recovery/main.rs"
