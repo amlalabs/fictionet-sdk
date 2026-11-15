@@ -640,7 +640,7 @@ structure rand_core.Rng (Self : Type _) where
   fill_bytes : Self → Slice Std.U8 → Result (Self × (Slice Std.U8))
 
 /-- [fictionet_core::entropy::Stream]
-    Source: 'core/src/entropy.rs', lines 7:0-11:1
+    Source: 'core/src/entropy.rs', lines 6:0-10:1
     Visibility: public -/
 structure entropy.Stream (R : Type _) where
   rng : R
@@ -648,7 +648,7 @@ structure entropy.Stream (R : Type _) where
   «at» : Std.Usize
 
 /-- [fictionet_core::entropy::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for fictionet_core::entropy::Stream<R>}::from_seed]:
-    Source: 'core/src/entropy.rs', lines 105:4-111:5
+    Source: 'core/src/entropy.rs', lines 102:4-108:5
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
   {R : Type _} (rand_coreseedable_rngSeedableRngRArrayU832Inst :
@@ -661,7 +661,7 @@ def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
   ok { rng := t, bytes := a, «at» := 64#usize }
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}::new]:
-    Source: 'core/src/entropy.rs', lines 15:4-17:5
+    Source: 'core/src/entropy.rs', lines 14:4-16:5
     Visibility: public -/
 def entropy.StreamChaCha20Rng.new
   {T0 : Type _} (coreconvertIntoT0ArrayU832Inst : core.convert.Into T0 (Array
@@ -674,7 +674,7 @@ def entropy.StreamChaCha20Rng.new
     a
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]: loop body 0:
-    Source: 'core/src/entropy.rs', lines 37:8-47:9
+    Source: 'core/src/entropy.rs', lines 23:8-33:9
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.fill_loop.body
@@ -719,7 +719,7 @@ def entropy.Stream.fill_loop.body
   else ok (done (self, out))
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]: loop 0:
-    Source: 'core/src/entropy.rs', lines 37:8-47:9
+    Source: 'core/src/entropy.rs', lines 23:8-33:9
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.fill_loop
@@ -733,7 +733,7 @@ def entropy.Stream.fill_loop
     (self, out, written)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]:
-    Source: 'core/src/entropy.rs', lines 35:4-48:5
+    Source: 'core/src/entropy.rs', lines 21:4-34:5
     Visibility: public -/
 @[reducible]
 def entropy.Stream.fill
@@ -744,7 +744,7 @@ def entropy.Stream.fill
   entropy.Stream.fill_loop rand_coreRngInst self out 0#usize
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_u64]:
-    Source: 'core/src/entropy.rs', lines 51:4-55:5
+    Source: 'core/src/entropy.rs', lines 37:4-41:5
     Visibility: public -/
 def entropy.Stream.random_u64
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
@@ -758,7 +758,7 @@ def entropy.Stream.random_u64
   ok (i, self1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]: loop body 0:
-    Source: 'core/src/entropy.rs', lines 69:8-74:9
+    Source: 'core/src/entropy.rs', lines 55:8-60:9
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.random_below_loop.body
@@ -772,7 +772,7 @@ def entropy.Stream.random_below_loop.body
   else ok (cont self1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]: loop 0:
-    Source: 'core/src/entropy.rs', lines 69:8-74:9
+    Source: 'core/src/entropy.rs', lines 55:8-60:9
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.random_below_loop
@@ -786,7 +786,7 @@ def entropy.Stream.random_below_loop
     self
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]:
-    Source: 'core/src/entropy.rs', lines 64:4-75:5
+    Source: 'core/src/entropy.rs', lines 50:4-61:5
     Visibility: public -/
 def entropy.Stream.random_below
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
@@ -803,8 +803,27 @@ def entropy.Stream.random_below
     let i1 ← value % bound
     ok (i1, self1)
 
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fork]:
+    Source: 'core/src/entropy.rs', lines 68:4-72:5
+    Visibility: public -/
+def entropy.Stream.fork
+  {R : Type _} (rand_coreRngInst : rand_core.Rng R)
+  (rand_coreseedable_rngSeedableRngRArrayU832Inst :
+  rand_core.seedable_rng.SeedableRng R (Array Std.U8 32#usize))
+  (self : entropy.Stream R) :
+  Result ((entropy.Stream R) × (entropy.Stream R))
+  := do
+  let seed := Array.repeat 32#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut seed)
+  let (self1, s1) ← entropy.Stream.fill rand_coreRngInst self s
+  let seed1 := to_slice_mut_back s1
+  let s2 ←
+    entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
+      rand_coreseedable_rngSeedableRngRArrayU832Inst seed1
+  ok (s2, self1)
+
 /-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_fill_bytes]:
-    Source: 'core/src/entropy.rs', lines 91:4-94:5
+    Source: 'core/src/entropy.rs', lines 88:4-91:5
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreTryRngNever.try_fill_bytes
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
@@ -816,7 +835,7 @@ def entropy.Stream.Insts.Rand_coreTryRngNever.try_fill_bytes
   ok (core.result.Result.Ok (), self1, bytes1)
 
 /-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_next_u64]:
-    Source: 'core/src/entropy.rs', lines 87:4-89:5
+    Source: 'core/src/entropy.rs', lines 84:4-86:5
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u64
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
@@ -826,7 +845,7 @@ def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u64
   ok (core.result.Result.Ok i, self1)
 
 /-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_next_u32]:
-    Source: 'core/src/entropy.rs', lines 81:4-85:5
+    Source: 'core/src/entropy.rs', lines 78:4-82:5
     Visibility: public -/
 def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u32
   {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
@@ -840,7 +859,7 @@ def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u32
   ok (core.result.Result.Ok i, self1)
 
 /-- Trait implementation: [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 78:0-95:1 -/
+    Source: 'core/src/entropy.rs', lines 75:0-92:1 -/
 @[reducible]
 def entropy.Stream.Insts.Rand_coreTryRngNever {R : Type _} (rand_coreRngInst :
   rand_core.Rng R) : rand_core.TryRng (entropy.Stream R) Never := {
@@ -854,7 +873,7 @@ def entropy.Stream.Insts.Rand_coreTryRngNever {R : Type _} (rand_coreRngInst :
 }
 
 /-- Trait implementation: [fictionet_core::entropy::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 102:0-112:1 -/
+    Source: 'core/src/entropy.rs', lines 99:0-109:1 -/
 @[reducible]
 def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832 {R : Type _}
   (rand_coreseedable_rngSeedableRngRArrayU832Inst :
@@ -874,7 +893,7 @@ def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832 {R : Type _}
 }
 
 /-- [fictionet_core::entropy::{impl core::fmt::Debug for fictionet_core::entropy::Stream<R>}::fmt]:
-    Source: 'core/src/entropy.rs', lines 115:4-117:5
+    Source: 'core/src/entropy.rs', lines 112:4-114:5
     Visibility: public -/
 def entropy.Stream.Insts.CoreFmtDebug.fmt
   {R : Type _} (self : entropy.Stream R) (f : core.fmt.Formatter) :
@@ -889,7 +908,7 @@ def entropy.Stream.Insts.CoreFmtDebug.fmt
   ok (r, f1)
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::fmt::Debug for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 114:0-118:1 -/
+    Source: 'core/src/entropy.rs', lines 111:0-115:1 -/
 @[reducible]
 def entropy.Stream.Insts.CoreFmtDebug (R : Type _) : core.fmt.Debug
   (entropy.Stream R) := {
@@ -897,7 +916,7 @@ def entropy.Stream.Insts.CoreFmtDebug (R : Type _) : core.fmt.Debug
 }
 
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}::eq]:
-    Source: 'core/src/entropy.rs', lines 122:4-124:5
+    Source: 'core/src/entropy.rs', lines 119:4-121:5
     Visibility: public -/
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
   {R : Type _} (corecmpPartialEqInst : core.cmp.PartialEq R R)
@@ -919,7 +938,7 @@ def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs', lines 121:0-125:1 -/
+    Source: 'core/src/entropy.rs', lines 118:0-122:1 -/
 @[reducible]
 def entropy.Stream.Insts.CoreCmpPartialEqStream {R : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq R R) : core.cmp.PartialEq
@@ -928,7 +947,7 @@ def entropy.Stream.Insts.CoreCmpPartialEqStream {R : Type _}
 }
 
 /-- [fictionet_core::entropy::{impl core::hash::Hash for fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}::hash]:
-    Source: 'core/src/entropy.rs', lines 130:4-135:5
+    Source: 'core/src/entropy.rs', lines 127:4-132:5
     Visibility: public -/
 def entropy.StreamChaCha20Rng.Insts.CoreHashHash.hash
   {H : Type _} (corehashHasherInst : core.hash.Hasher H)
@@ -951,7 +970,7 @@ def entropy.StreamChaCha20Rng.Insts.CoreHashHash.hash
     state3
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::hash::Hash for fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}]
-    Source: 'core/src/entropy.rs', lines 129:0-136:1 -/
+    Source: 'core/src/entropy.rs', lines 126:0-133:1 -/
 @[reducible]
 def entropy.StreamChaCha20Rng.Insts.CoreHashHash : core.hash.Hash
   (entropy.Stream rand_chacha.chacha.ChaCha20Rng) := {
