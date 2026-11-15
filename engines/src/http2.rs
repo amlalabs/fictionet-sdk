@@ -63,6 +63,7 @@ pub enum Command {
     Open { end_stream: bool },
     Promise { stream: u32 },
     Answer { stream: u32, end_stream: bool },
+    Accept { stream: u32 },
     Reject { stream: u32 },
     Write { stream: u32, bytes: Vec<u8> },
     Read { stream: u32, more: usize },
@@ -192,16 +193,21 @@ fn grant(queued: u32, credit: u32, window: i64, connection: u32) -> u32 {
 }
 
 fn written(credit: u32, bytes: usize) -> Option<u32> {
-    if bytes > credit as usize { None } else { Some(credit.saturating_sub(bytes as u32)) }
+    if bytes > credit as usize {
+        None
+    } else {
+        Some(credit.saturating_sub(bytes as u32))
+    }
 }
 
 fn window_update(window: i64, more: u32) -> Result<i64, ErrorCode> {
     if more == 0 || more > MAX_WINDOW {
         return Err(ErrorCode::ProtocolError);
     }
-    let next = window
-        .checked_add(more as i64)
-        .ok_or(ErrorCode::FlowControlError)?;
+    let next = match window.checked_add(more as i64) {
+        Some(next) => next,
+        None => return Err(ErrorCode::FlowControlError),
+    };
     if next > MAX_WINDOW as i64 {
         Err(ErrorCode::FlowControlError)
     } else {
@@ -214,9 +220,10 @@ fn initial_window(window: i64, old: u32, new: u32) -> Result<i64, ErrorCode> {
         return Err(ErrorCode::FlowControlError);
     }
     let delta = (new as i64).saturating_sub(old as i64);
-    let next = window
-        .checked_add(delta)
-        .ok_or(ErrorCode::FlowControlError)?;
+    let next = match window.checked_add(delta) {
+        Some(next) => next,
+        None => return Err(ErrorCode::FlowControlError),
+    };
     if next > MAX_WINDOW as i64 {
         Err(ErrorCode::FlowControlError)
     } else {
@@ -228,8 +235,16 @@ fn received(window: u32, bytes: usize, padding: u16) -> Result<u32, ErrorCode> {
     if padding > 256 {
         return Err(ErrorCode::FrameSizeError);
     }
-    if bytes > window as usize { return Err(ErrorCode::FlowControlError); }
-    window.saturating_sub(bytes as u32).checked_sub(padding as u32).ok_or(ErrorCode::FlowControlError)
+    if bytes > window as usize {
+        return Err(ErrorCode::FlowControlError);
+    }
+    match window
+        .saturating_sub(bytes as u32)
+        .checked_sub(padding as u32)
+    {
+        Some(next) => Ok(next),
+        None => Err(ErrorCode::FlowControlError),
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -811,6 +826,8 @@ impl<const N: usize> Http2<N> {
                                         parent: stream,
                                         state: State::ReservedRemote,
                                         promised: true,
+                                        pending: true,
+                                        deadline: now.0.saturating_add(self.timeout),
                                         send_window: i64::from(self.initial_send),
                                         ..Slot::EMPTY
                                     },
@@ -830,11 +847,14 @@ impl<const N: usize> Http2<N> {
                 self.open(end_stream, 0);
             }
             Command::Promise { stream } => {
-                self.open(false, stream);
+                if self.role == Role::Server && stream != 0 {
+                    self.open(false, stream);
+                }
             }
             command => {
                 let id = match &command {
                     Command::Answer { stream, .. }
+                    | Command::Accept { stream }
                     | Command::Reject { stream }
                     | Command::Write { stream, .. }
                     | Command::Read { stream, .. }
@@ -849,6 +869,19 @@ impl<const N: usize> Http2<N> {
                 let Some(mut slot) = self.slots.get(i).copied() else {
                     return;
                 };
+                if matches!(command, Command::Accept { .. }) {
+                    if slot.pending && slot.parent != 0 && !self.local(id) && !slot.promised {
+                        slot.pending = false;
+                        self.put(i, slot);
+                    }
+                    return;
+                }
+                if matches!(command, Command::Reject { .. }) {
+                    if slot.pending {
+                        self.reset(i, ErrorCode::RefusedStream, true);
+                    }
+                    return;
+                }
                 if matches!(slot.state, State::Closed | State::Refused) {
                     // A naturally closed stream may still have unread bytes.
                     if let Command::Read { more, .. } = command {
@@ -882,12 +915,6 @@ impl<const N: usize> Http2<N> {
                             slot.pending = false;
                             slot.headers_out = Some(end_stream);
                         }
-                    }
-                    Command::Reject { .. } => {
-                        if slot.pending {
-                            self.reset(i, ErrorCode::RefusedStream, true);
-                        }
-                        return;
                     }
                     Command::Reset { .. } => {
                         self.reset(i, ErrorCode::Cancel, true);
@@ -967,7 +994,10 @@ impl<const N: usize> Http2<N> {
                     .min(16_384)
                     .min(slot.send_window as usize)
                     .min(self.send_window as usize);
-                let tx = self.tx.get_mut(i)?;
+                let tx = match self.tx.get_mut(i) {
+                    Some(tx) => tx,
+                    None => return None,
+                };
                 let mut bytes = core::mem::take(tx);
                 *tx = bytes.split_off(count);
                 slot.send_window = slot.send_window.saturating_sub(count as i64);
@@ -1036,6 +1066,8 @@ impl<const N: usize> Http2<N> {
                 stream,
                 parent: slot.parent,
             };
+        } else if slot.pending && slot.parent != 0 {
+            return None;
         } else if slot.response {
             slot.response = false;
             event = Event::Response { stream };
@@ -1043,7 +1075,10 @@ impl<const N: usize> Http2<N> {
             let unread = self.rx.get(i)?.len();
             if unread != 0 && slot.read_credit != 0 {
                 let count = unread.min(slot.read_credit);
-                let rx = self.rx.get_mut(i)?;
+                let rx = match self.rx.get_mut(i) {
+                    Some(rx) => rx,
+                    None => return None,
+                };
                 let mut bytes = core::mem::take(rx);
                 *rx = bytes.split_off(count);
                 slot.read_credit = slot.read_credit.saturating_sub(count);

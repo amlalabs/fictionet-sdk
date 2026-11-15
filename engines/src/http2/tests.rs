@@ -535,3 +535,114 @@ fn invalid_windows_and_excess_receive_data_have_correct_error_scope() {
     );
     assert!(matches!(m.error, Some(ErrorCode::FlowControlError)));
 }
+
+#[test]
+fn promises_need_a_live_server_parent_and_reset_is_the_last_event() {
+    for role in [Role::Client, Role::Server] {
+        let mut m = Http2::<3>::new(role, 2, 10);
+        for stream in [0, 1, MAX_WINDOW, u32::MAX] {
+            command(&mut m, Command::Promise { stream });
+            assert!(m.vacancy().1 == m.slots.len());
+            assert!(event(&mut m).is_none() && wire(&mut m).is_none());
+        }
+    }
+    for drain_peer_first in [false, true] {
+        let mut m = Http2::<3>::new(Role::Client, 2, 10);
+        let id = client(&mut m);
+        command(&mut m, Command::Reset { stream: id });
+        if drain_peer_first {
+            assert!(matches!(
+                wire(&mut m),
+                Some(Wire::Frame {
+                    message: Message::Reset { .. },
+                    ..
+                })
+            ));
+            assert!(matches!(event(&mut m), Some(Event::Reset { .. })));
+        } else {
+            assert!(matches!(event(&mut m), Some(Event::Reset { .. })));
+            assert!(matches!(
+                wire(&mut m),
+                Some(Wire::Frame {
+                    message: Message::Reset { .. },
+                    ..
+                })
+            ));
+        }
+        assert!(event(&mut m).is_none() && wire(&mut m).is_none());
+        assert!(m.vacancy().1 == m.slots.len());
+    }
+}
+
+#[test]
+fn pushed_requests_wait_for_one_decision_even_when_the_response_arrives_first() {
+    for accept in [false, true] {
+        let mut m = Http2::<4>::new(Role::Client, 3, 10);
+        let parent = client(&mut m);
+        peer(
+            &mut m,
+            Input::Frame {
+                stream: parent,
+                message: Message::PushPromise { promised: 2 },
+            },
+        );
+        let Some(Event::Promised { stream, .. }) = event(&mut m) else {
+            panic!("push asks for a decision");
+        };
+        command(
+            &mut m,
+            Command::Read {
+                stream,
+                more: usize::MAX,
+            },
+        );
+        let data = alloc::vec![5, 6, 7];
+        peer(&mut m, headers(stream, false));
+        peer(
+            &mut m,
+            Input::Frame {
+                stream,
+                message: Message::Data {
+                    bytes: data.clone(),
+                    padding: 0,
+                    end_stream: true,
+                },
+            },
+        );
+        while let Some(e) = event(&mut m) {
+            assert!(!matches!(
+                e,
+                Event::Response { .. }
+                    | Event::Data { .. }
+                    | Event::End { .. }
+                    | Event::Closed { .. }
+            ));
+        }
+        if accept {
+            command(&mut m, Command::Accept { stream });
+            let mut received = Vec::new();
+            while let Some(e) = event(&mut m) {
+                if let Event::Data { bytes, .. } = e {
+                    received.extend_from_slice(&bytes);
+                }
+            }
+            assert!(received == data);
+            command(&mut m, Command::Accept { stream });
+            assert!(event(&mut m).is_none());
+        } else {
+            SM::<Command>::step(
+                &mut m,
+                Time(11),
+                &mut FromIter(core::iter::once(Command::Accept { stream })),
+            );
+            assert!(matches!(
+                event(&mut m),
+                Some(Event::Reset {
+                    error: ErrorCode::Cancel,
+                    ..
+                })
+            ));
+            assert!(event(&mut m).is_none());
+        }
+    }
+}
