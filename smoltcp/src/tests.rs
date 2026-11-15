@@ -141,17 +141,6 @@ fn exchange(stream: &mut Stream) -> TestResult<Vec<Emission>> {
     let payload = buffer(&mut mem, &second)?;
     client.push(payload, &mut mem).map_err(|_| "send")?;
     let retained = client.held(&mem);
-    let (mut copied_mem, copied_client) = mem.fork(&client);
-    assert!(
-        client
-            .stored()
-            .zip(copied_client.stored())
-            .all(|(original, copied)| {
-                original == copied && mem.bytes(original) == copied_mem.bytes(copied)
-            })
-    );
-    copied_client.dispose(&mut copied_mem);
-    assert!(client.held(&mem) == retained && copied_mem.audit().is_ok());
     transfer(
         &mut client,
         &mut server,
@@ -226,7 +215,7 @@ fn shared_and_stale_buffers_refuse_writes() -> TestResult {
     let mut mem = Mem::heap(16384);
     let account = mem.open(mem.root(), 0, 4096).ok_or("account")?;
     let mut original = buffer(&mut mem, b"shared payload")?;
-    assert!(mem.adopt(&original, account));
+    assert!(original.adopt(&mut mem, account));
     assert!(mem.bytes_mut(&original).is_some());
     let shared = mem.share(&original, mem.root()).ok_or("share")?;
     assert!(mem.bytes_mut(&original).is_none());
@@ -253,13 +242,9 @@ fn socket_slots_release_their_account() -> TestResult {
     assert!(set.changed().any(|changed| changed == handle));
     set.acknowledge_changed(handle);
     assert!(!set.changed().any(|changed| changed == handle));
-    let (mut copy, copied) = mem.fork(&set);
-    copied.dispose(&mut copy);
-    assert_eq!(copy.used(account), 0);
-    assert!(mem.used(account) > copy.used(account));
     set.dispose(&mut mem);
     assert_eq!(mem.used(account), 0);
-    assert!(mem.audit().is_ok() && copy.audit().is_ok());
+    assert!(mem.audit().is_ok());
     Ok(())
 }
 

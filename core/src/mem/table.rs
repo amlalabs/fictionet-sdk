@@ -26,7 +26,7 @@ const FIRST: usize = 4;
 /// A table is not `Clone`: a second table has its own storage, which
 /// someone pays for. [`Table::copy`] makes one and charges for it. A
 /// table is copied without a charge only with its world, by
-/// [`Fork`](crate::Fork).
+/// the world-clone derive.
 #[derive(Debug)]
 pub struct Table<T> {
     items: Vec<T>,
@@ -169,29 +169,6 @@ impl<T> Table<T> {
         if let Some(store) = self.store {
             mem.store_free(store);
         }
-    }
-}
-
-impl<T: Clone> Table<T> {
-    /// A second table with the same values and the same room, held by the
-    /// account that holds this one and charged to it. Nothing, with
-    /// nothing changed, when that account has no room or the heap has
-    /// none.
-    pub fn copy(&self, mem: &mut Mem) -> Option<Table<T>> {
-        let Some(store) = &self.store else {
-            return Some(Table::new(self.account));
-        };
-        let account = mem.holder_of(store.record, store.life)?;
-        let mut items = Vec::new();
-        items.try_reserve_exact(self.room).ok()?;
-        let store = mem.store(account, self.charged())?;
-        items.extend_from_slice(&self.items);
-        Some(Table {
-            items,
-            account,
-            store: Some(store),
-            room: self.room,
-        })
     }
 }
 

@@ -1,8 +1,9 @@
+use core::convert::Infallible;
 use core::num::NonZeroU32;
 
 use fictionet_core::{
-    Buffer, Cx, Driver, Gave, Gives, In, Input, Machine, Mem, Never, Next, Out, Output, Over, Rise,
-    Side, Size, Takes, Time, frames, lab,
+    Buffer, Cx, Driver, Gave, Gives, In, Input, Machine, Mem, Next, Out, Output, Over, Rise, Side,
+    Size, Takes, Time,
 };
 
 // The host creates a frame only when pulled. Unsent traffic stays here as
@@ -13,11 +14,11 @@ struct Host<'a> {
 }
 
 impl Machine for Host<'_> {
-    type FromBelow = frames::Up<Never>;
-    type ToBelow = frames::Down;
-    type FromAbove = Never;
-    type ToAbove = Never;
-    type Fact = Never;
+    type FromBelow = Rise<Buffer, Infallible>;
+    type ToBelow = Buffer;
+    type FromAbove = Infallible;
+    type ToAbove = Infallible;
+    type Fact = Infallible;
 
     fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
@@ -111,11 +112,11 @@ impl Bucket {
 }
 
 impl Machine for Bucket {
-    type FromBelow = frames::Up<Never>;
-    type ToBelow = frames::Down;
-    type FromAbove = frames::Down;
-    type ToAbove = frames::Up<Never>;
-    type Fact = Never;
+    type FromBelow = Rise<Buffer, Infallible>;
+    type ToBelow = Buffer;
+    type FromAbove = Buffer;
+    type ToAbove = Rise<Buffer, Infallible>;
+    type Fact = Infallible;
 
     fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if let Err(error) = self.advance(cx.now) {
@@ -255,7 +256,7 @@ fn fractional_refills_preserve_order_and_obey_the_token_envelope() -> Result<(),
                 let mut previous_len = 0usize;
                 let mut previous_time = Time(0);
                 let mut available = u128::from(capacity) * u128::from(period);
-                lab(&mut world, Time(0), Time(10_000), |at, frame| {
+                world.run_until(Time(0), Time(10_000), |at, frame| {
                     assert!(frame.len() > previous_len);
                     assert!(frame.iter().all(|byte| Some(byte) == frame.first()));
                     assert!(at >= previous_time);

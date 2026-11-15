@@ -652,7 +652,7 @@ fn check_received<O: SegmentOptions>(
 ) -> Verdict {
     if data
         .as_ref()
-        .is_some_and(|buffer| buffer.len() > room || !mem.adopt(buffer, account))
+        .is_some_and(|buffer| buffer.len() > room || !buffer.adopt(mem, account))
         && !matches!(verdict, Verdict::Reset(_))
     {
         let mut reset = Vec::new();
@@ -2887,8 +2887,8 @@ pub(crate) mod test {
         DropX(DropX),
         HoldGap(HoldGap),
     }
-    impl Fork for TestOptions {
-        fn fork(&self, _: &fictionet_core::Forking) -> Self {
+    impl fictionet_core::fork::Fork for TestOptions {
+        fn fork(&self, _: &fictionet_core::fork::Forking) -> Self {
             self.clone()
         }
     }
@@ -5817,106 +5817,6 @@ pub(crate) mod test {
     // =========================================================================================//
     // Tests for the ESTABLISHED state.
     // =========================================================================================//
-
-    /// `s` and a fork of it, each with a context of its own, the fork in a
-    /// budget and pool of its own.
-    fn forked(s: TestSocket) -> (TestSocket, TestSocket) {
-        let (mem, socket) = s.mem.fork(&s.socket);
-        let cx = Context::new(
-            Config {
-                ip_addr: LOCAL_ADDR.into(),
-                initial_seq: (|_, _, _, _: &mut Stream| LOCAL_SEQ.0 as u32) as InitialSeq,
-            },
-            1500,
-            s.cx.now(),
-        )
-        .unwrap();
-        let fork = TestSocket {
-            socket,
-            cx,
-            mem,
-            stream: s.stream.clone(),
-        };
-        (s, fork)
-    }
-
-    #[test]
-    fn a_forked_connection_goes_on_apart_from_the_original() {
-        let mut s = socket_established();
-        // Bytes from the peer, unread, and bytes to it, unacknowledged.
-        send!(
-            s,
-            TcpRepr {
-                seq_number: REMOTE_SEQ + 1,
-                ack_number: Some(LOCAL_SEQ + 1),
-                payload: &b"abcdef"[..],
-                ..SEND_TEMPL
-            }
-        );
-        s.send_slice(b"ghij").unwrap();
-        recv!(
-            s,
-            [TcpRepr {
-                seq_number: LOCAL_SEQ + 1,
-                ack_number: Some(REMOTE_SEQ + 1 + 6),
-                window_len: 58,
-                payload: &b"ghij"[..],
-                ..RECV_TEMPL
-            }]
-        );
-        let used = s.mem.used(s.account);
-        let (mut s, mut fork) = forked(s);
-        // The fork pays for its socket places and copies of the ten bytes,
-        // charged as they are made. It shares no chunk with the original,
-        // whose budget is as it was.
-        assert_eq!(s.mem.used(s.account), used);
-        assert_eq!(fork.mem.used(fork.account), used);
-        for (mine, its) in s.rx.unread().zip(fork.rx.unread()) {
-            assert_ne!(s.mem.bytes(mine).as_ptr(), fork.mem.bytes(its).as_ptr());
-        }
-
-        // The fork reads the bytes and has its own acknowledged.
-        let mut bytes = [0; 6];
-        assert_eq!(fork.recv_slice(&mut bytes), Ok(6));
-        assert_eq!(&bytes, b"abcdef");
-        send!(
-            fork,
-            TcpRepr {
-                seq_number: REMOTE_SEQ + 1 + 6,
-                ack_number: Some(LOCAL_SEQ + 1 + 4),
-                ..SEND_TEMPL
-            }
-        );
-        assert_eq!(fork.tx.len(), 0);
-
-        // The original still holds both, and sends what it held as before.
-        assert_eq!(s.state(), State::Established);
-        assert_eq!(s.tx.len(), 4);
-        assert_eq!(s.rx.len(), 6);
-        let mut bytes = [0; 6];
-        assert_eq!(s.recv_slice(&mut bytes), Ok(6));
-        assert_eq!(&bytes, b"abcdef");
-        s.send_slice(b"kl").unwrap();
-        fork.send_slice(b"mn").unwrap();
-        recv!(
-            fork,
-            [TcpRepr {
-                seq_number: LOCAL_SEQ + 1 + 4,
-                ack_number: Some(REMOTE_SEQ + 1 + 6),
-                payload: &b"mn"[..],
-                ..RECV_TEMPL
-            }]
-        );
-        send!(
-            s,
-            TcpRepr {
-                seq_number: REMOTE_SEQ + 1 + 6,
-                ack_number: Some(LOCAL_SEQ + 1 + 4),
-                ..SEND_TEMPL
-            }
-        );
-        assert_eq!(s.tx.len(), 2);
-    }
 
     #[test]
     fn test_established_recv() {

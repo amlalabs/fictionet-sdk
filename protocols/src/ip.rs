@@ -4,6 +4,8 @@
 //! These codecs end at the header boundary. Payload framing, extension
 //! ordering, forwarding and reassembly belong to the caller.
 
+use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
+
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse, layout};
@@ -158,6 +160,63 @@ impl Parse for ReadIpv4 {
 
     fn reset(&mut self) {
         *self = Self::new();
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        view.open(Name::Is("ipv4"), place.at);
+        view.field(
+            Name::Is("traffic_class"),
+            place.at,
+            ViewValue::Number(u128::from(found.traffic_class)),
+        );
+        view.field(
+            Name::Is("payload_length"),
+            place.at,
+            ViewValue::Number(u128::from(found.payload_length)),
+        );
+        view.field(
+            Name::Is("identification"),
+            place.at,
+            ViewValue::Number(u128::from(found.identification)),
+        );
+        view.field(
+            Name::Is("fragment_offset"),
+            place.at,
+            ViewValue::Number(u128::from(found.fragment_offset)),
+        );
+        view.field(
+            Name::Is("ttl"),
+            place.at,
+            ViewValue::Number(u128::from(found.ttl)),
+        );
+        view.field(
+            Name::Is("protocol"),
+            place.at,
+            ViewValue::Number(u128::from(found.protocol)),
+        );
+        view.field(
+            Name::Is("dont_fragment"),
+            place.at,
+            ViewValue::Flag(found.dont_fragment),
+        );
+        view.field(
+            Name::Is("more_fragments"),
+            place.at,
+            ViewValue::Flag(found.more_fragments),
+        );
+        view.field(
+            Name::Is("source"),
+            place.at,
+            ViewValue::Bytes(&found.source),
+        );
+        view.field(
+            Name::Is("destination"),
+            place.at,
+            ViewValue::Bytes(&found.destination),
+        );
+        let span = place.span(found.options);
+        view.field(Name::Is("options"), span, place.bytes(span));
+        view.close();
     }
 }
 
@@ -433,6 +492,106 @@ impl Parse for ReadExtension {
 
     fn reset(&mut self) {
         *self = Self::new(self.kind);
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        match found {
+            Extension::HopByHop {
+                next_header,
+                options,
+            }
+            | Extension::DestinationOptions {
+                next_header,
+                options,
+            } => {
+                view.open(Name::Is("options"), place.at);
+                view.field(
+                    Name::Is("next_header"),
+                    place.at,
+                    ViewValue::Number(u128::from(*next_header)),
+                );
+                let span = place.span(*options);
+                view.field(Name::Is("options"), span, place.bytes(span));
+                view.close();
+            }
+            Extension::Routing {
+                next_header,
+                routing_type,
+                segments_left,
+                data,
+            } => {
+                view.open(Name::Is("routing"), place.at);
+                view.field(
+                    Name::Is("next_header"),
+                    place.at,
+                    ViewValue::Number(u128::from(*next_header)),
+                );
+                view.field(
+                    Name::Is("routing_type"),
+                    place.at,
+                    ViewValue::Number(u128::from(*routing_type)),
+                );
+                view.field(
+                    Name::Is("segments_left"),
+                    place.at,
+                    ViewValue::Number(u128::from(*segments_left)),
+                );
+                let span = place.span(*data);
+                view.field(Name::Is("data"), span, place.bytes(span));
+                view.close();
+            }
+            Extension::Fragment {
+                next_header,
+                offset,
+                more,
+                identification,
+            } => {
+                view.open(Name::Is("fragment"), place.at);
+                view.field(
+                    Name::Is("next_header"),
+                    place.at,
+                    ViewValue::Number(u128::from(*next_header)),
+                );
+                view.field(
+                    Name::Is("offset"),
+                    place.at,
+                    ViewValue::Number(u128::from(*offset)),
+                );
+                view.field(
+                    Name::Is("identification"),
+                    place.at,
+                    ViewValue::Number(u128::from(*identification)),
+                );
+                view.field(Name::Is("more"), place.at, ViewValue::Flag(*more));
+                view.close();
+            }
+            Extension::Authentication {
+                next_header,
+                spi,
+                sequence,
+                icv,
+            } => {
+                view.open(Name::Is("authentication"), place.at);
+                view.field(
+                    Name::Is("next_header"),
+                    place.at,
+                    ViewValue::Number(u128::from(*next_header)),
+                );
+                view.field(
+                    Name::Is("spi"),
+                    place.at,
+                    ViewValue::Number(u128::from(*spi)),
+                );
+                view.field(
+                    Name::Is("sequence"),
+                    place.at,
+                    ViewValue::Number(u128::from(*sequence)),
+                );
+                let span = place.span(*icv);
+                view.field(Name::Is("icv"), span, place.bytes(span));
+                view.close();
+            }
+        }
     }
 }
 
