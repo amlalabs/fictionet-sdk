@@ -1,6 +1,5 @@
 [workspace]
 members = [
-    "buf",
     "core",
     "codec",
     "protocols",

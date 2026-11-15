@@ -13,7 +13,6 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
-fictionet-buf = { path = "../buf" }
 fictionet-core = { path = "../core" }
 
 [[test]]

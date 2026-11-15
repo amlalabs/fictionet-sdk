@@ -2,7 +2,7 @@
 
 use crate::time::Instant;
 use crate::wire::{IpAddress, IpEndpoint, TcpSeqNumber};
-use fictionet_buf::Stream;
+use fictionet_core::Stream;
 
 /// Picks a connection's sequence number using the caller's stream.
 pub type InitialSeq = fn(IpEndpoint, IpEndpoint, Instant, &mut Stream) -> u32;
