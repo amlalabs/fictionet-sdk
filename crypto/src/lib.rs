@@ -2,8 +2,11 @@ mod aead;
 mod error;
 mod hash;
 mod kx;
+pub mod quic;
 mod random;
 mod sign;
+pub mod tls12;
+pub mod tls13;
 
 pub use aead::{Aead, Aes128Gcm, Aes256Gcm, ChaCha20Poly1305};
 pub use error::Error;
