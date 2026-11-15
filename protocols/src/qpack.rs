@@ -557,7 +557,7 @@ impl Parse for EncoderStream {
                 value,
             } => {
                 view.open(Name::Is("insert with name reference"), at);
-                show_index(is_static, index, false, place, view);
+                show_index(is_static, index, false, 6, place, view);
                 show_text("value", value, place, view);
                 view.close();
             }
@@ -1122,7 +1122,7 @@ impl Parse for FieldSection {
             }
             Section::Indexed { is_static, index } => {
                 view.open(Name::Is("indexed field line"), at);
-                show_index(is_static, index, true, place, view);
+                show_index(is_static, index, true, 6, place, view);
                 view.close();
             }
             Section::IndexedPostBase(index) => {
@@ -1137,7 +1137,7 @@ impl Parse for FieldSection {
             } => {
                 view.open(Name::Is("literal field line with name reference"), at);
                 never(never_indexed, view);
-                show_index(is_static, index, false, place, view);
+                show_index(is_static, index, false, 4, place, view);
                 show_text("value", value, place, view);
                 view.close();
             }
@@ -1661,32 +1661,54 @@ impl Table {
 /// Shows an index into the static or the dynamic table: whether it is
 /// static, the index as sent, and for a static entry its name, and its
 /// value too if the line stands for both.
-fn show_index<V: View>(is_static: bool, index: u64, both: bool, at: Place<'_>, view: &mut V) {
-    let at = Place {
-        at: Span {
-            start: at.at.start,
-            end: at.at.start,
-        },
-        ..at
+fn show_index<V: View>(
+    is_static: bool,
+    index: u64,
+    both: bool,
+    prefix: u8,
+    at: Place<'_>,
+    view: &mut V,
+) {
+    let mut bytes = fictionet_core::Piece::new(at.at.of(at.input).unwrap_or_default());
+    Integer::new(prefix).step(Time(0), &mut bytes);
+    let span = Span {
+        start: at.at.start,
+        end: at.at.start.saturating_add(bytes.start()),
     };
-    view.field(Name::Is("static"), at.at, Value::Flag(is_static));
-    view.field(Name::Is("index"), at.at, Value::Number(index.into()));
+    view.field(Name::Is("static"), span, Value::Flag(is_static));
+    view.field(Name::Is("index"), span, Value::Number(index.into()));
     if is_static && let Some((name, value)) = static_entry(index) {
-        view.field(Name::Is("name"), at.at, Value::Text(name.as_bytes()));
+        view.field(Name::Is("name"), span, Value::Text(name.as_bytes()));
         if both {
-            view.field(Name::Is("value"), at.at, Value::Text(value.as_bytes()));
+            view.field(Name::Is("value"), span, Value::Text(value.as_bytes()));
         }
     }
 }
 
 fn show_text<V: View>(name: &'static str, literal: Literal, place: Place<'_>, view: &mut V) {
-    let (span, value) = match literal.value.shifted(place.fed) {
-        Some(span) => (
-            span,
-            span.of(place.input).map_or(Value::Missing, Value::Bytes),
-        ),
-        None => (place.at, Value::Missing),
+    let span = literal.value.shifted(place.fed);
+    let decoded = if literal.huffman {
+        span.and_then(|span| {
+            owned_text(
+                Literal {
+                    value: span,
+                    ..literal
+                },
+                place.input,
+                u64::MAX,
+            )
+            .ok()
+        })
+    } else {
+        None
     };
+    let value = if literal.huffman {
+        decoded.as_deref().map_or(Value::Missing, Value::Text)
+    } else {
+        span.and_then(|span| span.of(place.input))
+            .map_or(Value::Missing, Value::Text)
+    };
+    let span = span.unwrap_or(place.at);
     view.field(Name::Is(name), span, value);
     view.field(Name::Is("Huffman"), span, Value::Flag(literal.huffman));
 }
