@@ -92,14 +92,18 @@ where
     /// three is the last. Every round offers all three, so frames going
     /// out do not hold back a machine that waits for its step. Nothing is
     /// counted: a root that always has more is stepped for ever.
-    fn rest<O: FnMut(&[u8])>(&mut self, now: Time, out: &mut O) {
+    fn rest<C, O>(&mut self, now: Time, can_take: &mut C, out: &mut O)
+    where
+        C: FnMut() -> bool,
+        O: FnMut(&[u8]),
+    {
         loop {
             let mut acted = false;
             if self.mem.next_ready() && self.next.wait && !self.next.done {
                 self.run(now, Input::Retry);
                 acted = true;
             }
-            if self.next.below.gives != Gives::Nothing {
+            if self.next.below.gives != Gives::Nothing && can_take() {
                 if let Gave::Down(frame) = self.run(now, Input::PullDown(Takes::Next)).gave {
                     out(self.mem.bytes(&frame));
                     self.mem.free(frame);
@@ -121,12 +125,26 @@ where
     /// again, with its frames given to `out`, before the next frame goes
     /// in. Returns when the root next wants the time, which is after
     /// `now`.
-    pub fn step<'f, I, O>(&mut self, now: Time, frames: I, mut out: O) -> Option<Time>
+    ///
+    /// Before every outgoing pull, `can_take` says whether the host can
+    /// accept one whole frame. A true answer promises that `out` will
+    /// accept that frame synchronously. A false answer leaves it in the
+    /// root; time and memory retries still run. Call `step` again when the
+    /// host has room, even if there is no deadline or incoming frame.
+    /// The driver holds no outgoing frame between calls and adds no allocation.
+    pub fn step<'f, I, C, O>(
+        &mut self,
+        now: Time,
+        frames: I,
+        mut can_take: C,
+        mut out: O,
+    ) -> Option<Time>
     where
         I: IntoIterator<Item = &'f [u8]>,
+        C: FnMut() -> bool,
         O: FnMut(&[u8]),
     {
-        self.rest(now, &mut out);
+        self.rest(now, &mut can_take, &mut out);
         for frame in frames {
             let buffer = if matches!(self.next.below.takes, Takes::Nothing) {
                 None
@@ -140,7 +158,7 @@ where
                 }
                 None => self.dropped = self.dropped.saturating_add(1),
             }
-            self.rest(now, &mut out);
+            self.rest(now, &mut can_take, &mut out);
         }
         self.next.at
     }
@@ -148,13 +166,17 @@ where
     /// the world asks for, until it asks for nothing or for a time after
     /// `until`. `out` is given each frame the world sends and when. Returns
     /// the time it stopped at.
-    pub fn run_until<O>(&mut self, from: Time, until: Time, mut out: O) -> Time
+    /// Checks `can_take` before every outgoing pull, as in [`Driver::step`].
+    pub fn run_until<C, O>(&mut self, from: Time, until: Time, mut can_take: C, mut out: O) -> Time
     where
+        C: FnMut() -> bool,
         O: FnMut(Time, &[u8]),
     {
         let mut now = from;
         loop {
-            match self.step(now, core::iter::empty(), |frame| out(now, frame)) {
+            match self.step(now, core::iter::empty(), &mut can_take, |frame| {
+                out(now, frame)
+            }) {
                 Some(at) if at <= until => now = now.max(at),
                 _ => return now,
             }
