@@ -168,7 +168,7 @@ impl Parse for ReadEde {
     type Error = Error;
 
     fn end(&mut self) -> Result<(), Error> {
-        if self.done || self.have == 0 {
+        if self.done {
             return Ok(());
         }
         self.done = true;
@@ -275,6 +275,13 @@ mod tests {
     use crate::drive::{emit_in, run, same_however_cut};
     use fictionet_codec::Layout;
     use fictionet_core::Piece;
+
+    #[test]
+    fn an_error_code_requires_both_octets() {
+        for input in [&[][..], &[0][..]] {
+            assert!(run(Ede::parser(), &[input]).is_err());
+        }
+    }
 
     #[test]
     fn extended_errors_roundtrip_any_code_and_valid_text_at_every_cut() -> Result<(), Error> {
