@@ -53,7 +53,7 @@ mod then;
 
 pub use driver::{Driver, lab};
 pub use each::Each;
-pub use either::{Choose, Chosen, Either};
+pub use either::Either;
 pub use entropy::{Label, Stream};
 pub use fictionet_derive::Fork;
 pub use fork::{Fork, Forking};
