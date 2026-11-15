@@ -6,25 +6,24 @@ mod drive;
 use drive::{Token, Varied, emit_in, same_however_cut, same_in_any_room};
 use fictionet_codec::ascii::{self, PercentDecode};
 use fictionet_codec::base64::{self, Decode, Encode, Padding};
-use fictionet_codec::ber::{Base128, Extent, Length, PutBase128};
+use fictionet_codec::ber::{Base128, Extent, Length, LengthError, PutBase128};
 use fictionet_codec::checksum::{Crc, Crc32, Crc32c, Internet, crc32, crc32c, internet};
 use fictionet_codec::emit::{Each, PutArray, PutBytes, PutLine, PutUint};
 use fictionet_codec::layout::{Layout, Prefixed};
 use fictionet_codec::leb128::{self, Leb128, PutLeb128};
 use fictionet_codec::parse::{
-    Alt, Arm, Array, Be, Bytes, Item, Le, Line, Part, Piece, Repeat, Seq, Side, Span, Uint, Until,
+    Alt, AltError, Arm, Array, Be, Bytes, Item, Le, LineError, Part, Repeat, RepeatError, Rest,
+    Seq, SeqError, Side, Span, Uint, UintError, Until,
 };
-use fictionet_codec::{Invalid, Parse};
+use fictionet_codec::{Cut, Fed, Flaw, Parse, Text};
 
 fn mark(text: impl core::fmt::Debug) -> Token {
     Token::Mark(format!("{text:?}"))
 }
 
-fn data(piece: Piece, input: &[u8]) -> Token {
+fn data(span: Span, input: &[u8]) -> Token {
     Token::Data(
-        piece
-            .span
-            .of(input)
+        span.of(input)
             .expect("a piece is inside its input")
             .to_vec(),
     )
@@ -58,13 +57,13 @@ macro_rules! uint_widths {
                 let found = same_however_cut(
                     Uint::<$width, Be, u64>::new,
                     &stream,
-                    |_, _, number, tokens| tokens.push(mark(number)),
+                    |_, _, number, _, tokens| tokens.push(mark(number)),
                 );
                 assert_eq!(found, Ok(numbers(&stream, $width, true)));
                 let found = same_however_cut(
                     Uint::<$width, Le, u64>::new,
                     &stream,
-                    |_, _, number, tokens| tokens.push(mark(number)),
+                    |_, _, number, _, tokens| tokens.push(mark(number)),
                 );
                 assert_eq!(found, Ok(numbers(&stream, $width, false)));
             )*
@@ -80,8 +79,14 @@ macro_rules! uint_widths {
                     assert_eq!(big, &value.to_be_bytes()[8 - $width..]);
                     let little = same_in_any_room(|| PutUint::<$width, Le>::new(value));
                     assert_eq!(little, &value.to_le_bytes()[..$width]);
-                    assert_eq!(Uint::<$width, Be>::new().feed(&big), Ok(($width, Some(value))));
-                    assert_eq!(Uint::<$width, Le>::new().feed(&little), Ok(($width, Some(value))));
+                    assert_eq!(
+                        Uint::<$width, Be>::new().feed(&big),
+                        Ok(($width, Fed::Last(value)))
+                    );
+                    assert_eq!(
+                        Uint::<$width, Le>::new().feed(&little),
+                        Ok(($width, Fed::Last(value)))
+                    );
                 }
             )*
         }
@@ -92,31 +97,78 @@ uint_widths!(1, 2, 3, 4, 5, 6, 7, 8);
 #[test]
 fn a_number_too_large_for_its_type_is_refused_however_it_is_cut() {
     let narrow = Uint::<4, Be, u16>::new;
-    let found = same_however_cut(narrow, &[0, 0, 0x12, 0x34], |_, _, number, tokens| {
+    let found = same_however_cut(narrow, &[0, 0, 0x12, 0x34], |_, _, number, _, tokens| {
         tokens.push(mark(number))
     });
     assert_eq!(found, Ok(vec![mark(0x1234u16)]));
-    let found = same_however_cut(narrow, &[0, 1, 0, 0], |_, _, number, tokens| {
+    let found = same_however_cut(narrow, &[0, 1, 0, 0], |_, _, number, _, tokens| {
         tokens.push(mark(number))
     });
-    assert!(found.is_err());
+    assert_eq!(found, Err(UintError::Large));
 }
 
 #[test]
 fn the_end_of_input_inside_a_number_is_an_error() {
     let mut parser = Uint::<4, Be, u64>::new();
-    assert_eq!(parser.end(), Ok(()));
-    assert_eq!(parser.feed(&[1, 2]), Ok((2, None)));
-    assert!(parser.end().is_err());
-    assert_eq!(parser.feed(&[3, 4]), Ok((2, Some(0x0102_0304))));
-    assert_eq!(parser.end(), Ok(()));
+    assert_eq!(parser.end(), Ok(None));
+    assert_eq!(parser.feed(&[1, 2]), Ok((2, Fed::Nothing)));
+    assert_eq!(parser.end(), Err(UintError::Cut));
+    assert_eq!(parser.feed(&[3, 4]), Ok((2, Fed::Last(0x0102_0304))));
+    assert_eq!(parser.end(), Ok(None));
+}
+
+#[test]
+fn a_finished_parser_gives_nothing_more_until_it_is_reset() {
+    // A number, a payload of no bytes and a list of no values: each is
+    // given once, however often the parser is fed after it.
+    let mut number = Uint::<2, Be, u16>::new();
+    assert_eq!(number.feed(&[1, 2, 3, 4]), Ok((2, Fed::Last(0x0102))));
+    assert_eq!(number.feed(&[3, 4]), Ok((0, Fed::Nothing)));
+    number.reset();
+    assert_eq!(number.feed(&[3, 4]), Ok((2, Fed::Last(0x0304))));
+
+    let mut empty = Bytes::new(0);
+    assert_eq!(empty.feed(&[7]), Ok((0, Fed::Last(Span::EMPTY))));
+    assert_eq!(empty.feed(&[7]), Ok((0, Fed::Nothing)));
+    assert_eq!(empty.feed(&[]), Ok((0, Fed::Nothing)));
+    assert_eq!(empty.end(), Ok(None));
+    empty.reset();
+    assert_eq!(empty.feed(&[]), Ok((0, Fed::Last(Span::EMPTY))));
+
+    let mut none = Repeat::new(Uint::<2, Le, u16>::new(), 0);
+    assert_eq!(none.feed(&[7, 7]), Ok((0, Fed::Last(Item::End))));
+    assert_eq!(none.feed(&[7, 7]), Ok((0, Fed::Nothing)));
+    assert_eq!(none.end(), Ok(None));
+    none.reset();
+    // The end of input gives the empty list too, and also only once.
+    assert_eq!(none.end(), Ok(Some(Item::End)));
+    assert_eq!(none.end(), Ok(None));
+    assert_eq!(none.feed(&[]), Ok((0, Fed::Nothing)));
+}
+
+#[test]
+fn a_payload_to_the_end_gives_its_last_piece_when_the_input_ends() {
+    let mut varied = Varied(13);
+    let stream = varied.bytes(9);
+    let found = same_however_cut(Rest::new, &stream, |_, input, span, last, tokens| {
+        tokens.push(data(span, input));
+        if last {
+            tokens.push(mark("end"));
+        }
+    });
+    assert_eq!(found, Ok(vec![Token::Data(stream), mark("end")]));
+    // With no bytes at all, the end still gives the payload, which is empty.
+    let mut rest = Rest::new();
+    assert_eq!(rest.end(), Ok(Some(Span::EMPTY)));
+    assert_eq!(rest.end(), Ok(None));
+    assert_eq!(rest.feed(&[1]), Ok((0, Fed::Nothing)));
 }
 
 #[test]
 fn fixed_bytes_are_the_same_however_cut_and_read_back() {
     let mut varied = Varied(3);
     let stream = varied.bytes(15);
-    let found = same_however_cut(Array::<5>::new, &stream, |_, _, bytes, tokens| {
+    let found = same_however_cut(Array::<5>::new, &stream, |_, _, bytes, _, tokens| {
         tokens.push(mark(bytes))
     });
     let want: Vec<Token> = stream
@@ -128,7 +180,10 @@ fn fixed_bytes_are_the_same_however_cut_and_read_back() {
     let bytes: [u8; 5] = stream[..5].try_into().expect("five bytes");
     let written = same_in_any_room(|| PutArray::new(bytes));
     assert_eq!(written, bytes);
-    assert_eq!(Array::<5>::new().feed(&written), Ok((5, Some(bytes))));
+    assert_eq!(Array::<5>::new().feed(&written), Ok((5, Fed::Last(bytes))));
+    let mut cut_short = Array::<5>::new();
+    assert_eq!(cut_short.feed(&written[..2]), Ok((2, Fed::Nothing)));
+    assert_eq!(cut_short.end(), Err(Cut));
 }
 
 #[test]
@@ -139,9 +194,9 @@ fn a_payload_comes_out_as_its_own_bytes_however_cut() {
         let found = same_however_cut(
             || Bytes::new(count),
             &stream,
-            |_, input, piece, tokens| {
-                tokens.push(data(piece, input));
-                if piece.last {
+            |_, input, span, last, tokens| {
+                tokens.push(data(span, input));
+                if last {
                     tokens.push(mark("end"));
                 }
             },
@@ -157,36 +212,31 @@ fn a_payload_comes_out_as_its_own_bytes_however_cut() {
 #[test]
 fn a_payload_copies_nothing_and_ends_exactly() {
     let mut parser = Bytes::new(5);
-    let first = parser
-        .feed(&[1, 2, 3])
-        .expect("payload")
-        .1
-        .expect("a piece");
-    assert_eq!((first.span, first.last), (Span { start: 0, end: 3 }, false));
-    assert!(parser.end().is_err());
-    let (used, second) = parser.feed(&[4, 5, 6, 7]).expect("payload");
-    let second = second.expect("a piece");
-    assert_eq!((used, second.span.len(), second.last), (2, 2, true));
-    assert_eq!(parser.end(), Ok(()));
-
-    let empty = Bytes::new(0)
-        .feed(&[])
-        .expect("payload")
-        .1
-        .expect("a piece");
-    assert!(empty.span.is_empty() && empty.last);
+    assert_eq!(
+        parser.feed(&[1, 2, 3]),
+        Ok((3, Fed::More(Span { start: 0, end: 3 })))
+    );
+    assert_eq!(parser.left(), 2);
+    assert_eq!(parser.end(), Err(Cut));
+    assert_eq!(
+        parser.feed(&[4, 5, 6, 7]),
+        Ok((2, Fed::Last(Span { start: 0, end: 2 })))
+    );
+    assert_eq!(parser.end(), Ok(None));
 }
 
 fn line_tokens<const CAP: usize>(
     parser: &Until<b'\n', CAP>,
     input: &[u8],
-    line: Line,
+    line: Text,
+    _: bool,
     tokens: &mut Vec<Token>,
 ) {
-    let mut bytes = parser.held()[..line.held].to_vec();
-    bytes.extend_from_slice(line.here.of(input).expect("a line is inside its input"));
+    let bytes = line
+        .of(parser.held(), input)
+        .expect("a line is in the parser or the input");
     assert_eq!(bytes.len(), line.len());
-    tokens.push(Token::Data(bytes));
+    tokens.push(Token::Data(bytes.to_vec()));
     tokens.push(mark("line"));
 }
 
@@ -207,21 +257,43 @@ fn lines_are_the_same_however_cut() {
 #[test]
 fn a_line_longer_than_its_scratch_is_refused_however_cut() {
     let found = same_however_cut(Until::<b'\n', 8>::new, b"ok\nabcdefghi\n", line_tokens::<8>);
-    assert!(found.is_err());
+    assert_eq!(found, Err(LineError::Long));
     let mut unended = Until::<b'\n', 4>::new();
-    assert_eq!(unended.feed(b"abc"), Ok((3, None)));
-    assert!(unended.end().is_err());
-    assert!(unended.feed(b"de").is_err());
+    assert_eq!(unended.feed(b"abc"), Ok((3, Fed::Nothing)));
+    assert_eq!(unended.end(), Err(LineError::Cut));
+    assert_eq!(unended.feed(b"de"), Err(LineError::Long));
 }
 
 #[test]
 fn a_line_inside_one_input_is_not_copied() {
     let mut parser = Until::<b'\n', 8>::new();
-    let (used, line) = parser.feed(b"whole\nrest").expect("a line");
-    let line = line.expect("a line");
-    assert_eq!((used, line.held), (6, 0));
-    assert_eq!(line.here.of(b"whole\nrest"), Some(&b"whole"[..]));
+    let input = b"whole\nrest";
+    let Ok((6, Fed::Last(line))) = parser.feed(input) else {
+        panic!("a line ends in this input");
+    };
+    assert!(!line.is_held());
+    assert_eq!(line.of(&[], input), Some(&b"whole"[..]));
     assert!(parser.held().is_empty());
+}
+
+#[test]
+fn a_handle_reads_a_part_of_its_bytes() {
+    let mut parser = Until::<b'\n', 16>::new();
+    assert_eq!(parser.feed(b"key: va"), Ok((7, Fed::Nothing)));
+    let input = b"lue\n";
+    let Ok((4, Fed::Last(line))) = parser.feed(input) else {
+        panic!("a line ends in this input");
+    };
+    assert!(line.is_held());
+    let whole = line.of(parser.held(), input).expect("kept by the parser");
+    // Every part of a handle is the same part of the bytes it points at.
+    for start in 0..=whole.len() + 1 {
+        for end in 0..=whole.len() + 1 {
+            let part = line.part(start, end).of(parser.held(), input);
+            let end = end.min(whole.len());
+            assert_eq!(part, Some(&whole[start.min(end)..end]));
+        }
+    }
 }
 
 #[test]
@@ -234,10 +306,11 @@ fn a_written_line_reads_back() {
         let found = same_however_cut(
             Until::<0, 8>::new,
             &written,
-            |parser, input, found, tokens| {
-                let mut bytes = parser.held()[..found.held].to_vec();
-                bytes.extend_from_slice(found.here.of(input).expect("inside the input"));
-                tokens.push(Token::Data(bytes));
+            |parser, input, found, _, tokens| {
+                let bytes = found
+                    .of(parser.held(), input)
+                    .expect("kept or in the input");
+                tokens.push(Token::Data(bytes.to_vec()));
                 tokens.push(mark("line"));
             },
         );
@@ -255,17 +328,16 @@ fn header_then_body() -> Seq<Uint<2, Be>, Bytes> {
 fn part_tokens(
     _: &Seq<Uint<2, Be>, Bytes>,
     input: &[u8],
-    part: Part<u64, Piece>,
+    part: Part<u64, Span>,
+    last: bool,
     tokens: &mut Vec<Token>,
 ) {
     match part {
         Part::First(number) => tokens.push(mark(number)),
-        Part::Second(piece) => {
-            tokens.push(data(piece, input));
-            if piece.last {
-                tokens.push(mark("end"));
-            }
-        }
+        Part::Second(span) => tokens.push(data(span, input)),
+    }
+    if last {
+        tokens.push(mark("end"));
     }
 }
 
@@ -288,7 +360,10 @@ fn one_part_after_another_is_the_same_however_cut() {
 
     let mut cut_short = header_then_body();
     assert_eq!(cut_short.feed(&stream[..2]).map(|(used, _)| used), Ok(2));
-    assert!(cut_short.end().is_err());
+    assert_eq!(cut_short.end(), Err(SeqError::Cut));
+    let mut cut_shorter = header_then_body();
+    assert_eq!(cut_shorter.feed(&stream[..1]), Ok((1, Fed::Nothing)));
+    assert_eq!(cut_shorter.end(), Err(SeqError::First(UintError::Cut)));
 }
 
 #[test]
@@ -305,7 +380,9 @@ fn two_emitters_in_order_write_what_the_two_parsers_read() {
     );
 }
 
-fn short_or_line() -> Alt<Uint<2, Be, u16>, Until<0xff, 8>, fn(u8) -> Option<Side>> {
+type Pick = fn(u8) -> Option<Side>;
+
+fn short_or_line() -> Alt<Uint<2, Be, u16>, Until<0xff, 8>, Pick> {
     fn pick(first: u8) -> Option<Side> {
         match first {
             0..=0x3f => Some(Side::A),
@@ -322,12 +399,13 @@ fn one_of_two_is_chosen_by_its_first_byte_however_cut() {
     let found = same_however_cut(
         short_or_line,
         &stream,
-        |parser, input, arm, tokens| match arm {
+        |parser, input, arm, _, tokens| match arm {
             Arm::A(number) => tokens.push(mark(number)),
             Arm::B(line) => {
-                let mut bytes = parser.b().held()[..line.held].to_vec();
-                bytes.extend_from_slice(line.here.of(input).expect("inside the input"));
-                tokens.push(Token::Data(bytes));
+                let bytes = line
+                    .of(parser.b().held(), input)
+                    .expect("kept or in the input");
+                tokens.push(Token::Data(bytes.to_vec()));
                 tokens.push(mark("line"));
             }
         },
@@ -343,7 +421,10 @@ fn one_of_two_is_chosen_by_its_first_byte_however_cut() {
             mark("line"),
         ])
     );
-    assert!(short_or_line().feed(&[0x80]).is_err());
+    assert_eq!(
+        short_or_line().feed(&[0x80]).err(),
+        Some(AltError::Unknown(0x80))
+    );
 }
 
 #[test]
@@ -354,30 +435,23 @@ fn a_list_is_the_same_however_cut_and_ends_once() {
         let found = same_however_cut(
             || Repeat::new(Uint::<2, Le, u16>::new(), count),
             &stream,
-            |_, _, item, tokens| match item {
+            |_, _, item, last, tokens| match item {
                 Item::Nth(place, number) => tokens.push(mark((place, number))),
-                Item::End => tokens.push(mark("end")),
+                Item::End => tokens.push(mark(("end", last))),
             },
         );
+        // One list of `count` numbers: the whole stream.
         let mut want: Vec<Token> = stream
             .chunks(2)
             .enumerate()
             .map(|(place, bytes)| mark((place, u16::from_le_bytes([bytes[0], bytes[1]]))))
             .collect();
-        want.push(mark("end"));
+        want.push(mark(("end", true)));
         assert_eq!(found, Ok(want));
     }
     let mut cut_short = Repeat::new(Uint::<2, Le, u16>::new(), 2);
     assert!(cut_short.feed(&[1, 2]).is_ok());
-    assert!(cut_short.end().is_err());
-}
-
-#[test]
-fn a_list_of_no_values_ends_at_once_and_uses_nothing() {
-    let mut none = Repeat::new(Uint::<2, Le, u16>::new(), 0);
-    assert_eq!(none.feed(&[]), Ok((0, Some(Item::End))));
-    assert_eq!(none.feed(&[7, 7]), Ok((0, Some(Item::End))));
-    assert_eq!(none.end(), Ok(()));
+    assert_eq!(cut_short.end(), Err(RepeatError::Cut));
 }
 
 #[test]
@@ -394,7 +468,7 @@ fn a_list_of_emitters_writes_what_the_list_parser_reads() {
     let found = same_however_cut(
         || Repeat::new(Uint::<2, Le, u16>::new(), values.len()),
         &written,
-        |_, _, item, tokens| {
+        |_, _, item, _, tokens| {
             if let Item::Nth(_, number) = item {
                 tokens.push(mark(number));
             }
@@ -424,7 +498,7 @@ fn counted_bytes_give_their_span_however_cut() {
         let found = same_however_cut(
             <Prefixed<u8> as Layout>::parser,
             &stream,
-            |_, _, span, tokens| tokens.push(mark(span)),
+            |_, _, span, _, tokens| tokens.push(mark(span)),
         );
         assert_eq!(
             found,
@@ -445,8 +519,14 @@ fn counted_bytes_give_their_span_however_cut() {
     }
     let long = vec![0u8; 300];
     let all = Span { start: 0, end: 300 };
-    assert!(<Prefixed<u8> as Layout>::emitter(&all, &long).is_err());
-    assert!(<Prefixed<u8> as Layout>::emitter(&all, &long[..10]).is_err());
+    assert_eq!(
+        <Prefixed<u8> as Layout>::emitter(&all, &long).err(),
+        Some(Flaw::Size)
+    );
+    assert_eq!(
+        <Prefixed<u8> as Layout>::emitter(&all, &long[..10]).err(),
+        Some(Flaw::Span)
+    );
 }
 
 #[test]
@@ -463,7 +543,7 @@ fn leb128_reads_back_what_it_writes_however_cut() {
         let found = same_however_cut(
             || Leb128::new(10, u64::MAX),
             &written,
-            |_, _, number, tokens| tokens.push(mark(number)),
+            |_, _, number, _, tokens| tokens.push(mark(number)),
         );
         assert_eq!(found, Ok(vec![mark(value)]));
         if value > 0 {
@@ -481,7 +561,7 @@ fn leb128_reads_back_what_it_writes_however_cut() {
     let over = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02];
     assert!(Leb128::new(10, u64::MAX).feed(&over).is_err());
     let mut cut_short = Leb128::new(10, u64::MAX);
-    assert_eq!(cut_short.feed(&[0x80]), Ok((1, None)));
+    assert_eq!(cut_short.feed(&[0x80]), Ok((1, Fed::Nothing)));
     assert!(cut_short.end().is_err());
 }
 
@@ -529,7 +609,7 @@ fn base128_reads_back_what_it_writes_however_cut() {
         let found = same_however_cut(
             || Base128::new(u128::MAX),
             &written,
-            |_, _, number, tokens| tokens.push(mark(number)),
+            |_, _, number, _, tokens| tokens.push(mark(number)),
         );
         assert_eq!(found, Ok(vec![mark(value)]));
         if value > 0 {
@@ -545,11 +625,11 @@ fn base128_reads_back_what_it_writes_however_cut() {
 
 #[test]
 fn ber_lengths_are_the_same_however_cut() {
-    fn found(most: u8, shortest: bool, bytes: &[u8]) -> Result<Vec<Token>, Invalid> {
+    fn found(most: u8, shortest: bool, bytes: &[u8]) -> Result<Vec<Token>, LengthError> {
         same_however_cut(
             || Length::new(most, shortest),
             bytes,
-            |_, _, extent, tokens| tokens.push(mark(extent)),
+            |_, _, extent, _, tokens| tokens.push(mark(extent)),
         )
     }
     assert_eq!(found(4, true, &[0x00]), Ok(vec![mark(Extent::Definite(0))]));
@@ -571,20 +651,26 @@ fn ber_lengths_are_the_same_however_cut() {
         found(4, false, &[0x81, 0x05]),
         Ok(vec![mark(Extent::Definite(5))])
     );
-    assert!(found(4, true, &[0x81, 0x05]).is_err());
+    assert_eq!(found(4, true, &[0x81, 0x05]), Err(LengthError::Padded));
     assert_eq!(
         found(4, false, &[0x82, 0x00, 0x80]),
         Ok(vec![mark(Extent::Definite(128))])
     );
-    assert!(found(4, true, &[0x82, 0x00, 0x80]).is_err());
-    assert!(found(4, false, &[0xff]).is_err());
-    assert!(found(1, false, &[0x82, 0x01, 0x00]).is_err());
+    assert_eq!(
+        found(4, true, &[0x82, 0x00, 0x80]),
+        Err(LengthError::Padded)
+    );
+    assert_eq!(found(4, false, &[0xff]), Err(LengthError::Reserved));
+    assert_eq!(
+        found(1, false, &[0x82, 0x01, 0x00]),
+        Err(LengthError::Octets)
+    );
     let mut wide = vec![0x80 | (usize::BITS / 8 + 1) as u8];
     wide.extend(vec![0xff; usize::BITS as usize / 8 + 1]);
-    assert!(found(126, false, &wide).is_err());
+    assert_eq!(found(126, false, &wide), Err(LengthError::Large));
     let mut cut_short = Length::new(4, true);
-    assert_eq!(cut_short.feed(&[0x82, 0x01]), Ok((2, None)));
-    assert!(cut_short.end().is_err());
+    assert_eq!(cut_short.feed(&[0x82, 0x01]), Ok((2, Fed::Nothing)));
+    assert_eq!(cut_short.end(), Err(LengthError::Cut));
 }
 
 /// The Internet checksum by its definition: 16-bit words summed with the
