@@ -1986,8 +1986,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         }
         let fin_taken = control == TcpControl::Fin;
 
-        // Validate and update the state.
-        match (self.state, control) {
+        let state_control = if fin_taken { TcpControl::None } else { control };
+        match (self.state, state_control) {
             // RSTs are not accepted in the LISTEN state.
             (State::Listen, TcpControl::Rst) => return None,
 
@@ -2031,15 +2031,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 self.set_state(State::Established);
             }
 
-            // FIN packets in the SYN-RECEIVED state change it to CLOSE-WAIT.
-            // It's not obvious from RFC 793 that this is permitted, but
-            // 7th and 8th steps in the "SEGMENT ARRIVES" event describe this behavior.
-            (State::SynReceived, TcpControl::Fin) => {
-                self.remote_seq_no += 1;
-                self.rx_fin_received = true;
-                self.set_state(State::CloseWait);
-            }
-
             // SYN|ACK packets in the SYN-SENT state change it to ESTABLISHED.
             // SYN packets in the SYN-SENT state change it to SYN-RECEIVED.
             (State::SynSent, TcpControl::Syn) => {
@@ -2064,13 +2055,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
             (State::Established, TcpControl::None) => {}
 
-            // FIN packets in ESTABLISHED state indicate the remote side has closed.
-            (State::Established, TcpControl::Fin) => {
-                self.remote_seq_no += 1;
-                self.rx_fin_received = true;
-                self.set_state(State::CloseWait);
-            }
-
             // ACK packets in FIN-WAIT-1 state change it to FIN-WAIT-2, if we've already
             // sent everything in the transmit buffer. If not, they reset the retransmit timer.
             (State::FinWait1, TcpControl::None) => {
@@ -2079,28 +2063,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 }
             }
 
-            // FIN packets in FIN-WAIT-1 state change it to CLOSING, or to TIME-WAIT
-            // if they also acknowledge our FIN.
-            (State::FinWait1, TcpControl::Fin) => {
-                self.remote_seq_no += 1;
-                self.rx_fin_received = true;
-                if ack_of_fin {
-                    self.set_state(State::TimeWait);
-                    self.timer.set_for_close(cx.now(), self.settings.time_wait);
-                } else {
-                    self.set_state(State::Closing);
-                }
-            }
-
             (State::FinWait2, TcpControl::None) => {}
-
-            // FIN packets in FIN-WAIT-2 state change it to TIME-WAIT.
-            (State::FinWait2, TcpControl::Fin) => {
-                self.remote_seq_no += 1;
-                self.rx_fin_received = true;
-                self.set_state(State::TimeWait);
-                self.timer.set_for_close(cx.now(), self.settings.time_wait);
-            }
 
             // ACK packets in CLOSING state change it to TIME-WAIT.
             (State::Closing, TcpControl::None) => {
@@ -2215,6 +2178,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
         let payload_len = payload.len();
         if payload_len == 0 {
+            if control == TcpControl::Fin {
+                self.receive_fin(cx.now());
+            }
             return dropped_probe.then(|| self.ack_reply(cx, ip_repr, repr));
         }
 
@@ -2238,6 +2204,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         let len_written = self.rx_buffer.write_unallocated(payload_offset, payload);
         debug_assert!(len_written == payload_len);
 
+        if fin_taken {
+            self.receive_fin(cx.now());
+        }
         if contig_len != 0 {
             // Enqueue the contiguous data octets in front of the buffer, those
             // the segment options keep.
@@ -2279,6 +2248,24 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         } else {
             None
         }
+    }
+
+    /// Consumes the FIN's sequence number once all preceding text has
+    /// been retained. Acknowledgement processing may already have moved
+    /// FIN-WAIT-1 to FIN-WAIT-2 or SYN-RECEIVED to ESTABLISHED.
+    fn receive_fin(&mut self, now: Instant) {
+        let state = match self.state {
+            State::Established => State::CloseWait,
+            State::FinWait1 => State::Closing,
+            State::FinWait2 => {
+                self.timer.set_for_close(now, self.settings.time_wait);
+                State::TimeWait
+            }
+            _ => return,
+        };
+        self.remote_seq_no += 1;
+        self.rx_fin_received = true;
+        self.set_state(state);
     }
 
     fn negotiate_options(&mut self, repr: &TcpRepr) {
