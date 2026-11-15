@@ -8,7 +8,6 @@
 
 use core::marker::PhantomData;
 
-use crate::error::Invalid;
 use crate::parse::{Arm, Endian, Seq};
 
 /// An emitter. It holds what is left to write and fills the room it is
@@ -124,6 +123,10 @@ impl<const N: usize> Emit for PutArray<N> {
     }
 }
 
+/// A line holds its own delimiter, so it would read back as two lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HoldsDelimiter;
+
 /// A line and then its delimiter `DELIM`.
 #[derive(Clone, Copy, Debug)]
 pub struct PutLine<'a, const DELIM: u8> {
@@ -135,9 +138,9 @@ impl<'a, const DELIM: u8> PutLine<'a, DELIM> {
     /// An emitter with all of `line` and its delimiter left to write. A
     /// line that holds the delimiter would read back as two lines, so it is
     /// refused.
-    pub fn new(line: &'a [u8]) -> Result<Self, Invalid> {
+    pub fn new(line: &'a [u8]) -> Result<Self, HoldsDelimiter> {
         if line.contains(&DELIM) {
-            return Err(Invalid("a line holds its own delimiter"));
+            return Err(HoldsDelimiter);
         }
         Ok(PutLine {
             line: PutBytes::new(line),

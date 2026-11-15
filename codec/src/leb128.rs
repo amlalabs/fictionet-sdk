@@ -3,8 +3,16 @@
 //! last. Also the zigzag mapping of signed numbers.
 
 use crate::emit::Emit;
-use crate::error::Invalid;
-use crate::parse::Parse;
+use crate::parse::{Fed, Parse};
+
+/// Why bytes are not a LEB128 number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leb128Error {
+    /// The number is above its limit, or has more bytes than allowed.
+    Large,
+    /// The input ended inside the number.
+    Cut,
+}
 
 /// Reads one unsigned LEB128 number of up to 64 bits.
 #[derive(Clone, Copy, Debug)]
@@ -13,6 +21,7 @@ pub struct Leb128 {
     pub(crate) most: u64,
     pub(crate) value: u64,
     pub(crate) have: u8,
+    pub(crate) given: bool,
 }
 
 impl Leb128 {
@@ -24,16 +33,21 @@ impl Leb128 {
             most,
             value: 0,
             have: 0,
+            given: false,
         }
     }
 }
 
 impl Parse for Leb128 {
     type Out<'a> = u64;
+    type Error = Leb128Error;
 
     #[inline]
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Option<u64>), Invalid> {
-        const LARGE: Invalid = Invalid("a LEB128 number is above its limit");
+    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<u64>), Leb128Error> {
+        const LARGE: Leb128Error = Leb128Error::Large;
+        if self.given {
+            return Ok((0, Fed::Nothing));
+        }
         let limit = self.most_bytes.min(10);
         let mut used = 0usize;
         for &byte in input {
@@ -48,8 +62,9 @@ impl Parse for Leb128 {
             if byte & 0x80 == 0 {
                 self.value = 0;
                 self.have = 0;
+                self.given = true;
                 return if value <= self.most {
-                    Ok((used, Some(value)))
+                    Ok((used, Fed::Last(value)))
                 } else {
                     Err(LARGE)
                 };
@@ -57,15 +72,19 @@ impl Parse for Leb128 {
             self.value = value;
             self.have = self.have.saturating_add(1);
         }
-        Ok((used, None))
+        Ok((used, Fed::Nothing))
     }
 
-    fn end(&mut self) -> Result<(), Invalid> {
+    fn end(&mut self) -> Result<Option<u64>, Leb128Error> {
         if self.have == 0 {
-            Ok(())
+            Ok(None)
         } else {
-            Err(Invalid("the input ended inside a LEB128 number"))
+            Err(Leb128Error::Cut)
         }
+    }
+
+    fn reset(&mut self) {
+        *self = Leb128::new(self.most_bytes, self.most);
     }
 }
 

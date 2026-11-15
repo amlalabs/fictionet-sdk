@@ -5,8 +5,7 @@
 //! sizes and identifier arcs.
 
 use crate::emit::Emit;
-use crate::error::Invalid;
-use crate::parse::{Found, Parse};
+use crate::parse::{Fed, Parse};
 
 /// A BER length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,10 +16,19 @@ pub enum Extent {
     Indefinite,
 }
 
-impl Found for Extent {
-    fn last(&self) -> bool {
-        true
-    }
+/// Why bytes are not a BER length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LengthError {
+    /// The first octet is 0xff, which is reserved.
+    Reserved,
+    /// The long form has more octets than the parser allows.
+    Octets,
+    /// The length is too large to count.
+    Large,
+    /// The length is not in its shortest form, where that is required.
+    Padded,
+    /// The input ended inside the length.
+    Cut,
 }
 
 /// Reads the length octets of a BER value.
@@ -31,6 +39,7 @@ pub struct Length {
     pub(crate) left: u8,
     pub(crate) first: bool,
     pub(crate) value: usize,
+    pub(crate) given: bool,
 }
 
 impl Length {
@@ -44,63 +53,85 @@ impl Length {
             left: 0,
             first: false,
             value: 0,
+            given: false,
         }
     }
 }
 
 impl Parse for Length {
     type Out<'a> = Extent;
+    type Error = LengthError;
 
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Option<Extent>), Invalid> {
-        const LONG: Invalid = Invalid("a BER length is too large");
-        const PADDED: Invalid = Invalid("a BER length is not in its shortest form");
+    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Extent>), LengthError> {
+        if self.given {
+            return Ok((0, Fed::Nothing));
+        }
         let mut used = 0usize;
         for &byte in input {
             used = used.saturating_add(1);
             if self.left == 0 {
-                match byte {
-                    0..=0x7f => return Ok((used, Some(Extent::Definite(usize::from(byte))))),
-                    0x80 => return Ok((used, Some(Extent::Indefinite))),
-                    0xff => return Err(Invalid("a BER length octet is reserved")),
+                let extent = match byte {
+                    0..=0x7f => Extent::Definite(usize::from(byte)),
+                    0x80 => Extent::Indefinite,
+                    0xff => return Err(LengthError::Reserved),
                     _ => {
                         let octets = byte & 0x7f;
                         if octets > self.most_octets {
-                            return Err(Invalid("a BER length has too many octets"));
+                            return Err(LengthError::Octets);
                         }
                         self.left = octets;
                         self.first = true;
                         self.value = 0;
+                        continue;
                     }
-                }
-                continue;
+                };
+                self.given = true;
+                return Ok((used, Fed::Last(extent)));
             }
             if self.shortest && self.first && byte == 0 {
-                return Err(PADDED);
+                return Err(LengthError::Padded);
             }
             self.first = false;
             self.value = self
                 .value
                 .checked_mul(256)
                 .and_then(|value| value.checked_add(usize::from(byte)))
-                .ok_or(LONG)?;
+                .ok_or(LengthError::Large)?;
             self.left = self.left.saturating_sub(1);
             if self.left == 0 {
                 if self.shortest && self.value < 0x80 {
-                    return Err(PADDED);
+                    return Err(LengthError::Padded);
                 }
-                return Ok((used, Some(Extent::Definite(self.value))));
+                self.given = true;
+                return Ok((used, Fed::Last(Extent::Definite(self.value))));
             }
         }
-        Ok((used, None))
+        Ok((used, Fed::Nothing))
     }
 
-    fn end(&mut self) -> Result<(), Invalid> {
+    fn end(&mut self) -> Result<Option<Extent>, LengthError> {
         if self.left == 0 {
-            Ok(())
+            Ok(None)
         } else {
-            Err(Invalid("the input ended inside a BER length"))
+            Err(LengthError::Cut)
         }
     }
+
+    fn reset(&mut self) {
+        *self = Length::new(self.most_octets, self.shortest);
+    }
+}
+
+/// Why bytes are not a base-128 number, or why a number cannot be written
+/// as one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Base128Error {
+    /// The number is not in its shortest form.
+    Padded,
+    /// The number is above its limit.
+    Large,
+    /// The input ended inside the number.
+    Cut,
 }
 
 /// Reads one base-128 number: seven bits a byte, most significant first,
@@ -111,6 +142,7 @@ pub struct Base128 {
     pub(crate) most: u128,
     pub(crate) value: u128,
     pub(crate) inside: bool,
+    pub(crate) given: bool,
 }
 
 impl Base128 {
@@ -120,43 +152,53 @@ impl Base128 {
             most,
             value: 0,
             inside: false,
+            given: false,
         }
     }
 }
 
 impl Parse for Base128 {
     type Out<'a> = u128;
+    type Error = Base128Error;
 
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Option<u128>), Invalid> {
+    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<u128>), Base128Error> {
+        if self.given {
+            return Ok((0, Fed::Nothing));
+        }
         let mut used = 0usize;
         for &byte in input {
             used = used.saturating_add(1);
             if !self.inside && byte == 0x80 {
-                return Err(Invalid("a base-128 number is not in its shortest form"));
+                return Err(Base128Error::Padded);
             }
             let value = self
                 .value
                 .checked_mul(128)
                 .and_then(|value| value.checked_add(u128::from(byte & 0x7f)))
                 .filter(|&value| value <= self.most)
-                .ok_or(Invalid("a base-128 number is above its limit"))?;
+                .ok_or(Base128Error::Large)?;
             if byte & 0x80 == 0 {
                 self.value = 0;
                 self.inside = false;
-                return Ok((used, Some(value)));
+                self.given = true;
+                return Ok((used, Fed::Last(value)));
             }
             self.value = value;
             self.inside = true;
         }
-        Ok((used, None))
+        Ok((used, Fed::Nothing))
     }
 
-    fn end(&mut self) -> Result<(), Invalid> {
+    fn end(&mut self) -> Result<Option<u128>, Base128Error> {
         if self.inside {
-            Err(Invalid("the input ended inside a base-128 number"))
+            Err(Base128Error::Cut)
         } else {
-            Ok(())
+            Ok(None)
         }
+    }
+
+    fn reset(&mut self) {
+        *self = Base128::new(self.most);
     }
 }
 
@@ -173,9 +215,9 @@ pub struct PutBase128 {
 impl PutBase128 {
     /// An emitter with all of `value` left to write, if it is at most
     /// `most`.
-    pub fn new(value: u128, most: u128) -> Result<Self, Invalid> {
+    pub fn new(value: u128, most: u128) -> Result<Self, Base128Error> {
         if value > most {
-            return Err(Invalid("a base-128 number is above its limit"));
+            return Err(Base128Error::Large);
         }
         let bits = 128 - value.leading_zeros();
         let left = bits.div_ceil(7).max(1) as u8;

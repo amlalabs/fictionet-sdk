@@ -3,7 +3,10 @@
 //! slice, and the percent decoder is an emitter over one.
 
 use crate::emit::Emit;
-use crate::error::Invalid;
+
+/// A `%` is not followed by two hex digits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BadEscape;
 
 /// The value of an ASCII hex digit in either case.
 #[inline]
@@ -162,9 +165,9 @@ impl<'a> PercentDecode<'a> {
 
     /// An emitter with all of `bytes` left to decode, if every `%` starts
     /// an escape with two hex digits. A `+` stays a `+`.
-    pub fn strict(bytes: &'a [u8]) -> Result<Self, Invalid> {
+    pub fn strict(bytes: &'a [u8]) -> Result<Self, BadEscape> {
         if !is_percent_encoded(bytes, |_| true) {
-            return Err(Invalid("a percent escape lacks two hex digits"));
+            return Err(BadEscape);
         }
         Ok(Self::lenient(bytes, false))
     }

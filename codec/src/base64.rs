@@ -2,7 +2,10 @@
 //! decoder that are emitters over a slice.
 
 use crate::emit::Emit;
-use crate::error::Invalid;
+
+/// Text is not base64 under the rules it was read with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotBase64;
 
 /// The value of a base64 digit.
 #[inline]
@@ -151,9 +154,9 @@ pub struct Decode<'a> {
 impl<'a> Decode<'a> {
     /// An emitter with all the bytes of `text` left to write, if `text` is
     /// base64 under the given rules.
-    pub fn new(text: &'a [u8], padding: Padding) -> Result<Self, Invalid> {
+    pub fn new(text: &'a [u8], padding: Padding) -> Result<Self, NotBase64> {
         if !is_valid(text, padding) {
-            return Err(Invalid("text is not base64"));
+            return Err(NotBase64);
         }
         let digits = body(text).len();
         let left = digits / 4 * 3
