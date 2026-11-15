@@ -168,30 +168,19 @@ pub enum State {
 /// set RTO <- 1 second,
 const RTTE_INITIAL_RTO: u32 = 1000;
 
-// Minimum "safety margin" for the RTO that kicks in when the
-// variance gets very low.
 const RTTE_MIN_MARGIN: u32 = 5;
 
-/// K, according to RFC 6298
 const RTTE_K: u32 = 4;
 
-// RFC 6298 (2.4): Whenever RTO is computed, if it is less than 1 second, then the
-// RTO SHOULD be rounded up to 1 second.
 const RTTE_MIN_RTO: u32 = 1000;
 
-// RFC 6298 (2.5) A maximum value MAY be placed on RTO provided it is at least 60
-// seconds
 const RTTE_MAX_RTO: u32 = 60_000;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct RttEstimator {
-    /// true if we have made at least one rtt measurement.
     have_measurement: bool,
-    /// Smoothed RTT
     srtt: u32,
-    /// RTT variance.
     rttvar: u32,
-    /// Retransmission Time-Out
     rto: u32,
     timestamp: Option<(Instant, TcpSeqNumber)>,
     max_seq_sent: Option<TcpSeqNumber>,
@@ -214,23 +203,20 @@ impl Default for RttEstimator {
 
 impl RttEstimator {
     fn retransmission_timeout(&self) -> Duration {
-        Duration::from_millis(self.rto as _)
+        Duration::from_micros(u64::from(self.rto) * 1000)
     }
 
     fn sample(&mut self, new_rtt: u32) {
         if self.have_measurement {
-            // RFC 6298 (2.3) When a subsequent RTT measurement R' is made, a host MUST set (...)
             let diff = self.srtt.abs_diff(new_rtt) as u64;
             self.rttvar = (self.rttvar as u64 * 3 + diff).div_ceil(4) as u32;
             self.srtt = (self.srtt as u64 * 7 + new_rtt as u64).div_ceil(8) as u32;
         } else {
-            // RFC 6298 (2.2) When the first RTT measurement R is made, the host MUST set (...)
             self.have_measurement = true;
             self.srtt = new_rtt;
             self.rttvar = new_rtt / 2;
         }
 
-        // RFC 6298 (2.2), (2.3)
         let margin = (RTTE_MIN_MARGIN as u64).max(self.rttvar as u64 * RTTE_K as u64);
         self.rto =
             (self.srtt as u64 + margin).clamp(RTTE_MIN_RTO as u64, RTTE_MAX_RTO as u64) as u32;
@@ -255,24 +241,16 @@ impl RttEstimator {
         if let Some((sent_timestamp, sent_seq)) = self.timestamp
             && seq >= sent_seq
         {
-            self.sample(
-                u32::try_from((timestamp - sent_timestamp).total_millis()).unwrap_or(u32::MAX),
-            );
+            if let Some(elapsed) = timestamp.checked_duration_since(sent_timestamp) {
+                self.sample(u32::try_from(elapsed.total_millis()).unwrap_or(u32::MAX));
+            }
             self.timestamp = None;
         }
     }
 
     fn on_rto(&mut self) {
-        // RFC 6298 (5.5) The host MUST set RTO <- RTO * 2 ("back off the timer").  The
-        // maximum value discussed in (2.5) above may be used to provide
-        // an upper bound to this doubling operation.
         self.rto = (self.rto * 2).min(RTTE_MAX_RTO);
 
-        // RFC 6298: a TCP implementation MAY clear SRTT and RTTVAR after
-        // backing off the timer multiple times as it is likely that the current
-        // SRTT and RTTVAR are bogus in this situation.  Once SRTT and RTTVAR
-        // are cleared, they should be initialized with the next RTT sample
-        // taken per (2.2) rather than using (2.3).
         self.rto_count += 1;
         if self.rto_count >= 3 {
             self.rto_count = 0;
@@ -285,27 +263,25 @@ impl RttEstimator {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Timer {
     Idle {
         keep_alive_at: Option<Instant>,
     },
     Retransmit {
-        expires_at: Instant,
+        expires_at: Option<Instant>,
     },
     FastRetransmit,
     ZeroWindowProbe {
-        expires_at: Instant,
+        expires_at: Option<Instant>,
         delay: Duration,
     },
     Close {
-        expires_at: Instant,
+        expires_at: Option<Instant>,
     },
 }
 
-const ACK_DELAY_DEFAULT: Duration = Duration::from_millis(10);
-#[cfg(test)]
-const CLOSE_DELAY: Duration = Duration::from_secs(240);
+const ACK_DELAY_DEFAULT: Duration = Duration::from_micros(10_000);
 
 impl Timer {
     fn new() -> Timer {
@@ -325,7 +301,9 @@ impl Timer {
 
     fn should_retransmit(&self, timestamp: Instant) -> bool {
         match *self {
-            Timer::Retransmit { expires_at } if timestamp >= expires_at => true,
+            Timer::Retransmit {
+                expires_at: Some(expires_at),
+            } if timestamp >= expires_at => true,
             Timer::FastRetransmit => true,
             _ => false,
         }
@@ -333,14 +311,19 @@ impl Timer {
 
     fn should_close(&self, timestamp: Instant) -> bool {
         match *self {
-            Timer::Close { expires_at } if timestamp >= expires_at => true,
+            Timer::Close {
+                expires_at: Some(expires_at),
+            } if timestamp >= expires_at => true,
             _ => false,
         }
     }
 
     fn should_zero_window_probe(&self, timestamp: Instant) -> bool {
         match *self {
-            Timer::ZeroWindowProbe { expires_at, .. } if timestamp >= expires_at => true,
+            Timer::ZeroWindowProbe {
+                expires_at: Some(expires_at),
+                ..
+            } if timestamp >= expires_at => true,
             _ => false,
         }
     }
@@ -353,16 +336,20 @@ impl Timer {
             Timer::Idle {
                 keep_alive_at: None,
             } => PollAt::Ingress,
-            Timer::ZeroWindowProbe { expires_at, .. } => PollAt::Time(expires_at),
-            Timer::Retransmit { expires_at, .. } => PollAt::Time(expires_at),
+            Timer::ZeroWindowProbe { expires_at, .. } => {
+                expires_at.map_or(PollAt::Ingress, PollAt::Time)
+            }
+            Timer::Retransmit { expires_at, .. } => {
+                expires_at.map_or(PollAt::Ingress, PollAt::Time)
+            }
             Timer::FastRetransmit => PollAt::Now,
-            Timer::Close { expires_at } => PollAt::Time(expires_at),
+            Timer::Close { expires_at } => expires_at.map_or(PollAt::Ingress, PollAt::Time),
         }
     }
 
     fn set_for_idle(&mut self, timestamp: Instant, interval: Option<Duration>) {
         *self = Timer::Idle {
-            keep_alive_at: interval.map(|interval| timestamp + interval),
+            keep_alive_at: interval.and_then(|interval| timestamp.checked_add(interval)),
         }
     }
 
@@ -370,13 +357,13 @@ impl Timer {
         if let Timer::Idle { keep_alive_at } = self
             && keep_alive_at.is_none()
         {
-            *keep_alive_at = Some(Instant::from_millis(0))
+            *keep_alive_at = Some(Instant::ZERO)
         }
     }
 
     fn rewind_keep_alive(&mut self, timestamp: Instant, interval: Option<Duration>) {
         if let Timer::Idle { keep_alive_at } = self {
-            *keep_alive_at = interval.map(|interval| timestamp + interval)
+            *keep_alive_at = interval.and_then(|interval| timestamp.checked_add(interval))
         }
     }
 
@@ -387,7 +374,7 @@ impl Timer {
             | Timer::Retransmit { .. }
             | Timer::ZeroWindowProbe { .. } => {
                 *self = Timer::Retransmit {
-                    expires_at: timestamp + delay,
+                    expires_at: timestamp.checked_add(delay),
                 }
             }
             Timer::Close { .. } => (),
@@ -400,22 +387,23 @@ impl Timer {
 
     fn set_for_close(&mut self, timestamp: Instant, delay: Duration) {
         *self = Timer::Close {
-            expires_at: timestamp + delay,
+            expires_at: timestamp.checked_add(delay),
         }
     }
 
     fn set_for_zero_window_probe(&mut self, timestamp: Instant, delay: Duration) {
         *self = Timer::ZeroWindowProbe {
-            expires_at: timestamp + delay,
+            expires_at: timestamp.checked_add(delay),
             delay,
         }
     }
 
     fn rewind_zero_window_probe(&mut self, timestamp: Instant) {
         if let Timer::ZeroWindowProbe { mut delay, .. } = *self {
-            delay = (delay * 2).min(Duration::from_millis(RTTE_MAX_RTO as _));
+            let limit = Duration::from_micros(u64::from(RTTE_MAX_RTO) * 1000);
+            delay = delay.checked_mul(2).unwrap_or(limit).min(limit);
             *self = Timer::ZeroWindowProbe {
-                expires_at: timestamp + delay,
+                expires_at: timestamp.checked_add(delay),
                 delay,
             }
         }
@@ -437,7 +425,7 @@ impl Timer {
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 enum AckDelayTimer {
     Idle,
-    Waiting(Instant),
+    Waiting(Option<Instant>),
     Immediate,
 }
 
@@ -635,13 +623,13 @@ impl Default for Settings {
             syn_window: None,
             syn_window_with_timestamps: None,
             window_scale: None,
-            time_wait: Duration::from_secs(240),
+            time_wait: Duration::from_micros(240_000_000),
             repeat_syn_ack: false,
             minimum_mss: MIN_REMOTE_MSS as u16,
             ack_segments: 2,
             ack_inclusive: true,
             window_update_ratio: 2,
-            challenge_ack_interval: Duration::from_secs(1),
+            challenge_ack_interval: Duration::from_micros(1_000_000),
             keep_alive_payload: KeepAlivePayload::OneByte,
         }
     }
@@ -782,7 +770,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             closed_before_syn_ack: false,
             ack_delay: Some(ACK_DELAY_DEFAULT),
             ack_delay_timer: AckDelayTimer::Idle,
-            challenge_ack_timer: Instant::from_secs(0),
+            challenge_ack_timer: Instant::ZERO,
             nagle: true,
             tsval_generator: None,
             timestamps_enabled: true,
@@ -1270,7 +1258,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.local_rx_dup_acks = 0;
         self.pending_fast_retransmit = false;
         self.ack_delay_timer = AckDelayTimer::Idle;
-        self.challenge_ack_timer = Instant::from_secs(0);
+        self.challenge_ack_timer = Instant::ZERO;
         self.closed_before_syn_ack = false;
         self.last_remote_tsval = 0;
         self.congestion_controller = reno::Reno::new();
@@ -1749,7 +1737,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             return None;
         }
 
-        self.challenge_ack_timer = cx.now() + self.settings.challenge_ack_interval;
+        self.challenge_ack_timer = cx.now().checked_add(self.settings.challenge_ack_interval).unwrap_or(Instant::from_micros(i64::MAX));
 
         Some(self.ack_reply(cx, ip_repr, repr))
     }
@@ -2259,7 +2247,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             && self.ack_to_transmit()
         {
             self.ack_delay_timer = match self.ack_delay_timer {
-                AckDelayTimer::Idle => AckDelayTimer::Waiting(cx.now() + ack_delay),
+                AckDelayTimer::Idle => AckDelayTimer::Waiting(cx.now().checked_add(ack_delay)),
                 AckDelayTimer::Waiting(_)
                     if self.immediate_ack_to_transmit(
                         ip_repr.payload_len() - TCP_HEADER_LEN - repr.payload.len(),
@@ -2553,7 +2541,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             self.remote_last_seq = self.local_seq_no;
             self.pending_fast_retransmit = false;
             self.timer = Timer::ZeroWindowProbe {
-                expires_at: timestamp,
+                expires_at: Some(timestamp),
                 delay: probe_delay,
             };
         }
@@ -2938,7 +2926,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 // If we're waiting for an answer, we need to poll at the moment
                 // when the timeout would expire.
                 (Some(remote_last_ts), Some(timeout)) if self.waits_for_answer() => {
-                    PollAt::Time(remote_last_ts + timeout)
+                    remote_last_ts.checked_add(timeout).map_or(PollAt::Ingress, PollAt::Time)
                 }
                 // Otherwise we have no timeout.
                 (_, _) => PollAt::Ingress,
