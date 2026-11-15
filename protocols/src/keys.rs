@@ -15,7 +15,7 @@ use crate::asn1::{self, Header, Length, Rules, Tag};
 use crate::x509::oid;
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Span, rest};
-use fictionet_codec::view::{Name, Place, Show, Value, View};
+use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Parse};
 
 /// The fixed prefix of the Ed25519 PKCS#8 form without a public key.
@@ -546,9 +546,7 @@ impl Parse for Get {
         self.position = 0;
         self.done = false;
     }
-}
 
-impl Show for Get {
     fn show<V: View>(&self, event: &Event, place: Place<'_>, view: &mut V) {
         let base = place.at.end.saturating_sub(self.position);
         let shift = |span: Span| Span {

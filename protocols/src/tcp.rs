@@ -19,7 +19,7 @@
 
 use fictionet_codec::emit::{PutArray, PutBytes};
 use fictionet_codec::parse::{Seq, Span, rest};
-use fictionet_codec::view::{Name, Place, Show, Value, View};
+use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Parse};
 
 /// The fixed header length.
@@ -245,6 +245,69 @@ impl Parse for HeaderParser {
     fn reset(&mut self) {
         *self = Header::parser();
     }
+
+    fn show<V: View>(&self, found: &Header, place: Place<'_>, view: &mut V) {
+        let start = place.at.start;
+        view.open(Name::Is("header"), place.at);
+        for (name, from, to, value) in [
+            ("source", 0, 2, u128::from(found.source)),
+            ("destination", 2, 4, u128::from(found.destination)),
+            ("sequence", 4, 8, u128::from(found.sequence)),
+            ("acknowledgment", 8, 12, u128::from(found.acknowledgment)),
+        ] {
+            view.field(
+                Name::Is(name),
+                Span {
+                    start: start.saturating_add(from),
+                    end: start.saturating_add(to),
+                },
+                Value::Number(value),
+            );
+        }
+        let offset = Span {
+            start: start.saturating_add(12),
+            end: start.saturating_add(13),
+        };
+        view.field(
+            Name::Is("data_offset"),
+            offset,
+            Value::Bits {
+                value: (HEADER_LEN.saturating_add(found.options.len()) / 4) as u64,
+                below: 4,
+                width: 4,
+            },
+        );
+        let reserved = match offset.of(place.input).and_then(|bytes| bytes.first()) {
+            Some(byte) => Value::Bits {
+                value: u64::from(byte & 15),
+                below: 0,
+                width: 4,
+            },
+            None => Value::Missing,
+        };
+        view.field(Name::Is("reserved"), offset, reserved);
+        for (name, from, to, value) in [
+            ("flags", 13, 14, u128::from(found.flags)),
+            ("window", 14, 16, u128::from(found.window)),
+            ("checksum", 16, 18, u128::from(found.checksum)),
+            ("urgent_pointer", 18, 20, u128::from(found.urgent_pointer)),
+        ] {
+            view.field(
+                Name::Is(name),
+                Span {
+                    start: start.saturating_add(from),
+                    end: start.saturating_add(to),
+                },
+                Value::Number(value),
+            );
+        }
+        let options = Span {
+            start: start.saturating_add(HEADER_LEN),
+            end: place.at.end,
+        };
+        view.field(Name::Is("options"), options, place.bytes(options));
+        view.close();
+    }
 }
 
 /// An option. Unknown data is a codec span; duplicates are kept by the
@@ -412,6 +475,10 @@ impl Parse for OptionParser {
     fn reset(&mut self) {
         *self = TcpOption::parser();
     }
+
+    fn show<V: View>(&self, found: &TcpOption, place: Place<'_>, view: &mut V) {
+        found.show(place, view);
+    }
 }
 
 /// What an ordered option list gives its inspector.
@@ -498,70 +565,12 @@ impl Parse for Options {
     fn reset(&mut self) {
         *self = Self::new();
     }
-}
 
-impl Show for HeaderParser {
-    fn show<V: View>(&self, found: &Header, place: Place<'_>, view: &mut V) {
-        let start = place.at.start;
-        view.open(Name::Is("header"), place.at);
-        for (name, from, to, value) in [
-            ("source", 0, 2, u128::from(found.source)),
-            ("destination", 2, 4, u128::from(found.destination)),
-            ("sequence", 4, 8, u128::from(found.sequence)),
-            ("acknowledgment", 8, 12, u128::from(found.acknowledgment)),
-        ] {
-            view.field(
-                Name::Is(name),
-                Span {
-                    start: start.saturating_add(from),
-                    end: start.saturating_add(to),
-                },
-                Value::Number(value),
-            );
+    fn show<V: View>(&self, found: &OptionEvent, place: Place<'_>, view: &mut V) {
+        match found {
+            OptionEvent::Option(option) => option.show(place, view),
+            OptionEvent::End => view.field(Name::Is("padding"), place.at, place.bytes(place.at)),
         }
-        let offset = Span {
-            start: start.saturating_add(12),
-            end: start.saturating_add(13),
-        };
-        view.field(
-            Name::Is("data_offset"),
-            offset,
-            Value::Bits {
-                value: (HEADER_LEN.saturating_add(found.options.len()) / 4) as u64,
-                below: 4,
-                width: 4,
-            },
-        );
-        let reserved = match offset.of(place.input).and_then(|bytes| bytes.first()) {
-            Some(byte) => Value::Bits {
-                value: u64::from(byte & 15),
-                below: 0,
-                width: 4,
-            },
-            None => Value::Missing,
-        };
-        view.field(Name::Is("reserved"), offset, reserved);
-        for (name, from, to, value) in [
-            ("flags", 13, 14, u128::from(found.flags)),
-            ("window", 14, 16, u128::from(found.window)),
-            ("checksum", 16, 18, u128::from(found.checksum)),
-            ("urgent_pointer", 18, 20, u128::from(found.urgent_pointer)),
-        ] {
-            view.field(
-                Name::Is(name),
-                Span {
-                    start: start.saturating_add(from),
-                    end: start.saturating_add(to),
-                },
-                Value::Number(value),
-            );
-        }
-        let options = Span {
-            start: start.saturating_add(HEADER_LEN),
-            end: place.at.end,
-        };
-        view.field(Name::Is("options"), options, place.bytes(options));
-        view.close();
     }
 }
 
@@ -626,21 +635,6 @@ impl TcpOption {
             Self::End | Self::Nop => {}
         }
         view.close();
-    }
-}
-
-impl Show for OptionParser {
-    fn show<V: View>(&self, found: &TcpOption, place: Place<'_>, view: &mut V) {
-        found.show(place, view);
-    }
-}
-
-impl Show for Options {
-    fn show<V: View>(&self, found: &OptionEvent, place: Place<'_>, view: &mut V) {
-        match found {
-            OptionEvent::Option(option) => option.show(place, view),
-            OptionEvent::End => view.field(Name::Is("padding"), place.at, place.bytes(place.at)),
-        }
     }
 }
 

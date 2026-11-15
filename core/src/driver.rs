@@ -2,9 +2,9 @@
 //! them.
 
 use crate::fork::Fork;
-use crate::kind::{Rise, frames};
+use crate::kind::Rise;
 use crate::machine::{Cx, Gave, Gives, In, Input, Machine, Next, NextOf, Out, Takes, Time};
-use crate::mem::{Mem, Size};
+use crate::mem::{Buffer, Mem, Size};
 
 /// A world: its outermost machine and its memory. The outermost machine
 /// needs frames below.
@@ -86,7 +86,7 @@ where
 
 impl<R> Driver<R>
 where
-    R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
+    R: Machine<FromBelow = Rise<Buffer, <R as Machine>::Fact>, ToBelow = Buffer>,
     R::LowerKey: Copy,
     R::UpperKey: Copy,
 {
@@ -150,6 +150,22 @@ where
         }
         self.next.at
     }
+    /// Steps this world from `from`, jumping the clock to each time
+    /// the world asks for, until it asks for nothing or for a time after
+    /// `until`. `out` is given each frame the world sends and when. Returns
+    /// the time it stopped at.
+    pub fn run_until<O>(&mut self, from: Time, until: Time, mut out: O) -> Time
+    where
+        O: FnMut(Time, &[u8]),
+    {
+        let mut now = from;
+        loop {
+            match self.step(now, core::iter::empty(), |frame| out(now, frame)) {
+                Some(at) if at <= until => now = now.max(at),
+                _ => return now,
+            }
+        }
+    }
 }
 
 /// A fork: a copy of the memory and of the root. The two worlds share
@@ -167,26 +183,6 @@ where
             next: self.next,
             cx: outermost(&self.mem),
             dropped: self.dropped,
-        }
-    }
-}
-
-/// The lab loop: steps a world from `from`, jumping the clock to each time
-/// the world asks for, until it asks for nothing or for a time after
-/// `until`. `out` is given each frame the world sends and when. Returns
-/// the time it stopped at.
-pub fn lab<R, O>(driver: &mut Driver<R>, from: Time, until: Time, mut out: O) -> Time
-where
-    R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
-    R::LowerKey: Copy,
-    R::UpperKey: Copy,
-    O: FnMut(Time, &[u8]),
-{
-    let mut now = from;
-    loop {
-        match driver.step(now, core::iter::empty(), |frame| out(now, frame)) {
-            Some(at) if at <= until => now = now.max(at),
-            _ => return now,
         }
     }
 }

@@ -12,11 +12,11 @@ use fictionet_codec::leb128::{Leb128, PutLeb128};
 use fictionet_codec::parse::{
     Alt, Array, Be, Bytes, Le, Repeat, Rest, Seq, Side, Span, Uint, Until,
 };
-use fictionet_codec::view::{Moved, Name, Place, Print, Show, View, read};
+use fictionet_codec::view::{Moved, Name, Place, Print, View, read};
 use fictionet_codec::{Fed, Parse};
 
 /// The view of the one value `parser` reads from all of `input`.
-fn viewed<P: Show>(mut parser: P, input: &[u8]) -> Tree
+fn viewed<P: Parse>(mut parser: P, input: &[u8]) -> Tree
 where
     P::Error: core::fmt::Debug,
 {

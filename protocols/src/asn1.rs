@@ -20,6 +20,8 @@
 //! them with the same parser. Lengths are derived from those octets. The
 //! caller supplies constructed contents in their intended order.
 
+use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
+
 use fictionet_codec::ber::{Base128, Extent, Length as GetLength};
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Span, rest};
@@ -354,6 +356,39 @@ impl Parse for GetHeader {
 
     fn reset(&mut self) {
         *self = Header::parser(self.rules);
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        view.open(Name::Is("asn1_header"), place.at);
+        view.field(
+            Name::Is("class"),
+            place.at,
+            ViewValue::Word(match found.tag.class {
+                Class::Universal => "universal",
+                Class::Application => "application",
+                Class::ContextSpecific => "context_specific",
+                Class::Private => "private",
+            }),
+        );
+        view.field(
+            Name::Is("constructed"),
+            place.at,
+            ViewValue::Flag(found.tag.constructed),
+        );
+        view.field(
+            Name::Is("tag"),
+            place.at,
+            ViewValue::Number(u128::from(found.tag.number)),
+        );
+        view.field(
+            Name::Is("length"),
+            place.at,
+            match found.length {
+                Length::Definite(length) => ViewValue::Number(length as u128),
+                Length::Indefinite => ViewValue::Word("indefinite"),
+            },
+        );
+        view.close();
     }
 }
 
@@ -885,6 +920,33 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Parse for Value<UNIVERSAL, ORDER
 
     fn reset(&mut self) {
         *self = Self::new(self.rules);
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        match found {
+            Event::Header {
+                header,
+                span,
+                depth,
+            } => {
+                view.open(Name::Nth(*depth), place.span(*span));
+                self.header.show(header, place, view);
+                view.close();
+            }
+            Event::Contents(span) => {
+                let span = place.span(*span);
+                view.field(Name::Is("contents"), span, place.bytes(span));
+            }
+            Event::End { tag, span, depth } => {
+                view.open(Name::Nth(*depth), place.span(*span));
+                view.field(
+                    Name::Is("end"),
+                    place.span(*span),
+                    ViewValue::Number(u128::from(tag.number)),
+                );
+                view.close();
+            }
+        }
     }
 }
 

@@ -6,11 +6,6 @@ use crate::mem::{AccountId, Buffer, Mem, Refused, Size};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Time(pub u64);
 
-/// The type with no values. It is the key of a side with no keys, and the
-/// data of a side no data crosses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Never {}
-
 /// What a machine is stepped with besides the memory and its input: the
 /// time and current account. It is plain data and borrows nothing.
 #[derive(Clone, Copy, Debug)]
@@ -138,30 +133,32 @@ impl<L, U> Next<L, U> {
     }
 }
 
-/// The pull a container makes for one direction of one side, given what
-/// the taker takes and what the giver gives. `None` pulls nothing.
-/// Otherwise the pull carries what the giver may answer with:
-/// [`Takes::Nothing`] asks only for what is always taken, [`Takes::Next`]
-/// for the next thing, and [`Takes::Key`] for the next thing of one key.
-///
-/// This is the whole of backpressure: when it says `None` the giver keeps
-/// what it has.
-#[inline]
-pub fn pull<K: Copy>(takes: Takes<K>, gives: Gives) -> Option<Takes<K>> {
-    match gives {
-        Gives::Fact => match takes {
-            Takes::Next => Some(Takes::Next),
-            Takes::Nothing | Takes::Key(_) => Some(Takes::Nothing),
-        },
-        Gives::Item => match takes {
-            Takes::Nothing => None,
-            Takes::Next => Some(Takes::Next),
-            Takes::Key(key) => Some(Takes::Key(key)),
-        },
-        Gives::Nothing => match takes {
-            Takes::Nothing | Takes::Next => None,
-            Takes::Key(key) => Some(Takes::Key(key)),
-        },
+impl<K> Takes<K> {
+    /// The pull a container makes for one direction of one side, given what
+    /// the taker takes and what the giver gives. `None` pulls nothing.
+    /// Otherwise the pull carries what the giver may answer with:
+    /// [`Takes::Nothing`] asks only for what is always taken, [`Takes::Next`]
+    /// for the next thing, and [`Takes::Key`] for the next thing of one key.
+    ///
+    /// This is the whole of backpressure: when it says `None` the giver keeps
+    /// what it has.
+    #[inline]
+    pub fn pull(self, gives: Gives) -> Option<Self> {
+        match gives {
+            Gives::Fact => match self {
+                Takes::Next => Some(Takes::Next),
+                Takes::Nothing | Takes::Key(_) => Some(Takes::Nothing),
+            },
+            Gives::Item => match self {
+                Takes::Nothing => None,
+                Takes::Next => Some(Takes::Next),
+                Takes::Key(key) => Some(Takes::Key(key)),
+            },
+            Gives::Nothing => match self {
+                Takes::Nothing | Takes::Next => None,
+                Takes::Key(key) => Some(Takes::Key(key)),
+            },
+        }
     }
 }
 
@@ -227,10 +224,20 @@ impl<D, P, L, U> Output<D, P, L, U> {
 /// A state machine: a struct and one function.
 ///
 /// A machine has a lower side and an upper side. The four types that cross
-/// them are named here, and a machine names a kind by using the kind's two
-/// types for a side (see [`stream`](crate::stream) and the kinds beside
-/// it). Two machines compose when the types on the side between them are
-/// the same.
+/// them are named here. Two machines compose when the types on the side
+/// between them are the same, independently of the machines underneath.
+///
+/// A frame side uses `Buffer` downward and `Rise<Buffer, F>` upward;
+/// delivered frames must be whole frames received, though frames may be lost.
+/// An addressed packet side uses `Packet<Addr>` and `Rise<Packet<Addr>, F>`;
+/// whole addressed packets may be lost, repeated, or reordered.
+/// A stream side uses `Bytes` and `Rise<Bytes, F>`; delivered bytes are an
+/// ordered prefix of the written bytes, equal at orderly end. No bytes follow
+/// an end or reset, and the receiver owns every unconsumed remainder.
+/// Typed requests and replies use their ordinary types, with `Rise<T, F>`
+/// upward; delivery is an ordered prefix with no loss. Producers and their
+/// behavioral proofs establish these contracts. `Told<K, T>` adds discovery
+/// and selective pulling for each key, preserving the contract per key.
 ///
 /// A machine reaches nothing outside itself. It never calls another
 /// machine. The machine that contains two machines carries things between
@@ -242,19 +249,19 @@ impl<D, P, L, U> Output<D, P, L, U> {
 /// [`Next::more`] and is stepped again. No step is counted and none is
 /// cut short.
 pub trait Machine: Sized {
-    /// What it is given from below: the `Up` of the kind it needs.
+    /// What it is given from below: the concrete item type it receives.
     type FromBelow;
-    /// What it sends down: the `Down` of the kind it needs.
+    /// What it sends down: the concrete item type it sends.
     type ToBelow;
-    /// What it is given from above: the `Down` of the kind it gives.
+    /// What it is given from above: the concrete reply type.
     type FromAbove;
-    /// What it passes up: the `Up` of the kind it gives.
+    /// What it passes up: the concrete request or event type.
     type ToAbove;
     /// What a pull on its lower side can name. A side with nothing to name
-    /// uses [`Never`].
+    /// uses [`core::convert::Infallible`].
     type LowerKey;
     /// What a pull on its upper side can name. A side with nothing to name
-    /// uses [`Never`].
+    /// uses [`core::convert::Infallible`].
     type UpperKey;
     /// The facts it hears from below, among what it is given from there.
     type Fact;

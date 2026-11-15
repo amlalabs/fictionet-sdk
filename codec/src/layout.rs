@@ -146,6 +146,8 @@
 //! [`Bytes`](crate::parse::Bytes) after a layout for its header, which
 //! gives the payload out piece by piece.
 
+use crate::view::{Name, Place, Value, View, laid_out};
+
 use core::convert::Infallible;
 use core::fmt;
 use core::marker::PhantomData;
@@ -153,7 +155,6 @@ use core::marker::PhantomData;
 use crate::emit::{Emit, PutArray, PutBytes, PutUint};
 use crate::error::Flaw;
 use crate::parse::{Array, Endian, Fed, Parse, Seq, Span, Uint, UintError, rest};
-use crate::view::{Name, Value, View};
 
 impl From<UintError> for Flaw {
     fn from(error: UintError) -> Flaw {
@@ -338,7 +339,7 @@ pub struct Counted<P: Layout> {
 
 impl<P: Layout<Error = Flaw>> Parse for Counted<P>
 where
-    P::Value: Into<u64>,
+    P::Value: Into<u64> + TryFrom<u64>,
 {
     type Out<'a> = Span;
     type Error = Flaw;
@@ -391,6 +392,10 @@ where
         self.count = 0;
         self.left = None;
         self.given = false;
+    }
+
+    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
+        laid_out::<Prefixed<P>, V>(found, Name::Is("bytes"), place, view);
     }
 }
 
@@ -489,6 +494,10 @@ impl Parse for Tail {
     fn reset(&mut self) {
         self.len = 0;
         self.given = false;
+    }
+
+    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
+        laid_out::<ToEnd, V>(found, Name::Is("bytes"), place, view);
     }
 }
 
@@ -712,6 +721,10 @@ impl<T: Layout> Parse for Listed<T> {
         self.used = 0;
         self.inside = 0;
         self.given = false;
+    }
+
+    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+        laid_out::<ListOf<T>, V>(found, Name::Is("list"), place, view);
     }
 }
 
@@ -1063,7 +1076,18 @@ macro_rules! layout {
                     self.left = 0;
                     $( self.parts.$field.reset(); )+
                 }
-            }
+
+                fn show<V: $crate::view::View>(
+                    &self,
+                    found: &$name,
+                    place: $crate::view::Place<'_>,
+                    view: &mut V,
+                ) {
+                    let name = $crate::view::Name::Is(stringify!($name));
+                    $crate::view::laid_out::<$name, V>(found, name, place, view);
+                }
+
+}
 
             struct Writers<'a> {
                 $($field: <$wire as Layout>::Emitter<'a>,)+
@@ -1166,17 +1190,7 @@ macro_rules! layout {
                 }
             }
 
-            impl $crate::view::Show for Parser {
-                fn show<V: $crate::view::View>(
-                    &self,
-                    found: &$name,
-                    place: $crate::view::Place<'_>,
-                    view: &mut V,
-                ) {
-                    let name = $crate::view::Name::Is(stringify!($name));
-                    $crate::view::laid_out::<$name, V>(found, name, place, view);
-                }
-            }
+
         };
     };
 
@@ -1410,7 +1424,18 @@ macro_rules! layout {
                 fn reset(&mut self) {
                     self.number.reset();
                 }
-            }
+
+                fn show<V: $crate::view::View>(
+                    &self,
+                    found: &$name,
+                    place: $crate::view::Place<'_>,
+                    view: &mut V,
+                ) {
+                    let name = $crate::view::Name::Is(stringify!($name));
+                    $crate::view::laid_out::<$name, V>(found, name, place, view);
+                }
+
+}
 
             impl Layout for $name {
                 type Value = $name;
@@ -1479,17 +1504,7 @@ macro_rules! layout {
                 }
             }
 
-            impl $crate::view::Show for Parser {
-                fn show<V: $crate::view::View>(
-                    &self,
-                    found: &$name,
-                    place: $crate::view::Place<'_>,
-                    view: &mut V,
-                ) {
-                    let name = $crate::view::Name::Is(stringify!($name));
-                    $crate::view::laid_out::<$name, V>(found, name, place, view);
-                }
-            }
+
         };
     };
 
@@ -1695,7 +1710,18 @@ macro_rules! layout {
                     $( self.parts.$flagged.reset(); )?
                     $( self.parts.$other.reset(); )?
                 }
-            }
+
+                fn show<V: $crate::view::View>(
+                    &self,
+                    found: &$name,
+                    place: $crate::view::Place<'_>,
+                    view: &mut V,
+                ) {
+                    let name = $crate::view::Name::Is(stringify!($name));
+                    $crate::view::laid_out::<$name, V>(found, name, place, view);
+                }
+
+}
 
             enum Writer<'a> {
                 $($choice(<$wire as Layout>::Emitter<'a>),)+
@@ -1858,17 +1884,7 @@ macro_rules! layout {
                 }
             }
 
-            impl $crate::view::Show for Parser {
-                fn show<V: $crate::view::View>(
-                    &self,
-                    found: &$name,
-                    place: $crate::view::Place<'_>,
-                    view: &mut V,
-                ) {
-                    let name = $crate::view::Name::Is(stringify!($name));
-                    $crate::view::laid_out::<$name, V>(found, name, place, view);
-                }
-            }
+
         };
     };
 

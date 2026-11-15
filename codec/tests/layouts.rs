@@ -10,7 +10,7 @@ use drive::{Kept, Token, Tree, Varied, run, same_however_cut, same_in_any_room};
 use fictionet_codec::layout;
 use fictionet_codec::layout::{Layout, List};
 use fictionet_codec::parse::Span;
-use fictionet_codec::view::{Name, Show, read};
+use fictionet_codec::view::{Name, read};
 use fictionet_codec::{Fed, Flaw, Parse};
 
 /// Why the layouts below refuse bytes or a value.
@@ -747,7 +747,7 @@ fn path(names: &[&'static str]) -> Vec<Name> {
 /// and where the value ends.
 fn viewed<L: Layout>(stream: &[u8], from: usize) -> (Tree, usize)
 where
-    L::Parser: Show,
+    L::Parser: Parse,
     <L::Parser as Parse>::Error: Debug,
 {
     let mut tree = Tree::default();
