@@ -75,9 +75,22 @@ inductive Control : Bool → Nat → Bool → Prop where
       Control true kind true
 
 inductive ConnectionStep : Connection → Connection → Prop where
+  | unchanged (c : Connection) : ConnectionStep c c
+  | admit (c c' : Connection) (id now timeout : Nat)
+      (opened : c.state = .open) (name : id < 2 ^ 62 ∧ id % 4 = 0)
+      (fresh : c.requests id = none)
+      (room : Admission c.active c.pending c.limit c.pendingLimit)
+      (inserted : c'.requests id = some {
+        state := .headers, question := true, deadline := now + timeout,
+        answered := false, readCredit := 0, writeCredit := 0,
+        bodyReceived := 0, contentLength := none })
+      (active : c'.active = c.active + 1) (pending : c'.pending = c.pending + 1)
+      (others : ∀ other, other ≠ id → c'.requests other = c.requests other) :
+      ConnectionStep c c'
   | receive (c c' : Connection) (id : Nat) (r r' : Request) (m : Message)
       (opened : c.state = .open) (found : c.requests id = some r)
       (changed : c'.requests id = some r') (allowed : Step r.state m r'.state)
+      (complete : m = .finish → r.contentLength = none ∨ r.contentLength = some r.bodyReceived)
       (others : ∀ other, other ≠ id → c'.requests other = c.requests other) :
       ConnectionStep c c'
   | refuse (c c' : Connection) (id : Nat) (h : Refusal c c' id) :
@@ -88,6 +101,18 @@ inductive ConnectionStep : Connection → Connection → Prop where
       (found : c.requests id = some r) (pending : r.question = true)
       (notAnswered : r.answered = false)
       (changed : c'.requests id = some { r with question := false, answered := true })
+      (others : ∀ other, other ≠ id → c'.requests other = c.requests other) :
+      ConnectionStep c c'
+  | read (c c' : Connection) (id more credited : Nat) (r : Request)
+      (found : c.requests id = some r) (live : r.state ≠ .resetting)
+      (bounded : credited ≤ more)
+      (changed : c'.requests id = some { r with readCredit := r.readCredit + credited })
+      (others : ∀ other, other ≠ id → c'.requests other = c.requests other) :
+      ConnectionStep c c'
+  | write (c c' : Connection) (id bytes : Nat) (r : Request)
+      (found : c.requests id = some r) (answered : r.answered = true)
+      (live : r.state ≠ .resetting) (credit : bytes ≤ r.writeCredit)
+      (changed : c'.requests id = some { r with writeCredit := r.writeCredit - bytes })
       (others : ∀ other, other ≠ id → c'.requests other = c.requests other) :
       ConnectionStep c c'
   | expire (c c' : Connection) (id now : Nat) (r : Request)

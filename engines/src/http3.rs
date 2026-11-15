@@ -146,6 +146,10 @@ struct Slot<B> {
     settings: bool,
     content_length: Option<u64>,
     received: u64,
+    response_length: Option<u64>,
+    written: u64,
+    head_request: bool,
+    body_allowed: bool,
 }
 
 impl<B> Slot<B> {
@@ -188,10 +192,17 @@ impl<B> Slot<B> {
             settings: false,
             content_length: None,
             received: 0,
+            response_length: None,
+            written: 0,
+            head_request: false,
+            body_allowed: true,
         }
     }
 
     fn reset(&mut self, error: u64) {
+        if self.state == State::Resetting {
+            return;
+        }
         if let Ok(state) = transition(self.state, Signal::Reset) {
             self.state = state;
         }
@@ -206,9 +217,11 @@ impl<B> Slot<B> {
         self.sent = 0;
         self.credit = 0;
         self.read_more = 0;
+        self.end = false;
+        self.finish = false;
         self.error = error;
-        self.reset = true;
-        self.stop = true;
+        self.reset = self.id % 4 == 0;
+        self.stop = self.id % 4 != 3;
         self.reset_event = true;
     }
 }
@@ -231,6 +244,7 @@ pub struct Http3<B> {
     wire_cursor: usize,
     goaway: Option<u64>,
     max_push: Option<u64>,
+    peer_fields: Option<u64>,
 }
 
 fn append(out: &mut Vec<u8>, bytes: &[u8], capacity: usize) -> Result<(), u64> {
@@ -523,6 +537,20 @@ struct FieldState {
     length: Option<u64>,
 }
 
+fn token_valid(bytes: &[u8], lowercase: bool) -> bool {
+    let mut valid = !bytes.is_empty();
+    for byte in bytes {
+        let value = *byte;
+        let letter = if lowercase {
+            value.is_ascii_lowercase()
+        } else {
+            value.is_ascii_alphabetic()
+        };
+        valid &= letter | value.is_ascii_digit() | b"!#$%&'*+-.^_`|~".contains(&value);
+    }
+    valid
+}
+
 fn field_valid(
     mut state: FieldState,
     field: &Field,
@@ -536,14 +564,7 @@ fn field_valid(
     } else {
         name
     };
-    let mut valid = !token.is_empty();
-    for byte in token {
-        let value = *byte;
-        valid &= value.is_ascii_lowercase()
-            | value.is_ascii_digit()
-            | b"!#$%&'*+-.^_`|~".contains(&value);
-    }
-    if !valid
+    if !token_valid(token, true)
         || field.value.contains(&0)
         || field.value.contains(&b'\r')
         || field.value.contains(&b'\n')
@@ -561,6 +582,9 @@ fn field_valid(
         }
         let bit = match name {
             b":method" if !response => {
+                if !token_valid(&field.value, false) {
+                    return Err(code::MESSAGE_ERROR);
+                }
                 state.connect = field.value == b"CONNECT";
                 1
             }
@@ -585,7 +609,7 @@ fn field_valid(
         if matches!(
             name,
             b"connection" | b"proxy-connection" | b"keep-alive" | b"transfer-encoding" | b"upgrade"
-        ) || (name == b"te" && field.value != b"trailers")
+        ) || (name == b"te" && !field.value.eq_ignore_ascii_case(b"trailers"))
         {
             return Err(code::MESSAGE_ERROR);
         }
@@ -632,25 +656,41 @@ fn fields_valid(fields: &[Field], trailers: bool, response: bool) -> Result<Opti
     {
         return Err(code::MESSAGE_ERROR);
     }
+    let mut forbidden_length = false;
+    if response && state.length.is_some() {
+        for field in fields {
+            if field.name == b":status" && field.value == b"204" {
+                forbidden_length = true;
+            }
+        }
+    }
+    if forbidden_length {
+        return Err(code::MESSAGE_ERROR);
+    }
     Ok(state.length)
 }
 
-fn settings_valid(bytes: &[u8]) -> Result<(), u64> {
+fn settings_valid(bytes: &[u8]) -> Result<Option<u64>, u64> {
     let mut parser = fictionet_protocols::http3::Setting::parser();
     let mut input = Piece::new(bytes);
     let mut ids = Vec::new();
     let mut error = None;
+    let mut maximum = None;
     while !input.is_empty() && error.is_none() {
         parser.step(Time(0), &mut input);
         match parser.next() {
             Some(Ok(entry)) => {
-                let id = entry.found().id.value;
+                let setting = entry.found();
+                let id = setting.id.value;
                 if ids.contains(&id) || ids.len() >= fictionet_protocols::http3::MAX_SETTINGS {
                     error = Some(code::SETTINGS_ERROR);
                 } else if ids.try_reserve(1).is_err() {
                     error = Some(code::INTERNAL_ERROR);
                 } else {
                     ids.push(id);
+                    if id == fictionet_protocols::http3::setting::MAX_FIELD_SECTION_SIZE {
+                        maximum = Some(setting.value.value);
+                    }
                     parser.reset();
                 }
             }
@@ -660,7 +700,23 @@ fn settings_valid(bytes: &[u8]) -> Result<(), u64> {
     if let Some(error) = error {
         return Err(error);
     }
-    Ok(())
+    Ok(maximum)
+}
+
+fn field_size(fields: &[Field]) -> Result<u64, u64> {
+    let mut size = Some(0u64);
+    for field in fields {
+        if let Some(total) = size {
+            size = total.checked_add(field.name.len() as u64);
+        }
+        if let Some(total) = size {
+            size = total.checked_add(field.value.len() as u64);
+        }
+        if let Some(total) = size {
+            size = total.checked_add(32);
+        }
+    }
+    size.ok_or(code::EXCESSIVE_LOAD)
 }
 
 impl<B: Bytes> Http3<B> {
@@ -695,6 +751,7 @@ impl<B: Bytes> Http3<B> {
             wire_cursor: 0,
             goaway: None,
             max_push: None,
+            peer_fields: None,
         })
     }
 
@@ -803,7 +860,7 @@ impl<B: Bytes> Http3<B> {
                 if slot.settings {
                     return Err(code::FRAME_UNEXPECTED);
                 }
-                settings_valid(&slot.assembled)?;
+                self.peer_fields = settings_valid(&slot.assembled)?;
                 slot.settings = true;
             }
             7 | 0x0d | 3 => {
@@ -855,6 +912,11 @@ impl<B: Bytes> Http3<B> {
                 Ok(length) => {
                     if !trailers {
                         slot.content_length = length;
+                        for field in &fields {
+                            if field.name == b":method" && field.value == b"HEAD" {
+                                slot.head_request = true;
+                            }
+                        }
                     }
                     slot.fields = fields;
                     slot.request = !trailers;
@@ -1055,7 +1117,11 @@ impl<B: Bytes> Http3<B> {
         match event {
             QuicEvent::Opened { stream, local } => self.opened(now, stream, local)?,
             QuicEvent::ConnectionClosed { .. } => self.fail(code::NO_ERROR),
-            QuicEvent::Blocked { .. } => {}
+            QuicEvent::Blocked { unidirectional } => {
+                if unidirectional && self.opening_control {
+                    return Err(code::STREAM_CREATION_ERROR);
+                }
+            }
             event => {
                 let id = match &event {
                     QuicEvent::Writable { stream, .. }
@@ -1136,13 +1202,33 @@ impl<B: Bytes> Http3<B> {
             match command {
                 Command::Answer { fields, .. } => {
                     if slot.pending && !slot.request && slot.state != State::Headers {
-                        if fields_valid(&fields, false, true).is_err() {
-                            slot.reset(code::MESSAGE_ERROR);
+                        let maximum = match self.peer_fields {
+                            Some(maximum) => maximum,
+                            None => u64::MAX,
+                        };
+                        let size = field_size(&fields)?;
+                        let validity = if size > maximum {
+                            Err(code::EXCESSIVE_LOAD)
                         } else {
-                            let section = encode(&fields, self.settings.buffer)?;
-                            frame(1, &section, &mut slot.tx, self.settings.buffer)?;
-                            slot.pending = false;
-                            slot.answered = true;
+                            fields_valid(&fields, false, true)
+                        };
+                        match validity {
+                            Err(error) => slot.reset(error),
+                            Ok(length) => {
+                                slot.response_length = length;
+                                slot.body_allowed = !slot.head_request;
+                                for field in &fields {
+                                    if field.name == b":status"
+                                        && (field.value == b"204" || field.value == b"304")
+                                    {
+                                        slot.body_allowed = false;
+                                    }
+                                }
+                                let section = encode(&fields, self.settings.buffer)?;
+                                frame(1, &section, &mut slot.tx, self.settings.buffer)?;
+                                slot.pending = false;
+                                slot.answered = true;
+                            }
                         }
                         self.timers.cancel(&id);
                     }
@@ -1153,16 +1239,37 @@ impl<B: Bytes> Http3<B> {
                         slot.reset(code::GENERAL_PROTOCOL_ERROR);
                         self.timers.cancel(&id);
                     } else if !bytes.is_empty() {
-                        let mut wire = Vec::new();
-                        frame(0, bytes.as_ref(), &mut wire, self.settings.buffer)?;
-                        append(&mut slot.tx, &wire, self.settings.buffer)?;
-                        slot.credit = slot.credit.saturating_sub(bytes.len());
+                        let written = slot
+                            .written
+                            .checked_add(bytes.len() as u64)
+                            .ok_or(code::EXCESSIVE_LOAD)?;
+                        let maximum = match slot.response_length {
+                            Some(length) => length,
+                            None => u64::MAX,
+                        };
+                        if !slot.body_allowed || written > maximum {
+                            slot.reset(code::MESSAGE_ERROR);
+                        } else {
+                            let mut wire = Vec::new();
+                            frame(0, bytes.as_ref(), &mut wire, self.settings.buffer)?;
+                            append(&mut slot.tx, &wire, self.settings.buffer)?;
+                            slot.credit = slot.credit.saturating_sub(bytes.len());
+                            slot.written = written;
+                        }
                     }
                 }
                 Command::Finish { .. } => {
                     if slot.answered {
-                        slot.finish = true;
-                        slot.credit = 0;
+                        let complete = match slot.response_length {
+                            Some(length) => !slot.body_allowed || slot.written == length,
+                            None => true,
+                        };
+                        if complete {
+                            slot.finish = true;
+                            slot.credit = 0;
+                        } else {
+                            slot.reset(code::MESSAGE_ERROR);
+                        }
                     }
                 }
                 Command::Reject { .. } => {
@@ -1368,12 +1475,16 @@ impl<B: Bytes> Source<Event<B>> for Http3<B> {
                         slot.end = false;
                         out = Some(Event::End { stream: slot.id });
                     } else if slot.closed && slot.held == 0 && !slot.request && !slot.trailers {
-                        out = Some(Event::Closed { stream: slot.id });
+                        if slot.state != State::Resetting {
+                            out = Some(Event::Closed { stream: slot.id });
+                        }
                         self.slots.remove(i);
                         self.cursor = 0;
                         self.wire_cursor = 0;
+                        checked = 0;
                     } else if slot.answered
                         && !slot.finish
+                        && slot.body_allowed
                         && slot.state != State::Resetting
                         && slot.tx.is_empty()
                         && slot.credit == 0
