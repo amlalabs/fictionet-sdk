@@ -1,3 +1,5 @@
+use alloc::vec::Vec;
+
 use byteorder::{ByteOrder, NetworkEndian};
 
 use super::{Error, Result};

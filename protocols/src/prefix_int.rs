@@ -207,6 +207,8 @@ impl Emit for PutInteger {
 mod tests {
     use super::*;
     use crate::drive::{Token, Varied, emit_in, same_however_cut};
+    use std::string::ToString;
+    use std::vec::Vec;
 
     /// The bytes an integer is written in: the same into rooms of 1, 2, 7
     /// and 4096 bytes.

@@ -33,6 +33,7 @@ layout! {
 mod tests {
     use fictionet_codec::layout::Layout;
     use fictionet_codec::{Fed, Parse};
+    use std::vec::Vec;
 
     use super::*;
     use crate::drive::{Token, emit_in, same_however_cut};

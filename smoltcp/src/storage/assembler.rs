@@ -1,5 +1,7 @@
 //! Sorted, disjoint byte ranges charged to the receiving socket.
 
+use alloc::vec::Vec;
+
 use core::mem::size_of;
 use core::ops::Range;
 

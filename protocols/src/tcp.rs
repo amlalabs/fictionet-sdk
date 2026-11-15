@@ -649,6 +649,8 @@ mod tests {
     use super::*;
     use crate::drive::{Token, emit_in, same_however_cut};
     use fictionet_codec::checksum::Internet;
+    use std::string::String;
+    use std::vec::Vec;
 
     #[test]
     fn packet_views_name_each_header_and_option_field_on_its_wire_bytes() -> Result<(), Error> {

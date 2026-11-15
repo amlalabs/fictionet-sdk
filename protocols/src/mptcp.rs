@@ -700,6 +700,7 @@ mod tests {
     use super::*;
     use crate::drive::{Token, emit_in, same_however_cut};
     use mptcp_rs::wire::mptcp as independent;
+    use std::vec::Vec;
 
     fn samples() -> Vec<(MptcpOption, Vec<u8>)> {
         let mut values = Vec::new();
