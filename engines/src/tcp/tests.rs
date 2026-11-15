@@ -2,6 +2,7 @@ use super::*;
 use alloc::collections::VecDeque;
 use core::net::{Ipv4Addr, Ipv6Addr};
 use fictionet_core::FromIter;
+use smoltcp::socket::tcp::Socket;
 
 struct Wire(VecDeque<Segment<Vec<u8>>>);
 impl Source<Segment<Vec<u8>>> for Wire {
@@ -337,6 +338,31 @@ fn unread_data_stays_in_the_socket_until_credit_and_fin_follows_the_last_byte()
     assert!(received == input);
     assert!(matches!(event(&mut tcp), Some(Event::End { conn: id }) if id == conn));
     assert!(event(&mut tcp).is_none());
+    command(&mut tcp, Time(0), Command::Close { conn });
+    let mut closed = false;
+    for turn in 0u64..64 {
+        let now = Time(turn.saturating_mul(10_000));
+        cx.set_now(instant(now));
+        tick(&mut tcp, now);
+        while let Some(packet) = segment(&mut tcp) {
+            if let Some(reply) = deliver(&mut peer, &mut cx, &packet)? {
+                network(&mut tcp, now, reply);
+            }
+        }
+        if let Some(packet) = dispatch(&mut peer, &mut cx) {
+            network(&mut tcp, now, packet);
+        }
+        while let Some(ev) = event(&mut tcp) {
+            match ev {
+                Event::Closed { conn: id } => {
+                    assert!(!closed && id == conn);
+                    closed = true;
+                }
+                _ => return Err("event after end"),
+            }
+        }
+    }
+    assert!(closed && tcp.slots.is_empty());
     Ok(())
 }
 
