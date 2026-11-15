@@ -1,7 +1,8 @@
 //! State machines, the four ways to compose them, and the memory they share.
 //!
 //! A [`Machine`] is a struct and one function, [`Machine::step`]. It has a
-//! lower side and an upper side, each of a [`Kind`], and it is written
+//! lower side and an upper side, each of a kind ([`frames`], [`datagrams`],
+//! [`stream`], [`messages`], or one of those [`keyed`]), and it is written
 //! against the kind below it, never against a particular machine.
 //!
 //! Machines compose in four ways, and each composition is a machine again:
@@ -36,11 +37,11 @@ pub use each::{Among, By, Each, Keys, Maker};
 pub use either::{Arm, Choose, Chosen, Either, Open};
 pub use fictionet_buf::Fork;
 pub use kind::{
-    Bytes, Datagram, Datagrams, Frames, Held, Keyed, Kind, Lossy, Messages, Rise, Stream, Told,
+    Bytes, Datagram, Held, Lossy, Rise, Tells, Told, datagrams, frames, keyed, messages, stream,
 };
 pub use machine::{
-    Cx, Down, FromAbove, FromBelow, Gave, Gives, In, Input, LowerKey, Machine, Never, Next, NextOf,
-    Out, Output, Side, TURN, Takes, Time, Up, UpperKey, pull,
+    Cx, Gave, Gives, In, Input, Machine, Never, Next, NextOf, Out, Output, Side, TURN, Takes, Time,
+    pull,
 };
 pub use mem::{AccountId, Buffer, CHAIN, Fault, Mem, Packet, Path, Size, Table, View};
 pub use over::Over;

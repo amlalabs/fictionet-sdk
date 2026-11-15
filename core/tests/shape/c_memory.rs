@@ -14,9 +14,9 @@ use crate::{T0, of_key, step};
 pub type Blocked<M> = Over<Each<u8, Keys<M>, Worker>, Mux>;
 
 /// The make function, as a type that can be named.
-pub type MakeWorker = fn(&u8, &mut Cx<'_, '_>) -> Option<Worker>;
+pub type MakeWorker = fn(&u8, &Cx) -> Option<Worker>;
 
-pub fn worker(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Worker> {
+pub fn worker(_key: &u8, _cx: &Cx) -> Option<Worker> {
     Some(Worker::default())
 }
 

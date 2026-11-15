@@ -6,8 +6,8 @@ use std::collections::VecDeque;
 use std::fmt::Debug;
 
 use fictionet_core::{
-    AccountId, Cx, Each, Either, Fork, Gave, Gives, Held, In, Input, Keyed, Keys, Kind, Machine,
-    Mem, Never, Next, NextOf, Out, Output, Over, Path, Rise, Side, Takes, Then, Time, Told,
+    AccountId, Cx, Each, Either, Fork, Gave, Gives, Held, In, Input, Keys, Machine, Mem, Never,
+    Next, NextOf, Out, Output, Over, Path, Rise, Side, Takes, Then, Time, Told,
 };
 
 /// A fact. Its value says which fact it is.
@@ -23,6 +23,8 @@ pub struct Span {
 }
 
 impl Held for Span {
+    const LENT: bool = true;
+
     fn hand(&self, _mem: &mut Mem<'_>, _to: AccountId) -> bool {
         true
     }
@@ -30,20 +32,65 @@ impl Held for Span {
 
 /// Bytes in order, lent: the taker says how many it used and the rest
 /// stays with the giver.
-#[derive(Clone, Copy, Debug)]
-pub struct Lend;
+pub mod lend {
+    use super::{Rise, Span};
 
-impl Kind for Lend {
-    type Up<F> = Rise<Span, F>;
-    type Down = Span;
-    type Key = Never;
-    const LENT: bool = true;
-    fn fact<F>(up: &Self::Up<F>) -> Option<&F> {
-        match up {
-            Rise::Fact(fact) => Some(fact),
-            Rise::Item(_) => None,
-        }
-    }
+    pub type Up<F> = Rise<Span, F>;
+    pub type Down = Span;
+}
+
+/// A machine with one lent line on each side.
+pub trait Lent:
+    Machine<
+        FromBelow = lend::Up<Note>,
+        ToBelow = lend::Down,
+        FromAbove = lend::Down,
+        ToAbove = lend::Up<Note>,
+        LowerKey = Never,
+        UpperKey = Never,
+        Fact = Note,
+    >
+{
+}
+
+impl<M> Lent for M where
+    M: Machine<
+            FromBelow = lend::Up<Note>,
+            ToBelow = lend::Down,
+            FromAbove = lend::Down,
+            ToAbove = lend::Up<Note>,
+            LowerKey = Never,
+            UpperKey = Never,
+            Fact = Note,
+        >
+{
+}
+
+/// A machine with one lent line for each key on each side.
+pub trait LentByKey:
+    Machine<
+        FromBelow = Told<u8, lend::Up<Note>>,
+        ToBelow = Told<u8, lend::Down>,
+        FromAbove = Told<u8, lend::Down>,
+        ToAbove = Told<u8, lend::Up<Note>>,
+        LowerKey = u8,
+        UpperKey = u8,
+        Fact = Note,
+    >
+{
+}
+
+impl<M> LentByKey for M where
+    M: Machine<
+            FromBelow = Told<u8, lend::Up<Note>>,
+            ToBelow = Told<u8, lend::Down>,
+            FromAbove = Told<u8, lend::Down>,
+            ToAbove = Told<u8, lend::Up<Note>>,
+            LowerKey = u8,
+            UpperKey = u8,
+            Fact = Note,
+        >
+{
 }
 
 fn count(used: usize) -> u32 {
@@ -178,11 +225,15 @@ impl Pipe {
 }
 
 impl Machine for Pipe {
-    type Lower = Lend;
-    type Upper = Lend;
+    type FromBelow = lend::Up<Note>;
+    type ToBelow = lend::Down;
+    type FromAbove = lend::Down;
+    type ToAbove = lend::Up<Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, cx: &mut Cx<'_, '_>, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, _mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -322,7 +373,7 @@ impl<M, C: Machine + Look> Look for Each<u8, Keys<M>, C> {
 /// combinator and each input, and steps the one with the other its own
 /// wrong way.
 pub trait Twist<R: Machine>: Clone {
-    fn step(&mut self, root: &mut R, cx: &mut Cx<'_, '_>, input: In<R>) -> Out<R>;
+    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R>;
 }
 
 /// A real combinator with one fault at its edge: a control.
@@ -341,12 +392,16 @@ impl<R: Fork, T: Clone> Fork for Bent<R, T> {
 }
 
 impl<R: Machine, T: Twist<R>> Machine for Bent<R, T> {
-    type Lower = R::Lower;
-    type Upper = R::Upper;
+    type FromBelow = R::FromBelow;
+    type ToBelow = R::ToBelow;
+    type FromAbove = R::FromAbove;
+    type ToAbove = R::ToAbove;
+    type LowerKey = R::LowerKey;
+    type UpperKey = R::UpperKey;
     type Fact = R::Fact;
 
-    fn step(&mut self, cx: &mut Cx<'_, '_>, input: In<Self>) -> Out<Self> {
-        self.twist.step(&mut self.root, cx, input)
+    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        self.twist.step(&mut self.root, mem, cx, input)
     }
 }
 
@@ -646,7 +701,7 @@ pub struct OneLine<R: Machine> {
 
 impl<R> OneLine<R>
 where
-    R: Machine<Lower = Lend, Upper = Lend, Fact = Note> + Fork + Look,
+    R: Lent + Fork + Look,
 {
     pub fn new(
         root: R,
@@ -671,17 +726,15 @@ where
     }
 
     fn step(&mut self, input: In<R>) -> Out<R> {
-        let mut path = Path::new();
         let mut cx = Cx {
             now: self.now,
             account: self.mem.root(),
-            mem: &mut self.mem,
-            path: &mut path,
-            to: &[],
+            path: Path::new(),
+            to: Path::new(),
             work: u32::MAX,
             turn: self.turn,
         };
-        let out = self.root.step(&mut cx, input);
+        let out = self.root.step(&mut self.mem, &mut cx, input);
         self.next = out.next;
         out
     }
@@ -761,7 +814,7 @@ where
 
 impl<R> World for OneLine<R>
 where
-    R: Machine<Lower = Lend, Upper = Lend, Fact = Note> + Fork + Look,
+    R: Lent + Fork + Look,
 {
     type Choice = Choice;
 
@@ -859,7 +912,7 @@ pub struct TwoLines<R: Machine> {
 
 impl<R> TwoLines<R>
 where
-    R: Machine<Lower = Keyed<u8, Lend>, Upper = Keyed<u8, Lend>, Fact = Note> + Fork + Look,
+    R: LentByKey + Fork + Look,
 {
     pub fn new(
         root: R,
@@ -884,17 +937,15 @@ where
     }
 
     fn step(&mut self, input: In<R>) -> Out<R> {
-        let mut path = Path::new();
         let mut cx = Cx {
             now: self.now,
             account: self.mem.root(),
-            mem: &mut self.mem,
-            path: &mut path,
-            to: &[],
+            path: Path::new(),
+            to: Path::new(),
             work: u32::MAX,
             turn: self.turn,
         };
-        let out = self.root.step(&mut cx, input);
+        let out = self.root.step(&mut self.mem, &mut cx, input);
         self.next = out.next;
         out
     }
@@ -1057,7 +1108,7 @@ where
 
 impl<R> World for TwoLines<R>
 where
-    R: Machine<Lower = Keyed<u8, Lend>, Upper = Keyed<u8, Lend>, Fact = Note> + Fork + Look,
+    R: LentByKey + Fork + Look,
 {
     type Choice = Choice;
 

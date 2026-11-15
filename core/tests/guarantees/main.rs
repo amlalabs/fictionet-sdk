@@ -34,7 +34,7 @@ use kit::{Broke, Found, Note, Pipe, World, explore};
 pub type Stack = Over<Pipe, Pipe>;
 
 /// A function that makes the child of a key.
-pub type Make<C> = fn(&u8, &mut Cx<'_, '_>) -> Option<C>;
+pub type Make<C> = fn(&u8, &Cx) -> Option<C>;
 
 /// A table of children on a keyed side.
 pub type Table<C> = Each<u8, Keys<Make<C>>, C>;

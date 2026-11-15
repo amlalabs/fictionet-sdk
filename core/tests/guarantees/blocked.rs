@@ -6,10 +6,10 @@
 //! it while it has room, and at rest all of them have come out on top,
 //! in order.
 
-use fictionet_core::{Cx, In, Keyed, Machine, Out, Takes};
+use fictionet_core::{Cx, In, Machine, Mem, Out, Takes};
 
 use crate::kit::{
-    Bent, Broke, KEYS, Lend, Limits, Look, Note, Pipe, Twist, TwoLines, in_place, owed,
+    Bent, Broke, KEYS, LentByKey, Limits, Look, Pipe, Twist, TwoLines, in_place, owed,
 };
 use crate::{Make, breaks, holds, table};
 
@@ -20,15 +20,13 @@ const LIMITS: Limits = Limits {
     ..Limits::NONE
 };
 
-fn small(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Pipe> {
+fn small(_key: &u8, _cx: &Cx) -> Option<Pipe> {
     Some(Pipe::new().cap(2))
 }
 
 fn served<R>(world: &TwoLines<R>) -> Option<Broke>
 where
-    R: Machine<Lower = Keyed<u8, Lend>, Upper = Keyed<u8, Lend>, Fact = Note>
-        + fictionet_core::Fork
-        + Look,
+    R: LentByKey + fictionet_core::Fork + Look,
 {
     let [_, sibling] = &world.lines;
     let room = world.pipes(1).first().is_none_or(|pipe| pipe.room() > 0);
@@ -50,9 +48,7 @@ where
 /// second child's bytes have come out on top.
 fn blocked<R>(world: &TwoLines<R>) -> bool
 where
-    R: Machine<Lower = Keyed<u8, Lend>, Upper = Keyed<u8, Lend>, Fact = Note>
-        + fictionet_core::Fork
-        + Look,
+    R: LentByKey + fictionet_core::Fork + Look,
 {
     let [first, sibling] = &world.lines;
     first.waits()
@@ -73,10 +69,10 @@ struct HeadOfLine;
 
 impl<R> Twist<R> for HeadOfLine
 where
-    R: Machine<Lower = Keyed<u8, Lend>> + Look,
+    R: Machine<LowerKey = u8> + Look,
 {
-    fn step(&mut self, root: &mut R, cx: &mut Cx<'_, '_>, input: In<R>) -> Out<R> {
-        let mut out = root.step(cx, input);
+    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
+        let mut out = root.step(mem, cx, input);
         let mut first = Vec::new();
         root.pipes(KEYS[0], &mut first);
         if first.first().is_some_and(|pipe| pipe.room() == 0)

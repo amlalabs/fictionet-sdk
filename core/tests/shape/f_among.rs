@@ -6,7 +6,7 @@ use fictionet_core::{Among, Cx, Driver, Each, Mem, Over};
 use crate::machines::{Mux, Node};
 use crate::{T0, run};
 
-fn node(key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Node> {
+fn node(key: &u8, _cx: &Cx) -> Option<Node> {
     (*key != 0xFF).then(Node::default)
 }
 

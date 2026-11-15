@@ -1,13 +1,13 @@
 //! Fair turns: in one turn an `Each` gives each child at most `TURN` units
 //! of work, and says whether more is waiting.
 
-use fictionet_core::{By, Cx, Driver, Each, Keys, Mem, Over, TURN};
+use fictionet_core::{By, Cx, Driver, Each, Keys, Mem, Over, TURN, Time};
 
-use crate::machines::{Carry, Echo, Mux};
+use crate::machines::{Alarm, Carry, Echo, Mux};
 use crate::stack::{Framer, Reply};
 use crate::{T0, byte, of_key, run, step};
 
-fn echo(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Echo> {
+fn echo(_key: &u8, _cx: &Cx) -> Option<Echo> {
     Some(Echo::default())
 }
 
@@ -58,7 +58,7 @@ fn a_busy_child_does_not_starve_its_sibling() {
 /// turns with nothing lost or reordered.
 #[test]
 fn a_stack_spends_its_turn_on_its_own_transfers() {
-    let make = |key: &u8, _cx: &mut Cx<'_, '_>| {
+    let make = |key: &u8, _cx: &Cx| {
         Some(Over::new(
             Reply::default(),
             Over::new(Framer::default(), Carry::tagged(*key)),
@@ -90,4 +90,37 @@ fn a_stack_spends_its_turn_on_its_own_transfers() {
     assert_eq!(seen!(), 60);
     let stream: Vec<u8> = back.iter().flat_map(|frame| frame[1..].to_vec()).collect();
     assert_eq!(stream, sent.as_flattened());
+}
+
+/// One child asks, every time it is told the time, for that same time
+/// again. Its sibling asked for a later time. When that time comes the
+/// sibling is told it in that turn, the eager child is told the time once
+/// in the turn and no more, and the `Each` asks for the next turn now.
+#[test]
+fn a_child_that_always_wants_the_time_now_does_not_keep_its_sibling_from_its_time() {
+    let make = |key: &u8, _cx: &Cx| Some(Alarm::new(*key == 1));
+    let mut driver = Driver::new(
+        Each::new(By {
+            route: byte(0),
+            make,
+        }),
+        Mem::heap(1 << 16),
+    );
+    macro_rules! rang {
+        ($key:expr) => {
+            driver.root.get(&$key).map_or(0, |alarm| alarm.rang)
+        };
+    }
+    step(&mut driver, T0, &[vec![1, 0], vec![2, 10]]);
+    assert_eq!(rang!(2), 0, "the sibling's time has not come");
+
+    let later = Time(T0.0 + 10);
+    for turn in 1..=5 {
+        let before = rang!(1);
+        let (_, next) = step(&mut driver, later, &[]);
+        assert_eq!(rang!(2), 1, "the sibling was told its time, once");
+        assert!(rang!(1) - before <= 1, "one telling of the time in a turn");
+        assert!(rang!(1) >= turn, "the eager child is told in every turn");
+        assert_eq!(next, Some(later), "the eager child wants the next turn");
+    }
 }

@@ -12,11 +12,11 @@ use crate::{T0, byte, run};
 /// stream's key from the second byte.
 type Connection<M> = Over<Each<u8, Keys<M>, Worker>, Mux>;
 
-fn stream(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Worker> {
+fn stream(_key: &u8, _cx: &Cx) -> Option<Worker> {
     Some(Worker::default())
 }
 
-fn connection(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Connection<MakeWorker>> {
+fn connection(_key: &u8, _cx: &Cx) -> Option<Connection<MakeWorker>> {
     let make: MakeWorker = stream;
     Some(Over::new(
         Each::new(Keys(make)).child_limit(2 * Size::Small.bytes()),
