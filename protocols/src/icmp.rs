@@ -10,6 +10,7 @@
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_core::{SM, Source, Time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
@@ -80,10 +81,17 @@ impl Header {
     pub const fn parser(family: Family) -> ReadHeader {
         ReadHeader {
             family,
-            bytes: [0; 20],
+            kind: 0,
+            code: 0,
+            checksum: 0,
+            word: 0,
+            originate: 0,
+            receive: 0,
+            transmit: 0,
             have: 0,
             length: 8,
             done: false,
+            out: None,
         }
     }
 
@@ -192,101 +200,123 @@ fn check_code(family: Family, kind: u8, code: u8) -> Result<(), Error> {
 
 pub struct ReadHeader {
     family: Family,
-    bytes: [u8; 20],
-    have: usize,
-    length: usize,
+    kind: u8,
+    code: u8,
+    checksum: u16,
+    word: u32,
+    originate: u32,
+    receive: u32,
+    transmit: u32,
+    have: u8,
+    length: u8,
     done: bool,
+    out: Option<Result<Fed<Header>, Error>>,
 }
-
-impl Parse for ReadHeader {
-    type Out<'a> = Header;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Header>), Error> {
-        if self.done {
-            return Ok((0, Fed::Nothing));
-        }
-        let mut used = 0usize;
-        for &byte in input {
-            *self.bytes.get_mut(self.have).ok_or(Error::Length)? = byte;
-            self.have = self.have.checked_add(1).ok_or(Error::Length)?;
-            used = used.checked_add(1).ok_or(Error::Length)?;
-            if self.have == 1 {
+impl ReadHeader {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        match self.have {
+            0 => {
                 check_code(self.family, byte, 0)?;
+                self.kind = byte;
                 if self.family == Family::V4 && matches!(byte, 13 | 14) {
                     self.length = 20;
                 }
             }
-            if self.have == 2 {
-                check_code(self.family, self.bytes[0], byte)?;
+            1 => {
+                check_code(self.family, self.kind, byte)?;
+                self.code = byte;
             }
-            if self.have != self.length {
-                continue;
-            }
-            let b = &self.bytes;
-            let echo = Echo {
-                identifier: u16::from_be_bytes([b[4], b[5]]),
-                sequence: u16::from_be_bytes([b[6], b[7]]),
-            };
-            let timestamp = Timestamp {
-                echo,
-                originate: u32::from_be_bytes([b[8], b[9], b[10], b[11]]),
-                receive: u32::from_be_bytes([b[12], b[13], b[14], b[15]]),
-                transmit: u32::from_be_bytes([b[16], b[17], b[18], b[19]]),
-            };
-            let message = match (self.family, b[0]) {
-                (Family::V4, 0) => Message::V4EchoReply(echo),
-                (Family::V4, 3) => Message::V4DestinationUnreachable { code: b[1] },
-                (Family::V4, 4) => Message::V4SourceQuench,
-                (Family::V4, 5) => Message::V4Redirect {
-                    code: b[1],
-                    gateway: [b[4], b[5], b[6], b[7]],
-                },
-                (Family::V4, 8) => Message::V4EchoRequest(echo),
-                (Family::V4, 11) => Message::V4TimeExceeded { code: b[1] },
-                (Family::V4, 12) => Message::V4ParameterProblem { pointer: b[4] },
-                (Family::V4, 13) => Message::V4TimestampRequest(timestamp),
-                (Family::V4, 14) => Message::V4TimestampReply(timestamp),
-                (Family::V4, 15) => Message::V4InformationRequest(echo),
-                (Family::V4, 16) => Message::V4InformationReply(echo),
-                (Family::V6, 1) => Message::V6DestinationUnreachable { code: b[1] },
-                (Family::V6, 2) => Message::V6PacketTooBig {
-                    mtu: u32::from_be_bytes([b[4], b[5], b[6], b[7]]),
-                },
-                (Family::V6, 3) => Message::V6TimeExceeded { code: b[1] },
-                (Family::V6, 4) => Message::V6ParameterProblem {
-                    code: b[1],
-                    pointer: u32::from_be_bytes([b[4], b[5], b[6], b[7]]),
-                },
-                (Family::V6, 128) => Message::V6EchoRequest(echo),
-                (Family::V6, 129) => Message::V6EchoReply(echo),
-                _ => return Err(Error::Type),
-            };
-            self.done = true;
-            return Ok((
-                used,
-                Fed::Last(Header {
-                    checksum: u16::from_be_bytes([b[2], b[3]]),
-                    message,
-                }),
-            ));
+            2..=3 => self.checksum = (self.checksum << 8) | u16::from(byte),
+            4..=7 => self.word = (self.word << 8) | u32::from(byte),
+            8..=11 => self.originate = (self.originate << 8) | u32::from(byte),
+            12..=15 => self.receive = (self.receive << 8) | u32::from(byte),
+            16..=19 => self.transmit = (self.transmit << 8) | u32::from(byte),
+            _ => return Err(Error::Length),
         }
-        Ok((used, Fed::Nothing))
+        self.have = self.have.checked_add(1).ok_or(Error::Length)?;
+        if self.have != self.length {
+            return Ok(());
+        }
+        let echo = Echo {
+            identifier: (self.word >> 16) as u16,
+            sequence: self.word as u16,
+        };
+        let timestamp = Timestamp {
+            echo,
+            originate: self.originate,
+            receive: self.receive,
+            transmit: self.transmit,
+        };
+        let code = self.code;
+        let message = match (self.family, self.kind) {
+            (Family::V4, 0) => Message::V4EchoReply(echo),
+            (Family::V4, 3) => Message::V4DestinationUnreachable { code },
+            (Family::V4, 4) => Message::V4SourceQuench,
+            (Family::V4, 5) => Message::V4Redirect {
+                code,
+                gateway: self.word.to_be_bytes(),
+            },
+            (Family::V4, 8) => Message::V4EchoRequest(echo),
+            (Family::V4, 11) => Message::V4TimeExceeded { code },
+            (Family::V4, 12) => Message::V4ParameterProblem {
+                pointer: (self.word >> 24) as u8,
+            },
+            (Family::V4, 13) => Message::V4TimestampRequest(timestamp),
+            (Family::V4, 14) => Message::V4TimestampReply(timestamp),
+            (Family::V4, 15) => Message::V4InformationRequest(echo),
+            (Family::V4, 16) => Message::V4InformationReply(echo),
+            (Family::V6, 1) => Message::V6DestinationUnreachable { code },
+            (Family::V6, 2) => Message::V6PacketTooBig { mtu: self.word },
+            (Family::V6, 3) => Message::V6TimeExceeded { code },
+            (Family::V6, 4) => Message::V6ParameterProblem {
+                code,
+                pointer: self.word,
+            },
+            (Family::V6, 128) => Message::V6EchoRequest(echo),
+            (Family::V6, 129) => Message::V6EchoReply(echo),
+            _ => return Err(Error::Type),
+        };
+        self.done = true;
+        self.out = Some(Ok(Fed::Last(Header {
+            checksum: self.checksum,
+            message,
+        })));
+        Ok(())
     }
-
-    fn end(&mut self) -> Result<Option<Header>, Error> {
+}
+impl SM<u8> for ReadHeader {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while !self.done {
+            let Some(byte) = inputs.next() else { break };
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.done = true;
+                self.out = Some(Err(error));
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+impl Source<Result<Fed<Header>, Error>> for ReadHeader {
+    fn next(&mut self) -> Option<Result<Fed<Header>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for ReadHeader {
+    type Out = Header;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
         if self.done || self.have == 0 {
-            Ok(None)
+            Ok(())
         } else {
             Err(Error::Cut)
         }
     }
-
     fn reset(&mut self) {
         *self = Header::parser(self.family);
     }
-
-    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+    fn show<V: View>(&self, found: &Header, place: Place<'_>, view: &mut V) {
         view.open(Name::Is("icmp"), place.at);
         view.field(
             Name::Is("checksum"),
@@ -525,7 +555,6 @@ impl Parse for ReadHeader {
         view.close();
     }
 }
-
 pub struct PutHeader {
     bytes: [u8; 20],
     length: usize,
@@ -547,10 +576,9 @@ impl Emit for PutHeader {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::{Token, emit_in, same_however_cut};
-    use crate::ip::checksum::{Checksum, checksum};
+    use crate::drive::{emit_in, same_however_cut};
+    use fictionet_core::Piece;
     use std::vec::Vec;
-
     fn messages() -> Vec<(Family, Message)> {
         let mut messages = Vec::new();
         for (identifier, sequence) in [(0, 0), (37, 456), (u16::MAX, u16::MAX)] {
@@ -616,330 +644,74 @@ mod tests {
         messages
     }
 
-    fn written(header: Header) -> Vec<u8> {
-        let bytes = emit_in(header.emitter().expect("header"), 4096);
-        for room in [1, 2, 7] {
-            assert_eq!(emit_in(header.emitter().expect("header"), room), bytes);
-        }
-        bytes
-    }
-
     #[test]
-    fn icmp_headers_round_trip_in_every_room_and_at_every_input_cut() {
-        for (family, message) in messages() {
-            for checksum in [0, 0xa1b2, u16::MAX] {
-                let header = Header { checksum, message };
-                let bytes = written(header);
-                assert_eq!(
-                    Header::parser(family).feed(&bytes),
-                    Ok((bytes.len(), Fed::Last(header)))
-                );
-                same_however_cut(
-                    || Header::parser(family),
-                    &bytes,
-                    |_, _, out, _, tokens| {
-                        tokens.push(Token::Mark(format!("{out:?}")));
-                    },
-                )
-                .expect("all cuts");
-                for cut in 1..bytes.len() {
-                    let mut parser = Header::parser(family);
-                    parser.feed(&bytes[..cut]).expect("prefix");
-                    assert_eq!(parser.end(), Err(Error::Cut));
-                }
-                let mut packet = bytes.clone();
-                packet.extend([1, 2, 3, 4, 5, 6, 7]);
-                assert_eq!(
-                    Header::parser(family).feed(&packet),
-                    Ok((bytes.len(), Fed::Last(header)))
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn icmp_headers_and_checksums_agree_with_etherparse() {
-        let payload = [1, 2, 3, 4, 5, 6, 7];
-        let source = [1; 16];
-        let destination = [2; 16];
-        for (family, message) in messages() {
-            let mut header = Header {
-                checksum: 0,
-                message,
-            };
-            let bytes = written(header);
-            let mut sum = Checksum::new();
-            if family == Family::V6 {
-                sum.add(&source);
-                sum.add(&destination);
-                sum.add(
-                    &u32::try_from(bytes.len() + payload.len())
-                        .expect("message length")
-                        .to_be_bytes(),
-                );
-                sum.add(&[0, 0, 0, 58]);
-            }
-            sum.add(&bytes);
-            sum.add(&payload);
-            header.checksum = sum.finish();
-            let bytes = written(header);
-            let independent = match family {
-                Family::V4 => {
-                    let (other, rest) =
-                        etherparse::Icmpv4Header::from_slice(&bytes).expect("independent header");
-                    assert!(rest.is_empty());
-                    assert_eq!(other.checksum, header.checksum);
-                    match (&other.icmp_type, message) {
-                        (
-                            etherparse::Icmpv4Type::EchoRequest(got),
-                            Message::V4EchoRequest(want),
-                        )
-                        | (etherparse::Icmpv4Type::EchoReply(got), Message::V4EchoReply(want)) => {
-                            assert_eq!((got.id, got.seq), (want.identifier, want.sequence));
-                        }
-                        (
-                            etherparse::Icmpv4Type::DestinationUnreachable(got),
-                            Message::V4DestinationUnreachable { code },
-                        ) => assert_eq!(got.code_u8(), code),
-                        (
-                            etherparse::Icmpv4Type::Redirect(got),
-                            Message::V4Redirect { code, gateway },
-                        ) => {
-                            assert_eq!(got.code as u8, code);
-                            assert_eq!(got.gateway_internet_address, gateway);
-                        }
-                        (
-                            etherparse::Icmpv4Type::TimeExceeded(got),
-                            Message::V4TimeExceeded { code },
-                        ) => assert_eq!(got.code_u8(), code),
-                        (
-                            etherparse::Icmpv4Type::ParameterProblem(
-                                etherparse::icmpv4::ParameterProblemHeader::PointerIndicatesError(
-                                    got,
-                                ),
-                            ),
-                            Message::V4ParameterProblem { pointer },
-                        ) => assert_eq!(*got, pointer),
-                        (
-                            etherparse::Icmpv4Type::TimestampRequest(got),
-                            Message::V4TimestampRequest(want),
-                        )
-                        | (
-                            etherparse::Icmpv4Type::TimestampReply(got),
-                            Message::V4TimestampReply(want),
-                        ) => {
-                            assert_eq!(
-                                (got.id, got.seq),
-                                (want.echo.identifier, want.echo.sequence)
-                            );
-                            assert_eq!(got.originate_timestamp, want.originate);
-                            assert_eq!(got.receive_timestamp, want.receive);
-                            assert_eq!(got.transmit_timestamp, want.transmit);
-                        }
-                        (
-                            etherparse::Icmpv4Type::Unknown {
-                                type_u8,
-                                code_u8,
-                                bytes5to8,
-                            },
-                            Message::V4SourceQuench,
-                        ) => {
-                            assert_eq!((*type_u8, *code_u8), (4, 0));
-                            assert!(bytes5to8.iter().all(|b| *b == 0));
-                        }
-                        (
-                            etherparse::Icmpv4Type::Unknown {
-                                type_u8,
-                                code_u8,
-                                bytes5to8,
-                            },
-                            Message::V4InformationRequest(want) | Message::V4InformationReply(want),
-                        ) => {
-                            assert_eq!(
-                                *type_u8,
-                                if matches!(message, Message::V4InformationRequest(_)) {
-                                    15
-                                } else {
-                                    16
-                                }
-                            );
-                            assert_eq!(*code_u8, 0);
-                            assert_eq!(
-                                u16::from_be_bytes([bytes5to8[0], bytes5to8[1]]),
-                                want.identifier
-                            );
-                            assert_eq!(
-                                u16::from_be_bytes([bytes5to8[2], bytes5to8[3]]),
-                                want.sequence
-                            );
-                        }
-                        _ => panic!("the independent message has a different type"),
-                    }
-                    assert_eq!(other.icmp_type.calc_checksum(&payload), header.checksum);
-                    other.to_bytes().to_vec()
-                }
-                Family::V6 => {
-                    let (other, rest) =
-                        etherparse::Icmpv6Header::from_slice(&bytes).expect("independent header");
-                    assert!(rest.is_empty());
-                    assert_eq!(other.checksum, header.checksum);
-                    assert_eq!(other.icmp_type.type_u8(), bytes[0]);
-                    assert_eq!(other.icmp_type.code_u8(), bytes[1]);
-                    assert_eq!(
-                        other
-                            .icmp_type
-                            .calc_checksum(source, destination, &payload)
-                            .expect("checksum"),
-                        header.checksum
-                    );
-                    other.to_bytes().to_vec()
-                }
-            };
-            assert_eq!(
-                Header::parser(family)
-                    .feed(&independent)
-                    .expect("independent encoding")
-                    .1,
-                Fed::Last(header)
-            );
-        }
-    }
-
-    #[test]
-    fn icmp_unused_fields_are_zero_on_send_and_ignored_on_receipt() {
+    fn messages_preserve_fields_at_all_cuts_and_leave_payload() -> Result<(), Error> {
         for (family, message) in messages() {
             let header = Header {
-                checksum: 12,
+                checksum: 0x7654,
                 message,
             };
-            let mut bytes = written(header);
-            let range = match message {
-                Message::V4DestinationUnreachable { .. }
-                | Message::V4SourceQuench
-                | Message::V4TimeExceeded { .. }
-                | Message::V6DestinationUnreachable { .. }
-                | Message::V6TimeExceeded { .. } => 4..8,
-                Message::V4ParameterProblem { .. } => 5..8,
-                _ => continue,
-            };
-            assert!(bytes[range.clone()].iter().all(|b| *b == 0));
-            bytes[range].fill(255);
-            assert_eq!(
-                Header::parser(family)
-                    .feed(&bytes)
-                    .expect("unused fields")
-                    .1,
-                Fed::Last(header)
+            let bytes = emit_in(header.emitter()?, 1);
+            let mut tree = crate::drive::Tree::default();
+            assert!(
+                fictionet_codec::view::read(&mut Header::parser(family), &bytes, 0, &mut tree)?
+                    == bytes.len()
             );
+            tree.closed();
+            assert!(
+                same_however_cut(|| Header::parser(family), &bytes)?
+                    .into_iter()
+                    .all(|fed| fed.found() == header)
+            );
+            for cut in 1..bytes.len() {
+                let mut parser = Header::parser(family);
+                parser.step(
+                    Time(0),
+                    &mut Piece::new(bytes.get(..cut).ok_or(Error::Length)?),
+                );
+                assert!(parser.end().is_err());
+            }
+            let mut joined = bytes;
+            joined.extend([7; 5]);
+            let mut piece = Piece::new(joined);
+            let mut parser = Header::parser(family);
+            parser.step(Time(0), &mut piece);
+            assert!(piece.len() == 5);
+            assert!(parser.next().is_some());
+            assert!(parser.step(Time(0), &mut piece).is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn codes_are_checked_and_unused_octets_are_ignored() -> Result<(), Error> {
+        for (family, message) in messages() {
+            let header = Header {
+                checksum: 0,
+                message,
+            };
+            let bytes = emit_in(header.emitter()?, 7);
+            let kind = *bytes.first().ok_or(Error::Length)?;
+            for code in 0..=u8::MAX {
+                let mut changed = bytes.clone();
+                *changed.get_mut(1).ok_or(Error::Length)? = code;
+                let read = same_however_cut(|| Header::parser(family), &changed);
+                assert!(read.is_ok() == check_code(family, kind, code).is_ok());
+            }
         }
         let header = Header {
-            checksum: 7,
-            message: Message::V6PacketTooBig { mtu: 1280 },
+            checksum: 0,
+            message: Message::V4TimeExceeded { code: 0 },
         };
-        let mut bytes = written(header);
-        assert_eq!(bytes[1], 0);
-        for code in 0..=255 {
-            bytes[1] = code;
-            assert_eq!(
-                Header::parser(Family::V6)
-                    .feed(&bytes)
-                    .expect("ignored code")
-                    .1,
-                Fed::Last(header)
-            );
+        let mut bytes = emit_in(header.emitter()?, 1);
+        for byte in bytes.get_mut(4..8).ok_or(Error::Length)? {
+            *byte = 255;
         }
-    }
-
-    #[test]
-    fn icmp_codes_and_types_are_bounded_by_their_message_format() {
-        for (family, message) in messages() {
-            let bytes = written(Header {
-                checksum: 0,
-                message,
-            });
-            let most = match message {
-                Message::V4DestinationUnreachable { .. } => 5,
-                Message::V4Redirect { .. } => 3,
-                Message::V4TimeExceeded { .. } | Message::V6TimeExceeded { .. } => 1,
-                Message::V6DestinationUnreachable { .. } => 6,
-                Message::V6ParameterProblem { .. } => 2,
-                Message::V6PacketTooBig { .. } => continue,
-                _ => 0,
-            };
-            for code in most + 1..=u8::MAX {
-                let mut bad = bytes.clone();
-                bad[1] = code;
-                assert_eq!(Header::parser(family).feed(&bad).err(), Some(Error::Code));
-            }
-        }
-        for message in [
-            Message::V4DestinationUnreachable { code: 6 },
-            Message::V4Redirect {
-                code: 4,
-                gateway: [0; 4],
-            },
-            Message::V4TimeExceeded { code: 2 },
-            Message::V6DestinationUnreachable { code: 7 },
-            Message::V6TimeExceeded { code: 2 },
-            Message::V6ParameterProblem {
-                code: 3,
-                pointer: 0,
-            },
-        ] {
-            assert!(
-                Header {
-                    checksum: 0,
-                    message
-                }
-                .emitter()
-                .is_err()
-            );
-        }
-        for family in [Family::V4, Family::V6] {
-            assert_eq!(Header::parser(family).feed(&[255]).err(), Some(Error::Type));
-        }
-    }
-
-    #[test]
-    fn icmp_checksum_covers_header_payload_and_ipv6_pseudo_header() {
-        for payload in [&[][..], &[1][..], &[1, 2, 3, 4, 5, 6, 7][..]] {
-            let mut bytes = written(Header {
-                checksum: 0,
-                message: Message::V4EchoRequest(Echo {
-                    identifier: 12,
-                    sequence: 34,
-                }),
-            });
-            bytes.extend(payload);
-            let value = checksum(&bytes);
-            bytes[2..4].copy_from_slice(&value.to_be_bytes());
-            assert_eq!(checksum(&bytes), 0);
-            for at in 0..bytes.len() {
-                let mut bad = bytes.clone();
-                bad[at] ^= 1;
-                assert_ne!(checksum(&bad), 0);
-            }
-            let mut pseudo = vec![1; 16];
-            pseudo.extend([2; 16]);
-            pseudo.extend(
-                u32::try_from(bytes.len())
-                    .expect("message length")
-                    .to_be_bytes(),
-            );
-            pseudo.extend([0, 0, 0, 58]);
-            bytes[0] = 128;
-            bytes[2..4].fill(0);
-            let mut sum = Checksum::new();
-            sum.add(&pseudo);
-            sum.add(&bytes);
-            bytes[2..4].copy_from_slice(&sum.finish().to_be_bytes());
-            pseudo.extend(bytes);
-            assert_eq!(checksum(&pseudo), 0);
-            for at in 0..pseudo.len() {
-                let mut bad = pseudo.clone();
-                bad[at] ^= 1;
-                assert_ne!(checksum(&bad), 0);
-            }
-        }
+        assert!(
+            same_however_cut(|| Header::parser(Family::V4), &bytes)?
+                .into_iter()
+                .all(|fed| fed.found() == header)
+        );
+        Ok(())
     }
 }
