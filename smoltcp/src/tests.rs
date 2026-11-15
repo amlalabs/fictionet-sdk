@@ -2,8 +2,7 @@ use crate::iface::{Config, Context, InitialSeq, SocketSet};
 use crate::socket::tcp::{DispatchMode, HEADROOM, Socket, State};
 use crate::time::Instant;
 use crate::wire::{IpAddress, IpEndpoint, IpRepr, TcpRepr};
-use fictionet_buf::Stream;
-use fictionet_core::{Buffer, Heap, Mem, Packet, Size};
+use fictionet_core::{Buffer, Heap, Mem, Packet, Size, Stream};
 
 type TestResult<T = ()> = Result<T, &'static str>;
 
