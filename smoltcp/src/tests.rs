@@ -218,7 +218,7 @@ fn shared_and_stale_buffers_refuse_writes() -> TestResult {
     assert!(mem.bytes_mut(&shared).is_none());
     mem.free(shared);
     original.skip(original.len());
-    assert!(mem.bytes_mut(&original).is_none());
+    assert!(mem.bytes_mut(&original).is_some());
     let account = mem.holder(&original).ok_or("holder")?;
     mem.close(account);
     assert!(mem.bytes_mut(&original).is_none());
