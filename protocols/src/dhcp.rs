@@ -147,9 +147,13 @@ impl Message {
             return Err(Error::Length);
         }
         let mut check = Options::new();
+        let mut valid = Ok(());
         for &byte in options {
-            check.push(byte)?;
+            if valid.is_ok() {
+                valid = check.push(byte);
+            }
         }
+        valid?;
         check.end()?;
         let mut b = [0; MIN_MESSAGE];
         b[0] = self.op;
@@ -212,7 +216,7 @@ impl Options {
             }
         } else if self.left != 0 {
             self.left = self.left.saturating_sub(1);
-            if self.code == opt::MESSAGE_TYPE && !(DISCOVER..=INFORM).contains(&byte) {
+            if self.code == opt::MESSAGE_TYPE && (byte < DISCOVER || byte > INFORM) {
                 return Err(Error::MessageType);
             }
         } else {
@@ -256,85 +260,73 @@ impl ReadMessage {
             return Err(Error::Length);
         }
         let value = &mut self.value;
-        let slot = match self.have {
+        match self.have {
             0 => {
                 if !matches!(byte, BOOTREQUEST | BOOTREPLY) {
                     return Err(Error::Operation);
                 }
                 value.op = byte;
-                None
             }
             1 => {
                 value.htype = byte;
-                None
             }
             2 => {
                 if byte > 16 {
                     return Err(Error::HardwareLength);
                 }
                 value.hlen = byte;
-                None
             }
             3 => {
                 value.hops = byte;
-                None
             }
             4..=7 => {
                 value.xid = value.xid << 8 | u32::from(byte);
-                None
             }
             8..=9 => {
                 value.secs = value.secs << 8 | u16::from(byte);
-                None
             }
             10 => {
                 value.broadcast = byte & 0x80 != 0;
-                None
             }
-            12..=15 => Some(
-                value
+            12..=15 => {
+                *value
                     .ciaddr
                     .get_mut(self.have.saturating_sub(12))
-                    .ok_or(Error::Length)?,
-            ),
-            16..=19 => Some(
-                value
+                    .ok_or(Error::Length)? = byte;
+            }
+            16..=19 => {
+                *value
                     .yiaddr
                     .get_mut(self.have.saturating_sub(16))
-                    .ok_or(Error::Length)?,
-            ),
-            20..=23 => Some(
-                value
+                    .ok_or(Error::Length)? = byte;
+            }
+            20..=23 => {
+                *value
                     .siaddr
                     .get_mut(self.have.saturating_sub(20))
-                    .ok_or(Error::Length)?,
-            ),
-            24..=27 => Some(
-                value
+                    .ok_or(Error::Length)? = byte;
+            }
+            24..=27 => {
+                *value
                     .giaddr
                     .get_mut(self.have.saturating_sub(24))
-                    .ok_or(Error::Length)?,
-            ),
-            28..=43 => Some(
-                value
+                    .ok_or(Error::Length)? = byte;
+            }
+            28..=43 => {
+                *value
                     .chaddr
                     .get_mut(self.have.saturating_sub(28))
-                    .ok_or(Error::Length)?,
-            ),
+                    .ok_or(Error::Length)? = byte;
+            }
             236..=239 => {
                 if MAGIC.get(self.have.saturating_sub(236)) != Some(&byte) {
                     return Err(Error::Magic);
                 }
-                None
             }
             MIN_MESSAGE.. => {
                 self.options.push(byte)?;
-                None
             }
-            _ => None,
-        };
-        if let Some(slot) = slot {
-            *slot = byte;
+            _ => {}
         }
         self.have = self.have.checked_add(1).ok_or(Error::Length)?;
         Ok(())

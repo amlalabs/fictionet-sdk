@@ -108,33 +108,48 @@ pub struct Labels<'a> {
 impl<'a> Iterator for Labels<'a> {
     type Item = &'a [u8];
     fn next(&mut self) -> Option<Self::Item> {
-        while !self.done {
-            let tag = *self.bytes.get(self.at)?;
-            if tag == 0 {
-                self.done = true;
-                return None;
-            }
-            if tag & 0xc0 == 0xc0 {
-                let low = *self.bytes.get(self.at.checked_add(1)?)?;
-                let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
-                if target < 12 || target >= self.at || target >= self.limit {
-                    self.done = true;
-                    return None;
+        let mut found = false;
+        let mut begin = 0;
+        let mut end = 0;
+        while !self.done && !found {
+            match (self.bytes.get(self.at), self.at.checked_add(1)) {
+                (Some(&tag), Some(next)) => {
+                    if tag == 0 {
+                        self.done = true;
+                    } else if tag & 0xc0 == 0xc0 {
+                        match self.bytes.get(next) {
+                            Some(&low) => {
+                                let target =
+                                    usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
+                                if target < 12 || target >= self.at || target >= self.limit {
+                                    self.done = true;
+                                } else {
+                                    self.limit = self.at;
+                                    self.at = target;
+                                }
+                            }
+                            None => self.done = true,
+                        }
+                    } else {
+                        match next.checked_add(usize::from(tag)) {
+                            Some(after) if tag & 0xc0 == 0 && after <= self.limit => {
+                                begin = next;
+                                end = after;
+                                self.at = after;
+                                found = true;
+                            }
+                            _ => self.done = true,
+                        }
+                    }
                 }
-                self.limit = self.at;
-                self.at = target;
-            } else {
-                let start = self.at.checked_add(1)?;
-                let end = start.checked_add(usize::from(tag))?;
-                if tag & 0xc0 != 0 || end > self.limit {
-                    self.done = true;
-                    return None;
-                }
-                self.at = end;
-                return self.bytes.get(start..end);
+                _ => self.done = true,
             }
         }
-        None
+        if found {
+            self.bytes.get(begin..end)
+        } else {
+            None
+        }
     }
 }
 
@@ -143,54 +158,88 @@ impl<'a> Iterator for Labels<'a> {
 fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<(u8, usize), Error> {
     let mut start = at;
     let mut length = 0u16;
-    let mut end = None;
-    loop {
+    let mut encoded_end = 0;
+    let mut jumped = false;
+    let mut running = true;
+    let mut result = Err(Error::Pointer);
+    while running {
         if at >= limit {
-            return Err(Error::Pointer);
-        }
-        let tag = *bytes.get(at).ok_or(Error::Pointer)?;
-        let next = at.checked_add(1).ok_or(Error::Length)?;
-        match tag & 0xc0 {
-            0 => {
-                length = length
-                    .checked_add(u16::from(tag).saturating_add(1))
-                    .ok_or(Error::Length)?;
-                if length > 255 {
-                    return Err(Error::Name);
-                }
-                at = next.checked_add(usize::from(tag)).ok_or(Error::Length)?;
-                if at > limit || bytes.get(next..at).is_none() {
-                    return Err(Error::Pointer);
-                }
-                if tag == 0 {
-                    return Ok((
-                        u8::try_from(length).map_err(|_| Error::Name)?,
-                        match end {
-                            Some(end) => end,
-                            None => at,
-                        },
-                    ));
+            running = false;
+        } else {
+            match (bytes.get(at), at.checked_add(1)) {
+                (Some(&tag), Some(next)) => match tag & 0xc0 {
+                    0 => {
+                        match (
+                            length.checked_add(u16::from(tag).saturating_add(1)),
+                            next.checked_add(usize::from(tag)),
+                        ) {
+                            (Some(size), Some(after)) => {
+                                length = size;
+                                if size > 255 {
+                                    result = Err(Error::Name);
+                                    running = false;
+                                } else if after > limit || bytes.get(next..after).is_none() {
+                                    running = false;
+                                } else if tag == 0 {
+                                    let end = if jumped { encoded_end } else { after };
+                                    result = u8::try_from(size)
+                                        .map(|size| (size, end))
+                                        .map_err(|_| Error::Name);
+                                    running = false;
+                                } else {
+                                    at = after;
+                                }
+                            }
+                            _ => {
+                                result = Err(Error::Length);
+                                running = false;
+                            }
+                        }
+                    }
+                    0xc0 => {
+                        if next >= limit {
+                            running = false;
+                        } else if let Some(&low) = bytes.get(next) {
+                            let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
+                            if target < 12 || target >= start {
+                                running = false;
+                            } else {
+                                if !jumped {
+                                    match next.checked_add(1) {
+                                        Some(end) => {
+                                            encoded_end = end;
+                                            jumped = true;
+                                        }
+                                        None => {
+                                            result = Err(Error::Length);
+                                            running = false;
+                                        }
+                                    }
+                                }
+                                if running {
+                                    limit = start;
+                                    start = target;
+                                    at = target;
+                                }
+                            }
+                        } else {
+                            running = false;
+                        }
+                    }
+                    _ => {
+                        result = Err(Error::Name);
+                        running = false;
+                    }
+                },
+                (None, _) => running = false,
+                (_, None) => {
+                    result = Err(Error::Length);
+                    running = false;
                 }
             }
-            0xc0 => {
-                if next >= limit {
-                    return Err(Error::Pointer);
-                }
-                let low = *bytes.get(next).ok_or(Error::Pointer)?;
-                let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
-                if target < 12 || target >= start {
-                    return Err(Error::Pointer);
-                }
-                if end.is_none() {
-                    end = Some(next.checked_add(1).ok_or(Error::Length)?);
-                }
-                limit = start;
-                start = target;
-                at = target;
-            }
-            _ => return Err(Error::Name),
         }
     }
+    result
 }
 
 struct NameScan {
@@ -261,11 +310,16 @@ impl NameScan {
             }
         };
         let total = self.literal.checked_add(suffix).ok_or(Error::Name)?;
+        let mut valid = Ok(true);
         for &(at, before) in self.labels.get(..self.have).ok_or(Error::Length)? {
-            let slot = lengths.get_mut(usize::from(at)).ok_or(Error::Length)?;
-            *slot = total.checked_sub(before).ok_or(Error::Length)?;
+            if valid.is_ok() {
+                match (lengths.get_mut(usize::from(at)), total.checked_sub(before)) {
+                    (Some(slot), Some(size)) => *slot = size,
+                    _ => valid = Err(Error::Length),
+                }
+            }
         }
-        Ok(true)
+        valid
     }
 }
 
@@ -423,31 +477,44 @@ impl Message<'_> {
             authorities: u16::try_from(self.authorities.len()).map_err(|_| Error::Length)?,
             additionals: u16::try_from(self.additionals.len()).map_err(|_| Error::Length)?,
         };
+        let mut valid = Ok(());
         for question in self.questions {
-            question.name.labels(bytes)?;
+            if valid.is_ok() {
+                valid = question.name.labels(bytes).map(|_| ());
+            }
         }
         for records in [self.answers, self.authorities, self.additionals] {
             for record in records {
-                record.name.labels(bytes)?;
-                record.data.of(bytes).ok_or(Flaw::Span)?;
-                u16::try_from(record.data.len()).map_err(|_| Error::Length)?;
+                if valid.is_ok() {
+                    valid = record.name.labels(bytes).and_then(|_| {
+                        record.data.of(bytes).ok_or(Flaw::Span)?;
+                        u16::try_from(record.data.len()).map_err(|_| Error::Length)?;
+                        Ok(())
+                    });
+                }
             }
         }
+        valid?;
         let mut pieces = Pieces::new(self, bytes, header);
         let mut parser = Self::parser();
         let mut last = false;
         while let Some(piece) = pieces.next() {
             let mut input = fictionet_core::Piece::new(piece.bytes());
-            while !input.is_empty() {
+            while !input.is_empty() && valid.is_ok() {
                 if last {
-                    return Err(Error::Length);
-                }
-                parser.step(Time(0), &mut input);
-                if let Some(out) = parser.next() {
-                    last = out?.is_last();
+                    valid = Err(Error::Length);
+                } else {
+                    parser.step(Time(0), &mut input);
+                    if let Some(out) = parser.next() {
+                        match out {
+                            Ok(value) => last = value.is_last(),
+                            Err(error) => valid = Err(error),
+                        }
+                    }
                 }
             }
         }
+        valid?;
         parser.end()?;
         if !last {
             return Err(Flaw::Cut.into());
@@ -877,33 +944,45 @@ impl<'a> Pieces<'a> {
             self.value.authorities,
             self.value.additionals,
         ];
-        while let Some(records) = sections.get(self.section.saturating_sub(1)) {
-            let Some(record) = records.get(self.index) else {
-                self.section = self.section.saturating_add(1);
-                self.index = 0;
-                continue;
-            };
-            match self.part {
-                0 => {
-                    self.part = 1;
-                    return Some(Piece::Bytes(record.name.wire.of(self.bytes)?));
+        let mut found = false;
+        let mut searching = true;
+        while searching {
+            if let Some(records) = sections.get(self.section.saturating_sub(1)) {
+                if records.get(self.index).is_some() {
+                    found = true;
+                    searching = false;
+                } else {
+                    self.section = self.section.saturating_add(1);
+                    self.index = 0;
                 }
-                1 => {
-                    self.part = 2;
-                    let [a, b] = record.kind.to_be_bytes();
-                    let [c, d] = record.class.to_be_bytes();
-                    let [e, f, g, h] = record.ttl.to_be_bytes();
-                    let [i, j] = u16::try_from(record.data.len()).ok()?.to_be_bytes();
-                    return Some(Piece::Record([a, b, c, d, e, f, g, h, i, j]));
-                }
-                _ => {
-                    self.part = 0;
-                    self.index = self.index.saturating_add(1);
-                    return Some(Piece::Bytes(record.data.of(self.bytes)?));
-                }
+            } else {
+                searching = false;
             }
         }
-        None
+        if !found {
+            return None;
+        }
+        let records = sections.get(self.section.saturating_sub(1))?;
+        let record = records.get(self.index)?;
+        match self.part {
+            0 => {
+                self.part = 1;
+                Some(Piece::Bytes(record.name.wire.of(self.bytes)?))
+            }
+            1 => {
+                self.part = 2;
+                let [a, b] = record.kind.to_be_bytes();
+                let [c, d] = record.class.to_be_bytes();
+                let [e, f, g, h] = record.ttl.to_be_bytes();
+                let [i, j] = u16::try_from(record.data.len()).ok()?.to_be_bytes();
+                Some(Piece::Record([a, b, c, d, e, f, g, h, i, j]))
+            }
+            _ => {
+                self.part = 0;
+                self.index = self.index.saturating_add(1);
+                Some(Piece::Bytes(record.data.of(self.bytes)?))
+            }
+        }
     }
 }
 
@@ -917,33 +996,39 @@ pub struct WriteMessage<'a> {
 impl Emit for WriteMessage<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        loop {
+        let mut running = true;
+        let mut done = false;
+        while running {
             if self.current.is_none() {
                 self.current = self.pieces.next();
                 self.at = 0;
             }
-            let Some(piece) = &self.current else {
-                return (written, true);
-            };
-            let bytes = piece.bytes();
-            let take = bytes
-                .len()
-                .saturating_sub(self.at)
-                .min(out.len().saturating_sub(written));
-            let end = self.at.saturating_add(take);
-            let output_end = written.saturating_add(take);
-            if let (Some(from), Some(to)) =
-                (bytes.get(self.at..end), out.get_mut(written..output_end))
-            {
-                to.copy_from_slice(from);
+            if let Some(piece) = &self.current {
+                let bytes = piece.bytes();
+                let take = bytes
+                    .len()
+                    .saturating_sub(self.at)
+                    .min(out.len().saturating_sub(written));
+                let end = self.at.saturating_add(take);
+                let output_end = written.saturating_add(take);
+                if let (Some(from), Some(to)) =
+                    (bytes.get(self.at..end), out.get_mut(written..output_end))
+                {
+                    to.copy_from_slice(from);
+                }
+                self.at = end;
+                written = output_end;
+                if self.at < bytes.len() {
+                    running = false;
+                } else {
+                    self.current = None;
+                }
+            } else {
+                done = true;
+                running = false;
             }
-            self.at = end;
-            written = output_end;
-            if self.at < bytes.len() {
-                return (written, false);
-            }
-            self.current = None;
         }
+        (written, done)
     }
 }
 

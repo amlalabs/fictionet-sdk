@@ -69,19 +69,8 @@ theorem options_code (s : dhcp.Options) (byte : U8)
   · exact False.elim (not_end rfl)
   · rfl
 
-section Ranges
-
--- Aeneas leaves the standard library range test opaque. Its rule is an
--- explicit hypothesis, shared by DHCP message types and UTF eight bounds.
-variable (ranges : ∀ (low high byte : U8),
-  fictionet_dns_dhcp.core.ops.range.RangeInclusive.contains
-    core.cmp.PartialOrdU8 core.cmp.PartialOrdU8 core.cmp.PartialOrdU8
-    ⟨low, high, false⟩ byte = ok (decide (low.val ≤ byte.val ∧ byte.val ≤ high.val)))
-
-include ranges
-
 /-- Every DHCP option byte returns either success or a protocol error,
-for every internal state, assuming the standard library range rule. -/
+for every internal state. -/
 theorem options_byte_total (s : dhcp.Options) (byte : U8) :
     ∃ r s1, dhcp.Options.push s byte = ok (r, s1) := by
   unfold dhcp.Options.push
@@ -89,8 +78,7 @@ theorem options_byte_total (s : dhcp.Options) (byte : U8) :
     simp only [lift, bind_ok, bind_tc_ok, core.option.Option.ok_or,
       core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from,
-      core.ops.range.RangeInclusive.new, ranges]
+      core.convert.FromSame.from]
   all_goals repeat' (first | exact ⟨_, _, rfl⟩ | split)
 
 set_option backward.split false in
@@ -111,8 +99,7 @@ theorem ede_byte_total (s : dns_options.ReadEde) (byte : U8) :
       simp only [lift, bind_ok, bind_tc_ok, core.option.Option.ok_or,
         core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from,
-        core.ops.range.RangeInclusive.new, ranges]
+        core.convert.FromSame.from]
     all_goals repeat' (first | exact ⟨_, _, rfl, rfl, rfl⟩ | split)
 
 /-- RFC 2132 section 9.6: the message type octet accepts the defined
@@ -124,9 +111,10 @@ theorem options_type_value (s : dhcp.Options) (byte : U8)
       ((if 1 ≤ byte.val ∧ byte.val ≤ 8 then core.result.Result.Ok ()
         else core.result.Result.Err dhcp.Error.MessageType),
        { s with left := core.num.U8.saturating_sub s.left 1#u8 }) := by
-  by_cases valid : 1 ≤ byte.val ∧ byte.val ≤ 8 <;>
-    simp [dhcp.Options.push, reading, value_next, pending, message_type,
-      lift, core.ops.range.RangeInclusive.new, ranges, dhcp.DISCOVER, dhcp.INFORM, valid]
+  simp [dhcp.Options.push, reading, value_next, pending, message_type,
+    lift, dhcp.DISCOVER, dhcp.INFORM]
+  split_ifs <;> simp_all
+  omega
 
 /-- RFC 8914 section 2 and RFC 3629 section 4: a continuation byte is
 accepted exactly within the stored bounds. Acceptance consumes one
@@ -144,10 +132,10 @@ theorem ede_continuation (s : dns_options.ReadEde) (byte : U8) (next : Usize)
   rw [dns_options.ReadEde.byte, ite_eq_right code_complete]
   simp only [fits, lift, bind_ok, core.option.Option.ok_or,
     core.result.Result.Insts.CoreOpsTry.branch]
-  simp [length_ok, pending, core.ops.range.RangeInclusive.new, ranges]
-  split <;> exact ⟨_, _, rfl, by simp_all, by simp_all⟩
-
-end Ranges
+  simp [length_ok, pending]
+  repeat' first
+    | exact ⟨_, _, rfl, by simp_all, by simp_all⟩
+    | split
 
 /-- RFC 8914 section 2 and RFC 3629 section 4: every ASCII octet,
 including NUL, extends complete text without changing the error code. -/
@@ -259,16 +247,8 @@ private theorem feedEde_done (bytes : List U8) (s : dns_options.ReadEde)
 
 section Cutting
 
-variable (ranges : ∀ (low high byte : U8),
-  fictionet_dns_dhcp.core.ops.range.RangeInclusive.contains
-    core.cmp.PartialOrdU8 core.cmp.PartialOrdU8 core.cmp.PartialOrdU8
-    ⟨low, high, false⟩ byte = ok (decide (low.val ≤ byte.val ∧ byte.val ≤ high.val)))
-
-include ranges
-
 open dns_options.ReadEde.Insts.Fictionet_coreSMU8 (step step_loop)
 
-omit ranges in
 private theorem ede_loop_cons (byte : U8) (rest : List U8)
     (s : dns_options.ReadEde) (did : Bool) :
     step_loop byteSource (byte :: rest) s did = (do
@@ -287,7 +267,7 @@ private theorem ede_loop_total (bytes : List U8) (s : dns_options.ReadEde) (did 
     rw [step_loop]
     exact ⟨s, [], did, by simp [byteSource]⟩
   | cons byte rest ih =>
-    obtain ⟨r, s1, hb, _, _⟩ := ede_byte_total ranges s byte
+    obtain ⟨r, s1, hb, _, _⟩ := ede_byte_total s byte
     rw [ede_loop_cons, hb]
     simp only [bind_ok]
     cases r with
@@ -300,7 +280,7 @@ private theorem ede_loop_feed (bytes : List U8) (s : dns_options.ReadEde) (did :
   induction bytes generalizing s did with
   | nil => rw [step_loop]; simp [byteSource, feedEde]
   | cons byte rest ih =>
-    obtain ⟨r, s1, hb, hd, _⟩ := ede_byte_total ranges s byte
+    obtain ⟨r, s1, hb, hd, _⟩ := ede_byte_total s byte
     rw [ede_loop_cons, feedEde]
     simp only [reading, Bool.false_eq_true, ite_false]
     simp only [hb, bind_ok]
@@ -320,8 +300,8 @@ private theorem ede_run_feed (s : dns_options.ReadEde) (bytes : List U8) (now : 
   by_cases done : s.done = true
   · simp [runEde, step, done, feedEde_done bytes s done]
   · have reading : s.done = false := by simpa using done
-    obtain ⟨s1, rest, did, hloop⟩ := ede_loop_total ranges bytes s false
-    have hfeed := ede_loop_feed ranges bytes s false reading
+    obtain ⟨s1, rest, did, hloop⟩ := ede_loop_total bytes s false
+    have hfeed := ede_loop_feed bytes s false reading
     rw [hloop] at hfeed
     simp only [bind_ok] at hfeed
     unfold runEde step
@@ -336,7 +316,7 @@ private theorem ede_feed_append (first second : List U8) (s : dns_options.ReadEd
   | cons byte rest ih =>
     by_cases done : s.done = true
     · simp [feedEde_done, done]
-    · obtain ⟨r, s1, hb, _, _⟩ := ede_byte_total ranges s byte
+    · obtain ⟨r, s1, hb, _, _⟩ := ede_byte_total s byte
       simp only [List.cons_append, feedEde, done, hb, bind_ok]
       cases r with
       | Ok value => exact ih s1
@@ -349,8 +329,8 @@ The source here yields each chunk's bytes once, in order, then None. -/
 theorem ede_cut (s : dns_options.ReadEde) (first second : List U8) (now : U64) :
     runEde s (first ++ second) now =
       (do let s1 ← runEde s first now; runEde s1 second now) := by
-  simp_rw [ede_run_feed ranges]
-  exact ede_feed_append ranges first second s
+  simp_rw [ede_run_feed]
+  exact ede_feed_append first second s
 
 /-- RFC 8914 section 2: placing the transport boundary after the two
 chunks yields exactly the same publication, including its code and text
@@ -361,7 +341,7 @@ theorem ede_cut_values (s : dns_options.ReadEde) (first second : List U8) (now :
       (do let s1 ← runEde s first now
           let s2 ← runEde s1 second now
           dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.end s2) := by
-  rw [ede_cut ranges]
+  rw [ede_cut]
   exact Std.bind_assoc _ _ _
 
 /-- The real EDE driver returns on every finite chunk, even when a byte
@@ -370,7 +350,7 @@ theorem ede_step_total (s : dns_options.ReadEde) (bytes : List U8) (now : U64) :
     ∃ wake s1 rest, step byteSource s now bytes = ok (wake, s1, rest) := by
   by_cases done : s.done = true
   · exact ⟨none, s, bytes, by simp [step, done]⟩
-  · obtain ⟨s1, rest, did, hloop⟩ := ede_loop_total ranges bytes s false
+  · obtain ⟨s1, rest, did, hloop⟩ := ede_loop_total bytes s false
     simp only [step, done, hloop, bind_ok]
     cases did <;> exact ⟨_, _, _, rfl⟩
 

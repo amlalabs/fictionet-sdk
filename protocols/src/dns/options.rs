@@ -104,7 +104,7 @@ impl ReadEde {
             return Err(Error::Length);
         }
         if self.left != 0 {
-            if !(self.low..=self.high).contains(&byte) {
+            if byte < self.low || byte > self.high {
                 return Err(Error::Text);
             }
             self.left = self.left.saturating_sub(1);
