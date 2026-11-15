@@ -1844,8 +1844,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             // This is required by RFC 9293, which states "A TCP implementation MUST support
             // simultaneous open attempts (MUST-10)."
             (State::SynSent, TcpControl::Syn, None) => (),
-            // ACKs in the SYN-SENT state are invalid.
-            (State::SynSent, TcpControl::None, Some(ack_number)) => {
+            // ACKs in the SYN-SENT state are invalid, with or without PSH or FIN.
+            (
+                State::SynSent,
+                TcpControl::None | TcpControl::Psh | TcpControl::Fin,
+                Some(ack_number),
+            ) => {
                 // Ignore an ACK of our SYN without the peer's SYN.
                 if self.acknowledges_syn(ack_number) {
                     return None;
