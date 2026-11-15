@@ -84,7 +84,8 @@ impl Display for RecvError {
 
 impl core::error::Error for RecvError {}
 
-/// Error returned by [`Socket::set_syn_options`]
+/// Error returned by [`Socket::set_syn_options`] and
+/// [`Socket::set_rst_options`]
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum SynOptionsError {
     /// They take more than [`SYN_OPTIONS_ROOM`] bytes.
@@ -104,6 +105,27 @@ impl Display for SynOptionsError {
 }
 
 impl core::error::Error for SynOptionsError {}
+
+/// Encodes options for a SYN, SYN-ACK or RST, checking that they fit in
+/// [`SYN_OPTIONS_ROOM`] and read back as themselves.
+fn encode_options(options: &[TcpOption]) -> Result<Vec<u8>, SynOptionsError> {
+    let len: usize = options.iter().map(TcpOption::buffer_len).sum();
+    if len > SYN_OPTIONS_ROOM {
+        return Err(SynOptionsError::TooLong);
+    }
+    let mut encoded = vec![0; len];
+    let mut rest = &mut encoded[..];
+    for option in options {
+        rest = option.emit(rest);
+    }
+    if !TcpOptions::new(&encoded)
+        .map(|o| o.ok())
+        .eq(options.iter().map(|&o| Some(o)))
+    {
+        return Err(SynOptionsError::Unreadable);
+    }
+    Ok(encoded)
+}
 
 /// The option bytes a SYN or SYN-ACK always has room for beside the
 /// socket's own: Maximum Segment Size (4), Window Scale (3),
@@ -510,6 +532,10 @@ pub struct Socket<'a> {
     /// [`Socket::set_syn_options`].
     syn_options: Vec<u8>,
 
+    /// Options added to the RST of an abort, encoded: see
+    /// [`Socket::set_rst_options`].
+    rst_options: Vec<u8>,
+
 
 }
 
@@ -573,6 +599,7 @@ impl<'a> Socket<'a> {
             last_remote_tsval: 0,
             congestion_controller: reno::Reno::new(),
             syn_options: Vec::new(),
+            rst_options: Vec::new(),
 
 
         }
@@ -597,22 +624,19 @@ impl<'a> Socket<'a> {
     /// Fails, changing nothing, if they take more than
     /// [`SYN_OPTIONS_ROOM`] bytes or one would not read back as written.
     pub fn set_syn_options(&mut self, options: &[TcpOption]) -> Result<(), SynOptionsError> {
-        let len: usize = options.iter().map(TcpOption::buffer_len).sum();
-        if len > SYN_OPTIONS_ROOM {
-            return Err(SynOptionsError::TooLong);
-        }
-        let mut encoded = vec![0; len];
-        let mut rest = &mut encoded[..];
-        for option in options {
-            rest = option.emit(rest);
-        }
-        if !TcpOptions::new(&encoded)
-            .map(|o| o.ok())
-            .eq(options.iter().map(|&o| Some(o)))
-        {
-            return Err(SynOptionsError::Unreadable);
-        }
-        self.syn_options = encoded;
+        self.syn_options = encode_options(options)?;
+        Ok(())
+    }
+
+    /// Adds `options` to the RST this socket sends when it is next
+    /// [aborted](Socket::abort), as an MPTCP host puts MP_TCPRST on a RST
+    /// that refuses a subflow (RFC 8684 section 3.6). The socket drops them
+    /// once that RST is sent, or when it forgets the connection.
+    ///
+    /// Fails, changing nothing, as [`set_syn_options`](Socket::set_syn_options)
+    /// does: a RST has the same room.
+    pub fn set_rst_options(&mut self, options: &[TcpOption]) -> Result<(), SynOptionsError> {
+        self.rst_options = encode_options(options)?;
         Ok(())
     }
 
@@ -809,6 +833,7 @@ impl<'a> Socket<'a> {
         self.last_remote_tsval = 0;
         self.congestion_controller = reno::Reno::new();
         self.syn_options = Vec::new();
+        self.rst_options = Vec::new();
 
         {
         }
@@ -2099,6 +2124,7 @@ impl<'a> Socket<'a> {
             // with a specified endpoint, it means that the socket was aborted.
             State::Closed => {
                 repr.control = TcpControl::Rst;
+                repr.extra = &self.rst_options;
             }
 
             // We never transmit anything in the LISTEN state.
@@ -2268,6 +2294,7 @@ impl<'a> Socket<'a> {
         if self.state == State::Closed {
             // When aborting a connection, forget about it after sending a single RST packet.
             self.tuple = None;
+            self.rst_options = Vec::new();
 
             {
             }
