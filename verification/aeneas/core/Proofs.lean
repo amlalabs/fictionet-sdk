@@ -960,6 +960,64 @@ theorem fill_blocks {R : Type} (rng : rand_core.Rng R)
   · intro r i
     simp [blockTape, Function.iterate_succ_apply]
 
+/-- Forking consumes the next seed-sized prefix and leaves its exact suffix.
+The child is exactly the stream initialized from that prefix. -/
+theorem fork_spec {R : Type} (rng : rand_core.Rng R)
+    (seedable : rand_core.seedable_rng.SeedableRng R (Array U8 32#usize))
+    (init : Array U8 32#usize → R)
+    (seedLaw : ∀ seed, seedable.from_seed seed = ok (init seed))
+    (block : R → Array U8 64#usize) (next : R → R) (tape : R → Nat → U8)
+    (law : GeneratorLaw rng block next tape) (s : Stream R) (valid : s.at.val ≤ 64) :
+    Stream.fork rng seedable s ⦃ child parent =>
+      parent.at.val ≤ 64 ∧
+      (∀ i, streamView tape parent i = streamView tape s (i + 32)) ∧
+      ∃ seed : Array U8 32#usize, seed.val = sample (streamView tape s) 32 ∧
+        Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed seedable seed =
+          ok child ∧ child.rng = init seed ∧ child.at.val = 64 ⦄ := by
+  unfold Stream.fork
+  simp only [lift, bind_ok, Array.to_slice_mut]
+  apply WP.spec_bind (fill_spec rng block next tape law s _ valid)
+  rintro ⟨parent, bytes⟩ ⟨hv, hlen, hbytes, hview⟩
+  let seed := Array.from_slice (Array.repeat 32#usize 0#u8) bytes
+  have hlen32 : bytes.val.length = 32 := by simpa [Array.to_slice] using hlen
+  have hseed : seed.val = sample (streamView tape s) 32 := by
+    dsimp only [seed]
+    rw [Array.from_slice_val _ _ (by simpa using hlen32)]
+    simpa [Array.to_slice] using hbytes
+  obtain ⟨child, hchild, hrng, hat⟩ := TimerProofs.value_of_spec
+    (from_seed_spec seedable seed (init seed) (seedLaw seed))
+  change (do
+    let child ← Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed seedable seed
+    ok (child, parent)) ⦃ _ ⦄
+  simp only [hchild, bind_ok, WP.spec_ok, WP.uncurry']
+  exact ⟨hv, by simpa [Array.to_slice] using hview, seed, hseed, hchild, hrng, hat⟩
+
+/-- Equal remaining byte streams fork into equal children and equal remaining
+parent streams. The same property applies again to every subsequent fork. -/
+theorem fork_equal {R : Type} (rng : rand_core.Rng R)
+    (seedable : rand_core.seedable_rng.SeedableRng R (Array U8 32#usize))
+    (init : Array U8 32#usize → R)
+    (seedLaw : ∀ seed, seedable.from_seed seed = ok (init seed))
+    (block : R → Array U8 64#usize) (next : R → R) (tape : R → Nat → U8)
+    (law : GeneratorLaw rng block next tape) (a b : Stream R)
+    (ha : a.at.val ≤ 64) (hb : b.at.val ≤ 64)
+    (same : ∀ i, streamView tape a i = streamView tape b i) :
+    ∃ child a' b', Stream.fork rng seedable a = ok (child, a') ∧
+      Stream.fork rng seedable b = ok (child, b') ∧
+      a'.at.val ≤ 64 ∧ b'.at.val ≤ 64 ∧
+      (∀ i, streamView tape a' i = streamView tape b' i) := by
+  obtain ⟨⟨left, a'⟩, hleft, ha', hviewa, seeda, hseeda, hchilda, _, _⟩ :=
+    TimerProofs.value_of_spec (fork_spec rng seedable init seedLaw block next tape law a ha)
+  obtain ⟨⟨right, b'⟩, hright, hb', hviewb, seedb, hseedb, hchildb, _, _⟩ :=
+    TimerProofs.value_of_spec (fork_spec rng seedable init seedLaw block next tape law b hb)
+  have hseeds : seeda = seedb := by
+    apply Aeneas.Std.Array.ext
+    rw [hseeda, hseedb, funext same]
+  rw [hseeds, hchildb] at hchilda
+  have hchildren : right = left := by simpa only [ok.injEq] using hchilda
+  subst right
+  exact ⟨left, a', b', hleft, hright, ha', hb', by intro i; rw [hviewa, hviewb, same]⟩
+
 /-- A word read consumes exactly eight bytes in little-endian order. -/
 theorem random_u64_spec {R : Type} (rng : rand_core.Rng R)
     (block : R → Array U8 64#usize) (next : R → R) (tape : R → Nat → U8)
@@ -1154,6 +1212,8 @@ theorem hash_unread {H : Type} (hasher : core.hash.Hasher H)
 #print axioms debug_hides_state
 #print axioms fill_blocks
 #print axioms fill_split
+#print axioms fork_spec
+#print axioms fork_equal
 #print axioms random_u64_spec
 #print axioms try_next_u64_spec
 #print axioms try_next_u32_spec
