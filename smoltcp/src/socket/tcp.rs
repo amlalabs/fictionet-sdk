@@ -1844,12 +1844,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             // This is required by RFC 9293, which states "A TCP implementation MUST support
             // simultaneous open attempts (MUST-10)."
             (State::SynSent, TcpControl::Syn, None) => (),
-            // ACKs in the SYN-SENT state are invalid, with or without PSH or FIN.
-            (
-                State::SynSent,
-                TcpControl::None | TcpControl::Psh | TcpControl::Fin,
-                Some(ack_number),
-            ) => {
+            // ACKs in the SYN-SENT state are invalid.
+            (State::SynSent, TcpControl::None, Some(ack_number)) => {
                 // Ignore an ACK of our SYN without the peer's SYN.
                 if self.acknowledges_syn(ack_number) {
                     return None;
@@ -1871,15 +1867,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                     return Some(Self::rst_reply(ip_repr, repr));
                 }
             }
-            // Every acknowledgement must be for transmitted data. An ACK at or
-            // before SND.NXT is new or old; any other, including one half the
-            // sequence space away that `SeqNumber` leaves unordered, is ahead
-            // of what was sent (RFC 9293 section 3.10.7.4).
+            // Every acknowledgement must be for transmitted but unacknowledged data.
             (_, _, Some(ack_number)) => {
-                if !matches!(
-                    ack_number.partial_cmp(&self.local_seq_max),
-                    Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
-                ) {
+                if ack_number >= self.local_seq_no && ack_number > self.local_seq_max {
                     return self.challenge_ack_reply(cx, ip_repr, repr);
                 }
             }
@@ -1939,7 +1929,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
                     // ACK data and FIN retransmissions per RFC 9293 sections 3.10.7.4 and
                     // 3.8.6.1; rate-limit other challenges per RFC 5961 sections 4.2 and 7.
-                    if repr.segment_len() > 0
+                    if !repr.payload.is_empty()
                         && matches!(
                             repr.control,
                             TcpControl::None | TcpControl::Psh | TcpControl::Fin
@@ -1985,16 +1975,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         let mut control = repr.control;
         control = control.quash_psh();
 
-        // Ignore a FIN past a gap or outside the receive window, and any
-        // FIN after the remote's first: it changes nothing, and the ACK it
-        // carries still counts (RFC 9293 section 3.10.7.4, eighth).
-        if control == TcpControl::Fin
-            && (window_start < segment_start || segment_end > window_end || self.rx_fin_received)
+        // Ignore a FIN past a gap or outside the receive window.
+        if control == TcpControl::Fin && (window_start < segment_start || segment_end > window_end)
         {
             control = TcpControl::None;
         }
-        // Whether this segment's FIN ends the stream.
-        let fin_taken = control == TcpControl::Fin;
 
         // Validate and update the state.
         match (self.state, control) {
@@ -2122,10 +2107,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
             (State::CloseWait, TcpControl::None) => {}
 
-            // Nothing more arrives in TIME-WAIT but the ACK of a closed
-            // window's text, which is answered below.
-            (State::TimeWait, TcpControl::None) => {}
-
             // ACK packets in LAST-ACK state change it to CLOSED.
             (State::LastAck, TcpControl::None) => {
                 if ack_of_fin {
@@ -2238,14 +2219,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             .add_then_remove_front(payload_offset, payload_len)
         else {
             return Some(self.ack_reply(cx, ip_repr, repr));
-        };
-        // The remote's FIN ends the stream at its sequence number: text held
-        // past it is the remote's error and is never read.
-        let contig_len = if fin_taken {
-            self.assembler = Assembler::new();
-            contig_len.min(payload_offset + payload_len)
-        } else {
-            contig_len
         };
 
         // Place payload octets into the buffer.
