@@ -550,6 +550,8 @@ pub struct Socket<'a, O = NoSegments> {
     segment_extra: Vec<u8>,
     /// It asked for an ACK, which the next segment sent carries.
     ack_asked: bool,
+    /// The options of the RST it asked for, encoded.
+    rst_options: Vec<u8>,
 
 
 }
@@ -616,11 +618,32 @@ pub trait SegmentOptions: Send {
     /// included.
     fn sent(&mut self, segment: &Outgoing<'_>, out: &mut Vec<u8>);
 
-    /// Sees a segment the socket took, before its data can be read.
-    /// Returns whether the socket acknowledges it at once, though it may
-    /// carry no data, as an MPTCP host acknowledges a DATA_FIN (RFC 8684
-    /// section 3.3.3).
-    fn received(&mut self, segment: &Incoming<'_>) -> bool;
+    /// Sees a segment the socket took, in any order, before its data can
+    /// be read, and says what the socket does with it.
+    fn received(&mut self, segment: &Incoming<'_>) -> Verdict;
+
+    /// Transforms newly contiguous subflow bytes into application bytes.
+    /// May hold bytes until a complete mapping can be validated, then return
+    /// them in data sequence order. Output must fit the receive buffer.
+    fn arrived(&mut self, seq: u32, data: &[u8], out: &mut Vec<u8>) -> Verdict {
+        let _ = seq;
+        out.extend_from_slice(data);
+        Verdict::Take
+    }
+}
+
+/// What a socket does with a segment its [`SegmentOptions`] saw.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    /// Goes on as usual.
+    Take,
+    /// Acknowledges the segment at once, though it may carry no data, as
+    /// an MPTCP host acknowledges a DATA_FIN (RFC 8684 section 3.3.3).
+    Acknowledge,
+    /// Resets the connection with a RST that carries these whole options,
+    /// encoded, as an MPTCP host resets a subflow with MP_TCPRST (RFC 8684
+    /// section 3.6). Nothing more of the segment is taken.
+    Reset(Vec<u8>),
 }
 
 
@@ -676,12 +699,13 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             segment_options: None,
             segment_extra: Vec::new(),
             ack_asked: false,
+            rst_options: Vec::new(),
 
 
         }
     }
 
-    /// Enable or disable TCP Timestamp.
+    /// Enable or disable TCP Timestamp. The generator receives the stack clock.
     pub fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
         self.tsval_generator = generator;
     }
@@ -710,6 +734,97 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// forgets the connection.
     pub fn set_segment_options(&mut self, options: O) {
         self.segment_options = Some(options);
+    }
+
+    /// Applies newly installed options to data carried by the handshake ACK.
+    pub fn process_handshake_data(&mut self, seq: u32, options: &[u8]) {
+        let data = self.unread();
+        let Some(hook) = self.segment_options.as_mut() else {
+            return;
+        };
+        let verdict = hook.0.received(&Incoming {
+            seq,
+            payload: &data,
+            fin: false,
+            options,
+        });
+        if self.heed(verdict) {
+            return;
+        }
+        self.rx_buffer.clear();
+        let wrote = self.rx_buffer.write_unallocated(0, &data);
+        debug_assert_eq!(wrote, data.len());
+        let verdict = self.arrived(TcpSeqNumber(seq as i32), data.len());
+        self.heed(verdict);
+    }
+
+    /// Resets the connection, as [`abort`](Socket::abort) does, with a RST
+    /// that carries `options`, whole options encoded with
+    /// [`encode_options`].
+    pub fn abort_with(&mut self, options: Vec<u8>) {
+        self.rst_options = options;
+        self.abort();
+    }
+
+    /// A copy of the bytes received and not yet read.
+    fn unread(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.rx_buffer.len());
+        while out.len() < self.rx_buffer.len() {
+            let part = self
+                .rx_buffer
+                .get_allocated(out.len(), self.rx_buffer.len() - out.len());
+            out.extend_from_slice(part);
+        }
+        out
+    }
+
+    /// Shows the segment options the bytes that just became contiguous,
+    /// the first `contiguous` of the unallocated receive buffer starting at
+    /// sequence number `seq`, and readies those they keep for reading. The
+    /// rest are dropped, so the bytes received out of order after them
+    /// move down to stay at their offsets, and the sequence number of the
+    /// next byte expected stays where it was.
+    fn arrived(&mut self, seq: TcpSeqNumber, contiguous: usize) -> Verdict {
+        let Some(options) = self.segment_options.as_mut() else {
+            self.rx_buffer.enqueue_unallocated(contiguous);
+            return Verdict::Take;
+        };
+        let mut data = vec![0; contiguous];
+        self.rx_buffer.read_unallocated(0, &mut data);
+        let mut kept = Vec::new();
+        let verdict = options.arrived(seq.0 as u32, &data, &mut kept);
+        let after = self.assembler.iter_data().last().map_or(0, |(_, end)| end);
+        if kept.len() + after > self.rx_buffer.window() {
+            return Verdict::Reset(Vec::new());
+        }
+        if kept.len() != contiguous || kept != data {
+            let mut later = vec![0; after];
+            self.rx_buffer.read_unallocated(contiguous, &mut later);
+            let wrote = self.rx_buffer.write_unallocated(0, &kept);
+            debug_assert_eq!(wrote, kept.len());
+            let wrote = self.rx_buffer.write_unallocated(kept.len(), &later);
+            debug_assert_eq!(wrote, later.len());
+            self.remote_seq_no += contiguous;
+            self.remote_seq_no = self.remote_seq_no - kept.len();
+        }
+        self.rx_buffer.enqueue_unallocated(kept.len());
+        verdict
+    }
+
+    /// Acts on what the segment options said of a segment. Returns whether
+    /// the socket reset the connection.
+    fn heed(&mut self, verdict: Verdict) -> bool {
+        match verdict {
+            Verdict::Take => false,
+            Verdict::Acknowledge => {
+                self.ack_asked = true;
+                false
+            }
+            Verdict::Reset(options) => {
+                self.abort_with(options);
+                true
+            }
+        }
     }
 
     /// Takes up a handshake that a listener answered without keeping any
@@ -944,6 +1059,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.syn_options = Vec::new();
         self.segment_options = None;
         self.ack_asked = false;
+        self.rst_options = Vec::new();
 
         {
         }
@@ -1318,11 +1434,16 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         (ip_reply_repr, reply_repr)
     }
 
-    fn ack_reply(&mut self, ip_repr: &IpRepr, repr: &TcpRepr) -> (IpRepr, TcpRepr<'static>) {
+    fn ack_reply(
+        &mut self,
+        cx: &mut Context,
+        ip_repr: &IpRepr,
+        repr: &TcpRepr,
+    ) -> (IpRepr, TcpRepr<'static>) {
         let (mut ip_reply_repr, mut reply_repr) = Self::reply(ip_repr, repr);
         reply_repr.timestamp = repr
             .timestamp
-            .and_then(|tcp_ts| tcp_ts.generate_reply(self.tsval_generator));
+            .and_then(|tcp_ts| tcp_ts.generate_reply(self.tsval_generator, cx.now()));
 
         // From RFC 793:
         // [...] an empty acknowledgment segment containing the current send-sequence number
@@ -1400,7 +1521,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         // Rate-limit to 1 per second max.
         self.challenge_ack_timer = cx.now() + Duration::from_secs(1);
 
-        Some(self.ack_reply(ip_repr, repr))
+        Some(self.ack_reply(cx, ip_repr, repr))
     }
 
     pub(crate) fn accepts(&self, _cx: &mut Context, ip_repr: &IpRepr, repr: &TcpRepr) -> bool {
@@ -1606,7 +1727,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                             TcpControl::None | TcpControl::Psh | TcpControl::Fin
                         )
                     {
-                        return Some(self.ack_reply(ip_repr, repr));
+                        return Some(self.ack_reply(cx, ip_repr, repr));
                     }
 
                     return self.challenge_ack_reply(cx, ip_repr, repr);
@@ -1796,12 +1917,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.remote_last_ts = Some(cx.now());
 
         if let Some(segment_options) = self.segment_options.as_mut() {
-            self.ack_asked |= segment_options.received(&Incoming {
+            let verdict = segment_options.received(&Incoming {
                 seq: repr.seq_number.0 as u32,
                 payload: repr.payload,
                 fin: control == TcpControl::Fin,
                 options,
             });
+            if self.heed(verdict) {
+                return None;
+            }
         }
 
         // RFC 1323: The window field (SEG.WND) in the header of every incoming segment, with the
@@ -1876,7 +2000,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
         let payload_len = payload.len();
         if payload_len == 0 {
-            return dropped_probe.then(|| self.ack_reply(ip_repr, repr));
+            return dropped_probe.then(|| self.ack_reply(cx, ip_repr, repr));
         }
 
         let assembler_was_empty = self.assembler.is_empty();
@@ -1886,7 +2010,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             .assembler
             .add_then_remove_front(payload_offset, payload_len)
         else {
-            return Some(self.ack_reply(ip_repr, repr));
+            return Some(self.ack_reply(cx, ip_repr, repr));
         };
 
         // Place payload octets into the buffer.
@@ -1894,11 +2018,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         debug_assert!(len_written == payload_len);
 
         if contig_len != 0 {
-            // Enqueue the contiguous data octets in front of the buffer.
-            self.rx_buffer.enqueue_unallocated(contig_len);
+            // Enqueue the contiguous data octets in front of the buffer, those
+            // the segment options keep.
+            let verdict = self.arrived(window_start, contig_len);
 
             // There's new data in rx_buffer, notify waiting task if any.
 
+            if self.heed(verdict) {
+                return None;
+            }
         }
 
         // Handle delayed acks
@@ -1922,7 +2050,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             // Note that we change the transmitter state here.
             // This is fine because smoltcp assumes that it can always transmit zero or one
             // packets for every packet it receives.
-            Some(self.ack_reply(ip_repr, repr))
+            Some(self.ack_reply(cx, ip_repr, repr))
         } else {
             None
         }
@@ -2268,6 +2396,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             timestamp: TcpTimestampRepr::generate_reply_with_tsval(
                 self.tsval_generator,
                 self.last_remote_tsval,
+                cx.now(),
             ),
             payload: &[],
         };
@@ -2401,9 +2530,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             let max_segment_size = cx.ip_mtu() - ip_repr.header_len() - TCP_HEADER_LEN;
             repr.max_seg_size = Some(max_segment_size as u16);
             repr.extra = &self.syn_options;
-        } else if repr.control != TcpControl::Rst
-            && let Some(options) = self.segment_options.as_mut()
-        {
+        } else if repr.control == TcpControl::Rst {
+            repr.extra = &self.rst_options;
+        } else if let Some(options) = self.segment_options.as_mut() {
             let segment = Outgoing {
                 seq: repr.seq_number.0 as u32,
                 payload: if is_keep_alive { &[] } else { repr.payload },
