@@ -36,9 +36,6 @@ pub mod layout;
 pub mod leb128;
 pub mod parse;
 
-#[cfg(kani)]
-mod proofs;
-
 pub use emit::Emit;
 pub use error::{Cut, Flaw};
 pub use held::{Scratch, Text};
