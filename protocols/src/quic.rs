@@ -77,62 +77,78 @@ pub mod error_code {
     pub const CRYPTO_ERROR: u64 = 0x0100;
 }
 
-/// An integer retains its width because all four encodings are legal,
-/// including longer encodings of small values. Views retain their places.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct VarInt {
-    pub value: u64,
-    pub width: u8,
-}
+pub use self::varint::{Integer, PutInteger, VarInt, varint_len};
 
-pub const fn varint_len(value: u64) -> Option<usize> {
-    match value {
-        0..=0x3f => Some(1),
-        0x40..=0x3fff => Some(2),
-        0x4000..=0x3fff_ffff => Some(4),
-        0x4000_0000..=MAX_VARINT => Some(8),
-        _ => None,
-    }
-}
+/// The variable-length integer of RFC 9000 section 16: one, two, four or
+/// eight bytes, the top two bits of the first saying which.
+mod varint {
+    use super::MAX_VARINT;
+    use fictionet_codec::layout::{Layout, span_at};
+    use fictionet_codec::view::{Name, Place, Show, Value, View};
+    use fictionet_codec::{Emit, Fed, Flaw, Parse};
 
-impl VarInt {
-    pub fn new(value: u64) -> Result<Self, Flaw> {
-        Ok(Self {
-            value,
-            width: varint_len(value).ok_or(Flaw::Size)? as u8,
-        })
+    /// An integer retains its width because all four encodings are legal,
+    /// including longer encodings of small values. Views retain their places.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct VarInt {
+        pub value: u64,
+        pub width: u8,
     }
 
-    fn valid(self) -> bool {
-        matches!(self.width, 1 | 2 | 4 | 8)
-            && varint_len(self.value).is_some_and(|n| n <= usize::from(self.width))
-    }
-}
-
-impl TryFrom<VarInt> for usize {
-    type Error = Flaw;
-    fn try_from(value: VarInt) -> Result<Self, Flaw> {
-        usize::try_from(value.value).map_err(|_| Flaw::Size)
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Integer {
-    value: u64,
-    have: u8,
-    width: u8,
-    done: bool,
-}
-
-impl Parse for Integer {
-    type Out<'a> = VarInt;
-    type Error = Flaw;
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<VarInt>), Flaw> {
-        if self.done {
-            return Ok((0, Fed::Nothing));
+    pub const fn varint_len(value: u64) -> Option<usize> {
+        match value {
+            0..=0x3f => Some(1),
+            0x40..=0x3fff => Some(2),
+            0x4000..=0x3fff_ffff => Some(4),
+            0x4000_0000..=MAX_VARINT => Some(8),
+            _ => None,
         }
-        let mut used = 0usize;
-        for &byte in input {
+    }
+
+    impl VarInt {
+        /// The integer in the shortest width that holds `value`.
+        pub fn new(value: u64) -> Result<Self, Flaw> {
+            Ok(Self {
+                value,
+                width: varint_len(value).ok_or(Flaw::Size)? as u8,
+            })
+        }
+
+        /// Whether the width is one of the four RFC 9000 has, and holds the
+        /// value under the two bits that say the width.
+        pub(super) fn valid(self) -> bool {
+            match self.width {
+                1 => self.value < 1 << 6,
+                2 => self.value < 1 << 14,
+                4 => self.value < 1 << 30,
+                8 => self.value < 1 << 62,
+                _ => false,
+            }
+        }
+    }
+
+    impl TryFrom<VarInt> for usize {
+        type Error = Flaw;
+        fn try_from(value: VarInt) -> Result<Self, Flaw> {
+            usize::try_from(value.value).map_err(|_| Flaw::Size)
+        }
+    }
+
+    /// Reads one integer: the top two bits of its first byte say how many
+    /// bytes it has.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Integer {
+        value: u64,
+        have: u8,
+        width: u8,
+        given: bool,
+    }
+
+    impl Integer {
+        /// Takes the next byte of the integer. Gives the integer if the byte
+        /// ends it.
+        #[inline]
+        fn take(&mut self, byte: u8) -> Option<VarInt> {
             if self.have == 0 {
                 self.width = 1 << (byte >> 6);
                 self.value = u64::from(byte & 0x3f);
@@ -140,101 +156,148 @@ impl Parse for Integer {
                 self.value = (self.value << 8) | u64::from(byte);
             }
             self.have = self.have.saturating_add(1);
-            used = used.saturating_add(1);
-            if self.have == self.width {
-                self.done = true;
-                return Ok((
-                    used,
-                    Fed::Last(VarInt {
-                        value: self.value,
-                        width: self.width,
-                    }),
-                ));
+            if self.have != self.width {
+                return None;
+            }
+            self.given = true;
+            Some(VarInt {
+                value: self.value,
+                width: self.width,
+            })
+        }
+
+        /// Reads from the start of `input`, up to the byte that ends the
+        /// integer.
+        #[inline]
+        fn read(&mut self, input: &[u8]) -> (usize, Fed<VarInt>) {
+            if self.given {
+                return (0, Fed::Nothing);
+            }
+            let mut used = 0usize;
+            for &byte in input {
+                used = used.saturating_add(1);
+                if let Some(found) = self.take(byte) {
+                    return (used, Fed::Last(found));
+                }
+            }
+            (used, Fed::Nothing)
+        }
+    }
+
+    impl Parse for Integer {
+        type Out<'a> = VarInt;
+        type Error = Flaw;
+        fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<VarInt>), Flaw> {
+            Ok(self.read(input))
+        }
+        fn end(&mut self) -> Result<Option<VarInt>, Flaw> {
+            if self.have == 0 || self.given {
+                Ok(None)
+            } else {
+                Err(Flaw::Cut)
             }
         }
-        Ok((used, Fed::Nothing))
-    }
-    fn end(&mut self) -> Result<Option<VarInt>, Flaw> {
-        if self.have == 0 || self.done {
-            Ok(None)
-        } else {
-            Err(Flaw::Cut)
+        fn reset(&mut self) {
+            *self = Self::default();
         }
     }
-    fn reset(&mut self) {
-        *self = Self::default();
+
+    impl Show for Integer {
+        fn show<V: View>(&self, found: &VarInt, place: Place<'_>, view: &mut V) {
+            view.field(
+                Name::Is("integer"),
+                place.at,
+                Value::Number(u128::from(found.value)),
+            );
+        }
     }
-}
 
-impl Show for Integer {
-    fn show<V: View>(&self, found: &VarInt, place: Place<'_>, view: &mut V) {
-        view.field(
-            Name::Is("integer"),
-            place.at,
-            Value::Number(u128::from(found.value)),
-        );
+    /// Writes one integer in the width it carries.
+    pub struct PutInteger {
+        /// The bytes still to write, the next one at the top.
+        bytes: u64,
+        /// How many bytes are still to write.
+        left: u8,
     }
-}
 
-pub struct PutInteger {
-    value: VarInt,
-    at: u8,
-}
-
-impl Emit for PutInteger {
-    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-        let mut used = 0usize;
-        for slot in out {
-            if self.at >= self.value.width {
-                break;
+    impl PutInteger {
+        /// An emitter with all of `value` left to write, under the two bits
+        /// that say its width.
+        fn new(value: VarInt) -> Result<Self, Flaw> {
+            if !value.valid() {
+                return Err(Flaw::Size);
             }
-            let shift = u32::from(self.value.width.saturating_sub(self.at).saturating_sub(1)) * 8;
-            *slot = self.value.value.checked_shr(shift).map_or(0, |n| n as u8);
-            if self.at == 0 {
-                *slot |= match self.value.width {
-                    2 => 0x40,
-                    4 => 0x80,
-                    8 => 0xc0,
-                    _ => 0,
+            let bytes = match value.width {
+                1 => value.value << 56,
+                2 => (value.value | 0x4000) << 48,
+                4 => (value.value | 0x8000_0000) << 32,
+                _ => value.value | 0xc000_0000_0000_0000,
+            };
+            Ok(PutInteger {
+                bytes,
+                left: value.width,
+            })
+        }
+
+        /// The next byte to write, if any is left.
+        #[inline]
+        fn next(&mut self) -> Option<u8> {
+            if self.left == 0 {
+                return None;
+            }
+            self.left = self.left.saturating_sub(1);
+            let byte = (self.bytes >> 56) as u8;
+            self.bytes <<= 8;
+            Some(byte)
+        }
+
+        /// Writes into `out` from its start. Gives the count of bytes written
+        /// and whether the integer is all written.
+        #[inline]
+        fn write(&mut self, out: &mut [u8]) -> (usize, bool) {
+            let mut written = 0usize;
+            while written < out.len() {
+                let Some(byte) = self.next() else {
+                    break;
                 };
+                out[written] = byte;
+                written = written.saturating_add(1);
             }
-            self.at = self.at.saturating_add(1);
-            used = used.saturating_add(1);
+            (written, self.left == 0)
         }
-        (used, self.at >= self.value.width)
     }
-}
 
-impl Layout for VarInt {
-    type Value = Self;
-    type Error = Flaw;
-    type Parser = Integer;
-    type Emitter<'a> = PutInteger;
-    const EMPTY: Self = Self { value: 0, width: 1 };
-    fn parser() -> Integer {
-        Integer::default()
-    }
-    fn emitter(value: &Self, _: &[u8]) -> Result<PutInteger, Flaw> {
-        if !value.valid() {
-            return Err(Flaw::Size);
+    impl Emit for PutInteger {
+        fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
+            self.write(out)
         }
-        Ok(PutInteger {
-            value: *value,
-            at: 0,
-        })
     }
-    fn size(value: &Self) -> usize {
-        usize::from(value.width)
-    }
-    fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
-        Ok(value)
-    }
-    fn show<V: View>(value: &Self, name: Name, at: usize, _: &[u8], view: &mut V) {
-        view.field(
-            name,
-            span_at(at, Self::size(value)),
-            Value::Number(u128::from(value.value)),
-        );
+
+    impl Layout for VarInt {
+        type Value = Self;
+        type Error = Flaw;
+        type Parser = Integer;
+        type Emitter<'a> = PutInteger;
+        const EMPTY: Self = Self { value: 0, width: 1 };
+        fn parser() -> Integer {
+            Integer::default()
+        }
+        fn emitter(value: &Self, _: &[u8]) -> Result<PutInteger, Flaw> {
+            PutInteger::new(*value)
+        }
+        fn size(value: &Self) -> usize {
+            usize::from(value.width)
+        }
+        fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
+            Ok(value)
+        }
+        fn show<V: View>(value: &Self, name: Name, at: usize, _: &[u8], view: &mut V) {
+            view.field(
+                name,
+                span_at(at, Self::size(value)),
+                Value::Number(u128::from(value.value)),
+            );
+        }
     }
 }
 
