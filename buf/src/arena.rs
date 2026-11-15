@@ -6,7 +6,7 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 
-use crate::{Audit, FIXED_PLACES, Fork, Held, Seq};
+use crate::{FIXED_PLACES, Fork, Seq};
 
 #[cfg(all(verus_keep_ghost, verus_arena))]
 use vstd::prelude::*;
@@ -184,11 +184,6 @@ impl<T> Fork for Id<T> {
     fn fork(&self) -> Id<T> {
         *self
     }
-}
-
-/// An id holds nothing of what it names.
-impl<T> Audit for Id<T> {
-    fn audit(&self, _: &mut Held) {}
 }
 
 /// Values reached by [`Id`]s: a list of slots, each holding a value or
@@ -628,15 +623,6 @@ impl<T: Fork, const N: usize> Fork for Arena<T, N> {
             slots: self.slots.fork(),
             free: self.free.fork(),
             live: self.live,
-        }
-    }
-}
-
-/// An arena holds what its values hold.
-impl<T: Audit, const N: usize> Audit for Arena<T, N> {
-    fn audit(&self, held: &mut Held) {
-        for (_, value) in self.iter() {
-            value.audit(held);
         }
     }
 }
