@@ -2,8 +2,8 @@ use crate::iface::Context;
 use crate::socket::PollAt;
 use crate::socket::tcp::Socket;
 use crate::time::Instant;
-use std::collections::{BTreeSet, VecDeque};
-use std::ops::Bound::{Excluded, Unbounded};
+use alloc::{collections::{BTreeSet, VecDeque}, vec::Vec};
+use core::ops::Bound::{Excluded, Unbounded};
 
 /// A socket's slot in a set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Hash)]

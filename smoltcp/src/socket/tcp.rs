@@ -1,4 +1,5 @@
 use core::fmt::Display;
+use alloc::{vec, vec::Vec};
 
 use core::{fmt, mem};
 
@@ -2383,7 +2384,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     fn timed_out(&self, timestamp: Instant) -> bool {
         match (self.remote_last_ts, self.timeout) {
             (Some(remote_last_ts), Some(timeout)) => {
-                self.waits_for_answer() && timestamp >= remote_last_ts + timeout
+                self.waits_for_answer()
+                    && remote_last_ts.checked_add(timeout).is_some_and(|at| timestamp >= at)
             }
             (_, _) => false,
         }
@@ -2463,7 +2465,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     fn delayed_ack_expired(&self, timestamp: Instant) -> bool {
         match self.ack_delay_timer {
             AckDelayTimer::Idle => true,
-            AckDelayTimer::Waiting(t) => t <= timestamp,
+            AckDelayTimer::Waiting(t) => t.is_some_and(|at| at <= timestamp),
             AckDelayTimer::Immediate => true,
         }
     }
@@ -2918,7 +2920,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             let delayed_ack_poll_at = match (want_ack, self.ack_delay_timer) {
                 (false, _) => PollAt::Ingress,
                 (true, AckDelayTimer::Idle) => PollAt::Now,
-                (true, AckDelayTimer::Waiting(t)) => PollAt::Time(t),
+                (true, AckDelayTimer::Waiting(t)) => t.map_or(PollAt::Ingress, PollAt::Time),
                 (true, AckDelayTimer::Immediate) => PollAt::Now,
             };
 
