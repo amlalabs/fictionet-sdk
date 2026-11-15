@@ -45,9 +45,9 @@ const fn mask(prefix: u8) -> u8 {
 pub struct Integer {
     prefix: u8,
     value: u64,
-    /// How many bytes after the prefix byte have been read, or `None`
-    /// before the prefix byte.
-    more: Option<u8>,
+    /// How far up the next seven bits go: seven places for each byte read
+    /// after the prefix byte, or `None` before the prefix byte.
+    shift: Option<u8>,
     given: bool,
 }
 
@@ -57,9 +57,65 @@ impl Integer {
         Integer {
             prefix,
             value: 0,
-            more: None,
+            shift: None,
             given: false,
         }
+    }
+
+    /// Takes the next byte of the integer. Gives the number if the byte
+    /// ends it.
+    #[inline]
+    fn take(&mut self, byte: u8) -> Result<Option<u64>, Error> {
+        let Some(shift) = self.shift else {
+            let mask = mask(self.prefix);
+            let low = byte & mask;
+            self.value = u64::from(low);
+            if low != mask {
+                self.given = true;
+                return Ok(Some(self.value));
+            }
+            self.shift = Some(0);
+            return Ok(None);
+        };
+        // Ten bytes after the prefix byte hold 64 bits: the tenth goes 63
+        // places up.
+        if shift > 63 {
+            return Err(Error::Overflow);
+        }
+        // Seven more bits, above the ones read so far. Bits that would be
+        // shifted out of 64 are an overflow.
+        let low = u64::from(byte & 0x7f);
+        let placed = low << shift;
+        if placed >> shift != low {
+            return Err(Error::Overflow);
+        }
+        let Some(value) = self.value.checked_add(placed) else {
+            return Err(Error::Overflow);
+        };
+        self.value = value;
+        if byte & 0x80 == 0 {
+            self.given = true;
+            return Ok(Some(value));
+        }
+        self.shift = Some(shift.saturating_add(7));
+        Ok(None)
+    }
+
+    /// Reads from the start of `input`, up to the byte that ends the
+    /// integer.
+    #[inline]
+    fn read(&mut self, input: &[u8]) -> Result<(usize, Fed<u64>), Error> {
+        if self.given {
+            return Ok((0, Fed::Nothing));
+        }
+        let mut used = 0usize;
+        for &byte in input {
+            used = used.saturating_add(1);
+            if let Some(value) = self.take(byte)? {
+                return Ok((used, Fed::Last(value)));
+            }
+        }
+        Ok((used, Fed::Nothing))
     }
 }
 
@@ -69,45 +125,11 @@ impl Parse for Integer {
 
     #[inline]
     fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<u64>), Error> {
-        if self.given {
-            return Ok((0, Fed::Nothing));
-        }
-        let mut used = 0usize;
-        for &byte in input {
-            used = used.saturating_add(1);
-            let Some(place) = self.more else {
-                let mask = mask(self.prefix);
-                self.value = u64::from(byte & mask);
-                if byte & mask != mask {
-                    self.given = true;
-                    return Ok((used, Fed::Last(self.value)));
-                }
-                self.more = Some(0);
-                continue;
-            };
-            if usize::from(place) >= MAX_BYTES - 1 {
-                return Err(Error::Overflow);
-            }
-            // Seven more bits, above the ones read so far. Bits that would
-            // be shifted out of 64 are an overflow.
-            let low = u64::from(byte & 0x7f);
-            let shift = u32::from(place).saturating_mul(7);
-            let placed = low.checked_shl(shift).ok_or(Error::Overflow)?;
-            if placed.checked_shr(shift) != Some(low) {
-                return Err(Error::Overflow);
-            }
-            self.value = self.value.checked_add(placed).ok_or(Error::Overflow)?;
-            if byte & 0x80 == 0 {
-                self.given = true;
-                return Ok((used, Fed::Last(self.value)));
-            }
-            self.more = Some(place.saturating_add(1));
-        }
-        Ok((used, Fed::Nothing))
+        self.read(input)
     }
 
     fn end(&mut self) -> Result<Option<u64>, Error> {
-        if self.given || self.more.is_none() {
+        if self.given || self.shift.is_none() {
             Ok(None)
         } else {
             Err(Error::Cut)
@@ -177,29 +199,46 @@ impl PutInteger {
         }
         size
     }
+
+    /// The next byte to write, if any is left.
+    #[inline]
+    fn next(&mut self) -> Option<u8> {
+        if let Some(first) = self.first.take() {
+            return Some(first);
+        }
+        match self.rest {
+            Some(rest) if rest >= 128 => {
+                self.rest = Some(rest >> 7);
+                Some((rest & 127) as u8 | 128)
+            }
+            Some(rest) => {
+                self.rest = None;
+                Some(rest as u8)
+            }
+            None => None,
+        }
+    }
+
+    /// Writes into `out` from its start. Gives the count of bytes written
+    /// and whether the integer is all written.
+    #[inline]
+    fn write(&mut self, out: &mut [u8]) -> (usize, bool) {
+        let mut written = 0usize;
+        while written < out.len() {
+            let Some(byte) = self.next() else {
+                break;
+            };
+            out[written] = byte;
+            written = written.saturating_add(1);
+        }
+        (written, self.first.is_none() && self.rest.is_none())
+    }
 }
 
 impl Emit for PutInteger {
     #[inline]
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-        let mut written = 0usize;
-        for slot in out {
-            if let Some(first) = self.first.take() {
-                *slot = first;
-            } else if let Some(rest) = self.rest {
-                if rest >= 128 {
-                    *slot = (rest & 127) as u8 | 128;
-                    self.rest = Some(rest >> 7);
-                } else {
-                    *slot = rest as u8;
-                    self.rest = None;
-                }
-            } else {
-                break;
-            }
-            written = written.saturating_add(1);
-        }
-        (written, self.first.is_none() && self.rest.is_none())
+        self.write(out)
     }
 }
 
