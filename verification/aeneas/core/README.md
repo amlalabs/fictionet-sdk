@@ -1,19 +1,20 @@
-The allocator keeps accounts, holdings and slabs. It stores no pending
-allocation requests and reserves no buffers for machines that wait.
+Full core extraction is blocked by the retained entropy implementation.
 
-`Refused::Wait` means to ask again when stepped. A machine reports that
-state through `Next::wait`; its parent retries children reporting it.
-The first subsequent request that fits gets the memory.
+With the spike's Charon executable and the aeneas preset, extracting the
+actual core crate reports unsupported generic associated types in
+hybrid-array's ArraySize trait, reached through Sha256 in Stream::child.
+Charon exits successfully with ten warnings.
 
-A boolean in `Mem` records memory being freed by returning a holding,
-releasing a plain charge, closing an account, shrinking storage or moving
-a holding to another account. `next_ready` consumes that signal. The
-driver consumes it each round and sends `Input::Retry` when its root
-reports waiting.
+The spike's Aeneas executable exits with status two. It rejects the mixed
+mutually recursive declarations hybrid_array::Array, ArraySize and
+AssocArraySize. No Lean translation is produced, and no opaque replacement
+or additional axiom has been introduced.
 
-The checked-in allocator extraction was deleted because it described
-pending requests and buffers reserved for them. No allocator preservation
-theorem was proved by that extraction; its Lean elaboration had failed.
-A fresh extraction and proofs of the actual allocator transitions remain
-necessary. The retained Over extraction and its Lake target do not prove
-the allocator.
+The Lake target names the expected translation, FictionetCore. Its source
+is absent because translation failed. A successful Lake build and proofs
+of the complete crate remain unfinished.
+
+The public machine traits and Either have been rewritten. The former
+composition tests were deleted before that rewrite; their replacement
+world properties and the rate limiter port remain unfinished because work
+stopped at the extraction blocker.

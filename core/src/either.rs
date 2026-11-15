@@ -1,39 +1,26 @@
-//! One of two machines.
+use crate::{SM, Source, Time};
 
-use crate::machine::{Cx, In, Machine, Out};
-
-/// One of two machines with the same sides.
-///
-/// Construct the selected arm directly. For a choice that depends on incoming
-/// values, use [`crate::Then`]: its first machine collects the values and finishes,
-/// and its constructor moves that state into the selected arm.
+/// One of two machines, constructed directly in the selected arm.
 #[derive(Clone, Debug)]
 pub enum Either<A, B> {
-    /// The first machine.
     A(A),
-    /// The second machine.
     B(B),
 }
 
-impl<A, B> Machine for Either<A, B>
-where
-    A: Machine,
-    B: Machine<
-            FromBelow = A::FromBelow,
-            ToBelow = A::ToBelow,
-            FromAbove = A::FromAbove,
-            ToAbove = A::ToAbove,
-        >,
-{
-    type FromBelow = A::FromBelow;
-    type ToBelow = A::ToBelow;
-    type FromAbove = A::FromAbove;
-    type ToAbove = A::ToAbove;
-
-    fn step(&mut self, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+impl<T, A: SM<T>, B: SM<T>> SM<T> for Either<A, B> {
+    fn step<I: Source<T>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         match self {
-            Either::A(a) => a.step(cx, input),
-            Either::B(b) => b.step(cx, input),
+            Either::A(a) => a.step(now, inputs),
+            Either::B(b) => b.step(now, inputs),
+        }
+    }
+}
+
+impl<T, A: Source<T>, B: Source<T>> Source<T> for Either<A, B> {
+    fn next(&mut self) -> Option<T> {
+        match self {
+            Either::A(a) => a.next(),
+            Either::B(b) => b.next(),
         }
     }
 }

@@ -1,25 +1,36 @@
 #![no_std]
-//! State machines with concrete types on each side.
-//!
-//! Values move between machines. Each machine owns what it keeps and
-//! chooses its own storage. Byte inputs need only implement `AsRef<[u8]>`.
-//! Machines compose with [`Over`], [`Either`] and [`Then`].
+//! Machines pull only what they can take. A world connects them by calls.
 
-#[cfg(test)]
-extern crate std;
-
-mod driver;
 mod either;
 mod entropy;
 mod kind;
-mod machine;
-mod over;
-mod then;
 
-pub use driver::Driver;
 pub use either::Either;
 pub use entropy::{Label, Stream};
 pub use kind::Bytes;
-pub use machine::{Cx, Gave, In, Input, Machine, Next, Out, Output, Side, Time};
-pub use over::Over;
-pub use then::Then;
+
+/// A moment on the world's clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Time(pub u64);
+
+/// Something a `T` can be pulled from. `None` means nothing now.
+pub trait Source<T> {
+    fn next(&mut self) -> Option<T>;
+}
+
+/// Something that takes `T`s.
+pub trait SM<T> {
+    /// Brings the machine to `now`. Pulls from `inputs` only what it has
+    /// room for. Returns `Some(now)` if it took or made anything, else when
+    /// it next wants a step.
+    fn step<I: Source<T>>(&mut self, now: Time, inputs: &mut I) -> Option<Time>;
+}
+
+/// A standard iterator used as a source.
+pub struct FromIter<I>(pub I);
+
+impl<I: Iterator> Source<I::Item> for FromIter<I> {
+    fn next(&mut self) -> Option<I::Item> {
+        self.0.next()
+    }
+}
