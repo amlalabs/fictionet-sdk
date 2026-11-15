@@ -1,8 +1,6 @@
 //! The packets sent in one packet number space, in packet number order.
 
-use alloc::collections::VecDeque;
-
-use fictionet_core::{Fork, Time};
+use fictionet_core::{AccountId, Backing, Fork, Mem, Table, Time};
 
 /// What has become of a sent packet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
@@ -41,45 +39,118 @@ pub(crate) struct Slot<M> {
 
 /// The sent packets of one space, lowest packet number first.
 ///
-/// A packet stays, after its holder is told its fate, until every packet
-/// before it has gone too. So what lies between two packets still says
-/// whether a packet sent between them was acknowledged.
+/// Told packets stay until every packet before them has gone, so a run
+/// of lost packets can still be broken by an acknowledged packet.
+/// Retired slots are reused as a ring within the charged table.
 #[derive(Clone, Debug, Fork)]
 pub(crate) struct Sent<M> {
-    slots: VecDeque<Slot<M>>,
-    /// No slot before this place has a fate to tell.
+    slots: Table<Slot<M>>,
+    head: usize,
+    len: usize,
+    /// No packet before this place has a fate to tell.
     scan: usize,
-    /// The slots with a fate to tell.
+    /// The packets with a fate to tell.
     ready: usize,
 }
 
-impl<M> Sent<M> {
-    pub fn new() -> Self {
+impl<M: Copy> Sent<M> {
+    pub fn new(account: AccountId) -> Self {
         Sent {
-            slots: VecDeque::new(),
+            slots: Table::new(account),
+            head: 0,
+            len: 0,
             scan: 0,
             ready: 0,
         }
     }
 
-    /// Adds a packet whose number is above every number added before.
-    pub fn push(&mut self, slot: Slot<M>) {
-        self.slots.push_back(slot);
+    /// The table index of a place in packet number order.
+    fn at(&self, place: usize) -> usize {
+        let tail = self.slots.len().saturating_sub(self.head);
+        if place < tail {
+            self.head.saturating_add(place)
+        } else {
+            place.saturating_sub(tail)
+        }
+    }
+
+    /// Adds a packet, or hands it back without changing the collection.
+    pub fn push<B: Backing>(&mut self, mem: &mut Mem<B>, slot: Slot<M>) -> Result<(), Slot<M>> {
+        if !mem.charge(self.slots.account(), 0) {
+            return Err(slot);
+        }
+        if self.len < self.slots.len() {
+            let at = self.at(self.len);
+            let Some(spare) = self.slots.as_mut_slice().get_mut(at) else {
+                return Err(slot);
+            };
+            *spare = slot;
+        } else {
+            self.slots.push(mem, slot)?;
+            // Admission succeeded. Put the old ring in packet order,
+            // leaving the new packet at the end.
+            if let Some(old) = self.slots.as_mut_slice().get_mut(..self.len) {
+                old.rotate_left(self.head.min(old.len()));
+            }
+            // Make every charged slot reusable, so rotating the ring is
+            // needed only when the table grows.
+            while self
+                .slots
+                .len()
+                .saturating_mul(core::mem::size_of::<Slot<M>>())
+                < self.slots.charged()
+            {
+                self.slots.push(mem, slot)?;
+            }
+            self.head = 0;
+        }
+        self.len = self.len.saturating_add(1);
+        Ok(())
+    }
+
+    /// The packet just added, to record the controller's mark only after
+    /// the account has paid for it.
+    pub fn last_mut(&mut self) -> Option<&mut Slot<M>> {
+        let at = self.at(self.len.checked_sub(1)?);
+        self.slots.as_mut_slice().get_mut(at)
     }
 
     /// The place of the first packet numbered `number` or more.
     pub fn place(&self, number: u64) -> usize {
-        self.slots.partition_point(|slot| slot.number < number)
+        let (mut low, mut high) = (0usize, self.len);
+        while low < high {
+            let mid = low.saturating_add(high.saturating_sub(low) / 2);
+            if self
+                .slots
+                .as_slice()
+                .get(self.at(mid))
+                .is_some_and(|slot| slot.number < number)
+            {
+                low = mid.saturating_add(1);
+            } else {
+                high = mid;
+            }
+        }
+        low
     }
 
     /// The packets from place `from` on, lowest first.
     pub fn from(&mut self, from: usize) -> impl Iterator<Item = (usize, &mut Slot<M>)> {
-        self.slots.iter_mut().enumerate().skip(from)
+        let head = self.head.min(self.slots.len());
+        let (before, after) = self.slots.as_mut_slice().split_at_mut(head);
+        after
+            .iter_mut()
+            .chain(before.iter_mut())
+            .take(self.len)
+            .enumerate()
+            .skip(from)
     }
 
     /// The packets, lowest first.
     pub fn iter(&self) -> impl Iterator<Item = &Slot<M>> {
-        self.slots.iter()
+        let head = self.head.min(self.slots.len());
+        let (before, after) = self.slots.as_slice().split_at(head);
+        after.iter().chain(before.iter()).take(self.len)
     }
 
     /// Notes that `count` more packets have a fate to tell, the first of
@@ -94,14 +165,13 @@ impl<M> Sent<M> {
         self.ready != 0
     }
 
-    /// Tells one fate: the packet's number, and true when it was
-    /// acknowledged or false when it was lost. Lowest packet number first.
+    /// Tells one fate, lowest packet number first.
     pub fn give(&mut self) -> Option<(u64, bool)> {
         if self.ready == 0 {
             return None;
         }
         let mut told = None;
-        for (place, slot) in self.slots.iter_mut().enumerate().skip(self.scan) {
+        for (place, slot) in self.from(self.scan) {
             let acked = match slot.fate {
                 Fate::Acked => true,
                 Fate::Lost => false,
@@ -119,19 +189,23 @@ impl<M> Sent<M> {
         self.ready = self.ready.saturating_sub(1);
         self.scan = place.saturating_add(1);
         while self
-            .slots
-            .front()
+            .iter()
+            .next()
             .is_some_and(|slot| matches!(slot.fate, Fate::AckedTold | Fate::LostTold))
         {
-            self.slots.pop_front();
+            self.head = self.at(1);
+            self.len = self.len.saturating_sub(1);
             self.scan = self.scan.saturating_sub(1);
         }
         Some((number, acked))
     }
 
-    /// Forgets every packet.
-    pub fn clear(&mut self) {
-        self.slots.clear();
+    /// Forgets every packet and gives the storage charge back.
+    pub fn clear<B: Backing>(&mut self, mem: &mut Mem<B>) {
+        let empty = Table::new(self.slots.account());
+        core::mem::replace(&mut self.slots, empty).free(mem);
+        self.head = 0;
+        self.len = 0;
         self.scan = 0;
         self.ready = 0;
     }
