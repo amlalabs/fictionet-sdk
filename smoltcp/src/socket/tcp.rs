@@ -726,9 +726,9 @@ pub enum Verdict {
 }
 
 
-impl<'a, O: SegmentOptions> Socket<'a, O> {
+impl<'a> Socket<'a> {
     /// Create a socket using the given buffers.
-    pub fn new(rx_buffer: SocketBuffer<'a>, tx_buffer: SocketBuffer<'a>) -> Socket<'a, O> {
+    pub fn new(rx_buffer: SocketBuffer<'a>, tx_buffer: SocketBuffer<'a>) -> Socket<'a> {
         let rx_capacity = rx_buffer.capacity();
 
         if rx_capacity > (1 << 30) {
@@ -792,6 +792,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         }
     }
 
+}
+
+impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// Enable or disable TCP Timestamp. The generator receives the stack clock.
     pub fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
         self.tsval_generator = generator;
@@ -1559,6 +1562,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             let size = rx_buffer.dequeue_slice(data);
             (size, size)
         })
+    }
+
+    /// Borrows up to size contiguous receive bytes without consuming them.
+    pub fn peek(&mut self, size: usize) -> Result<&[u8], RecvError> {
+        self.recv_error_check()?;
+        Ok(self.rx_buffer.get_allocated(0, size))
     }
 
     /// Return the amount of octets queued in the transmit buffer.
@@ -2943,6 +2952,65 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     }
 }
 
+
+impl<'a, O> Socket<'a, O> {
+    /// Changes the option type only while no options are installed.
+    pub fn with_options<P>(self, options: Option<P>) -> Result<Socket<'a, P>, Self> {
+        if self.segment_options.is_some() { return Err(self); }
+        Ok(Socket {
+            state: self.state,
+            timer: self.timer,
+            rtte: self.rtte,
+            assembler: self.assembler,
+            rx_buffer: self.rx_buffer,
+            rx_fin_received: self.rx_fin_received,
+            tx_buffer: self.tx_buffer,
+            timeout: self.timeout,
+            keep_alive: self.keep_alive,
+            hop_limit: self.hop_limit,
+            syn_mss: self.syn_mss,
+            remote_syn_mss: self.remote_syn_mss,
+            listen_endpoint: self.listen_endpoint,
+            tuple: self.tuple,
+            local_seq_no: self.local_seq_no,
+            remote_seq_no: self.remote_seq_no,
+            remote_last_seq: self.remote_last_seq,
+            local_seq_max: self.local_seq_max,
+            remote_last_ack: self.remote_last_ack,
+            remote_last_win: self.remote_last_win,
+            remote_win_end: self.remote_win_end,
+            remote_win_shift: self.remote_win_shift,
+            remote_win_len: self.remote_win_len,
+            remote_win_scale: self.remote_win_scale,
+            remote_has_sack: self.remote_has_sack,
+            remote_mss: self.remote_mss,
+            remote_last_ts: self.remote_last_ts,
+            local_rx_last_seq: self.local_rx_last_seq,
+            local_rx_last_ack: self.local_rx_last_ack,
+            local_rx_dup_acks: self.local_rx_dup_acks,
+            pending_fast_retransmit: self.pending_fast_retransmit,
+            closed_before_syn_ack: self.closed_before_syn_ack,
+            ack_delay: self.ack_delay,
+            ack_delay_timer: self.ack_delay_timer,
+            challenge_ack_timer: self.challenge_ack_timer,
+            nagle: self.nagle,
+            congestion_controller: self.congestion_controller,
+            tsval_generator: self.tsval_generator,
+            timestamps_enabled: self.timestamps_enabled,
+            timestamp_offset: self.timestamp_offset,
+            ipv4_identification: self.ipv4_identification,
+            settings: self.settings,
+            last_remote_tsval: self.last_remote_tsval,
+            syn_options: self.syn_options,
+            syn_ipv4_options: self.syn_ipv4_options,
+            syn_ipv4_destination: self.syn_ipv4_destination,
+            segment_options: options,
+            segment_extra: self.segment_extra,
+            ack_asked: self.ack_asked,
+            rst_options: self.rst_options,
+        })
+    }
+}
 
 /// The absence of segment options.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
