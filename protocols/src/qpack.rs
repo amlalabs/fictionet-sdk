@@ -1084,7 +1084,7 @@ impl Parse for FieldSection {
     type Out = Section;
     type Error = Error;
     fn end(&mut self) -> Result<(), Error> {
-        if self.state == Reading::Given {
+        if matches!(self.state, Reading::Start | Reading::Given) {
             return Ok(());
         }
         if self.state != Reading::Line || self.out.is_some() {

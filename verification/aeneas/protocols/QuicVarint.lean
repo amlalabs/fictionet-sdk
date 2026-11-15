@@ -974,4 +974,3 @@ theorem step_wire_read (v : VarInt) (p : PutInteger)
   simpa [hnonempty] using hs
 
 end QuicVarint
-
