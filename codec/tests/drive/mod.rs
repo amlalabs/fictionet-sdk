@@ -1,10 +1,10 @@
 #![allow(dead_code)]
 use core::fmt::Debug;
-use std::vec::Vec;
-use fictionet_core::{Piece, Time};
-use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Value, View};
+use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_core::{Piece, Time};
+use std::vec::Vec;
 
 /// Drives several messages through the same parser and the same piece.
 pub fn run<P: Parse>(mut parser: P, chunks: &[&[u8]]) -> Result<Vec<Fed<P::Out>>, P::Error> {
@@ -24,33 +24,54 @@ pub fn run<P: Parse>(mut parser: P, chunks: &[&[u8]]) -> Result<Vec<Fed<P::Out>>
                         assert!(parser.step(Time(7), &mut piece).is_none());
                         assert!(parser.next().is_none());
                         assert!(parser.end().is_ok());
-                        assert_eq!(piece.len(), left, "completed parsers leave the next message alone");
+                        assert_eq!(
+                            piece.len(),
+                            left,
+                            "completed parsers leave the next message alone"
+                        );
                         parser.reset();
-                        if piece.is_empty() { break; }
+                        if piece.is_empty() {
+                            break;
+                        }
                     }
                 }
                 None if piece.is_empty() => break,
                 None => {
                     assert!(progress.is_some());
-                    assert!(piece.len() < before, "an unfinished parser consumes input or produces output");
+                    assert!(
+                        piece.len() < before,
+                        "an unfinished parser consumes input or produces output"
+                    );
                 }
             }
         }
     }
     parser.end()?;
-    while let Some(out) = parser.next() { found.push(out?); }
+    while let Some(out) = parser.next() {
+        found.push(out?);
+    }
     Ok(found)
 }
 
 /// Checks every pair of cuts, including empty chunks and message boundaries.
-pub fn same_however_cut<P: Parse>(make: impl Fn() -> P, input: &[u8]) -> Result<Vec<Fed<P::Out>>, P::Error>
-where P::Out: Debug + PartialEq, P::Error: Debug + PartialEq {
+pub fn same_however_cut<P: Parse>(
+    make: impl Fn() -> P,
+    input: &[u8],
+) -> Result<Vec<Fed<P::Out>>, P::Error>
+where
+    P::Out: Debug + PartialEq,
+    P::Error: Debug + PartialEq,
+{
     let whole = run(make(), &[input]);
     for first in 0..=input.len() {
         let (before, rest) = input.split_at(first);
         for second in 0..=rest.len() {
             let (middle, after) = rest.split_at(second);
-            assert_eq!(run(make(), &[before, middle, after]), whole, "cuts at {first} and {second}");
+            assert_eq!(
+                run(make(), &[before, middle, after]),
+                whole,
+                "cuts at {first} and {second}"
+            );
         }
     }
     let bytes: Vec<&[u8]> = input.chunks(1).collect();
@@ -76,7 +97,11 @@ pub fn emit_in<E: Emit>(mut emitter: E, size: usize) -> Vec<u8> {
 pub fn same_in_any_room<E: Emit>(make: impl Fn() -> E) -> Vec<u8> {
     let whole = emit_in(make(), 4096);
     for size in 1..=whole.len().saturating_add(1) {
-        assert_eq!(emit_in(make(), size), whole, "output room does not change the encoding");
+        assert_eq!(
+            emit_in(make(), size),
+            whole,
+            "output room does not change the encoding"
+        );
     }
     whole
 }
@@ -266,4 +291,3 @@ impl Varied {
         (0..len).map(|_| (self.next() >> 24) as u8).collect()
     }
 }
-

@@ -1,12 +1,21 @@
 //! BER lengths and base-128 numbers.
-use fictionet_core::{SM, Source, Time};
-use crate::{Emit, Fed, Parse};
 use crate::view::{Name, Place, Value, View};
+use crate::{Emit, Fed, Parse};
+use fictionet_core::{SM, Source, Time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Extent { Definite(usize), Indefinite }
+pub enum Extent {
+    Definite(usize),
+    Indefinite,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LengthError { Reserved, Octets, Large, Padded, Cut }
+pub enum LengthError {
+    Reserved,
+    Octets,
+    Large,
+    Padded,
+    Cut,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Length {
@@ -20,7 +29,15 @@ pub struct Length {
 }
 impl Length {
     pub const fn new(most_octets: u8, shortest: bool) -> Self {
-        Self { most_octets, shortest, left: 0, first: false, value: 0, given: false, out: None }
+        Self {
+            most_octets,
+            shortest,
+            left: 0,
+            first: false,
+            value: 0,
+            given: false,
+            out: None,
+        }
     }
     fn byte(&mut self, byte: u8) -> Result<Option<Extent>, LengthError> {
         if self.left == 0 {
@@ -30,25 +47,39 @@ impl Length {
                 0xff => Err(LengthError::Reserved),
                 _ => {
                     let octets = byte & 0x7f;
-                    if octets > self.most_octets { return Err(LengthError::Octets); }
+                    if octets > self.most_octets {
+                        return Err(LengthError::Octets);
+                    }
                     self.left = octets;
                     self.first = true;
                     Ok(None)
                 }
             };
         }
-        if self.shortest && self.first && byte == 0 { return Err(LengthError::Padded); }
+        if self.shortest && self.first && byte == 0 {
+            return Err(LengthError::Padded);
+        }
         self.first = false;
-        self.value = self.value.checked_mul(256).and_then(|n| n.checked_add(usize::from(byte))).ok_or(LengthError::Large)?;
+        self.value = self
+            .value
+            .checked_mul(256)
+            .and_then(|n| n.checked_add(usize::from(byte)))
+            .ok_or(LengthError::Large)?;
         self.left = self.left.saturating_sub(1);
-        if self.left != 0 { return Ok(None); }
-        if self.shortest && self.value < 0x80 { return Err(LengthError::Padded); }
+        if self.left != 0 {
+            return Ok(None);
+        }
+        if self.shortest && self.value < 0x80 {
+            return Err(LengthError::Padded);
+        }
         Ok(Some(Extent::Definite(self.value)))
     }
 }
 impl SM<u8> for Length {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given { return None; }
+        if self.given {
+            return None;
+        }
         let mut did = false;
         while let Some(byte) = inputs.next() {
             did = true;
@@ -65,23 +96,38 @@ impl SM<u8> for Length {
     }
 }
 impl Source<Result<Fed<Extent>, LengthError>> for Length {
-    fn next(&mut self) -> Option<Result<Fed<Extent>, LengthError>> { self.out.take() }
+    fn next(&mut self) -> Option<Result<Fed<Extent>, LengthError>> {
+        self.out.take()
+    }
 }
 impl Parse for Length {
     type Out = Extent;
     type Error = LengthError;
     fn end(&mut self) -> Result<(), LengthError> {
-        if self.given || self.left == 0 { Ok(()) } else { Err(LengthError::Cut) }
+        if self.given || self.left == 0 {
+            Ok(())
+        } else {
+            Err(LengthError::Cut)
+        }
     }
-    fn reset(&mut self) { *self = Self::new(self.most_octets, self.shortest); }
-    fn show<V: View>(&self, found: &Extent, place: Place<'_>, view: &mut V) {
-        let value = match *found { Extent::Definite(n) => Value::Number(n as u128), Extent::Indefinite => Value::Word("indefinite") };
-        view.field(Name::Is("length"), place.at, value);
+    fn reset(&mut self) {
+        *self = Self::new(self.most_octets, self.shortest);
+    }
+    fn show<V: View>(&self, found: &Extent, place: Place<'_>, output: &mut V) {
+        let value = match *found {
+            Extent::Definite(n) => Value::Number(n as u128),
+            Extent::Indefinite => Value::Word("indefinite"),
+        };
+        output.field(Name::Is("length"), place.at, value);
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Base128Error { Padded, Large, Cut }
+pub enum Base128Error {
+    Padded,
+    Large,
+    Cut,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Base128 {
@@ -92,17 +138,38 @@ pub struct Base128 {
     out: Option<Result<Fed<u128>, Base128Error>>,
 }
 impl Base128 {
-    pub const fn new(most: u128) -> Self { Self { most, value: 0, inside: false, given: false, out: None } }
+    pub const fn new(most: u128) -> Self {
+        Self {
+            most,
+            value: 0,
+            inside: false,
+            given: false,
+            out: None,
+        }
+    }
     fn byte(&mut self, byte: u8) -> Result<Option<u128>, Base128Error> {
-        if !self.inside && byte == 0x80 { return Err(Base128Error::Padded); }
-        self.value = self.value.checked_mul(128).and_then(|n| n.checked_add(u128::from(byte & 0x7f))).filter(|&n| n <= self.most).ok_or(Base128Error::Large)?;
+        if !self.inside && byte == 0x80 {
+            return Err(Base128Error::Padded);
+        }
+        self.value = self
+            .value
+            .checked_mul(128)
+            .and_then(|n| n.checked_add(u128::from(byte & 0x7f)))
+            .filter(|&n| n <= self.most)
+            .ok_or(Base128Error::Large)?;
         self.inside = byte & 0x80 != 0;
-        if self.inside { Ok(None) } else { Ok(Some(self.value)) }
+        if self.inside {
+            Ok(None)
+        } else {
+            Ok(Some(self.value))
+        }
     }
 }
 impl SM<u8> for Base128 {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given { return None; }
+        if self.given {
+            return None;
+        }
         let mut did = false;
         while let Some(byte) = inputs.next() {
             did = true;
@@ -118,16 +185,26 @@ impl SM<u8> for Base128 {
     }
 }
 impl Source<Result<Fed<u128>, Base128Error>> for Base128 {
-    fn next(&mut self) -> Option<Result<Fed<u128>, Base128Error>> { self.out.take() }
+    fn next(&mut self) -> Option<Result<Fed<u128>, Base128Error>> {
+        self.out.take()
+    }
 }
 impl Parse for Base128 {
     type Out = u128;
     type Error = Base128Error;
     fn end(&mut self) -> Result<(), Base128Error> {
-        if self.given || !self.inside { Ok(()) } else { Err(Base128Error::Cut) }
+        if self.given || !self.inside {
+            Ok(())
+        } else {
+            Err(Base128Error::Cut)
+        }
     }
-    fn reset(&mut self) { *self = Self::new(self.most); }
-    fn show<V: View>(&self, found: &u128, place: Place<'_>, view: &mut V) { view.field(Name::Is("number"), place.at, Value::Number(*found)); }
+    fn reset(&mut self) {
+        *self = Self::new(self.most);
+    }
+    fn show<V: View>(&self, found: &u128, place: Place<'_>, output: &mut V) {
+        output.field(Name::Is("number"), place.at, Value::Number(*found));
+    }
 }
 
 const MOST_DIGITS: usize = 19;
@@ -170,5 +247,3 @@ impl Emit for PutBase128 {
         (written, self.left == 0)
     }
 }
-
-

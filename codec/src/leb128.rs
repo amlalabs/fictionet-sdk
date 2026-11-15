@@ -1,10 +1,13 @@
 //! Unsigned LEB128 numbers and zigzag mappings.
-use fictionet_core::{SM, Source, Time};
-use crate::{Emit, Fed, Parse};
 use crate::view::{Name, Place, Value, View};
+use crate::{Emit, Fed, Parse};
+use fictionet_core::{SM, Source, Time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Leb128Error { Large, Cut }
+pub enum Leb128Error {
+    Large,
+    Cut,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Leb128 {
@@ -17,21 +20,38 @@ pub struct Leb128 {
 }
 impl Leb128 {
     pub const fn new(most_bytes: u8, most: u64) -> Self {
-        Self { most_bytes, most, value: 0, have: 0, given: false, out: None }
+        Self {
+            most_bytes,
+            most,
+            value: 0,
+            have: 0,
+            given: false,
+            out: None,
+        }
     }
     fn byte(&mut self, byte: u8) -> Result<Option<u64>, Leb128Error> {
-        if self.have >= self.most_bytes.min(10) || (self.have == 9 && byte > 1) { return Err(Leb128Error::Large); }
-        let digit = u64::from(byte & 0x7f).checked_shl(u32::from(self.have).saturating_mul(7)).ok_or(Leb128Error::Large)?;
+        if self.have >= self.most_bytes.min(10) || (self.have == 9 && byte > 1) {
+            return Err(Leb128Error::Large);
+        }
+        let digit = u64::from(byte & 0x7f)
+            .checked_shl(u32::from(self.have).saturating_mul(7))
+            .ok_or(Leb128Error::Large)?;
         self.value |= digit;
         self.have = self.have.saturating_add(1);
-        if byte & 0x80 != 0 { return Ok(None); }
-        if self.value > self.most { return Err(Leb128Error::Large); }
+        if byte & 0x80 != 0 {
+            return Ok(None);
+        }
+        if self.value > self.most {
+            return Err(Leb128Error::Large);
+        }
         Ok(Some(self.value))
     }
 }
 impl SM<u8> for Leb128 {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given { return None; }
+        if self.given {
+            return None;
+        }
         let mut did = false;
         while let Some(byte) = inputs.next() {
             did = true;
@@ -47,16 +67,30 @@ impl SM<u8> for Leb128 {
     }
 }
 impl Source<Result<Fed<u64>, Leb128Error>> for Leb128 {
-    fn next(&mut self) -> Option<Result<Fed<u64>, Leb128Error>> { self.out.take() }
+    fn next(&mut self) -> Option<Result<Fed<u64>, Leb128Error>> {
+        self.out.take()
+    }
 }
 impl Parse for Leb128 {
     type Out = u64;
     type Error = Leb128Error;
     fn end(&mut self) -> Result<(), Leb128Error> {
-        if self.given || self.have == 0 { Ok(()) } else { Err(Leb128Error::Cut) }
+        if self.given || self.have == 0 {
+            Ok(())
+        } else {
+            Err(Leb128Error::Cut)
+        }
     }
-    fn reset(&mut self) { *self = Self::new(self.most_bytes, self.most); }
-    fn show<V: View>(&self, found: &u64, place: Place<'_>, view: &mut V) { view.field(Name::Is("number"), place.at, Value::Number(u128::from(*found))); }
+    fn reset(&mut self) {
+        *self = Self::new(self.most_bytes, self.most);
+    }
+    fn show<V: View>(&self, found: &u64, place: Place<'_>, output: &mut V) {
+        output.field(
+            Name::Is("number"),
+            place.at,
+            Value::Number(u128::from(*found)),
+        );
+    }
 }
 
 /// Writes one unsigned LEB128 number in its shortest form.
@@ -115,5 +149,3 @@ pub const fn zigzag_encode32(value: i32) -> u32 {
 pub const fn zigzag_decode32(value: u32) -> i32 {
     ((value >> 1) as i32) ^ -((value & 1) as i32)
 }
-
-
