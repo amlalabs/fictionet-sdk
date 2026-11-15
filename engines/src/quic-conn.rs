@@ -1,0 +1,1017 @@
+//! One QUIC connection. TLS and recovery are neighbors driven by the world.
+//! CRYPTO storage is bounded for the lifetime of each encryption level.
+
+#[path = "quic-conn/packet.rs"]
+mod packet;
+#[path = "quic-conn/state.rs"]
+mod state;
+
+pub use fictionet_quic::recovery::{Role, Space};
+pub use state::State;
+
+use alloc::vec::Vec;
+use fictionet_codec::{
+    emit::Emit,
+    layout::Layout,
+    parse::{Fed, Parse, Span},
+};
+use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_crypto::{Aead, Hash, quic, tls13};
+use fictionet_protocols::quic as wire;
+use fictionet_quic::recovery;
+use packet::Keys;
+use state::{Signal, transition};
+
+/// Local resource failure, malformed input, or a QUIC transport error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    Capacity,
+    Encoding,
+    Protection,
+    Protocol,
+    CryptoBuffer,
+    Credit,
+    Keys,
+    Exhausted,
+}
+
+impl Error {
+    fn code(self) -> u64 {
+        match self {
+            Self::Encoding => 7,
+            Self::Protocol => 10,
+            Self::CryptoBuffer => 13,
+            Self::Keys | Self::Protection => 0x100 + 80,
+            Self::Exhausted => 15,
+            Self::Capacity | Self::Credit => 1,
+        }
+    }
+}
+
+/// Connection identifiers are selected by the world that demultiplexes UDP.
+pub struct Settings {
+    pub role: Role,
+    pub local_id: [u8; 8],
+    pub peer_id: [u8; 8],
+    pub initial_id: [u8; 8],
+    pub send_capacity: usize,
+    pub sent_capacity: usize,
+    /// At least three current probe timeouts, in the world's time units.
+    pub closing_period: u64,
+}
+
+/// UDP input and returned UDP transmit storage.
+pub enum Network<B> {
+    Datagram(B),
+    Buffer(B),
+}
+
+/// A protected datagram made when UDP asks for it.
+pub struct Datagram<B> {
+    pub bytes: B,
+    pub length: usize,
+}
+
+/// TLS exchanges raw handshake messages and traffic secrets, never records.
+pub enum Handshake<B, H: Hash> {
+    Secrets {
+        space: Space,
+        read: H::Out,
+        write: H::Out,
+    },
+    Write {
+        space: Space,
+        bytes: Piece<B>,
+    },
+    Read {
+        space: Space,
+        more: usize,
+    },
+    Buffer(B),
+    Complete,
+    Alert(u8),
+}
+
+pub enum HandshakeEvent<B> {
+    Writable {
+        space: Space,
+        more: usize,
+    },
+    Crypto {
+        space: Space,
+        offset: u64,
+        bytes: B,
+        length: usize,
+    },
+}
+
+pub enum Command {
+    Close { error: u64 },
+}
+
+pub enum Event {
+    Established,
+    Closed { error: u64 },
+}
+
+struct Receive<B> {
+    bytes: B,
+    present: Vec<bool>,
+    delivered: usize,
+    credit: usize,
+}
+
+struct Transmit<B> {
+    bytes: Piece<B>,
+    offset: u64,
+    sent: Vec<bool>,
+    acked: Vec<bool>,
+}
+
+impl<B> Transmit<B> {
+    fn complete(&self) -> bool {
+        let mut complete = true;
+        for acked in &self.acked {
+            complete &= *acked;
+        }
+        complete
+    }
+
+    fn pending(&self) -> Option<(usize, usize)> {
+        let mut start = 0usize;
+        let mut end = 0usize;
+        let mut found = false;
+        let mut running = true;
+        for (at, (sent, acked)) in self.sent.iter().zip(&self.acked).enumerate() {
+            let free = !*sent && !*acked;
+            if running {
+                if free {
+                    if !found {
+                        start = at;
+                        found = true;
+                    }
+                    end = at.saturating_add(1);
+                    running = end.saturating_sub(start) < 1000;
+                } else if found {
+                    running = false;
+                }
+            }
+        }
+        if found { Some((start, end)) } else { None }
+    }
+}
+
+struct NumberSpace<B, A: Aead> {
+    read: Option<Keys<A>>,
+    write: Option<Keys<A>>,
+    next: u64,
+    largest: Option<u64>,
+    received: Vec<u64>,
+    ack_pending: bool,
+    receive: Receive<B>,
+    transmit: Vec<Transmit<B>>,
+    offset: u64,
+    credit: usize,
+    grant: usize,
+    ack_largest: Option<u64>,
+    ack_delay: u64,
+    ack_ce: Option<u64>,
+    ack_started: bool,
+    discard: bool,
+    discard_pending: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Sent {
+    space: Space,
+    number: u64,
+    bytes: u16,
+    offset: u64,
+    length: usize,
+    eliciting: bool,
+    done: bool,
+    reported: bool,
+    acknowledged: bool,
+    ack_reported: bool,
+}
+
+/// Fixed connection identity, three number spaces, and bounded retained bytes.
+pub struct Connection<B, A: Aead, H: Hash> {
+    settings: Settings,
+    state: State,
+    spaces: [NumberSpace<B, A>; 3],
+    sent: Vec<Sent>,
+    network_buffer: Option<B>,
+    handshake_buffer: Option<B>,
+    now: Time,
+    deadline: Option<Time>,
+    recovery_deadline: Option<Time>,
+    window: u64,
+    in_flight: u64,
+    received_bytes: u64,
+    sent_bytes: u64,
+    validated: bool,
+    error: u64,
+    close_pending: bool,
+    established_pending: bool,
+    terminal_reported: bool,
+    handshake_keys_pending: bool,
+    confirmed_pending: bool,
+    time_pending: bool,
+    done_pending: bool,
+    probe: Option<Space>,
+    drops: u64,
+    hash: core::marker::PhantomData<H>,
+}
+
+fn index(space: Space) -> usize {
+    match space {
+        Space::Initial => 0,
+        Space::Handshake => 1,
+        Space::Application => 2,
+    }
+}
+
+fn parse<P: Parse>(mut parser: P, bytes: &[u8]) -> Result<(P::Out, usize), Error> {
+    let mut piece = Piece::new(bytes);
+    parser.step(Time(0), &mut piece);
+    let result = match parser.next() {
+        Some(Ok(Fed::Last(value))) => Some(value),
+        Some(Err(_)) | Some(Ok(Fed::More(_))) => return Err(Error::Encoding),
+        None => None,
+    };
+    let value = match result {
+        Some(value) => value,
+        None => {
+            parser.end().or(Err(Error::Encoding))?;
+            match parser.next() {
+                Some(Ok(Fed::Last(value))) => value,
+                _ => return Err(Error::Encoding),
+            }
+        }
+    };
+    Ok((value, piece.start()))
+}
+
+fn integer(value: u64) -> Result<wire::VarInt, Error> {
+    wire::VarInt::new(value).or(Err(Error::Encoding))
+}
+
+fn span(start: usize, length: usize) -> Result<Span, Error> {
+    Ok(Span {
+        start,
+        end: start.checked_add(length).ok_or(Error::Capacity)?,
+    })
+}
+
+fn flags(length: usize) -> Result<Vec<bool>, Error> {
+    let mut flags = Vec::new();
+    flags.try_reserve_exact(length).or(Err(Error::Capacity))?;
+    flags.resize(length, false);
+    Ok(flags)
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
+    /// Receive buffers bound CRYPTO offsets independently in all three spaces.
+    pub fn new(settings: Settings, receive: [B; 3]) -> Result<Self, Error> {
+        if A::KEY != 16
+            || H::LEN != 32
+            || settings.send_capacity == 0
+            || settings.sent_capacity == 0
+            || settings.closing_period == 0
+        {
+            return Err(Error::Capacity);
+        }
+        let [initial, handshake, application] = receive;
+        let mut connection = Self {
+            settings,
+            state: State::Handshaking,
+            spaces: [
+                Self::space(initial)?,
+                Self::space(handshake)?,
+                Self::space(application)?,
+            ],
+            sent: Vec::new(),
+            network_buffer: None,
+            handshake_buffer: None,
+            now: Time(0),
+            deadline: None,
+            recovery_deadline: None,
+            window: 12000,
+            in_flight: 0,
+            received_bytes: 0,
+            sent_bytes: 0,
+            validated: false,
+            error: 0,
+            close_pending: false,
+            established_pending: false,
+            terminal_reported: false,
+            handshake_keys_pending: false,
+            confirmed_pending: false,
+            time_pending: false,
+            done_pending: false,
+            probe: None,
+            drops: 0,
+            hash: core::marker::PhantomData,
+        };
+        let salt = [
+            0x38, 0x76, 0x2c, 0xf7, 0xf5, 0x59, 0x34, 0xb3, 0x4d, 0x17, 0x9a, 0xe6, 0xa4, 0xc8,
+            0x0c, 0xad, 0xcc, 0xbb, 0x7f, 0x0a,
+        ];
+        let initial = H::hkdf_extract(&salt, &connection.settings.initial_id);
+        let mut client = H::ZERO;
+        let mut server = H::ZERO;
+        tls13::expand_label::<H>(initial.as_ref(), b"client in", &[], client.as_mut())
+            .or(Err(Error::Keys))?;
+        tls13::expand_label::<H>(initial.as_ref(), b"server in", &[], server.as_mut())
+            .or(Err(Error::Keys))?;
+        let (read, write) = match connection.settings.role {
+            Role::Server => (client, server),
+            Role::Client => (server, client),
+        };
+        connection.install(Space::Initial, &read, &write)?;
+        Ok(connection)
+    }
+
+    fn space(bytes: B) -> Result<NumberSpace<B, A>, Error> {
+        let capacity = bytes.as_ref().len();
+        if capacity == 0 || capacity > wire::MAX_REASSEMBLY {
+            return Err(Error::Capacity);
+        }
+        Ok(NumberSpace {
+            read: None,
+            write: None,
+            next: 0,
+            largest: None,
+            received: Vec::new(),
+            ack_pending: false,
+            receive: Receive {
+                bytes,
+                present: flags(capacity)?,
+                delivered: 0,
+                credit: 0,
+            },
+            transmit: Vec::new(),
+            offset: 0,
+            credit: 0,
+            grant: 0,
+            ack_largest: None,
+            ack_delay: 0,
+            ack_ce: None,
+            ack_started: false,
+            discard: false,
+            discard_pending: false,
+        })
+    }
+
+    pub fn state(&self) -> State {
+        self.state
+    }
+    pub fn dropped(&self) -> u64 {
+        self.drops
+    }
+
+    fn space_ref(&self, space: Space) -> Result<&NumberSpace<B, A>, Error> {
+        self.spaces.get(index(space)).ok_or(Error::Protocol)
+    }
+
+    fn space_mut(&mut self, space: Space) -> Result<&mut NumberSpace<B, A>, Error> {
+        self.spaces.get_mut(index(space)).ok_or(Error::Protocol)
+    }
+
+    fn install(&mut self, space: Space, read: &H::Out, write: &H::Out) -> Result<(), Error> {
+        let capacity = self.settings.send_capacity;
+        let slot = self.space_mut(space)?;
+        if slot.read.is_some() || slot.write.is_some() || slot.discard {
+            return Err(Error::Keys);
+        }
+        slot.read = Some(Keys::new::<H>(read)?);
+        slot.write = Some(Keys::new::<H>(write)?);
+        slot.grant = capacity;
+        Ok(())
+    }
+
+    fn advance(&mut self, signal: Signal) {
+        let next = transition(self.state, signal, self.settings.role == Role::Server);
+        if next != self.state {
+            if matches!(next, State::Closing | State::Draining) && self.deadline.is_none() {
+                self.deadline = Some(Time(
+                    self.now.0.saturating_add(self.settings.closing_period),
+                ));
+            }
+            self.state = next;
+        }
+    }
+
+    fn close(&mut self, error: u64) {
+        if state::receiving(self.state) {
+            self.error = error.min(wire::MAX_VARINT);
+            self.advance(Signal::Close);
+            self.close_pending = true;
+        }
+    }
+
+    fn fail(&mut self, error: Error) {
+        self.close(error.code());
+    }
+
+    fn clock(&mut self, now: Time) {
+        if now > self.now {
+            self.now = now;
+        }
+        if let Some(deadline) = self.deadline
+            && self.now >= deadline
+        {
+            self.advance(Signal::Expire);
+        }
+        if let Some(deadline) = self.recovery_deadline
+            && self.now >= deadline
+        {
+            self.time_pending = true;
+        }
+    }
+
+    fn wake(&self, did: bool) -> Option<Time> {
+        if did {
+            Some(self.now)
+        } else {
+            match (self.deadline, self.recovery_deadline) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            }
+        }
+    }
+
+    fn receive_crypto(&mut self, space: Space, offset: u64, bytes: &[u8]) -> Result<(), Error> {
+        let offset = usize::try_from(offset).or(Err(Error::CryptoBuffer))?;
+        let end = offset.checked_add(bytes.len()).ok_or(Error::CryptoBuffer)?;
+        let receive = &mut self.space_mut(space)?.receive;
+        if end > receive.present.len() {
+            return Err(Error::CryptoBuffer);
+        }
+        let mut at = offset;
+        let mut result = Ok(());
+        for incoming in bytes {
+            if result.is_ok() {
+                match (
+                    receive.present.get_mut(at),
+                    receive.bytes.as_mut().get_mut(at),
+                ) {
+                    (Some(present), Some(byte)) => {
+                        *byte = state::accept_byte(*present, *byte, *incoming);
+                        *present = true;
+                    }
+                    _ => result = Err(Error::Capacity),
+                }
+                at = at.saturating_add(1);
+            }
+        }
+        result
+    }
+
+    fn write_crypto(&mut self, space: Space, bytes: Piece<B>) -> Result<(), Error> {
+        let slot = self.space_mut(space)?;
+        let length = bytes.len();
+        if length > slot.credit {
+            return Err(Error::Credit);
+        }
+        let end = slot
+            .offset
+            .checked_add(u64::try_from(length).or(Err(Error::Capacity))?)
+            .ok_or(Error::Exhausted)?;
+        if end > wire::MAX_VARINT {
+            return Err(Error::Exhausted);
+        }
+        if length > 0 {
+            slot.transmit.try_reserve(1).or(Err(Error::Capacity))?;
+            slot.transmit.push(Transmit {
+                bytes,
+                offset: slot.offset,
+                sent: flags(length)?,
+                acked: flags(length)?,
+            });
+        }
+        slot.offset = end;
+        slot.credit = slot.credit.checked_sub(length).ok_or(Error::Credit)?;
+        Ok(())
+    }
+
+    fn acknowledge(
+        &mut self,
+        space: Space,
+        ack: wire::Ack,
+        bytes: &[u8],
+        ce: Option<u64>,
+    ) -> Result<(), Error> {
+        if ack.head.largest.value >= self.space_ref(space)?.next {
+            return Err(Error::Protocol);
+        }
+        let mut high = ack.head.largest.value;
+        let low = high
+            .checked_sub(ack.head.first_range.value)
+            .ok_or(Error::Encoding)?;
+        self.ack_range(space, low, high);
+        let mut low = low;
+        let mut result = Ok(());
+        for range in ack.ranges.items(bytes) {
+            if result.is_ok() {
+                let base = low.checked_sub(2);
+                let next = match base {
+                    Some(n) => n.checked_sub(range.gap.value),
+                    None => None,
+                };
+                match next {
+                    Some(value) => {
+                        high = value;
+                        match high.checked_sub(range.len.value) {
+                            Some(value) => {
+                                low = value;
+                                self.ack_range(space, low, high);
+                            }
+                            None => result = Err(Error::Encoding),
+                        }
+                    }
+                    None => result = Err(Error::Encoding),
+                }
+            }
+        }
+        result?;
+        let slot = self.space_mut(space)?;
+        slot.ack_largest = Some(match slot.ack_largest {
+            Some(n) => n.max(ack.head.largest.value),
+            None => ack.head.largest.value,
+        });
+        slot.ack_delay = ack.head.delay.value.saturating_mul(8000);
+        slot.ack_ce = ce;
+        Ok(())
+    }
+
+    fn ack_range(&mut self, space: Space, first: u64, last: u64) {
+        for sent in &mut self.sent {
+            let value = *sent;
+            if value.space == space && value.number >= first && value.number <= last {
+                sent.acknowledged = true;
+                sent.ack_reported = false;
+            }
+        }
+    }
+
+    fn frames(&mut self, space: Space, bytes: &[u8]) -> Result<bool, Error> {
+        let mut at = 0;
+        let mut eliciting = false;
+        let mut result = Ok(());
+        while at < bytes.len() && result.is_ok() && state::receiving(self.state) {
+            let remaining = bytes.get(at..).ok_or(Error::Encoding)?;
+            match parse(wire::Frame::parser(), remaining) {
+                Ok((frame, used)) if used > 0 => {
+                    eliciting |= !matches!(
+                        frame,
+                        wire::Frame::Padding(_)
+                            | wire::Frame::Ack(_)
+                            | wire::Frame::AckEcn(_)
+                            | wire::Frame::ConnectionClose(_)
+                            | wire::Frame::ApplicationClose(_)
+                    );
+                    result = match frame {
+                        wire::Frame::Padding(_) | wire::Frame::Ping(_) => Ok(()),
+                        wire::Frame::Crypto(crypto) => self.receive_crypto(
+                            space,
+                            crypto.offset.value,
+                            crypto.data.data.of(remaining).ok_or(Error::Encoding)?,
+                        ),
+                        wire::Frame::Ack(ack) => self.acknowledge(space, ack, remaining, None),
+                        wire::Frame::AckEcn(ack) => {
+                            self.acknowledge(space, ack.ack, remaining, Some(ack.counts.ce.value))
+                        }
+                        wire::Frame::ConnectionClose(close) => {
+                            self.error = close.error_code.value;
+                            self.advance(Signal::PeerClose);
+                            Ok(())
+                        }
+                        wire::Frame::ApplicationClose(close) if space == Space::Application => {
+                            self.error = close.error_code.value;
+                            self.advance(Signal::PeerClose);
+                            Ok(())
+                        }
+                        wire::Frame::HandshakeDone(_)
+                            if space == Space::Application
+                                && self.settings.role == Role::Client
+                                && self.state != State::Handshaking =>
+                        {
+                            self.advance(Signal::Confirm);
+                            self.confirmed_pending = true;
+                            self.discard(Space::Handshake)?;
+                            Ok(())
+                        }
+                        _ => Err(Error::Protocol),
+                    };
+                    at = at.checked_add(used).ok_or(Error::Encoding)?;
+                }
+                _ => result = Err(Error::Encoding),
+            }
+        }
+        result?;
+        Ok(eliciting)
+    }
+
+    fn discard(&mut self, space: Space) -> Result<(), Error> {
+        let slot = self.space_mut(space)?;
+        slot.read = None;
+        slot.write = None;
+        slot.transmit.clear();
+        slot.grant = 0;
+        slot.credit = 0;
+        slot.discard = true;
+        slot.discard_pending = true;
+        let mut at = 0;
+        while at < self.sent.len() {
+            let sent = *self.sent.get(at).ok_or(Error::Capacity)?;
+            if sent.space == space {
+                self.sent.remove(at);
+            } else {
+                at = at.saturating_add(1);
+            }
+        }
+        Ok(())
+    }
+
+    fn handshake(&mut self, input: Handshake<B, H>) -> Result<(), Error> {
+        if !state::receiving(self.state) {
+            return Ok(());
+        }
+        match input {
+            Handshake::Secrets { space, read, write } => {
+                if space == Space::Initial {
+                    return Err(Error::Keys);
+                }
+                self.install(space, &read, &write)?;
+                if space == Space::Handshake {
+                    self.handshake_keys_pending = true;
+                }
+            }
+            Handshake::Write { space, bytes } => self.write_crypto(space, bytes)?,
+            Handshake::Read { space, more } => {
+                let receive = &mut self.space_mut(space)?.receive;
+                receive.credit = receive.credit.saturating_add(more);
+            }
+            Handshake::Buffer(buffer) => {
+                if self.handshake_buffer.is_none() {
+                    self.handshake_buffer = Some(buffer);
+                }
+            }
+            Handshake::Complete => {
+                if self.state != State::Handshaking
+                    || self.space_ref(Space::Application)?.write.is_none()
+                    || self.space_ref(Space::Handshake)?.write.is_none()
+                {
+                    return Err(Error::Keys);
+                }
+                self.advance(Signal::Complete);
+                self.established_pending = true;
+                if self.settings.role == Role::Server {
+                    self.validated = true;
+                    self.done_pending = true;
+                    self.confirmed_pending = true;
+                    self.discard(Space::Handshake)?;
+                }
+            }
+            Handshake::Alert(alert) => self.close(0x100u64.saturating_add(u64::from(alert))),
+        }
+        Ok(())
+    }
+
+    fn recovery(&mut self, output: recovery::Output) -> Result<(), Error> {
+        self.recovery_deadline = output.deadline;
+        self.window = output.window;
+        self.in_flight = output.in_flight;
+        match output.gave {
+            recovery::Gave::Nothing => {}
+            recovery::Gave::Probe(space) => {
+                self.probe = Some(space);
+                let slot = self.space_mut(space)?;
+                for transmit in &mut slot.transmit {
+                    for (sent, acked) in transmit.sent.iter_mut().zip(&transmit.acked) {
+                        if !*acked {
+                            *sent = false;
+                        }
+                    }
+                }
+            }
+            recovery::Gave::Acked { space, number } | recovery::Gave::Lost { space, number } => {
+                let acknowledged = matches!(output.gave, recovery::Gave::Acked { .. });
+                let mut found = None;
+                let mut at = 0;
+                while at < self.sent.len() && found.is_none() {
+                    if let Some(sent) = self.sent.get(at).copied()
+                        && sent.space == space
+                        && sent.number == number
+                    {
+                        found = Some(at);
+                    }
+                    at = at.saturating_add(1);
+                }
+                if let Some(at) = found {
+                    let sent = self.sent.remove(at);
+                    if !acknowledged && sent.done {
+                        self.done_pending = true;
+                    }
+                    let slot = self.space_mut(space)?;
+                    let end = sent
+                        .offset
+                        .checked_add(u64::try_from(sent.length).or(Err(Error::Capacity))?)
+                        .ok_or(Error::Capacity)?;
+                    for transmit in &mut slot.transmit {
+                        let mut offset = transmit.offset;
+                        for (sent_byte, acked) in transmit.sent.iter_mut().zip(&mut transmit.acked)
+                        {
+                            if offset >= sent.offset && offset < end {
+                                if acknowledged {
+                                    *acked = true;
+                                } else if !*acked {
+                                    *sent_byte = false;
+                                }
+                            }
+                            offset = offset.saturating_add(1);
+                        }
+                    }
+                    let mut at = 0;
+                    let mut result = Ok(());
+                    while at < slot.transmit.len() && result.is_ok() {
+                        let complete = match slot.transmit.get(at) {
+                            Some(transmit) => transmit.complete(),
+                            None => false,
+                        };
+                        if complete {
+                            let transmit = slot.transmit.remove(at);
+                            match slot.grant.checked_add(transmit.bytes.len()) {
+                                Some(grant) => slot.grant = grant,
+                                None => result = Err(Error::Capacity),
+                            }
+                        } else {
+                            at = at.saturating_add(1);
+                        }
+                    }
+                    result?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Network<B>> for Connection<B, A, H> {
+    fn step<I: Source<Network<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        self.clock(now);
+        let mut did = false;
+        let mut running = true;
+        while running {
+            match inputs.next() {
+                None => running = false,
+                Some(input) => {
+                    did = true;
+                    match input {
+                        Network::Buffer(buffer) => {
+                            if self.network_buffer.is_none() {
+                                self.network_buffer = Some(buffer);
+                            }
+                        }
+                        Network::Datagram(mut bytes) => {
+                            if let Err(error) = self.receive_datagram(bytes.as_mut()) {
+                                if matches!(
+                                    error,
+                                    Error::Encoding | Error::Protection | Error::Keys
+                                ) {
+                                    self.drops = self.drops.saturating_add(1);
+                                } else {
+                                    self.fail(error);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.wake(did)
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Handshake<B, H>> for Connection<B, A, H> {
+    fn step<I: Source<Handshake<B, H>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        self.clock(now);
+        let mut did = false;
+        let mut running = true;
+        while running {
+            match inputs.next() {
+                None => running = false,
+                Some(input) => {
+                    did = true;
+                    if let Err(error) = self.handshake(input) {
+                        self.fail(error);
+                    }
+                }
+            }
+        }
+        self.wake(did)
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Command> for Connection<B, A, H> {
+    fn step<I: Source<Command>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        self.clock(now);
+        let mut did = false;
+        let mut running = true;
+        while running {
+            match inputs.next() {
+                None => running = false,
+                Some(Command::Close { error }) => {
+                    did = true;
+                    self.close(error);
+                }
+            }
+        }
+        self.wake(did)
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<recovery::Output> for Connection<B, A, H> {
+    fn step<I: Source<recovery::Output>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        self.clock(now);
+        let mut did = false;
+        let mut running = true;
+        while running {
+            match inputs.next() {
+                None => running = false,
+                Some(output) => {
+                    did = true;
+                    if let Err(error) = self.recovery(output) {
+                        self.fail(error);
+                    }
+                }
+            }
+        }
+        self.wake(did)
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<Event> for Connection<B, A, H> {
+    fn next(&mut self) -> Option<Event> {
+        if self.established_pending && state::receiving(self.state) {
+            self.established_pending = false;
+            Some(Event::Established)
+        } else if matches!(self.state, State::Closing | State::Draining | State::Closed)
+            && !self.terminal_reported
+        {
+            self.terminal_reported = true;
+            Some(Event::Closed { error: self.error })
+        } else {
+            None
+        }
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
+    fn handshake_event(&mut self, space: Space) -> Option<HandshakeEvent<B>> {
+        if !state::receiving(self.state) {
+            return None;
+        }
+        let mut output = None;
+        let slot = self.spaces.get_mut(index(space))?;
+        if slot.grant > 0 {
+            let more = slot.grant;
+            slot.credit = slot.credit.checked_add(more)?;
+            slot.grant = 0;
+            output = Some(HandshakeEvent::Writable { space, more });
+        } else if let Some(buffer) = self.handshake_buffer.as_mut() {
+            let receive = &mut slot.receive;
+            let start = receive.delivered;
+            let mut length = 0;
+            let mut running = true;
+            while running && length < buffer.as_ref().len() && length < receive.credit {
+                let present = match receive.present.get(receive.delivered) {
+                    Some(present) => *present,
+                    None => false,
+                };
+                match state::deliver(receive.delivered, receive.present.len(), present) {
+                    Some(next) => {
+                        match (
+                            receive.bytes.as_ref().get(receive.delivered),
+                            buffer.as_mut().get_mut(length),
+                        ) {
+                            (Some(byte), Some(target)) => {
+                                *target = *byte;
+                                receive.delivered = next;
+                                length = length.saturating_add(1);
+                            }
+                            _ => running = false,
+                        }
+                    }
+                    None => running = false,
+                }
+            }
+            if length > 0 {
+                receive.credit = receive.credit.checked_sub(length)?;
+                output = Some(HandshakeEvent::Crypto {
+                    space,
+                    offset: u64::try_from(start).ok()?,
+                    bytes: self.handshake_buffer.take()?,
+                    length,
+                });
+            }
+        }
+        output
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<HandshakeEvent<B>>
+    for Connection<B, A, H>
+{
+    fn next(&mut self) -> Option<HandshakeEvent<B>> {
+        let mut output = None;
+        for space in Space::ALL {
+            if output.is_none() {
+                output = self.handshake_event(space);
+            }
+        }
+        output
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<recovery::Input>
+    for Connection<B, A, H>
+{
+    fn next(&mut self) -> Option<recovery::Input> {
+        let mut output = None;
+        for sent in &mut self.sent {
+            let value = *sent;
+            if output.is_none() && !value.reported {
+                sent.reported = true;
+                output = Some(recovery::Input::Sent(recovery::Packet {
+                    space: value.space,
+                    number: value.number,
+                    bytes: value.bytes,
+                    ack_eliciting: value.eliciting,
+                    in_flight: true,
+                }));
+            }
+        }
+        for space in Space::ALL {
+            if output.is_none()
+                && let Some(slot) = self.spaces.get_mut(index(space))
+            {
+                if slot.discard_pending {
+                    slot.discard_pending = false;
+                    output = Some(recovery::Input::Discard(space));
+                } else if let Some(largest) = slot.ack_largest {
+                    if !slot.ack_started {
+                        slot.ack_started = true;
+                        output = Some(recovery::Input::AckRange {
+                            space,
+                            first: largest,
+                            last: largest,
+                        });
+                    } else {
+                        for sent in &mut self.sent {
+                            let value = *sent;
+                            if output.is_none()
+                                && value.space == space
+                                && value.acknowledged
+                                && !value.ack_reported
+                            {
+                                sent.ack_reported = true;
+                                output = Some(recovery::Input::AckRange {
+                                    space,
+                                    first: value.number,
+                                    last: value.number,
+                                });
+                            }
+                        }
+                        if output.is_none() {
+                            slot.ack_largest = None;
+                            slot.ack_started = false;
+                            output = Some(recovery::Input::Ack {
+                                space,
+                                delay: slot.ack_delay,
+                                ce: slot.ack_ce,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        if output.is_none() && self.handshake_keys_pending {
+            self.handshake_keys_pending = false;
+            output = Some(recovery::Input::HandshakeKeys);
+        } else if output.is_none() && self.confirmed_pending {
+            self.confirmed_pending = false;
+            output = Some(recovery::Input::Confirmed);
+        } else if output.is_none() && self.time_pending {
+            self.time_pending = false;
+            output = Some(recovery::Input::Time);
+        }
+        output
+    }
+}
+
+#[cfg(test)]
+#[path = "quic-conn/tests.rs"]
+mod tests;
