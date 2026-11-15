@@ -401,8 +401,8 @@ impl Machine for Hoard {
                 }
             }
             Input::Above(never) => match never {},
-            Input::Retry(_) => {
-                self.retries += 1;
+            Input::Retry => {
+                self.retries = self.retries.saturating_add(1);
                 self.keep(mem, cx);
             }
             Input::PullDown(_) => {
@@ -415,6 +415,7 @@ impl Machine for Hoard {
         Output {
             gave,
             next: Next {
+                wait: self.wants > 0,
                 below: Side {
                     takes: takes(self.out.len() < CAP),
                     gives: gives(!self.out.is_empty()),

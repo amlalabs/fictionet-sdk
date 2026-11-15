@@ -461,7 +461,7 @@ struct Waiter {
     size: Size,
     /// The buffer held for it, once there is one.
     held: Option<Buffer>,
-    /// True once the driver was given its account.
+    /// True once the driver was told memory is available.
     told: bool,
 }
 
@@ -495,7 +495,7 @@ pub struct Mem {
     line: Vec<Waiter>,
     /// The waiters with no buffer held for them yet.
     unready: usize,
-    /// The waiters with a buffer held whose account the driver has not taken.
+    /// The held buffers whose availability has not been reported.
     untold: usize,
 }
 
@@ -542,23 +542,6 @@ impl Mem {
         self.accounts
             .get(id.index as usize)
             .filter(|account| account.open && account.life == id.life)
-    }
-
-    /// True when both accounts are live and the target is the account
-    /// itself or one of its descendants. Generations are checked before
-    /// walking the tree, so an old retry cannot reach a reused account.
-    pub(crate) fn contains(&self, parent: AccountId, target: AccountId) -> bool {
-        if self.account(parent).is_none() || self.account(target).is_none() {
-            return false;
-        }
-        let mut at = target.index;
-        while let Some(account) = self.accounts.get(at as usize) {
-            if at == parent.index {
-                return true;
-            }
-            at = account.parent;
-        }
-        false
     }
 
     /// Opens an account under `parent` with `aside` bytes set aside for
@@ -666,8 +649,7 @@ impl Mem {
         self.unready
     }
 
-    /// The waiters whose buffer is held and whose account the driver has not
-    /// taken yet.
+    /// The held buffers whose availability has not been reported yet.
     #[inline]
     pub fn ready(&self) -> usize {
         self.untold
@@ -1132,16 +1114,13 @@ impl Mem {
         }
     }
 
-    /// A buffer charged to `id`, with any wait addressed to that account.
+    /// A buffer charged to `id`, or a pending allocation.
     ///
-    /// A machine must use its current account or one of its descendants.
-    /// A wait cannot charge an unrelated account and route elsewhere.
-    ///
-    /// When there is no room now, the machine joins the line and is told
-    /// [`Refused::Wait`]. When memory comes back that makes its request
-    /// possible, the allocator holds a buffer for it and
-    /// [`Mem::next_ready`] gives its account. Asking again for that
-    /// account and size then gives the held buffer.
+    /// When there is no room now, the request joins the line and returns
+    /// [`Refused::Wait`]. The machine reports that wait in its
+    /// [`Next`](crate::Next). When memory becomes available,
+    /// [`Mem::next_ready`] tells the driver to step waiting machines again.
+    /// Asking again for the same account and size claims the held buffer.
     ///
     /// When the request can never be met, the machine is told
     /// [`Refused::Never`] and does not join the line.
@@ -1189,21 +1168,21 @@ impl Mem {
         None
     }
 
-    /// The account of the oldest waiter whose buffer is now held.
-    /// Each ready wait is returned once, until its buffer is claimed.
+    /// Reports newly available memory once. Carries no machine address.
+    /// A parent retries its waiting children; a child whose allocation
+    /// still cannot be met continues to report its wait.
     #[inline]
-    pub fn next_ready(&mut self) -> Option<AccountId> {
+    pub fn next_ready(&mut self) -> bool {
         if self.untold == 0 {
-            return None;
+            return false;
         }
         for waiter in &mut self.line {
-            if waiter.held.is_some() && !waiter.told {
+            if waiter.held.is_some() {
                 waiter.told = true;
-                self.untold = self.untold.saturating_sub(1);
-                return Some(waiter.account);
             }
         }
-        None
+        self.untold = 0;
+        true
     }
 
     /// Holds a buffer for each waiter whose request is now possible,

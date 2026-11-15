@@ -45,10 +45,12 @@ enum Line {
     Below,
     /// Takes from above, and above has something for it.
     Above,
+    /// Waits for memory.
+    Wait,
 }
 
 /// How many lines there are.
-const LINES: usize = 7;
+const LINES: usize = 8;
 
 impl Line {
     const ALL: [Line; LINES] = [
@@ -59,6 +61,7 @@ impl Line {
         Line::HasUp,
         Line::Below,
         Line::Above,
+        Line::Wait,
     ];
 
     /// The line's place among a child's links.
@@ -71,6 +74,7 @@ impl Line {
             Line::HasUp => 4,
             Line::Below => 5,
             Line::Above => 6,
+            Line::Wait => 7,
         }
     }
 
@@ -655,6 +659,7 @@ where
         let mut wants = 0u8;
         for (line, holds) in [
             (Line::Run, told & RUNS != 0),
+            (Line::Wait, next.wait),
             (Line::TellDown, down && told & SAID_DOWN == 0),
             (Line::HasDown, down),
             (
@@ -741,17 +746,14 @@ where
         self.run(slot, Input::Time, mem, cx);
     }
 
-    /// Sends the retry to the child whose account contains the target.
-    /// Nested collections repeat this search in their own children.
-    fn retry(&mut self, target: AccountId, mem: &mut Mem, cx: &mut Cx) {
-        let slot = self.rows.as_ref().and_then(|rows| {
-            rows.index.as_slice().iter().copied().find(|&slot| {
-                self.seat(slot)
-                    .is_some_and(|seat| mem.contains(seat.account, target))
-            })
-        });
-        if let Some(slot) = slot {
-            self.run(slot, Input::Retry(target), mem, cx);
+    /// Steps each waiting child once. Remembering its next neighbor before
+    /// the step also handles a child that finishes and leaves the line.
+    fn retry(&mut self, mem: &mut Mem, cx: &mut Cx) {
+        let mut slot = self.first(Line::Wait);
+        while let Some(seat) = self.seat(slot) {
+            let next = seat.links.of(Line::Wait).next;
+            self.run(slot, Input::Retry, mem, cx);
+            slot = next;
         }
     }
 
@@ -990,7 +992,7 @@ where
                 self.told(told, ABOVE, Line::Above, false, Input::Above, mem, cx);
             }
             Input::Time => self.tick(mem, cx),
-            Input::Retry(target) => self.retry(target, mem, cx),
+            Input::Retry => self.retry(mem, cx),
             Input::PullDown(takes) => {
                 let told =
                     self.pulled(
@@ -1035,6 +1037,7 @@ where
             next: Next {
                 at: self.at(),
                 more: self.head(Line::Run).is_some(),
+                wait: self.head(Line::Wait).is_some(),
                 done: false,
                 below: self.side(Line::Below, self.lossy, Way::Down),
                 above: self.side(Line::Above, false, Way::Up),
