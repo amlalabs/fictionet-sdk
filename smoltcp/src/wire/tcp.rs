@@ -781,7 +781,7 @@ impl<'a> TcpOption<'a> {
                         data: provided,
                     } => {
                         buffer[0] = kind;
-                        buffer[2..].copy_from_slice(provided)
+                        buffer[2..length].copy_from_slice(provided)
                     }
                 }
             }
