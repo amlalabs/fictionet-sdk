@@ -2,7 +2,7 @@
 
 use super::rx::{SMALL, part};
 use core::ops::Range;
-use fictionet_core::{AccountId, Backing, Buffer, Fork, Mem, Table};
+use fictionet_core::{AccountId, Buffer, Fork, Mem, Table};
 
 pub const HEADROOM: usize = 120;
 
@@ -39,23 +39,19 @@ impl TxStore {
     pub(crate) fn chunks(&self) -> impl Iterator<Item = &Buffer> {
         self.chunks.as_slice().iter()
     }
-    pub(crate) fn held<B: Backing>(&self, mem: &Mem<B>) -> usize {
+    pub(crate) fn held(&self, mem: &Mem) -> usize {
         self.chunks().fold(self.chunks.charged(), |sum, buffer| {
             sum.saturating_add(mem.charged(buffer))
         })
     }
-    pub(crate) fn clear<B: Backing>(&mut self, mem: &mut Mem<B>) {
+    pub(crate) fn clear(&mut self, mem: &mut Mem) {
         while let Some(buffer) = self.chunks.pop() {
             mem.free(buffer);
         }
         core::mem::replace(&mut self.chunks, Table::new(self.account)).free(mem);
         self.queued = 0;
     }
-    pub(crate) fn push<B: Backing>(
-        &mut self,
-        buffer: Buffer,
-        mem: &mut Mem<B>,
-    ) -> Result<(), Buffer> {
+    pub(crate) fn push(&mut self, buffer: Buffer, mem: &mut Mem) -> Result<(), Buffer> {
         if buffer.len() > self.window() || mem.holder(&buffer).is_none() {
             return Err(buffer);
         }
@@ -90,12 +86,7 @@ impl TxStore {
         }
         None
     }
-    pub(crate) fn bytes<'a, B: Backing>(
-        &self,
-        offset: usize,
-        len: usize,
-        mem: &'a Mem<B>,
-    ) -> &'a [u8] {
+    pub(crate) fn bytes<'a>(&self, offset: usize, len: usize, mem: &'a Mem) -> &'a [u8] {
         let Some((index, at)) = self.locate(offset) else {
             return &[];
         };
@@ -119,7 +110,7 @@ impl TxStore {
             probe: false,
         })
     }
-    pub(crate) fn ack<B: Backing>(&mut self, mut bytes: usize, mem: &mut Mem<B>) {
+    pub(crate) fn ack(&mut self, mut bytes: usize, mem: &mut Mem) {
         bytes = bytes.min(self.queued);
         self.queued = self.queued.saturating_sub(bytes);
         while bytes != 0 {
@@ -161,13 +152,13 @@ impl Piece<'_> {
     pub fn is_empty(&self) -> bool {
         self.range.is_empty()
     }
-    pub fn bytes<'a, B: Backing>(&self, mem: &'a Mem<B>) -> &'a [u8] {
+    pub fn bytes<'a>(&self, mem: &'a Mem) -> &'a [u8] {
         mem.bytes(self.buffer)
             .get(self.range.clone())
             .unwrap_or(&[])
     }
     /// Shares just this payload range with its output account.
-    pub fn share<B: Backing>(&self, mem: &mut Mem<B>, account: AccountId) -> Option<Buffer> {
+    pub fn share(&self, mem: &mut Mem, account: AccountId) -> Option<Buffer> {
         part(
             mem,
             self.buffer,
@@ -178,9 +169,9 @@ impl Piece<'_> {
     }
     /// Writes a header in unique headroom, then shares the complete packet.
     /// Shared storage is refused before the writer is called.
-    pub fn in_place<B: Backing>(
+    pub fn in_place(
         &mut self,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
         account: AccountId,
         header: usize,
         write: impl FnOnce(&mut [u8]),
@@ -208,9 +199,9 @@ impl Piece<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fictionet_core::{Heap, Size};
+    use fictionet_core::Size;
 
-    fn payload(mem: &mut Mem<Heap>, bytes: &[u8]) -> Result<Buffer, &'static str> {
+    fn payload(mem: &mut Mem, bytes: &[u8]) -> Result<Buffer, &'static str> {
         let mut buffer = mem.grant(mem.root(), Size::Large).ok_or("payload")?;
         if !mem.leave_front(&mut buffer, HEADROOM) || mem.append(&mut buffer, bytes) != bytes.len()
         {
