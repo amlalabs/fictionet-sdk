@@ -6,10 +6,11 @@ mod drive;
 
 use core::fmt::Debug;
 
-use drive::{Token, Varied, run, same_however_cut, same_in_any_room};
+use drive::{Kept, Token, Tree, Varied, run, same_however_cut, same_in_any_room};
 use fictionet_codec::layout;
 use fictionet_codec::layout::{Layout, List};
 use fictionet_codec::parse::Span;
+use fictionet_codec::view::{Name, Show, read};
 use fictionet_codec::{Fed, Flaw, Parse};
 
 /// Why the layouts below refuse bytes or a value.
@@ -734,5 +735,253 @@ fn a_tag_that_would_read_back_as_another_choice_is_not_written() {
         if let Err(error) = made {
             assert_eq!(error, Refused::Shape(Flaw::Tag));
         }
+    }
+}
+
+/// The names of a line of a view, from the message down.
+fn path(names: &[&'static str]) -> Vec<Name> {
+    names.iter().map(|name| Name::Is(name)).collect()
+}
+
+/// The view of the one value of layout `L` in `stream` from `from` on,
+/// and where the value ends.
+fn viewed<L: Layout>(stream: &[u8], from: usize) -> (Tree, usize)
+where
+    L::Parser: Show,
+    <L::Parser as Parse>::Error: Debug,
+{
+    let mut tree = Tree::default();
+    let end = read(&mut L::parser(), stream, from, &mut tree).expect("a value");
+    tree.closed();
+    (tree, end)
+}
+
+#[test]
+fn the_view_of_a_record_puts_each_field_on_the_bytes_it_was_read_from() {
+    let mut varied = Varied(41);
+    let mut stream = Vec::new();
+    let mut records = Vec::new();
+    for lengths in [[0, 0, 0], [3, 300, 1], [255, 2, 70]] {
+        let mut wire = Wire::default();
+        let record = put_record(&mut wire, &mut varied, lengths);
+        records.push((stream.len(), record, wire.0.clone()));
+        stream.extend(wire.0);
+    }
+    let mut from = 0;
+    for (start, record, wire) in &records {
+        let (tree, end) = viewed::<Record>(&stream, from);
+        let whole = Span {
+            start: *start,
+            end: start + wire.len(),
+        };
+        assert_eq!((from, end), (whole.start, whole.end));
+        assert_eq!(tree.group(&path(&["Record"])), whole);
+        tree.covers(whole);
+
+        // A number is shown on the bytes that spell it.
+        let header = record.header;
+        let on_wire = |names: &[&'static str]| {
+            let leaf = tree.one(&path(names));
+            (
+                stream[leaf.span.start..leaf.span.end].to_vec(),
+                leaf.value.clone(),
+            )
+        };
+        assert_eq!(
+            on_wire(&["Record", "header", "kind"]),
+            (vec![header.kind], Kept::Number(header.kind.into()))
+        );
+        assert_eq!(
+            on_wire(&["Record", "header", "flags"]),
+            (
+                header.flags.to_be_bytes().to_vec(),
+                Kept::Number(header.flags.into())
+            )
+        );
+        assert_eq!(
+            on_wire(&["Record", "header", "serial"]),
+            (
+                header.serial.to_le_bytes().to_vec(),
+                Kept::Number(header.serial.into())
+            )
+        );
+        assert_eq!(
+            on_wire(&["Record", "header", "station"]),
+            (
+                header.station.to_vec(),
+                Kept::Bytes(header.station.to_vec())
+            )
+        );
+        assert_eq!(
+            on_wire(&["Record", "header", "last"]),
+            (
+                header.last.to_le_bytes().to_vec(),
+                Kept::Number(header.last.into())
+            )
+        );
+
+        // Payload is shown where the record's spans say it is, after its
+        // length.
+        for (name, span) in [
+            ("name", record.name),
+            ("body", record.body),
+            ("tail", record.tail),
+        ] {
+            let bytes = tree.one(&path(&["Record", name, "bytes"]));
+            let place = Span {
+                start: span.start + start,
+                end: span.end + start,
+            };
+            assert_eq!(bytes.span, place);
+            assert_eq!(
+                bytes.value,
+                Kept::Bytes(wire[span.start..span.end].to_vec())
+            );
+            let length = tree.one(&path(&["Record", name, "length"]));
+            assert_eq!(length.value, Kept::Number(span.len() as u128));
+            assert_eq!(length.span.end, place.start);
+        }
+        from = end;
+    }
+    assert_eq!(from, stream.len());
+}
+
+#[test]
+fn a_value_is_shown_where_its_emitter_writes_it() {
+    let mut varied = Varied(42);
+    let store = varied.bytes(64);
+    let record = Record {
+        header: some_header(&mut varied),
+        name: Span { start: 40, end: 47 },
+        body: Span { start: 0, end: 30 },
+        tail: Span { start: 47, end: 47 },
+    };
+    let wire = written::<Record>(&record, &store).expect("the spans are inside the store");
+    // The record is to be written 5 bytes into something larger.
+    let at = 5;
+    let mut tree = Tree::default();
+    Record::show(&record, Name::Is("Record"), at, &store, &mut tree);
+    tree.closed();
+    tree.covers(Span {
+        start: at,
+        end: at + wire.len(),
+    });
+    // Each field is on the bytes the emitter writes for it.
+    let on_wire = |span: Span| wire[span.start - at..span.end - at].to_vec();
+    let mut payloads = 0;
+    for leaf in &tree.leaves {
+        if let Kept::Bytes(bytes) = &leaf.value {
+            assert_eq!(bytes, &on_wire(leaf.span), "{:?}", leaf.path);
+            payloads += 1;
+        }
+    }
+    assert_eq!(payloads, 4, "the station and three payloads");
+    let stamp = tree.one(&path(&["Record", "header", "stamp"]));
+    assert_eq!(on_wire(stamp.span), record.header.stamp.to_be_bytes());
+    let length = tree.one(&path(&["Record", "body", "length"]));
+    assert_eq!(on_wire(length.span), 30u16.to_be_bytes());
+    assert_eq!(length.value, Kept::Number(30));
+}
+
+#[test]
+fn the_view_of_a_batch_shows_its_length_its_bits_and_each_value_of_its_lists() {
+    let mut varied = Varied(43);
+    for (entries, extra) in [(0, 0), (3, 2), (7, 5)] {
+        let mut wire = Wire::default();
+        let built = put_batch(&mut wire, &mut varied, entries, extra);
+        let wire = wire.0;
+        let (tree, end) = viewed::<Batch>(&wire, 0);
+        assert_eq!(end, wire.len());
+        tree.covers(Span { start: 0, end });
+
+        // The length the struct does not hold is shown, as the number on
+        // the wire.
+        let length = tree.one(&path(&["Batch", "length"]));
+        let spelled = [wire[length.span.start], wire[length.span.start + 1]];
+        assert_eq!(length.span.len(), 2);
+        assert_eq!(
+            length.value,
+            Kept::Number(u16::from_be_bytes(spelled).into())
+        );
+
+        // Each field of the control byte is those bits of the byte.
+        for (name, field) in [
+            ("urgent", built.batch.control.urgent),
+            ("reserved", built.batch.control.reserved),
+            ("kind", built.batch.control.kind),
+        ] {
+            let leaf = tree.one(&path(&["Batch", "control", name]));
+            let Kept::Bits {
+                value,
+                below,
+                width,
+            } = leaf.value
+            else {
+                panic!("{name} is bits of a number");
+            };
+            assert_eq!(leaf.span.len(), 1);
+            let byte = u64::from(wire[leaf.span.start]);
+            assert_eq!(byte >> below & ((1 << width) - 1), value);
+            assert_eq!(value, u64::from(field));
+        }
+
+        // Each value of a list is shown by its place.
+        let list = |name: &'static str, nth: usize| {
+            vec![Name::Is("Batch"), Name::Is(name), Name::Nth(nth)]
+        };
+        for (nth, (id, value)) in built.entries.iter().enumerate() {
+            let mut at = list("entries", nth);
+            at.push(Name::Is("id"));
+            assert_eq!(tree.one(&at).value, Kept::Number((*id).into()));
+            at.pop();
+            at.extend([Name::Is("value"), Name::Is("bytes")]);
+            assert_eq!(tree.one(&at).value, Kept::Bytes(value.clone()));
+        }
+        for (nth, number) in built.extra.iter().enumerate() {
+            let leaf = tree.one(&list("extra", nth));
+            assert_eq!(leaf.value, Kept::Number((*number).into()));
+            assert_eq!(wire[leaf.span.start..leaf.span.end], number.to_be_bytes());
+        }
+        let shown = |name: &'static str| {
+            let inside = |path: &[Name]| path.len() == 3 && path[1] == Name::Is(name);
+            let groups = tree.groups.iter().filter(|(path, _)| inside(path)).count();
+            let fields = tree.leaves.iter().filter(|leaf| inside(&leaf.path)).count();
+            groups + fields
+        };
+        assert_eq!((shown("entries"), shown("extra")), (entries, extra));
+    }
+}
+
+#[test]
+fn the_view_of_a_choice_shows_the_tag_on_the_wire_and_the_choice_by_its_name() {
+    let mut varied = Varied(44);
+    for which in 0..5 {
+        let (wire, envelope) = some_envelope(&mut varied, which);
+        let (tree, end) = viewed::<Envelope>(&wire, 0);
+        assert_eq!(end, wire.len());
+        tree.covers(Span { start: 0, end });
+
+        let tag = tree.one(&path(&["Envelope", "message", "tag"]));
+        let spelled = [wire[tag.span.start], wire[tag.span.start + 1]];
+        assert_eq!(tag.span.len(), 2);
+        assert_eq!(tag.value, Kept::Number(u16::from_be_bytes(spelled).into()));
+
+        // Everything after the tag is under the choice's name.
+        let name = match envelope.message {
+            Message::Ping(_) => "Ping",
+            Message::Note(_) => "Note",
+            Message::Batch(_) => "Batch",
+            Message::Failed(..) => "Failed",
+            Message::Other(..) => "Other",
+        };
+        let message = tree.group(&path(&["Envelope", "message"]));
+        let mut after = 0;
+        for leaf in &tree.leaves {
+            if leaf.span.start >= tag.span.end && leaf.span.end <= message.end {
+                assert_eq!(leaf.path.get(2), Some(&Name::Is(name)), "{:?}", leaf.path);
+                after += 1;
+            }
+        }
+        assert!(after > 0, "the choice shows at least one field");
     }
 }

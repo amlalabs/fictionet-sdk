@@ -25,7 +25,7 @@
 
 use std::collections::VecDeque;
 
-use fictionet_buf::Fork;
+use crate::fork::{Fork, Forking};
 
 mod packet;
 mod table;
@@ -39,7 +39,7 @@ pub use table::Table;
 const NONE: u32 = u32::MAX;
 
 /// The sizes slabs come in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Size {
     /// 128 bytes.
     Small,
@@ -120,7 +120,7 @@ impl<T: Copy> PerSize<T> {
 }
 
 /// Who is charged. An account has a limit and may sit under another.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AccountId {
     index: u32,
     life: u32,
@@ -182,6 +182,16 @@ impl Buffer {
         }
     }
 
+    /// A second buffer with a copy of this one's bytes, in a whole slab
+    /// of the same size, with the same room in front of them. The account
+    /// that holds this buffer holds the copy and is charged for it.
+    /// Nothing, with nothing changed, when that account has no room or
+    /// the memory has no slab.
+    #[inline]
+    pub fn copy<B: Backing>(&self, mem: &mut Mem<B>) -> Option<Buffer> {
+        mem.copy(self)
+    }
+
     fn twin(&self) -> Buffer {
         Buffer {
             record: self.record,
@@ -192,18 +202,18 @@ impl Buffer {
     }
 }
 
-/// A buffer forks to the same id: in the fork of its world's memory
-/// ([`Mem::fork`]) that id names the copy of its bytes, held by the copy
-/// of its account.
+/// A buffer is not `Clone`. Its one copy with the same id is the one a
+/// copy of its world holds: in the copy of the memory ([`Mem::fork`])
+/// that id names the copy of its bytes, held by the copy of its account.
 impl Fork for Buffer {
-    fn fork(&self) -> Self {
+    fn fork(&self, _: &Forking) -> Self {
         self.twin()
     }
 }
 
 /// Bytes of a buffer someone else holds. It owns nothing. Once the buffer
 /// is given back, the view reads as empty.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct View {
     record: u32,
     life: u32,
@@ -408,62 +418,99 @@ impl Waiter {
     }
 }
 
-#[derive(Debug)]
-enum Backing<'a> {
-    Heap { bytes: Vec<u8>, limit: usize },
-    Fixed(&'a mut [u8]),
+/// Where an allocator's bytes come from: the heap ([`Heap`]) or memory
+/// the caller hands over ([`Fixed`]). A machine is stepped with a
+/// `Mem<B>` for any `B`, so it never names one.
+pub trait Backing {
+    /// The bytes that exist so far.
+    fn all(&self) -> &[u8];
+
+    /// The bytes that exist so far, to write.
+    fn all_mut(&mut self) -> &mut [u8];
+
+    /// The most bytes there can be.
+    fn limit(&self) -> usize;
+
+    /// Makes the bytes up to `end` exist. False when the backing is too
+    /// small.
+    fn reach(&mut self, end: usize) -> bool;
 }
 
-impl Backing<'_> {
+/// Bytes from the heap, taken as they are needed, up to a limit.
+#[derive(Debug)]
+pub struct Heap {
+    bytes: Vec<u8>,
+    limit: usize,
+}
+
+impl Backing for Heap {
     #[inline]
     fn all(&self) -> &[u8] {
-        match self {
-            Backing::Heap { bytes, .. } => bytes,
-            Backing::Fixed(bytes) => bytes,
-        }
+        &self.bytes
     }
 
     #[inline]
     fn all_mut(&mut self) -> &mut [u8] {
-        match self {
-            Backing::Heap { bytes, .. } => bytes,
-            Backing::Fixed(bytes) => bytes,
-        }
+        &mut self.bytes
     }
 
     fn limit(&self) -> usize {
-        match self {
-            Backing::Heap { limit, .. } => *limit,
-            Backing::Fixed(bytes) => bytes.len(),
-        }
+        self.limit
     }
 
-    /// Makes the bytes up to `end` exist. False when the backing is too
-    /// small.
     fn reach(&mut self, end: usize) -> bool {
-        match self {
-            Backing::Heap { bytes, limit } => {
-                if end > *limit {
-                    return false;
-                }
-                if end > bytes.len() {
-                    if bytes.try_reserve(end - bytes.len()).is_err() {
-                        return false;
-                    }
-                    bytes.resize(end, 0);
-                }
-                true
-            }
-            Backing::Fixed(bytes) => end <= bytes.len(),
+        if end > self.limit {
+            return false;
         }
+        if end > self.bytes.len() {
+            if self.bytes.try_reserve(end - self.bytes.len()).is_err() {
+                return false;
+            }
+            self.bytes.resize(end, 0);
+        }
+        true
+    }
+}
+
+/// Memory the caller handed over, all of it there from the start. The
+/// allocator owns it until [`Mem::into_backing`] hands it back.
+#[derive(Debug)]
+pub struct Fixed {
+    bytes: Box<[u8]>,
+}
+
+impl Fixed {
+    /// The memory that was handed over.
+    pub fn bytes(self) -> Box<[u8]> {
+        self.bytes
+    }
+}
+
+impl Backing for Fixed {
+    #[inline]
+    fn all(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    #[inline]
+    fn all_mut(&mut self) -> &mut [u8] {
+        &mut self.bytes
+    }
+
+    fn limit(&self) -> usize {
+        self.bytes.len()
+    }
+
+    fn reach(&mut self, end: usize) -> bool {
+        end <= self.bytes.len()
     }
 }
 
 /// The allocator of one world, or of one sub-world that wants its own
 /// memory.
 #[derive(Debug)]
-pub struct Mem<'a> {
-    backing: Backing<'a>,
+pub struct Mem<B> {
+    backing: B,
     /// The bytes of the backing cut into slabs so far.
     carved: usize,
     slabs: Vec<Slab>,
@@ -483,24 +530,27 @@ pub struct Mem<'a> {
     paths: Vec<Vec<u32>>,
 }
 
-impl Mem<'static> {
+impl Mem<Heap> {
     /// An allocator that takes up to `limit` bytes from the heap, as they
     /// are needed.
     pub fn heap(limit: usize) -> Self {
-        Mem::over(Backing::Heap {
+        Mem::over(Heap {
             bytes: Vec::new(),
             limit,
         })
     }
 }
 
-impl<'a> Mem<'a> {
-    /// An allocator over memory the caller owns.
-    pub fn fixed(bytes: &'a mut [u8]) -> Self {
-        Mem::over(Backing::Fixed(bytes))
+impl Mem<Fixed> {
+    /// An allocator over memory the caller hands over. [`Mem::into_backing`] hands
+    /// it back.
+    pub fn fixed(bytes: Box<[u8]>) -> Self {
+        Mem::over(Fixed { bytes })
     }
+}
 
-    fn over(backing: Backing<'a>) -> Self {
+impl<B: Backing> Mem<B> {
+    fn over(backing: B) -> Self {
         let root = Account {
             parent: NONE,
             limit: backing.limit(),
@@ -1114,6 +1164,28 @@ impl<'a> Mem<'a> {
         })
     }
 
+    /// A second buffer with a copy of a buffer's bytes: [`Buffer::copy`].
+    fn copy(&mut self, buffer: &Buffer) -> Option<Buffer> {
+        let (from, end) = self.range(buffer.record, buffer.life, buffer.off, buffer.len)?;
+        let record = self.record(buffer.record, buffer.life)?;
+        let size = self.slabs.get(record.slab as usize)?.size;
+        let holder = self.holder(buffer)?;
+        let mut copy = self.grant(holder, size)?;
+        let to = self
+            .range(copy.record, copy.life, buffer.off, buffer.len)
+            .map(|(to, _)| to)
+            .filter(|&to| {
+                end <= self.backing.all().len() && to <= self.backing.all().len() - (end - from)
+            });
+        let Some(to) = to else {
+            self.free(copy);
+            return None;
+        };
+        self.backing.all_mut().copy_within(from..end, to);
+        (copy.off, copy.len) = (buffer.off, buffer.len);
+        Some(copy)
+    }
+
     /// Closes an account: gives back every buffer and every charge it and
     /// the accounts under it hold, and forgets their waiters. Returns the
     /// bytes given back.
@@ -1349,7 +1421,7 @@ impl<'a> Mem<'a> {
         count
     }
 
-    fn twin<'b>(&self, backing: Backing<'b>) -> Mem<'b> {
+    fn twin<C>(&self, backing: C) -> Mem<C> {
         Mem {
             backing,
             carved: self.carved,
@@ -1366,24 +1438,51 @@ impl<'a> Mem<'a> {
         }
     }
 
-    /// A copy of the memory on the heap, for a fork of its world. Every
-    /// buffer id and account id means the same in the copy.
-    pub fn fork(&self) -> Mem<'static> {
-        self.twin(Backing::Heap {
+    /// A copy of the memory on the heap.
+    fn on_heap(&self) -> Mem<Heap> {
+        self.twin(Heap {
             bytes: self.backing.all().to_vec(),
             limit: self.backing.limit(),
         })
     }
 
-    /// A copy of the memory over other memory the caller owns. Nothing
-    /// when that memory is smaller than this one's.
-    pub fn fork_onto<'b>(&self, bytes: &'b mut [u8]) -> Option<Mem<'b>> {
+    /// A copy of the memory over `bytes`. Hands them back when they are
+    /// fewer than this memory's.
+    fn onto(&self, mut bytes: Box<[u8]>) -> Result<Mem<Fixed>, Box<[u8]>> {
         if bytes.len() < self.backing.limit() {
-            return None;
+            return Err(bytes);
         }
-        let used = self.backing.all().get(..self.carved)?;
-        bytes.get_mut(..self.carved)?.copy_from_slice(used);
-        Some(self.twin(Backing::Fixed(bytes)))
+        match (
+            self.backing.all().get(..self.carved),
+            bytes.get_mut(..self.carved),
+        ) {
+            (Some(used), Some(copy)) => copy.copy_from_slice(used),
+            _ => return Err(bytes),
+        }
+        Ok(self.twin(Fixed { bytes }))
+    }
+
+    /// A fork of a world: a copy of the memory on the heap, and the copy
+    /// of `root`, the machines that live in it. Every buffer id and
+    /// account id means the same in the copy.
+    pub fn fork<R: Fork>(&self, root: &R) -> (Mem<Heap>, R) {
+        (self.on_heap(), root.fork(&Forking::new()))
+    }
+
+    /// A fork of a world over other memory the caller hands over. Hands
+    /// that memory back when it is smaller than this one's.
+    pub fn fork_onto<R: Fork>(
+        &self,
+        bytes: Box<[u8]>,
+        root: &R,
+    ) -> Result<(Mem<Fixed>, R), Box<[u8]>> {
+        Ok((self.onto(bytes)?, root.fork(&Forking::new())))
+    }
+
+    /// Ends the memory and hands its backing back. Every buffer id and
+    /// account id is dead from here on.
+    pub fn into_backing(self) -> B {
+        self.backing
     }
 
     /// Counts the ledger again from nothing and says what does not add

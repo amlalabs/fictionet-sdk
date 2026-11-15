@@ -6,7 +6,7 @@
 //! and at rest all of them have come out of the machine that was chosen.
 
 use fictionet_core::{
-    Cx, Either, Gives, In, Input, Machine, Mem, Next, Out, Output, Rise, Side, Takes,
+    Backing, Cx, Either, Gives, In, Input, Machine, Mem, Next, Out, Output, Rise, Side, Takes,
 };
 
 use crate::facts::from_the_choice;
@@ -69,10 +69,10 @@ fn bytes_that_wait_for_an_either_to_choose_all_arrive_in_order() {
 struct Eager;
 
 impl Twist<Fork2> for Eager {
-    fn step(
+    fn step<B: Backing>(
         &mut self,
         root: &mut Fork2,
-        mem: &mut Mem<'_>,
+        mem: &mut Mem<B>,
         cx: &mut Cx,
         input: In<Fork2>,
     ) -> Out<Fork2> {

@@ -3,13 +3,13 @@
 use core::cmp::Ordering;
 use core::fmt::Debug;
 
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
 use crate::kind::{Held, Lossy, Rise, Tells, Told};
 use crate::machine::{
     Cx, Gave, Gives, In, Input, Machine, Never, Next, NextOf, Out, Output, Side, TURN, Takes, Time,
 };
-use crate::mem::{AccountId, Mem, Table};
+use crate::mem::{AccountId, Backing, Mem, Table};
 
 /// No place: the end of a line, or an empty free list.
 const NONE: u32 = u32::MAX;
@@ -60,7 +60,7 @@ impl Line {
 
 /// A line's two ends, or a child's two neighbors in a line. A line's
 /// `next` is its head and its `prev` is its tail.
-#[derive(Clone, Copy, Fork)]
+#[derive(Clone, Copy)]
 struct Link {
     prev: u32,
     next: u32,
@@ -72,7 +72,7 @@ const LOOSE: Link = Link {
 };
 
 /// One link for each line.
-#[derive(Clone, Copy, Fork)]
+#[derive(Clone, Copy)]
 struct Links {
     run: Link,
     down: Link,
@@ -115,6 +115,7 @@ impl Links {
 #[derive(Fork)]
 struct Seat<K, C: Machine> {
     key: K,
+    #[fork]
     child: C,
     /// What the child last said.
     next: NextOf<C>,
@@ -147,13 +148,14 @@ impl<K, C: Machine> Seat<K, C> {
 #[derive(Fork)]
 enum Slot<K, C: Machine> {
     Vacant { next: u32 },
-    Full(Seat<K, C>),
+    Full(#[fork] Seat<K, C>),
 }
 
 /// The storage of an `Each`, drawn from the allocator.
 #[derive(Fork)]
 struct Rows<K, C: Machine> {
     /// The table: a child or a hole at each place.
+    #[fork]
     slots: Table<Slot<K, C>>,
     /// The places of the children, in key order.
     index: Table<u32>,
@@ -169,6 +171,14 @@ pub trait Maker<K, C> {
     /// own account and path. A child that needs memory takes it in its
     /// first step, which it is given at once.
     fn make(&mut self, key: &K, cx: &Cx) -> Option<C>;
+}
+
+/// How a [`By`] reads the key of what arrives from below. It is a trait
+/// and not a function because it reads the memory, whatever that is
+/// backed by.
+pub trait Route<K, T> {
+    /// The key of `item`, or nothing to drop it.
+    fn route<B: Backing>(&self, mem: &Mem<B>, item: &T) -> Option<K>;
 }
 
 /// For an [`Each`] on a side that may lose things: `route` reads the key
@@ -197,25 +207,6 @@ pub struct Keys<M>(pub M);
 /// other takes.
 #[derive(Clone, Copy, Debug)]
 pub struct Among<M>(pub M);
-
-/// The functions of a maker are code, and a fork gets a clone of them.
-impl<R: Clone, M: Clone> Fork for By<R, M> {
-    fn fork(&self) -> Self {
-        self.clone()
-    }
-}
-
-impl<M: Clone> Fork for Keys<M> {
-    fn fork(&self) -> Self {
-        self.clone()
-    }
-}
-
-impl<M: Clone> Fork for Among<M> {
-    fn fork(&self) -> Self {
-        self.clone()
-    }
-}
 
 impl<K, C, R, M: FnMut(&K, &Cx) -> Option<C>> Maker<K, C> for By<R, M> {
     const AMONG: bool = false;
@@ -254,6 +245,7 @@ impl<K, C, M: FnMut(&K, &Cx) -> Option<C>> Maker<K, C> for Among<M> {
 pub struct Each<K, Make, C: Machine> {
     make: Make,
     /// Nothing until the first step, which opens the account.
+    #[fork]
     rows: Option<Rows<K, C>>,
     /// The first hole in the table.
     free: u32,
@@ -510,14 +502,14 @@ impl<K: Copy + Ord, Make, C: Machine> Each<K, Make, C> {
     /// Ends a child where it stands: takes it out of the table and closes
     /// its account, which gives back every buffer it held. The child is
     /// not stepped. It is returned as it was.
-    pub fn end(&mut self, key: &K, mem: &mut Mem<'_>) -> Option<C> {
+    pub fn end<B: Backing>(&mut self, key: &K, mem: &mut Mem<B>) -> Option<C> {
         let slot = self.lookup(key)?;
         self.remove(slot, mem)
     }
 
     /// Takes a child out of the lines, the heap, the index and the table,
     /// and closes its account.
-    fn remove(&mut self, slot: u32, mem: &mut Mem<'_>) -> Option<C> {
+    fn remove<B: Backing>(&mut self, slot: u32, mem: &mut Mem<B>) -> Option<C> {
         let seat = self.seat(slot)?;
         let (key, heap_at) = (seat.key, seat.heap_at as usize);
         for line in Line::ALL {
@@ -565,7 +557,7 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
     /// After a child was stepped or told something: removes it if it is
     /// finished, and otherwise puts it in exactly the lines whose
     /// conditions hold for it.
-    fn note(&mut self, slot: u32, mem: &mut Mem<'_>, cx: &mut Cx) {
+    fn note<B: Backing>(&mut self, slot: u32, mem: &mut Mem<B>, cx: &mut Cx) {
         let Some(seat) = self.seat(slot) else {
             return;
         };
@@ -608,7 +600,7 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
     }
 
     /// Sets or clears one of the bits a child's sides were told.
-    fn tell(&mut self, slot: u32, bit: u8, on: bool, mem: &mut Mem<'_>, cx: &mut Cx) {
+    fn tell<B: Backing>(&mut self, slot: u32, bit: u8, on: bool, mem: &mut Mem<B>, cx: &mut Cx) {
         if let Some(seat) = self.seat_mut(slot) {
             if on {
                 seat.told |= bit;
@@ -644,7 +636,13 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
     /// the account that holds it, and a child's account can be closed the
     /// moment the child is gone. A child whose time changed is moved to
     /// where it now belongs in the heap.
-    fn run(&mut self, slot: u32, input: In<C>, mem: &mut Mem<'_>, cx: &mut Cx) -> Out<C> {
+    fn run<B: Backing>(
+        &mut self,
+        slot: u32,
+        input: In<C>,
+        mem: &mut Mem<B>,
+        cx: &mut Cx,
+    ) -> Out<C> {
         let Some(seat) = self.seat_mut(slot) else {
             return Output::of(Next::IDLE);
         };
@@ -700,7 +698,7 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
     }
 
     /// The place of a key's child, making the child when the key is new.
-    fn open(&mut self, key: K, mem: &mut Mem<'_>, cx: &mut Cx) -> Option<u32> {
+    fn open<B: Backing>(&mut self, key: K, mem: &mut Mem<B>, cx: &mut Cx) -> Option<u32> {
         let at = match self.find(&key) {
             Ok(at) => return self.indexed(at),
             Err(at) => at,
@@ -715,7 +713,13 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
     /// Makes the child of a new key, whose place in the index is `at`.
     /// The room for it in the table, the index and the heap is taken
     /// first, so a child that exists always has its place in all three.
-    fn make_at(&mut self, key: K, at: usize, mem: &mut Mem<'_>, cx: &mut Cx) -> Option<u32> {
+    fn make_at<B: Backing>(
+        &mut self,
+        key: K,
+        at: usize,
+        mem: &mut Mem<B>,
+        cx: &mut Cx,
+    ) -> Option<u32> {
         if self.rows.is_none() {
             let account = mem.open(cx.account, self.limit)?;
             self.rows = Some(Rows {
@@ -800,7 +804,7 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
 
     /// Tells the time to the children whose time has come, and then to
     /// the children with work left over. Each child is told at most once.
-    fn tick(&mut self, mem: &mut Mem<'_>, cx: &mut Cx) {
+    fn tick<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
         self.pass = self.pass.wrapping_add(1);
         let pass = self.pass;
         while let Some(slot) = self.heap_at(0) {
@@ -834,7 +838,7 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
 
     /// Sends "try again" on to the child at the next place of the way to
     /// the machine that waited.
-    fn retry(&mut self, mem: &mut Mem<'_>, cx: &mut Cx) {
+    fn retry<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
         if let Some(&slot) = cx.to.keys().get(cx.path.keys().len()) {
             self.run(slot, Input::Retry, mem, cx);
         }
@@ -843,12 +847,12 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
     /// Something from a keyed side. `bit` is the bit for that side, and
     /// `input` makes a child's input of what the side carried. Returns the
     /// bytes the child used.
-    fn keyed<T>(
+    fn keyed<T, B: Backing>(
         &mut self,
         told: Told<K, T>,
         bit: u8,
         input: impl FnOnce(T) -> In<C>,
-        mem: &mut Mem<'_>,
+        mem: &mut Mem<B>,
         cx: &mut Cx,
     ) -> usize {
         match told {
@@ -880,10 +884,10 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
     /// A pull on a keyed lower side. Without a key: says which child has
     /// something. With a key: gives that child's next thing, or says its
     /// line is dry.
-    fn pull_down_keyed(
+    fn pull_down_keyed<B: Backing>(
         &mut self,
         pick: Option<K>,
-        mem: &mut Mem<'_>,
+        mem: &mut Mem<B>,
         cx: &mut Cx,
     ) -> Option<Told<K, C::ToBelow>> {
         let Some(key) = pick else {
@@ -907,10 +911,10 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
     /// A pull on the keyed upper side. Without a key: gives a fact that is
     /// at the head of a child's line, or says which child has something.
     /// With a key: gives that child's next thing, or says its line is dry.
-    fn pull_up_keyed(
+    fn pull_up_keyed<B: Backing>(
         &mut self,
         pick: Option<K>,
-        mem: &mut Mem<'_>,
+        mem: &mut Mem<B>,
         cx: &mut Cx,
     ) -> Option<Told<K, C::ToAbove>> {
         let Some(key) = pick else {
@@ -959,10 +963,10 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
 
 impl<K, R, M, C> Machine for Each<K, By<R, M>, C>
 where
-    K: Copy + Ord + Debug + Fork,
+    K: Copy + Ord + Debug,
     C: Machine<LowerKey = Never>,
     C::FromBelow: Lossy + Tells<C::Fact>,
-    R: Fn(&Mem<'_>, &C::FromBelow) -> Option<K>,
+    R: Route<K, C::FromBelow>,
     M: FnMut(&K, &Cx) -> Option<C>,
 {
     type FromBelow = C::FromBelow;
@@ -973,12 +977,16 @@ where
     type UpperKey = K;
     type Fact = C::Fact;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
             Input::Below(item) => {
-                let slot = (self.make.route)(&*mem, &item).and_then(|key| self.open(key, mem, cx));
+                let slot = self
+                    .make
+                    .route
+                    .route(&*mem, &item)
+                    .and_then(|key| self.open(key, mem, cx));
                 let taker = slot.filter(|&slot| {
                     self.seat(slot).is_some_and(|seat| {
                         (seat.next.below.takes != Takes::Nothing || item.fact().is_some())
@@ -1037,7 +1045,7 @@ where
 
 impl<K, M, C> Machine for Each<K, Keys<M>, C>
 where
-    K: Copy + Ord + Debug + Fork,
+    K: Copy + Ord + Debug,
     C: Machine,
     M: FnMut(&K, &Cx) -> Option<C>,
 {
@@ -1049,7 +1057,7 @@ where
     type UpperKey = K;
     type Fact = C::Fact;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -1090,7 +1098,7 @@ where
 
 impl<K, M, C, T, F> Each<K, Among<M>, C>
 where
-    K: Copy + Ord + Debug + Fork,
+    K: Copy + Ord + Debug,
     T: Held,
     C: Machine<FromAbove = Told<K, T>, ToAbove = Told<K, Rise<T, F>>, UpperKey = K>,
     M: FnMut(&K, &Cx) -> Option<C>,
@@ -1103,7 +1111,7 @@ where
     /// its turn, and asking a key with no child costs the asker one. A
     /// fact a child tells is for nothing above the `Each`, and is counted
     /// as dropped.
-    fn carry(&mut self, mem: &mut Mem<'_>, cx: &mut Cx) {
+    fn carry<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
         loop {
             let teller = self.lines.of(Line::Up).next;
             let asker = self.lines.of(Line::Above).next;
@@ -1150,7 +1158,7 @@ where
 
 impl<K, M, C, T, F> Machine for Each<K, Among<M>, C>
 where
-    K: Copy + Ord + Debug + Fork,
+    K: Copy + Ord + Debug,
     T: Held,
     C: Machine<FromAbove = Told<K, T>, ToAbove = Told<K, Rise<T, F>>, UpperKey = K>,
     M: FnMut(&K, &Cx) -> Option<C>,
@@ -1163,7 +1171,7 @@ where
     type UpperKey = Never;
     type Fact = C::Fact;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
