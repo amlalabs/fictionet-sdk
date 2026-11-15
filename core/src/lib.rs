@@ -1,11 +1,15 @@
 #![no_std]
 //! Machines pull only what they can take. A world connects them by calls.
 
+extern crate alloc;
+
 mod entropy;
 mod kind;
+mod timers;
 
 pub use entropy::{Label, Stream};
 pub use kind::Bytes;
+pub use timers::{TimerHeap, TimerList, Timers};
 
 /// A moment on the world's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
