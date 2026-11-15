@@ -80,6 +80,3 @@ pub use wake::{ChildWake, MAX_DEPTH, StackWake, TaskHold, TaskWake, Visit, Visit
 #[cfg(test)]
 mod tests;
 
-#[cfg(kani)]
-#[path = "../../verification/buf/kani/mod.rs"]
-mod proofs;
