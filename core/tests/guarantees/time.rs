@@ -5,9 +5,9 @@
 //! the earliest time any pipe running inside it last asked for, and no
 //! time when none asked.
 
-use fictionet_core::{Cx, In, Keyed, Machine, Out, Over, Then, Time};
+use fictionet_core::{Cx, In, Machine, Mem, Out, Over, Then, Time};
 
-use crate::kit::{Bent, Broke, Lend, Limits, Look, Note, OneLine, Pipe, Twist, TwoLines};
+use crate::kit::{Bent, Broke, Lent, LentByKey, Limits, Look, OneLine, Pipe, Twist, TwoLines};
 use crate::{Fork2, HEAD, Handover, Make, Stack, breaks, fork2, holds, table};
 
 const LIMITS: Limits = Limits {
@@ -34,13 +34,13 @@ fn then() -> Handover {
     Then::new(Pipe::new().head(HEAD).delay(4), stack())
 }
 
-fn child(key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Pipe> {
+fn child(key: &u8, _cx: &Cx) -> Option<Pipe> {
     Some(Pipe::new().delay(if *key == 1 { 5 } else { 3 }))
 }
 
 fn earliest<R>(world: &OneLine<R>) -> Option<Broke>
 where
-    R: Machine<Lower = Lend, Upper = Lend, Fact = Note> + fictionet_core::Fork + Look,
+    R: Lent + fictionet_core::Fork + Look,
 {
     let wanted = world.pipes().iter().filter_map(|pipe| pipe.said).min();
     (world.next.at != wanted).then_some(Broke::Late)
@@ -49,7 +49,7 @@ where
 /// Two pipes want two different times.
 fn two_times<R>(world: &OneLine<R>) -> bool
 where
-    R: Machine<Lower = Lend, Upper = Lend, Fact = Note> + fictionet_core::Fork + Look,
+    R: Lent + fictionet_core::Fork + Look,
 {
     let mut times: Vec<Time> = world.pipes().iter().filter_map(|pipe| pipe.said).collect();
     times.dedup();
@@ -60,7 +60,7 @@ where
 /// different times.
 fn two_times_after<R>(world: &OneLine<R>) -> bool
 where
-    R: Machine<Lower = Lend, Upper = Lend, Fact = Note> + fictionet_core::Fork + Look,
+    R: Lent + fictionet_core::Fork + Look,
 {
     world.pipes().len() == 2 && two_times(world)
 }
@@ -85,9 +85,7 @@ fn then_reports_the_time_of_the_machine_that_runs() {
 
 fn earliest_each<R>(world: &TwoLines<R>) -> Option<Broke>
 where
-    R: Machine<Lower = Keyed<u8, Lend>, Upper = Keyed<u8, Lend>, Fact = Note>
-        + fictionet_core::Fork
-        + Look,
+    R: LentByKey + fictionet_core::Fork + Look,
 {
     let wanted = (0..world.lines.len())
         .flat_map(|at| world.pipes(at))
@@ -99,9 +97,7 @@ where
 /// The two children want two different times.
 fn two_children<R>(world: &TwoLines<R>) -> bool
 where
-    R: Machine<Lower = Keyed<u8, Lend>, Upper = Keyed<u8, Lend>, Fact = Note>
-        + fictionet_core::Fork
-        + Look,
+    R: LentByKey + fictionet_core::Fork + Look,
 {
     let said = |at| world.pipes(at).first().and_then(|pipe| pipe.said);
     matches!((said(0), said(1)), (Some(one), Some(other)) if one != other)
@@ -128,8 +124,8 @@ fn each_reports_the_earliest_of_its_children() {
 struct Late;
 
 impl<R: Machine> Twist<R> for Late {
-    fn step(&mut self, root: &mut R, cx: &mut Cx<'_, '_>, input: In<R>) -> Out<R> {
-        let mut out = root.step(cx, input);
+    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
+        let mut out = root.step(mem, cx, input);
         out.next.at = out.next.at.map(|at| Time(at.0 + 1));
         out
     }
@@ -140,8 +136,14 @@ impl<R: Machine> Twist<R> for Late {
 struct UpperOnly;
 
 impl Twist<Stack> for UpperOnly {
-    fn step(&mut self, root: &mut Stack, cx: &mut Cx<'_, '_>, input: In<Stack>) -> Out<Stack> {
-        let mut out = root.step(cx, input);
+    fn step(
+        &mut self,
+        root: &mut Stack,
+        mem: &mut Mem<'_>,
+        cx: &mut Cx,
+        input: In<Stack>,
+    ) -> Out<Stack> {
+        let mut out = root.step(mem, cx, input);
         out.next.at = root.upper.said;
         out
     }

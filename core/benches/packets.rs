@@ -10,8 +10,8 @@
 use divan::counter::ItemsCount;
 use divan::{AllocProfiler, Bencher};
 use fictionet_core::{
-    Buffer, By, Cx, Driver, Each, Frames, Gave, Gives, Input, Machine, Mem, Messages, Never, Next,
-    Out, Output, Over, Rise, Side, Takes, Time,
+    Buffer, By, Cx, Driver, Each, Gave, Gives, In, Input, Machine, Mem, Never, Next, Out, Output,
+    Over, Rise, Side, Takes, Time, frames, messages,
 };
 
 #[global_allocator]
@@ -27,8 +27,6 @@ const MEMORY: usize = 1 << 16;
 /// The header the lower machine of the `Over` takes off on the way up and
 /// writes back, into the room that left, on the way down.
 const HEADER: [u8; 4] = [0xF1, 0xC7, 0x10, 0x4E];
-
-type Shut = Messages<Never, Never>;
 
 fn main() {
     divan::main();
@@ -50,17 +48,21 @@ struct Turn {
 }
 
 impl Machine for Turn {
-    type Lower = Frames;
-    type Upper = Shut;
+    type FromBelow = frames::Up<Never>;
+    type ToBelow = frames::Down;
+    type FromAbove = messages::Down<Never>;
+    type ToAbove = messages::Up<Never, Never>;
+    type LowerKey = Never;
+    type UpperKey = Never;
     type Fact = Never;
 
-    fn step(&mut self, cx: &mut Cx<'_, '_>, input: Input<Frames, Shut, Never>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(frame)) => {
                 self.seen += 1;
                 if let Some(untaken) = self.held.replace(frame) {
-                    cx.mem.free(untaken);
+                    mem.free(untaken);
                 }
             }
             Input::Below(Rise::Fact(never)) | Input::Above(never) => match never {},
@@ -92,29 +94,33 @@ struct Shim {
 }
 
 impl Machine for Shim {
-    type Lower = Frames;
-    type Upper = Frames;
+    type FromBelow = frames::Up<Never>;
+    type ToBelow = frames::Down;
+    type FromAbove = frames::Down;
+    type ToAbove = frames::Up<Never>;
+    type LowerKey = Never;
+    type UpperKey = Never;
     type Fact = Never;
 
-    fn step(&mut self, cx: &mut Cx<'_, '_>, input: Input<Frames, Frames, Never>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(mut frame)) => {
-                if cx.mem.bytes(&frame).starts_with(&HEADER) && self.up.is_none() {
+                if mem.bytes(&frame).starts_with(&HEADER) && self.up.is_none() {
                     frame.skip(HEADER.len());
                     self.up = Some(frame);
                 } else {
                     self.dropped += 1;
-                    cx.mem.free(frame);
+                    mem.free(frame);
                 }
             }
             Input::Below(Rise::Fact(never)) => match never {},
             Input::Above(mut frame) => {
-                if cx.mem.prepend(&mut frame, &HEADER) && self.down.is_none() {
+                if mem.prepend(&mut frame, &HEADER) && self.down.is_none() {
                     self.down = Some(frame);
                 } else {
                     self.dropped += 1;
-                    cx.mem.free(frame);
+                    mem.free(frame);
                 }
             }
             Input::PullUp(_) => {
@@ -141,7 +147,7 @@ impl Machine for Shim {
 }
 
 type Route = fn(&Mem<'_>, &Rise<Buffer, Never>) -> Option<u8>;
-type Make = fn(&u8, &mut Cx<'_, '_>) -> Option<Turn>;
+type Make = fn(&u8, &Cx) -> Option<Turn>;
 type Children = Each<u8, By<Route, Make>, Turn>;
 type Stack = Over<Turn, Shim>;
 
@@ -153,7 +159,7 @@ fn route(mem: &Mem<'_>, up: &Rise<Buffer, Never>) -> Option<u8> {
     }
 }
 
-fn make(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Turn> {
+fn make(_key: &u8, _cx: &Cx) -> Option<Turn> {
     Some(Turn::default())
 }
 
@@ -182,7 +188,10 @@ fn frames() -> Vec<Vec<u8>> {
 
 /// Sends every frame into the world, one driver step for each, and counts
 /// the bytes that come back.
-fn send<R: Machine<Lower = Frames>>(driver: &mut Driver<'_, R>, frames: &[Vec<u8>]) -> usize {
+fn send<R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>>(
+    driver: &mut Driver<'_, R>,
+    frames: &[Vec<u8>],
+) -> usize {
     let mut back = 0usize;
     for frame in frames {
         driver.step(Time(0), [frame.as_slice()], |sent| back += sent.len());
@@ -193,7 +202,10 @@ fn send<R: Machine<Lower = Frames>>(driver: &mut Driver<'_, R>, frames: &[Vec<u8
 /// Measures the world in its steady state: one sample's frames go through
 /// it before the first measured sample, so every slab, record and table
 /// row the samples use exists already.
-fn measure<R: Machine<Lower = Frames>>(bencher: Bencher, mut driver: Driver<'_, R>) {
+fn measure<R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>>(
+    bencher: Bencher,
+    mut driver: Driver<'_, R>,
+) {
     let frames = frames();
     send(&mut driver, &frames);
     bencher
@@ -225,7 +237,9 @@ fn up_and_down_an_over_on_fixed_memory(bencher: Bencher) {
 
 /// Every frame sent comes back once, unchanged and in order, and the
 /// world then holds nothing.
-fn comes_back<R: Machine<Lower = Frames>>(driver: &mut Driver<'_, R>) {
+fn comes_back<R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>>(
+    driver: &mut Driver<'_, R>,
+) {
     let frames = frames();
     let mut back = Vec::new();
     for frame in &frames {

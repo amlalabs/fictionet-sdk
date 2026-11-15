@@ -7,9 +7,9 @@
 //! and where bytes wait for a pipe with room the `Each` has said it wants
 //! another turn. The turns then come to an end.
 
-use fictionet_core::{Cx, In, Keyed, Machine, Out, Over, TURN};
+use fictionet_core::{Cx, In, Machine, Mem, Out, Over, TURN};
 
-use crate::kit::{Bent, Broke, Lend, Limits, Look, Note, Pipe, Twist, TwoLines};
+use crate::kit::{Bent, Broke, LentByKey, Limits, Look, Pipe, Twist, TwoLines};
 use crate::{Make, Stack, breaks, holds, table};
 
 const LIMITS: Limits = Limits {
@@ -23,19 +23,17 @@ fn slow() -> Pipe {
     Pipe::new().cap(1_000).sip(1)
 }
 
-fn pipe(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Pipe> {
+fn pipe(_key: &u8, _cx: &Cx) -> Option<Pipe> {
     Some(slow())
 }
 
-fn stack(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Stack> {
+fn stack(_key: &u8, _cx: &Cx) -> Option<Stack> {
     Some(Over::new(slow(), slow()))
 }
 
 fn fair<R>(world: &TwoLines<R>) -> Option<Broke>
 where
-    R: Machine<Lower = Keyed<u8, Lend>, Upper = Keyed<u8, Lend>, Fact = Note>
-        + fictionet_core::Fork
-        + Look,
+    R: LentByKey + fictionet_core::Fork + Look,
 {
     for (at, line) in world.lines.iter().enumerate() {
         if line.units > TURN {
@@ -57,9 +55,7 @@ where
 /// its sibling was given work in the same turn.
 fn spent<R>(world: &TwoLines<R>) -> bool
 where
-    R: Machine<Lower = Keyed<u8, Lend>, Upper = Keyed<u8, Lend>, Fact = Note>
-        + fictionet_core::Fork
-        + Look,
+    R: LentByKey + fictionet_core::Fork + Look,
 {
     let [one, other] = &world.lines;
     (one.units == TURN && one.waits() && other.units > 0)
@@ -88,11 +84,11 @@ fn each_counts_the_work_a_child_does_inside_itself() {
 struct NoTurns(u64);
 
 impl<R: Machine> Twist<R> for NoTurns {
-    fn step(&mut self, root: &mut R, cx: &mut Cx<'_, '_>, input: In<R>) -> Out<R> {
+    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
         let turn = cx.turn;
         self.0 += 1;
         cx.turn = u64::MAX - self.0;
-        let out = root.step(cx, input);
+        let out = root.step(mem, cx, input);
         cx.turn = turn;
         out
     }
@@ -112,8 +108,8 @@ fn control_an_each_that_never_ends_a_childs_turn_is_caught() {
 struct NoMore;
 
 impl<R: Machine> Twist<R> for NoMore {
-    fn step(&mut self, root: &mut R, cx: &mut Cx<'_, '_>, input: In<R>) -> Out<R> {
-        let mut out = root.step(cx, input);
+    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
+        let mut out = root.step(mem, cx, input);
         out.next.more = false;
         out
     }

@@ -5,10 +5,12 @@
 //! came out on top are the bytes that went in, from the first, in order,
 //! and at rest all of them have come out of the machine that was chosen.
 
-use fictionet_core::{Cx, Either, Gives, In, Input, Machine, Next, Out, Output, Rise, Side, Takes};
+use fictionet_core::{
+    Cx, Either, Gives, In, Input, Machine, Mem, Next, Out, Output, Rise, Side, Takes,
+};
 
 use crate::facts::from_the_choice;
-use crate::kit::{Bent, Broke, Lend, Limits, Look, Note, OneLine, Pipe, Seen, Twist, in_place};
+use crate::kit::{Bent, Broke, Lent, Limits, Look, OneLine, Pipe, Seen, Twist, in_place};
 use crate::{Fork2, Stack, breaks, fork2, holds};
 
 const LIMITS: Limits = Limits {
@@ -25,7 +27,7 @@ fn either() -> Fork2 {
 
 fn kept<R>(world: &OneLine<R>) -> Option<Broke>
 where
-    R: Machine<Lower = Lend, Upper = Lend, Fact = Note> + fictionet_core::Fork + Look,
+    R: Lent + fictionet_core::Fork + Look,
 {
     if let Some(broke) = in_place(&from_the_choice(&world.line.sent), &world.line.seen, false) {
         return Some(broke);
@@ -67,7 +69,13 @@ fn bytes_that_wait_for_an_either_to_choose_all_arrive_in_order() {
 struct Eager;
 
 impl Twist<Fork2> for Eager {
-    fn step(&mut self, root: &mut Fork2, cx: &mut Cx<'_, '_>, input: In<Fork2>) -> Out<Fork2> {
+    fn step(
+        &mut self,
+        root: &mut Fork2,
+        mem: &mut Mem<'_>,
+        cx: &mut Cx,
+        input: In<Fork2>,
+    ) -> Out<Fork2> {
         let taking = Next {
             below: Side {
                 takes: Takes::Next,
@@ -80,7 +88,7 @@ impl Twist<Fork2> for Eager {
         {
             return Output::used(span.len as usize, taking);
         }
-        let out = root.step(cx, input);
+        let out = root.step(mem, cx, input);
         if matches!(root, Either::Open(_)) {
             return Output::of(taking);
         }

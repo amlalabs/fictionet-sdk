@@ -6,7 +6,7 @@ use crate::machines::Echo;
 use crate::stack::CAP;
 use crate::{T0, byte, of_key, run};
 
-fn echo(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Echo> {
+fn echo(_key: &u8, _cx: &Cx) -> Option<Echo> {
     Some(Echo::default())
 }
 
