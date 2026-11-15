@@ -16,6 +16,9 @@ use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
 use fictionet_core::{Piece, SM, Source, Time};
 
+pub mod authentication;
+pub mod exchange;
+
 pub const PORT: u16 = 22;
 pub const MAX_VERSION_LINE: usize = 255;
 pub const MAX_BANNER_LINE: usize = 1024;
