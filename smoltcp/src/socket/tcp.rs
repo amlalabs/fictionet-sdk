@@ -548,6 +548,8 @@ pub struct Socket<'a, O = NoSegments> {
     segment_options: Option<O>,
     /// The options it gave the segment being sent.
     segment_extra: Vec<u8>,
+    /// It asked for an ACK, which the next segment sent carries.
+    ack_asked: bool,
 
 
 }
@@ -615,7 +617,10 @@ pub trait SegmentOptions: Send {
     fn sent(&mut self, segment: &Outgoing<'_>, out: &mut Vec<u8>);
 
     /// Sees a segment the socket took, before its data can be read.
-    fn received(&mut self, segment: &Incoming<'_>);
+    /// Returns whether the socket acknowledges it at once, though it may
+    /// carry no data, as an MPTCP host acknowledges a DATA_FIN (RFC 8684
+    /// section 3.3.3).
+    fn received(&mut self, segment: &Incoming<'_>) -> bool;
 }
 
 
@@ -670,6 +675,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             syn_options: Vec::new(),
             segment_options: None,
             segment_extra: Vec::new(),
+            ack_asked: false,
 
 
         }
@@ -937,6 +943,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.congestion_controller = reno::Reno::new();
         self.syn_options = Vec::new();
         self.segment_options = None;
+        self.ack_asked = false;
 
         {
         }
@@ -1058,8 +1065,14 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 self.set_state(State::FinWait1);
                 self.closed_before_syn_ack = true;
             }
-            State::Established => self.set_state(State::FinWait1),
-            State::CloseWait => self.set_state(State::LastAck),
+            State::Established => {
+                self.start_talking();
+                self.set_state(State::FinWait1);
+            }
+            State::CloseWait => {
+                self.start_talking();
+                self.set_state(State::LastAck);
+            }
             // In the FIN-WAIT-1, FIN-WAIT-2, CLOSING, LAST-ACK, TIME-WAIT and CLOSED states,
             // the transmit half of the connection is already closed, and no further
             // action is needed.
@@ -1069,6 +1082,16 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             | State::TimeWait
             | State::LastAck
             | State::Closed => (),
+        }
+    }
+
+    /// The local endpoint is about to send its FIN. On a socket with nothing
+    /// to send, which may have been quiet for long, the timeout then counts
+    /// from the FIN, as it counts from the first data queued on such a
+    /// socket, and not from the last packet received.
+    fn start_talking(&mut self) {
+        if self.tx_buffer.is_empty() {
+            self.remote_last_ts = None;
         }
     }
 
@@ -1773,7 +1796,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.remote_last_ts = Some(cx.now());
 
         if let Some(segment_options) = self.segment_options.as_mut() {
-            segment_options.received(&Incoming {
+            self.ack_asked |= segment_options.received(&Incoming {
                 seq: repr.seq_number.0 as u32,
                 payload: repr.payload,
                 fin: control == TcpControl::Fin,
@@ -1972,9 +1995,31 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             && (window == self.remote_win_len || sack && window != 0 && self.remote_win_len != 0)
     }
 
+    /// Whether the socket waits for the remote endpoint to answer what it
+    /// sent: its SYN or SYN-ACK, data, its FIN, or, with keep-alive on, a
+    /// keep-alive. Only then does the timeout run, as
+    /// [`set_timeout`](Socket::set_timeout) says. An idle connection
+    /// with neither waits for nothing, as on Linux.
+    fn waits_for_answer(&self) -> bool {
+        match self.state {
+            State::SynSent
+            | State::SynReceived
+            | State::FinWait1
+            | State::Closing
+            | State::LastAck => true,
+            State::Established | State::CloseWait => {
+                !self.tx_buffer.is_empty() || self.keep_alive.is_some()
+            }
+            State::FinWait2 => self.keep_alive.is_some(),
+            State::Listen | State::TimeWait | State::Closed => false,
+        }
+    }
+
     fn timed_out(&self, timestamp: Instant) -> bool {
         match (self.remote_last_ts, self.timeout) {
-            (Some(remote_last_ts), Some(timeout)) => timestamp >= remote_last_ts + timeout,
+            (Some(remote_last_ts), Some(timeout)) => {
+                self.waits_for_answer() && timestamp >= remote_last_ts + timeout
+            }
             (_, _) => false,
         }
     }
@@ -2185,6 +2230,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         let should_send = self.seq_to_transmit(cx)
             || self.ack_to_transmit() && self.delayed_ack_expired(cx.now())
             || self.window_to_update()
+            || self.ack_asked
             || self.state == State::Closed
             || self.timer.should_keep_alive(cx.now())
             || self.timer.should_zero_window_probe(cx.now());
@@ -2385,6 +2431,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.timer.rewind_keep_alive(cx.now(), self.keep_alive);
 
         self.ack_delay_timer = AckDelayTimer::Idle;
+        self.ack_asked = false;
 
         // Leave the rest of the state intact if sending a zero-window probe.
         if is_zero_window_probe {
@@ -2448,6 +2495,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         } else if self.window_to_update() {
             // The receive window has been raised significantly.
             PollAt::Now
+        } else if self.ack_asked {
+            // The segment options asked for an ACK.
+            PollAt::Now
         } else {
             let want_ack = self.ack_to_transmit();
 
@@ -2459,9 +2509,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             };
 
             let timeout_poll_at = match (self.remote_last_ts, self.timeout) {
-                // If we're transmitting or retransmitting data, we need to poll at the moment
+                // If we're waiting for an answer, we need to poll at the moment
                 // when the timeout would expire.
-                (Some(remote_last_ts), Some(timeout)) => PollAt::Time(remote_last_ts + timeout),
+                (Some(remote_last_ts), Some(timeout)) if self.waits_for_answer() => {
+                    PollAt::Time(remote_last_ts + timeout)
+                }
                 // Otherwise we have no timeout.
                 (_, _) => PollAt::Ingress,
             };
