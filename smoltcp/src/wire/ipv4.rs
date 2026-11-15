@@ -1,3 +1,5 @@
+use alloc::vec::Vec;
+
 use byteorder::{ByteOrder, NetworkEndian};
 
 use super::{Error, Result};
@@ -485,10 +487,418 @@ impl<T: AsRef<[u8]>> Packet<T> {
     }
 
     /// Validate the header checksum.
-    ///
     pub fn verify_checksum(&self) -> bool {
         let data = self.buffer.as_ref();
         checksum::data(&data[..self.header_len() as usize]) == !0
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test {
+    use super::*;
+
+    #[test]
+    fn options_decode_known_unknown_and_malformed_without_losing_bytes() {
+        let bytes = [
+            1, 7, 7, 4, 192, 0, 2, 1, 68, 8, 5, 0x20, 0, 0, 0, 42, 222, 3, 9, 7, 3, 0, 1, 254, 8, 4,
+        ];
+        assert_eq!(
+            Ipv4Options::new(&bytes).collect::<Vec<_>>(),
+            vec![
+                Ipv4Option::NoOperation,
+                Ipv4Option::RecordRoute {
+                    pointer: 4,
+                    routes: vec![Address::new(192, 0, 2, 1)]
+                },
+                Ipv4Option::Timestamp {
+                    pointer: 5,
+                    overflow: 2,
+                    timestamps: Ipv4Timestamp::Timestamps(vec![42])
+                },
+                Ipv4Option::Unknown {
+                    kind: 222,
+                    data: vec![9]
+                },
+                Ipv4Option::Malformed {
+                    kind: 7,
+                    data: vec![3, 0]
+                },
+                Ipv4Option::NoOperation,
+                Ipv4Option::Malformed {
+                    kind: 254,
+                    data: vec![8, 4]
+                },
+            ]
+        );
+        assert_eq!(
+            Ipv4Options::new(&[0, 254, 255]).collect::<Vec<_>>(),
+            vec![Ipv4Option::EndOfList]
+        );
+        for bytes in [&[7][..], &[7, 0][..], &[7, 1, 9][..]] {
+            assert_eq!(
+                Ipv4Options::new(bytes).collect::<Vec<_>>(),
+                vec![Ipv4Option::Malformed {
+                    kind: 7,
+                    data: bytes[1..].to_vec()
+                }]
+            );
+        }
+    }
+
+    #[test]
+    fn option_values_roundtrip_exactly_before_header_padding() {
+        use Ipv4Option::*;
+        let address = Address::new(192, 0, 2, 1);
+        let values = vec![
+            EndOfList,
+            NoOperation,
+            RecordRoute {
+                pointer: 4,
+                routes: vec![address],
+            },
+            LooseSourceRoute {
+                pointer: 8,
+                routes: vec![address],
+            },
+            StrictSourceRoute {
+                pointer: 255,
+                routes: vec![],
+            },
+            Timestamp {
+                pointer: 5,
+                overflow: 15,
+                timestamps: Ipv4Timestamp::Timestamps(vec![0, u32::MAX]),
+            },
+            Timestamp {
+                pointer: 13,
+                overflow: 0,
+                timestamps: Ipv4Timestamp::Addresses(vec![(address, 42)]),
+            },
+            Timestamp {
+                pointer: 255,
+                overflow: 1,
+                timestamps: Ipv4Timestamp::Prespecified(vec![(address, 1)]),
+            },
+            Timestamp {
+                pointer: 6,
+                overflow: 0,
+                timestamps: Ipv4Timestamp::Unknown {
+                    flags: 2,
+                    data: vec![9],
+                },
+            },
+            Security {
+                security: 0xf135,
+                compartments: 1,
+                handling_restrictions: 2,
+                transmission_control_code: [3, 4, 5],
+            },
+            StreamId(42),
+            RouterAlert(0),
+            Unknown {
+                kind: 222,
+                data: vec![1, 2],
+            },
+        ];
+        for value in values {
+            let encoded = encode_ipv4_options(core::slice::from_ref(&value)).unwrap();
+            assert_eq!(Ipv4Options::new(&encoded).collect::<Vec<_>>(), vec![value]);
+        }
+        let values = [
+            NoOperation,
+            Unknown {
+                kind: 30,
+                data: vec![1],
+            },
+            EndOfList,
+        ];
+        let encoded = encode_ipv4_options(&values).unwrap();
+        assert_eq!(encoded.len(), 5);
+        assert_eq!(Ipv4Options::new(&encoded).collect::<Vec<_>>(), values);
+    }
+
+    #[test]
+    fn every_framed_option_is_preserved_or_explicitly_malformed() {
+        for kind in 2..=255 {
+            for len in 2..=40 {
+                for value in [0, 1, 3, 4, 5, 15, 255] {
+                    let mut bytes = vec![value; len];
+                    bytes[0] = kind;
+                    bytes[1] = len as u8;
+                    let mut options = Ipv4Options::new(&bytes);
+                    let option = options.next().unwrap();
+                    assert_eq!(options.next(), None);
+                    if let Ipv4Option::Malformed { kind: actual, data } = &option {
+                        assert_eq!(*actual, kind);
+                        assert_eq!(data, &bytes[1..]);
+                        assert_eq!(
+                            encode_ipv4_options(&[option]),
+                            Err(Ipv4OptionsError::Unreadable)
+                        );
+                    } else {
+                        assert_eq!(encode_ipv4_options(&[option]).unwrap(), bytes);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn option_walker_checks_header_lengths_before_reading_options() {
+        for len in 0..=64 {
+            for ihl in 0..=15 {
+                for total in [0, 20, 60, 65] {
+                    let mut bytes = vec![0; len];
+                    if let Some(first) = bytes.first_mut() {
+                        *first = 0x40 | ihl;
+                    }
+                    if len >= 4 {
+                        bytes[3] = total;
+                    }
+                    let packet = Packet::new_unchecked(&bytes);
+                    let valid = ihl >= 5
+                        && usize::from(ihl) * 4 <= usize::from(total)
+                        && usize::from(total) <= len;
+                    assert_eq!(packet.options_iter().is_ok(), valid);
+                }
+            }
+        }
+        let mut bytes = [0; 20];
+        bytes[0] = 0x65;
+        bytes[3] = 20;
+        assert!(matches!(
+            Packet::new_unchecked(&bytes).options_iter(),
+            Err(Ipv4OptionsError::Header)
+        ));
+    }
+
+    #[test]
+    fn option_encoding_rejects_incompatible_values_and_oversized_headers() {
+        use Ipv4Option::*;
+        for values in [
+            vec![EndOfList, NoOperation],
+            vec![Malformed {
+                kind: 7,
+                data: vec![2],
+            }],
+            vec![Unknown {
+                kind: 1,
+                data: vec![],
+            }],
+            vec![Unknown {
+                kind: 7,
+                data: vec![4],
+            }],
+            vec![RecordRoute {
+                pointer: 3,
+                routes: vec![],
+            }],
+            vec![Timestamp {
+                pointer: 5,
+                overflow: 16,
+                timestamps: Ipv4Timestamp::Timestamps(vec![]),
+            }],
+            vec![Timestamp {
+                pointer: 5,
+                overflow: 0,
+                timestamps: Ipv4Timestamp::Unknown {
+                    flags: 0,
+                    data: vec![],
+                },
+            }],
+        ] {
+            assert_eq!(
+                encode_ipv4_options(&values),
+                Err(Ipv4OptionsError::Unreadable)
+            );
+        }
+        assert_eq!(
+            encode_ipv4_options(&vec![NoOperation; 41]),
+            Err(Ipv4OptionsError::TooLong)
+        );
+        assert_eq!(
+            encode_ipv4_options(&vec![NoOperation; 40]).unwrap().len(),
+            40
+        );
+        assert_eq!(
+            encode_ipv4_options(&[Unknown {
+                kind: 222,
+                data: vec![0; 39]
+            }]),
+            Err(Ipv4OptionsError::TooLong)
+        );
+    }
+
+    #[test]
+    fn option_header_lengths_padding_and_checksums_include_the_full_header() {
+        let options = [Ipv4Option::RecordRoute {
+            pointer: 4,
+            routes: vec![Address::new(192, 0, 2, 1)],
+        }];
+        let mut repr = packet_repr();
+        repr.options = OptionBytes::new(&encode_ipv4_options(&options).unwrap());
+        let mut bytes = vec![0xa5; repr.buffer_len() + repr.payload_len];
+        repr.emit(&mut Packet::new_unchecked(&mut bytes));
+        let packet = Packet::new_checked(&bytes).unwrap();
+        assert_eq!(packet.header_len(), 28);
+        assert_eq!(packet.total_len(), 32);
+        assert!(packet.verify_checksum());
+        assert_eq!(bytes[27], 0);
+        assert_eq!(Repr::parse(&packet).unwrap(), repr);
+        assert_eq!(
+            packet.options_iter().unwrap().collect::<Vec<_>>(),
+            vec![options[0].clone(), Ipv4Option::EndOfList]
+        );
+    }
+
+    static PACKET_BYTES: [u8; 30] = [
+        0x45, 0x00, 0x00, 0x1e, 0x01, 0x02, 0x62, 0x03, 0x1a, 0x01, 0xd5, 0x6e, 0x11, 0x12, 0x13,
+        0x14, 0x21, 0x22, 0x23, 0x24, 0xaa, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff,
+    ];
+
+    static PAYLOAD_BYTES: [u8; 10] = [0xaa, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
+
+    #[test]
+    fn test_deconstruct() {
+        let packet = Packet::new_unchecked(&PACKET_BYTES[..]);
+        assert_eq!(packet.version(), 4);
+        assert_eq!(packet.header_len(), 20);
+        assert_eq!(packet.total_len(), 30);
+        assert!(packet.more_frags());
+        assert_eq!(packet.frag_offset(), 0x203 * 8);
+        assert_eq!(packet.hop_limit(), 0x1a);
+        assert_eq!(packet.next_header(), Protocol::Icmp);
+        assert_eq!(packet.src_addr(), Address::new(0x11, 0x12, 0x13, 0x14));
+        assert_eq!(packet.dst_addr(), Address::new(0x21, 0x22, 0x23, 0x24));
+        assert!(packet.verify_checksum());
+        assert_eq!(packet.payload(), &PAYLOAD_BYTES[..]);
+    }
+
+    #[test]
+    fn test_construct() {
+        let mut bytes = vec![0xa5; 30];
+        let mut packet = Packet::new_unchecked(&mut bytes);
+        packet.set_version(4);
+        packet.set_header_len(20);
+        packet.clear_flags();
+        packet.set_dscp(0);
+        packet.set_ecn(0);
+        packet.set_total_len(30);
+        packet.set_ident(0x102);
+        packet.set_more_frags(true);
+        packet.set_dont_frag(true);
+        packet.set_frag_offset(0x203 * 8);
+        packet.set_hop_limit(0x1a);
+        packet.set_next_header(Protocol::Icmp);
+        packet.set_src_addr(Address::new(0x11, 0x12, 0x13, 0x14));
+        packet.set_dst_addr(Address::new(0x21, 0x22, 0x23, 0x24));
+        packet.fill_checksum();
+        bytes[HEADER_LEN..].copy_from_slice(&PAYLOAD_BYTES[..]);
+        assert_eq!(&bytes[..], &PACKET_BYTES[..]);
+    }
+
+    #[test]
+    fn test_overlong() {
+        let mut bytes = vec![];
+        bytes.extend(&PACKET_BYTES[..]);
+        bytes.push(0);
+
+        assert_eq!(
+            Packet::new_unchecked(&bytes).payload().len(),
+            PAYLOAD_BYTES.len()
+        );
+    }
+
+    #[test]
+    fn test_total_len_overflow() {
+        let mut bytes = vec![];
+        bytes.extend(&PACKET_BYTES[..]);
+        Packet::new_unchecked(&mut bytes).set_total_len(128);
+
+        assert_eq!(Packet::new_checked(&bytes).unwrap_err(), Error);
+    }
+
+    static REPR_PACKET_BYTES: [u8; 24] = [
+        0x45, 0x00, 0x00, 0x18, 0x00, 0x00, 0x40, 0x00, 0x40, 0x01, 0xd2, 0x79, 0x11, 0x12, 0x13,
+        0x14, 0x21, 0x22, 0x23, 0x24, 0xaa, 0x00, 0x00, 0xff,
+    ];
+
+    static REPR_PAYLOAD_BYTES: [u8; 4] = [0xaa, 0x00, 0x00, 0xff];
+
+    const fn packet_repr() -> Repr {
+        Repr {
+            identification: 0,
+            src_addr: Address::new(0x11, 0x12, 0x13, 0x14),
+            dst_addr: Address::new(0x21, 0x22, 0x23, 0x24),
+            next_header: Protocol::Icmp,
+            payload_len: 4,
+            hop_limit: 64,
+            options: OptionBytes::EMPTY,
+            wire_dst: None,
+        }
+    }
+
+    #[test]
+    fn test_parse() {
+        let packet = Packet::new_unchecked(&REPR_PACKET_BYTES[..]);
+        let repr = Repr::parse(&packet).unwrap();
+        assert_eq!(repr, packet_repr());
+    }
+
+    #[test]
+    fn test_parse_bad_version() {
+        let mut bytes = vec![0; 24];
+        bytes.copy_from_slice(&REPR_PACKET_BYTES[..]);
+        let mut packet = Packet::new_unchecked(&mut bytes);
+        packet.set_version(6);
+        packet.fill_checksum();
+        let packet = Packet::new_unchecked(&bytes[..]);
+        assert_eq!(Repr::parse(&packet), Err(Error));
+    }
+
+    #[test]
+    fn test_parse_total_len_less_than_header_len() {
+        let mut bytes = vec![0; 40];
+        bytes[0] = 0x09;
+        assert_eq!(Packet::new_checked(&mut bytes), Err(Error));
+    }
+
+    #[test]
+    fn test_parse_small_ihl() {
+        let mut bytes = vec![0; 24];
+        bytes.copy_from_slice(&REPR_PACKET_BYTES[..]);
+        let mut packet = Packet::new_unchecked(&mut bytes);
+        packet.set_header_len(16);
+
+        assert_eq!(Packet::new_checked(&mut bytes), Err(Error));
+    }
+
+    #[test]
+    fn test_emit() {
+        let repr = packet_repr();
+        let mut bytes = vec![0xa5; repr.buffer_len() + REPR_PAYLOAD_BYTES.len()];
+        let mut packet = Packet::new_unchecked(&mut bytes);
+        repr.emit(&mut packet);
+        bytes[HEADER_LEN..].copy_from_slice(&REPR_PAYLOAD_BYTES);
+        assert_eq!(&bytes[..], &REPR_PACKET_BYTES[..]);
+    }
+
+    #[test]
+    fn test_unspecified() {
+        assert!(Address::UNSPECIFIED.is_unspecified());
+        assert!(!Address::UNSPECIFIED.is_broadcast());
+        assert!(!Address::UNSPECIFIED.is_multicast());
+        assert!(!Address::UNSPECIFIED.is_link_local());
+        assert!(!Address::UNSPECIFIED.is_loopback());
+    }
+
+    #[test]
+    fn test_broadcast() {
+        assert!(!Address::BROADCAST.is_unspecified());
+        assert!(Address::BROADCAST.is_broadcast());
+        assert!(!Address::BROADCAST.is_multicast());
+        assert!(!Address::BROADCAST.is_link_local());
+        assert!(!Address::BROADCAST.is_loopback());
     }
 }
 

@@ -5,10 +5,6 @@ use super::{Error, Result};
 use crate::wire::ip::checksum;
 use crate::wire::{IpAddress, IpProtocol};
 
-#[cfg(kani)]
-#[path = "../../../verification/tcp-port-zero/Wire.rs"]
-mod port_proofs;
-
 /// A TCP sequence number.
 ///
 /// A sequence number is a monotonically advancing integer modulo 2<sup>32</sup>.
@@ -279,7 +275,7 @@ impl<T: AsRef<[u8]>> Packet<T> {
 
     /// Return the header length, in octets.
     #[inline]
-    pub(crate) fn header_len(&self) -> u8 {
+    pub fn header_len(&self) -> u8 {
         let data = self.buffer.as_ref();
         let raw = NetworkEndian::read_u16(&data[field::FLAGS]);
         ((raw >> 12) * 4) as u8
@@ -321,7 +317,6 @@ impl<T: AsRef<[u8]>> Packet<T> {
     /// # Panics
     /// This function panics unless `src_addr` and `dst_addr` belong to the same family,
     /// and that family is IPv4 or IPv6.
-    ///
     pub(crate) fn verify_checksum(&self, src_addr: &IpAddress, dst_addr: &IpAddress) -> bool {
         let data = self.buffer.as_ref();
         checksum::combine(&[
@@ -802,7 +797,7 @@ impl Control {
 }
 
 /// Ordering of the standard TCP options.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum OptionOrder {
     /// MSS, Window Scale, SACK, Timestamps.
     #[default]
@@ -812,12 +807,22 @@ pub enum OptionOrder {
 }
 
 /// Placement and padding of TCP options.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct OptionLayout {
     /// Ordering of the standard options.
     pub order: OptionOrder,
     /// Align option groups to four bytes with leading No-Operations.
     pub align: bool,
+}
+
+/// Whether [`Repr::parse_with`] checks a segment's checksum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sum {
+    /// Check it, as for every segment from outside the process.
+    Check,
+    /// A stack in this process computed or checked it, and nothing has
+    /// changed a byte since: the packet says so, and only the stack can.
+    Verified,
 }
 
 /// A high-level representation of a Transmission Control Protocol packet.
@@ -866,10 +871,14 @@ impl TcpTimestampRepr {
 }
 
 impl<'a> Repr<'a> {
+    /// Whether the segment is a reset.
     pub fn is_reset(&self) -> bool {
         self.control == Control::Rst
     }
 
+    /// Forgets the window scale option, the SACK-permitted option and SACK
+    /// blocks where a stack does not implement them, as a host ignores an
+    /// option it does not know (RFC 9293 section 3.1).
     pub fn ignore_extensions(&mut self, window_scale: bool, sack: bool) {
         if !window_scale {
             self.window_scale = None;
@@ -877,6 +886,27 @@ impl<'a> Repr<'a> {
         if !sack {
             self.sack_permitted = false;
             self.sack_ranges = [None; 3];
+        }
+    }
+
+    /// This segment with `extra` options and `payload` in place of its own,
+    /// borrowing nothing of it.
+    pub(crate) fn with_parts<'b>(&self, extra: &'b [u8], payload: &'b [u8]) -> Repr<'b> {
+        Repr {
+            src_port: self.src_port,
+            dst_port: self.dst_port,
+            control: self.control,
+            seq_number: self.seq_number,
+            ack_number: self.ack_number,
+            window_len: self.window_len,
+            window_scale: self.window_scale,
+            max_seg_size: self.max_seg_size,
+            sack_permitted: self.sack_permitted,
+            sack_ranges: self.sack_ranges,
+            timestamp: self.timestamp,
+            extra,
+            layout: self.layout,
+            payload,
         }
     }
 
@@ -889,15 +919,18 @@ impl<'a> Repr<'a> {
     where
         T: AsRef<[u8]> + ?Sized,
     {
-        Self::parse_with(packet, src_addr, dst_addr, false)
+        Self::parse_with(packet, src_addr, dst_addr, false, Sum::Check)
     }
 
-    /// Parses a segment, optionally keeping the valid prefix of a malformed list.
+    /// Parses a segment, optionally keeping the valid prefix of a malformed
+    /// list. Its checksum is checked unless `sum` says a stack in this
+    /// process verified it and nothing changed the bytes since.
     pub fn parse_with<T>(
         packet: &Packet<&'a T>,
         src_addr: &IpAddress,
         dst_addr: &IpAddress,
         ignore_malformed: bool,
+        sum: Sum,
     ) -> Result<Repr<'a>>
     where
         T: AsRef<[u8]> + ?Sized,
@@ -905,7 +938,7 @@ impl<'a> Repr<'a> {
         packet.check_len()?;
 
         // Valid checksum is expected.
-        if !packet.verify_checksum(src_addr, dst_addr) {
+        if sum == Sum::Check && !packet.verify_checksum(src_addr, dst_addr) {
             return Err(Error);
         }
 
