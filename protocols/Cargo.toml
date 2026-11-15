@@ -49,7 +49,9 @@ sntrup761 = { version = "0.4", default-features = false, features = ["ecap"] }
 miniz_oxide = "0.9"
 
 [dev-dependencies]
-# An independent Modbus implementation, for the tests to agree with.
+# Independent implementations of Modbus and of HTTP/1 heads, for the tests
+# to agree with.
 rmodbus = "0.13"
+httparse = "1"
 # Clients of the SSH transport's hybrid key exchange, in tests.
 sntrup761 = { version = "0.4", default-features = false, features = ["kgen", "ecap"] }

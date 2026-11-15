@@ -1716,6 +1716,7 @@ dependencies = [
  "fictionet-layer",
  "fictionet-world",
  "hickory-proto",
+ "httparse",
  "miniz_oxide",
  "p256",
  "p384",
