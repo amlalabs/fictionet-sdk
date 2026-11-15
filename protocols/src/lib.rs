@@ -42,5 +42,6 @@ pub mod prefix_int;
 pub mod qpack;
 pub mod quic;
 pub mod tcp;
+pub mod tls;
 pub mod udp;
 pub mod x509;
