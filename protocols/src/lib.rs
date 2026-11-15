@@ -17,6 +17,7 @@
 #[path = "../../codec/tests/drive/mod.rs"]
 mod drive;
 
+pub mod hpack;
 pub mod http1;
 pub mod huffman;
 pub mod modbus;
