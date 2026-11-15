@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use fictionet_core::{Backing, Fork, Mem, Time};
+use fictionet_core::{Fork, Mem, Time};
 use fictionet_quic::recovery::{
     Bbr, Controller, Cubic, Error, Gave, Input, NewReno, Packet, Recovery, Role, Space,
 };
@@ -189,8 +189,8 @@ fn a_fork_goes_on_as_the_original() {
     }
 }
 
-fn storage<B: Backing, C: Controller + Fork>(
-    mut mem: Mem<B>,
+fn storage<C: Controller + Fork>(
+    mut mem: Mem,
     controller: C,
     parent_limit: usize,
     limit: usize,
@@ -199,8 +199,8 @@ fn storage<B: Backing, C: Controller + Fork>(
 ) -> Result<(), Error> {
     let root = mem.root();
     let before = mem.used(root);
-    let parent = mem.open(root, parent_limit).ok_or(Error::Memory)?;
-    let account = mem.open(parent, limit).ok_or(Error::Memory)?;
+    let parent = mem.open(root, 0, parent_limit).ok_or(Error::Memory)?;
+    let account = mem.open(parent, 0, limit).ok_or(Error::Memory)?;
     let mut machine = Recovery::new(account, Role::Server, controller);
     let now = Time(1_000_000);
     machine.step(&mut mem, now, Input::Confirmed)?;
@@ -324,39 +324,15 @@ fn sent_storage_is_limited_reused_forked_and_reclaimed() -> Result<(), Error> {
                 eliciting,
                 flight,
             )?;
-            storage(
-                Mem::fixed(vec![0; 4096].into_boxed_slice()),
-                NewReno::new(DATAGRAM),
-                parent_limit,
-                limit,
-                eliciting,
-                flight,
-            )?;
-            storage(
-                Mem::fixed(vec![0; 4096].into_boxed_slice()),
-                Cubic::new(DATAGRAM),
-                parent_limit,
-                limit,
-                eliciting,
-                flight,
-            )?;
-            storage(
-                Mem::fixed(vec![0; 4096].into_boxed_slice()),
-                Bbr::new(DATAGRAM, 1),
-                parent_limit,
-                limit,
-                eliciting,
-                flight,
-            )?;
         }
     }
     Ok(())
 }
 
-fn spaces<B: Backing>(mut mem: Mem<B>) -> Result<(), Error> {
+fn spaces(mut mem: Mem) -> Result<(), Error> {
     let root = mem.root();
-    let empty = mem.open(root, 0).ok_or(Error::Memory)?;
-    let account = mem.open(root, usize::MAX).ok_or(Error::Memory)?;
+    let empty = mem.open(root, 0, 0).ok_or(Error::Memory)?;
+    let account = mem.open(root, 0, usize::MAX).ok_or(Error::Memory)?;
     let mut refused = Recovery::new(empty, Role::Server, Bbr::new(DATAGRAM, 1));
     let mut machine = Recovery::new(account, Role::Server, Bbr::new(DATAGRAM, 1));
     let now = Time(0);
@@ -420,6 +396,5 @@ fn spaces<B: Backing>(mut mem: Mem<B>) -> Result<(), Error> {
 
 #[test]
 fn every_space_is_charged_and_discard_returns_its_storage() -> Result<(), Error> {
-    spaces(Mem::heap(4096))?;
-    spaces(Mem::fixed(vec![0; 4096].into_boxed_slice()))
+    spaces(Mem::heap(4096))
 }

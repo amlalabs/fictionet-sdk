@@ -23,25 +23,6 @@ noncomputable section
 
 namespace fictionet_core
 
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
-
 /-- [fictionet_core::fork::Forking]
     Source: 'core/src/fork.rs', lines 14:0-16:1
     Visibility: public -/
@@ -54,71 +35,21 @@ structure fork.Forking where
 structure fork.Fork (Self : Type _) where
   fork : Self → fork.Forking → Result Self
 
-/-- [fictionet_core::mem::Mem]
-    Source: 'core/src/mem.rs', lines 512:0-531:1
-    Visibility: public -/
-axiom mem.Mem (B : Type _) : Type
-
-/-- Trait declaration: [fictionet_core::mem::Backing]
-    Source: 'core/src/mem.rs', lines 424:0-437:1
-    Visibility: public -/
-structure mem.Backing (Self : Type _) where
-  all : Self → Result (Slice Std.U8)
-  all_mut : Self → Result ((Slice Std.U8) × (Slice Std.U8 → Self))
-  limit : Self → Result Std.Usize
-  reach : Self → Std.Usize → Result (Bool × Self)
-
-/-- [fictionet_core::mem::AccountId]
-    Source: 'core/src/mem.rs', lines 124:0-127:1
-    Visibility: public -/
-axiom mem.AccountId : Type
-
-/-- Trait declaration: [fictionet_core::kind::Held]
-    Source: 'core/src/kind.rs', lines 39:0-48:1
-    Visibility: public -/
-structure kind.Held (Self : Type _) where
-  LENT : Result Bool
-  hand : forall {B : Type} (memBackingInst : mem.Backing B), Self → mem.Mem B
-    → mem.AccountId → Result (Bool × (mem.Mem B))
-
-/-- [fictionet_core::kind::Held::LENT]
-    Source: 'core/src/kind.rs', lines 43:4-43:29
-    Visibility: public -/
-@[global_simps, irreducible, trait_default]
-def kind.Held.LENT.default (Self : Type _) : Bool := false
-
 /-- [fictionet_core::machine::Time]
-    Source: 'core/src/machine.rs', lines 14:0-14:25
+    Source: 'core/src/machine.rs', lines 7:0-7:25
     Visibility: public -/
 @[reducible]
 def machine.Time := Std.U64
 
-/-- [fictionet_core::machine::{impl core::fmt::Debug for fictionet_core::machine::Time}::fmt]:
-    Source: 'core/src/machine.rs', lines 13:22-13:27
-    Visibility: public -/
-def machine.Time.Insts.CoreFmtDebug.fmt
-  (self : machine.Time) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self
-  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Time") dyn
-
-/-- Trait implementation: [fictionet_core::machine::{impl core::fmt::Debug for fictionet_core::machine::Time}]
-    Source: 'core/src/machine.rs', lines 13:22-13:27 -/
-@[reducible]
-def machine.Time.Insts.CoreFmtDebug : core.fmt.Debug machine.Time := {
-  fmt := machine.Time.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_core::machine::{impl core::cmp::PartialEq<fictionet_core::machine::Time> for fictionet_core::machine::Time}::eq]:
-    Source: 'core/src/machine.rs', lines 13:29-13:38
+    Source: 'core/src/machine.rs', lines 6:29-6:38
     Visibility: public -/
 def machine.Time.Insts.CoreCmpPartialEqTime.eq
   (self : machine.Time) (other : machine.Time) : Result Bool := do
   ok (self = other)
 
 /-- Trait implementation: [fictionet_core::machine::{impl core::cmp::PartialEq<fictionet_core::machine::Time> for fictionet_core::machine::Time}]
-    Source: 'core/src/machine.rs', lines 13:29-13:38 -/
+    Source: 'core/src/machine.rs', lines 6:29-6:38 -/
 @[reducible]
 def machine.Time.Insts.CoreCmpPartialEqTime : core.cmp.PartialEq machine.Time
   machine.Time := {
@@ -126,14 +57,14 @@ def machine.Time.Insts.CoreCmpPartialEqTime : core.cmp.PartialEq machine.Time
 }
 
 /-- [fictionet_core::machine::{impl core::cmp::Ord for fictionet_core::machine::Time}::cmp]:
-    Source: 'core/src/machine.rs', lines 13:56-13:59
+    Source: 'core/src/machine.rs', lines 6:56-6:59
     Visibility: public -/
 def machine.Time.Insts.CoreCmpOrd.cmp
   (self : machine.Time) (other : machine.Time) : Result Ordering := do
   ok (core.cmp.impls.OrdU64.cmp self other)
 
 /-- [fictionet_core::machine::{impl core::cmp::PartialOrd<fictionet_core::machine::Time> for fictionet_core::machine::Time}::partial_cmp]:
-    Source: 'core/src/machine.rs', lines 13:44-13:54
+    Source: 'core/src/machine.rs', lines 6:44-6:54
     Visibility: public -/
 def machine.Time.Insts.CoreCmpPartialOrdTime.partial_cmp
   (self : machine.Time) (other : machine.Time) : Result (Option Ordering) := do
@@ -141,7 +72,7 @@ def machine.Time.Insts.CoreCmpPartialOrdTime.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [fictionet_core::machine::{impl core::cmp::PartialOrd<fictionet_core::machine::Time> for fictionet_core::machine::Time}]
-    Source: 'core/src/machine.rs', lines 13:44-13:54 -/
+    Source: 'core/src/machine.rs', lines 6:44-6:54 -/
 @[reducible]
 impl_def machine.Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd
   machine.Time machine.Time := {
@@ -152,23 +83,26 @@ impl_def machine.Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd
 }
 
 /-- [fictionet_core::mem::Path]
-    Source: 'core/src/mem.rs', lines 259:0-261:1
+    Source: 'core/src/mem.rs', lines 361:0-363:1
     Visibility: public -/
 axiom mem.Path : Type
 
+/-- [fictionet_core::mem::AccountId]
+    Source: 'core/src/mem.rs', lines 178:0-181:1
+    Visibility: public -/
+axiom mem.AccountId : Type
+
 /-- [fictionet_core::machine::Cx]
-    Source: 'core/src/machine.rs', lines 24:0-40:1
+    Source: 'core/src/machine.rs', lines 17:0-28:1
     Visibility: public -/
 structure machine.Cx where
   now : machine.Time
   account : mem.AccountId
   path : mem.Path
   «to» : mem.Path
-  work : Std.U32
-  turn : Std.U64
 
 /-- [fictionet_core::machine::Takes]
-    Source: 'core/src/machine.rs', lines 61:0-69:1
+    Source: 'core/src/machine.rs', lines 52:0-60:1
     Visibility: public -/
 @[discriminant isize]
 inductive machine.Takes (K : Type _) where
@@ -176,31 +110,8 @@ inductive machine.Takes (K : Type _) where
 | Next : machine.Takes K
 | Key : K → machine.Takes K
 
-/-- [fictionet_core::machine::{impl core::fmt::Debug for fictionet_core::machine::Takes<K>}::fmt]:
-    Source: 'core/src/machine.rs', lines 60:22-60:27
-    Visibility: public -/
-def machine.Takes.Insts.CoreFmtDebug.fmt
-  {K : Type _} (corefmtDebugInst : core.fmt.Debug K) (self : machine.Takes K)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | machine.Takes.Nothing => core.fmt.Formatter.write_str f (toStr "Nothing")
-  | machine.Takes.Next => core.fmt.Formatter.write_str f (toStr "Next")
-  | machine.Takes.Key __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Key") __self_01
-
-/-- Trait implementation: [fictionet_core::machine::{impl core::fmt::Debug for fictionet_core::machine::Takes<K>}]
-    Source: 'core/src/machine.rs', lines 60:22-60:27 -/
-@[reducible]
-def machine.Takes.Insts.CoreFmtDebug {K : Type _} (corefmtDebugInst :
-  core.fmt.Debug K) : core.fmt.Debug (machine.Takes K) := {
-  fmt := machine.Takes.Insts.CoreFmtDebug.fmt corefmtDebugInst
-}
-
 /-- [fictionet_core::machine::Gives]
-    Source: 'core/src/machine.rs', lines 73:0-80:1
+    Source: 'core/src/machine.rs', lines 64:0-72:1
     Visibility: public -/
 @[discriminant isize]
 inductive machine.Gives where
@@ -208,64 +119,22 @@ inductive machine.Gives where
 | Item : machine.Gives
 | Fact : machine.Gives
 
-/-- [fictionet_core::machine::{impl core::fmt::Debug for fictionet_core::machine::Gives}::fmt]:
-    Source: 'core/src/machine.rs', lines 72:22-72:27
-    Visibility: public -/
-def machine.Gives.Insts.CoreFmtDebug.fmt
-  (self : machine.Gives) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | machine.Gives.Nothing => core.fmt.Formatter.write_str f (toStr "Nothing")
-  | machine.Gives.Item => core.fmt.Formatter.write_str f (toStr "Item")
-  | machine.Gives.Fact => core.fmt.Formatter.write_str f (toStr "Fact")
-
-/-- Trait implementation: [fictionet_core::machine::{impl core::fmt::Debug for fictionet_core::machine::Gives}]
-    Source: 'core/src/machine.rs', lines 72:22-72:27 -/
-@[reducible]
-def machine.Gives.Insts.CoreFmtDebug : core.fmt.Debug machine.Gives := {
-  fmt := machine.Gives.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_core::machine::Side]
-    Source: 'core/src/machine.rs', lines 84:0-89:1
+    Source: 'core/src/machine.rs', lines 76:0-81:1
     Visibility: public -/
 structure machine.Side (K : Type _) where
   takes : machine.Takes K
   gives : machine.Gives
 
-/-- [fictionet_core::machine::{impl core::fmt::Debug for fictionet_core::machine::Side<K>}::fmt]:
-    Source: 'core/src/machine.rs', lines 83:22-83:27
-    Visibility: public -/
-def machine.Side.Insts.CoreFmtDebug.fmt
-  {K : Type _} (corefmtDebugInst : core.fmt.Debug K) (self : machine.Side K)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (machine.Takes.Insts.CoreFmtDebug corefmtDebugInst) self.takes
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared machine.Gives.Insts.CoreFmtDebug) self.gives
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Side") (toStr
-    "takes") dyn (toStr "gives") dyn1
-
-/-- Trait implementation: [fictionet_core::machine::{impl core::fmt::Debug for fictionet_core::machine::Side<K>}]
-    Source: 'core/src/machine.rs', lines 83:22-83:27 -/
-@[reducible]
-def machine.Side.Insts.CoreFmtDebug {K : Type _} (corefmtDebugInst :
-  core.fmt.Debug K) : core.fmt.Debug (machine.Side K) := {
-  fmt := machine.Side.Insts.CoreFmtDebug.fmt corefmtDebugInst
-}
-
 /-- [fictionet_core::machine::{fictionet_core::machine::Side<K>}::SHUT]
-    Source: 'core/src/machine.rs', lines 93:4-96:6
+    Source: 'core/src/machine.rs', lines 85:4-88:6
     Visibility: public -/
 @[global_simps, irreducible]
 def machine.Side.SHUT (K : Type _) : machine.Side K :=
   { takes := machine.Takes.Nothing, gives := machine.Gives.Nothing }
 
 /-- [fictionet_core::machine::Next]
-    Source: 'core/src/machine.rs', lines 104:0-117:1
+    Source: 'core/src/machine.rs', lines 96:0-109:1
     Visibility: public -/
 structure machine.Next (L : Type _) (U : Type _) where
   «at» : Option machine.Time
@@ -274,40 +143,8 @@ structure machine.Next (L : Type _) (U : Type _) where
   below : machine.Side L
   above : machine.Side U
 
-/-- [fictionet_core::machine::{impl core::fmt::Debug for fictionet_core::machine::Next<L, U>}::fmt]:
-    Source: 'core/src/machine.rs', lines 103:22-103:27
-    Visibility: public -/
-def machine.Next.Insts.CoreFmtDebug.fmt
-  {L : Type _} {U : Type _} (corefmtDebugInst : core.fmt.Debug L)
-  (corefmtDebugInst1 : core.fmt.Debug U) (self : machine.Next L U)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-      machine.Time.Insts.CoreFmtDebug) self.at
-  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.more
-  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.done
-  let dyn3 :=
-    Dyn.mk _ (machine.Side.Insts.CoreFmtDebug corefmtDebugInst) self.below
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared (machine.Side.Insts.CoreFmtDebug
-      corefmtDebugInst1)) self.above
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Next") (toStr "at")
-    dyn (toStr "more") dyn1 (toStr "done") dyn2 (toStr "below") dyn3 (toStr
-    "above") dyn4
-
-/-- Trait implementation: [fictionet_core::machine::{impl core::fmt::Debug for fictionet_core::machine::Next<L, U>}]
-    Source: 'core/src/machine.rs', lines 103:22-103:27 -/
-@[reducible]
-def machine.Next.Insts.CoreFmtDebug {L : Type _} {U : Type _} (corefmtDebugInst
-  : core.fmt.Debug L) (corefmtDebugInst1 : core.fmt.Debug U) : core.fmt.Debug
-  (machine.Next L U) := {
-  fmt := machine.Next.Insts.CoreFmtDebug.fmt corefmtDebugInst corefmtDebugInst1
-}
-
 /-- [fictionet_core::machine::{fictionet_core::machine::Next<L, U>}::START]
-    Source: 'core/src/machine.rs', lines 131:4-137:6
+    Source: 'core/src/machine.rs', lines 123:4-129:6
     Visibility: public -/
 @[global_simps, irreducible]
 def machine.Next.START (L : Type _) (U : Type _) : machine.Next L U :=
@@ -320,7 +157,7 @@ def machine.Next.START (L : Type _) (U : Type _) : machine.Next L U :=
   }
 
 /-- [fictionet_core::machine::{fictionet_core::machine::Next<L, U>}::due]:
-    Source: 'core/src/machine.rs', lines 141:4-147:5
+    Source: 'core/src/machine.rs', lines 133:4-139:5
     Visibility: public -/
 def machine.Next.due
   {L : Type _} {U : Type _} (self : machine.Next L U) (now : machine.Time) :
@@ -336,28 +173,32 @@ def machine.Next.due
         machine.Time.Insts.CoreCmpPartialOrdTime «at» now
 
 /-- [fictionet_core::machine::pull]:
-    Source: 'core/src/machine.rs', lines 157:0-169:1
+    Source: 'core/src/machine.rs', lines 151:0-167:1
     Visibility: public -/
 def machine.pull
   {K : Type _} (coremarkerCopyInst : core.marker.Copy K)
   (takes : machine.Takes K) (gives : machine.Gives) :
-  Result (Option (Option K))
+  Result (Option (machine.Takes K))
   := do
   match gives with
   | machine.Gives.Nothing =>
     match takes with
     | machine.Takes.Nothing => ok none
     | machine.Takes.Next => ok none
-    | machine.Takes.Key key => ok (some (some key))
+    | machine.Takes.Key _ => ok (some takes)
   | machine.Gives.Item =>
     match takes with
     | machine.Takes.Nothing => ok none
-    | machine.Takes.Next => ok (some none)
-    | machine.Takes.Key _ => ok (some none)
-  | machine.Gives.Fact => ok (some none)
+    | machine.Takes.Next => ok (some machine.Takes.Next)
+    | machine.Takes.Key _ => ok (some takes)
+  | machine.Gives.Fact =>
+    match takes with
+    | machine.Takes.Nothing => ok (some machine.Takes.Nothing)
+    | machine.Takes.Next => ok (some machine.Takes.Next)
+    | machine.Takes.Key _ => ok (some machine.Takes.Nothing)
 
 /-- [fictionet_core::machine::Input]
-    Source: 'core/src/machine.rs', lines 176:0-196:1
+    Source: 'core/src/machine.rs', lines 177:0-193:1
     Visibility: public -/
 @[discriminant isize]
 inductive machine.Input (B : Type _) (A : Type _) (L : Type _) (U : Type _)
@@ -366,13 +207,11 @@ inductive machine.Input (B : Type _) (A : Type _) (L : Type _) (U : Type _)
 | Above : A → machine.Input B A L U
 | Time : machine.Input B A L U
 | Retry : machine.Input B A L U
-| PullDown : Option L → machine.Input B A L U
-| PullUp : Option U → machine.Input B A L U
-| UsedBelow : Std.Usize → machine.Input B A L U
-| UsedAbove : Std.Usize → machine.Input B A L U
+| PullDown : machine.Takes L → machine.Input B A L U
+| PullUp : machine.Takes U → machine.Input B A L U
 
 /-- [fictionet_core::machine::Gave]
-    Source: 'core/src/machine.rs', lines 200:0-207:1
+    Source: 'core/src/machine.rs', lines 197:0-204:1
     Visibility: public -/
 @[discriminant isize]
 inductive machine.Gave (D : Type _) (U : Type _) where
@@ -381,38 +220,31 @@ inductive machine.Gave (D : Type _) (U : Type _) where
 | Up : U → machine.Gave D U
 
 /-- [fictionet_core::machine::Output]
-    Source: 'core/src/machine.rs', lines 213:0-220:1
+    Source: 'core/src/machine.rs', lines 210:0-215:1
     Visibility: public -/
 structure machine.Output (D : Type _) (P : Type _) (L : Type _) (U : Type _)
   where
   gave : machine.Gave D P
-  used : Std.Usize
   next : machine.Next L U
 
+/-- [fictionet_core::mem::Mem]
+    Source: 'core/src/mem.rs', lines 535:0-555:1
+    Visibility: public -/
+axiom mem.Mem : Type
+
 /-- Trait declaration: [fictionet_core::machine::Machine]
-    Source: 'core/src/machine.rs', lines 262:0-284:1
+    Source: 'core/src/machine.rs', lines 244:0-266:1
     Visibility: public -/
 structure machine.Machine (Self : Type _) (Self_FromBelow : Type _)
   (Self_ToBelow : Type _) (Self_FromAbove : Type _) (Self_ToAbove : Type _)
   (Self_LowerKey : Type _) (Self_UpperKey : Type _) (Self_Fact : Type _) where
-  kindHeldInst : kind.Held Self_FromBelow
-  kindHeldInst : kind.Held Self_ToBelow
-  kindHeldInst : kind.Held Self_FromAbove
-  kindHeldInst : kind.Held Self_ToAbove
-  coremarkerCopyInst : core.marker.Copy Self_LowerKey
-  corecmpOrdInst : core.cmp.Ord Self_LowerKey
-  corefmtDebugInst : core.fmt.Debug Self_LowerKey
-  coremarkerCopyInst : core.marker.Copy Self_UpperKey
-  corecmpOrdInst : core.cmp.Ord Self_UpperKey
-  corefmtDebugInst : core.fmt.Debug Self_UpperKey
-  step : forall {B : Type} (memBackingInst : mem.Backing B), Self → mem.Mem B
-    → machine.Cx → machine.Input Self_FromBelow Self_FromAbove
-    Self_LowerKey Self_UpperKey → Result ((machine.Output Self_ToBelow
-    Self_ToAbove Self_LowerKey Self_UpperKey) × Self × (mem.Mem B) ×
-    machine.Cx)
+  step : Self → mem.Mem → machine.Cx → machine.Input Self_FromBelow
+    Self_FromAbove Self_LowerKey Self_UpperKey → Result ((machine.Output
+    Self_ToBelow Self_ToAbove Self_LowerKey Self_UpperKey) × Self × mem.Mem
+    × machine.Cx)
 
 /-- [fictionet_core::over::Over]
-    Source: 'core/src/over.rs', lines 18:0-29:1
+    Source: 'core/src/over.rs', lines 33:0-42:1
     Visibility: public -/
 structure over.Over (U : Type _) (L : Type _) (Clause0_FromBelow : Type _)
   (Clause0_ToBelow : Type _) (Clause0_FromAbove : Type _) (Clause0_ToAbove :
@@ -424,70 +256,9 @@ structure over.Over (U : Type _) (L : Type _) (Clause0_FromBelow : Type _)
   lower : L
   upper_next : machine.Next Clause0_LowerKey Clause0_UpperKey
   lower_next : machine.Next Clause1_LowerKey Clause1_UpperKey
-  left : Bool
-
-/-- [fictionet_core::over::{impl core::fmt::Debug for fictionet_core::over::Over<U, L, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact, Clause3_FromBelow, Clause3_ToBelow, Clause3_FromAbove, Clause3_ToAbove, Clause3_LowerKey, Clause3_UpperKey, Clause3_Fact>}::fmt]:
-    Source: 'core/src/over.rs', lines 17:9-17:14
-    Visibility: public -/
-def over.Over.Insts.CoreFmtDebug.fmt
-  {U : Type _} {L : Type _} {Clause1_FromBelow : Type _} {Clause1_ToBelow :
-  Type _} {Clause1_FromAbove : Type _} {Clause1_ToAbove : Type _}
-  {Clause1_LowerKey : Type _} {Clause1_UpperKey : Type _} {Clause1_Fact :
-  Type _} {Clause3_FromBelow : Type _} {Clause3_ToBelow : Type _}
-  {Clause3_FromAbove : Type _} {Clause3_ToAbove : Type _} {Clause3_LowerKey :
-  Type _} {Clause3_UpperKey : Type _} {Clause3_Fact : Type _} (corefmtDebugInst
-  : core.fmt.Debug U) (machineMachineInst : machine.Machine U Clause1_FromBelow
-  Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey
-  Clause1_UpperKey Clause1_Fact) (corefmtDebugInst1 : core.fmt.Debug L)
-  (machineMachineInst1 : machine.Machine L Clause3_FromBelow Clause3_ToBelow
-  Clause3_FromAbove Clause3_ToAbove Clause3_LowerKey Clause3_UpperKey
-  Clause3_Fact)
-  (self : over.Over U L Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove
-  Clause1_ToAbove Clause1_LowerKey Clause1_UpperKey Clause1_Fact
-  Clause3_FromBelow Clause3_ToBelow Clause3_FromAbove Clause3_ToAbove
-  Clause3_LowerKey Clause3_UpperKey Clause3_Fact) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ corefmtDebugInst self.upper
-  let dyn1 := Dyn.mk _ corefmtDebugInst1 self.lower
-  let dyn2 :=
-    Dyn.mk _ (machine.Next.Insts.CoreFmtDebug
-      machineMachineInst.corefmtDebugInst machineMachineInst.corefmtDebugInst)
-      self.upper_next
-  let dyn3 :=
-    Dyn.mk _ (machine.Next.Insts.CoreFmtDebug
-      machineMachineInst1.corefmtDebugInst
-      machineMachineInst1.corefmtDebugInst) self.lower_next
-  let dyn4 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.left
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Over") (toStr
-    "upper") dyn (toStr "lower") dyn1 (toStr "upper_next") dyn2 (toStr
-    "lower_next") dyn3 (toStr "left") dyn4
-
-/-- Trait implementation: [fictionet_core::over::{impl core::fmt::Debug for fictionet_core::over::Over<U, L, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact, Clause3_FromBelow, Clause3_ToBelow, Clause3_FromAbove, Clause3_ToAbove, Clause3_LowerKey, Clause3_UpperKey, Clause3_Fact>}]
-    Source: 'core/src/over.rs', lines 17:9-17:14 -/
-@[reducible]
-def over.Over.Insts.CoreFmtDebug {U : Type _} {L : Type _} {Clause1_FromBelow :
-  Type _} {Clause1_ToBelow : Type _} {Clause1_FromAbove : Type _}
-  {Clause1_ToAbove : Type _} {Clause1_LowerKey : Type _} {Clause1_UpperKey :
-  Type _} {Clause1_Fact : Type _} {Clause3_FromBelow : Type _} {Clause3_ToBelow
-  : Type _} {Clause3_FromAbove : Type _} {Clause3_ToAbove : Type _}
-  {Clause3_LowerKey : Type _} {Clause3_UpperKey : Type _} {Clause3_Fact :
-  Type _} (corefmtDebugInst : core.fmt.Debug U) (machineMachineInst :
-  machine.Machine U Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove
-  Clause1_ToAbove Clause1_LowerKey Clause1_UpperKey Clause1_Fact)
-  (corefmtDebugInst1 : core.fmt.Debug L) (machineMachineInst1 : machine.Machine
-  L Clause3_FromBelow Clause3_ToBelow Clause3_FromAbove Clause3_ToAbove
-  Clause3_LowerKey Clause3_UpperKey Clause3_Fact) : core.fmt.Debug (over.Over U
-  L Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove
-  Clause1_LowerKey Clause1_UpperKey Clause1_Fact Clause3_FromBelow
-  Clause3_ToBelow Clause3_FromAbove Clause3_ToAbove Clause3_LowerKey
-  Clause3_UpperKey Clause3_Fact) := {
-  fmt := over.Over.Insts.CoreFmtDebug.fmt corefmtDebugInst machineMachineInst
-    corefmtDebugInst1 machineMachineInst1
-}
 
 /-- [fictionet_core::over::{impl fictionet_core::fork::Fork for fictionet_core::over::Over<U, L, Clause0_FromBelow, Clause0_ToBelow, Clause0_FromAbove, Clause0_ToAbove, Clause0_LowerKey, Clause0_UpperKey, Clause0_Fact, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact>}::fork]:
-    Source: 'core/src/over.rs', lines 17:16-17:20
+    Source: 'core/src/over.rs', lines 32:9-32:13
     Visibility: public -/
 def over.Over.Insts.Fictionet_coreForkFork.fork
   {U : Type _} {L : Type _} {Clause0_FromBelow : Type _} {Clause0_ToBelow :
@@ -517,11 +288,10 @@ def over.Over.Insts.Fictionet_coreForkFork.fork
   let t1 ← forkForkInst1.fork self.lower __forking
   let n ← corecloneCloneNextInst.clone self.upper_next
   let n1 ← corecloneCloneNextInst1.clone self.lower_next
-  let b ← lift (core.clone.impls.CloneBool.clone self.left)
-  ok { upper := t, lower := t1, upper_next := n, lower_next := n1, left := b }
+  ok { upper := t, lower := t1, upper_next := n, lower_next := n1 }
 
 /-- Trait implementation: [fictionet_core::over::{impl fictionet_core::fork::Fork for fictionet_core::over::Over<U, L, Clause0_FromBelow, Clause0_ToBelow, Clause0_FromAbove, Clause0_ToAbove, Clause0_LowerKey, Clause0_UpperKey, Clause0_Fact, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact>}]
-    Source: 'core/src/over.rs', lines 17:16-17:20 -/
+    Source: 'core/src/over.rs', lines 32:9-32:13 -/
 @[reducible]
 def over.Over.Insts.Fictionet_coreForkFork {U : Type _} {L : Type _}
   {Clause0_FromBelow : Type _} {Clause0_ToBelow : Type _} {Clause0_FromAbove :
@@ -548,7 +318,7 @@ def over.Over.Insts.Fictionet_coreForkFork {U : Type _} {L : Type _}
 }
 
 /-- [fictionet_core::over::{fictionet_core::over::Over<U, L, Clause0_FromBelow, Clause0_ToBelow, Clause0_FromAbove, Clause0_ToAbove, Clause0_LowerKey, Clause0_UpperKey, Clause0_Fact, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact>}::new]:
-    Source: 'core/src/over.rs', lines 33:4-41:5
+    Source: 'core/src/over.rs', lines 46:4-53:5
     Visibility: public -/
 def over.Over.new
   {U : Type _} {L : Type _} {Clause0_FromBelow : Type _} {Clause0_ToBelow :
@@ -572,12 +342,11 @@ def over.Over.new
       upper,
       lower,
       upper_next := (machine.Next.START Clause0_LowerKey Clause0_UpperKey),
-      lower_next := (machine.Next.START Clause1_LowerKey Clause1_UpperKey),
-      left := false
+      lower_next := (machine.Next.START Clause1_LowerKey Clause1_UpperKey)
     }
 
 /-- [fictionet_core::over::sooner]:
-    Source: 'core/src/over.rs', lines 45:0-51:1 -/
+    Source: 'core/src/over.rs', lines 57:0-63:1 -/
 def over.sooner
   (a : Option machine.Time) (b : Option machine.Time) :
   Result (Option machine.Time)
@@ -598,319 +367,159 @@ def over.sooner
       else ok b
 
 /-- [fictionet_core::over::{fictionet_core::over::Over<U, L, Clause1_ToAbove, Clause1_FromAbove, Clause0_FromAbove, Clause0_ToAbove, Clause1_UpperKey, Clause0_UpperKey, Clause0_Fact, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact>}::carry_down]:
-    Source: 'core/src/over.rs', lines 60:4-70:5 -/
+    Source: 'core/src/over.rs', lines 75:4-84:5 -/
 def over.Over.carry_down
-  {U : Type _} {L : Type _} {B : Type _} {Clause0_FromAbove : Type _}
-  {Clause0_ToAbove : Type _} {Clause0_UpperKey : Type _} {Clause0_Fact :
-  Type _} {Clause1_FromBelow : Type _} {Clause1_ToBelow : Type _}
-  {Clause1_FromAbove : Type _} {Clause1_ToAbove : Type _} {Clause1_LowerKey :
-  Type _} {Clause1_UpperKey : Type _} {Clause1_Fact : Type _}
-  (machineMachineInst : machine.Machine U Clause1_ToAbove Clause1_FromAbove
-  Clause0_FromAbove Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey
-  Clause0_Fact) (machineMachineInst1 : machine.Machine L Clause1_FromBelow
-  Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey
-  Clause1_UpperKey Clause1_Fact) (memBackingInst : mem.Backing B)
+  {U : Type _} {L : Type _} {Clause0_FromAbove : Type _} {Clause0_ToAbove :
+  Type _} {Clause0_UpperKey : Type _} {Clause0_Fact : Type _}
+  {Clause1_FromBelow : Type _} {Clause1_ToBelow : Type _} {Clause1_FromAbove :
+  Type _} {Clause1_ToAbove : Type _} {Clause1_LowerKey : Type _}
+  {Clause1_UpperKey : Type _} {Clause1_Fact : Type _} (machineMachineInst :
+  machine.Machine U Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
+  Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact)
+  (machineMachineInst1 : machine.Machine L Clause1_FromBelow Clause1_ToBelow
+  Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey Clause1_UpperKey
+  Clause1_Fact) (coremarkerCopyInst : core.marker.Copy Clause1_LowerKey)
+  (coremarkerCopyInst1 : core.marker.Copy Clause1_UpperKey)
+  (coremarkerCopyInst2 : core.marker.Copy Clause0_UpperKey)
   (self : over.Over U L Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
   Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact
   Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove
-  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) (mem : mem.Mem B)
-  (cx : machine.Cx) (pick : Option Clause1_UpperKey) :
+  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) (memory : mem.Mem)
+  (cx : machine.Cx) :
   Result ((over.Over U L Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
     Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact
     Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove
-    Clause1_LowerKey Clause1_UpperKey Clause1_Fact) × (mem.Mem B) ×
-    machine.Cx)
+    Clause1_LowerKey Clause1_UpperKey Clause1_Fact) × mem.Mem × machine.Cx)
   := do
-  let (gave, t, mem1, cx1) ←
-    machineMachineInst.step memBackingInst self.upper mem cx
-      (machine.Input.PullDown pick)
-  match gave.gave with
-  | machine.Gave.Nothing =>
-    ok ({ self with upper := t, upper_next := gave.next }, mem1, cx1)
-  | machine.Gave.Down item =>
-    let (took, t1, mem2, cx2) ←
-      machineMachineInst1.step memBackingInst self.lower mem1 cx1
-        (machine.Input.Above item)
-    let b ← machineMachineInst1.kindHeldInst.LENT
-    if b
-    then
-      let (o, t2, mem3, cx3) ←
-        machineMachineInst.step memBackingInst t mem2 cx2
-          (machine.Input.UsedBelow took.used)
+  let o ←
+    machine.pull coremarkerCopyInst1 self.lower_next.above.takes
+      self.upper_next.below.gives
+  match o with
+  | none => ok (self, memory, cx)
+  | some pick =>
+    let (gave, t, memory1, cx1) ←
+      machineMachineInst.step self.upper memory cx (machine.Input.PullDown
+        pick)
+    match gave.gave with
+    | machine.Gave.Nothing =>
+      ok ({ self with upper := t, upper_next := gave.next }, memory1, cx1)
+    | machine.Gave.Down item =>
+      let (o1, t1, memory2, cx2) ←
+        machineMachineInst1.step self.lower memory1 cx1 (machine.Input.Above
+          item)
       ok
         ({
-           self
-             with
-             upper := t2,
-             lower := t1,
-             upper_next := o.next,
-             lower_next := took.next
-         }, mem3, cx3)
-    else
-      ok
-        ({
-           self
-             with
-             upper := t,
-             lower := t1,
-             upper_next := gave.next,
-             lower_next := took.next
-         }, mem2, cx2)
-  | machine.Gave.Up _ =>
-    ok ({ self with upper := t, upper_next := gave.next }, mem1, cx1)
+           upper := t,
+           lower := t1,
+           upper_next := gave.next,
+           lower_next := o1.next
+         }, memory2, cx2)
+    | machine.Gave.Up _ =>
+      ok ({ self with upper := t, upper_next := gave.next }, memory1, cx1)
 
 /-- [fictionet_core::over::{fictionet_core::over::Over<U, L, Clause1_ToAbove, Clause1_FromAbove, Clause0_FromAbove, Clause0_ToAbove, Clause1_UpperKey, Clause0_UpperKey, Clause0_Fact, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact>}::carry_up]:
-    Source: 'core/src/over.rs', lines 74:4-84:5 -/
+    Source: 'core/src/over.rs', lines 88:4-97:5 -/
 def over.Over.carry_up
-  {U : Type _} {L : Type _} {B : Type _} {Clause0_FromAbove : Type _}
-  {Clause0_ToAbove : Type _} {Clause0_UpperKey : Type _} {Clause0_Fact :
-  Type _} {Clause1_FromBelow : Type _} {Clause1_ToBelow : Type _}
-  {Clause1_FromAbove : Type _} {Clause1_ToAbove : Type _} {Clause1_LowerKey :
-  Type _} {Clause1_UpperKey : Type _} {Clause1_Fact : Type _}
-  (machineMachineInst : machine.Machine U Clause1_ToAbove Clause1_FromAbove
-  Clause0_FromAbove Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey
-  Clause0_Fact) (machineMachineInst1 : machine.Machine L Clause1_FromBelow
-  Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey
-  Clause1_UpperKey Clause1_Fact) (memBackingInst : mem.Backing B)
+  {U : Type _} {L : Type _} {Clause0_FromAbove : Type _} {Clause0_ToAbove :
+  Type _} {Clause0_UpperKey : Type _} {Clause0_Fact : Type _}
+  {Clause1_FromBelow : Type _} {Clause1_ToBelow : Type _} {Clause1_FromAbove :
+  Type _} {Clause1_ToAbove : Type _} {Clause1_LowerKey : Type _}
+  {Clause1_UpperKey : Type _} {Clause1_Fact : Type _} (machineMachineInst :
+  machine.Machine U Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
+  Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact)
+  (machineMachineInst1 : machine.Machine L Clause1_FromBelow Clause1_ToBelow
+  Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey Clause1_UpperKey
+  Clause1_Fact) (coremarkerCopyInst : core.marker.Copy Clause1_LowerKey)
+  (coremarkerCopyInst1 : core.marker.Copy Clause1_UpperKey)
+  (coremarkerCopyInst2 : core.marker.Copy Clause0_UpperKey)
   (self : over.Over U L Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
   Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact
   Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove
-  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) (mem : mem.Mem B)
-  (cx : machine.Cx) (pick : Option Clause1_UpperKey) :
+  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) (memory : mem.Mem)
+  (cx : machine.Cx) :
   Result ((over.Over U L Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
     Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact
     Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove
-    Clause1_LowerKey Clause1_UpperKey Clause1_Fact) × (mem.Mem B) ×
-    machine.Cx)
+    Clause1_LowerKey Clause1_UpperKey Clause1_Fact) × mem.Mem × machine.Cx)
   := do
-  let (gave, t, mem1, cx1) ←
-    machineMachineInst1.step memBackingInst self.lower mem cx
-      (machine.Input.PullUp pick)
-  match gave.gave with
-  | machine.Gave.Nothing =>
-    ok ({ self with lower := t, lower_next := gave.next }, mem1, cx1)
-  | machine.Gave.Down _ =>
-    ok ({ self with lower := t, lower_next := gave.next }, mem1, cx1)
-  | machine.Gave.Up item =>
-    let (took, t1, mem2, cx2) ←
-      machineMachineInst.step memBackingInst self.upper mem1 cx1
-        (machine.Input.Below item)
-    let b ← machineMachineInst1.kindHeldInst.LENT
-    if b
-    then
-      let (o, t2, mem3, cx3) ←
-        machineMachineInst1.step memBackingInst t mem2 cx2
-          (machine.Input.UsedAbove took.used)
-      ok
-        ({
-           self
-             with
-             upper := t1,
-             lower := t2,
-             upper_next := took.next,
-             lower_next := o.next
-         }, mem3, cx3)
-    else
-      ok
-        ({
-           self
-             with
-             upper := t1,
-             lower := t,
-             upper_next := took.next,
-             lower_next := gave.next
-         }, mem2, cx2)
-
-/-- [fictionet_core::over::{fictionet_core::over::Over<U, L, Clause1_ToAbove, Clause1_FromAbove, Clause0_FromAbove, Clause0_ToAbove, Clause1_UpperKey, Clause0_UpperKey, Clause0_Fact, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact>}::settle]: loop body 0:
-    Source: 'core/src/over.rs', lines 90:8-114:5 -/
-@[rust_loop_body]
-def over.Over.settle_loop.body
-  {U : Type _} {L : Type _} {B : Type _} {Clause0_FromAbove : Type _}
-  {Clause0_ToAbove : Type _} {Clause0_UpperKey : Type _} {Clause0_Fact :
-  Type _} {Clause1_FromBelow : Type _} {Clause1_ToBelow : Type _}
-  {Clause1_FromAbove : Type _} {Clause1_ToAbove : Type _} {Clause1_LowerKey :
-  Type _} {Clause1_UpperKey : Type _} {Clause1_Fact : Type _}
-  (machineMachineInst : machine.Machine U Clause1_ToAbove Clause1_FromAbove
-  Clause0_FromAbove Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey
-  Clause0_Fact) (machineMachineInst1 : machine.Machine L Clause1_FromBelow
-  Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey
-  Clause1_UpperKey Clause1_Fact) (memBackingInst : mem.Backing B)
-  (self : over.Over U L Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
-  Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact
-  Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove
-  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) (mem : mem.Mem B)
-  (cx : machine.Cx) :
-  Result (ControlFlow ((over.Over U L Clause1_ToAbove Clause1_FromAbove
-    Clause0_FromAbove Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey
-    Clause0_Fact Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove
-    Clause1_ToAbove Clause1_LowerKey Clause1_UpperKey Clause1_Fact) × (mem.Mem
-    B) × machine.Cx) (U × L × (machine.Next Clause1_UpperKey
-    Clause0_UpperKey) × (machine.Next Clause1_LowerKey Clause1_UpperKey) ×
-    Bool × (mem.Mem B) × machine.Cx))
-  := do
-  let down ←
-    machine.pull machineMachineInst1.coremarkerCopyInst
-      self.lower_next.above.takes self.upper_next.below.gives
-  match down with
-  | none =>
-    let up ←
-      machine.pull machineMachineInst1.coremarkerCopyInst
-        self.upper_next.below.takes self.lower_next.above.gives
-    match up with
-    | none =>
-      let b := core.option.Option.is_none none
-      if b
-      then
-        let b1 := core.option.Option.is_none none
-        if b1
-        then
-          ok (done (self.upper, self.lower, self.upper_next, self.lower_next,
-            false, mem, cx))
-        else ok (cont (self, mem, cx))
-      else ok (cont (self, mem, cx))
-    | some pick =>
-      if cx.work = 0#u32
-      then
-        ok (done (self.upper, self.lower, self.upper_next, self.lower_next,
-          true, mem, cx))
-      else
-        let i ← cx.work - 1#u32
-        let (self1, mem1, cx1) ←
-          over.Over.carry_up machineMachineInst machineMachineInst1
-            memBackingInst self mem { cx with work := i } pick
-        let b := core.option.Option.is_none none
-        if b
-        then
-          let b1 := core.option.Option.is_none up
-          if b1
-          then
-            ok (done (self1.upper, self1.lower, self1.upper_next,
-              self1.lower_next, false, mem1, cx1))
-          else ok (cont (self1, mem1, cx1))
-        else ok (cont (self1, mem1, cx1))
+  let o ←
+    machine.pull coremarkerCopyInst1 self.upper_next.below.takes
+      self.lower_next.above.gives
+  match o with
+  | none => ok (self, memory, cx)
   | some pick =>
-    if cx.work = 0#u32
-    then
-      ok (done (self.upper, self.lower, self.upper_next, self.lower_next, true,
-        mem, cx))
-    else
-      let i ← cx.work - 1#u32
-      let (self1, mem1, cx1) ←
-        over.Over.carry_down machineMachineInst machineMachineInst1
-          memBackingInst self mem { cx with work := i } pick
-      let up ←
-        machine.pull machineMachineInst1.coremarkerCopyInst
-          self1.upper_next.below.takes self1.lower_next.above.gives
-      match up with
-      | none =>
-        let b := core.option.Option.is_none down
-        if b
-        then
-          let b1 := core.option.Option.is_none none
-          if b1
-          then
-            ok (done (self1.upper, self1.lower, self1.upper_next,
-              self1.lower_next, false, mem1, cx1))
-          else ok (cont (self1, mem1, cx1))
-        else ok (cont (self1, mem1, cx1))
-      | some pick1 =>
-        if cx1.work = 0#u32
-        then
-          ok (done (self1.upper, self1.lower, self1.upper_next,
-            self1.lower_next, true, mem1, cx1))
-        else
-          let i1 ← cx1.work - 1#u32
-          let (self2, mem2, cx2) ←
-            over.Over.carry_up machineMachineInst machineMachineInst1
-              memBackingInst self1 mem1 { cx1 with work := i1 } pick1
-          let b := core.option.Option.is_none down
-          if b
-          then
-            let b1 := core.option.Option.is_none up
-            if b1
-            then
-              ok (done (self2.upper, self2.lower, self2.upper_next,
-                self2.lower_next, false, mem2, cx2))
-            else ok (cont (self2, mem2, cx2))
-          else ok (cont (self2, mem2, cx2))
+    let (gave, t, memory1, cx1) ←
+      machineMachineInst1.step self.lower memory cx (machine.Input.PullUp pick)
+    match gave.gave with
+    | machine.Gave.Nothing =>
+      ok ({ self with lower := t, lower_next := gave.next }, memory1, cx1)
+    | machine.Gave.Down _ =>
+      ok ({ self with lower := t, lower_next := gave.next }, memory1, cx1)
+    | machine.Gave.Up item =>
+      let (o1, t1, memory2, cx2) ←
+        machineMachineInst.step self.upper memory1 cx1 (machine.Input.Below
+          item)
+      ok
+        ({
+           upper := t1,
+           lower := t,
+           upper_next := o1.next,
+           lower_next := gave.next
+         }, memory2, cx2)
 
-/-- [fictionet_core::over::{fictionet_core::over::Over<U, L, Clause1_ToAbove, Clause1_FromAbove, Clause0_FromAbove, Clause0_ToAbove, Clause1_UpperKey, Clause0_UpperKey, Clause0_Fact, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact>}::settle]: loop 0:
-    Source: 'core/src/over.rs', lines 90:8-114:5 -/
-@[rust_loop]
-def over.Over.settle_loop
-  {U : Type _} {L : Type _} {B : Type _} {Clause0_FromAbove : Type _}
-  {Clause0_ToAbove : Type _} {Clause0_UpperKey : Type _} {Clause0_Fact :
-  Type _} {Clause1_FromBelow : Type _} {Clause1_ToBelow : Type _}
-  {Clause1_FromAbove : Type _} {Clause1_ToAbove : Type _} {Clause1_LowerKey :
-  Type _} {Clause1_UpperKey : Type _} {Clause1_Fact : Type _}
-  (machineMachineInst : machine.Machine U Clause1_ToAbove Clause1_FromAbove
-  Clause0_FromAbove Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey
-  Clause0_Fact) (machineMachineInst1 : machine.Machine L Clause1_FromBelow
-  Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey
-  Clause1_UpperKey Clause1_Fact) (memBackingInst : mem.Backing B)
+/-- [fictionet_core::over::{fictionet_core::over::Over<U, L, Clause1_ToAbove, Clause1_FromAbove, Clause0_FromAbove, Clause0_ToAbove, Clause1_UpperKey, Clause0_UpperKey, Clause0_Fact, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact>}::moves]:
+    Source: 'core/src/over.rs', lines 100:4-103:5 -/
+def over.Over.moves
+  {U : Type _} {L : Type _} {Clause0_FromAbove : Type _} {Clause0_ToAbove :
+  Type _} {Clause0_UpperKey : Type _} {Clause0_Fact : Type _}
+  {Clause1_FromBelow : Type _} {Clause1_ToBelow : Type _} {Clause1_FromAbove :
+  Type _} {Clause1_ToAbove : Type _} {Clause1_LowerKey : Type _}
+  {Clause1_UpperKey : Type _} {Clause1_Fact : Type _} (machineMachineInst :
+  machine.Machine U Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
+  Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact)
+  (machineMachineInst1 : machine.Machine L Clause1_FromBelow Clause1_ToBelow
+  Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey Clause1_UpperKey
+  Clause1_Fact) (coremarkerCopyInst : core.marker.Copy Clause1_LowerKey)
+  (coremarkerCopyInst1 : core.marker.Copy Clause1_UpperKey)
+  (coremarkerCopyInst2 : core.marker.Copy Clause0_UpperKey)
   (self : over.Over U L Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
   Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact
   Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove
-  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) (mem : mem.Mem B)
-  (cx : machine.Cx) :
-  Result (U × L × (machine.Next Clause1_UpperKey Clause0_UpperKey) ×
-    (machine.Next Clause1_LowerKey Clause1_UpperKey) × Bool × (mem.Mem B) ×
-    machine.Cx)
+  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) :
+  Result Bool
   := do
-  loop
-    (fun (self1, mem1, cx1) => over.Over.settle_loop.body machineMachineInst
-      machineMachineInst1 memBackingInst self1 mem1 cx1)
-    (self, mem, cx)
-
-/-- [fictionet_core::over::{fictionet_core::over::Over<U, L, Clause1_ToAbove, Clause1_FromAbove, Clause0_FromAbove, Clause0_ToAbove, Clause1_UpperKey, Clause0_UpperKey, Clause0_Fact, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact>}::settle]:
-    Source: 'core/src/over.rs', lines 89:4-114:5 -/
-def over.Over.settle
-  {U : Type _} {L : Type _} {B : Type _} {Clause0_FromAbove : Type _}
-  {Clause0_ToAbove : Type _} {Clause0_UpperKey : Type _} {Clause0_Fact :
-  Type _} {Clause1_FromBelow : Type _} {Clause1_ToBelow : Type _}
-  {Clause1_FromAbove : Type _} {Clause1_ToAbove : Type _} {Clause1_LowerKey :
-  Type _} {Clause1_UpperKey : Type _} {Clause1_Fact : Type _}
-  (machineMachineInst : machine.Machine U Clause1_ToAbove Clause1_FromAbove
-  Clause0_FromAbove Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey
-  Clause0_Fact) (machineMachineInst1 : machine.Machine L Clause1_FromBelow
-  Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey
-  Clause1_UpperKey Clause1_Fact) (memBackingInst : mem.Backing B)
-  (self : over.Over U L Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
-  Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact
-  Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove
-  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) (mem : mem.Mem B)
-  (cx : machine.Cx) :
-  Result ((over.Over U L Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
-    Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact
-    Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove
-    Clause1_LowerKey Clause1_UpperKey Clause1_Fact) × (mem.Mem B) ×
-    machine.Cx)
-  := do
-  let (t, t1, n, n1, b, mem1, cx1) ←
-    over.Over.settle_loop machineMachineInst machineMachineInst1 memBackingInst
-      self mem cx
-  ok
-    ({ upper := t, lower := t1, upper_next := n, lower_next := n1, left := b },
-    mem1, cx1)
+  let o ←
+    machine.pull coremarkerCopyInst1 self.lower_next.above.takes
+      self.upper_next.below.gives
+  let b := core.option.Option.is_some o
+  if b
+  then ok true
+  else
+    let o1 ←
+      machine.pull coremarkerCopyInst1 self.upper_next.below.takes
+        self.lower_next.above.gives
+    ok (core.option.Option.is_some o1)
 
 /-- [fictionet_core::over::{impl fictionet_core::machine::Machine<Clause1_FromBelow, Clause1_ToBelow, Clause0_FromAbove, Clause0_ToAbove, Clause1_LowerKey, Clause0_UpperKey, Clause1_Fact> for fictionet_core::over::Over<U, L, Clause1_ToAbove, Clause1_FromAbove, Clause0_FromAbove, Clause0_ToAbove, Clause1_UpperKey, Clause0_UpperKey, Clause0_Fact, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact>}::step]:
-    Source: 'core/src/over.rs', lines 130:4-189:5
+    Source: 'core/src/over.rs', lines 122:4-170:5
     Visibility: public -/
 def over.Over.Insts.Fictionet_coreMachineMachine.step
-  {U : Type _} {L : Type _} {B : Type _} {Clause0_FromAbove : Type _}
-  {Clause0_ToAbove : Type _} {Clause0_UpperKey : Type _} {Clause0_Fact :
-  Type _} {Clause1_FromBelow : Type _} {Clause1_ToBelow : Type _}
-  {Clause1_FromAbove : Type _} {Clause1_ToAbove : Type _} {Clause1_LowerKey :
-  Type _} {Clause1_UpperKey : Type _} {Clause1_Fact : Type _}
-  (machineMachineInst : machine.Machine U Clause1_ToAbove Clause1_FromAbove
-  Clause0_FromAbove Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey
-  Clause0_Fact) (machineMachineInst1 : machine.Machine L Clause1_FromBelow
-  Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey
-  Clause1_UpperKey Clause1_Fact) (memBackingInst : mem.Backing B)
+  {U : Type _} {L : Type _} {Clause0_FromAbove : Type _} {Clause0_ToAbove :
+  Type _} {Clause0_UpperKey : Type _} {Clause0_Fact : Type _}
+  {Clause1_FromBelow : Type _} {Clause1_ToBelow : Type _} {Clause1_FromAbove :
+  Type _} {Clause1_ToAbove : Type _} {Clause1_LowerKey : Type _}
+  {Clause1_UpperKey : Type _} {Clause1_Fact : Type _} (machineMachineInst :
+  machine.Machine U Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
+  Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact)
+  (machineMachineInst1 : machine.Machine L Clause1_FromBelow Clause1_ToBelow
+  Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey Clause1_UpperKey
+  Clause1_Fact) (coremarkerCopyInst : core.marker.Copy Clause1_LowerKey)
+  (coremarkerCopyInst1 : core.marker.Copy Clause1_UpperKey)
+  (coremarkerCopyInst2 : core.marker.Copy Clause0_UpperKey)
   (self : over.Over U L Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove
   Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey Clause0_Fact
   Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove
-  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) (mem : mem.Mem B)
+  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) (memory : mem.Mem)
   (cx : machine.Cx)
   (input : machine.Input Clause1_FromBelow Clause0_FromAbove Clause1_LowerKey
   Clause0_UpperKey) :
@@ -918,136 +527,123 @@ def over.Over.Insts.Fictionet_coreMachineMachine.step
     Clause0_UpperKey) × (over.Over U L Clause1_ToAbove Clause1_FromAbove
     Clause0_FromAbove Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey
     Clause0_Fact Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove
-    Clause1_ToAbove Clause1_LowerKey Clause1_UpperKey Clause1_Fact) × (mem.Mem
-    B) × machine.Cx)
+    Clause1_ToAbove Clause1_LowerKey Clause1_UpperKey Clause1_Fact) × mem.Mem
+    × machine.Cx)
   := do
-  let (t, t1, n, n1, mem1, cx1, gave, used) ←
+  let (t, t1, n, n1, memory1, cx1, gave) ←
     match input with
     | machine.Input.Below item =>
       do
-      let (out, t2, mem2, cx2) ←
-        machineMachineInst1.step memBackingInst self.lower mem cx
-          (machine.Input.Below item)
-      ok (self.upper, t2, self.upper_next, out.next, mem2, cx2,
-        machine.Gave.Nothing, out.used)
+      let (o, t2, memory2, cx2) ←
+        machineMachineInst1.step self.lower memory cx (machine.Input.Below
+          item)
+      ok (self.upper, t2, self.upper_next, o.next, memory2, cx2,
+        machine.Gave.Nothing)
     | machine.Input.Above item =>
       do
-      let (out, t2, mem2, cx2) ←
-        machineMachineInst.step memBackingInst self.upper mem cx
-          (machine.Input.Above item)
-      ok (t2, self.lower, out.next, self.lower_next, mem2, cx2,
-        machine.Gave.Nothing, out.used)
+      let (o, t2, memory2, cx2) ←
+        machineMachineInst.step self.upper memory cx (machine.Input.Above item)
+      ok (t2, self.lower, o.next, self.lower_next, memory2, cx2,
+        machine.Gave.Nothing)
     | machine.Input.Time =>
       do
       let b ← machine.Next.due self.lower_next cx.now
-      let (t2, n2, mem2, cx2) ←
+      let (t2, n2, memory2, cx2) ←
         if b
         then
           do
-          let (o, t3, mem3, cx3) ←
-            machineMachineInst1.step memBackingInst self.lower mem cx
-              machine.Input.Time
-          ok (t3, o.next, mem3, cx3)
-        else ok (self.lower, self.lower_next, mem, cx)
+          let (o, t3, memory3, cx3) ←
+            machineMachineInst1.step self.lower memory cx machine.Input.Time
+          ok (t3, o.next, memory3, cx3)
+        else ok (self.lower, self.lower_next, memory, cx)
       let b1 ← machine.Next.due self.upper_next cx2.now
       let (t3, n3, m, c) ←
         if b1
         then
           do
-          let (o, t4, mem3, cx3) ←
-            machineMachineInst.step memBackingInst self.upper mem2 cx2
-              machine.Input.Time
-          ok (t4, o.next, mem3, cx3)
-        else ok (self.upper, self.upper_next, mem2, cx2)
-      ok (t3, t2, n3, n2, m, c, machine.Gave.Nothing, 0#usize)
+          let (o, t4, memory3, cx3) ←
+            machineMachineInst.step self.upper memory2 cx2 machine.Input.Time
+          ok (t4, o.next, memory3, cx3)
+        else ok (self.upper, self.upper_next, memory2, cx2)
+      ok (t3, t2, n3, n2, m, c, machine.Gave.Nothing)
     | machine.Input.Retry =>
       do
-      let (o, t2, mem2, cx2) ←
-        machineMachineInst1.step memBackingInst self.lower mem cx
-          machine.Input.Retry
-      let (o1, t3, mem3, cx3) ←
-        machineMachineInst.step memBackingInst self.upper mem2 cx2
-          machine.Input.Retry
-      ok (t3, t2, o1.next, o.next, mem3, cx3, machine.Gave.Nothing, 0#usize)
+      let (o, t2, memory2, cx2) ←
+        machineMachineInst1.step self.lower memory cx machine.Input.Retry
+      let (o1, t3, memory3, cx3) ←
+        machineMachineInst.step self.upper memory2 cx2 machine.Input.Retry
+      ok (t3, t2, o1.next, o.next, memory3, cx3, machine.Gave.Nothing)
     | machine.Input.PullDown pick =>
       do
-      let (out, t2, mem2, cx2) ←
-        machineMachineInst1.step memBackingInst self.lower mem cx
-          (machine.Input.PullDown pick)
+      let (out, t2, memory2, cx2) ←
+        machineMachineInst1.step self.lower memory cx (machine.Input.PullDown
+          pick)
       let g ←
         match out.gave with
         | machine.Gave.Nothing => ok machine.Gave.Nothing
         | machine.Gave.Down item => ok (machine.Gave.Down item)
         | machine.Gave.Up _ => ok machine.Gave.Nothing
-      ok (self.upper, t2, self.upper_next, out.next, mem2, cx2, g, 0#usize)
+      ok (self.upper, t2, self.upper_next, out.next, memory2, cx2, g)
     | machine.Input.PullUp pick =>
       do
-      let (out, t2, mem2, cx2) ←
-        machineMachineInst.step memBackingInst self.upper mem cx
-          (machine.Input.PullUp pick)
+      let (out, t2, memory2, cx2) ←
+        machineMachineInst.step self.upper memory cx (machine.Input.PullUp
+          pick)
       let g ←
         match out.gave with
         | machine.Gave.Nothing => ok machine.Gave.Nothing
         | machine.Gave.Down _ => ok machine.Gave.Nothing
         | machine.Gave.Up item => ok (machine.Gave.Up item)
-      ok (t2, self.lower, out.next, self.lower_next, mem2, cx2, g, 0#usize)
-    | machine.Input.UsedBelow count =>
-      do
-      let (o, t2, mem2, cx2) ←
-        machineMachineInst1.step memBackingInst self.lower mem cx
-          (machine.Input.UsedBelow count)
-      ok (self.upper, t2, self.upper_next, o.next, mem2, cx2,
-        machine.Gave.Nothing, 0#usize)
-    | machine.Input.UsedAbove count =>
-      do
-      let (o, t2, mem2, cx2) ←
-        machineMachineInst.step memBackingInst self.upper mem cx
-          (machine.Input.UsedAbove count)
-      ok (t2, self.lower, o.next, self.lower_next, mem2, cx2,
-        machine.Gave.Nothing, 0#usize)
-  let (self1, mem2, cx2) ←
-    over.Over.settle machineMachineInst machineMachineInst1 memBackingInst
-      { self with upper := t, lower := t1, upper_next := n, lower_next := n1 }
-      mem1 cx1
-  let o ← over.sooner self1.lower_next.at self1.upper_next.at
+      ok (t2, self.lower, out.next, self.lower_next, memory2, cx2, g)
+  let (self1, memory2, cx2) ←
+    over.Over.carry_up machineMachineInst machineMachineInst1
+      coremarkerCopyInst coremarkerCopyInst1 coremarkerCopyInst2
+      { upper := t, lower := t1, upper_next := n, lower_next := n1 } memory1
+      cx1
+  let (self2, memory3, cx3) ←
+    over.Over.carry_down machineMachineInst machineMachineInst1
+      coremarkerCopyInst coremarkerCopyInst1 coremarkerCopyInst2 self1 memory2
+      cx2
+  let o ← over.sooner self2.lower_next.at self2.upper_next.at
   let b ←
-    if self1.left
+    if self2.lower_next.more
     then ok true
-    else if self1.lower_next.more
-         then ok true
-         else ok self1.upper_next.more
-  if self1.lower_next.done
+    else
+      if self2.upper_next.more
+      then ok true
+      else
+        over.Over.moves machineMachineInst machineMachineInst1
+          coremarkerCopyInst coremarkerCopyInst1 coremarkerCopyInst2 self2
+  if self2.lower_next.done
   then
     ok
       ({
          gave,
-         used,
          next :=
            {
              «at» := o,
              more := b,
-             done := self1.upper_next.done,
-             below := self1.lower_next.below,
-             above := self1.upper_next.above
+             done := self2.upper_next.done,
+             below := self2.lower_next.below,
+             above := self2.upper_next.above
            }
-       }, self1, mem2, cx2)
+       }, self2, memory3, cx3)
   else
     ok
       ({
          gave,
-         used,
          next :=
            {
              «at» := o,
              more := b,
              done := false,
-             below := self1.lower_next.below,
-             above := self1.upper_next.above
+             below := self2.lower_next.below,
+             above := self2.upper_next.above
            }
-       }, self1, mem2, cx2)
+       }, self2, memory3, cx3)
 
 /-- Trait implementation: [fictionet_core::over::{impl fictionet_core::machine::Machine<Clause1_FromBelow, Clause1_ToBelow, Clause0_FromAbove, Clause0_ToAbove, Clause1_LowerKey, Clause0_UpperKey, Clause1_Fact> for fictionet_core::over::Over<U, L, Clause1_ToAbove, Clause1_FromAbove, Clause0_FromAbove, Clause0_ToAbove, Clause1_UpperKey, Clause0_UpperKey, Clause0_Fact, Clause1_FromBelow, Clause1_ToBelow, Clause1_FromAbove, Clause1_ToAbove, Clause1_LowerKey, Clause1_UpperKey, Clause1_Fact>}]
-    Source: 'core/src/over.rs', lines 117:0-190:1 -/
+    Source: 'core/src/over.rs', lines 106:0-171:1 -/
 @[reducible]
 def over.Over.Insts.Fictionet_coreMachineMachine {U : Type _} {L : Type _}
   {Clause0_FromAbove : Type _} {Clause0_ToAbove : Type _} {Clause0_UpperKey :
@@ -1058,26 +654,18 @@ def over.Over.Insts.Fictionet_coreMachineMachine {U : Type _} {L : Type _}
   Clause1_FromAbove Clause0_FromAbove Clause0_ToAbove Clause1_UpperKey
   Clause0_UpperKey Clause0_Fact) (machineMachineInst1 : machine.Machine L
   Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove
-  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) : machine.Machine (over.Over
-  U L Clause1_ToAbove Clause1_FromAbove Clause0_FromAbove Clause0_ToAbove
-  Clause1_UpperKey Clause0_UpperKey Clause0_Fact Clause1_FromBelow
-  Clause1_ToBelow Clause1_FromAbove Clause1_ToAbove Clause1_LowerKey
-  Clause1_UpperKey Clause1_Fact) Clause1_FromBelow Clause1_ToBelow
-  Clause0_FromAbove Clause0_ToAbove Clause1_LowerKey Clause0_UpperKey
-  Clause1_Fact := {
-  kindHeldInst := machineMachineInst1.kindHeldInst
-  kindHeldInst := machineMachineInst1.kindHeldInst
-  kindHeldInst := machineMachineInst.kindHeldInst
-  kindHeldInst := machineMachineInst.kindHeldInst
-  coremarkerCopyInst := machineMachineInst1.coremarkerCopyInst
-  corecmpOrdInst := machineMachineInst1.corecmpOrdInst
-  corefmtDebugInst := machineMachineInst1.corefmtDebugInst
-  coremarkerCopyInst := machineMachineInst.coremarkerCopyInst
-  corecmpOrdInst := machineMachineInst.corecmpOrdInst
-  corefmtDebugInst := machineMachineInst.corefmtDebugInst
-  step := fun {B : Type} (memBackingInst : mem.Backing B) =>
-    over.Over.Insts.Fictionet_coreMachineMachine.step machineMachineInst
-    machineMachineInst1 memBackingInst
+  Clause1_LowerKey Clause1_UpperKey Clause1_Fact) (coremarkerCopyInst :
+  core.marker.Copy Clause1_LowerKey) (coremarkerCopyInst1 : core.marker.Copy
+  Clause1_UpperKey) (coremarkerCopyInst2 : core.marker.Copy Clause0_UpperKey) :
+  machine.Machine (over.Over U L Clause1_ToAbove Clause1_FromAbove
+  Clause0_FromAbove Clause0_ToAbove Clause1_UpperKey Clause0_UpperKey
+  Clause0_Fact Clause1_FromBelow Clause1_ToBelow Clause1_FromAbove
+  Clause1_ToAbove Clause1_LowerKey Clause1_UpperKey Clause1_Fact)
+  Clause1_FromBelow Clause1_ToBelow Clause0_FromAbove Clause0_ToAbove
+  Clause1_LowerKey Clause0_UpperKey Clause1_Fact := {
+  step := over.Over.Insts.Fictionet_coreMachineMachine.step machineMachineInst
+    machineMachineInst1 coremarkerCopyInst coremarkerCopyInst1
+    coremarkerCopyInst2
 }
 
 end fictionet_core

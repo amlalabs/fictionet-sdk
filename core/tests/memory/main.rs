@@ -477,12 +477,12 @@ fn a_packet_crosses_whole_with_its_chain_or_not_at_all() {
     assert_eq!(mem.used(from), all, "by the account that holds the buffers");
 
     let narrow = mem.open(root, 0, all - 1).expect("an account");
-    assert!(!packet.adopt(mem, narrow), "one byte short");
+    assert!(!mem.adopt(&packet, narrow), "one byte short");
     assert_eq!((mem.used(from), mem.used(narrow)), (all, 0));
     assert!(packet.parts().all(|part| mem.holder(part) == Some(from)));
 
     let wide = mem.open(root, 0, all).expect("an account");
-    assert!(packet.adopt(mem, wide));
+    assert!(mem.adopt(&packet, wide));
     assert_eq!(
         (mem.used(from), mem.used(wide)),
         (0, all),
@@ -498,7 +498,7 @@ fn a_packet_crosses_whole_with_its_chain_or_not_at_all() {
         "and closing the giver takes nothing from it"
     );
     let grown = mem.open(root, 0, 1 << 12).expect("an account");
-    assert!(packet.adopt(mem, grown));
+    assert!(mem.adopt(&packet, grown));
     for _ in 0..8 {
         let buffer = filled(mem, grown, 0, 9);
         assert!(packet.push_front(mem, buffer).is_ok());
@@ -520,9 +520,9 @@ fn an_empty_packet_is_paid_for_by_whoever_fills_it() {
     let maker = mem.open(root, 0, 1024).expect("an account");
     let filler = mem.open(root, 0, 1024).expect("an account");
     let mut packet = Packet::new(());
-    assert!(packet.adopt(mem, filler), "nothing to move");
+    assert!(mem.adopt(&packet, filler), "nothing to move");
     mem.close(maker);
-    assert!(!packet.adopt(mem, maker), "a closed account takes nothing");
+    assert!(!mem.adopt(&packet, maker), "a closed account takes nothing");
     let buffer = filled(mem, filler, 0, 9);
     assert!(packet.push_back(mem, buffer).is_ok());
     assert_eq!(mem.used(filler), SMALL + packet.charged());
@@ -545,17 +545,17 @@ fn packet_handoffs_keep_mixed_holders_on_failure_and_accept_accounts_above() {
     }
     let before: Vec<_> = packet.parts().map(|part| mem.holder(part)).collect();
     let used = (mem.used(first), mem.used(second));
-    assert!(!packet.adopt(mem, narrow));
+    assert!(!mem.adopt(&packet, narrow));
     let after: Vec<_> = packet.parts().map(|part| mem.holder(part)).collect();
     assert_eq!(after, before);
     assert_eq!(
         (mem.used(first), mem.used(second), mem.used(narrow)),
         (used.0, used.1, 0)
     );
-    assert!(packet.adopt(mem, parent));
+    assert!(mem.adopt(&packet, parent));
     assert!(packet.parts().all(|part| mem.holder(part) == Some(parent)));
     assert_eq!((mem.used(first), mem.used(second)), (0, 0));
-    assert!(packet.adopt(mem, second));
+    assert!(mem.adopt(&packet, second));
     assert!(packet.parts().all(|part| mem.holder(part) == Some(second)));
     assert_eq!(mem.used(second), mem.used(parent));
     assert_eq!(mem.audit(), Ok(()));
@@ -576,7 +576,7 @@ fn a_packet_handed_into_memory_set_aside_charges_no_one_twice() {
     }
     let all = 6 * SMALL + packet.charged();
     assert_eq!(mem.used(root), all + 4 * SMALL);
-    assert!(packet.adopt(mem, taker));
+    assert!(mem.adopt(&packet, taker));
     assert_eq!((mem.used(giver), mem.used(taker)), (0, all));
     assert_eq!(
         mem.used(root),

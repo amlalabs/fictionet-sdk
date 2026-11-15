@@ -277,6 +277,24 @@ impl Fork for Buffer {
     }
 }
 
+/// The two things [`Mem::adopt`] moves: a [`Buffer`] and a [`Packet`]. It
+/// is not exported, and is here only so that one `adopt` takes either.
+pub trait Adopted {
+    /// Moves this to `to`, whole or not at all.
+    fn adopted(&self, mem: &mut Mem, to: AccountId) -> bool;
+}
+
+impl Adopted for Buffer {
+    #[inline]
+    fn adopted(&self, mem: &mut Mem, to: AccountId) -> bool {
+        if !mem.shift(self.record, self.life, to) {
+            return false;
+        }
+        mem.serve();
+        true
+    }
+}
+
 /// Bytes of a buffer someone else holds. It owns nothing. Once the buffer
 /// is given back, the view reads as empty.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1338,15 +1356,13 @@ impl Mem {
         true
     }
 
-    /// Moves a buffer's charge to the account that now holds it. False,
-    /// with nothing changed, when that account has no room.
+    /// Moves the charge of a [`Buffer`], or of a [`Packet`] with every
+    /// buffer of its chain and the chain's storage, to the account that
+    /// now holds it. False, with nothing changed, when that account has
+    /// no room for all of it, or is closed, or a buffer was given back.
     #[inline]
-    pub fn adopt(&mut self, buffer: &Buffer, to: AccountId) -> bool {
-        if !self.shift(buffer.record, buffer.life, to) {
-            return false;
-        }
-        self.serve();
-        true
+    pub fn adopt<H: Adopted>(&mut self, held: &H, to: AccountId) -> bool {
+        held.adopted(self, to)
     }
 
     /// Moves every one of some buffers, and the storage of the chain that
