@@ -2,7 +2,6 @@ import Lake
 open Lake DSL
 
 -- The Lean backend of Aeneas, built, used as it is (as in verification/aeneas/core).
--- (`~/tools/aeneas/backends/lean`), built. Its packages are used as they are.
 require aeneas from "/home/souvik/tools/aeneas/backends/lean"
 
 package protocolProofs where
