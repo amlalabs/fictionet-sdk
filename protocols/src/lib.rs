@@ -22,7 +22,9 @@ pub mod asn1;
 pub mod dns_framing;
 #[path = "dns/options.rs"]
 pub mod dns_options;
+pub mod hpack;
 pub mod http1;
+pub mod http2;
 pub mod huffman;
 pub mod modbus;
 pub mod mptcp;
