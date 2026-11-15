@@ -79,7 +79,7 @@ pub enum Event {
 }
 
 /// Authenticate and RequestResult answer their corresponding events.
-/// Release acknowledges every other event, returning consumed data credit.
+/// Release acknowledges other channel events, returning consumed data credit.
 /// Data must fit the channel's current send_capacity. Invalid commands
 /// terminate the transport and produce an error event.
 pub enum Command<B> {
@@ -720,15 +720,22 @@ where
                         self.event = Some(Ok(Event::Opened { channel: id }));
                         self.answer = Answer::Release;
                     }
-                    _ => self.queue::<channel::Message>(
-                        &channel::Message::ChannelOpenFailure(channel::ChannelOpenFailure {
-                            recipient: open.head.sender,
-                            reason: 4,
-                            description: Span::EMPTY,
-                            language: Span::EMPTY,
-                        }),
-                        &[],
-                    )?,
+                    _ => {
+                        let reason = if matches!(open.request, channel::OpenKind::Session(_)) {
+                            4
+                        } else {
+                            3
+                        };
+                        self.queue::<channel::Message>(
+                            &channel::Message::ChannelOpenFailure(channel::ChannelOpenFailure {
+                                recipient: open.head.sender,
+                                reason,
+                                description: Span::EMPTY,
+                                language: Span::EMPTY,
+                            }),
+                            &[],
+                        )?;
+                    }
                 }
             }
             channel::Message::WindowAdjust(adjust) => {
@@ -770,6 +777,12 @@ where
                 self.answer = Answer::Release;
             }
             channel::Message::ChannelRequest(value) => {
+                if matches!(
+                    value.request.request,
+                    channel::SessionRequest::ExitStatus(_) | channel::SessionRequest::ExitSignal(_)
+                ) {
+                    return Err(Error::State);
+                }
                 let index = self.channel(value.recipient)?;
                 let channel = *self.channels.get(index).ok_or(Error::Channel)?;
                 let starts = matches!(
@@ -1195,14 +1208,16 @@ where
 {
     fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut did = false;
-        if self.state != State::Closed && self.sent == self.written && self.event.is_none() {
-            if let Some(command) = inputs.next() {
-                self.sent = 0;
-                self.written = 0;
-                did = true;
-                if let Err(error) = self.command(command) {
-                    self.fail(error);
-                }
+        if self.state != State::Closed
+            && self.sent == self.written
+            && self.event.is_none()
+            && let Some(command) = inputs.next()
+        {
+            self.sent = 0;
+            self.written = 0;
+            did = true;
+            if let Err(error) = self.command(command) {
+                self.fail(error);
             }
         }
         if did { Some(now) } else { None }

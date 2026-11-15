@@ -1,7 +1,7 @@
 //! RFC 4252 sections 5 and 8. Method bodies are bounded by their packet.
 //! Parsers retain spans, never the user's credentials.
 
-use super::{Boolean, Error, MAX_PAYLOAD, NameList, Octets, ServiceName, Utf8};
+use super::{Boolean, Error, MAX_PAYLOAD, NameList, ServiceName, Utf8};
 use fictionet_codec::layout;
 
 layout! { pub struct Request else Error {
@@ -14,7 +14,7 @@ layout! { pub struct Request else Error {
 } }
 
 layout! { pub struct Password else Error {
-    change: Boolean, password: Octets,
+    change: Boolean, password: Utf8,
     extra: bytes where {
         password.len().saturating_add(extra.len()).saturating_add(5) <= MAX_PAYLOAD,
         else Error::Length
