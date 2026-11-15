@@ -42,3 +42,4 @@ pub mod qpack;
 pub mod quic;
 pub mod tcp;
 pub mod udp;
+pub mod x509;
