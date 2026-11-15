@@ -1,13 +1,6 @@
 //! The machine trait: one step function, and what goes in and comes out.
 
-use core::fmt::Debug;
-
-use crate::kind::Held;
-use crate::mem::{AccountId, Backing, Buffer, Mem, Path, Size};
-
-/// The units of work one child of an `Each` gets in one turn. One transfer
-/// between two parts is one unit.
-pub const TURN: u32 = 64;
+use crate::mem::{AccountId, Buffer, Mem, Path, Refused, Size};
 
 /// A moment on the world's clock, in nanoseconds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -32,50 +25,49 @@ pub struct Cx {
     /// On [`Input::Retry`], where the machine that waited sits. A machine
     /// on the way there sends the input on to the next place.
     pub to: Path,
-    /// The units of work left in this turn.
-    pub work: u32,
-    /// The number of the turn. An `Each` gives each child [`TURN`] units in
-    /// each turn.
-    pub turn: u64,
 }
 
 impl Cx {
     /// Takes a buffer charged to this machine's account. When there is no
-    /// memory the allocator puts this machine in the line for the size, and
-    /// the machine is stepped with [`Input::Retry`] once the memory is held
-    /// for it. Asking again then gives the buffer.
+    /// memory now ([`Refused::Wait`]) the allocator puts this machine in
+    /// the line for the size, and the machine is stepped with
+    /// [`Input::Retry`] once the memory is held for it. Asking again then
+    /// gives the buffer. A request that can never be met
+    /// ([`Refused::Never`]) leaves no one in the line.
     #[inline]
-    pub fn alloc<B: Backing>(&self, mem: &mut Mem<B>, size: Size) -> Option<Buffer> {
+    pub fn alloc(&self, mem: &mut Mem, size: Size) -> Result<Buffer, Refused> {
         mem.alloc(self.account, size, &self.path)
     }
 
     /// The bytes this machine's account can still be charged.
     #[inline]
-    pub fn room<B: Backing>(&self, mem: &Mem<B>) -> usize {
+    pub fn room(&self, mem: &Mem) -> usize {
         mem.room(self.account)
     }
 }
 
-/// Whether a machine takes an input on one side.
+/// What a machine takes on one side. A pull carries it to the giver, so
+/// the giver knows what the taker will accept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Takes<K> {
     /// No data. A fact is still taken.
     Nothing,
-    /// The next thing the giver has.
+    /// The next thing the giver has. On a keyed side, the next thing of
+    /// any key.
     Next,
-    /// The next thing of this key's line, pulled by name. On a keyed side
-    /// this also takes what is pulled without a name.
+    /// The next thing of this key's line, and of no other.
     Key(K),
 }
 
-/// What a machine would give on one side if pulled without a name.
+/// What a machine would give on one side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gives {
     /// Nothing.
     Nothing,
-    /// Data.
+    /// Data: a pull that takes the next thing would get something.
     Item,
-    /// A fact. Only on the upper side.
+    /// Something that is taken whatever the taker takes: a fact, or on a
+    /// keyed side the news that a key's line has something.
     Fact,
 }
 
@@ -104,8 +96,8 @@ impl<K> Side<K> {
 pub struct Next<L, U> {
     /// When to step it with [`Input::Time`], if ever.
     pub at: Option<Time>,
-    /// True when work was left over: step it with [`Input::Time`] again in
-    /// the next turn, at the same time.
+    /// True when it has more to do at this same time: step it with
+    /// [`Input::Time`] again.
     pub more: bool,
     /// True when it is finished: it will give nothing more and take
     /// nothing more.
@@ -148,22 +140,28 @@ impl<L, U> Next<L, U> {
 }
 
 /// The pull a container makes for one direction of one side, given what
-/// the taker takes and what the giver gives. `Some(None)` pulls without a
-/// name, `Some(Some(key))` pulls a key, and `None` pulls nothing.
+/// the taker takes and what the giver gives. `None` pulls nothing.
+/// Otherwise the pull carries what the giver may answer with:
+/// [`Takes::Nothing`] asks only for what is always taken, [`Takes::Next`]
+/// for the next thing, and [`Takes::Key`] for the next thing of one key.
 ///
 /// This is the whole of backpressure: when it says `None` the giver keeps
 /// what it has.
 #[inline]
-pub fn pull<K: Copy>(takes: Takes<K>, gives: Gives) -> Option<Option<K>> {
+pub fn pull<K: Copy>(takes: Takes<K>, gives: Gives) -> Option<Takes<K>> {
     match gives {
-        Gives::Fact => Some(None),
+        Gives::Fact => match takes {
+            Takes::Next => Some(Takes::Next),
+            Takes::Nothing | Takes::Key(_) => Some(Takes::Nothing),
+        },
         Gives::Item => match takes {
             Takes::Nothing => None,
-            Takes::Next | Takes::Key(_) => Some(None),
+            Takes::Next => Some(Takes::Next),
+            Takes::Key(key) => Some(Takes::Key(key)),
         },
         Gives::Nothing => match takes {
             Takes::Nothing | Takes::Next => None,
-            Takes::Key(key) => Some(Some(key)),
+            Takes::Key(key) => Some(Takes::Key(key)),
         },
     }
 }
@@ -173,6 +171,9 @@ pub fn pull<K: Copy>(takes: Takes<K>, gives: Gives) -> Option<Option<K>> {
 /// `B` is what the machine is given from below and `A` what it is given
 /// from above. `L` is the key of its lower side and `U` the key of its
 /// upper side.
+///
+/// What a machine is given is its own from then on. A machine that uses
+/// only part of a buffer keeps the rest in its own state.
 pub enum Input<B, A, L, U> {
     /// Something from below. Offered only when the machine said it takes
     /// from below, or when it is a fact.
@@ -185,14 +186,10 @@ pub enum Input<B, A, L, U> {
     /// Try again: memory this machine, or a machine inside it, waited for
     /// is now held for it.
     Retry,
-    /// Give one thing to send down. With a key on a keyed side.
-    PullDown(Option<L>),
-    /// Give one thing to pass up. With a key on a keyed side.
-    PullUp(Option<U>),
-    /// The machine below used this many bytes of what was last lent down.
-    UsedBelow(usize),
-    /// The machine above used this many bytes of what was last lent up.
-    UsedAbove(usize),
+    /// Give one thing to send down, of what the taker below takes.
+    PullDown(Takes<L>),
+    /// Give one thing to pass up, of what the taker above takes.
+    PullUp(Takes<U>),
 }
 
 /// What a pull gave. `D` is what the machine sends down and `U` what it
@@ -213,8 +210,6 @@ pub enum Gave<D, U> {
 pub struct Output<D, P, L, U> {
     /// The answer to a pull.
     pub gave: Gave<D, P>,
-    /// On a lent side, how many bytes of the input the machine used.
-    pub used: usize,
     /// When it next wants to run, and what its sides take and give.
     pub next: Next<L, U>,
 }
@@ -224,25 +219,6 @@ impl<D, P, L, U> Output<D, P, L, U> {
     pub fn of(next: Next<L, U>) -> Self {
         Output {
             gave: Gave::Nothing,
-            used: 0,
-            next,
-        }
-    }
-
-    /// A step that used `used` bytes of a lent input.
-    pub fn used(used: usize, next: Next<L, U>) -> Self {
-        Output {
-            gave: Gave::Nothing,
-            used,
-            next,
-        }
-    }
-
-    /// A step that gave `gave`.
-    pub fn gave(gave: Gave<D, P>, next: Next<L, U>) -> Self {
-        Output {
-            gave,
-            used: 0,
             next,
         }
     }
@@ -253,34 +229,40 @@ impl<D, P, L, U> Output<D, P, L, U> {
 /// A machine has a lower side and an upper side. The four types that cross
 /// them are named here, and a machine names a kind by using the kind's two
 /// types for a side (see [`stream`](crate::stream) and the kinds beside
-/// it). Two machines compose when the
-/// types on the side between them are the same.
+/// it). Two machines compose when the types on the side between them are
+/// the same.
 ///
 /// A machine reaches nothing outside itself. It never calls another
 /// machine. The machine that contains two machines carries things between
 /// them, by pulling an output from one and stepping the other with it.
+///
+/// One step does a bounded amount of work: it takes its one input, and a
+/// machine made of machines carries at most one thing each way between
+/// two parts. A machine with more to do at the same time says so with
+/// [`Next::more`] and is stepped again. No step is counted and none is
+/// cut short.
 pub trait Machine: Sized {
     /// What it is given from below: the `Up` of the kind it needs.
-    type FromBelow: Held;
+    type FromBelow;
     /// What it sends down: the `Down` of the kind it needs.
-    type ToBelow: Held;
+    type ToBelow;
     /// What it is given from above: the `Down` of the kind it gives.
-    type FromAbove: Held;
+    type FromAbove;
     /// What it passes up: the `Up` of the kind it gives.
-    type ToAbove: Held;
+    type ToAbove;
     /// What a pull on its lower side can name. A side with nothing to name
     /// uses [`Never`].
-    type LowerKey: Copy + Ord + Debug;
+    type LowerKey;
     /// What a pull on its upper side can name. A side with nothing to name
     /// uses [`Never`].
-    type UpperKey: Copy + Ord + Debug;
+    type UpperKey;
     /// The facts it hears from below, among what it is given from there.
     type Fact;
 
     /// Takes one input, changes the machine's fields, and says when it next
     /// wants to run and what each side takes and gives. `mem` is the one
     /// allocator, and `cx` the time and where the machine sits.
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self>;
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self>;
 }
 
 /// The input of machine `M`.

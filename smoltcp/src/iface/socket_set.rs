@@ -2,7 +2,7 @@ use crate::iface::Context;
 use crate::socket::PollAt;
 use crate::socket::tcp::{DispatchMode, NoSegments, SegmentOptions, Socket};
 use crate::time::Instant;
-use fictionet_core::{AccountId, Backing, Fork, Mem, Table};
+use fictionet_core::{AccountId, Fork, Mem, Table};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Hash)]
 pub struct SocketHandle(usize);
@@ -40,11 +40,7 @@ impl<O: SegmentOptions> SocketSet<O> {
         clippy::result_large_err,
         reason = "The caller retains ownership when the account is full"
     )]
-    pub fn add<B: Backing>(
-        &mut self,
-        socket: Socket<O>,
-        mem: &mut Mem<B>,
-    ) -> Result<SocketHandle, Socket<O>> {
+    pub fn add(&mut self, socket: Socket<O>, mem: &mut Mem) -> Result<SocketHandle, Socket<O>> {
         if let Some((index, slot)) = self
             .slots
             .as_mut_slice()
@@ -167,7 +163,7 @@ impl<O: SegmentOptions> SocketSet<O> {
             })
             .min()
     }
-    pub fn dispose<B: Backing>(mut self, mem: &mut Mem<B>) {
+    pub fn dispose(mut self, mem: &mut Mem) {
         while let Some(mut slot) = self.slots.pop() {
             if let Some(socket) = slot.socket.take() {
                 socket.dispose(mem);

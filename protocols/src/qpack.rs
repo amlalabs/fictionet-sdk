@@ -73,7 +73,7 @@ use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::{Arm, Fed, Parse, Seq, rest};
 use fictionet_codec::view::{Name, Place, Show, Value, View};
 use fictionet_codec::{Emit, Scratch, Text};
-use fictionet_core::{AccountId, Backing, Mem, Table as Row};
+use fictionet_core::{AccountId, Mem, Table as Row};
 
 use crate::huffman::{self, Decode, Encode};
 use crate::prefix_int::{self, Integer, PutInteger};
@@ -1264,7 +1264,7 @@ pub struct Field<'a> {
 /// join at the back and leave at the front. The row grows as values join.
 /// When it may grow no further, the values still held are moved to its
 /// front.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 struct Run<T> {
     row: Row<T>,
     /// The values held are the ones from `head` up to `tail`.
@@ -1304,12 +1304,7 @@ impl<T: Copy + Default> Run<T> {
     /// Makes room for `more` values after the ones held, in a row of at
     /// most `most` values. Gives how far the values held were moved
     /// toward the front, which is 0 unless the row was at its most.
-    fn room<B: Backing>(
-        &mut self,
-        mem: &mut Mem<B>,
-        more: usize,
-        most: usize,
-    ) -> Result<usize, Error> {
+    fn room(&mut self, mem: &mut Mem, more: usize, most: usize) -> Result<usize, Error> {
         let mut end = self.tail.checked_add(more).ok_or(Error::EntryTooLarge)?;
         let mut moved = 0;
         if end > self.row.len() && end > most {
@@ -1385,7 +1380,7 @@ impl Source<'_> {
 /// room for is refused with [`Error::Memory`] and leaves the table as it
 /// was. Closing the account gives the storage back. [`Table::free`] gives
 /// it back sooner.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Table {
     /// The names and values of the entries, oldest first.
     bytes: Run<u8>,
@@ -1459,7 +1454,7 @@ impl Table {
 
     /// Ends the table before its account ends, and gives its storage
     /// back.
-    pub fn free<B: Backing>(self, mem: &mut Mem<B>) {
+    pub fn free(self, mem: &mut Mem) {
         self.bytes.row.free(mem);
         self.slots.row.free(mem);
     }
@@ -1518,20 +1513,15 @@ impl Table {
 
     /// Inserts an entry, after evicting the oldest entries to make room.
     /// Gives its absolute index.
-    pub fn insert<B: Backing>(
-        &mut self,
-        mem: &mut Mem<B>,
-        name: &[u8],
-        value: &[u8],
-    ) -> Result<u64, Error> {
+    pub fn insert(&mut self, mem: &mut Mem, name: &[u8], value: &[u8]) -> Result<u64, Error> {
         self.place(mem, Source::Given(name), Source::Given(value))
     }
 
     /// Inserts an entry with the name of the dynamic entry `absolute`,
     /// which may be one the insertion evicts.
-    pub fn insert_named<B: Backing>(
+    pub fn insert_named(
         &mut self,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
         absolute: u64,
         value: &[u8],
     ) -> Result<u64, Error> {
@@ -1544,7 +1534,7 @@ impl Table {
     }
 
     /// Inserts the dynamic entry `absolute` again.
-    pub fn duplicate<B: Backing>(&mut self, mem: &mut Mem<B>, absolute: u64) -> Result<u64, Error> {
+    pub fn duplicate(&mut self, mem: &mut Mem, absolute: u64) -> Result<u64, Error> {
         let slot = self.slot(absolute).ok_or(Error::DynamicIndex(absolute))?;
         let name = Source::Kept {
             at: slot.at,
@@ -1557,12 +1547,7 @@ impl Table {
         self.place(mem, name, value)
     }
 
-    fn place<B: Backing>(
-        &mut self,
-        mem: &mut Mem<B>,
-        name: Source<'_>,
-        value: Source<'_>,
-    ) -> Result<u64, Error> {
+    fn place(&mut self, mem: &mut Mem, name: Source<'_>, value: Source<'_>) -> Result<u64, Error> {
         let bytes = name
             .len()
             .checked_add(value.len())
@@ -1638,9 +1623,9 @@ impl Table {
 
     /// Applies an instruction of the encoder stream, as the decoder does
     /// with each one it reads. The instruction's texts point into `held`.
-    pub fn apply<B: Backing>(
+    pub fn apply(
         &mut self,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
         instruction: &EncoderInstruction,
         held: &[u8],
     ) -> Result<(), Error> {
@@ -1900,7 +1885,6 @@ mod tests {
     use fictionet_codec::parse::Span;
 
     use fictionet_codec::view::read;
-    use fictionet_core::Heap;
 
     use super::*;
     use crate::drive::{Kept, Token, Tree, Varied, emit_in, same_however_cut};
@@ -2043,7 +2027,7 @@ mod tests {
 
     /// Applies every instruction of an encoder stream to a table, as a
     /// decoder does.
-    fn apply(mem: &mut Mem<Heap>, table: &mut Table, stream: &[u8]) -> Result<(), Error> {
+    fn apply(mem: &mut Mem, table: &mut Table, stream: &[u8]) -> Result<(), Error> {
         let mut reader = EncoderStream::<64>::new();
         let mut at = 0;
         while at < stream.len() {
@@ -2716,7 +2700,7 @@ mod tests {
     #[test]
     fn qpack_the_table_takes_its_storage_from_its_account_and_gives_it_back() {
         let mut mem = Mem::heap(1 << 16);
-        let account = mem.open(mem.root(), 4096).expect("an account");
+        let account = mem.open(mem.root(), 0, 4096).expect("an account");
         let mut table = Table::new(account, 1000);
         table.set_capacity(1000).expect("within the maximum");
         // An empty table holds nothing of its account.
@@ -2745,7 +2729,7 @@ mod tests {
     #[test]
     fn qpack_an_insert_the_account_has_no_room_for_leaves_the_table_as_it_was() {
         let mut mem = Mem::heap(1 << 16);
-        let account = mem.open(mem.root(), 300).expect("an account");
+        let account = mem.open(mem.root(), 0, 300).expect("an account");
         let mut table = Table::new(account, 4000);
         table.set_capacity(4000).expect("within the maximum");
         let mut held = Vec::new();
@@ -2830,7 +2814,7 @@ mod tests {
         // has an account of its own in one allocator.
         let mut varied = Varied(85);
         let mut mem = Mem::heap(1 << 16);
-        let ends = [mem.root(), mem.root()].map(|root| mem.open(root, 4096));
+        let ends = [mem.root(), mem.root()].map(|root| mem.open(root, 0, 4096));
         let [Some(sender), Some(receiver)] = ends else {
             panic!("two accounts");
         };

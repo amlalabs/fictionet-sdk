@@ -1,15 +1,14 @@
 //! One machine per key.
 
 use core::cmp::Ordering;
-use core::fmt::Debug;
 
 use fictionet_derive::Fork;
 
-use crate::kind::{Held, Lossy, Rise, Tells, Told};
+use crate::kind::{Lossy, Told};
 use crate::machine::{
-    Cx, Gave, Gives, In, Input, Machine, Never, Next, NextOf, Out, Output, Side, TURN, Takes, Time,
+    Cx, Gave, Gives, In, Input, Machine, Next, NextOf, Out, Output, Side, Takes, Time,
 };
-use crate::mem::{AccountId, Backing, Mem, Table};
+use crate::mem::{AccountId, Mem, Table};
 
 /// No place: the end of a line, or an empty free list.
 const NONE: u32 = u32::MAX;
@@ -22,39 +21,62 @@ const ABOVE: u8 = 2;
 const SAID_DOWN: u8 = 4;
 /// Above was told this child has something to pass up.
 const SAID_UP: u8 = 8;
-/// The child was told the time and asked for a time that has already
-/// come. It is told the time again in the next turn.
-const AGAIN: u8 = 16;
+/// When the child was last stepped it had more to do at that time.
+const RUNS: u8 = 16;
 
 /// The lines a child can stand in. A child stands in a line exactly while
 /// the line's condition holds for it, so the head of a line is always a
-/// child to act on.
+/// child to act on. A child that is served leaves its line and joins it
+/// again at the back, so the children of a line are served one after another.
 #[derive(Clone, Copy)]
 enum Line {
-    /// Has work left over, or has spent its turn.
+    /// Has more to do at this time.
     Run,
     /// Has something to send down that below was not told of.
-    Down,
-    /// Has something to pass up that above was not told of.
-    Up,
+    TellDown,
+    /// Has something to send down.
+    HasDown,
+    /// Has a fact to pass up, or something to pass up that above was not
+    /// told of.
+    TellUp,
+    /// Has something to pass up.
+    HasUp,
     /// Takes from below, and below has something for it.
     Below,
     /// Takes from above, and above has something for it.
     Above,
 }
 
+/// How many lines there are.
+const LINES: usize = 7;
+
 impl Line {
-    const ALL: [Line; 5] = [Line::Run, Line::Down, Line::Up, Line::Below, Line::Above];
+    const ALL: [Line; LINES] = [
+        Line::Run,
+        Line::TellDown,
+        Line::HasDown,
+        Line::TellUp,
+        Line::HasUp,
+        Line::Below,
+        Line::Above,
+    ];
+
+    /// The line's place among a child's links.
+    const fn at(self) -> usize {
+        match self {
+            Line::Run => 0,
+            Line::TellDown => 1,
+            Line::HasDown => 2,
+            Line::TellUp => 3,
+            Line::HasUp => 4,
+            Line::Below => 5,
+            Line::Above => 6,
+        }
+    }
 
     /// The line's bit in [`Seat::stands`].
     const fn bit(self) -> u8 {
-        match self {
-            Line::Run => 1,
-            Line::Down => 2,
-            Line::Up => 4,
-            Line::Below => 8,
-            Line::Above => 16,
-        }
+        1 << self.at()
     }
 }
 
@@ -73,40 +95,69 @@ const LOOSE: Link = Link {
 
 /// One link for each line.
 #[derive(Clone, Copy)]
-struct Links {
-    run: Link,
-    down: Link,
-    up: Link,
-    below: Link,
-    above: Link,
-}
+struct Links([Link; LINES]);
 
 impl Links {
-    const LOOSE: Links = Links {
-        run: LOOSE,
-        down: LOOSE,
-        up: LOOSE,
-        below: LOOSE,
-        above: LOOSE,
-    };
+    const LOOSE: Links = Links([LOOSE; LINES]);
 
     fn of(&self, line: Line) -> Link {
-        match line {
-            Line::Run => self.run,
-            Line::Down => self.down,
-            Line::Up => self.up,
-            Line::Below => self.below,
-            Line::Above => self.above,
+        self.0.get(line.at()).copied().unwrap_or(LOOSE)
+    }
+
+    fn set(&mut self, line: Line, link: Link) {
+        if let Some(place) = self.0.get_mut(line.at()) {
+            *place = link;
         }
     }
 
-    fn of_mut(&mut self, line: Line) -> &mut Link {
-        match line {
-            Line::Run => &mut self.run,
-            Line::Down => &mut self.down,
-            Line::Up => &mut self.up,
-            Line::Below => &mut self.below,
-            Line::Above => &mut self.above,
+    fn set_next(&mut self, line: Line, next: u32) {
+        let prev = self.of(line).prev;
+        self.set(line, Link { prev, next });
+    }
+
+    fn set_prev(&mut self, line: Line, prev: u32) {
+        let next = self.of(line).next;
+        self.set(line, Link { prev, next });
+    }
+}
+
+/// One of an `Each`'s two sides, as the side something is given on.
+#[derive(Clone, Copy)]
+enum Way {
+    Down,
+    Up,
+}
+
+impl Way {
+    /// The line of children the side was not told of.
+    const fn tell(self) -> Line {
+        match self {
+            Way::Down => Line::TellDown,
+            Way::Up => Line::TellUp,
+        }
+    }
+
+    /// The line of children with something for the side.
+    const fn has(self) -> Line {
+        match self {
+            Way::Down => Line::HasDown,
+            Way::Up => Line::HasUp,
+        }
+    }
+
+    /// The bit that says the side was told of a child.
+    const fn said(self) -> u8 {
+        match self {
+            Way::Down => SAID_DOWN,
+            Way::Up => SAID_UP,
+        }
+    }
+
+    /// What a child gives on the side.
+    fn gives<L, U>(self, next: &Next<L, U>) -> Gives {
+        match self {
+            Way::Down => next.below.gives,
+            Way::Up => next.above.gives,
         }
     }
 }
@@ -127,18 +178,14 @@ struct Seat<K, C: Machine> {
     stands: u8,
     /// What it and its two sides were told, one bit each.
     told: u8,
-    /// The turn `spent` counts, and the work spent in it.
-    turn: u64,
-    spent: u32,
-    /// The last pass of `tick` that told it the time.
-    ticked: u64,
 }
 
 impl<K, C: Machine> Seat<K, C> {
     /// The time the child stands in the heap by. A child that wants no
-    /// time, or that is told the time again next turn anyway, sorts last.
+    /// time, or that stands in the line of children with more to do,
+    /// sorts last.
     fn when(&self) -> Option<Time> {
-        if self.told & AGAIN != 0 {
+        if self.told & RUNS != 0 {
             return None;
         }
         self.next.at
@@ -158,93 +205,83 @@ struct Rows<K, C: Machine> {
     #[fork]
     slots: Table<Slot<K, C>>,
     /// The places of the children, in key order.
+    #[fork]
     index: Table<u32>,
     /// The places of the children, the soonest time first.
+    #[fork]
     heap: Table<u32>,
 }
 
-/// How an [`Each`] makes a child for a new key.
-pub trait Maker<K, C> {
-    /// True when children talk to each other through the `Each`.
-    const AMONG: bool;
-    /// A child for `key`, or nothing to decline it. `cx` names the child's
-    /// own account and path. A child that needs memory takes it in its
-    /// first step, which it is given at once.
-    fn make(&mut self, key: &K, cx: &Cx) -> Option<C>;
-}
-
-/// How a [`By`] reads the key of what arrives from below. It is a trait
-/// and not a function because it reads the memory, whatever that is
-/// backed by.
-pub trait Route<K, T> {
-    /// The key of `item`, or nothing to drop it.
-    fn route<B: Backing>(&self, mem: &Mem<B>, item: &T) -> Option<K>;
-}
-
-/// For an [`Each`] on a side that may lose things: `route` reads the key
-/// from what arrives, and `make` makes a child for a new key. What a child
-/// does not take, or its account has no room for, is given back to the
-/// memory and counted.
-#[derive(Clone, Copy, Debug)]
-pub struct By<R, M> {
-    /// The key of something from below, or nothing to drop it.
-    pub route: R,
-    /// A child for a new key, or nothing to decline it.
-    pub make: M,
-}
-
-/// For an [`Each`] on a keyed side: the machine below names the key of
-/// everything it gives and keeps a line per key. A child that takes
-/// nothing leaves its line in that machine, and the other children carry
-/// on.
-#[derive(Clone, Copy, Debug)]
-pub struct Keys<M>(pub M);
-
-/// For an [`Each`] on a keyed side whose children also talk to each other.
-/// Each child's upper side is keyed by the same keys. A child that says a
-/// key is ready opens that child, and the `Each` carries each message by
-/// pulling it from the one child and stepping the other with it, when the
-/// other takes.
-#[derive(Clone, Copy, Debug)]
-pub struct Among<M>(pub M);
-
-impl<K, C, R, M: FnMut(&K, &Cx) -> Option<C>> Maker<K, C> for By<R, M> {
-    const AMONG: bool = false;
-    fn make(&mut self, key: &K, cx: &Cx) -> Option<C> {
-        (self.make)(key, cx)
-    }
-}
-
-impl<K, C, M: FnMut(&K, &Cx) -> Option<C>> Maker<K, C> for Keys<M> {
-    const AMONG: bool = false;
-    fn make(&mut self, key: &K, cx: &Cx) -> Option<C> {
-        (self.0)(key, cx)
-    }
-}
-
-impl<K, C, M: FnMut(&K, &Cx) -> Option<C>> Maker<K, C> for Among<M> {
-    const AMONG: bool = true;
-    fn make(&mut self, key: &K, cx: &Cx) -> Option<C> {
-        (self.0)(key, cx)
-    }
-}
-
-/// A table of children, one per key, found or made by a function.
+/// A table of children, one per key, made by a function.
+///
+/// Both sides of an `Each` are keyed: everything that crosses them is a
+/// [`Told`] that names its key, and the side of each child is the side
+/// inside. The machine below names the key of what it gives, as IP names
+/// an address and QUIC a stream. `make` builds the child of a new key, or
+/// declines it. `cx` names the child's own account and place. A child
+/// that needs memory takes it in its first step, which it is given at
+/// once.
+///
+/// A child is made when a side names a key that has none. When a side
+/// says [`Told::Ready`] for a key, the `Each` pulls that key by name
+/// while the child takes. So a child that takes nothing leaves its line
+/// in the machine that feeds it, and the other children carry on.
+///
+/// Frames and datagrams may be lost, and a machine that gives them keeps
+/// no line per key. Over such a machine the `Each` is made
+/// [`lossy`](Each::lossy): it then takes the next thing of any key from
+/// below, with no `Ready` first.
+///
+/// A side that keeps to this hands over an [`Told::Item`] only for a key
+/// the `Each` named, or when the item is a fact, and the child is stepped
+/// with it. A lossy `Each` is handed things it did not name, so it steps
+/// a child only when the child takes, and what a child does not take it
+/// gives back to the memory and counts in [`Each::dropped`], as it does
+/// an item whose key was declined. It cannot tell a fact from data, so
+/// over a lossy `Each` a fact for a child that takes nothing is lost with
+/// the data.
+///
+/// What the children have for a side is given two ways, and the taker
+/// chooses with its pull. A taker of the next thing of any key
+/// ([`Takes::Next`]) is given one child's next thing, and that child goes
+/// to the back, so the children take turns. A taker by key
+/// ([`Takes::Key`]) is told `Ready` once for each child that has
+/// something, and is then given that child's things by name until it
+/// hears [`Told::Dry`].
+///
+/// Children that talk to each other do it through a machine below or
+/// above the `Each` that turns what one child gives into something for
+/// another key.
 ///
 /// The `Each` has an account of its own under the account it is stepped
-/// with, and every child has an account under that. The table, its index
-/// and the timer heap take their storage from the allocator and are
-/// charged to the `Each`'s account as they grow. A child that says it is
-/// finished is removed and its account closed, which gives back everything
-/// it held.
+/// with, and every child has an account under that, which the child is
+/// stepped with. The memory set with [`Each::child_aside`] is set aside
+/// for a child's account when the child is made, and a key whose child cannot have that memory is refused. The table, its index and the timer heap take their
+/// storage from the allocator and are charged to the `Each`'s account as
+/// they grow. A child that says it is finished is removed, and its
+/// account is closed at the start of the `Each`'s next step, which gives
+/// back everything charged to it. The wait is for what the child gave in
+/// its last step: the machine that was handed it has by then been stepped
+/// with it and has taken it onto its own account.
 ///
-/// In one turn each child gets at most [`TURN`] units of work. A child
-/// with work left over is stepped again in the next turn, and the `Each`
-/// says so with [`Next::more`].
+/// The `Each` moves no charge. What a child takes with its own account is
+/// charged to the child. A buffer that crosses the child's edge stays
+/// charged where it was until a machine moves it with [`Mem::adopt`]: a
+/// child that keeps a buffer it was handed takes it onto its own account,
+/// so that its limit counts the buffer and its end gives the buffer back,
+/// and a machine outside that keeps a buffer a child made takes it onto
+/// its own, so that the child's end does not take the buffer with it.
+///
+/// One step of an `Each` steps one child, once. With [`Input::Time`] that
+/// is a child whose time has come, or else the child that has waited
+/// longest among those with more to do, which then goes to the back.
+/// While any child has more to do the `Each` says [`Next::more`]. So a
+/// child that always has more is stepped once in each round and holds no
+/// other child back, and nothing is counted.
 #[derive(Fork)]
-pub struct Each<K, Make, C: Machine> {
-    make: Make,
-    /// Nothing until the first step, which opens the account.
+pub struct Each<K, C: Machine, M> {
+    make: M,
+    /// Nothing until the first child, which opens the account.
     #[fork]
     rows: Option<Rows<K, C>>,
     /// The first hole in the table.
@@ -253,24 +290,22 @@ pub struct Each<K, Make, C: Machine> {
     lines: Links,
     limit: usize,
     child_limit: usize,
-    /// The child that last lent something down, and up.
-    lent_down: u32,
-    lent_up: u32,
-    /// The number of the last pass of `tick`.
-    pass: u64,
-    /// True when a turn ran out with a message between children still to
-    /// carry.
-    left: bool,
-    /// What arrived and was given back to the memory or left untaken,
-    /// because no child took it.
+    child_aside: usize,
+    /// True when it takes the next thing of any key from below.
+    lossy: bool,
+    /// The account of a child that finished in the last step. It is
+    /// closed at the start of the next.
+    ended: Option<AccountId>,
+    /// What was given for a key and went back to the memory: the key was
+    /// declined, or the child did not take.
     pub dropped: u64,
     /// The keys no child was made for.
     pub refused: u64,
 }
 
-impl<K, Make, C: Machine> Each<K, Make, C> {
-    /// An empty table.
-    pub fn new(make: Make) -> Self {
+impl<K, C: Machine, M> Each<K, C, M> {
+    /// An empty table whose children `make` builds.
+    pub fn new(make: M) -> Self {
         Each {
             make,
             rows: None,
@@ -278,10 +313,9 @@ impl<K, Make, C: Machine> Each<K, Make, C> {
             lines: Links::LOOSE,
             limit: usize::MAX,
             child_limit: usize::MAX,
-            lent_down: NONE,
-            lent_up: NONE,
-            pass: 0,
-            left: false,
+            child_aside: 0,
+            lossy: false,
+            ended: None,
             dropped: 0,
             refused: 0,
         }
@@ -300,7 +334,22 @@ impl<K, Make, C: Machine> Each<K, Make, C> {
         self
     }
 
-    /// The account of the `Each`, once it has been stepped.
+    /// Sets the bytes set aside for each child when it is made. A key
+    /// whose child cannot have them is refused.
+    pub fn child_aside(mut self, bytes: usize) -> Self {
+        self.child_aside = bytes;
+        self
+    }
+
+    /// For an `Each` over a side that may lose things: it takes the next
+    /// thing of any key from below, and what a child does not take is
+    /// given back to the memory and counted.
+    pub fn lossy(mut self) -> Self {
+        self.lossy = true;
+        self
+    }
+
+    /// The account of the `Each`, once it has a child.
     pub fn account(&self) -> Option<AccountId> {
         self.rows.as_ref().map(|rows| rows.slots.account())
     }
@@ -345,15 +394,18 @@ impl<K, Make, C: Machine> Each<K, Make, C> {
             return;
         }
         seat.stands |= line.bit();
-        *seat.links.of_mut(line) = Link {
-            prev: tail,
-            next: NONE,
-        };
+        seat.links.set(
+            line,
+            Link {
+                prev: tail,
+                next: NONE,
+            },
+        );
         match self.seat_mut(tail) {
-            Some(last) => last.links.of_mut(line).next = slot,
-            None => self.lines.of_mut(line).next = slot,
+            Some(last) => last.links.set_next(line, slot),
+            None => self.lines.set_next(line, slot),
         }
-        self.lines.of_mut(line).prev = slot;
+        self.lines.set_prev(line, slot);
     }
 
     /// Takes a child out of a line, if it stands there.
@@ -367,25 +419,23 @@ impl<K, Make, C: Machine> Each<K, Make, C> {
         seat.stands &= !line.bit();
         let Link { prev, next } = seat.links.of(line);
         match self.seat_mut(prev) {
-            Some(before) => before.links.of_mut(line).next = next,
-            None => self.lines.of_mut(line).next = next,
+            Some(before) => before.links.set_next(line, next),
+            None => self.lines.set_next(line, next),
         }
         match self.seat_mut(next) {
-            Some(after) => after.links.of_mut(line).prev = prev,
-            None => self.lines.of_mut(line).prev = prev,
+            Some(after) => after.links.set_prev(line, prev),
+            None => self.lines.set_prev(line, prev),
         }
+    }
+
+    /// The place of the first child in a line.
+    fn first(&self, line: Line) -> u32 {
+        self.lines.of(line).next
     }
 
     /// The first child in a line.
     fn head(&self, line: Line) -> Option<&Seat<K, C>> {
-        self.seat(self.lines.of(line).next)
-    }
-
-    fn gives(&self, line: Line) -> Gives {
-        match self.head(line) {
-            Some(_) => Gives::Item,
-            None => Gives::Nothing,
-        }
+        self.seat(self.first(line))
     }
 
     /// The time the child at a place stands in the heap by.
@@ -460,9 +510,37 @@ impl<K, Make, C: Machine> Each<K, Make, C> {
     fn at(&self) -> Option<Time> {
         self.when(self.heap_at(0)?)
     }
+
+    /// What one side takes and gives. `takes` is the line of children
+    /// that take from the side, `any` is true when the side takes the
+    /// next thing of any key, and `way` is the side as one that is given
+    /// to.
+    fn side(&self, takes: Line, any: bool, way: Way) -> Side<K>
+    where
+        K: Copy,
+    {
+        Side {
+            takes: match self.head(takes) {
+                Some(seat) => Takes::Key(seat.key),
+                None if any => Takes::Next,
+                None => Takes::Nothing,
+            },
+            gives: if self.head(way.tell()).is_some() {
+                Gives::Fact
+            } else if self.head(way.has()).is_some() {
+                Gives::Item
+            } else {
+                Gives::Nothing
+            },
+        }
+    }
 }
 
-impl<K: Copy + Ord, Make, C: Machine> Each<K, Make, C> {
+impl<K: Copy + Ord, C: Machine, M> Each<K, C, M>
+where
+    C::LowerKey: Copy,
+    C::UpperKey: Copy,
+{
     /// Where a key is in the index, or where it would go.
     fn find(&self, key: &K) -> Result<usize, usize> {
         let Some(rows) = self.rows.as_ref() else {
@@ -485,6 +563,16 @@ impl<K: Copy + Ord, Make, C: Machine> Each<K, Make, C> {
         self.indexed(self.find(key).ok()?)
     }
 
+    /// The place of a key's child, looked for first at the head of a
+    /// line: the child an `Each` named in what it takes is the head of
+    /// its line.
+    fn lookup_from(&self, line: Line, key: &K) -> Option<u32> {
+        match self.head(line) {
+            Some(seat) if seat.key == *key => Some(self.first(line)),
+            _ => self.lookup(key),
+        }
+    }
+
     /// The child of a key.
     pub fn get(&self, key: &K) -> Option<&C> {
         self.lookup(key)
@@ -502,14 +590,16 @@ impl<K: Copy + Ord, Make, C: Machine> Each<K, Make, C> {
     /// Ends a child where it stands: takes it out of the table and closes
     /// its account, which gives back every buffer it held. The child is
     /// not stepped. It is returned as it was.
-    pub fn end<B: Backing>(&mut self, key: &K, mem: &mut Mem<B>) -> Option<C> {
+    pub fn end(&mut self, key: &K, mem: &mut Mem) -> Option<C> {
         let slot = self.lookup(key)?;
-        self.remove(slot, mem)
+        let (child, account) = self.remove(slot)?;
+        mem.close(account);
+        Some(child)
     }
 
-    /// Takes a child out of the lines, the heap, the index and the table,
-    /// and closes its account.
-    fn remove<B: Backing>(&mut self, slot: u32, mem: &mut Mem<B>) -> Option<C> {
+    /// Takes a child out of the lines, the heap, the index and the table.
+    /// Returns it and its account, which is still open.
+    fn remove(&mut self, slot: u32) -> Option<(C, AccountId)> {
         let seat = self.seat(slot)?;
         let (key, heap_at) = (seat.key, seat.heap_at as usize);
         for line in Line::ALL {
@@ -528,12 +618,6 @@ impl<K: Copy + Ord, Make, C: Machine> Each<K, Make, C> {
             }
             rows.index.pop();
         }
-        if self.lent_down == slot {
-            self.lent_down = NONE;
-        }
-        if self.lent_up == slot {
-            self.lent_up = NONE;
-        }
         let hole = Slot::Vacant { next: self.free };
         let place = self
             .rows
@@ -544,54 +628,61 @@ impl<K: Copy + Ord, Make, C: Machine> Each<K, Make, C> {
         let old = core::mem::replace(place, hole);
         self.free = slot;
         match old {
-            Slot::Full(seat) => {
-                mem.close(seat.account);
-                Some(seat.child)
-            }
+            Slot::Full(seat) => Some((seat.child, seat.account)),
             Slot::Vacant { .. } => None,
         }
     }
-}
 
-impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
     /// After a child was stepped or told something: removes it if it is
     /// finished, and otherwise puts it in exactly the lines whose
     /// conditions hold for it.
-    fn note<B: Backing>(&mut self, slot: u32, mem: &mut Mem<B>, cx: &mut Cx) {
+    fn note(&mut self, slot: u32, mem: &mut Mem) {
         let Some(seat) = self.seat(slot) else {
             return;
         };
         let (next, told) = (seat.next, seat.told);
-        let tired = seat.turn == cx.turn && seat.spent >= TURN;
         if next.done {
-            self.remove(slot, mem);
+            if let Some((_, account)) = self.remove(slot)
+                && let Some(earlier) = self.ended.replace(account)
+            {
+                mem.close(earlier);
+            }
             return;
         }
-        let up = if Make::AMONG {
-            next.above.gives != Gives::Nothing
-        } else {
-            next.above.gives == Gives::Fact
-                || (next.above.gives == Gives::Item && told & SAID_UP == 0)
-        };
-        let above = if Make::AMONG {
-            matches!(next.above.takes, Takes::Key(_))
-        } else {
-            told & ABOVE != 0 && next.above.takes == Takes::Next
-        };
-        for (line, stands) in [
-            (Line::Run, next.more || tired || told & AGAIN != 0),
+        let stands = seat.stands;
+        let down = next.below.gives != Gives::Nothing;
+        let up = next.above.gives != Gives::Nothing;
+        let mut wants = 0u8;
+        for (line, holds) in [
+            (Line::Run, told & RUNS != 0),
+            (Line::TellDown, down && told & SAID_DOWN == 0),
+            (Line::HasDown, down),
             (
-                Line::Down,
-                next.below.gives != Gives::Nothing && told & SAID_DOWN == 0,
+                Line::TellUp,
+                next.above.gives == Gives::Fact || (up && told & SAID_UP == 0),
             ),
-            (Line::Up, up),
+            (Line::HasUp, up),
             (
                 Line::Below,
-                !tired && told & BELOW != 0 && next.below.takes == Takes::Next,
+                told & BELOW != 0 && matches!(next.below.takes, Takes::Next),
             ),
-            (Line::Above, !tired && above),
+            (
+                Line::Above,
+                told & ABOVE != 0 && matches!(next.above.takes, Takes::Next),
+            ),
         ] {
-            if stands {
+            if holds {
+                wants |= line.bit();
+            }
+        }
+        if wants == stands {
+            return;
+        }
+        for line in Line::ALL {
+            if (wants ^ stands) & line.bit() == 0 {
+                continue;
+            }
+            if wants & line.bit() != 0 {
                 self.enter(line, slot);
             } else {
                 self.leave(line, slot);
@@ -600,7 +691,7 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
     }
 
     /// Sets or clears one of the bits a child's sides were told.
-    fn tell<B: Backing>(&mut self, slot: u32, bit: u8, on: bool, mem: &mut Mem<B>, cx: &mut Cx) {
+    fn tell(&mut self, slot: u32, bit: u8, on: bool, mem: &mut Mem) {
         if let Some(seat) = self.seat_mut(slot) {
             if on {
                 seat.told |= bit;
@@ -608,97 +699,114 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
                 seat.told &= !bit;
             }
         }
-        self.note(slot, mem, cx);
+        self.note(slot, mem);
     }
 
-    /// Counts one unit of a child's turn. False when its turn, or the turn
-    /// of what contains the `Each`, is spent.
-    fn spend(&mut self, slot: u32, cx: &mut Cx) -> bool {
-        let Some(seat) = self.seat_mut(slot) else {
-            return false;
-        };
-        if seat.turn != cx.turn {
-            seat.turn = cx.turn;
-            seat.spent = 0;
-        }
-        if seat.spent >= TURN || cx.work == 0 {
-            return false;
-        }
-        seat.spent += 1;
-        cx.work -= 1;
-        true
-    }
-
-    /// Steps one child, with its own account, its own path, and what is
-    /// left of its turn. What goes into the child is charged to the
-    /// child's account from here on, and what comes out of it to the
-    /// account the `Each` was stepped with. So every buffer is charged to
-    /// the account that holds it, and a child's account can be closed the
-    /// moment the child is gone. A child whose time changed is moved to
-    /// where it now belongs in the heap.
-    fn run<B: Backing>(
-        &mut self,
-        slot: u32,
-        input: In<C>,
-        mem: &mut Mem<B>,
-        cx: &mut Cx,
-    ) -> Out<C> {
+    /// Steps one child once, with its own account and its own place. A
+    /// child whose time changed is moved to where it now belongs in the
+    /// heap.
+    fn run(&mut self, slot: u32, input: In<C>, mem: &mut Mem, cx: &mut Cx) -> Out<C> {
         let Some(seat) = self.seat_mut(slot) else {
             return Output::of(Next::IDLE);
         };
         if !cx.path.push(slot) {
             return Output::of(Next::IDLE);
         }
-        if seat.turn != cx.turn {
-            seat.turn = cx.turn;
-            seat.spent = 0;
-        }
-        let (outer_work, outer_account) = (cx.work, cx.account);
-        let allowed = TURN.saturating_sub(seat.spent).min(outer_work);
-        cx.work = allowed;
+        let outer = cx.account;
         cx.account = seat.account;
-        let timed = matches!(input, Input::Time);
         let (was, heap_at) = (seat.when(), seat.heap_at);
-        match &input {
-            Input::Below(item) => {
-                item.hand(mem, seat.account);
-            }
-            Input::Above(item) => {
-                item.hand(mem, seat.account);
-            }
-            _ => {}
-        }
         let out = seat.child.step(mem, cx, input);
-        match &out.gave {
-            Gave::Down(item) => {
-                item.hand(mem, outer_account);
-            }
-            Gave::Up(item) => {
-                item.hand(mem, outer_account);
-            }
-            Gave::Nothing => {}
-        }
-        let worked = allowed.saturating_sub(cx.work);
-        seat.spent = seat.spent.saturating_add(worked);
         seat.next = out.next;
-        if timed && out.next.at.is_some_and(|at| at <= cx.now) {
-            seat.told |= AGAIN;
+        if out.next.due(cx.now) {
+            seat.told |= RUNS;
         } else {
-            seat.told &= !AGAIN;
+            seat.told &= !RUNS;
         }
         let moved = seat.when() != was;
-        cx.work = outer_work.saturating_sub(worked);
-        cx.account = outer_account;
+        cx.account = outer;
         cx.path.pop();
         if moved {
             self.sift(heap_at as usize);
         }
-        self.note(slot, mem, cx);
+        self.note(slot, mem);
         out
     }
 
+    /// One step for one child: a child whose time has come, or else the
+    /// first of the children with more to do, which then stands at the
+    /// back of them.
+    fn tick(&mut self, mem: &mut Mem, cx: &mut Cx) {
+        let slot = match self.heap_at(0) {
+            Some(top) if self.when(top).is_some_and(|at| at <= cx.now) => top,
+            _ => self.first(Line::Run),
+        };
+        self.leave(Line::Run, slot);
+        self.run(slot, Input::Time, mem, cx);
+    }
+
+    /// Sends "try again" on to the child at the next place of the way to
+    /// the machine that waited.
+    fn retry(&mut self, mem: &mut Mem, cx: &mut Cx) {
+        if let Some(&slot) = cx.to.keys().get(cx.path.keys().len()) {
+            self.run(slot, Input::Retry, mem, cx);
+        }
+    }
+
+    /// A pull on one side. `data` steps a child with a pull for that
+    /// side: one that takes the next thing when its flag is true, and
+    /// only a fact when it is false.
+    fn pulled<T>(
+        &mut self,
+        pick: Takes<K>,
+        way: Way,
+        mem: &mut Mem,
+        cx: &mut Cx,
+        data: impl FnOnce(&mut Self, u32, bool, &mut Mem, &mut Cx) -> Option<T>,
+    ) -> Option<Told<K, T>> {
+        match pick {
+            Takes::Nothing => {
+                let slot = self.first(way.tell());
+                let seat = self.seat(slot)?;
+                let key = seat.key;
+                if way.gives(&seat.next) == Gives::Fact {
+                    self.leave(way.tell(), slot);
+                    return data(self, slot, false, mem, cx).map(|fact| Told::Item(key, fact));
+                }
+                self.tell(slot, way.said(), true, mem);
+                Some(Told::Ready(key))
+            }
+            Takes::Next => {
+                let slot = self.first(way.has());
+                let key = self.seat(slot)?.key;
+                self.leave(way.has(), slot);
+                data(self, slot, true, mem, cx).map(|item| Told::Item(key, item))
+            }
+            Takes::Key(key) => {
+                if let Some(slot) = self.lookup_from(way.has(), &key) {
+                    let has = self
+                        .seat(slot)
+                        .is_some_and(|seat| way.gives(&seat.next) != Gives::Nothing);
+                    if has {
+                        self.leave(way.has(), slot);
+                        if let Some(item) = data(self, slot, true, mem, cx) {
+                            return Some(Told::Item(key, item));
+                        }
+                    }
+                    self.tell(slot, way.said(), false, mem);
+                }
+                Some(Told::Dry(key))
+            }
+        }
+    }
+}
+
+impl<K: Copy + Ord, C: Machine, M: FnMut(&K, &Cx) -> Option<C>> Each<K, C, M>
+where
+    C::LowerKey: Copy,
+    C::UpperKey: Copy,
+{
     /// The place of a key's child, making the child when the key is new.
-    fn open<B: Backing>(&mut self, key: K, mem: &mut Mem<B>, cx: &mut Cx) -> Option<u32> {
+    fn open(&mut self, key: K, mem: &mut Mem, cx: &mut Cx) -> Option<u32> {
         let at = match self.find(&key) {
             Ok(at) => return self.indexed(at),
             Err(at) => at,
@@ -710,18 +818,13 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
         made
     }
 
-    /// Makes the child of a new key, whose place in the index is `at`.
-    /// The room for it in the table, the index and the heap is taken
-    /// first, so a child that exists always has its place in all three.
-    fn make_at<B: Backing>(
-        &mut self,
-        key: K,
-        at: usize,
-        mem: &mut Mem<B>,
-        cx: &mut Cx,
-    ) -> Option<u32> {
+    /// Makes the child of a new key, whose place in the index is `at`,
+    /// and gives it its first step. The room for it in the table, the
+    /// index and the heap is taken first, so a child that exists always
+    /// has its place in all three.
+    fn make_at(&mut self, key: K, at: usize, mem: &mut Mem, cx: &mut Cx) -> Option<u32> {
         if self.rows.is_none() {
-            let account = mem.open(cx.account, self.limit)?;
+            let account = mem.open(cx.account, 0, self.limit)?;
             self.rows = Some(Rows {
                 slots: Table::new(account),
                 index: Table::new(account),
@@ -751,12 +854,12 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
             return None;
         }
         let made = mem
-            .open(rows.slots.account(), self.child_limit)
+            .open(rows.slots.account(), self.child_aside, self.child_limit)
             .and_then(|account| {
                 let outer = cx.account;
                 cx.account = account;
                 let child = if cx.path.push(slot) {
-                    let child = self.make.make(&key, cx);
+                    let child = (self.make)(&key, cx);
                     cx.path.pop();
                     child
                 } else {
@@ -791,9 +894,6 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
             links: Links::LOOSE,
             stands: 0,
             told: 0,
-            turn: cx.turn,
-            spent: 0,
-            ticked: 0,
         });
         if let Some(tail) = rows.index.as_mut_slice().get_mut(at..) {
             tail.rotate_right(1);
@@ -802,251 +902,72 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
         self.seat(slot).map(|_| slot)
     }
 
-    /// Tells the time to the children whose time has come, and then to
-    /// the children with work left over. Each child is told at most once.
-    fn tick<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
-        self.pass = self.pass.wrapping_add(1);
-        let pass = self.pass;
-        while let Some(slot) = self.heap_at(0) {
-            if self.when(slot).is_none_or(|at| at > cx.now) {
-                break;
-            }
-            self.leave(Line::Run, slot);
-            if let Some(seat) = self.seat_mut(slot) {
-                seat.ticked = pass;
-            }
-            self.run(slot, Input::Time, mem, cx);
-        }
-        loop {
-            let slot = self.lines.of(Line::Run).next;
-            let Some(seat) = self.seat_mut(slot) else {
-                break;
-            };
-            if seat.ticked == pass {
-                break;
-            }
-            seat.ticked = pass;
-            let tired = seat.turn == cx.turn && seat.spent >= TURN;
-            self.leave(Line::Run, slot);
-            if tired {
-                self.enter(Line::Run, slot);
-            } else {
-                self.run(slot, Input::Time, mem, cx);
-            }
-        }
-    }
-
-    /// Sends "try again" on to the child at the next place of the way to
-    /// the machine that waited.
-    fn retry<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
-        if let Some(&slot) = cx.to.keys().get(cx.path.keys().len()) {
-            self.run(slot, Input::Retry, mem, cx);
-        }
-    }
-
-    /// Something from a keyed side. `bit` is the bit for that side, and
-    /// `input` makes a child's input of what the side carried. Returns the
-    /// bytes the child used.
-    fn keyed<T, B: Backing>(
+    /// Something a side gave. `bit` is the bit that says the side has
+    /// something for a child, `line` the line of children that take from
+    /// the side, `any` is true when the side takes the next thing of any
+    /// key, and `input` makes a child's input of what the side carried.
+    #[allow(clippy::too_many_arguments)]
+    fn told<T: Lossy>(
         &mut self,
         told: Told<K, T>,
         bit: u8,
+        line: Line,
+        any: bool,
         input: impl FnOnce(T) -> In<C>,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
         cx: &mut Cx,
-    ) -> usize {
+    ) {
         match told {
             Told::Ready(key) => {
                 if let Some(slot) = self.open(key, mem, cx) {
-                    self.tell(slot, bit, true, mem, cx);
-                }
-                0
-            }
-            Told::Item(key, item) => match self.lookup(&key) {
-                Some(slot) => {
-                    self.spend(slot, cx);
-                    self.run(slot, input(item), mem, cx).used
-                }
-                None => {
-                    self.dropped = self.dropped.saturating_add(1);
-                    0
-                }
-            },
-            Told::Dry(key) => {
-                if let Some(slot) = self.lookup(&key) {
-                    self.tell(slot, bit, false, mem, cx);
-                }
-                0
-            }
-        }
-    }
-
-    /// A pull on a keyed lower side. Without a key: says which child has
-    /// something. With a key: gives that child's next thing, or says its
-    /// line is dry.
-    fn pull_down_keyed<B: Backing>(
-        &mut self,
-        pick: Option<K>,
-        mem: &mut Mem<B>,
-        cx: &mut Cx,
-    ) -> Option<Told<K, C::ToBelow>> {
-        let Some(key) = pick else {
-            let slot = self.lines.of(Line::Down).next;
-            let key = self.seat(slot)?.key;
-            self.tell(slot, SAID_DOWN, true, mem, cx);
-            return Some(Told::Ready(key));
-        };
-        if let Some(slot) = self.lookup(&key) {
-            if self.seat(slot)?.next.below.gives != Gives::Nothing {
-                self.lent_down = slot;
-                if let Gave::Down(item) = self.run(slot, Input::PullDown(None), mem, cx).gave {
-                    return Some(Told::Item(key, item));
+                    self.tell(slot, bit, true, mem);
                 }
             }
-            self.tell(slot, SAID_DOWN, false, mem, cx);
-        }
-        Some(Told::Dry(key))
-    }
-
-    /// A pull on the keyed upper side. Without a key: gives a fact that is
-    /// at the head of a child's line, or says which child has something.
-    /// With a key: gives that child's next thing, or says its line is dry.
-    fn pull_up_keyed<B: Backing>(
-        &mut self,
-        pick: Option<K>,
-        mem: &mut Mem<B>,
-        cx: &mut Cx,
-    ) -> Option<Told<K, C::ToAbove>> {
-        let Some(key) = pick else {
-            let slot = self.lines.of(Line::Up).next;
-            let seat = self.seat(slot)?;
-            let key = seat.key;
-            if seat.next.above.gives == Gives::Fact {
-                self.leave(Line::Up, slot);
-                return match self.run(slot, Input::PullUp(None), mem, cx).gave {
-                    Gave::Up(fact) => Some(Told::Item(key, fact)),
-                    Gave::Down(_) | Gave::Nothing => None,
+            Told::Item(key, item) => {
+                let slot = match self.lookup_from(line, &key) {
+                    Some(slot) => Some(slot),
+                    None => self.open(key, mem, cx),
                 };
-            }
-            self.tell(slot, SAID_UP, true, mem, cx);
-            return Some(Told::Ready(key));
-        };
-        if let Some(slot) = self.lookup(&key) {
-            if self.seat(slot)?.next.above.gives != Gives::Nothing {
-                self.lent_up = slot;
-                if let Gave::Up(item) = self.run(slot, Input::PullUp(None), mem, cx).gave {
-                    return Some(Told::Item(key, item));
-                }
-            }
-            self.tell(slot, SAID_UP, false, mem, cx);
-        }
-        Some(Told::Dry(key))
-    }
-
-    /// What a keyed side takes and gives. `takes` is the line of children
-    /// that take from the side and `gives` the line of those with
-    /// something for it.
-    fn keyed_side(&self, takes: Line, gives: Line) -> Side<K> {
-        Side {
-            takes: match self.head(takes) {
-                Some(seat) => Takes::Key(seat.key),
-                None => Takes::Next,
-            },
-            gives: self.gives(gives),
-        }
-    }
-
-    fn more(&self) -> bool {
-        self.left || self.head(Line::Run).is_some()
-    }
-}
-
-impl<K, R, M, C> Machine for Each<K, By<R, M>, C>
-where
-    K: Copy + Ord + Debug,
-    C: Machine<LowerKey = Never>,
-    C::FromBelow: Lossy + Tells<C::Fact>,
-    R: Route<K, C::FromBelow>,
-    M: FnMut(&K, &Cx) -> Option<C>,
-{
-    type FromBelow = C::FromBelow;
-    type ToBelow = C::ToBelow;
-    type FromAbove = Told<K, C::FromAbove>;
-    type ToAbove = Told<K, C::ToAbove>;
-    type LowerKey = Never;
-    type UpperKey = K;
-    type Fact = C::Fact;
-
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        let mut gave = Gave::Nothing;
-        let mut used = 0;
-        match input {
-            Input::Below(item) => {
-                let slot = self
-                    .make
-                    .route
-                    .route(&*mem, &item)
-                    .and_then(|key| self.open(key, mem, cx));
                 let taker = slot.filter(|&slot| {
-                    self.seat(slot).is_some_and(|seat| {
-                        (seat.next.below.takes != Takes::Nothing || item.fact().is_some())
-                            && item.hand(mem, seat.account)
+                    !any || self.seat(slot).is_some_and(|seat| match line {
+                        Line::Above => matches!(seat.next.above.takes, Takes::Next),
+                        _ => matches!(seat.next.below.takes, Takes::Next),
                     })
                 });
                 match taker {
-                    Some(slot) => used = self.run(slot, Input::Below(item), mem, cx).used,
+                    Some(slot) => {
+                        self.leave(line, slot);
+                        self.run(slot, input(item), mem, cx);
+                    }
                     None => {
-                        self.dropped = self.dropped.saturating_add(1);
                         item.discard(mem);
+                        self.dropped = self.dropped.saturating_add(1);
                     }
                 }
             }
-            Input::Above(told) => used = self.keyed(told, ABOVE, Input::Above, mem, cx),
-            Input::Time => self.tick(mem, cx),
-            Input::Retry => self.retry(mem, cx),
-            Input::PullDown(_) => {
-                // The child goes to the back of the line, so children with
-                // something to send take turns.
-                let slot = self.lines.of(Line::Down).next;
-                self.leave(Line::Down, slot);
-                self.lent_down = slot;
-                if let Gave::Down(item) = self.run(slot, Input::PullDown(None), mem, cx).gave {
-                    gave = Gave::Down(item);
+            Told::Dry(key) => {
+                if let Some(slot) = self.lookup(&key) {
+                    self.tell(slot, bit, false, mem);
                 }
             }
-            Input::PullUp(pick) => {
-                if let Some(told) = self.pull_up_keyed(pick, mem, cx) {
-                    gave = Gave::Up(told);
-                }
-            }
-            Input::UsedBelow(count) => {
-                self.run(self.lent_down, Input::UsedBelow(count), mem, cx);
-            }
-            Input::UsedAbove(count) => {
-                self.run(self.lent_up, Input::UsedAbove(count), mem, cx);
-            }
-        }
-        Output {
-            gave,
-            used,
-            next: Next {
-                at: self.at(),
-                more: self.more(),
-                done: false,
-                below: Side {
-                    takes: Takes::Next,
-                    gives: self.gives(Line::Down),
-                },
-                above: self.keyed_side(Line::Above, Line::Up),
-            },
         }
     }
 }
 
-impl<K, M, C> Machine for Each<K, Keys<M>, C>
+/// The pull a child is stepped with: one that takes the next thing, or
+/// one that takes only a fact.
+fn pick<K>(data: bool) -> Takes<K> {
+    if data { Takes::Next } else { Takes::Nothing }
+}
+
+impl<K, C, M> Machine for Each<K, C, M>
 where
-    K: Copy + Ord + Debug,
+    K: Copy + Ord,
     C: Machine,
+    C::LowerKey: Copy,
+    C::UpperKey: Copy,
+    C::FromBelow: Lossy,
+    C::FromAbove: Lossy,
     M: FnMut(&K, &Cx) -> Option<C>,
 {
     type FromBelow = Told<K, C::FromBelow>;
@@ -1057,148 +978,68 @@ where
     type UpperKey = K;
     type Fact = C::Fact;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        if let Some(account) = self.ended.take() {
+            mem.close(account);
+        }
         let mut gave = Gave::Nothing;
-        let mut used = 0;
         match input {
-            Input::Below(told) => used = self.keyed(told, BELOW, Input::Below, mem, cx),
-            Input::Above(told) => used = self.keyed(told, ABOVE, Input::Above, mem, cx),
+            Input::Below(told) => {
+                let any = self.lossy;
+                self.told(told, BELOW, Line::Below, any, Input::Below, mem, cx);
+            }
+            Input::Above(told) => {
+                self.told(told, ABOVE, Line::Above, false, Input::Above, mem, cx);
+            }
             Input::Time => self.tick(mem, cx),
             Input::Retry => self.retry(mem, cx),
-            Input::PullDown(pick) => {
-                if let Some(told) = self.pull_down_keyed(pick, mem, cx) {
+            Input::PullDown(takes) => {
+                let told =
+                    self.pulled(
+                        takes,
+                        Way::Down,
+                        mem,
+                        cx,
+                        |each, slot, data, mem, cx| match each
+                            .run(slot, Input::PullDown(pick(data)), mem, cx)
+                            .gave
+                        {
+                            Gave::Down(item) => Some(item),
+                            Gave::Up(_) | Gave::Nothing => None,
+                        },
+                    );
+                if let Some(told) = told {
                     gave = Gave::Down(told);
                 }
             }
-            Input::PullUp(pick) => {
-                if let Some(told) = self.pull_up_keyed(pick, mem, cx) {
+            Input::PullUp(takes) => {
+                let told =
+                    self.pulled(
+                        takes,
+                        Way::Up,
+                        mem,
+                        cx,
+                        |each, slot, data, mem, cx| match each
+                            .run(slot, Input::PullUp(pick(data)), mem, cx)
+                            .gave
+                        {
+                            Gave::Up(item) => Some(item),
+                            Gave::Down(_) | Gave::Nothing => None,
+                        },
+                    );
+                if let Some(told) = told {
                     gave = Gave::Up(told);
                 }
             }
-            Input::UsedBelow(count) => {
-                self.run(self.lent_down, Input::UsedBelow(count), mem, cx);
-            }
-            Input::UsedAbove(count) => {
-                self.run(self.lent_up, Input::UsedAbove(count), mem, cx);
-            }
         }
         Output {
             gave,
-            used,
             next: Next {
                 at: self.at(),
-                more: self.more(),
+                more: self.head(Line::Run).is_some(),
                 done: false,
-                below: self.keyed_side(Line::Below, Line::Down),
-                above: self.keyed_side(Line::Above, Line::Up),
-            },
-        }
-    }
-}
-
-impl<K, M, C, T, F> Each<K, Among<M>, C>
-where
-    K: Copy + Ord + Debug,
-    T: Held,
-    C: Machine<FromAbove = Told<K, T>, ToAbove = Told<K, Rise<T, F>>, UpperKey = K>,
-    M: FnMut(&K, &Cx) -> Option<C>,
-{
-    /// Carries what children have for each other. A child that says a key
-    /// is ready has that key's child told, and opened if it is new. A
-    /// child that asks for a sibling's line by name is given the next
-    /// message of that line, pulled from the sibling in the same breath,
-    /// or told the line is dry. Each message costs the sender one unit of
-    /// its turn, and asking a key with no child costs the asker one. A
-    /// fact a child tells is for nothing above the `Each`, and is counted
-    /// as dropped.
-    fn carry<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
-        loop {
-            let teller = self.lines.of(Line::Up).next;
-            let asker = self.lines.of(Line::Above).next;
-            if let Some(from) = self.seat(teller).map(|seat| seat.key) {
-                if !self.spend(teller, cx) {
-                    self.left = true;
-                    return;
-                }
-                match self.run(teller, Input::PullUp(None), mem, cx).gave {
-                    Gave::Up(Told::Ready(to)) => {
-                        if let Some(slot) = self.open(to, mem, cx) {
-                            self.run(slot, Input::Above(Told::Ready(from)), mem, cx);
-                        }
-                    }
-                    Gave::Up(Told::Item(..)) => self.dropped = self.dropped.saturating_add(1),
-                    Gave::Up(Told::Dry(_)) | Gave::Down(_) | Gave::Nothing => {}
-                }
-            } else if let Some(seat) = self.seat(asker) {
-                let to = seat.key;
-                let Takes::Key(from) = seat.next.above.takes else {
-                    self.leave(Line::Above, asker);
-                    continue;
-                };
-                let sender = self.lookup(&from);
-                if !self.spend(sender.unwrap_or(asker), cx) {
-                    self.left = true;
-                    return;
-                }
-                let mut answer = Told::Dry(from);
-                if let Some(sender) = sender
-                    && let Gave::Up(Told::Item(_, Rise::Item(message))) =
-                        self.run(sender, Input::PullUp(Some(to)), mem, cx).gave
-                {
-                    answer = Told::Item(from, message);
-                }
-                self.run(asker, Input::Above(answer), mem, cx);
-            } else {
-                self.left = false;
-                return;
-            }
-        }
-    }
-}
-
-impl<K, M, C, T, F> Machine for Each<K, Among<M>, C>
-where
-    K: Copy + Ord + Debug,
-    T: Held,
-    C: Machine<FromAbove = Told<K, T>, ToAbove = Told<K, Rise<T, F>>, UpperKey = K>,
-    M: FnMut(&K, &Cx) -> Option<C>,
-{
-    type FromBelow = Told<K, C::FromBelow>;
-    type ToBelow = Told<K, C::ToBelow>;
-    type FromAbove = Never;
-    type ToAbove = Rise<Never, C::Fact>;
-    type LowerKey = K;
-    type UpperKey = Never;
-    type Fact = C::Fact;
-
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        let mut gave = Gave::Nothing;
-        let mut used = 0;
-        match input {
-            Input::Below(told) => used = self.keyed(told, BELOW, Input::Below, mem, cx),
-            Input::Above(never) => match never {},
-            Input::Time => self.tick(mem, cx),
-            Input::Retry => self.retry(mem, cx),
-            Input::PullDown(pick) => {
-                if let Some(told) = self.pull_down_keyed(pick, mem, cx) {
-                    gave = Gave::Down(told);
-                }
-            }
-            Input::UsedBelow(count) => {
-                self.run(self.lent_down, Input::UsedBelow(count), mem, cx);
-            }
-            Input::PullUp(_) | Input::UsedAbove(_) => {}
-        }
-        self.carry(mem, cx);
-        Output {
-            gave,
-            used,
-            next: Next {
-                at: self.at(),
-                more: self.more(),
-                done: false,
-                below: self.keyed_side(Line::Below, Line::Down),
-                above: Side::SHUT,
+                below: self.side(Line::Below, self.lossy, Way::Down),
+                above: self.side(Line::Above, false, Way::Up),
             },
         }
     }

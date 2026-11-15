@@ -4,7 +4,7 @@ use crate::iface::{Config, Context, InitialSeq, SocketSet};
 use crate::socket::tcp::{DispatchMode, HEADROOM, Socket, State};
 use crate::time::Instant;
 use crate::wire::{IpAddress, IpEndpoint, IpRepr, TcpRepr};
-use fictionet_core::{Buffer, Heap, Mem, Packet, Size, Stream};
+use fictionet_core::{Buffer, Mem, Packet, Size, Stream};
 
 type TestResult<T = ()> = Result<T, &'static str>;
 
@@ -24,7 +24,7 @@ fn context(address: IpAddress) -> TestResult<Context> {
     .ok_or("context")
 }
 
-fn buffer(mem: &mut Mem<Heap>, bytes: &[u8]) -> TestResult<Buffer> {
+fn buffer(mem: &mut Mem, bytes: &[u8]) -> TestResult<Buffer> {
     let mut buffer = mem.grant(mem.root(), Size::Large).ok_or("buffer")?;
     if !mem.leave_front(&mut buffer, HEADROOM) || mem.append(&mut buffer, bytes) != bytes.len() {
         mem.free(buffer);
@@ -45,7 +45,7 @@ fn transfer(
     source: &mut Socket,
     destination: &mut Socket,
     cx: &mut Context,
-    mem: &mut Mem<Heap>,
+    mem: &mut Mem,
     stream: &mut Stream,
     trace: &mut Vec<Emission>,
 ) -> TestResult {
@@ -61,7 +61,7 @@ fn transfer(
             options: repr.extra.to_vec(),
             payload: mem.bytes(&payload).to_vec(),
         });
-        let mut packet = Packet::new((), mem.root());
+        let mut packet = Packet::new(());
         if let Err(payload) = packet.push_back(mem, payload) {
             mem.free(payload);
             packet.free(mem);
@@ -79,7 +79,7 @@ fn transfer(
             payload: repr.payload.to_vec(),
         });
         let payload = buffer(mem, repr.payload)?;
-        let mut packet = Packet::new((), mem.root());
+        let mut packet = Packet::new(());
         if let Err(payload) = packet.push_back(mem, payload) {
             mem.free(payload);
             packet.free(mem);
@@ -94,7 +94,7 @@ fn transfer(
 fn exchange(stream: &mut Stream) -> TestResult<Vec<Emission>> {
     let mut mem = Mem::heap(1 << 20);
     let root = mem.root();
-    let account = mem.open(root, 1 << 19).ok_or("account")?;
+    let account = mem.open(root, 0, 1 << 19).ok_or("account")?;
     let local = IpEndpoint::new(core::net::Ipv4Addr::new(192, 0, 2, 1).into(), 1234);
     let remote = IpEndpoint::new(core::net::Ipv4Addr::new(192, 0, 2, 2).into(), 80);
     let mut cx = context(local.addr)?;
@@ -224,7 +224,7 @@ fn replaying_a_stream_replays_the_exchange() -> TestResult {
 #[test]
 fn shared_and_stale_buffers_refuse_writes() -> TestResult {
     let mut mem = Mem::heap(16384);
-    let account = mem.open(mem.root(), 4096).ok_or("account")?;
+    let account = mem.open(mem.root(), 0, 4096).ok_or("account")?;
     let mut original = buffer(&mut mem, b"shared payload")?;
     assert!(mem.adopt(&original, account));
     assert!(mem.bytes_mut(&original).is_some());
@@ -245,7 +245,7 @@ fn shared_and_stale_buffers_refuse_writes() -> TestResult {
 #[test]
 fn socket_slots_release_their_account() -> TestResult {
     let mut mem = Mem::heap(1 << 20);
-    let account = mem.open(mem.root(), 1 << 19).ok_or("account")?;
+    let account = mem.open(mem.root(), 0, 1 << 19).ok_or("account")?;
     let mut set: SocketSet = SocketSet::new(account);
     let socket = Socket::new(4096, 4096, account, &mut mem).ok_or("socket")?;
     let handle = set.add(socket, &mut mem).map_err(|_| "slot")?;
@@ -267,7 +267,7 @@ fn socket_slots_release_their_account() -> TestResult {
 fn a_full_account_returns_the_uninserted_socket() -> TestResult {
     let mut mem = Mem::heap(1 << 20);
     let charge = core::mem::size_of::<Socket>();
-    let account = mem.open(mem.root(), charge).ok_or("account")?;
+    let account = mem.open(mem.root(), 0, charge).ok_or("account")?;
     let mut set: SocketSet = SocketSet::new(account);
     let socket = Socket::new(4096, 4096, account, &mut mem).ok_or("socket")?;
     let before = mem.used(account);

@@ -1,30 +1,130 @@
 //! The small machines the scenarios are built from.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 
 use fictionet_core::{
-    AccountId, Backing, Buffer, Bytes, Cx, Fork, Gave, Gives, Held, In, Input, Machine, Mem, Never,
-    Next, NextOf, Out, Output, Rise, Side, Size, Takes, Time, Told, View, frames, keyed, messages,
-    stream,
+    Buffer, Bytes, Cx, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next, Out, Output, Rise,
+    Side, Size, Takes, Time, Told, frames, messages, stream,
 };
 
-use crate::stack::{CAP, FRONT, Note};
+use crate::stack::{CAP, Note, gives, takes};
 
-fn gives(has: bool) -> Gives {
-    if has { Gives::Item } else { Gives::Nothing }
+/// Frames to frames by key and back: the machine under an `Each` of
+/// machines that need frames. The key of a frame is its byte at one
+/// place.
+///
+/// Frames may be lost, so it keeps no line per key. It keeps one frame
+/// each way, on its own account, and a frame that finds the place taken
+/// goes back to the memory. The `Each` above it is lossy and takes the
+/// frame of any key.
+#[derive(Default, Fork)]
+pub struct Tag {
+    at: usize,
+    #[fork]
+    up: Option<(u8, Buffer)>,
+    #[fork]
+    down: Option<Buffer>,
+    /// Frames given back to the memory.
+    pub dropped: u64,
 }
 
-fn takes<K>(does: bool) -> Takes<K> {
-    if does { Takes::Next } else { Takes::Nothing }
+impl Tag {
+    /// A `Tag` that reads the key at byte `at`.
+    pub fn at(at: usize) -> Self {
+        Tag {
+            at,
+            ..Tag::default()
+        }
+    }
 }
 
-/// An echo of frames: every frame it is given, it sends back.
+impl Machine for Tag {
+    type FromBelow = frames::Up<Note>;
+    type ToBelow = frames::Down;
+    type FromAbove = Told<u8, Buffer>;
+    type ToAbove = Told<u8, frames::Up<Note>>;
+    type LowerKey = Never;
+    type UpperKey = u8;
+    type Fact = Note;
+
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Below(Rise::Item(frame)) => {
+                let key = mem.bytes(&frame).get(self.at).copied();
+                match (key, &self.up) {
+                    (Some(key), None) if mem.adopt(&frame, cx.account) => {
+                        self.up = Some((key, frame));
+                    }
+                    _ => {
+                        self.dropped += 1;
+                        mem.free(frame);
+                    }
+                }
+            }
+            Input::PullUp(Takes::Next) => {
+                if let Some((key, frame)) = self.up.take() {
+                    gave = Gave::Up(Told::Item(key, Rise::Item(frame)));
+                }
+            }
+            Input::PullUp(Takes::Key(key)) => {
+                gave = Gave::Up(match self.up.take() {
+                    Some((held, frame)) if held == key => Told::Item(key, Rise::Item(frame)),
+                    other => {
+                        self.up = other;
+                        Told::Dry(key)
+                    }
+                });
+            }
+            Input::Above(Told::Item(_, frame)) => {
+                if self.down.is_none() && mem.adopt(&frame, cx.account) {
+                    self.down = Some(frame);
+                } else {
+                    self.dropped += 1;
+                    mem.free(frame);
+                }
+            }
+            Input::PullDown(_) => {
+                if let Some(frame) = self.down.take() {
+                    gave = Gave::Down(frame);
+                }
+            }
+            _ => {}
+        }
+        Output {
+            gave,
+            next: Next {
+                below: Side {
+                    takes: Takes::Next,
+                    gives: gives(self.down.is_some()),
+                },
+                above: Side {
+                    takes: takes(self.down.is_none()),
+                    gives: gives(self.up.is_some()),
+                },
+                ..Next::IDLE
+            },
+        }
+    }
+}
+
+/// The last byte of a frame that ends the machine it reaches.
+pub const LAST: u8 = b'!';
+
+/// An echo of frames: every frame it is given, it takes onto its own
+/// account and sends back. After a frame that ends with [`LAST`] it
+/// sends what it has and is finished.
 #[derive(Default, Fork)]
 pub struct Echo {
     #[fork]
     out: VecDeque<Buffer>,
+    ending: bool,
     /// The frames it was given.
     pub seen: u64,
+    /// The frames its account had no room for.
+    pub refused: u64,
+    /// How often it was stepped.
+    pub steps: u64,
 }
 
 impl Machine for Echo {
@@ -36,12 +136,19 @@ impl Machine for Echo {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step<B: Backing>(&mut self, _mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
+        self.steps += 1;
         match input {
             Input::Below(Rise::Item(frame)) => {
-                self.seen += 1;
-                self.out.push_back(frame);
+                if mem.adopt(&frame, cx.account) {
+                    self.seen += 1;
+                    self.ending |= mem.bytes(&frame).last() == Some(&LAST);
+                    self.out.push_back(frame);
+                } else {
+                    self.refused += 1;
+                    mem.free(frame);
+                }
             }
             Input::Above(never) => match never {},
             Input::PullDown(_) => {
@@ -51,110 +158,437 @@ impl Machine for Echo {
             }
             _ => {}
         }
-        Output::gave(
+        Output {
             gave,
-            Next {
+            next: Next {
+                done: self.ending && self.out.is_empty(),
+                below: Side {
+                    takes: takes(self.out.len() < CAP && !self.ending),
+                    gives: gives(!self.out.is_empty()),
+                },
+                ..Next::IDLE
+            },
+        }
+    }
+}
+
+/// A frame end that never takes.
+#[derive(Default, Fork)]
+pub struct Stall {
+    /// The inputs from below it was given all the same.
+    pub offered: u64,
+}
+
+impl Machine for Stall {
+    type FromBelow = frames::Up<Note>;
+    type ToBelow = frames::Down;
+    type FromAbove = messages::Down<Never>;
+    type ToAbove = messages::Up<Never, Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        if let Input::Below(Rise::Item(frame)) = input {
+            self.offered += 1;
+            mem.free(frame);
+        }
+        Output::of(Next::IDLE)
+    }
+}
+
+/// A source of frames, armed by a frame. A frame of key, count and delay
+/// arms it: when that many nanoseconds have passed it has `count` frames
+/// to send, each its key and the frame's number. It makes each frame
+/// when it is pulled.
+#[derive(Default, Fork)]
+pub struct Burst {
+    key: u8,
+    at: Option<Time>,
+    armed: u32,
+    ready: u32,
+    /// The frames it has made.
+    pub made: u32,
+}
+
+impl Burst {
+    /// The frames it still has to send.
+    pub fn left(&self) -> u32 {
+        self.ready
+    }
+}
+
+impl Machine for Burst {
+    type FromBelow = frames::Up<Note>;
+    type ToBelow = frames::Down;
+    type FromAbove = messages::Down<Never>;
+    type ToAbove = messages::Up<Never, Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Below(Rise::Item(frame)) => {
+                if let [key, high, low, delay] = *mem.bytes(&frame) {
+                    self.key = key;
+                    self.armed = u32::from(u16::from_be_bytes([high, low]));
+                    self.at = Some(Time(cx.now.0 + u64::from(delay)));
+                }
+                mem.free(frame);
+            }
+            Input::Above(never) => match never {},
+            Input::PullDown(_) if self.ready > 0 => {
+                if let Ok(mut frame) = cx.alloc(mem, Size::Small) {
+                    mem.append(&mut frame, &[self.key]);
+                    mem.append(&mut frame, &self.made.to_be_bytes());
+                    self.made += 1;
+                    self.ready -= 1;
+                    gave = Gave::Down(frame);
+                }
+            }
+            _ => {}
+        }
+        if self.at.is_some_and(|at| at <= cx.now) {
+            self.ready += self.armed;
+            self.at = None;
+        }
+        Output {
+            gave,
+            next: Next {
+                at: self.at,
+                below: Side {
+                    takes: Takes::Next,
+                    gives: gives(self.ready > 0),
+                },
+                ..Next::IDLE
+            },
+        }
+    }
+}
+
+/// Frames passed along both ways, up to `room` of them kept each way.
+#[derive(Fork)]
+pub struct Pass {
+    room: usize,
+    #[fork]
+    up: VecDeque<Buffer>,
+    #[fork]
+    down: VecDeque<Buffer>,
+}
+
+impl Pass {
+    /// A `Pass` that keeps up to `room` frames each way.
+    pub fn new(room: usize) -> Self {
+        Pass {
+            room,
+            up: VecDeque::new(),
+            down: VecDeque::new(),
+        }
+    }
+
+    /// The frames it keeps on the way down.
+    pub fn keeps(&self) -> usize {
+        self.down.len()
+    }
+}
+
+impl Machine for Pass {
+    type FromBelow = frames::Up<Note>;
+    type ToBelow = frames::Down;
+    type FromAbove = frames::Down;
+    type ToAbove = frames::Up<Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Below(Rise::Item(frame)) => self.up.push_back(frame),
+            Input::Above(frame) => self.down.push_back(frame),
+            Input::PullUp(_) => {
+                if let Some(frame) = self.up.pop_front() {
+                    gave = Gave::Up(Rise::Item(frame));
+                }
+            }
+            Input::PullDown(_) => {
+                if let Some(frame) = self.down.pop_front() {
+                    gave = Gave::Down(frame);
+                }
+            }
+            _ => {}
+        }
+        Output {
+            gave,
+            next: Next {
+                below: Side {
+                    takes: takes(self.up.len() < self.room),
+                    gives: gives(!self.down.is_empty()),
+                },
+                above: Side {
+                    takes: takes(self.down.len() < self.room),
+                    gives: gives(!self.up.is_empty()),
+                },
+                ..Next::IDLE
+            },
+        }
+    }
+}
+
+/// The second byte of a frame that asks a [`Hoard`] for a large buffer.
+pub const KEEP: u8 = b'k';
+
+/// An echo of frames that also keeps memory. A frame whose second byte is
+/// [`KEEP`] makes it take a large buffer and keep it. When there is none
+/// it waits in the allocator's line and takes frames meanwhile. A frame
+/// that ends with [`LAST`] makes it give back every buffer it keeps.
+#[derive(Default, Fork)]
+pub struct Hoard {
+    #[fork]
+    out: VecDeque<Buffer>,
+    #[fork]
+    kept: Vec<Buffer>,
+    /// The buffers it waits for.
+    pub wants: u32,
+    /// How often it was told to try again.
+    pub retries: u32,
+}
+
+impl Hoard {
+    /// The buffers it keeps.
+    pub fn keeps(&self) -> usize {
+        self.kept.len()
+    }
+
+    fn keep(&mut self, mem: &mut Mem, cx: &mut Cx) {
+        while self.wants > 0 {
+            let Ok(buffer) = cx.alloc(mem, Size::Large) else {
+                return;
+            };
+            self.kept.push(buffer);
+            self.wants -= 1;
+        }
+    }
+}
+
+impl Machine for Hoard {
+    type FromBelow = frames::Up<Note>;
+    type ToBelow = frames::Down;
+    type FromAbove = messages::Down<Never>;
+    type ToAbove = messages::Up<Never, Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Below(Rise::Item(frame)) => {
+                let bytes = mem.bytes(&frame);
+                let (keep, release) = (bytes.get(1) == Some(&KEEP), bytes.last() == Some(&LAST));
+                mem.adopt(&frame, cx.account);
+                self.out.push_back(frame);
+                if release {
+                    for buffer in self.kept.drain(..) {
+                        mem.free(buffer);
+                    }
+                }
+                if keep {
+                    self.wants += 1;
+                    self.keep(mem, cx);
+                }
+            }
+            Input::Above(never) => match never {},
+            Input::Retry => {
+                self.retries += 1;
+                self.keep(mem, cx);
+            }
+            Input::PullDown(_) => {
+                if let Some(frame) = self.out.pop_front() {
+                    gave = Gave::Down(frame);
+                }
+            }
+            _ => {}
+        }
+        Output {
+            gave,
+            next: Next {
                 below: Side {
                     takes: takes(self.out.len() < CAP),
                     gives: gives(!self.out.is_empty()),
                 },
                 ..Next::IDLE
             },
-        )
+        }
     }
 }
 
-/// Bytes a machine copied out of what it was lent, kept in its own
-/// buffers until the next machine uses them. It waits in the allocator's
-/// line when there is no buffer.
+/// A node that talks to its siblings. A message is the key it is for,
+/// then the keys it goes on to. The node keeps count of what reached it,
+/// takes its own key off the front, and sends the rest on to the next
+/// key, if there is one.
 #[derive(Default, Fork)]
-struct Kept {
+pub struct Node {
     #[fork]
-    buffers: VecDeque<Buffer>,
-    need: Option<Size>,
-    #[fork]
-    spare: Option<Buffer>,
+    out: Option<Buffer>,
+    /// True for a node that takes nothing.
+    shut: bool,
+    /// The messages that reached it.
+    pub got: u32,
 }
 
-impl Kept {
-    /// Copies lent bytes into a new buffer that starts with `head`.
-    /// Returns how many it copied.
-    fn copy<B: Backing>(
-        &mut self,
-        mem: &mut Mem<B>,
-        cx: &mut Cx,
-        view: View,
-        head: &[u8],
-    ) -> usize {
-        let size = Size::fitting(FRONT + head.len() + view.len()).unwrap_or(Size::Large);
-        match self.spare.take().or_else(|| cx.alloc(mem, size)) {
-            Some(mut buffer) => {
-                mem.leave_front(&mut buffer, FRONT);
-                mem.append(&mut buffer, head);
-                let used = mem.append_view(&mut buffer, view);
-                self.buffers.push_back(buffer);
-                used
-            }
-            None => {
-                self.need = Some(size);
-                0
-            }
+impl Node {
+    /// A node that takes nothing.
+    pub fn shut() -> Self {
+        Node {
+            shut: true,
+            ..Node::default()
         }
-    }
-
-    fn retry<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
-        if let Some(size) = self.need.take() {
-            self.spare = cx.alloc(mem, size);
-            if self.spare.is_none() {
-                self.need = Some(size);
-            }
-        }
-    }
-
-    fn lend(&self) -> Option<Bytes> {
-        self.buffers.front().map(|front| Bytes::Lent(front.view()))
-    }
-
-    fn lent<B: Backing>(&mut self, mem: &mut Mem<B>, count: usize) {
-        if let Some(front) = self.buffers.front_mut() {
-            front.skip(count);
-            if front.is_empty()
-                && let Some(done) = self.buffers.pop_front()
-            {
-                mem.free(done);
-            }
-        }
-    }
-
-    fn takes<K>(&self) -> Takes<K> {
-        takes(self.buffers.len() < CAP && self.need.is_none())
-    }
-
-    fn gives(&self) -> Gives {
-        gives(!self.buffers.is_empty())
     }
 }
 
-/// Frames to a stream and back, in the order the frames arrive. With a
-/// tag, every frame starts with that one byte, which is not part of the
-/// stream.
+impl Machine for Node {
+    type FromBelow = frames::Up<Note>;
+    type ToBelow = frames::Down;
+    type FromAbove = messages::Down<Never>;
+    type ToAbove = messages::Up<Never, Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Below(Rise::Item(mut message)) => {
+                self.got += 1;
+                mem.adopt(&message, cx.account);
+                message.skip(1);
+                if message.is_empty() {
+                    mem.free(message);
+                } else if let Some(old) = self.out.replace(message) {
+                    mem.free(old);
+                }
+            }
+            Input::Above(never) => match never {},
+            Input::PullDown(_) => {
+                if let Some(message) = self.out.take() {
+                    gave = Gave::Down(message);
+                }
+            }
+            _ => {}
+        }
+        Output {
+            gave,
+            next: Next {
+                below: Side {
+                    takes: takes(!self.shut && self.out.is_none()),
+                    gives: gives(self.out.is_some()),
+                },
+                ..Next::IDLE
+            },
+        }
+    }
+}
+
+/// What children of an `Each` talk to each other through: it sits under
+/// the `Each`, takes the next message of any child, and gives it back up
+/// for the key in its first byte. It keeps one message, on its own
+/// account, and takes no
+/// other until the child it is for has taken that one. A frame from
+/// outside is a message like any other.
+#[derive(Default, Fork)]
+pub struct Switch {
+    #[fork]
+    held: Option<(u8, Buffer)>,
+    told: bool,
+    /// The messages it has passed on.
+    pub passed: u32,
+}
+
+impl Switch {
+    /// The key the message it keeps is for.
+    pub fn holds(&self) -> Option<u8> {
+        self.held.as_ref().map(|(key, _)| *key)
+    }
+
+    fn hold(&mut self, mem: &mut Mem, cx: &Cx, message: Buffer) {
+        match (mem.bytes(&message).first().copied(), &self.held) {
+            (Some(key), None) if mem.adopt(&message, cx.account) => {
+                self.held = Some((key, message));
+                self.told = false;
+            }
+            _ => mem.free(message),
+        }
+    }
+}
+
+impl Machine for Switch {
+    type FromBelow = frames::Up<Note>;
+    type ToBelow = frames::Down;
+    type FromAbove = Told<u8, Buffer>;
+    type ToAbove = Told<u8, frames::Up<Note>>;
+    type LowerKey = Never;
+    type UpperKey = u8;
+    type Fact = Note;
+
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Below(Rise::Item(message)) | Input::Above(Told::Item(_, message)) => {
+                self.hold(mem, cx, message);
+            }
+            Input::PullUp(Takes::Nothing) => {
+                if let (Some((key, _)), false) = (&self.held, self.told) {
+                    self.told = true;
+                    gave = Gave::Up(Told::Ready(*key));
+                }
+            }
+            Input::PullUp(Takes::Key(key)) => {
+                gave = Gave::Up(match self.held.take() {
+                    Some((held, message)) if held == key => {
+                        self.passed += 1;
+                        Told::Item(key, Rise::Item(message))
+                    }
+                    other => {
+                        self.held = other;
+                        Told::Dry(key)
+                    }
+                });
+            }
+            _ => {}
+        }
+        let free = self.held.is_none();
+        Output {
+            gave,
+            next: Next {
+                below: Side {
+                    takes: takes(free),
+                    gives: Gives::Nothing,
+                },
+                above: Side {
+                    takes: takes(free),
+                    gives: match (&self.held, self.told) {
+                        (Some(_), false) => Gives::Fact,
+                        _ => Gives::Nothing,
+                    },
+                },
+                ..Next::IDLE
+            },
+        }
+    }
+}
+
+/// Frames to a stream and back, in the order the frames arrive. Each
+/// frame is handed up as it is, and each buffer of the stream goes down
+/// as one frame.
 #[derive(Default, Fork)]
 pub struct Carry {
-    tag: Option<u8>,
     #[fork]
     up: VecDeque<Buffer>,
     #[fork]
-    down: Kept,
-}
-
-impl Carry {
-    /// A `Carry` whose frames start with `tag`.
-    pub fn tagged(tag: u8) -> Self {
-        Carry {
-            tag: Some(tag),
-            ..Carry::default()
-        }
-    }
+    down: VecDeque<Buffer>,
 }
 
 impl Machine for Carry {
@@ -166,39 +600,18 @@ impl Machine for Carry {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
-        let mut used = 0;
         match input {
-            Input::Below(Rise::Item(mut frame)) => {
-                frame.skip(usize::from(self.tag.is_some()));
-                if frame.is_empty() {
-                    mem.free(frame);
-                } else {
-                    self.up.push_back(frame);
-                }
-            }
+            Input::Below(Rise::Item(frame)) => self.up.push_back(frame),
+            Input::Above(Bytes::Data(data)) => self.down.push_back(data),
             Input::PullUp(_) => {
-                if let Some(front) = self.up.front() {
-                    gave = Gave::Up(Rise::Item(Bytes::Lent(front.view())));
+                if let Some(data) = self.up.pop_front() {
+                    gave = Gave::Up(Rise::Item(Bytes::Data(data)));
                 }
             }
-            Input::UsedAbove(count) => {
-                if let Some(front) = self.up.front_mut() {
-                    front.skip(count);
-                    if front.is_empty()
-                        && let Some(done) = self.up.pop_front()
-                    {
-                        mem.free(done);
-                    }
-                }
-            }
-            Input::Above(Bytes::Lent(view)) => {
-                used = self.down.copy(mem, cx, view, self.tag.as_slice());
-            }
-            Input::Retry => self.down.retry(mem, cx),
             Input::PullDown(_) => {
-                if let Some(frame) = self.down.buffers.pop_front() {
+                if let Some(frame) = self.down.pop_front() {
                     gave = Gave::Down(frame);
                 }
             }
@@ -206,14 +619,13 @@ impl Machine for Carry {
         }
         Output {
             gave,
-            used,
             next: Next {
                 below: Side {
                     takes: takes(self.up.len() < CAP),
-                    gives: self.down.gives(),
+                    gives: gives(!self.down.is_empty()),
                 },
                 above: Side {
-                    takes: self.down.takes(),
+                    takes: takes(self.down.len() < CAP),
                     gives: gives(!self.up.is_empty()),
                 },
                 ..Next::IDLE
@@ -222,11 +634,33 @@ impl Machine for Carry {
     }
 }
 
-/// An echo of a stream: every byte it is lent, it sends back.
+/// An echo of a stream: every buffer it is handed, it hands back.
 #[derive(Default, Fork)]
 pub struct Mirror {
     #[fork]
-    back: Kept,
+    back: VecDeque<Buffer>,
+    /// What its maker told it of the stream's first byte.
+    pub first: Option<u8>,
+    /// The facts it heard.
+    pub facts: u32,
+}
+
+impl Mirror {
+    /// A `Mirror` that starts with bytes it already owns.
+    pub fn with(rest: Option<Buffer>) -> Self {
+        Mirror {
+            back: rest.into_iter().collect(),
+            ..Mirror::default()
+        }
+    }
+
+    /// A `Mirror` told the first byte of its stream.
+    pub fn told(first: u8) -> Self {
+        Mirror {
+            first: Some(first),
+            ..Mirror::default()
+        }
+    }
 }
 
 impl Machine for Mirror {
@@ -238,30 +672,25 @@ impl Machine for Mirror {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
-        let mut used = 0;
         match input {
-            Input::Below(Rise::Item(Bytes::Lent(view))) => {
-                used = self.back.copy(mem, cx, view, &[])
-            }
+            Input::Below(Rise::Item(Bytes::Data(data))) => self.back.push_back(data),
+            Input::Below(Rise::Fact(_)) => self.facts += 1,
             Input::Above(never) => match never {},
-            Input::Retry => self.back.retry(mem, cx),
             Input::PullDown(_) => {
-                if let Some(bytes) = self.back.lend() {
-                    gave = Gave::Down(bytes);
+                if let Some(data) = self.back.pop_front() {
+                    gave = Gave::Down(Bytes::Data(data));
                 }
             }
-            Input::UsedBelow(count) => self.back.lent(mem, count),
             _ => {}
         }
         Output {
             gave,
-            used,
             next: Next {
                 below: Side {
-                    takes: self.back.takes(),
-                    gives: self.back.gives(),
+                    takes: takes(self.back.len() < CAP),
+                    gives: gives(!self.back.is_empty()),
                 },
                 ..Next::IDLE
             },
@@ -269,17 +698,76 @@ impl Machine for Mirror {
     }
 }
 
+/// A stream end that gives every buffer back to the memory and counts
+/// the bytes.
+#[derive(Default, Fork)]
+pub struct Sink {
+    /// What its maker told it of the stream's first byte.
+    pub first: Option<u8>,
+    /// The bytes it was handed.
+    pub bytes: usize,
+    /// The facts it heard.
+    pub facts: u32,
+}
+
+impl Sink {
+    /// A `Sink` told the first byte of its stream.
+    pub fn told(first: u8) -> Self {
+        Sink {
+            first: Some(first),
+            ..Sink::default()
+        }
+    }
+}
+
+impl Machine for Sink {
+    type FromBelow = stream::Up<Note>;
+    type ToBelow = stream::Down;
+    type FromAbove = messages::Down<Never>;
+    type ToAbove = messages::Up<Never, Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        match input {
+            Input::Below(Rise::Item(Bytes::Data(data))) => {
+                self.bytes += data.len();
+                mem.free(data);
+            }
+            Input::Below(Rise::Fact(_)) => self.facts += 1,
+            Input::Above(never) => match never {},
+            _ => {}
+        }
+        Output::of(Next {
+            below: Side {
+                takes: Takes::Next,
+                gives: Gives::Nothing,
+            },
+            ..Next::IDLE
+        })
+    }
+}
+
 /// A stream passed along both ways, with one fact told first: the first
 /// byte going up. This is the small machine that sits under an `Either`
-/// that chooses by the first bytes.
+/// that chooses by the first bytes. It keeps the buffers it was handed
+/// until the machine above takes them.
 #[derive(Default, Fork)]
 pub struct Sniff {
     #[fork]
-    up: Kept,
+    up: VecDeque<Buffer>,
     #[fork]
-    down: Kept,
+    down: VecDeque<Buffer>,
     fact: Option<Note>,
     told: bool,
+}
+
+impl Sniff {
+    /// The buffers it keeps for the machine above.
+    pub fn keeps(&self) -> usize {
+        self.up.len()
+    }
 }
 
 impl Machine for Sniff {
@@ -291,53 +779,46 @@ impl Machine for Sniff {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
-        let mut used = 0;
         match input {
-            Input::Below(Rise::Item(Bytes::Lent(view))) => {
-                let first = mem.look(view).first().copied();
-                used = self.up.copy(mem, cx, view, &[]);
-                if let (false, true, Some(first)) = (self.told, used > 0, first) {
+            Input::Below(Rise::Item(Bytes::Data(data))) => {
+                if let (false, Some(first)) = (self.told, mem.bytes(&data).first()) {
                     self.told = true;
-                    self.fact = Some(Note::First(first));
+                    self.fact = Some(*first);
                 }
+                self.up.push_back(data);
             }
-            Input::PullUp(_) => {
+            Input::PullUp(pick) => {
                 if let Some(fact) = self.fact.take() {
                     gave = Gave::Up(Rise::Fact(fact));
-                } else if let Some(bytes) = self.up.lend() {
-                    gave = Gave::Up(Rise::Item(bytes));
+                } else if pick == Takes::Next
+                    && let Some(data) = self.up.pop_front()
+                {
+                    gave = Gave::Up(Rise::Item(Bytes::Data(data)));
                 }
             }
-            Input::UsedAbove(count) => self.up.lent(mem, count),
-            Input::Above(Bytes::Lent(view)) => used = self.down.copy(mem, cx, view, &[]),
+            Input::Above(Bytes::Data(data)) => self.down.push_back(data),
             Input::PullDown(_) => {
-                if let Some(bytes) = self.down.lend() {
-                    gave = Gave::Down(bytes);
+                if let Some(data) = self.down.pop_front() {
+                    gave = Gave::Down(Bytes::Data(data));
                 }
-            }
-            Input::UsedBelow(count) => self.down.lent(mem, count),
-            Input::Retry => {
-                self.up.retry(mem, cx);
-                self.down.retry(mem, cx);
             }
             _ => {}
         }
         Output {
             gave,
-            used,
             next: Next {
                 below: Side {
-                    takes: self.up.takes(),
-                    gives: self.down.gives(),
+                    takes: takes(self.up.len() < CAP),
+                    gives: gives(!self.down.is_empty()),
                 },
                 above: Side {
-                    takes: self.down.takes(),
+                    takes: takes(self.down.len() < CAP),
                     gives: if self.fact.is_some() {
                         Gives::Fact
                     } else {
-                        self.up.gives()
+                        gives(!self.up.is_empty())
                     },
                 },
                 ..Next::IDLE
@@ -347,12 +828,22 @@ impl Machine for Sniff {
 }
 
 /// Reads one line, up to and with its newline, and is then finished. It
-/// uses exactly the bytes of the line and no byte after it.
+/// cuts the buffer the newline is in after the newline, and owns the rest
+/// of that buffer until whatever comes after it takes it.
 #[derive(Default, Fork)]
 pub struct Greeter {
     /// The line so far.
     pub line: Vec<u8>,
+    #[fork]
+    rest: Option<Buffer>,
     finished: bool,
+}
+
+impl Greeter {
+    /// The bytes it was handed after the end of its line.
+    pub fn rest(self) -> Option<Buffer> {
+        self.rest
+    }
 }
 
 impl Machine for Greeter {
@@ -364,747 +855,27 @@ impl Machine for Greeter {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        let mut used = 0;
+    fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         match input {
-            Input::Below(Rise::Item(Bytes::Lent(view))) if !self.finished => {
-                let lent = mem.look(view);
-                let end = lent.iter().position(|&byte| byte == b'\n');
-                used = end.map_or(lent.len(), |end| end + 1);
-                self.line.extend_from_slice(lent.get(..used).unwrap_or(&[]));
-                self.finished = end.is_some();
+            Input::Below(Rise::Item(Bytes::Data(mut data))) if !self.finished => {
+                let end = mem.bytes(&data).iter().position(|&byte| byte == b'\n');
+                if let Some(end) = end {
+                    self.finished = true;
+                    match mem.split(&mut data, end + 1) {
+                        Some(rest) if rest.is_empty() => mem.free(rest),
+                        rest => self.rest = rest,
+                    }
+                }
+                self.line.extend_from_slice(mem.bytes(&data));
+                mem.free(data);
             }
             Input::Above(never) => match never {},
-            _ => {}
-        }
-        Output::used(
-            used,
-            Next {
-                done: self.finished,
-                below: Side {
-                    takes: takes(!self.finished),
-                    gives: Gives::Nothing,
-                },
-                ..Next::IDLE
-            },
-        )
-    }
-}
-
-/// A stream end that never takes.
-#[derive(Default, Fork)]
-pub struct Stall;
-
-impl Machine for Stall {
-    type FromBelow = stream::Up<Note>;
-    type ToBelow = stream::Down;
-    type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
-    type Fact = Note;
-
-    fn step<B: Backing>(&mut self, _mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        if let Input::Above(never) = input {
-            match never {}
-        }
-        Output::of(Next::IDLE)
-    }
-}
-
-/// One line of a `Mux`: the frames of one key, and whether the machine
-/// above was told the line has something.
-#[derive(Default, Fork)]
-struct Line {
-    #[fork]
-    frames: VecDeque<Buffer>,
-    said: bool,
-}
-
-/// Frames to one line of frames per key, and back. The key is the byte at
-/// one place of the frame. A frame stays in its key's line, charged to
-/// this machine's account, until the machine above pulls that key.
-#[derive(Fork)]
-pub struct Mux {
-    at: usize,
-    room: usize,
-    #[fork]
-    lines: BTreeMap<u8, Line>,
-    news: VecDeque<u8>,
-    asks: VecDeque<u8>,
-    #[fork]
-    down: VecDeque<Buffer>,
-}
-
-impl Mux {
-    /// A `Mux` that reads the key at byte `at` and keeps up to `room`
-    /// frames going down.
-    pub fn new(at: usize, room: usize) -> Self {
-        Mux {
-            at,
-            room,
-            lines: BTreeMap::new(),
-            news: VecDeque::new(),
-            asks: VecDeque::new(),
-            down: VecDeque::new(),
-        }
-    }
-
-    /// The frames waiting in a key's line.
-    pub fn waiting(&self, key: u8) -> usize {
-        self.lines.get(&key).map_or(0, |line| line.frames.len())
-    }
-}
-
-impl Machine for Mux {
-    type FromBelow = frames::Up<Note>;
-    type ToBelow = frames::Down;
-    type FromAbove = keyed::Down<u8, frames::Down>;
-    type ToAbove = keyed::Up<u8, frames::Up<Note>>;
-    type LowerKey = Never;
-    type UpperKey = u8;
-    type Fact = Note;
-
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        let mut gave = Gave::Nothing;
-        match input {
-            Input::Below(Rise::Item(frame)) => match mem.bytes(&frame).get(self.at).copied() {
-                Some(key) => {
-                    let line = self.lines.entry(key).or_default();
-                    line.frames.push_back(frame);
-                    if !line.said {
-                        line.said = true;
-                        self.news.push_back(key);
-                    }
-                }
-                None => mem.free(frame),
-            },
-            Input::PullUp(None) => {
-                if let Some(key) = self.news.pop_front() {
-                    gave = Gave::Up(Told::Ready(key));
-                }
-            }
-            Input::PullUp(Some(key)) => {
-                let line = self.lines.entry(key).or_default();
-                gave = Gave::Up(match line.frames.pop_front() {
-                    Some(frame) => Told::Item(key, Rise::Item(frame)),
-                    None => {
-                        line.said = false;
-                        Told::Dry(key)
-                    }
-                });
-            }
-            Input::Above(Told::Ready(key)) => {
-                if !self.asks.contains(&key) {
-                    self.asks.push_back(key);
-                }
-            }
-            Input::Above(Told::Item(key, frame)) => {
-                self.down.push_back(frame);
-                self.asks.retain(|ask| *ask != key);
-                self.asks.push_back(key);
-            }
-            Input::Above(Told::Dry(key)) => self.asks.retain(|ask| *ask != key),
-            Input::PullDown(_) => {
-                if let Some(frame) = self.down.pop_front() {
-                    gave = Gave::Down(frame);
-                }
-            }
-            _ => {}
-        }
-        Output::gave(
-            gave,
-            Next {
-                below: Side {
-                    takes: Takes::Next,
-                    gives: gives(!self.down.is_empty()),
-                },
-                above: Side {
-                    takes: match self.asks.front() {
-                        Some(&key) if self.down.len() < self.room => Takes::Key(key),
-                        _ => Takes::Next,
-                    },
-                    gives: gives(!self.news.is_empty()),
-                },
-                ..Next::IDLE
-            },
-        )
-    }
-}
-
-/// An echo that needs memory: it copies each frame into a buffer of its
-/// own before it sends it back. When its account has no room for the copy
-/// it keeps the frame, waits in the allocator's line, and takes nothing
-/// until it is told to try again.
-#[derive(Default, Fork)]
-pub struct Worker {
-    #[fork]
-    held: Option<Buffer>,
-    need: Option<Size>,
-    #[fork]
-    out: VecDeque<Buffer>,
-    /// The copies it made.
-    pub made: u64,
-    /// The times it was stepped.
-    pub steps: u64,
-}
-
-impl Worker {
-    /// True while it waits for memory.
-    pub fn waits(&self) -> bool {
-        self.need.is_some()
-    }
-
-    fn work<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
-        let Some(frame) = self.held.take() else {
-            return;
-        };
-        let size = Size::fitting(FRONT + frame.len()).unwrap_or(Size::Large);
-        match cx.alloc(mem, size) {
-            Some(mut copy) => {
-                mem.leave_front(&mut copy, FRONT);
-                mem.append_view(&mut copy, frame.view());
-                mem.free(frame);
-                self.out.push_back(copy);
-                self.need = None;
-                self.made += 1;
-            }
-            None => {
-                self.held = Some(frame);
-                self.need = Some(size);
-            }
-        }
-    }
-}
-
-impl Machine for Worker {
-    type FromBelow = frames::Up<Note>;
-    type ToBelow = frames::Down;
-    type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
-    type Fact = Note;
-
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        let mut gave = Gave::Nothing;
-        self.steps += 1;
-        match input {
-            Input::Below(Rise::Item(frame)) => {
-                self.held = Some(frame);
-                self.work(mem, cx);
-            }
-            Input::Above(never) => match never {},
-            Input::Retry => self.work(mem, cx),
-            Input::PullDown(_) => {
-                if let Some(copy) = self.out.pop_front() {
-                    gave = Gave::Down(copy);
-                }
-            }
-            _ => {}
-        }
-        let room = cx.room(mem) >= Size::Small.bytes();
-        Output::gave(
-            gave,
-            Next {
-                below: Side {
-                    takes: takes(self.held.is_none() && self.out.len() < 2 && room),
-                    gives: gives(!self.out.is_empty()),
-                },
-                ..Next::IDLE
-            },
-        )
-    }
-}
-
-/// What an `Asker` asks the outside.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Question(pub u8);
-
-impl Held for Question {
-    fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
-        true
-    }
-}
-
-/// What the outside answers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Answer(pub u8);
-
-impl Held for Answer {
-    fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
-        true
-    }
-}
-
-/// How an `Asker`'s question ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Outcome {
-    /// The outside answered in time.
-    Answered(Answer),
-    /// The time limit came first, at this time.
-    TimedOut(Time),
-}
-
-/// A machine that asks the outside for something and waits for the answer
-/// with a time limit. The question is an output on its upper side, the
-/// limit is a field and a returned time.
-#[derive(Fork)]
-pub struct Asker {
-    limit: u64,
-    question: Option<Question>,
-    deadline: Option<Time>,
-    /// How the question ended, once it has.
-    pub outcome: Option<Outcome>,
-}
-
-impl Asker {
-    /// An `Asker` that waits `limit` nanoseconds.
-    pub fn new(limit: u64) -> Self {
-        Asker {
-            limit,
-            question: None,
-            deadline: None,
-            outcome: None,
-        }
-    }
-}
-
-impl Machine for Asker {
-    type FromBelow = frames::Up<Note>;
-    type ToBelow = frames::Down;
-    type FromAbove = messages::Down<Answer>;
-    type ToAbove = messages::Up<Question, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
-    type Fact = Note;
-
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        let mut gave = Gave::Nothing;
-        match input {
-            Input::Below(Rise::Item(frame)) => {
-                if let Some(&about) = mem.bytes(&frame).first() {
-                    self.question = Some(Question(about));
-                    self.deadline = Some(Time(cx.now.0.saturating_add(self.limit)));
-                }
-                mem.free(frame);
-            }
-            Input::PullUp(_) => {
-                if let Some(question) = self.question.take() {
-                    gave = Gave::Up(Rise::Item(question));
-                }
-            }
-            Input::Above(answer) => {
-                if self.deadline.take().is_some() {
-                    self.outcome = Some(Outcome::Answered(answer));
-                }
-            }
-            Input::Time if self.deadline.is_some_and(|deadline| deadline <= cx.now) => {
-                self.deadline = None;
-                self.outcome = Some(Outcome::TimedOut(cx.now));
-            }
-            _ => {}
-        }
-        Output::gave(
-            gave,
-            Next {
-                at: self.deadline,
-                below: Side {
-                    takes: takes(self.deadline.is_none() && self.outcome.is_none()),
-                    gives: Gives::Nothing,
-                },
-                above: Side {
-                    takes: takes(self.deadline.is_some()),
-                    gives: gives(self.question.is_some()),
-                },
-                ..Next::IDLE
-            },
-        )
-    }
-}
-
-/// The notes one `Node` keeps for one other, and whether it said so.
-#[derive(Clone, Default)]
-struct Notes {
-    values: VecDeque<u32>,
-    said: bool,
-}
-
-/// A machine that talks to its siblings. Its upper side is keyed by the
-/// sibling. A frame `[me, b'S', to, value]` gives it a note for sibling
-/// `to`. It takes notes from siblings only after a frame `[me, b'G']`.
-#[derive(Default, Fork)]
-pub struct Node {
-    notes: BTreeMap<u8, Notes>,
-    news: VecDeque<u8>,
-    told: VecDeque<u8>,
-    open: bool,
-    /// The notes it was given, with the sibling each came from.
-    pub got: Vec<(u8, u32)>,
-}
-
-impl Node {
-    /// The notes it still keeps for a sibling.
-    pub fn keeps(&self, to: u8) -> usize {
-        self.notes.get(&to).map_or(0, |notes| notes.values.len())
-    }
-
-    fn next(&self) -> NextOf<Self> {
-        Next {
-            below: Side {
-                takes: Takes::Next,
-                gives: Gives::Nothing,
-            },
-            above: Side {
-                takes: match self.told.front() {
-                    Some(&from) if self.open => Takes::Key(from),
-                    _ => Takes::Next,
-                },
-                gives: gives(!self.news.is_empty()),
-            },
-            ..Next::IDLE
-        }
-    }
-}
-
-impl Machine for Node {
-    type FromBelow = frames::Up<Note>;
-    type ToBelow = frames::Down;
-    type FromAbove = keyed::Down<u8, messages::Down<u32>>;
-    type ToAbove = keyed::Up<u8, messages::Up<u32, Note>>;
-    type LowerKey = Never;
-    type UpperKey = u8;
-    type Fact = Note;
-
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        let mut gave = Gave::Nothing;
-        match input {
-            Input::Below(Rise::Item(frame)) => {
-                match mem.bytes(&frame).get(1..) {
-                    Some(&[b'S', to, value]) => {
-                        let notes = self.notes.entry(to).or_default();
-                        notes.values.push_back(u32::from(value));
-                        if !notes.said {
-                            notes.said = true;
-                            self.news.push_back(to);
-                        }
-                    }
-                    Some(&[b'G']) => self.open = true,
-                    _ => {}
-                }
-                mem.free(frame);
-            }
-            Input::PullUp(None) => {
-                if let Some(to) = self.news.pop_front() {
-                    gave = Gave::Up(Told::Ready(to));
-                }
-            }
-            Input::PullUp(Some(to)) => {
-                let notes = self.notes.entry(to).or_default();
-                gave = Gave::Up(match notes.values.pop_front() {
-                    Some(value) => Told::Item(to, Rise::Item(value)),
-                    None => {
-                        notes.said = false;
-                        Told::Dry(to)
-                    }
-                });
-            }
-            Input::Above(Told::Ready(from)) => {
-                if !self.told.contains(&from) {
-                    self.told.push_back(from);
-                }
-            }
-            Input::Above(Told::Item(from, value)) => self.got.push((from, value)),
-            Input::Above(Told::Dry(from)) => self.told.retain(|told| *told != from),
-            _ => {}
-        }
-        Output::gave(gave, self.next())
-    }
-}
-
-/// A machine that holds what it is given and a copy of it, and gives
-/// nothing back until a frame `[key, b'F']` tells it to.
-#[derive(Default, Fork)]
-pub struct Holder {
-    #[fork]
-    kept: Vec<Buffer>,
-    #[fork]
-    made: VecDeque<Buffer>,
-    flush: bool,
-    /// The times it was stepped.
-    pub steps: u64,
-}
-
-impl Machine for Holder {
-    type FromBelow = frames::Up<Note>;
-    type ToBelow = frames::Down;
-    type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
-    type Fact = Note;
-
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        let mut gave = Gave::Nothing;
-        self.steps += 1;
-        match input {
-            Input::Below(Rise::Item(frame)) => {
-                if mem.bytes(&frame).get(1) == Some(&b'F') {
-                    self.flush = true;
-                    mem.free(frame);
-                } else {
-                    if let Some(mut copy) = mem.grant(cx.account, Size::Small) {
-                        mem.append_view(&mut copy, frame.view());
-                        self.made.push_back(copy);
-                    }
-                    self.kept.push(frame);
-                }
-            }
-            Input::Above(never) => match never {},
-            Input::PullDown(_) => {
-                if let Some(copy) = self.made.pop_front() {
-                    gave = Gave::Down(copy);
-                }
-            }
-            _ => {}
-        }
-        Output::gave(
-            gave,
-            Next {
-                below: Side {
-                    takes: Takes::Next,
-                    gives: gives(self.flush && !self.made.is_empty()),
-                },
-                ..Next::IDLE
-            },
-        )
-    }
-}
-
-/// A machine with a line of messages for the machine above, and an
-/// acknowledgement going down for every frame it is given.
-#[derive(Default, Fork)]
-pub struct Source {
-    #[fork]
-    line: VecDeque<Buffer>,
-    #[fork]
-    acks: VecDeque<Buffer>,
-}
-
-impl Source {
-    /// The messages the machine above has not pulled.
-    pub fn line(&self) -> usize {
-        self.line.len()
-    }
-}
-
-impl Machine for Source {
-    type FromBelow = frames::Up<Note>;
-    type ToBelow = frames::Down;
-    type FromAbove = messages::Down<Buffer>;
-    type ToAbove = messages::Up<Buffer, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
-    type Fact = Note;
-
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        let mut gave = Gave::Nothing;
-        match input {
-            Input::Below(Rise::Item(frame)) => {
-                let first = mem.bytes(&frame).first().copied();
-                if let (Some(first), Some(mut ack)) = (first, mem.grant(cx.account, Size::Small)) {
-                    mem.append(&mut ack, &[b'K', first]);
-                    self.acks.push_back(ack);
-                }
-                self.line.push_back(frame);
-            }
-            Input::Above(reply) => mem.free(reply),
-            Input::PullUp(_) => {
-                if let Some(message) = self.line.pop_front() {
-                    gave = Gave::Up(Rise::Item(message));
-                }
-            }
-            Input::PullDown(_) => {
-                if let Some(ack) = self.acks.pop_front() {
-                    gave = Gave::Down(ack);
-                }
-            }
-            _ => {}
-        }
-        Output::gave(
-            gave,
-            Next {
-                below: Side {
-                    takes: Takes::Next,
-                    gives: gives(!self.acks.is_empty()),
-                },
-                above: Side {
-                    takes: Takes::Nothing,
-                    gives: gives(!self.line.is_empty()),
-                },
-                ..Next::IDLE
-            },
-        )
-    }
-}
-
-/// A counter that takes one message each tick.
-#[derive(Fork)]
-pub struct Counter {
-    period: u64,
-    open: bool,
-    at: Option<Time>,
-    /// The first byte of each message it took, in the order it took them.
-    pub order: Vec<u8>,
-}
-
-impl Counter {
-    /// A counter that takes one message every `period` nanoseconds.
-    pub fn new(period: u64) -> Self {
-        Counter {
-            period,
-            open: false,
-            at: None,
-            order: Vec::new(),
-        }
-    }
-}
-
-impl Machine for Counter {
-    type FromBelow = messages::Up<Buffer, Note>;
-    type ToBelow = messages::Down<Buffer>;
-    type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
-    type Fact = Note;
-
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        match input {
-            Input::Below(Rise::Item(message)) => {
-                self.order.extend(mem.bytes(&message).first());
-                mem.free(message);
-                self.open = false;
-            }
-            Input::Above(never) => match never {},
-            Input::Time if self.at.is_none_or(|at| at <= cx.now) => {
-                self.open = true;
-                self.at = Some(Time(cx.now.0.saturating_add(self.period)));
-            }
             _ => {}
         }
         Output::of(Next {
-            at: self.at,
+            done: self.finished,
             below: Side {
-                takes: takes(self.open),
-                gives: Gives::Nothing,
-            },
-            ..Next::IDLE
-        })
-    }
-}
-
-/// A machine that answers one frame and is then finished. It keeps the
-/// frame it was given and never gives it back: it has no cleanup code.
-#[derive(Default, Fork)]
-pub struct Once {
-    #[fork]
-    kept: Option<Buffer>,
-    #[fork]
-    answer: Option<Buffer>,
-    answered: bool,
-}
-
-impl Machine for Once {
-    type FromBelow = frames::Up<Note>;
-    type ToBelow = frames::Down;
-    type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
-    type Fact = Note;
-
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        let mut gave = Gave::Nothing;
-        match input {
-            Input::Below(Rise::Item(frame)) => {
-                if let Some(mut answer) = mem.grant(cx.account, Size::Small) {
-                    mem.append_view(&mut answer, frame.view());
-                    self.answer = Some(answer);
-                }
-                self.kept = Some(frame);
-            }
-            Input::Above(never) => match never {},
-            Input::PullDown(_) => {
-                if let Some(answer) = self.answer.take() {
-                    gave = Gave::Down(answer);
-                    self.answered = true;
-                }
-            }
-            _ => {}
-        }
-        Output::gave(
-            gave,
-            Next {
-                done: self.answered,
-                below: Side {
-                    takes: takes(self.kept.is_none()),
-                    gives: gives(self.answer.is_some()),
-                },
-                ..Next::IDLE
-            },
-        )
-    }
-}
-
-/// A machine that asks for a time: the time a frame arrives plus the
-/// frame's second byte. An eager one, each time it is told the time, asks
-/// for that same time again.
-#[derive(Fork)]
-pub struct Alarm {
-    eager: bool,
-    at: Option<Time>,
-    /// The times it was told the time when its time had come.
-    pub rang: u64,
-}
-
-impl Alarm {
-    pub fn new(eager: bool) -> Self {
-        Alarm {
-            eager,
-            at: None,
-            rang: 0,
-        }
-    }
-}
-
-impl Machine for Alarm {
-    type FromBelow = frames::Up<Note>;
-    type ToBelow = frames::Down;
-    type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Note>;
-    type LowerKey = Never;
-    type UpperKey = Never;
-    type Fact = Note;
-
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        match input {
-            Input::Below(Rise::Item(frame)) => {
-                let delay = mem.bytes(&frame).get(1).copied().unwrap_or(0);
-                self.at = Some(Time(cx.now.0.saturating_add(u64::from(delay))));
-                mem.free(frame);
-            }
-            Input::Above(never) => match never {},
-            Input::Time if self.at.is_some_and(|at| at <= cx.now) => {
-                self.rang += 1;
-                self.at = self.eager.then_some(cx.now);
-            }
-            _ => {}
-        }
-        Output::of(Next {
-            at: self.at,
-            below: Side {
-                takes: Takes::Next,
+                takes: takes(!self.finished),
                 gives: Gives::Nothing,
             },
             ..Next::IDLE

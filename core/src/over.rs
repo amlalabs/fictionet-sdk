@@ -1,10 +1,13 @@
 //! One machine on top of another.
+//!
+//! The allocator is called `memory` in this file and not `mem`, as it is
+//! elsewhere: Aeneas keeps a parameter's name, and in the Lean it writes a
+//! parameter called `mem` hides the module of that name.
 
 use fictionet_derive::Fork;
 
-use crate::kind::Held;
 use crate::machine::{Cx, Gave, In, Input, Machine, Next, NextOf, Out, Output, Time, pull};
-use crate::mem::{Backing, Mem};
+use crate::mem::Mem;
 
 /// `upper` over `lower`. It is a machine only when what `lower` passes up
 /// is what `upper` is given from below, and what `upper` sends down is
@@ -14,7 +17,19 @@ use crate::mem::{Backing, Mem};
 /// carry something it pulls it from one part and steps the other part with
 /// it in the same breath, and it does that only when the part that takes
 /// said it takes. So what cannot be taken stays in the part that made it.
-#[derive(Debug, Fork)]
+///
+/// One step gives its input to the part it is for, then carries at most
+/// one thing up and at most one thing down. When more could be carried it
+/// says [`Next::more`] and is stepped again. So one step is a bounded
+/// amount of work whatever the parts hold, and the machine that contains
+/// this one can step another machine in between.
+///
+/// It comes to rest, saying no `more`, when neither part says `more` and
+/// nothing can be carried. That happens after finitely many steps when
+/// each part has finitely much to give at this time and, once it says it
+/// gives, gives something when pulled. A part that always has more keeps
+/// its `Over` stepping for as long as it is stepped.
+#[derive(Fork)]
 pub struct Over<U: Machine, L: Machine> {
     /// The part on top.
     #[fork]
@@ -24,8 +39,6 @@ pub struct Over<U: Machine, L: Machine> {
     pub lower: L,
     upper_next: NextOf<U>,
     lower_next: NextOf<L>,
-    /// True when a turn ran out of work with something still to carry.
-    left: bool,
 }
 
 impl<U: Machine, L: Machine> Over<U, L> {
@@ -36,7 +49,6 @@ impl<U: Machine, L: Machine> Over<U, L> {
             lower,
             upper_next: Next::START,
             lower_next: Next::START,
-            left: false,
         }
     }
 }
@@ -54,63 +66,40 @@ impl<U, L> Over<U, L>
 where
     L: Machine,
     U: Machine<FromBelow = L::ToAbove, ToBelow = L::FromAbove, LowerKey = L::UpperKey>,
+    L::LowerKey: Copy,
+    L::UpperKey: Copy,
+    U::UpperKey: Copy,
 {
-    /// Pulls one thing from the upper part and steps the lower part with
-    /// it. On a lent side the upper part then hears how much was used.
-    fn carry_down<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, pick: Option<L::UpperKey>) {
-        let gave = self.upper.step(mem, cx, Input::PullDown(pick));
+    /// When the lower part takes and the upper part gives: pulls one thing
+    /// from the upper part and steps the lower part with it.
+    fn carry_down(&mut self, memory: &mut Mem, cx: &mut Cx) {
+        let Some(pick) = pull(self.lower_next.above.takes, self.upper_next.below.gives) else {
+            return;
+        };
+        let gave = self.upper.step(memory, cx, Input::PullDown(pick));
         self.upper_next = gave.next;
         if let Gave::Down(item) = gave.gave {
-            let took = self.lower.step(mem, cx, Input::Above(item));
-            self.lower_next = took.next;
-            if <L::FromAbove as Held>::LENT {
-                self.upper_next = self.upper.step(mem, cx, Input::UsedBelow(took.used)).next;
-            }
+            self.lower_next = self.lower.step(memory, cx, Input::Above(item)).next;
         }
     }
 
-    /// Pulls one thing from the lower part and steps the upper part with
-    /// it. On a lent side the lower part then hears how much was used.
-    fn carry_up<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, pick: Option<L::UpperKey>) {
-        let gave = self.lower.step(mem, cx, Input::PullUp(pick));
+    /// When the upper part takes and the lower part gives: pulls one thing
+    /// from the lower part and steps the upper part with it.
+    fn carry_up(&mut self, memory: &mut Mem, cx: &mut Cx) {
+        let Some(pick) = pull(self.upper_next.below.takes, self.lower_next.above.gives) else {
+            return;
+        };
+        let gave = self.lower.step(memory, cx, Input::PullUp(pick));
         self.lower_next = gave.next;
         if let Gave::Up(item) = gave.gave {
-            let took = self.upper.step(mem, cx, Input::Below(item));
-            self.upper_next = took.next;
-            if <L::ToAbove as Held>::LENT {
-                self.lower_next = self.lower.step(mem, cx, Input::UsedAbove(took.used)).next;
-            }
+            self.upper_next = self.upper.step(memory, cx, Input::Below(item)).next;
         }
     }
 
-    /// Carries what can be carried between the two parts, one thing down
-    /// and one thing up in turn, until neither direction can move or the
-    /// turn's work is spent. Each thing carried is one unit of work.
-    fn settle<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
-        loop {
-            let down = pull(self.lower_next.above.takes, self.upper_next.below.gives);
-            if let Some(pick) = down {
-                if cx.work == 0 {
-                    self.left = true;
-                    return;
-                }
-                cx.work -= 1;
-                self.carry_down(mem, cx, pick);
-            }
-            let up = pull(self.upper_next.below.takes, self.lower_next.above.gives);
-            if let Some(pick) = up {
-                if cx.work == 0 {
-                    self.left = true;
-                    return;
-                }
-                cx.work -= 1;
-                self.carry_up(mem, cx, pick);
-            }
-            if down.is_none() && up.is_none() {
-                self.left = false;
-                return;
-            }
-        }
+    /// True when something can be carried between the two parts.
+    fn moves(&self) -> bool {
+        pull(self.lower_next.above.takes, self.upper_next.below.gives).is_some()
+            || pull(self.upper_next.below.takes, self.lower_next.above.gives).is_some()
     }
 }
 
@@ -118,6 +107,9 @@ impl<U, L> Machine for Over<U, L>
 where
     L: Machine,
     U: Machine<FromBelow = L::ToAbove, ToBelow = L::FromAbove, LowerKey = L::UpperKey>,
+    L::LowerKey: Copy,
+    L::UpperKey: Copy,
+    U::UpperKey: Copy,
 {
     type FromBelow = L::FromBelow;
     type ToBelow = L::ToBelow;
@@ -127,60 +119,49 @@ where
     type UpperKey = U::UpperKey;
     type Fact = L::Fact;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, memory: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
-        let mut used = 0;
         match input {
             Input::Below(item) => {
-                let out = self.lower.step(mem, cx, Input::Below(item));
-                self.lower_next = out.next;
-                used = out.used;
+                self.lower_next = self.lower.step(memory, cx, Input::Below(item)).next;
             }
             Input::Above(item) => {
-                let out = self.upper.step(mem, cx, Input::Above(item));
-                self.upper_next = out.next;
-                used = out.used;
+                self.upper_next = self.upper.step(memory, cx, Input::Above(item)).next;
             }
             Input::Time => {
                 if self.lower_next.due(cx.now) {
-                    self.lower_next = self.lower.step(mem, cx, Input::Time).next;
+                    self.lower_next = self.lower.step(memory, cx, Input::Time).next;
                 }
                 if self.upper_next.due(cx.now) {
-                    self.upper_next = self.upper.step(mem, cx, Input::Time).next;
+                    self.upper_next = self.upper.step(memory, cx, Input::Time).next;
                 }
             }
             Input::Retry => {
-                self.lower_next = self.lower.step(mem, cx, Input::Retry).next;
-                self.upper_next = self.upper.step(mem, cx, Input::Retry).next;
+                self.lower_next = self.lower.step(memory, cx, Input::Retry).next;
+                self.upper_next = self.upper.step(memory, cx, Input::Retry).next;
             }
             Input::PullDown(pick) => {
-                let out = self.lower.step(mem, cx, Input::PullDown(pick));
+                let out = self.lower.step(memory, cx, Input::PullDown(pick));
                 self.lower_next = out.next;
                 if let Gave::Down(item) = out.gave {
                     gave = Gave::Down(item);
                 }
             }
             Input::PullUp(pick) => {
-                let out = self.upper.step(mem, cx, Input::PullUp(pick));
+                let out = self.upper.step(memory, cx, Input::PullUp(pick));
                 self.upper_next = out.next;
                 if let Gave::Up(item) = out.gave {
                     gave = Gave::Up(item);
                 }
             }
-            Input::UsedBelow(count) => {
-                self.lower_next = self.lower.step(mem, cx, Input::UsedBelow(count)).next;
-            }
-            Input::UsedAbove(count) => {
-                self.upper_next = self.upper.step(mem, cx, Input::UsedAbove(count)).next;
-            }
         }
-        self.settle(mem, cx);
+        self.carry_up(memory, cx);
+        self.carry_down(memory, cx);
         Output {
             gave,
-            used,
             next: Next {
                 at: sooner(self.lower_next.at, self.upper_next.at),
-                more: self.left || self.lower_next.more || self.upper_next.more,
+                more: self.lower_next.more || self.upper_next.more || self.moves(),
                 done: self.lower_next.done && self.upper_next.done,
                 below: self.lower_next.below,
                 above: self.upper_next.above,
