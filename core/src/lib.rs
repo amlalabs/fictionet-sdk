@@ -27,6 +27,8 @@
 //! the same bytes calls [`Buffer::copy`].
 
 extern crate alloc;
+#[cfg(test)]
+extern crate std;
 
 // The Fork derive names this crate by its own name, as it does everywhere.
 extern crate self as fictionet_core;

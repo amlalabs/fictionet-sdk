@@ -6,6 +6,7 @@
 //! has room, and when it has none the value that did not fit is handed
 //! back.
 
+use alloc::vec::Vec;
 use core::mem::size_of;
 
 use fictionet_derive::Fork;

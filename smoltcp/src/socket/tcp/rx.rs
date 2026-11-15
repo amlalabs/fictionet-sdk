@@ -290,6 +290,7 @@ impl RxStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec::Vec;
     use fictionet_core::Size;
 
     #[test]

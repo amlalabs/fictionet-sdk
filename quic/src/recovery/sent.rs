@@ -1,6 +1,6 @@
 //! The packets sent in one packet number space, in packet number order.
 
-use std::collections::VecDeque;
+use alloc::collections::VecDeque;
 
 use fictionet_core::{Fork, Time};
 

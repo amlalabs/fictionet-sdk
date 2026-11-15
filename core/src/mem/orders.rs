@@ -15,6 +15,8 @@
 //! A [`Control`] is the same walk over an allocator that is broken in one
 //! named way. Each must be caught, or the walk proves nothing.
 
+use alloc::{vec, vec::Vec};
+
 use super::{AccountId, Backing, Buffer, Fault, Fixed, Heap, Mem, Path, Size};
 
 /// Two small slabs: the third buffer has to wait for a slab.
@@ -693,7 +695,7 @@ fn explore(control: Control, checks: Checks, fixed: bool) -> (Option<Broken>, Wa
     } else {
         start(Mem::heap(BACKING), plan, &mut walked)
     };
-    println!(
+    std::println!(
         "{control:?}, {checks:?}, fixed memory {fixed}: {} calls",
         walked.calls
     );
