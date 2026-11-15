@@ -10,6 +10,16 @@ pub struct RingBuffer<'a> {
     length: usize,
 }
 
+impl Clone for RingBuffer<'_> {
+    fn clone(&self) -> Self {
+        Self {
+            storage: ManagedSlice::Owned(self.storage.to_vec()),
+            read_at: self.read_at,
+            length: self.length,
+        }
+    }
+}
+
 impl<'a> RingBuffer<'a> {
     /// Create a ring buffer with the given storage.
     ///

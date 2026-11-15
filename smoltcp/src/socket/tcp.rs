@@ -453,7 +453,7 @@ struct Tuple {
 /// Note that, for listening sockets, there is no "backlog"; to be able to simultaneously
 /// accept several connections, as many sockets must be allocated, or any new connection
 /// attempts will be reset.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Socket<'a, O = NoSegments> {
     state: State,
     timer: Timer,
@@ -912,7 +912,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         let Some(hook) = self.segment_options.as_mut() else {
             return;
         };
-        let verdict = hook.0.received(&Incoming {
+        let verdict = hook.received(&Incoming {
             seq,
             payload: &data,
             fin: false,
@@ -2665,7 +2665,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 let room = self
                     .segment_options
                     .as_ref()
-                    .map_or(0, |o| o.0.room().min(SEGMENT_OPTIONS_ROOM));
+                    .map_or(0, |o| o.room().min(SEGMENT_OPTIONS_ROOM));
                 let options_len = repr.header_len() - TCP_HEADER_LEN + room;
                 let local_mss = cx.ip_mtu() - ip_repr.header_len() - TCP_HEADER_LEN;
                 let effective_mss = local_mss.min(self.remote_mss).saturating_sub(options_len);
