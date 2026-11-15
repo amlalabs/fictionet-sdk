@@ -13,9 +13,9 @@
 //!
 //! Read a record header before its fragment, and a handshake envelope
 //! before its body. Body codecs are selected using the negotiated version
-//! and key exchange, which are not repeated in those bodies. Feed a body
-//! only its envelope's bytes, then call `end`. Lengths and payload spans
-//! count from the start of the outermost layout. Certificate encodings,
+//! and key exchange, which are not repeated in those bodies. Step a body
+//! parser on only its envelope's bytes, then call `end`. Lengths and payload
+//! spans count from the start of the outermost layout. Certificate encodings,
 //! signatures, key material and unrecognized extensions remain spans;
 //! extensions and certificate entries stay in their original order.
 //!
@@ -26,9 +26,10 @@
 
 use fictionet_codec::emit::{PutBytes, PutUint};
 use fictionet_codec::layout::{Layout, List, ListOf, span_at};
-use fictionet_codec::parse::{Be, Fed, Parse, Seq, Span, Uint, rest};
+use fictionet_codec::parse::{Be, Fed, Parse, Seq, Span, Uint};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Flaw, layout};
+use fictionet_core::{FromIter, SM, Source, Time};
 
 /// A violation of a TLS wire structure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,65 +106,93 @@ impl Layout for Uint24 {
     }
 }
 
-/// A TLS list with a three byte byte length, as used by certificate
-/// chains, supplemental data and multiple OCSP responses. The parser
-/// keeps only positions and a count, regardless of list size.
+/// A TLS list with a three byte byte length. Only positions and an entry
+/// count are retained, regardless of the size of the list.
 pub struct List24<T: Layout<Error = Error>> {
     length: <Uint24 as Layout>::Parser,
     entries: <ListOf<T> as Layout>::Parser,
     left: Option<usize>,
     started: bool,
     done: bool,
+    out: Option<Result<Fed<List<T>>, Error>>,
+}
+
+impl<T: Layout<Error = Error>> List24<T> {
+    fn advance<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Result<bool, Error> {
+        let mut did = false;
+        if self.left.is_none() {
+            did = self.length.step(now, inputs).is_some();
+            self.started |= did;
+            match self.length.next() {
+                Some(Ok(Fed::Last(length))) => {
+                    self.left = Some(usize::try_from(length).map_err(|_| Error::Length)?);
+                }
+                Some(Err(error)) => return Err(Flaw::from(error).into()),
+                _ => return Ok(did),
+            }
+        }
+        while let Some(left) = self.left {
+            if left == 0 {
+                self.entries.end()?;
+                let Some(Ok(Fed::Last(entries))) = self.entries.next() else {
+                    return Err(Flaw::Cut.into());
+                };
+                self.out = Some(Ok(Fed::Last(ListOf::<T>::shifted(entries, 3)?)));
+                self.done = true;
+                return Ok(true);
+            }
+            let Some(byte) = inputs.next() else {
+                return Ok(did);
+            };
+            did = true;
+            let mut one = FromIter(core::iter::once(byte));
+            self.entries.step(now, &mut one);
+            if let Some(Err(error)) = self.entries.next() {
+                return Err(error);
+            }
+            self.left = Some(left.checked_sub(1).ok_or(Error::Length)?);
+        }
+        Ok(did)
+    }
+}
+
+impl<T: Layout<Error = Error>> SM<u8> for List24<T> {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.done {
+            return None;
+        }
+        match self.advance(now, inputs) {
+            Ok(true) => Some(now),
+            Ok(false) => None,
+            Err(error) => {
+                self.out = Some(Err(error));
+                self.done = true;
+                Some(now)
+            }
+        }
+    }
+}
+
+impl<T: Layout<Error = Error>> Source<Result<Fed<List<T>>, Error>> for List24<T> {
+    fn next(&mut self) -> Option<Result<Fed<List<T>>, Error>> {
+        self.out.take()
+    }
 }
 
 impl<T: Layout<Error = Error>> Parse for List24<T> {
-    type Out<'a> = List<T>;
+    type Out = List<T>;
     type Error = Error;
 
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<List<T>>), Error> {
-        if self.done {
-            return Ok((0, Fed::Nothing));
-        }
-        let mut used = 0usize;
-        if self.left.is_none() {
-            let (count, fed) = self.length.feed(input).map_err(Flaw::from)?;
-            used = count;
-            self.started |= count != 0;
-            let Fed::Last(length) = fed else {
-                return Ok((used, Fed::Nothing));
-            };
-            self.left = Some(usize::try_from(length).map_err(|_| Error::Length)?);
-        }
-        let left = self.left.ok_or(Error::Length)?;
-        let more = rest(input, used);
-        let window = more.get(..left.min(more.len())).ok_or(Error::Length)?;
-        let (count, _) = self.entries.feed(window)?;
-        used = used.checked_add(count).ok_or(Error::Length)?;
-        let left = left.checked_sub(count).ok_or(Error::Length)?;
-        self.left = Some(left);
-        if left != 0 {
-            return Ok((used, Fed::Nothing));
-        }
-        let entries = self.entries.end()?.ok_or(Flaw::Cut)?;
-        let entries = ListOf::<T>::shifted(entries, 3)?;
-        self.done = true;
-        Ok((used, Fed::Last(entries)))
-    }
-
-    fn end(&mut self) -> Result<Option<List<T>>, Error> {
+    fn end(&mut self) -> Result<(), Error> {
         if self.done || !self.started && self.left.is_none() {
-            Ok(None)
+            Ok(())
         } else {
             Err(Flaw::Cut.into())
         }
     }
 
     fn reset(&mut self) {
-        self.length.reset();
-        self.entries.reset();
-        self.left = None;
-        self.started = false;
-        self.done = false;
+        *self = Self::parser();
     }
 
     fn show<V: View>(&self, found: &List<T>, place: Place<'_>, view: &mut V) {
@@ -185,6 +214,7 @@ impl<T: Layout<Error = Error>> Layout for List24<T> {
             left: None,
             started: false,
             done: false,
+            out: None,
         }
     }
 
@@ -326,77 +356,98 @@ pub struct ReadExtensions {
     started: bool,
     done: bool,
     seen: [u64; 1024],
+    out: Option<Result<Fed<Extensions>, Error>>,
 }
 
-impl Parse for ReadExtensions {
-    type Out<'a> = Extensions;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Extensions>), Error> {
-        if self.done {
-            return Ok((0, Fed::Nothing));
-        }
-        let mut used = 0usize;
+impl ReadExtensions {
+    fn advance<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Result<bool, Error> {
+        let mut did = false;
         if self.left.is_none() {
-            let (count, fed) = self.length.feed(input).map_err(Flaw::from)?;
-            used = count;
-            self.started |= count != 0;
-            let Fed::Last(length) = fed else {
-                return Ok((used, Fed::Nothing));
-            };
-            self.left = Some(usize::from(length));
+            did = self.length.step(now, inputs).is_some();
+            self.started |= did;
+            match self.length.next() {
+                Some(Ok(Fed::Last(length))) => self.left = Some(usize::from(length)),
+                Some(Err(error)) => return Err(Flaw::from(error).into()),
+                _ => return Ok(did),
+            }
         }
-        loop {
-            let left = self.left.ok_or(Error::Length)?;
+        while let Some(left) = self.left {
             if left == 0 {
-                if self.entry.end()?.is_some() {
+                self.entry.end()?;
+                if self.entry.next().is_some() {
                     return Err(Error::Length);
                 }
+                self.out = Some(Ok(Fed::Last(Extensions {
+                    entries: List::new(
+                        Span {
+                            start: 2,
+                            end: self.taken.checked_add(2).ok_or(Error::Length)?,
+                        },
+                        self.count,
+                    ),
+                })));
                 self.done = true;
-                let entries = List::new(
-                    Span {
-                        start: 2,
-                        end: self.taken.checked_add(2).ok_or(Error::Length)?,
-                    },
-                    self.count,
-                );
-                return Ok((used, Fed::Last(Extensions { entries })));
+                return Ok(true);
             }
-            let more = rest(input, used);
-            let window = more.get(..left.min(more.len())).ok_or(Error::Length)?;
-            let (count, fed) = self.entry.feed(window)?;
-            used = used.checked_add(count).ok_or(Error::Length)?;
-            self.taken = self.taken.checked_add(count).ok_or(Error::Length)?;
-            self.left = Some(left.checked_sub(count).ok_or(Error::Length)?);
-            match fed {
-                Fed::Last(entry) => {
+            let Some(byte) = inputs.next() else {
+                return Ok(did);
+            };
+            did = true;
+            let mut one = FromIter(core::iter::once(byte));
+            self.entry.step(now, &mut one);
+            self.taken = self.taken.checked_add(1).ok_or(Error::Length)?;
+            self.left = Some(left.checked_sub(1).ok_or(Error::Length)?);
+            match self.entry.next() {
+                Some(Ok(Fed::Last(entry))) => {
                     mark_extension(&mut self.seen, entry.kind)?;
                     self.count = self.count.checked_add(1).ok_or(Error::Count)?;
                     self.entry.reset();
                 }
-                _ if self.left == Some(0) => return Err(Flaw::Cut.into()),
-                _ => return Ok((used, Fed::Nothing)),
+                Some(Err(error)) => return Err(error.into()),
+                _ => {}
+            }
+        }
+        Ok(did)
+    }
+}
+
+impl SM<u8> for ReadExtensions {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.done {
+            return None;
+        }
+        match self.advance(now, inputs) {
+            Ok(true) => Some(now),
+            Ok(false) => None,
+            Err(error) => {
+                self.out = Some(Err(error));
+                self.done = true;
+                Some(now)
             }
         }
     }
+}
 
-    fn end(&mut self) -> Result<Option<Extensions>, Error> {
+impl Source<Result<Fed<Extensions>, Error>> for ReadExtensions {
+    fn next(&mut self) -> Option<Result<Fed<Extensions>, Error>> {
+        self.out.take()
+    }
+}
+
+impl Parse for ReadExtensions {
+    type Out = Extensions;
+    type Error = Error;
+
+    fn end(&mut self) -> Result<(), Error> {
         if self.done || !self.started && self.left.is_none() {
-            Ok(None)
+            Ok(())
         } else {
             Err(Flaw::Cut.into())
         }
     }
 
     fn reset(&mut self) {
-        self.length.reset();
-        self.entry.reset();
-        self.left = None;
-        self.taken = 0;
-        self.count = 0;
-        self.started = false;
-        self.done = false;
-        self.seen.fill(0);
+        *self = Extensions::parser();
     }
 
     fn show<V: View>(&self, found: &Extensions, place: Place<'_>, view: &mut V) {
@@ -428,6 +479,7 @@ impl Layout for Extensions {
             started: false,
             done: false,
             seen: [0; 1024],
+            out: None,
         }
     }
 
@@ -1318,10 +1370,15 @@ layout! {
 }
 
 #[cfg(test)]
+#[path = "../../codec/tests/drive/mod.rs"]
+mod drive;
+
+#[cfg(test)]
 mod tests {
+    use super::drive::{Kept, Tree, emit_in};
     use super::*;
-    use crate::drive::{Kept, Tree, emit_in};
     use core::fmt::Debug;
+    use fictionet_core::Piece;
     use std::vec::Vec;
 
     fn span(bytes: &[u8]) -> Span {
@@ -1348,35 +1405,29 @@ mod tests {
         let mut found = Vec::new();
         let mut done = false;
         for chunk in chunks {
-            let mut at = 0;
-            loop {
-                let (used, fed) = parser
-                    .feed(&chunk[at..])
-                    .map_err(|error| Into::<L::Error>::into(error).into())?;
-                assert!(used <= chunk.len() - at);
-                at += used;
-                if let Some(value) = fed.found() {
-                    found.push(value);
-                }
-                if fed.is_last() {
-                    assert!(!done);
-                    done = true;
-                    assert_eq!(at, chunk.len());
-                }
-                if at == chunk.len() || used == 0 {
-                    break;
-                }
+            let mut piece = Piece::new(*chunk);
+            parser.step(Time(7), &mut piece);
+            while let Some(output) = parser.next() {
+                let output = output.map_err(|error| Into::<L::Error>::into(error).into())?;
+                assert!(!done);
+                done = output.is_last();
+                found.push(output.found());
             }
+            assert!(piece.is_empty(), "one message consumes all its input");
         }
-        if let Some(value) = parser
+        parser
             .end()
-            .map_err(|error| Into::<L::Error>::into(error).into())?
-        {
+            .map_err(|error| Into::<L::Error>::into(error).into())?;
+        while let Some(output) = parser.next() {
+            let output = output.map_err(|error| Into::<L::Error>::into(error).into())?;
             assert!(!done);
-            found.push(value);
+            done = output.is_last();
+            found.push(output.found());
         }
-        assert!(matches!(parser.end(), Ok(None)));
-        assert!(matches!(parser.feed(&[]), Ok((0, Fed::Nothing))));
+        assert!(parser.end().is_ok());
+        let mut empty = Piece::new([]);
+        assert!(parser.step(Time(7), &mut empty).is_none());
+        assert!(parser.next().is_none());
         Ok(found)
     }
 
@@ -1395,6 +1446,9 @@ mod tests {
     where
         L::Error: Into<Error>,
     {
+        if room == 0 {
+            return Err(Error::Length);
+        }
         Ok(emit_in(L::emitter(value, bytes).map_err(Into::into)?, room))
     }
 
@@ -1446,15 +1500,20 @@ mod tests {
         Ok(bytes)
     }
 
-    fn number(bytes: &[u8]) -> usize {
-        bytes
-            .iter()
-            .fold(0usize, |number, byte| number * 256 + usize::from(*byte))
+    fn number(bytes: &[u8]) -> Result<usize, Error> {
+        bytes.iter().try_fold(0usize, |number, byte| {
+            number
+                .checked_mul(256)
+                .and_then(|number| number.checked_add(usize::from(*byte)))
+                .ok_or(Error::Length)
+        })
     }
 
-    fn prefixed(bytes: &[u8], width: usize) {
-        let (length, body) = bytes.split_at(width);
-        assert_eq!(number(length), body.len());
+    fn prefixed(bytes: &[u8], width: usize) -> Result<(), Error> {
+        let length = bytes.get(..width).ok_or(Error::Length)?;
+        let body = bytes.get(width..).ok_or(Error::Length)?;
+        assert_eq!(number(length)?, body.len());
+        Ok(())
     }
 
     fn handshake(kind: u8, body: &[u8]) -> Result<Vec<u8>, Error> {
@@ -1486,6 +1545,109 @@ mod tests {
         Ok(bytes)
     }
 
+    fn leaves_next_message<L: Layout>(bytes: &[u8]) -> Result<(), Error>
+    where
+        L::Value: Debug + PartialEq,
+        L::Error: Into<Error>,
+    {
+        let expected = one::<L>(bytes)?;
+        let joined = [bytes, bytes].concat();
+        let mut piece = Piece::new(joined.as_slice());
+        let mut parser = L::parser();
+        for remaining in [bytes.len(), 0] {
+            assert!(parser.step(Time(7), &mut piece).is_some());
+            assert_eq!(piece.len(), remaining);
+            assert!(parser.step(Time(7), &mut piece).is_none());
+            assert_eq!(piece.len(), remaining);
+            parser
+                .end()
+                .map_err(|error| Into::<L::Error>::into(error).into())?;
+            let found = parser
+                .next()
+                .ok_or(Error::Count)?
+                .map_err(|error| Into::<L::Error>::into(error).into())?;
+            assert!(found.is_last());
+            assert_eq!(found.found(), expected);
+            assert!(parser.next().is_none());
+            assert!(parser.step(Time(7), &mut piece).is_none());
+            assert_eq!(piece.len(), remaining);
+            parser.reset();
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn completed_parsers_leave_the_next_message_in_the_source() -> Result<(), Error> {
+        let raw = extensions()?;
+        let wire = write::<Extensions>(
+            &Extensions {
+                entries: List::new(span(&raw), 2),
+            },
+            &raw,
+            7,
+        )?;
+        leaves_next_message::<Extensions>(&wire)?;
+        leaves_next_message::<Extensions>(&write::<Extensions>(&Extensions::EMPTY, &[], 7)?)?;
+        let raw = [0, 0, 1, 0x30];
+        let wire = write::<List24<CertificateEntry12>>(&List::new(span(&raw), 1), &raw, 7)?;
+        leaves_next_message::<List24<CertificateEntry12>>(&wire)?;
+        leaves_next_message::<List24<CertificateEntry12>>(&write::<List24<CertificateEntry12>>(
+            &List::EMPTY,
+            &[],
+            7,
+        )?)?;
+        let wire = write::<HandshakeHeader>(
+            &HandshakeHeader {
+                kind: 11,
+                length: 257,
+            },
+            &[],
+            7,
+        )?;
+        leaves_next_message::<HandshakeHeader>(&wire)
+    }
+
+    fn error_leaves_source<L: Layout>(malformed: &[u8], valid: &[u8]) -> Result<(), Error>
+    where
+        L::Error: Into<Error>,
+    {
+        let mut parser = L::parser();
+        parser.step(Time(7), &mut Piece::new(malformed));
+        let mut next = Piece::new(valid);
+        assert!(parser.step(Time(7), &mut next).is_none());
+        assert_eq!(next.len(), valid.len());
+        assert!(matches!(parser.next(), Some(Err(_))));
+        assert!(parser.next().is_none());
+        assert!(parser.step(Time(7), &mut next).is_none());
+        assert_eq!(next.len(), valid.len());
+        parser.reset();
+        parser.step(Time(7), &mut next);
+        assert!(next.is_empty());
+        assert!(matches!(parser.next(), Some(Ok(Fed::Last(_)))));
+        Ok(())
+    }
+
+    #[test]
+    fn errors_stay_stopped_until_reset() -> Result<(), Error> {
+        let entry = extension(65535, &[])?;
+        let mut duplicate = u16::try_from(entry.len().checked_mul(2).ok_or(Error::Length)?)
+            .map_err(|_| Error::Length)?
+            .to_be_bytes()
+            .to_vec();
+        duplicate.extend_from_slice(&entry);
+        duplicate.extend_from_slice(&entry);
+        let valid = write::<Extensions>(
+            &Extensions {
+                entries: List::new(span(&entry), 1),
+            },
+            &entry,
+            7,
+        )?;
+        error_leaves_source::<Extensions>(&duplicate, &valid)?;
+        let valid = write::<List24<CertificateEntry12>>(&List::EMPTY, &[], 7)?;
+        error_leaves_source::<List24<CertificateEntry12>>(&[0, 0, 1, 0], &valid)
+    }
+
     #[test]
     fn record_lengths_describe_the_fragment() -> Result<(), Error> {
         for length in [0, 1, 31, 16384] {
@@ -1498,7 +1660,7 @@ mod tests {
                 },
                 &source,
             )?;
-            assert_eq!(number(&bytes[3..5]), source.len());
+            assert_eq!(number(&bytes[3..5])?, source.len());
             assert_eq!(record.fragment.len(), source.len());
             let header = one::<RecordHeader>(&bytes[..5])?;
             let (_, independent) =
@@ -1520,7 +1682,7 @@ mod tests {
                 },
                 &source,
             )?;
-            assert_eq!(number(&bytes[3..5]), source.len());
+            assert_eq!(number(&bytes[3..5])?, source.len());
         }
         Ok(())
     }
@@ -1566,7 +1728,7 @@ mod tests {
         for length in [0, 1, 15, 256] {
             let source = vec![0x16; length];
             let wire = handshake(20, &source)?;
-            prefixed(&wire[1..], 3);
+            prefixed(&wire[1..], 3)?;
         }
         for kind in [20, 21, 22, 23, 24] {
             check::<RecordHeader>(
@@ -1626,7 +1788,7 @@ mod tests {
             entries: List::new(span(&raw), 2),
         };
         let (bytes, value) = check::<Extensions>(value, &raw)?;
-        prefixed(&bytes, 2);
+        prefixed(&bytes, 2)?;
         let kinds: Vec<_> = value
             .entries
             .items(&bytes)
@@ -1683,8 +1845,14 @@ mod tests {
             let bytes = write::<Extensions>(&valid, &entry, 7)?;
             let mut parser = Extensions::parser();
             for _ in 0..3 {
-                assert!(matches!(parser.feed(&bytes)?, (_, Fed::Last(_))));
-                assert!(matches!(parser.feed(&bytes)?, (0, Fed::Nothing)));
+                let mut piece = Piece::new(bytes.as_slice());
+                assert!(parser.step(Time(7), &mut piece).is_some());
+                assert!(matches!(parser.next(), Some(Ok(Fed::Last(_)))));
+                assert!(piece.is_empty());
+                let mut again = Piece::new(bytes.as_slice());
+                assert!(parser.step(Time(7), &mut again).is_none());
+                assert!(parser.next().is_none());
+                assert_eq!(again.len(), bytes.len());
                 parser.reset();
             }
         }
@@ -1740,7 +1908,7 @@ mod tests {
                 let theirs: Vec<_> = other.ciphers.iter().map(|suite| suite.0).collect();
                 assert_eq!(own, theirs);
                 assert_eq!(
-                    number(&bytes[35 + session_length..37 + session_length]),
+                    number(&bytes[35 + session_length..37 + session_length])?,
                     own.len() * 2
                 );
                 assert_eq!(usize::from(bytes[34]), parsed.session_id.len());
@@ -1804,10 +1972,18 @@ mod tests {
         let mut bytes = vec![3, 3];
         bytes.extend([0; 32]);
         bytes.push(33);
-        assert!(ClientHello12::parser().feed(&bytes).is_err());
-        assert!(ClientHello13::parser().feed(&bytes).is_err());
-        assert!(ServerHello12::parser().feed(&bytes).is_err());
-        assert!(ServerHello13::parser().feed(&bytes).is_err());
+        let mut parser = ClientHello12::parser();
+        parser.step(Time(7), &mut Piece::new(bytes.as_slice()));
+        assert!(matches!(parser.next(), Some(Err(Error::Length))));
+        let mut parser = ClientHello13::parser();
+        parser.step(Time(7), &mut Piece::new(bytes.as_slice()));
+        assert!(matches!(parser.next(), Some(Err(Error::Length))));
+        let mut parser = ServerHello12::parser();
+        parser.step(Time(7), &mut Piece::new(bytes.as_slice()));
+        assert!(matches!(parser.next(), Some(Err(Error::Length))));
+        let mut parser = ServerHello13::parser();
+        parser.step(Time(7), &mut Piece::new(bytes.as_slice()));
+        assert!(matches!(parser.next(), Some(Err(Error::Length))));
         let source = [0x13, 1];
         let hello = ClientHello13 {
             legacy_version: 0x0303,
@@ -1860,7 +2036,7 @@ mod tests {
                 certificates: List::new(span(&raw), count),
             };
             let (bytes, own) = check::<Certificate12>(value, &raw)?;
-            prefixed(&bytes, 3);
+            prefixed(&bytes, 3)?;
             assert_eq!(own.certificates.count, count);
             let wire = handshake(11, &bytes)?;
             let (_, independent) =
@@ -1892,7 +2068,7 @@ mod tests {
             };
             let (bytes, own) = check::<Certificate13>(cert, &pool)?;
             let chain_at = 1 + own.request_context.len();
-            prefixed(&bytes[chain_at..], 3);
+            prefixed(&bytes[chain_at..], 3)?;
             assert_eq!(own.certificates.count, count);
             let mut tree = Tree::default();
             fictionet_codec::view::read(&mut Certificate13::parser(), &bytes, 0, &mut tree)?;
@@ -2139,11 +2315,11 @@ mod tests {
             assert_eq!(usize::from(bytes[0]), own.certificate_types.count);
             let signature_at = 1 + own.certificate_types.count;
             assert_eq!(
-                number(&bytes[signature_at..signature_at + 2]),
+                number(&bytes[signature_at..signature_at + 2])?,
                 own.signature_algorithms.count * 2
             );
             let authority_at = signature_at + 2 + own.signature_algorithms.span.len();
-            prefixed(&bytes[authority_at..], 2);
+            prefixed(&bytes[authority_at..], 2)?;
             let raw = extensions()?;
             let context = put(&mut source, &[1, 7, 9]);
             let entries = put(&mut source, &raw);
@@ -2201,7 +2377,7 @@ mod tests {
             Other::StatusRequest(Some((status, request))) => {
                 let own = one::<StatusRequest>(body)?;
                 assert_eq!(body.first().copied(), Some(status.0));
-                assert_eq!(&body[1..], request);
+                assert_eq!(body.get(1..).ok_or(Error::Length)?, request);
                 assert!(matches!(own, StatusRequest::Ocsp(_)));
             }
             Other::EllipticCurves(groups) => {
@@ -2296,7 +2472,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 2);
+            prefixed(&body, 2)?;
             agree_extension(0, &body)?;
             let protocol = ProtocolName { name };
             check::<ProtocolName>(protocol, &source)?;
@@ -2308,7 +2484,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 2);
+            prefixed(&body, 2)?;
             agree_extension(16, &body)?;
             let raw = list::<ProtocolName>(&[protocol], &source)?;
             let protocols = put(&mut source, &raw);
@@ -2343,7 +2519,7 @@ mod tests {
             },
             &raw,
         )?;
-        prefixed(&body, 2);
+        prefixed(&body, 2)?;
         for kind in [10, 13, 34, 50] {
             agree_extension(kind, &body)?;
         }
@@ -2354,7 +2530,7 @@ mod tests {
             },
             &raw,
         )?;
-        prefixed(&body, 1);
+        prefixed(&body, 1)?;
         agree_extension(11, &body)?;
         let (body, _) = check::<CertificateTypes>(
             CertificateTypes {
@@ -2397,7 +2573,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 1);
+            prefixed(&body, 1)?;
             agree_extension(43, &body)?;
             let (body, _) = check::<SelectedVersion>(SelectedVersion { version: 0x0304 }, &[])?;
             agree_extension(43, &body)?;
@@ -2408,7 +2584,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 1);
+            prefixed(&body, 1)?;
             agree_extension(45, &body)?;
             let data = put(&mut source, &[4; 32]);
             let share = KeyShare {
@@ -2425,7 +2601,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 2);
+            prefixed(&body, 2)?;
             agree_extension(51, &body)?;
             check::<KeyShares>(
                 KeyShares {
@@ -2451,8 +2627,8 @@ mod tests {
             };
             let (body, own) = check::<OfferedPsks>(psks, &source)?;
             assert_eq!(own.identities.count, own.binders.count);
-            let after_identities = 2 + number(&body[..2]);
-            prefixed(&body[after_identities..], 2);
+            let after_identities = 2 + number(&body[..2])?;
+            prefixed(&body[after_identities..], 2)?;
             agree_extension(41, &body)?;
             assert!(
                 OfferedPsks::emitter(
@@ -2495,7 +2671,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 2);
+            prefixed(&body, 2)?;
             agree_extension(47, &body)?;
             for authority in [
                 TrustedAuthority::PreAgreed(EmptyExtension { empty: [] }),
@@ -2512,7 +2688,7 @@ mod tests {
                     },
                     &source,
                 )?;
-                prefixed(&body, 2);
+                prefixed(&body, 2)?;
                 agree_extension(3, &body)?;
             }
             let oid = put(&mut source, &[0x55, 0x1d, 0x25]);
@@ -2526,7 +2702,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 2);
+            prefixed(&body, 2)?;
             let wire = extension(48, &body)?;
             let (_, independent) =
                 tls_parser::parse_tls_extension(&wire).map_err(|_| Error::Value)?;
@@ -2570,7 +2746,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 2);
+            prefixed(&body, 2)?;
             agree_extension(17, &body)?;
             let response = OcspResponse { response: data };
             check::<OcspResponse>(response, &source)?;
@@ -2631,7 +2807,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 2);
+            prefixed(&body, 2)?;
             let wire = extension(18, &body)?;
             let (_, other) = tls_parser::parse_tls_extension(&wire).map_err(|_| Error::Value)?;
             let tls_parser::TlsExtension::SignedCertificateTimestamp(Some(other)) = other else {
@@ -2646,7 +2822,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 1);
+            prefixed(&body, 1)?;
             agree_extension(27, &body)?;
             let compressed = CompressedCertificate {
                 algorithm: 2,
@@ -2654,8 +2830,8 @@ mod tests {
                 compressed: data,
             };
             let (body, own) = check::<CompressedCertificate>(compressed, &source)?;
-            prefixed(&body[5..], 3);
-            assert_eq!(number(&body[2..5]), own.uncompressed_length as usize);
+            prefixed(&body[5..], 3)?;
+            assert_eq!(number(&body[2..5])?, own.uncompressed_length as usize);
             let credential = DelegatedCredential {
                 valid_time: 604800,
                 certificate_verify_algorithm: 0x0403,
@@ -2708,7 +2884,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 2);
+            prefixed(&body, 2)?;
             let kinds = put(&mut source, &[0, 10, 0, 51]);
             let (body, _) = check::<EchOuterExtensions>(
                 EchOuterExtensions {
@@ -2716,7 +2892,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 1);
+            prefixed(&body, 1)?;
             agree_extension(0xfd00, &body)?;
             let url = put(&mut source, b"https://example.test/chain");
             let entry = UrlAndHash {
@@ -2735,7 +2911,7 @@ mod tests {
                     },
                     &source,
                 )?;
-                prefixed(&body[1..], 2);
+                prefixed(&body[1..], 2)?;
             }
             let supplemental = SupplementalDataEntry { data_type: 0, data };
             check::<SupplementalDataEntry>(supplemental, &source)?;
@@ -2747,7 +2923,7 @@ mod tests {
                 },
                 &source,
             )?;
-            prefixed(&body, 3);
+            prefixed(&body, 3)?;
         }
         Ok(())
     }
@@ -2788,8 +2964,8 @@ mod tests {
                 },
                 &source,
             )?;
-            assert_eq!(number(&body[..2]), own.profiles.count * 2);
-            prefixed(&body[2 + own.profiles.span.len()..], 1);
+            assert_eq!(number(&body[..2])?, own.profiles.count * 2);
+            prefixed(&body[2 + own.profiles.span.len()..], 1)?;
             agree_extension(14, &body)?;
         }
         Ok(())
@@ -3091,9 +3267,15 @@ mod tests {
         let whole = one::<Extensions>(&bytes)?;
         for cut in 0..bytes.len() {
             let mut parser = Extensions::parser();
-            parser.feed(&bytes[..cut])?;
+            parser.step(
+                Time(7),
+                &mut Piece::new(bytes.get(..cut).ok_or(Error::Length)?),
+            );
             parser.reset();
-            assert!(matches!(parser.feed(&bytes)?, (_, Fed::Last(value)) if value == whole));
+            let mut piece = Piece::new(bytes.as_slice());
+            parser.step(Time(7), &mut piece);
+            assert!(matches!(parser.next(), Some(Ok(Fed::Last(value))) if value == whole));
+            assert!(piece.is_empty());
         }
         let raw = [0, 0, 1, 0x30];
         let value = List::new(span(&raw), 1);
@@ -3101,9 +3283,15 @@ mod tests {
         let whole = one::<List24<CertificateEntry12>>(&bytes)?;
         for cut in 0..bytes.len() {
             let mut parser = List24::<CertificateEntry12>::parser();
-            parser.feed(&bytes[..cut])?;
+            parser.step(
+                Time(7),
+                &mut Piece::new(bytes.get(..cut).ok_or(Error::Length)?),
+            );
             parser.reset();
-            assert!(matches!(parser.feed(&bytes)?, (_, Fed::Last(value)) if value == whole));
+            let mut piece = Piece::new(bytes.as_slice());
+            parser.step(Time(7), &mut piece);
+            assert!(matches!(parser.next(), Some(Ok(Fed::Last(value))) if value == whole));
+            assert!(piece.is_empty());
         }
         Ok(())
     }
