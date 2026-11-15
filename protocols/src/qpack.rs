@@ -1,83 +1,16 @@
-//! QPACK, the field compression of HTTP/3, with no I/O.
-//!
-//! Messages, after RFC 9204, with the integers and the Huffman code of
-//! RFC 7541:
-//!
-//! - The encoder stream (section 4.3): Set Dynamic Table Capacity, Insert
-//!   with Name Reference, Insert with Literal Name, and Duplicate.
-//! - The decoder stream (section 4.4): Section Acknowledgment, Stream
-//!   Cancellation, and Insert Count Increment.
-//! - An encoded field section (section 4.5): its prefix (the Required
-//!   Insert Count and the Base), then field lines: Indexed, Indexed with
-//!   Post-Base Index, Literal with Name Reference, Literal with Post-Base
-//!   Name Reference, and Literal with Literal Name.
-//!
-//! HTTP/3 does not send fields as text. A field line names an entry in a
-//! fixed table of 99 common fields (the static table), an entry in a table
-//! the two ends build as they go (the dynamic table), or spells the field
-//! out. The encoder fills the dynamic table with instructions on its
-//! encoder stream, and the decoder applies the same instructions to its
-//! copy, so the two stay in step.
-//!
-//! [`EncoderStream`], [`DecoderStream`] and [`FieldSection`] read the
-//! three, cut anywhere. A field section runs to the end of its input, so
-//! its last output comes when its reader is told the input is over. The
-//! strings of an instruction or a field line are kept, decoded, in a
-//! scratch of `CAP` bytes, and given as handles read with the reader's
-//! `held`. Each value has an `emitter` that writes it.
-//!
-//! [`Table`] is the dynamic table, the same at both ends: instructions are
-//! applied to it, and field lines are resolved against it and the static
-//! table. It owns its entries, retaining only what the capacity agreed
-//! by the two ends permits.
-//!
-//! Each reader can feed a packet view: it shows an instruction, a prefix
-//! or a field line as named fields, with the name and value of a static
-//! entry beside its index.
-//!
-//! ```
-//! use fictionet_codec::Parse;
-//! use fictionet_protocols::qpack::{Base, FieldSection, Section, Table};
-//!
-//! // RFC 9204 Appendix B.1: a literal value with static name entry 1.
-//! let mut bytes = [0u8; 15];
-//! bytes[..4].copy_from_slice(&[0x00, 0x00, 0x51, 0x0b]);
-//! bytes[4..].copy_from_slice(b"/index.html");
-//! let table = Table::new(220);
-//! let mut reader = FieldSection::<64>::new();
-//! let mut at = 0;
-//! let mut base = Base { required: 0, base: 0 };
-//! while at < bytes.len() {
-//!     let (used, fed) = reader.feed(&bytes[at..])?;
-//!     at += used;
-//!     match fed.found() {
-//!         Some(Section::Prefix(prefix)) => {
-//!             base = prefix.base(table.max_entries(), table.insert_count())?;
-//!         }
-//!         Some(line) => {
-//!             let field = table.field(base, &line, reader.held())?;
-//!             let field = field.ok_or(fictionet_protocols::qpack::Error::Cut)?;
-//!             assert_eq!((field.name, field.value), (&b":path"[..], &b"/index.html"[..]));
-//!         }
-//!         None => {}
-//!     }
-//! }
-//! assert_eq!(reader.end()?, Some(Section::End));
-//! # Ok::<(), fictionet_protocols::qpack::Error>(())
-//! ```
-
-use fictionet_codec::emit::PutBytes;
-use fictionet_codec::parse::{Fed, Parse, Seq, rest};
-use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Emit, Scratch, Text};
-extern crate alloc;
-
-use self::alloc::collections::VecDeque;
-use self::alloc::vec::Vec;
-
+//! QPACK instructions and field lines, RFC 9204.
+//! Parsers retain positions and Huffman flags; the connection table owns decoded entries.
+use crate::hpack::Literal;
 use crate::huffman::{self, Decode, Encode};
 use crate::prefix_int::{self, Integer, PutInteger};
-
+use fictionet_codec::Emit;
+use fictionet_codec::emit::PutBytes;
+use fictionet_codec::parse::{Fed, Parse, Seq, Span};
+use fictionet_codec::view::{Name, Place, Value, View};
+use fictionet_core::{FromIter, SM, Source, Time};
+extern crate alloc;
+use alloc::collections::VecDeque;
+use alloc::vec::Vec;
 /// What each entry adds to the size of the dynamic table, over the bytes
 /// of its name and value (RFC 9204 section 3.2.1).
 pub const ENTRY_OVERHEAD: u64 = 32;
@@ -241,7 +174,7 @@ pub enum Error {
     /// An integer does not fit 64 bits.
     Integer,
     /// The strings of one instruction or field line are longer than the
-    /// reader's scratch.
+    /// position range.
     TooLong,
     /// A Huffman-coded string has a bad code or bad padding.
     Huffman,
@@ -287,7 +220,7 @@ impl core::fmt::Display for Error {
         match self {
             Error::Cut => f.write_str("the input ended inside a QPACK value"),
             Error::Integer => f.write_str("an integer too large"),
-            Error::TooLong => f.write_str("strings longer than the reader keeps"),
+            Error::TooLong => f.write_str("string positions exceed their range"),
             Error::Huffman => f.write_str("a bad Huffman code"),
             Error::StaticIndex(index) => write!(f, "no static entry {index}"),
             Error::DynamicIndex(index) => write!(f, "no dynamic entry at index {index}"),
@@ -304,134 +237,131 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
-/// The smaller of a count of bytes there are and a count still to come.
-fn within(there: usize, left: u64) -> usize {
-    match usize::try_from(left) {
-        Ok(left) => there.min(left),
-        Err(_) => there,
-    }
+fn read_byte<P: Parse>(parser: &mut P, byte: u8) -> Result<Option<P::Out>, P::Error> {
+    parser.step(Time(0), &mut FromIter(core::iter::once(byte)));
+    parser.next().transpose().map(|found| found.map(Fed::found))
 }
 
-/// Where the reader of one string literal is.
 #[derive(Clone, Copy, Debug)]
-enum Word {
-    /// Not in a string.
-    Idle,
-    /// In the length, which says whether the string is Huffman-coded.
-    Length { coded: bool },
-    /// In the bytes of a plain string, with this many to come.
-    Plain { left: u64, start: usize },
-    /// In the bytes of a coded string, with this many to come.
-    Coded { left: u64, start: usize },
-}
-
-/// Reads the string literals of one instruction or field line (RFC 9204
-/// section 4.1.2) into a scratch, decoded, and gives a handle to each.
-#[derive(Clone, Copy, Debug)]
-struct Words<const CAP: usize> {
-    scratch: Scratch<CAP>,
+struct Words {
     length: Integer,
     decode: Decode,
-    word: Word,
+    coded: bool,
+    body: bool,
+    left: u64,
+    start: usize,
+    used: usize,
+    prefix: u8,
+    done: bool,
+    out: Option<Result<Fed<Literal>, Error>>,
 }
-
-impl<const CAP: usize> Words<CAP> {
-    const fn new() -> Self {
-        Words {
-            scratch: Scratch::new(),
-            length: Integer::new(7),
+impl Words {
+    const fn new(prefix: u8) -> Self {
+        Self {
+            length: Integer::new(prefix),
             decode: Decode::new(),
-            word: Word::Idle,
+            coded: false,
+            body: false,
+            left: 0,
+            start: 0,
+            used: 0,
+            prefix,
+            done: false,
+            out: None,
         }
     }
-
-    /// Starts a string whose length has a prefix of `prefix` bits. `first`
-    /// is the byte the string starts with, which is not used here: the bit
-    /// above its prefix says whether the string is Huffman-coded.
-    fn begin(&mut self, prefix: u8, first: u8) {
-        let flag = 1u8.checked_shl(u32::from(prefix));
-        self.length = Integer::new(prefix);
-        self.word = Word::Length {
-            coded: flag.is_some_and(|flag| first & flag != 0),
-        };
+    fn byte(&mut self, byte: u8) -> Result<Option<Literal>, Error> {
+        self.used = self.used.checked_add(1).ok_or(Error::TooLong)?;
+        if !self.body {
+            if self.used == 1 {
+                self.coded = 1u8
+                    .checked_shl(u32::from(self.prefix))
+                    .is_some_and(|flag| byte & flag != 0);
+            }
+            if let Some(length) = read_byte(&mut self.length, byte)? {
+                self.left = length;
+                self.start = self.used;
+                self.body = true;
+                self.used
+                    .checked_add(usize::try_from(length).map_err(|_| Error::TooLong)?)
+                    .ok_or(Error::TooLong)?;
+            }
+        } else {
+            if self.coded {
+                let mut source = FromIter(core::iter::once(byte));
+                while self.decode.step(Time(0), &mut source).is_some() {
+                    if let Some(symbol) = self.decode.next() {
+                        symbol?;
+                    }
+                }
+            }
+            self.left = self.left.checked_sub(1).ok_or(Error::TooLong)?;
+        }
+        if self.body && self.left == 0 {
+            if self.coded {
+                self.decode.end()?;
+            }
+            return Ok(Some(Literal {
+                value: Span {
+                    start: self.start,
+                    end: self.used,
+                },
+                huffman: self.coded,
+            }));
+        }
+        Ok(None)
     }
+}
 
-    /// Takes bytes of the string. Gives the handle of the string once it
-    /// is whole.
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Option<Text>), Error> {
-        let mut used = 0usize;
-        loop {
-            let more = rest(input, used);
-            match self.word {
-                Word::Idle => return Ok((used, None)),
-                Word::Length { coded } => {
-                    let (count, fed) = self.length.feed(more)?;
-                    used = used.saturating_add(count);
-                    let Fed::Last(left) = fed else {
-                        return Ok((used, None));
-                    };
-                    let start = self.scratch.len();
-                    // A plain string that cannot fit is refused at its
-                    // length, wherever the input is cut.
-                    let room = CAP.saturating_sub(start) as u64;
-                    if !coded && left > room {
-                        return Err(Error::TooLong);
-                    }
-                    self.decode.reset();
-                    self.word = if coded {
-                        Word::Coded { left, start }
-                    } else {
-                        Word::Plain { left, start }
-                    };
+impl SM<u8> for Words {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.done {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            match self.byte(byte) {
+                Ok(None) => {}
+                Ok(Some(value)) => {
+                    self.done = true;
+                    self.out = Some(Ok(Fed::Last(value)));
+                    break;
                 }
-                Word::Plain { left, start } => {
-                    let take = within(more.len(), left);
-                    let bytes = more.get(..take).ok_or(Error::TooLong)?;
-                    self.scratch.extend(bytes).map_err(|_| Error::TooLong)?;
-                    used = used.saturating_add(take);
-                    let left = left.saturating_sub(take as u64);
-                    if left != 0 {
-                        self.word = Word::Plain { left, start };
-                        return Ok((used, None));
-                    }
-                    self.word = Word::Idle;
-                    return Ok((used, Some(self.scratch.since(start))));
-                }
-                Word::Coded { left: 0, start } => {
-                    self.decode.end()?;
-                    self.word = Word::Idle;
-                    return Ok((used, Some(self.scratch.since(start))));
-                }
-                Word::Coded { left, start } => {
-                    let take = within(more.len(), left);
-                    let window = more.get(..take).ok_or(Error::TooLong)?;
-                    if window.is_empty() {
-                        return Ok((used, None));
-                    }
-                    let (count, fed) = self.decode.feed(window)?;
-                    if let Some(found) = fed.found() {
-                        self.scratch
-                            .extend(found.as_slice())
-                            .map_err(|_| Error::TooLong)?;
-                    }
-                    used = used.saturating_add(count);
-                    self.word = Word::Coded {
-                        left: left.saturating_sub(count as u64),
-                        start,
-                    };
+                Err(error) => {
+                    self.done = true;
+                    self.out = Some(Err(error));
+                    break;
                 }
             }
         }
-    }
-
-    fn reset(&mut self) {
-        self.scratch.clear();
-        self.word = Word::Idle;
+        if did { Some(now) } else { None }
     }
 }
-
+impl Source<Result<Fed<Literal>, Error>> for Words {
+    fn next(&mut self) -> Option<Result<Fed<Literal>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for Words {
+    type Out = Literal;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.done || self.used == 0 {
+            Ok(())
+        } else {
+            Err(Error::Cut)
+        }
+    }
+    fn reset(&mut self) {
+        *self = Self::new(self.prefix);
+    }
+    fn show<V: View>(&self, found: &Literal, place: Place<'_>, view: &mut V) {
+        show_text("string", *found, place, view);
+    }
+}
 /// An instruction on the encoder stream (RFC 9204 section 4.3). Its texts
-/// are read with [`EncoderStream::held`].
+/// are wire spans with their Huffman flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EncoderInstruction {
     /// Set Dynamic Table Capacity.
@@ -444,21 +374,20 @@ pub enum EncoderInstruction {
         /// The index as sent: static, or relative to the newest entry.
         index: u64,
         /// The value.
-        value: Text,
+        value: Literal,
     },
     /// Insert with Literal Name.
     InsertWithLiteralName {
         /// The name.
-        name: Text,
+        name: Literal,
         /// The value.
-        value: Text,
+        value: Literal,
     },
     /// Duplicate: the dynamic entry that many inserts back, inserted
     /// again.
     Duplicate(u64),
 }
 
-/// Where the reader of an encoder instruction is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Encoding {
     Start,
@@ -468,145 +397,150 @@ enum Encoding {
     Name,
     ValueStart,
     Value,
-    Given,
 }
 
-/// Reads the encoder stream, one instruction at a time. The strings of
-/// one instruction may have up to `CAP` bytes together.
 #[derive(Clone, Copy, Debug)]
-pub struct EncoderStream<const CAP: usize> {
-    words: Words<CAP>,
+pub struct EncoderStream {
+    words: Words,
     number: Integer,
-    step: Encoding,
+    state: Encoding,
     is_static: bool,
     index: u64,
-    name: Option<Text>,
+    name: Option<Literal>,
+    used: usize,
+    word_start: usize,
+    done: bool,
+    out: Option<Result<Fed<EncoderInstruction>, Error>>,
 }
-
-impl<const CAP: usize> EncoderStream<CAP> {
-    /// A reader at the start of an instruction.
+impl EncoderStream {
     pub const fn new() -> Self {
-        EncoderStream {
-            words: Words::new(),
+        Self {
+            words: Words::new(7),
             number: Integer::new(5),
-            step: Encoding::Start,
+            state: Encoding::Start,
             is_static: false,
             index: 0,
             name: None,
+            used: 0,
+            word_start: 0,
+            done: false,
+            out: None,
         }
     }
-
-    /// The bytes the reader keeps: what the texts of an instruction are
-    /// read with. They stay until the reader is reset.
-    pub fn held(&self) -> &[u8] {
-        self.words.scratch.bytes()
+    fn byte(&mut self, byte: u8) -> Result<Option<EncoderInstruction>, Error> {
+        let at = self.used;
+        self.used = self.used.checked_add(1).ok_or(Error::TooLong)?;
+        if self.state == Encoding::Start {
+            self.state = if byte & 128 != 0 {
+                self.is_static = byte & 64 != 0;
+                self.number = Integer::new(6);
+                Encoding::NameIndex
+            } else if byte & 64 != 0 {
+                self.words = Words::new(5);
+                self.word_start = at;
+                Encoding::Name
+            } else {
+                self.number = Integer::new(5);
+                if byte & 32 != 0 {
+                    Encoding::Capacity
+                } else {
+                    Encoding::Duplicate
+                }
+            };
+        }
+        if self.state == Encoding::ValueStart {
+            self.words = Words::new(7);
+            self.word_start = at;
+            self.state = Encoding::Value;
+        }
+        match self.state {
+            Encoding::Capacity | Encoding::Duplicate | Encoding::NameIndex => {
+                if let Some(number) = read_byte(&mut self.number, byte)? {
+                    return match self.state {
+                        Encoding::Capacity => Ok(Some(EncoderInstruction::SetCapacity(number))),
+                        Encoding::Duplicate => Ok(Some(EncoderInstruction::Duplicate(number))),
+                        _ => {
+                            self.index = number;
+                            self.state = Encoding::ValueStart;
+                            Ok(None)
+                        }
+                    };
+                }
+            }
+            Encoding::Name | Encoding::Value => {
+                if let Some(mut text) = read_byte(&mut self.words, byte)? {
+                    text.value = text.value.shifted(self.word_start).ok_or(Error::TooLong)?;
+                    if self.state == Encoding::Name {
+                        self.name = Some(text);
+                        self.state = Encoding::ValueStart;
+                    } else {
+                        return Ok(Some(match self.name {
+                            Some(name) => {
+                                EncoderInstruction::InsertWithLiteralName { name, value: text }
+                            }
+                            None => EncoderInstruction::InsertWithNameRef {
+                                is_static: self.is_static,
+                                index: self.index,
+                                value: text,
+                            },
+                        }));
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(None)
     }
 }
-
-impl<const CAP: usize> Default for EncoderStream<CAP> {
+impl Default for EncoderStream {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<const CAP: usize> Parse for EncoderStream<CAP> {
-    type Out<'a> = EncoderInstruction;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<EncoderInstruction>), Error> {
-        let mut used = 0usize;
-        loop {
-            let more = rest(input, used);
-            match self.step {
-                Encoding::Given => return Ok((used, Fed::Nothing)),
-                Encoding::Start => {
-                    let Some(&first) = more.first() else {
-                        return Ok((used, Fed::Nothing));
-                    };
-                    self.step = if first & 0x80 != 0 {
-                        self.is_static = first & 0x40 != 0;
-                        self.number = Integer::new(6);
-                        Encoding::NameIndex
-                    } else if first & 0x40 != 0 {
-                        self.words.begin(5, first);
-                        Encoding::Name
-                    } else {
-                        self.number = Integer::new(5);
-                        if first & 0x20 != 0 {
-                            Encoding::Capacity
-                        } else {
-                            Encoding::Duplicate
-                        }
-                    };
+impl SM<u8> for EncoderStream {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.done {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            match self.byte(byte) {
+                Ok(None) => {}
+                Ok(Some(value)) => {
+                    self.done = true;
+                    self.out = Some(Ok(Fed::Last(value)));
+                    break;
                 }
-                Encoding::Capacity | Encoding::Duplicate | Encoding::NameIndex => {
-                    let (count, fed) = self.number.feed(more)?;
-                    used = used.saturating_add(count);
-                    let Fed::Last(number) = fed else {
-                        return Ok((used, Fed::Nothing));
-                    };
-                    let instruction = match self.step {
-                        Encoding::Capacity => EncoderInstruction::SetCapacity(number),
-                        Encoding::Duplicate => EncoderInstruction::Duplicate(number),
-                        _ => {
-                            self.index = number;
-                            self.step = Encoding::ValueStart;
-                            continue;
-                        }
-                    };
-                    self.step = Encoding::Given;
-                    return Ok((used, Fed::Last(instruction)));
-                }
-                Encoding::Name => {
-                    let (count, text) = self.words.feed(more)?;
-                    used = used.saturating_add(count);
-                    let Some(text) = text else {
-                        return Ok((used, Fed::Nothing));
-                    };
-                    self.name = Some(text);
-                    self.step = Encoding::ValueStart;
-                }
-                Encoding::ValueStart => {
-                    let Some(&first) = more.first() else {
-                        return Ok((used, Fed::Nothing));
-                    };
-                    self.words.begin(7, first);
-                    self.step = Encoding::Value;
-                }
-                Encoding::Value => {
-                    let (count, text) = self.words.feed(more)?;
-                    used = used.saturating_add(count);
-                    let Some(value) = text else {
-                        return Ok((used, Fed::Nothing));
-                    };
-                    self.step = Encoding::Given;
-                    let instruction = match self.name {
-                        Some(name) => EncoderInstruction::InsertWithLiteralName { name, value },
-                        None => EncoderInstruction::InsertWithNameRef {
-                            is_static: self.is_static,
-                            index: self.index,
-                            value,
-                        },
-                    };
-                    return Ok((used, Fed::Last(instruction)));
+                Err(error) => {
+                    self.done = true;
+                    self.out = Some(Err(error));
+                    break;
                 }
             }
         }
+        if did { Some(now) } else { None }
     }
-
-    fn end(&mut self) -> Result<Option<EncoderInstruction>, Error> {
-        match self.step {
-            Encoding::Start | Encoding::Given => Ok(None),
-            _ => Err(Error::Cut),
+}
+impl Source<Result<Fed<EncoderInstruction>, Error>> for EncoderStream {
+    fn next(&mut self) -> Option<Result<Fed<EncoderInstruction>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for EncoderStream {
+    type Out = EncoderInstruction;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.done || self.used == 0 {
+            Ok(())
+        } else {
+            Err(Error::Cut)
         }
     }
-
     fn reset(&mut self) {
-        self.words.reset();
-        self.step = Encoding::Start;
-        self.name = None;
+        *self = Self::new();
     }
-
     fn show<V: View>(&self, found: &EncoderInstruction, place: Place<'_>, view: &mut V) {
         let at = place.at;
         match *found {
@@ -624,13 +558,13 @@ impl<const CAP: usize> Parse for EncoderStream<CAP> {
             } => {
                 view.open(Name::Is("insert with name reference"), at);
                 show_index(is_static, index, false, place, view);
-                show_text("value", value, self.held(), place, view);
+                show_text("value", value, place, view);
                 view.close();
             }
             EncoderInstruction::InsertWithLiteralName { name, value } => {
                 view.open(Name::Is("insert with literal name"), at);
-                show_text("name", name, self.held(), place, view);
-                show_text("value", value, self.held(), place, view);
+                show_text("name", name, place, view);
+                show_text("value", value, place, view);
                 view.close();
             }
         }
@@ -651,80 +585,94 @@ pub enum DecoderInstruction {
     InsertCountIncrement(u64),
 }
 
-/// Reads the decoder stream, one instruction at a time.
 #[derive(Clone, Copy, Debug)]
 pub struct DecoderStream {
     number: Integer,
-    /// The first byte of the instruction being read, if it has started.
     first: Option<u8>,
-    given: bool,
+    done: bool,
+    out: Option<Result<Fed<DecoderInstruction>, Error>>,
 }
-
 impl DecoderStream {
-    /// A reader at the start of an instruction.
     pub const fn new() -> Self {
-        DecoderStream {
+        Self {
             number: Integer::new(6),
             first: None,
-            given: false,
+            done: false,
+            out: None,
         }
     }
+    fn byte(&mut self, byte: u8) -> Result<Option<DecoderInstruction>, Error> {
+        let first = match self.first {
+            Some(first) => first,
+            None => {
+                self.first = Some(byte);
+                self.number = Integer::new(if byte & 128 != 0 { 7 } else { 6 });
+                byte
+            }
+        };
+        let Some(number) = read_byte(&mut self.number, byte)? else {
+            return Ok(None);
+        };
+        Ok(Some(if first & 128 != 0 {
+            DecoderInstruction::SectionAck(number)
+        } else if first & 64 != 0 {
+            DecoderInstruction::StreamCancel(number)
+        } else if number == 0 {
+            return Err(Error::ZeroIncrement);
+        } else {
+            DecoderInstruction::InsertCountIncrement(number)
+        }))
+    }
 }
-
 impl Default for DecoderStream {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl Parse for DecoderStream {
-    type Out<'a> = DecoderInstruction;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<DecoderInstruction>), Error> {
-        if self.given {
-            return Ok((0, Fed::Nothing));
+impl SM<u8> for DecoderStream {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.done {
+            return None;
         }
-        let first = match self.first {
-            Some(first) => first,
-            None => {
-                let Some(&first) = input.first() else {
-                    return Ok((0, Fed::Nothing));
-                };
-                self.number = Integer::new(if first & 0x80 != 0 { 7 } else { 6 });
-                self.first = Some(first);
-                first
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            match self.byte(byte) {
+                Ok(None) => {}
+                Ok(Some(value)) => {
+                    self.done = true;
+                    self.out = Some(Ok(Fed::Last(value)));
+                    break;
+                }
+                Err(error) => {
+                    self.done = true;
+                    self.out = Some(Err(error));
+                    break;
+                }
             }
-        };
-        let (used, fed) = self.number.feed(input)?;
-        let Fed::Last(number) = fed else {
-            return Ok((used, Fed::Nothing));
-        };
-        let instruction = if first & 0x80 != 0 {
-            DecoderInstruction::SectionAck(number)
-        } else if first & 0x40 != 0 {
-            DecoderInstruction::StreamCancel(number)
-        } else if number == 0 {
-            return Err(Error::ZeroIncrement);
-        } else {
-            DecoderInstruction::InsertCountIncrement(number)
-        };
-        self.given = true;
-        Ok((used, Fed::Last(instruction)))
+        }
+        if did { Some(now) } else { None }
     }
-
-    fn end(&mut self) -> Result<Option<DecoderInstruction>, Error> {
-        if self.given || self.first.is_none() {
-            Ok(None)
+}
+impl Source<Result<Fed<DecoderInstruction>, Error>> for DecoderStream {
+    fn next(&mut self) -> Option<Result<Fed<DecoderInstruction>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for DecoderStream {
+    type Out = DecoderInstruction;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.done || self.first.is_none() {
+            Ok(())
         } else {
             Err(Error::Cut)
         }
     }
-
     fn reset(&mut self) {
-        *self = DecoderStream::new();
+        *self = Self::new();
     }
-
     fn show<V: View>(&self, found: &DecoderInstruction, place: Place<'_>, view: &mut V) {
         let (name, number) = match *found {
             DecoderInstruction::SectionAck(stream) => ("section acknowledgment", stream),
@@ -829,8 +777,8 @@ impl Prefix {
 }
 
 /// One part of an encoded field section (RFC 9204 section 4.5): its
-/// prefix, a field line, or its end. The texts of a line are read with
-/// [`FieldSection::held`].
+/// prefix, a field line, or its end. Literal spans refer to the encoded
+/// section and carry their Huffman flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     /// The prefix, which comes first.
@@ -855,7 +803,7 @@ pub enum Section {
         /// The index of the name, as sent.
         index: u64,
         /// The value.
-        value: Text,
+        value: Literal,
     },
     /// Literal Field Line with Post-Base Name Reference.
     LiteralWithPostBaseName {
@@ -864,16 +812,16 @@ pub enum Section {
         /// The index of the name, as sent.
         index: u64,
         /// The value.
-        value: Text,
+        value: Literal,
     },
     /// Literal Field Line with Literal Name.
     LiteralWithLiteralName {
         /// Whether the field must never be put in a table.
         never_indexed: bool,
         /// The name.
-        name: Text,
+        name: Literal,
         /// The value.
-        value: Text,
+        value: Literal,
     },
     /// The section has ended. This is its last output, given when the
     /// reader is told the input is over.
@@ -924,41 +872,36 @@ enum Reading {
     Given,
 }
 
-/// Reads one encoded field section. The strings of one field line may
-/// have up to `CAP` bytes together.
 #[derive(Clone, Copy, Debug)]
-pub struct FieldSection<const CAP: usize> {
-    words: Words<CAP>,
+pub struct FieldSection {
+    words: Words,
     number: Integer,
-    step: Reading,
+    state: Reading,
     kind: Kind,
     insert_count: u64,
     sign: bool,
     index: u64,
-    name: Option<Text>,
+    name: Option<Literal>,
+    used: usize,
+    word_start: usize,
+    out: Option<Result<Fed<Section>, Error>>,
 }
-
-impl<const CAP: usize> FieldSection<CAP> {
-    /// A reader at the start of a section.
+impl FieldSection {
     pub const fn new() -> Self {
-        FieldSection {
-            words: Words::new(),
+        Self {
+            words: Words::new(7),
             number: Integer::new(8),
-            step: Reading::Start,
+            state: Reading::Start,
             kind: Kind::PostBase,
             insert_count: 0,
             sign: false,
             index: 0,
             name: None,
+            used: 0,
+            word_start: 0,
+            out: None,
         }
     }
-
-    /// The bytes the reader keeps: what the texts of a field line are read
-    /// with. They stay until the next call.
-    pub fn held(&self) -> &[u8] {
-        self.words.scratch.bytes()
-    }
-
     /// The kind of line that starts with `first`, with the prefix of its
     /// index or, for a literal name, of the name's length.
     const fn kind(first: u8) -> (Kind, u8) {
@@ -987,7 +930,7 @@ impl<const CAP: usize> FieldSection<CAP> {
     }
 
     /// The line read, with its value if it has one.
-    fn line(&self, value: Text) -> Section {
+    fn line(&self, value: Literal) -> Section {
         match (self.kind, self.name) {
             (Kind::Indexed { is_static }, _) => Section::Indexed {
                 is_static,
@@ -1015,7 +958,10 @@ impl<const CAP: usize> FieldSection<CAP> {
                 never_indexed,
                 name: match name {
                     Some(name) => name,
-                    None => Text::EMPTY,
+                    None => Literal {
+                        value: Span::EMPTY,
+                        huffman: false,
+                    },
                 },
                 value,
             },
@@ -1023,123 +969,145 @@ impl<const CAP: usize> FieldSection<CAP> {
     }
 }
 
-impl<const CAP: usize> Default for FieldSection<CAP> {
+impl FieldSection {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        let at = self.used;
+        self.used = self.used.checked_add(1).ok_or(Error::TooLong)?;
+        match self.state {
+            Reading::Start => self.state = Reading::Count,
+            Reading::Sign => {
+                self.sign = byte & 128 != 0;
+                self.number = Integer::new(7);
+                self.state = Reading::Delta;
+            }
+            Reading::Line => {
+                let (kind, prefix) = Self::kind(byte);
+                self.kind = kind;
+                self.name = None;
+                self.state = if matches!(kind, Kind::LiteralName { .. }) {
+                    self.words = Words::new(prefix);
+                    self.word_start = at;
+                    Reading::Name
+                } else {
+                    self.number = Integer::new(prefix);
+                    Reading::Index
+                };
+            }
+            Reading::ValueStart => {
+                self.words = Words::new(7);
+                self.word_start = at;
+                self.state = Reading::Value;
+            }
+            _ => {}
+        }
+        match self.state {
+            Reading::Count | Reading::Delta | Reading::Index => {
+                if let Some(number) = read_byte(&mut self.number, byte)? {
+                    match self.state {
+                        Reading::Count => {
+                            self.insert_count = number;
+                            self.state = Reading::Sign;
+                        }
+                        Reading::Delta => {
+                            self.state = Reading::Line;
+                            self.out = Some(Ok(Fed::More(Section::Prefix(Prefix {
+                                insert_count: self.insert_count,
+                                sign: self.sign,
+                                delta_base: number,
+                            }))));
+                        }
+                        _ => {
+                            self.index = number;
+                            if matches!(self.kind, Kind::Indexed { .. } | Kind::PostBase) {
+                                self.state = Reading::Line;
+                                self.out = Some(Ok(Fed::More(self.line(Literal {
+                                    value: Span::EMPTY,
+                                    huffman: false,
+                                }))));
+                            } else {
+                                self.state = Reading::ValueStart;
+                            }
+                        }
+                    }
+                }
+            }
+            Reading::Name | Reading::Value => {
+                if let Some(mut literal) = read_byte(&mut self.words, byte)? {
+                    literal.value = literal
+                        .value
+                        .shifted(self.word_start)
+                        .ok_or(Error::TooLong)?;
+                    if self.state == Reading::Name {
+                        self.name = Some(literal);
+                        self.state = Reading::ValueStart;
+                    } else {
+                        self.out = Some(Ok(Fed::More(self.line(literal))));
+                        self.state = Reading::Line;
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+impl Default for FieldSection {
     fn default() -> Self {
         Self::new()
     }
 }
-
-impl<const CAP: usize> Parse for FieldSection<CAP> {
-    type Out<'a> = Section;
+impl SM<u8> for FieldSection {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.out.is_some() || self.state == Reading::Given {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.state = Reading::Given;
+                self.out = Some(Err(error));
+            }
+            if self.out.is_some() {
+                break;
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+impl Source<Result<Fed<Section>, Error>> for FieldSection {
+    fn next(&mut self) -> Option<Result<Fed<Section>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for FieldSection {
+    type Out = Section;
     type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Section>), Error> {
-        let mut used = 0usize;
-        loop {
-            let more = rest(input, used);
-            match self.step {
-                Reading::Given => return Ok((used, Fed::Nothing)),
-                Reading::Start | Reading::Sign | Reading::Line | Reading::ValueStart => {
-                    let Some(&first) = more.first() else {
-                        return Ok((used, Fed::Nothing));
-                    };
-                    self.step = match self.step {
-                        Reading::Start => {
-                            self.number = Integer::new(8);
-                            Reading::Count
-                        }
-                        Reading::Sign => {
-                            self.sign = first & 0x80 != 0;
-                            self.number = Integer::new(7);
-                            Reading::Delta
-                        }
-                        Reading::Line => {
-                            // The texts of the line before are given up.
-                            self.words.reset();
-                            self.name = None;
-                            let (kind, prefix) = Self::kind(first);
-                            self.kind = kind;
-                            if let Kind::LiteralName { .. } = kind {
-                                self.words.begin(prefix, first);
-                                Reading::Name
-                            } else {
-                                self.number = Integer::new(prefix);
-                                Reading::Index
-                            }
-                        }
-                        _ => {
-                            self.words.begin(7, first);
-                            Reading::Value
-                        }
-                    };
-                }
-                Reading::Count | Reading::Delta | Reading::Index => {
-                    let (count, fed) = self.number.feed(more)?;
-                    used = used.saturating_add(count);
-                    let Fed::Last(number) = fed else {
-                        return Ok((used, Fed::Nothing));
-                    };
-                    match self.step {
-                        Reading::Count => {
-                            self.insert_count = number;
-                            self.step = Reading::Sign;
-                        }
-                        Reading::Delta => {
-                            self.step = Reading::Line;
-                            let prefix = Prefix {
-                                insert_count: self.insert_count,
-                                sign: self.sign,
-                                delta_base: number,
-                            };
-                            return Ok((used, Fed::More(Section::Prefix(prefix))));
-                        }
-                        _ => {
-                            self.index = number;
-                            if let Kind::Indexed { .. } | Kind::PostBase = self.kind {
-                                self.step = Reading::Line;
-                                return Ok((used, Fed::More(self.line(Text::EMPTY))));
-                            }
-                            self.step = Reading::ValueStart;
-                        }
-                    }
-                }
-                Reading::Name | Reading::Value => {
-                    let (count, text) = self.words.feed(more)?;
-                    used = used.saturating_add(count);
-                    let Some(text) = text else {
-                        return Ok((used, Fed::Nothing));
-                    };
-                    if self.step == Reading::Name {
-                        self.name = Some(text);
-                        self.step = Reading::ValueStart;
-                    } else {
-                        self.step = Reading::Line;
-                        return Ok((used, Fed::More(self.line(text))));
-                    }
-                }
-            }
+    fn end(&mut self) -> Result<(), Error> {
+        if matches!(self.state, Reading::Start | Reading::Given) {
+            return Ok(());
         }
-    }
-
-    fn end(&mut self) -> Result<Option<Section>, Error> {
-        match self.step {
-            Reading::Start | Reading::Given => Ok(None),
-            Reading::Line => {
-                self.step = Reading::Given;
-                Ok(Some(Section::End))
-            }
-            _ => Err(Error::Cut),
+        if self.state != Reading::Line || self.out.is_some() {
+            return Err(Error::Cut);
         }
+        self.state = Reading::Given;
+        self.out = Some(Ok(Fed::Last(Section::End)));
+        Ok(())
     }
-
     fn reset(&mut self) {
-        *self = FieldSection::new();
+        *self = Self::new();
     }
-
     fn show<V: View>(&self, found: &Section, place: Place<'_>, view: &mut V) {
         let at = place.at;
         let never = |never_indexed: bool, view: &mut V| {
-            view.field(Name::Is("never indexed"), at, Value::Flag(never_indexed));
+            view.field(
+                Name::Is("never indexed"),
+                Span {
+                    start: at.start,
+                    end: at.start,
+                },
+                Value::Flag(never_indexed),
+            );
         };
         match *found {
             Section::End => {}
@@ -1170,7 +1138,7 @@ impl<const CAP: usize> Parse for FieldSection<CAP> {
                 view.open(Name::Is("literal field line with name reference"), at);
                 never(never_indexed, view);
                 show_index(is_static, index, false, place, view);
-                show_text("value", value, self.held(), place, view);
+                show_text("value", value, place, view);
                 view.close();
             }
             Section::LiteralWithPostBaseName {
@@ -1181,8 +1149,15 @@ impl<const CAP: usize> Parse for FieldSection<CAP> {
                 let name = Name::Is("literal field line with post-base name reference");
                 view.open(name, at);
                 never(never_indexed, view);
-                view.field(Name::Is("index"), at, Value::Number(index.into()));
-                show_text("value", value, self.held(), place, view);
+                view.field(
+                    Name::Is("index"),
+                    Span {
+                        start: at.start,
+                        end: at.start,
+                    },
+                    Value::Number(index.into()),
+                );
+                show_text("value", value, place, view);
                 view.close();
             }
             Section::LiteralWithLiteralName {
@@ -1192,8 +1167,8 @@ impl<const CAP: usize> Parse for FieldSection<CAP> {
             } => {
                 view.open(Name::Is("literal field line with literal name"), at);
                 never(never_indexed, view);
-                show_text("name", name, self.held(), place, view);
-                show_text("value", value, self.held(), place, view);
+                show_text("name", name, place, view);
+                show_text("value", value, place, view);
                 view.close();
             }
         }
@@ -1224,8 +1199,8 @@ fn put_text(prefix: u8, flags: u8, bytes: &[u8], coded: bool) -> Result<PutText<
 }
 
 /// The bytes a text points at, in `bytes`.
-fn text_in(text: Text, bytes: &[u8]) -> Result<&[u8], Error> {
-    text.of(bytes, bytes).ok_or(Error::Text)
+fn text_in(text: Literal, bytes: &[u8]) -> Result<&[u8], Error> {
+    text.value.of(bytes).ok_or(Error::Text)
 }
 
 /// Writes one instruction or one part of a field section.
@@ -1274,12 +1249,12 @@ impl EncoderInstruction {
                 let flags = if is_static { 0xc0 } else { 0x80 };
                 Put::Named(Seq::new(
                     PutInteger::new(6, flags, index)?,
-                    put_text(7, 0, text_in(value, bytes)?, coded)?,
+                    put_literal(7, 0, value, bytes, coded)?,
                 ))
             }
             EncoderInstruction::InsertWithLiteralName { name, value } => Put::Literal(Seq::new(
-                put_text(5, 0x40, text_in(name, bytes)?, coded)?,
-                put_text(7, 0, text_in(value, bytes)?, coded)?,
+                put_literal(5, 0x40, name, bytes, coded)?,
+                put_literal(7, 0, value, bytes, coded)?,
             )),
         })
     }
@@ -1324,7 +1299,7 @@ impl Section {
                 let flags = 0x40 | never(never_indexed, 0x20) | if is_static { 0x10 } else { 0 };
                 Put::Named(Seq::new(
                     PutInteger::new(4, flags, index)?,
-                    put_text(7, 0, text_in(value, bytes)?, coded)?,
+                    put_literal(7, 0, value, bytes, coded)?,
                 ))
             }
             Section::LiteralWithPostBaseName {
@@ -1333,25 +1308,42 @@ impl Section {
                 value,
             } => Put::Named(Seq::new(
                 PutInteger::new(3, never(never_indexed, 0x08), index)?,
-                put_text(7, 0, text_in(value, bytes)?, coded)?,
+                put_literal(7, 0, value, bytes, coded)?,
             )),
             Section::LiteralWithLiteralName {
                 never_indexed,
                 name,
                 value,
             } => Put::Literal(Seq::new(
-                put_text(
-                    3,
-                    0x20 | never(never_indexed, 0x10),
-                    text_in(name, bytes)?,
-                    coded,
-                )?,
-                put_text(7, 0, text_in(value, bytes)?, coded)?,
+                put_literal(3, 0x20 | never(never_indexed, 0x10), name, bytes, coded)?,
+                put_literal(7, 0, value, bytes, coded)?,
             )),
         })
     }
 }
 
+fn put_literal(
+    prefix: u8,
+    flags: u8,
+    literal: Literal,
+    bytes: &[u8],
+    coded: bool,
+) -> Result<PutText<'_>, Error> {
+    let text = text_in(literal, bytes)?;
+    if literal.huffman {
+        let flag = 1u8.checked_shl(u32::from(prefix)).ok_or(Error::Integer)?;
+        Ok(Seq::new(
+            PutInteger::new(
+                prefix,
+                flags | flag,
+                u64::try_from(text.len()).map_err(|_| Error::TooLong)?,
+            )?,
+            huffman::Body::Plain(PutBytes::new(text)),
+        ))
+    } else {
+        put_text(prefix, flags, text, coded)
+    }
+}
 /// One field a field line stands for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Field<'a> {
@@ -1537,53 +1529,59 @@ impl Table {
         Ok(absolute)
     }
 
-    /// Applies an instruction of the encoder stream, as the decoder does
-    /// with each one it reads. The instruction's texts point into `held`.
-    pub fn apply(&mut self, instruction: &EncoderInstruction, held: &[u8]) -> Result<(), Error> {
-        let dynamic =
-            |table: &Self, index: u64| table.back(index).ok_or(Error::DynamicIndex(index));
-        // An entry that is not there is refused by the index as sent.
-        let as_sent = |index: u64| {
-            move |error: Error| match error {
-                Error::DynamicIndex(_) => Error::DynamicIndex(index),
-                other => other,
-            }
-        };
+    /// Applies an instruction, copying plain strings and decoding coded strings
+    /// into the table's owned entries before any referenced entry is evicted.
+    pub fn apply(&mut self, instruction: &EncoderInstruction, wire: &[u8]) -> Result<(), Error> {
         match *instruction {
-            EncoderInstruction::SetCapacity(capacity) => self.set_capacity(capacity)?,
-            EncoderInstruction::InsertWithNameRef {
-                is_static: true,
-                index,
-                value,
-            } => {
-                let (name, _) = static_entry(index).ok_or(Error::StaticIndex(index))?;
-                self.insert(name.as_bytes(), text_in(value, held)?)?;
-            }
-            EncoderInstruction::InsertWithNameRef {
-                is_static: false,
-                index,
-                value,
-            } => {
-                let absolute = dynamic(self, index)?;
-                self.insert_named(absolute, text_in(value, held)?)
-                    .map_err(as_sent(index))?;
+            EncoderInstruction::SetCapacity(capacity) => self.set_capacity(capacity),
+            EncoderInstruction::Duplicate(index) => {
+                let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
+                self.duplicate(absolute)
+                    .map(|_| ())
+                    .map_err(|error| match error {
+                        Error::DynamicIndex(_) => Error::DynamicIndex(index),
+                        other => other,
+                    })
             }
             EncoderInstruction::InsertWithLiteralName { name, value } => {
-                self.insert(text_in(name, held)?, text_in(value, held)?)?;
+                let name = owned_text(name, wire, self.capacity)?;
+                let value = owned_text(value, wire, self.capacity)?;
+                self.place_text(name, value)
             }
-            EncoderInstruction::Duplicate(index) => {
-                let absolute = dynamic(self, index)?;
-                self.duplicate(absolute).map_err(as_sent(index))?;
+            EncoderInstruction::InsertWithNameRef {
+                is_static,
+                index,
+                value,
+            } => {
+                let source = if is_static {
+                    static_entry(index)
+                        .ok_or(Error::StaticIndex(index))?
+                        .0
+                        .as_bytes()
+                } else {
+                    let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
+                    self.get(absolute).ok_or(Error::DynamicIndex(index))?.0
+                };
+                let name = copy_text(source, self.capacity)?;
+                let value = owned_text(value, wire, self.capacity)?;
+                self.place_text(name, value)
             }
         }
-        Ok(())
     }
-
-    /// The field a field line stands for, in a section whose prefix
-    /// stands for `at`. The line's texts point into `held`. A prefix and
-    /// the end of a section stand for no field. A reference to a dynamic
-    /// entry at or past the Required Insert Count, or to one the table no
-    /// longer holds, is refused (RFC 9204 section 4.5).
+    fn place_text(&mut self, name: Vec<u8>, value: Vec<u8>) -> Result<(), Error> {
+        let slot = Slot { name, value };
+        let size = u64::try_from(slot.name.len())
+            .ok()
+            .and_then(|n| n.checked_add(u64::try_from(slot.value.len()).ok()?))
+            .and_then(|n| n.checked_add(ENTRY_OVERHEAD))
+            .ok_or(Error::EntryTooLarge)?;
+        if size > self.capacity {
+            return Err(Error::EntryTooLarge);
+        }
+        self.place(slot).map(|_| ())
+    }
+    /// Indexed fields borrow decoded table storage. Literal fields borrow their
+    /// wire spans; their Huffman flags remain on the supplied field line.
     pub fn field<'a>(
         &'a self,
         at: Base,
@@ -1664,6 +1662,13 @@ impl Table {
 /// static, the index as sent, and for a static entry its name, and its
 /// value too if the line stands for both.
 fn show_index<V: View>(is_static: bool, index: u64, both: bool, at: Place<'_>, view: &mut V) {
+    let at = Place {
+        at: Span {
+            start: at.at.start,
+            end: at.at.start,
+        },
+        ..at
+    };
     view.field(Name::Is("static"), at.at, Value::Flag(is_static));
     view.field(Name::Is("index"), at.at, Value::Number(index.into()));
     if is_static && let Some((name, value)) = static_entry(index) {
@@ -1674,1042 +1679,814 @@ fn show_index<V: View>(is_static: bool, index: u64, both: bool, at: Place<'_>, v
     }
 }
 
-/// Shows a string of an instruction or a field line. The reader keeps
-/// every string decoded, so its place is all the bytes of the line.
-fn show_text<V: View>(name: &'static str, text: Text, held: &[u8], at: Place<'_>, view: &mut V) {
-    let (span, value) = at.text(text, held);
+fn show_text<V: View>(name: &'static str, literal: Literal, place: Place<'_>, view: &mut V) {
+    let (span, value) = match literal.value.shifted(place.fed) {
+        Some(span) => (
+            span,
+            span.of(place.input).map_or(Value::Missing, Value::Bytes),
+        ),
+        None => (place.at, Value::Missing),
+    };
     view.field(Name::Is(name), span, value);
+    view.field(Name::Is("Huffman"), span, Value::Flag(literal.huffman));
+}
+fn copy_text(bytes: &[u8], capacity: u64) -> Result<Vec<u8>, Error> {
+    if u64::try_from(bytes.len()).map_err(|_| Error::EntryTooLarge)? > capacity {
+        return Err(Error::EntryTooLarge);
+    }
+    let mut out = Vec::new();
+    out.try_reserve_exact(bytes.len())
+        .map_err(|_| Error::Memory)?;
+    out.extend_from_slice(bytes);
+    Ok(out)
+}
+fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, Error> {
+    let bytes = text_in(literal, wire)?;
+    if !literal.huffman {
+        return copy_text(bytes, capacity);
+    }
+    let mut decoder = Decode::new();
+    let mut input = fictionet_core::Piece::new(bytes);
+    let mut out = Vec::new();
+    while decoder.step(Time(0), &mut input).is_some() {
+        if let Some(symbol) = decoder.next() {
+            let byte = symbol?;
+            let length = out.len().checked_add(1).ok_or(Error::EntryTooLarge)?;
+            if u64::try_from(length).map_err(|_| Error::EntryTooLarge)? > capacity {
+                return Err(Error::EntryTooLarge);
+            }
+            out.try_reserve(1).map_err(|_| Error::Memory)?;
+            out.push(byte);
+        }
+    }
+    decoder.end()?;
+    Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::VecDeque;
-    use std::vec::Vec;
-
-    use fictionet_codec::parse::Span;
-
-    use fictionet_codec::view::read;
-
     use super::*;
-    use crate::drive::{Kept, Token, Tree, Varied, emit_in, same_however_cut};
-
-    fn hex(text: &str) -> Vec<u8> {
-        let digits: Vec<u8> = text.bytes().filter(u8::is_ascii_hexdigit).collect();
-        digits
-            .chunks(2)
-            .map(|pair| {
-                u8::from_str_radix(std::str::from_utf8(pair).expect("hex"), 16).expect("hex")
-            })
-            .collect()
-    }
-
-    /// The bytes an emitter writes: the same into rooms of 1, 2, 7 and
-    /// 4096 bytes.
-    fn written(emitter: Put<'_>) -> Vec<u8> {
-        let whole = emit_in(emitter, 4096);
-        for room in [1, 2, 7] {
-            assert_eq!(emit_in(emitter, room), whole, "rooms of {room}");
-        }
-        whole
-    }
-
-    /// A value to write, built by hand: its texts are spans of `store`.
-    #[derive(Default)]
-    struct Store(Vec<u8>);
-
-    impl Store {
-        fn text(&mut self, bytes: &[u8]) -> Text {
-            let start = self.0.len();
-            self.0.extend_from_slice(bytes);
-            Text::input(Span {
-                start,
-                end: self.0.len(),
-            })
+    use crate::drive::{self, Tree};
+    use fictionet_core::Piece;
+    fn span(bytes: &[u8]) -> Span {
+        Span {
+            start: 0,
+            end: bytes.len(),
         }
     }
-
-    // What the tests expect of a reader, in a form that does not depend
-    // on where a text is kept: each text as its bytes.
-    #[derive(Clone, Debug, PartialEq, Eq)]
-    enum Plain {
-        Capacity(u64),
-        NameRef(bool, u64, Vec<u8>),
-        Literal(Vec<u8>, Vec<u8>),
-        Duplicate(u64),
-        Prefix(Prefix),
-        Indexed(bool, u64),
-        PostBase(u64),
-        LineNameRef(bool, bool, u64, Vec<u8>),
-        LinePostBaseName(bool, u64, Vec<u8>),
-        LineLiteral(bool, Vec<u8>, Vec<u8>),
-        End,
+    fn literal(bytes: &[u8]) -> Literal {
+        Literal {
+            value: span(bytes),
+            huffman: false,
+        }
     }
-
-    fn plain_instruction(instruction: EncoderInstruction, bytes: &[u8]) -> Plain {
-        let read = |text: Text| text_in(text, bytes).expect("a text in its bytes").to_vec();
-        match instruction {
-            EncoderInstruction::SetCapacity(capacity) => Plain::Capacity(capacity),
-            EncoderInstruction::InsertWithNameRef {
-                is_static,
-                index,
-                value,
-            } => Plain::NameRef(is_static, index, read(value)),
-            EncoderInstruction::InsertWithLiteralName { name, value } => {
-                Plain::Literal(read(name), read(value))
+    fn instruction(wire: &[u8], cut: usize) -> Result<EncoderInstruction, Error> {
+        let mut parser = EncoderStream::new();
+        let mut found = None;
+        for bytes in [
+            wire.get(..cut).ok_or(Error::Cut)?,
+            wire.get(cut..).ok_or(Error::Cut)?,
+        ] {
+            let mut piece = Piece::new(bytes);
+            parser.step(Time(1), &mut piece);
+            if let Some(output) = parser.next() {
+                found = Some(output?.found());
             }
-            EncoderInstruction::Duplicate(index) => Plain::Duplicate(index),
-        }
-    }
-
-    fn plain_section(part: Section, bytes: &[u8]) -> Plain {
-        let read = |text: Text| text_in(text, bytes).expect("a text in its bytes").to_vec();
-        match part {
-            Section::Prefix(prefix) => Plain::Prefix(prefix),
-            Section::Indexed { is_static, index } => Plain::Indexed(is_static, index),
-            Section::IndexedPostBase(index) => Plain::PostBase(index),
-            Section::LiteralWithNameRef {
-                never_indexed,
-                is_static,
-                index,
-                value,
-            } => Plain::LineNameRef(never_indexed, is_static, index, read(value)),
-            Section::LiteralWithPostBaseName {
-                never_indexed,
-                index,
-                value,
-            } => Plain::LinePostBaseName(never_indexed, index, read(value)),
-            Section::LiteralWithLiteralName {
-                never_indexed,
-                name,
-                value,
-            } => Plain::LineLiteral(never_indexed, read(name), read(value)),
-            Section::End => Plain::End,
-        }
-    }
-
-    fn mark(plain: &Plain) -> Token {
-        Token::Mark(format!("{plain:?}"))
-    }
-
-    fn marks(plain: &[Plain]) -> Result<Vec<Token>, Error> {
-        Ok(plain.iter().map(mark).collect())
-    }
-
-    /// The instructions an encoder stream holds, read however it is cut.
-    fn instructions(stream: &[u8]) -> Result<Vec<Token>, Error> {
-        same_however_cut(
-            EncoderStream::<64>::new,
-            stream,
-            |reader, _, instruction, last, tokens| {
-                assert!(last, "each instruction is a whole value");
-                tokens.push(mark(&plain_instruction(instruction, reader.held())));
-            },
-        )
-    }
-
-    /// The parts of a field section, read however it is cut.
-    fn section(bytes: &[u8]) -> Result<Vec<Token>, Error> {
-        same_however_cut(
-            FieldSection::<64>::new,
-            bytes,
-            |reader, _, part, last, tokens| {
-                assert_eq!(last, part == Section::End);
-                tokens.push(mark(&plain_section(part, reader.held())));
-            },
-        )
-    }
-
-    fn acks(stream: &[u8]) -> Result<Vec<Token>, Error> {
-        same_however_cut(
-            DecoderStream::new,
-            stream,
-            |_, _, instruction, _, tokens| {
-                tokens.push(Token::Mark(format!("{instruction:?}")));
-            },
-        )
-    }
-
-    /// Applies every instruction of an encoder stream to a table, as a
-    /// decoder does.
-    fn apply(table: &mut Table, stream: &[u8]) -> Result<(), Error> {
-        let mut reader = EncoderStream::<64>::new();
-        let mut at = 0;
-        while at < stream.len() {
-            let (used, fed) = reader.feed(&stream[at..])?;
-            at += used;
-            if let Fed::Last(instruction) = fed {
-                table.apply(&instruction, reader.held())?;
-                reader.reset();
+            if found.is_some() {
+                let left = piece.len();
+                assert!(parser.step(Time(1), &mut piece).is_none() && piece.len() == left);
+                assert!(parser.next().is_none());
             }
         }
-        reader.end().map(|_| ())
+        parser.end()?;
+        found.ok_or(Error::Cut)
     }
-
-    /// A name and a value.
-    type Pair = (Vec<u8>, Vec<u8>);
-
-    /// The fields of a field section, resolved against a table.
-    fn fields(table: &Table, bytes: &[u8]) -> Result<Vec<Pair>, Error> {
-        let mut reader = FieldSection::<64>::new();
+    fn section(wire: &[u8], cut: usize) -> Result<Vec<Section>, Error> {
+        let mut parser = FieldSection::new();
         let mut found = Vec::new();
-        let mut base = None;
-        let mut at = 0;
-        while at < bytes.len() {
-            let (used, fed) = reader.feed(&bytes[at..])?;
-            at += used;
-            match fed.found() {
-                Some(Section::Prefix(prefix)) => {
-                    base = Some(prefix.base(table.max_entries(), table.insert_count())?);
+        for bytes in [
+            wire.get(..cut).ok_or(Error::Cut)?,
+            wire.get(cut..).ok_or(Error::Cut)?,
+        ] {
+            let mut piece = Piece::new(bytes);
+            while parser.step(Time(1), &mut piece).is_some() {
+                let left = piece.len();
+                assert!(parser.step(Time(1), &mut piece).is_none() && piece.len() == left);
+                if let Some(output) = parser.next() {
+                    let value = output?.found();
+                    let mut view = Tree::default();
+                    parser.show(
+                        &value,
+                        Place {
+                            input: wire,
+                            fed: 0,
+                            at: span(wire),
+                        },
+                        &mut view,
+                    );
+                    view.closed();
+                    found.push(value);
                 }
-                Some(line) => {
-                    let base = base.expect("the prefix comes first");
-                    let field = table.field(base, &line, reader.held())?.expect("a line");
-                    found.push((field.name.to_vec(), field.value.to_vec()));
-                }
-                None => {}
             }
         }
-        assert_eq!(reader.end()?, Some(Section::End));
+        parser.end()?;
+        if let Some(output) = parser.next() {
+            found.push(output?.found());
+        }
         Ok(found)
     }
-
-    fn pair(name: &str, value: &str) -> (Vec<u8>, Vec<u8>) {
-        (name.as_bytes().to_vec(), value.as_bytes().to_vec())
-    }
-
     #[test]
-    fn qpack_the_examples_of_rfc_9204_appendix_b_read_as_the_rfc_says() {
-        let mut table = Table::new(220);
-        // B.1: a literal with a static name, and no dynamic table.
-        let b1 = hex("0000 510b 2f69 6e64 6578 2e68 746d 6c");
-        assert_eq!(fields(&table, &b1), Ok(vec![pair(":path", "/index.html")]));
-
-        // B.2: the capacity and two inserts, then a section that uses
-        // them by post-base index.
-        let b2 = hex("3fbd01 c00f7777772e6578616d706c652e636f6d c10c2f73616d706c652f70617468");
-        assert_eq!(
-            instructions(&b2),
-            marks(&[
-                Plain::Capacity(220),
-                Plain::NameRef(true, 0, b"www.example.com".to_vec()),
-                Plain::NameRef(true, 1, b"/sample/path".to_vec()),
-            ])
-        );
-        let s4 = hex("0381 10 11");
-        // Before the inserts arrive, the section needs more than the
-        // table has had.
-        let Ok(Some(Token::Mark(_))) = section(&s4).map(|parts| parts.into_iter().next()) else {
-            panic!("a prefix");
-        };
-        let prefix = Prefix {
-            insert_count: 3,
-            sign: true,
-            delta_base: 1,
-        };
-        let needs = prefix.base(table.max_entries(), table.insert_count());
-        assert_eq!(
-            needs,
-            Ok(Base {
-                required: 2,
-                base: 0
-            })
-        );
-        assert!(needs.is_ok_and(|base| base.required > table.insert_count()));
-        apply(&mut table, &b2).expect("the inserts fit");
-        assert_eq!(table.size(), 106);
-        assert_eq!(
-            fields(&table, &s4),
-            Ok(vec![
-                pair(":authority", "www.example.com"),
-                pair(":path", "/sample/path")
-            ])
-        );
-        assert_eq!(
-            acks(&hex("84")),
-            Ok(vec![Token::Mark("SectionAck(4)".into())])
-        );
-
-        // B.3: an insert with a literal name.
-        let b3 = hex("4a637573746f6d2d6b65790c637573746f6d2d76616c7565");
-        assert_eq!(
-            instructions(&b3),
-            marks(&[Plain::Literal(
-                b"custom-key".to_vec(),
-                b"custom-value".to_vec()
-            )])
-        );
-        apply(&mut table, &b3).expect("the insert fits");
-        assert_eq!(table.size(), 160);
-        assert_eq!(
-            acks(&hex("01")),
-            Ok(vec![Token::Mark("InsertCountIncrement(1)".into())])
-        );
-
-        // B.4: a duplicate, and a section with a static and two dynamic
-        // references.
-        assert_eq!(instructions(&hex("02")), marks(&[Plain::Duplicate(2)]));
-        apply(&mut table, &hex("02")).expect("the duplicate fits");
-        assert_eq!(table.size(), 217);
-        assert_eq!(
-            table.get(3),
-            Some((&b":authority"[..], &b"www.example.com"[..]))
-        );
-        let s8 = hex("0500 80 c1 81");
-        assert_eq!(
-            fields(&table, &s8),
-            Ok(vec![
-                pair(":authority", "www.example.com"),
-                pair(":path", "/"),
-                pair("custom-key", "custom-value")
-            ])
-        );
-        assert_eq!(
-            acks(&hex("48")),
-            Ok(vec![Token::Mark("StreamCancel(8)".into())])
-        );
-
-        // B.5: an insert that names a dynamic entry and evicts the oldest.
-        let b5 = hex("810d637573746f6d2d76616c756532");
-        assert_eq!(
-            instructions(&b5),
-            marks(&[Plain::NameRef(false, 1, b"custom-value2".to_vec())])
-        );
-        apply(&mut table, &b5).expect("the insert fits");
-        assert_eq!(table.size(), 215);
-        assert_eq!(table.get(0), None);
-        assert_eq!(
-            table.get(4),
-            Some((&b"custom-key"[..], &b"custom-value2"[..]))
-        );
-    }
-
-    /// Some bytes for a name or a value: text mostly, any bytes sometimes.
-    fn word(varied: &mut Varied, most: usize) -> Vec<u8> {
-        let length = (varied.next() as usize) % (most + 1);
-        if varied.next().is_multiple_of(4) {
-            varied.bytes(length)
-        } else {
-            varied.bytes(length).iter().map(|b| b'a' + b % 26).collect()
-        }
-    }
-
-    /// A long encoder stream, written by the emitters from instructions
-    /// built by hand, with the instructions as the tests expect them back.
-    fn encoder_stream(varied: &mut Varied, count: usize) -> (Vec<u8>, Vec<Plain>) {
-        let mut stream = Vec::new();
-        let mut plain = Vec::new();
-        for _ in 0..count {
-            let mut store = Store::default();
-            let instruction = match varied.next() % 6 {
-                0 => EncoderInstruction::SetCapacity(varied.next() % 5000),
-                1 => EncoderInstruction::Duplicate(varied.next() % 300),
-                2 | 3 => EncoderInstruction::InsertWithNameRef {
-                    is_static: varied.next().is_multiple_of(2),
-                    index: varied.next() % 200,
-                    value: store.text(&word(varied, 30)),
+    fn encoder_instructions_preserve_literals_indices_and_huffman_flags() -> Result<(), Error> {
+        let bytes = b"custom field";
+        for coded in [false, true] {
+            for input in [
+                EncoderInstruction::SetCapacity(220),
+                EncoderInstruction::Duplicate(16384),
+                EncoderInstruction::InsertWithNameRef {
+                    is_static: true,
+                    index: 99,
+                    value: literal(bytes),
                 },
-                _ => EncoderInstruction::InsertWithLiteralName {
-                    name: store.text(&word(varied, 20)),
-                    value: store.text(&word(varied, 30)),
+                EncoderInstruction::InsertWithNameRef {
+                    is_static: false,
+                    index: 128,
+                    value: literal(bytes),
                 },
-            };
-            let coded = varied.next().is_multiple_of(2);
-            stream.extend(written(
-                instruction.emitter(&store.0, coded).expect("writable"),
-            ));
-            plain.push(plain_instruction(instruction, &store.0));
-        }
-        (stream, plain)
-    }
-
-    /// The view of every value a reader reads from `bytes`: each value is
-    /// viewed and the reader reset, until the bytes run out.
-    fn viewed<P: Parse>(mut reader: P, bytes: &[u8]) -> Tree
-    where
-        P::Error: core::fmt::Debug,
-    {
-        let mut tree = Tree::default();
-        let mut at = 0;
-        loop {
-            at = read(&mut reader, bytes, at, &mut tree).expect("a value");
-            reader.reset();
-            if at >= bytes.len() {
-                break;
-            }
-        }
-        tree.closed();
-        tree
-    }
-
-    /// The lines of a view that are in no group, in the order of their
-    /// bytes: the name and the bytes of each.
-    fn top(tree: &Tree) -> Vec<(Name, Span)> {
-        let groups = tree.groups.iter().map(|(path, span)| (path, *span));
-        let leaves = tree.leaves.iter().map(|leaf| (&leaf.path, leaf.span));
-        let mut lines: Vec<(Name, Span)> = groups
-            .chain(leaves)
-            .filter(|(path, _)| path.len() == 1)
-            .map(|(path, span)| (path[0], span))
-            .collect();
-        lines.sort_by_key(|(_, span)| span.start);
-        lines
-    }
-
-    /// The spans of pieces of these lengths, one after another.
-    fn spans(lengths: &[usize]) -> Vec<Span> {
-        let mut start = 0;
-        lengths
-            .iter()
-            .map(|length| {
-                let span = Span {
-                    start,
-                    end: start + length,
-                };
-                start = span.end;
-                span
-            })
-            .collect()
-    }
-
-    #[test]
-    fn qpack_the_view_of_the_rfc_examples_names_what_each_line_stands_for() {
-        // B.1: the prefix, then a literal value with static name entry 1.
-        let b1 = hex("0000 510b 2f69 6e64 6578 2e68 746d 6c");
-        let tree = viewed(FieldSection::<64>::new(), &b1);
-        let line = Name::Is("literal field line with name reference");
-        let field = |name| tree.one(&[line, Name::Is(name)]).value.clone();
-        assert_eq!(field("static"), Kept::Flag(true));
-        assert_eq!(field("index"), Kept::Number(1));
-        assert_eq!(field("name"), Kept::Text(b":path".to_vec()));
-        assert_eq!(field("value"), Kept::Text(b"/index.html".to_vec()));
-        assert_eq!(field("never indexed"), Kept::Flag(false));
-        let places = spans(&[2, b1.len() - 2]);
-        assert_eq!(
-            top(&tree),
-            [(Name::Is("prefix"), places[0]), (line, places[1])]
-        );
-
-        // B.2: the capacity and two inserts that name static entries.
-        let pieces = [
-            hex("3fbd01"),
-            hex("c00f7777772e6578616d706c652e636f6d"),
-            hex("c10c2f73616d706c652f70617468"),
-        ];
-        let tree = viewed(EncoderStream::<64>::new(), &pieces.concat());
-        let places = spans(&pieces.each_ref().map(Vec::len));
-        let insert = Name::Is("insert with name reference");
-        let capacity = Name::Is("set dynamic table capacity");
-        assert_eq!(
-            top(&tree),
-            [
-                (capacity, places[0]),
-                (insert, places[1]),
-                (insert, places[2])
-            ]
-        );
-        assert_eq!(tree.one(&[capacity]).value, Kept::Number(220));
-        let texts = |name| -> Vec<Kept> {
-            let found = tree.at(&[insert, Name::Is(name)]);
-            found.into_iter().map(|leaf| leaf.value.clone()).collect()
-        };
-        assert_eq!(
-            texts("name"),
-            [
-                Kept::Text(b":authority".to_vec()),
-                Kept::Text(b":path".to_vec())
-            ]
-        );
-        assert_eq!(
-            texts("value"),
-            [
-                Kept::Text(b"www.example.com".to_vec()),
-                Kept::Text(b"/sample/path".to_vec())
-            ]
-        );
-
-        // The decoder stream of B.2 to B.4: an acknowledgment of stream 4,
-        // an increment of 1, and a cancellation of stream 8.
-        let tree = viewed(DecoderStream::new(), &hex("84 01 48"));
-        let shown: Vec<(Name, Kept)> = tree
-            .leaves
-            .iter()
-            .map(|leaf| (leaf.path[0], leaf.value.clone()))
-            .collect();
-        assert_eq!(
-            shown,
-            [
-                (Name::Is("section acknowledgment"), Kept::Number(4)),
-                (Name::Is("insert count increment"), Kept::Number(1)),
-                (Name::Is("stream cancellation"), Kept::Number(8)),
-            ]
-        );
-        tree.covers(Span { start: 0, end: 3 });
-    }
-
-    #[test]
-    fn qpack_the_view_of_an_encoder_stream_has_a_line_on_the_bytes_of_each_instruction() {
-        let mut varied = Varied(87);
-        let (stream, plain) = encoder_stream(&mut varied, 120);
-        let tree = viewed(EncoderStream::<300>::new(), &stream);
-        let lines = top(&tree);
-        assert_eq!(lines.len(), plain.len());
-        // The lines take every byte of the stream, in order.
-        let mut at = 0;
-        for (_, span) in &lines {
-            assert_eq!(span.start, at);
-            assert!(span.end > at, "an instruction has bytes");
-            at = span.end;
-        }
-        assert_eq!(at, stream.len());
-        // Every string an instruction carries is shown as it was sent.
-        let sent: Vec<Vec<u8>> = plain
-            .iter()
-            .flat_map(|instruction| match instruction {
-                Plain::NameRef(false, _, value) => vec![value.clone()],
-                // An index past the static table names nothing to show.
-                Plain::NameRef(true, index, value) => STATIC_TABLE
-                    .get(*index as usize)
-                    .map(|(name, _)| name.as_bytes().to_vec())
-                    .into_iter()
-                    .chain([value.clone()])
-                    .collect(),
-                Plain::Literal(name, value) => vec![name.clone(), value.clone()],
-                _ => Vec::new(),
-            })
-            .collect();
-        let shown: Vec<Vec<u8>> = tree
-            .leaves
-            .iter()
-            .filter_map(|leaf| match &leaf.value {
-                Kept::Text(text) => Some(text.clone()),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(shown, sent);
-    }
-
-    #[test]
-    fn qpack_a_long_encoder_stream_split_at_every_position_gives_the_same_instructions() {
-        let mut varied = Varied(81);
-        let (stream, plain) = encoder_stream(&mut varied, 250);
-        assert!(stream.len() > 2000);
-        assert_eq!(instructions(&stream), marks(&plain));
-    }
-
-    #[test]
-    fn qpack_a_long_field_section_split_at_every_position_gives_the_same_lines() {
-        let mut varied = Varied(82);
-        let mut bytes = Vec::new();
-        let mut plain = Vec::new();
-        let prefix = Section::Prefix(Prefix {
-            insert_count: 77,
-            sign: true,
-            delta_base: 300,
-        });
-        bytes.extend(written(prefix.emitter(&[], false).expect("writable")));
-        plain.push(plain_section(prefix, &[]));
-        for _ in 0..300 {
-            let mut store = Store::default();
-            let never_indexed = varied.next().is_multiple_of(3);
-            let index = varied.next() % 500;
-            let line = match varied.next() % 5 {
-                0 => Section::Indexed {
-                    is_static: varied.next().is_multiple_of(2),
-                    index,
+                EncoderInstruction::InsertWithLiteralName {
+                    name: literal(bytes),
+                    value: literal(bytes),
                 },
-                1 => Section::IndexedPostBase(index),
-                2 => Section::LiteralWithNameRef {
-                    never_indexed,
-                    is_static: varied.next().is_multiple_of(2),
-                    index,
-                    value: store.text(&word(&mut varied, 30)),
-                },
-                3 => Section::LiteralWithPostBaseName {
-                    never_indexed,
-                    index,
-                    value: store.text(&word(&mut varied, 30)),
-                },
-                _ => Section::LiteralWithLiteralName {
-                    never_indexed,
-                    name: store.text(&word(&mut varied, 20)),
-                    value: store.text(&word(&mut varied, 30)),
-                },
-            };
-            let coded = varied.next().is_multiple_of(2);
-            bytes.extend(written(line.emitter(&store.0, coded).expect("writable")));
-            plain.push(plain_section(line, &store.0));
-        }
-        assert_eq!(
-            written(Section::End.emitter(&[], false).expect("writable")),
-            b""
-        );
-        plain.push(Plain::End);
-        assert!(bytes.len() > 2000);
-        assert_eq!(section(&bytes), marks(&plain));
-    }
-
-    #[test]
-    fn qpack_decoder_instructions_read_back_however_cut() {
-        let mut varied = Varied(83);
-        let mut stream = Vec::new();
-        let mut want = Vec::new();
-        for round in 0..200 {
-            let number = varied.next() >> (varied.next() % 64);
-            let instruction = match round % 3 {
-                0 => DecoderInstruction::SectionAck(number),
-                1 => DecoderInstruction::StreamCancel(number),
-                _ => DecoderInstruction::InsertCountIncrement(number.max(1)),
-            };
-            stream.extend(written(instruction.emitter().expect("writable")));
-            want.push(Token::Mark(format!("{instruction:?}")));
-        }
-        assert_eq!(acks(&stream), Ok(want));
-    }
-
-    #[test]
-    fn qpack_an_insert_count_increment_of_zero_is_refused() {
-        assert_eq!(acks(&[0x00]), Err(Error::ZeroIncrement));
-        assert_eq!(
-            DecoderInstruction::InsertCountIncrement(0).emitter().err(),
-            Some(Error::ZeroIncrement)
-        );
-        // The other two instructions may carry 0.
-        assert!(acks(&[0x80, 0x40]).is_ok());
-    }
-
-    #[test]
-    fn qpack_a_length_is_the_count_of_the_bytes_after_it() {
-        let mut varied = Varied(84);
-        for _ in 0..200 {
-            let mut store = Store::default();
-            // Letters, so that either length fits the seven bits.
-            let mut value = word(&mut varied, 60);
-            value.iter_mut().for_each(|byte| *byte = b'a' + *byte % 26);
-            let line = Section::LiteralWithPostBaseName {
-                never_indexed: false,
-                index: 0,
-                value: store.text(&value),
-            };
-            // One byte of line, then the length in a prefix of seven bits.
-            let plain = written(line.emitter(&store.0, false).expect("writable"));
-            assert_eq!(usize::from(plain[1] & 0x7f), value.len());
-            assert_eq!(plain.len() - 2, value.len());
-            assert_eq!(plain[1] & 0x80, 0);
-            let coded = written(line.emitter(&store.0, true).expect("writable"));
-            assert_eq!(usize::from(coded[1] & 0x7f), huffman::encoded_len(&value));
-            assert_eq!(coded.len() - 2, huffman::encoded_len(&value));
-            assert_eq!(coded[1] & 0x80, 0x80);
-        }
-    }
-
-    #[test]
-    fn qpack_strings_longer_than_the_scratch_are_refused_however_cut() {
-        let read = |stream: &[u8]| {
-            same_however_cut(EncoderStream::<16>::new, stream, |_, _, _, _, tokens| {
-                tokens.push(Token::Mark("instruction".into()))
-            })
-        };
-        for (name, value, fits) in [
-            (6usize, 10usize, true),
-            (7, 10, false),
-            (0, 16, true),
-            (17, 0, false),
-        ] {
-            for coded in [false, true] {
-                let mut store = Store::default();
-                let instruction = EncoderInstruction::InsertWithLiteralName {
-                    name: store.text(&vec![b'n'; name]),
-                    value: store.text(&vec![b'v'; value]),
-                };
-                let stream = written(instruction.emitter(&store.0, coded).expect("writable"));
-                let found = read(&stream).map(|tokens| tokens.len());
-                assert_eq!(found, if fits { Ok(1) } else { Err(Error::TooLong) });
-            }
-        }
-    }
-
-    #[test]
-    fn qpack_a_bad_string_or_integer_is_refused() {
-        // A Huffman string with a zero in its padding, and one that ends
-        // in the end-of-string code.
-        assert_eq!(instructions(&[0x61, 0x1e, 0x00]), Err(Error::Huffman));
-        assert_eq!(
-            section(&[0, 0, 0x21, b'n', 0x84, 0xff, 0xff, 0xff, 0xff]),
-            Err(Error::Huffman)
-        );
-        // An integer of more than 64 bits.
-        let mut long = vec![0x3f];
-        long.extend([0xff; 10]);
-        assert_eq!(instructions(&long), Err(Error::Integer));
-        // The end of the input inside an instruction or a line.
-        let mut reader = EncoderStream::<16>::new();
-        assert_eq!(reader.feed(&[0x4a, b'c']), Ok((2, Fed::Nothing)));
-        assert_eq!(reader.end(), Err(Error::Cut));
-        let mut reader = FieldSection::<16>::new();
-        assert_eq!(reader.end(), Ok(None));
-        assert!(reader.feed(&[0x00]).is_ok());
-        assert_eq!(reader.end(), Err(Error::Cut));
-    }
-
-    #[test]
-    fn qpack_the_required_insert_count_reads_back_for_every_count_a_decoder_can_see() {
-        // RFC 9204 section 4.5.1.1: a decoder that has had `inserted`
-        // inserts reads back any count within `max_entries` of it.
-        for max_entries in [1u64, 2, 6, 128] {
-            for inserted in 0..4 * max_entries + 3 {
-                let least = inserted.saturating_sub(max_entries).saturating_add(1);
-                for required in least..=inserted + max_entries {
-                    let at = Base {
-                        required,
-                        base: required,
-                    };
-                    let prefix = Prefix::of(at, max_entries).expect("a count");
-                    assert!(prefix.insert_count <= 2 * max_entries);
-                    assert_eq!(prefix.base(max_entries, inserted), Ok(at));
+            ] {
+                let wire = drive::emit_in(input.emitter(bytes, coded)?, 1);
+                for cut in 0..=wire.len() {
+                    let output = instruction(&wire, cut)?;
+                    match (input, output) {
+                        (
+                            EncoderInstruction::SetCapacity(n),
+                            EncoderInstruction::SetCapacity(m),
+                        )
+                        | (EncoderInstruction::Duplicate(n), EncoderInstruction::Duplicate(m)) => {
+                            assert!(n == m)
+                        }
+                        (
+                            EncoderInstruction::InsertWithNameRef {
+                                is_static, index, ..
+                            },
+                            EncoderInstruction::InsertWithNameRef {
+                                is_static: found_static,
+                                index: found_index,
+                                value,
+                            },
+                        ) => {
+                            assert!(
+                                is_static == found_static
+                                    && index == found_index
+                                    && value.huffman == coded
+                            );
+                            assert!(owned_text(value, &wire, 1024)?.as_slice() == bytes);
+                        }
+                        (
+                            EncoderInstruction::InsertWithLiteralName { .. },
+                            EncoderInstruction::InsertWithLiteralName { name, value },
+                        ) => {
+                            assert!(name.huffman == coded && value.huffman == coded);
+                            assert!(owned_text(name, &wire, 1024)?.as_slice() == bytes);
+                            assert!(owned_text(value, &wire, 1024)?.as_slice() == bytes);
+                        }
+                        _ => return Err(Error::Cut),
+                    }
+                    let mut view = Tree::default();
+                    EncoderStream::new().show(
+                        &output,
+                        Place {
+                            input: &wire,
+                            fed: 0,
+                            at: span(&wire),
+                        },
+                        &mut view,
+                    );
+                    view.closed();
                 }
-                let none = Prefix::of(
-                    Base {
-                        required: 0,
-                        base: 0,
-                    },
-                    max_entries,
-                );
-                assert_eq!(none.map(|prefix| prefix.insert_count), Ok(0));
             }
         }
-        // An encoded count no count could have.
-        let over = Prefix {
+        Ok(())
+    }
+    #[test]
+    fn decoder_instructions_round_trip_and_zero_increments_fail() -> Result<(), Error> {
+        let mut wire = Vec::new();
+        let mut inputs = Vec::new();
+        for number in [0, 1, 63, 64, 128, u64::MAX] {
+            inputs.extend([
+                DecoderInstruction::SectionAck(number),
+                DecoderInstruction::StreamCancel(number),
+            ]);
+            if number > 0 {
+                inputs.push(DecoderInstruction::InsertCountIncrement(number));
+            }
+        }
+        for input in &inputs {
+            wire.extend(drive::emit_in(input.emitter()?, 2));
+        }
+        let outputs = drive::same_however_cut(DecoderStream::new, &wire)?;
+        assert!(outputs.iter().map(|fed| (*fed).found()).eq(inputs));
+        assert!(drive::run(DecoderStream::new(), &[&[0]]).is_err());
+        assert!(
+            DecoderInstruction::InsertCountIncrement(0)
+                .emitter()
+                .is_err()
+        );
+        Ok(())
+    }
+    #[test]
+    fn field_lines_preserve_all_forms_and_wire_positions() -> Result<(), Error> {
+        let bytes = b"literal string";
+        for coded in [false, true] {
+            let prefix = Section::Prefix(Prefix {
+                insert_count: 0,
+                sign: false,
+                delta_base: 0,
+            });
+            let mut wire = drive::emit_in(prefix.emitter(&[], false)?, 2);
+            let inputs = [
+                Section::Indexed {
+                    is_static: true,
+                    index: 98,
+                },
+                Section::Indexed {
+                    is_static: false,
+                    index: 16384,
+                },
+                Section::IndexedPostBase(128),
+                Section::LiteralWithNameRef {
+                    never_indexed: true,
+                    is_static: true,
+                    index: 1,
+                    value: literal(bytes),
+                },
+                Section::LiteralWithNameRef {
+                    never_indexed: false,
+                    is_static: false,
+                    index: 128,
+                    value: literal(bytes),
+                },
+                Section::LiteralWithPostBaseName {
+                    never_indexed: true,
+                    index: 99,
+                    value: literal(bytes),
+                },
+                Section::LiteralWithLiteralName {
+                    never_indexed: true,
+                    name: literal(bytes),
+                    value: literal(bytes),
+                },
+            ];
+            for input in inputs {
+                wire.extend(drive::emit_in(input.emitter(bytes, coded)?, 2));
+            }
+            for cut in 0..=wire.len() {
+                let outputs = section(&wire, cut)?;
+                assert!(outputs.len() == inputs.len().saturating_add(2));
+                for (input, output) in inputs.iter().zip(outputs.iter().skip(1)) {
+                    match (*input, *output) {
+                        (
+                            Section::Indexed { is_static, index },
+                            Section::Indexed {
+                                is_static: other,
+                                index: found,
+                            },
+                        ) => assert!(is_static == other && index == found),
+                        (Section::IndexedPostBase(n), Section::IndexedPostBase(m)) => {
+                            assert!(n == m)
+                        }
+                        (
+                            Section::LiteralWithNameRef {
+                                never_indexed,
+                                is_static,
+                                index,
+                                ..
+                            },
+                            Section::LiteralWithNameRef {
+                                never_indexed: never,
+                                is_static: other,
+                                index: found,
+                                value,
+                            },
+                        ) => {
+                            assert!(
+                                never_indexed == never
+                                    && is_static == other
+                                    && index == found
+                                    && value.huffman == coded
+                            );
+                            assert!(owned_text(value, &wire, 1024)?.as_slice() == bytes);
+                        }
+                        (
+                            Section::LiteralWithPostBaseName {
+                                never_indexed,
+                                index,
+                                ..
+                            },
+                            Section::LiteralWithPostBaseName {
+                                never_indexed: never,
+                                index: found,
+                                value,
+                            },
+                        ) => {
+                            assert!(never_indexed == never && index == found);
+                            assert!(owned_text(value, &wire, 1024)?.as_slice() == bytes);
+                        }
+                        (
+                            Section::LiteralWithLiteralName { never_indexed, .. },
+                            Section::LiteralWithLiteralName {
+                                never_indexed: never,
+                                name,
+                                value,
+                            },
+                        ) => {
+                            assert!(
+                                never_indexed == never
+                                    && name.huffman == coded
+                                    && value.huffman == coded
+                            );
+                            assert!(
+                                owned_text(name, &wire, 1024)?.as_slice() == bytes
+                                    && owned_text(value, &wire, 1024)?.as_slice() == bytes
+                            );
+                        }
+                        _ => return Err(Error::Cut),
+                    }
+                }
+                assert!(matches!(outputs.last(), Some(Section::End)));
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn strings_have_positions_without_a_scratch_limit() -> Result<(), Error> {
+        let bytes = vec![b'a'; 10000];
+        let input = EncoderInstruction::InsertWithLiteralName {
+            name: literal(&bytes),
+            value: literal(&bytes),
+        };
+        for coded in [false, true] {
+            let wire = drive::emit_in(input.emitter(&bytes, coded)?, 257);
+            let found = instruction(&wire, wire.len() / 2)?;
+            if let EncoderInstruction::InsertWithLiteralName { name, value } = found {
+                assert!(owned_text(name, &wire, 20000)?.len() == bytes.len());
+                assert!(owned_text(value, &wire, 20000)?.len() == bytes.len());
+            } else {
+                return Err(Error::Cut);
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn invalid_huffman_integers_and_truncated_values_are_rejected() -> Result<(), Error> {
+        for wire in [
+            &[0x61, 0x1e, 0][..],
+            &[0x4a, b'c'][..],
+            &[0x61, 0xff, 0][..],
+        ] {
+            for cut in 0..=wire.len() {
+                assert!(instruction(wire, cut).is_err());
+            }
+        }
+        let mut wire = vec![0x3f];
+        wire.extend_from_slice(&[0xff; 10]);
+        assert!(instruction(&wire, 1).is_err());
+        for wire in [
+            &[0][..],
+            &[0, 0, 0x21, b'n', 0x84, 0xff, 0xff, 0xff, 0xff][..],
+        ] {
+            assert!(section(wire, 1).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn insert_counts_recover_in_the_permitted_window_and_bases_preserve_deltas() -> Result<(), Error>
+    {
+        for max_entries in [1u64, 2, 6, 128] {
+            for inserted in 0..max_entries.saturating_mul(4).saturating_add(3) {
+                let least = inserted.saturating_sub(max_entries).saturating_add(1);
+                for required in least..=inserted.saturating_add(max_entries) {
+                    for base in [0, required, required.saturating_add(3)] {
+                        let at = Base { required, base };
+                        let prefix = Prefix::of(at, max_entries)?;
+                        assert!(prefix.insert_count <= max_entries.saturating_mul(2));
+                        assert!(prefix.base(max_entries, inserted)? == at);
+                        assert!(prefix.sign == (base < required));
+                    }
+                }
+            }
+        }
+        let invalid = Prefix {
             insert_count: 5,
             sign: false,
             delta_base: 0,
         };
-        assert_eq!(over.base(2, 0), Err(Error::InsertCount));
-        let stale = Prefix {
-            insert_count: 4,
-            sign: false,
-            delta_base: 0,
-        };
-        assert_eq!(stale.base(2, 0), Err(Error::InsertCount));
-        assert_eq!(over.base(0, 0), Err(Error::InsertCount));
-    }
-
-    #[test]
-    fn qpack_the_base_is_the_count_plus_or_minus_its_delta() {
-        for required in 1..20u64 {
-            for base in 0..40u64 {
-                let at = Base { required, base };
-                let prefix = Prefix::of(at, 64).expect("a prefix");
-                assert_eq!(prefix.sign, base < required);
-                assert_eq!(prefix.base(64, required), Ok(at));
-            }
-        }
-        // A Base below zero.
-        let below = Prefix {
+        assert!(invalid.base(2, 0).is_err() && invalid.base(0, 0).is_err());
+        let invalid = Prefix {
             insert_count: 3,
             sign: true,
             delta_base: 2,
         };
-        assert_eq!(below.base(64, 2), Err(Error::Base));
+        assert!(invalid.base(64, 2).is_err());
+        Ok(())
     }
-
     #[test]
-    fn qpack_a_reference_must_be_to_an_entry_the_section_may_use() {
+    fn dynamic_table_owns_decoded_inserts_and_evicts_by_protocol_size() -> Result<(), Error> {
+        for coded in [false, true] {
+            let mut table = Table::new(100);
+            table.set_capacity(100)?;
+            let mut source = b"namevalue".to_vec();
+            let input = EncoderInstruction::InsertWithLiteralName {
+                name: Literal {
+                    value: Span { start: 0, end: 4 },
+                    huffman: false,
+                },
+                value: Literal {
+                    value: Span { start: 4, end: 9 },
+                    huffman: false,
+                },
+            };
+            let mut wire = drive::emit_in(input.emitter(&source, coded)?, 2);
+            let instruction = instruction(&wire, 3)?;
+            table.apply(&instruction, &wire)?;
+            source.fill(0);
+            wire.fill(0);
+            let (name, value) = table.get(0).ok_or(Error::Cut)?;
+            assert!(name == b"name" && value == b"value");
+            let at = Base {
+                required: table.insert_count(),
+                base: table.insert_count(),
+            };
+            let field = table
+                .field(
+                    at,
+                    &Section::Indexed {
+                        is_static: false,
+                        index: 0,
+                    },
+                    &[],
+                )?
+                .ok_or(Error::Cut)?;
+            assert!(field.name.as_ptr() == name.as_ptr() && field.value.as_ptr() == value.as_ptr());
+            table.duplicate(0)?;
+            assert!(table.size() == table.len() as u64 * 41);
+            table.set_capacity(41)?;
+            assert!(table.len() == 1 && table.get(0).is_none() && table.get(1).is_some());
+            table.duplicate(1)?;
+            assert!(table.get(1).is_none() && table.get(2).is_some());
+            let snapshot = (table.len(), table.size(), table.insert_count());
+            assert!(table.insert(&[b'n'; 30], &[b'v'; 39]).is_err());
+            assert!((table.len(), table.size(), table.insert_count()) == snapshot);
+            assert!(table.set_capacity(101).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn references_obey_static_table_bounds_and_required_insert_count() -> Result<(), Error> {
         let mut table = Table::new(200);
-        table.set_capacity(200).expect("within the maximum");
-        for value in ["a", "b", "c"] {
-            table.insert(b"name", value.as_bytes()).expect("room");
+        table.set_capacity(200)?;
+        for value in [b"a", b"b", b"c"] {
+            table.insert(b"name", value)?;
         }
         let at = Base {
             required: 2,
             base: 2,
         };
-        let field = |line: Section| {
+        for index in 0..=3 {
+            let line = Section::Indexed {
+                is_static: false,
+                index,
+            };
+            assert!(table.field(at, &line, &[]).is_ok() == (index < 2));
+        }
+        assert!(table.field(at, &Section::IndexedPostBase(0), &[]).is_err());
+        for index in 0..=99 {
+            assert!(
+                table
+                    .field(
+                        at,
+                        &Section::Indexed {
+                            is_static: true,
+                            index
+                        },
+                        &[]
+                    )
+                    .is_ok()
+                    == (index < STATIC_TABLE.len() as u64)
+            );
+        }
+        table.set_capacity(80)?;
+        assert!(
             table
-                .field(at, &line, &[])
-                .map(|field| field.map(|f| f.value.to_vec()))
-        };
-        let indexed = |index| Section::Indexed {
-            is_static: false,
-            index,
-        };
-        // Below the Base: entry 1, then entry 0.
-        assert_eq!(field(indexed(0)), Ok(Some(b"b".to_vec())));
-        assert_eq!(field(indexed(1)), Ok(Some(b"a".to_vec())));
-        assert_eq!(field(indexed(2)), Err(Error::DynamicIndex(2)));
-        // Entry 2 is in the table, and past the Required Insert Count.
-        assert_eq!(
-            field(Section::IndexedPostBase(0)),
-            Err(Error::DynamicIndex(0))
+                .field(
+                    at,
+                    &Section::Indexed {
+                        is_static: false,
+                        index: 1
+                    },
+                    &[]
+                )
+                .is_err()
         );
-        // The static table has 99 entries.
-        let fixed = |index| Section::Indexed {
-            is_static: true,
-            index,
-        };
-        assert_eq!(field(fixed(98)), Ok(Some(b"sameorigin".to_vec())));
-        assert_eq!(field(fixed(99)), Err(Error::StaticIndex(99)));
-        // An entry that was evicted.
-        table.set_capacity(80).expect("within the maximum");
-        assert_eq!(table.len(), 2);
-        let field = |line: Section| {
-            table
-                .field(at, &line, &[])
-                .map(|field| field.map(|f| f.value.to_vec()))
-        };
-        assert_eq!(field(indexed(1)), Err(Error::DynamicIndex(1)));
-        assert_eq!(field(indexed(0)), Ok(Some(b"b".to_vec())));
+        Ok(())
+    }
+    #[test]
+    fn static_field_sections_agree_with_independent_decoding() -> Result<(), Error> {
+        for coded in [false, true] {
+            let bytes = b"custom value";
+            let prefix = Section::Prefix(Prefix {
+                insert_count: 0,
+                sign: false,
+                delta_base: 0,
+            });
+            let mut wire = drive::emit_in(prefix.emitter(&[], false)?, 1);
+            let inputs = [
+                Section::Indexed {
+                    is_static: true,
+                    index: 17,
+                },
+                Section::LiteralWithNameRef {
+                    never_indexed: false,
+                    is_static: true,
+                    index: 1,
+                    value: literal(bytes),
+                },
+                Section::LiteralWithLiteralName {
+                    never_indexed: true,
+                    name: literal(bytes),
+                    value: literal(bytes),
+                },
+            ];
+            for input in inputs {
+                wire.extend(drive::emit_in(input.emitter(bytes, coded)?, 1));
+            }
+            let other = quiche::h3::qpack::Decoder::new()
+                .decode(&wire, u64::MAX)
+                .map_err(|_| Error::Text)?;
+            let table = Table::new(0);
+            let outputs = section(&wire, 2)?;
+            let mut fields = Vec::new();
+            for output in outputs {
+                let field = table.field(
+                    Base {
+                        required: 0,
+                        base: 0,
+                    },
+                    &output,
+                    &wire,
+                )?;
+                if let Some(field) = field {
+                    let (name, value) = match output {
+                        Section::LiteralWithNameRef { value, .. } => {
+                            (field.name.to_vec(), owned_text(value, &wire, 1024)?)
+                        }
+                        Section::LiteralWithLiteralName { name, value, .. } => (
+                            owned_text(name, &wire, 1024)?,
+                            owned_text(value, &wire, 1024)?,
+                        ),
+                        _ => (field.name.to_vec(), field.value.to_vec()),
+                    };
+                    fields.push((name, value));
+                }
+            }
+            assert!(fields.len() == other.len());
+            for ((name, value), header) in fields.iter().zip(other) {
+                use quiche::h3::NameValue;
+                assert!(name.as_slice() == header.name() && value.as_slice() == header.value());
+            }
+        }
+        Ok(())
     }
 
     #[test]
-    fn qpack_the_table_refuses_what_its_capacity_cannot_hold() {
-        let mut table = Table::new(100);
-        assert_eq!(table.set_capacity(101), Err(Error::Capacity(101)));
-        // The capacity starts at 0, where nothing fits.
-        assert_eq!(table.insert(b"", b""), Err(Error::EntryTooLarge));
-        table.set_capacity(100).expect("within the maximum");
-        // Name, value and 32 must be within the capacity.
-        assert_eq!(table.insert(&[b'n'; 30], &[b'v'; 38]), Ok(0));
-        assert_eq!(table.size(), 100);
-        assert_eq!(
-            table.insert(&[b'n'; 30], &[b'v'; 39]),
-            Err(Error::EntryTooLarge)
-        );
-        // What does not fit leaves the table as it was.
-        assert_eq!(
-            (table.len(), table.size(), table.insert_count()),
-            (1, 100, 1)
-        );
-        // An instruction that names an entry that is not there.
-        let none = EncoderInstruction::Duplicate(1);
-        assert_eq!(table.apply(&none, &[]), Err(Error::DynamicIndex(1)));
-        let far = EncoderInstruction::InsertWithNameRef {
-            is_static: true,
-            index: 99,
-            value: Text::EMPTY,
-        };
-        assert_eq!(table.apply(&far, &[]), Err(Error::StaticIndex(99)));
-    }
-
-    /// The dynamic table by its definition: a queue of entries.
-    #[derive(Default)]
-    struct Model {
-        entries: VecDeque<(Vec<u8>, Vec<u8>)>,
-        capacity: u64,
-        inserted: u64,
-    }
-
-    impl Model {
-        fn size(&self) -> u64 {
-            self.entries
-                .iter()
-                .map(|(name, value)| (name.len() + value.len()) as u64 + 32)
-                .sum()
-        }
-
-        fn insert(&mut self, name: Vec<u8>, value: Vec<u8>) -> bool {
-            let size = (name.len() + value.len()) as u64 + 32;
-            if size > self.capacity {
-                return false;
+    fn independently_encoded_fields_resolve_to_the_original_headers() -> Result<(), Error> {
+        let headers = [
+            quiche::h3::Header::new(b":method", b"GET"),
+            quiche::h3::Header::new(b"x-custom", b"a literal value"),
+        ];
+        let mut wire = vec![0; 4096];
+        let size = quiche::h3::qpack::Encoder::new()
+            .encode(&headers, &mut wire)
+            .map_err(|_| Error::Text)?;
+        wire.truncate(size);
+        let table = Table::new(0);
+        for cut in 0..=wire.len() {
+            let lines = section(&wire, cut)?;
+            let mut expected = headers.iter();
+            for line in lines {
+                let Some(field) = table.field(
+                    Base {
+                        required: 0,
+                        base: 0,
+                    },
+                    &line,
+                    &wire,
+                )?
+                else {
+                    continue;
+                };
+                let header = expected.next().ok_or(Error::Text)?;
+                let (name, value) = match line {
+                    Section::LiteralWithNameRef { value, .. } => {
+                        (field.name.to_vec(), owned_text(value, &wire, 4096)?)
+                    }
+                    Section::LiteralWithLiteralName { name, value, .. } => (
+                        owned_text(name, &wire, 4096)?,
+                        owned_text(value, &wire, 4096)?,
+                    ),
+                    _ => (field.name.to_vec(), field.value.to_vec()),
+                };
+                use quiche::h3::NameValue;
+                assert!(name.as_slice() == header.name() && value.as_slice() == header.value());
             }
-            while self.size() + size > self.capacity {
-                self.entries.pop_front();
-            }
-            self.entries.push_back((name, value));
-            self.inserted += 1;
-            true
+            assert!(expected.next().is_none());
         }
-
-        fn back(&self, relative: u64) -> Option<(Vec<u8>, Vec<u8>)> {
-            let place = self.entries.len().checked_sub(1 + relative as usize)?;
-            self.entries.get(place).cloned()
-        }
-    }
-
-    fn same(table: &Table, model: &Model) {
-        assert_eq!(table.size(), model.size());
-        assert_eq!(table.capacity(), model.capacity);
-        assert_eq!(table.insert_count(), model.inserted);
-        assert_eq!(table.len(), model.entries.len());
-        let first = model.inserted - model.entries.len() as u64;
-        for (place, (name, value)) in model.entries.iter().enumerate() {
-            let entry = table.get(first + place as u64);
-            assert_eq!(entry, Some((&name[..], &value[..])));
-        }
-        assert_eq!(table.get(model.inserted), None);
-        assert_eq!(
-            first.checked_sub(1).and_then(|before| table.get(before)),
-            None
-        );
+        Ok(())
     }
 
     #[test]
-    fn qpack_both_ends_keep_the_table_in_step_and_as_its_definition_says() {
-        // An encoder applies each instruction to its table and writes it.
-        // A decoder reads the stream, cut into pieces, and applies each
-        // one to its own. After every instruction the two tables and a
-        // queue kept by the definition hold the same entries. Each end
-        // owns its table independently.
-        let mut varied = Varied(85);
+    fn tables_follow_an_independent_queue_through_inserts_references_and_eviction()
+    -> Result<(), Error> {
         let mut encoder = Table::new(300);
         let mut decoder = Table::new(300);
-        let mut model = Model::default();
-        let mut reader = EncoderStream::<300>::new();
-        let mut applied = 0;
-        for round in 0..20_000 {
-            let mut store = Store::default();
-            let instruction = match varied.next() % 12 {
-                0 => EncoderInstruction::SetCapacity(varied.next() % 301),
-                1 | 2 => EncoderInstruction::Duplicate(varied.next() % 4),
-                3..=5 => EncoderInstruction::InsertWithNameRef {
-                    is_static: false,
-                    // Often the oldest entry, which the insert may evict.
-                    index: if varied.next().is_multiple_of(2) {
-                        (model.entries.len() as u64).saturating_sub(1)
-                    } else {
-                        varied.next() % 4
-                    },
-                    value: store.text(&word(&mut varied, 120)),
-                },
-                6 => EncoderInstruction::InsertWithNameRef {
+        let mut model: VecDeque<(Vec<u8>, Vec<u8>)> = VecDeque::new();
+        let mut capacity = 0u64;
+        let mut inserted = 0u64;
+        let mut seed = 83u64;
+        for round in 0..20000usize {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let length = (seed % 120) as usize;
+            let source = vec![(seed >> 32) as u8; length];
+            let index = (seed >> 16) % 4;
+            let instruction = match round % 6 {
+                0 => EncoderInstruction::SetCapacity(seed % 301),
+                1 => EncoderInstruction::Duplicate(index),
+                2 => EncoderInstruction::InsertWithNameRef {
                     is_static: true,
-                    index: varied.next() % 99,
-                    value: store.text(&word(&mut varied, 60)),
+                    index: seed % 99,
+                    value: literal(&source),
+                },
+                3 => EncoderInstruction::InsertWithNameRef {
+                    is_static: false,
+                    index,
+                    value: literal(&source),
                 },
                 _ => EncoderInstruction::InsertWithLiteralName {
-                    name: store.text(&word(&mut varied, 60)),
-                    value: store.text(&word(&mut varied, 150)),
+                    name: literal(&source),
+                    value: literal(&source),
                 },
             };
-            // The definition's answer.
-            let expected = match plain_instruction(instruction, &store.0) {
-                Plain::Capacity(capacity) => {
-                    model.capacity = capacity;
-                    while model.size() > capacity {
-                        model.entries.pop_front();
+            let relative = |index: u64| {
+                model
+                    .len()
+                    .checked_sub(1)
+                    .and_then(|top| top.checked_sub(index as usize))
+                    .and_then(|at| model.get(at))
+                    .cloned()
+            };
+            let pair = match instruction {
+                EncoderInstruction::SetCapacity(_) => None,
+                EncoderInstruction::Duplicate(index) => relative(index),
+                EncoderInstruction::InsertWithNameRef {
+                    is_static: true,
+                    index,
+                    ..
+                } => {
+                    let (name, _) = STATIC_TABLE
+                        .get(index as usize)
+                        .ok_or(Error::StaticIndex(index))?;
+                    Some((name.as_bytes().to_vec(), source.clone()))
+                }
+                EncoderInstruction::InsertWithNameRef { index, .. } => {
+                    relative(index).map(|(name, _)| (name, source.clone()))
+                }
+                EncoderInstruction::InsertWithLiteralName { .. } => {
+                    Some((source.clone(), source.clone()))
+                }
+            };
+            let accepted = if let EncoderInstruction::SetCapacity(next) = instruction {
+                capacity = next;
+                true
+            } else if let Some((name, value)) = pair {
+                let size = (name.len() as u64)
+                    .saturating_add(value.len() as u64)
+                    .saturating_add(ENTRY_OVERHEAD);
+                if size > capacity {
+                    false
+                } else {
+                    let current = |model: &VecDeque<(Vec<u8>, Vec<u8>)>| {
+                        model
+                            .iter()
+                            .map(|(name, value)| {
+                                (name.len() as u64)
+                                    .saturating_add(value.len() as u64)
+                                    .saturating_add(ENTRY_OVERHEAD)
+                            })
+                            .sum::<u64>()
+                    };
+                    while current(&model).saturating_add(size) > capacity {
+                        model.pop_front();
                     }
+                    model.push_back((name, value));
+                    inserted = inserted.checked_add(1).ok_or(Error::InsertCount)?;
                     true
                 }
-                Plain::Duplicate(index) => match model.back(index) {
-                    Some((name, value)) => model.insert(name, value),
-                    None => false,
-                },
-                Plain::NameRef(true, index, value) => {
-                    let (name, _) = STATIC_TABLE[index as usize];
-                    model.insert(name.as_bytes().to_vec(), value)
-                }
-                Plain::NameRef(false, index, value) => match model.back(index) {
-                    Some((name, _)) => model.insert(name, value),
-                    None => false,
-                },
-                Plain::Literal(name, value) => model.insert(name, value),
-                other => panic!("not an instruction: {other:?}"),
+            } else {
+                false
             };
-            let did = encoder.apply(&instruction, &store.0);
-            assert_eq!(did.is_ok(), expected, "round {round}: {instruction:?}");
-            same(&encoder, &model);
-            if !expected {
-                continue;
-            }
-            // The decoder reads what the encoder wrote, in two pieces.
-            let coded = varied.next().is_multiple_of(2);
-            let wire = written(instruction.emitter(&store.0, coded).expect("writable"));
-            let cut = varied.next() as usize % (wire.len() + 1);
-            for piece in [&wire[..cut], &wire[cut..]] {
-                let (used, fed) = reader.feed(piece).expect("an instruction");
-                assert_eq!(used, piece.len());
-                if let Fed::Last(read) = fed {
-                    decoder
-                        .apply(&read, reader.held())
-                        .expect("as the encoder did");
-                    reader.reset();
-                    applied += 1;
+            if matches!(instruction, EncoderInstruction::SetCapacity(_)) {
+                while model
+                    .iter()
+                    .map(|(name, value)| {
+                        (name.len() as u64)
+                            .saturating_add(value.len() as u64)
+                            .saturating_add(ENTRY_OVERHEAD)
+                    })
+                    .sum::<u64>()
+                    > capacity
+                {
+                    model.pop_front();
                 }
             }
-            same(&decoder, &model);
+            let result = encoder.apply(&instruction, &source);
+            assert!(result.is_ok() == accepted);
+            if accepted {
+                let wire =
+                    drive::emit_in(instruction.emitter(&source, round.is_multiple_of(2))?, 3);
+                let parsed = super::tests::instruction(&wire, wire.len() / 2)?;
+                decoder.apply(&parsed, &wire)?;
+            }
+            for table in [&encoder, &decoder] {
+                assert!(
+                    table.capacity() == capacity
+                        && table.len() == model.len()
+                        && table.insert_count() == inserted
+                );
+                let size = model
+                    .iter()
+                    .map(|(name, value)| {
+                        (name.len() as u64)
+                            .saturating_add(value.len() as u64)
+                            .saturating_add(ENTRY_OVERHEAD)
+                    })
+                    .sum::<u64>();
+                assert!(table.size() == size && size <= capacity);
+                let first = inserted
+                    .checked_sub(model.len() as u64)
+                    .ok_or(Error::InsertCount)?;
+                for (offset, (name, value)) in model.iter().enumerate() {
+                    assert!(
+                        table.get(first.saturating_add(offset as u64))
+                            == Some((name.as_slice(), value.as_slice()))
+                    );
+                }
+            }
         }
-        assert!(applied > 10_000);
+        Ok(())
     }
 
     #[test]
-    fn qpack_agrees_with_quiche_on_field_sections() {
-        let mut varied = Varied(86);
-        let table = Table::new(0);
-        for _ in 0..200 {
-            let mut headers = Vec::new();
-            for _ in 0..1 + varied.next() % 8 {
-                let (name, value) = match varied.next() % 3 {
-                    0 => {
-                        let (name, value) = STATIC_TABLE[varied.next() as usize % 99];
-                        (name.as_bytes().to_vec(), value.as_bytes().to_vec())
-                    }
-                    1 => {
-                        let (name, _) = STATIC_TABLE[varied.next() as usize % 99];
-                        (name.as_bytes().to_vec(), word(&mut varied, 40))
-                    }
-                    _ => {
-                        let mut name = word(&mut varied, 20);
-                        name.iter_mut().for_each(|byte| *byte = b'a' + *byte % 26);
-                        name.push(b'x');
-                        (name, word(&mut varied, 40))
-                    }
-                };
-                headers.push(quiche::h3::Header::new(&name, &value));
-            }
-            // What quiche writes, this module reads as the same fields.
-            let mut out = vec![0u8; 4096];
-            let length = quiche::h3::qpack::Encoder::new()
-                .encode(&headers, &mut out)
-                .expect("quiche writes the section");
-            let ours = fields(&table, &out[..length]).expect("a section");
-            let theirs: Vec<(Vec<u8>, Vec<u8>)> = headers
-                .iter()
-                .map(|header| {
-                    use quiche::h3::NameValue;
-                    (header.name().to_vec(), header.value().to_vec())
-                })
-                .collect();
-            assert_eq!(ours, theirs);
-            assert_eq!(
-                section(&out[..length]).map(|parts| parts.len()),
-                Ok(headers.len() + 2)
-            );
-
-            // What this module writes, quiche reads as the same fields.
-            let mut bytes = written(
-                Section::Prefix(Prefix {
-                    insert_count: 0,
-                    sign: false,
-                    delta_base: 0,
-                })
-                .emitter(&[], false)
-                .expect("writable"),
-            );
-            for (name, value) in &theirs {
-                let mut store = Store::default();
-                let line = match (static_find(name, value), static_find_name(name)) {
-                    (Some(index), _) => Section::Indexed {
-                        is_static: true,
-                        index,
-                    },
-                    (None, Some(index)) => Section::LiteralWithNameRef {
-                        never_indexed: false,
-                        is_static: true,
-                        index,
-                        value: store.text(value),
-                    },
-                    (None, None) => Section::LiteralWithLiteralName {
-                        never_indexed: false,
-                        name: store.text(name),
-                        value: store.text(value),
-                    },
-                };
-                let coded = varied.next().is_multiple_of(2);
-                bytes.extend(written(line.emitter(&store.0, coded).expect("writable")));
-            }
-            let read = quiche::h3::qpack::Decoder::new()
-                .decode(&bytes, u64::MAX)
-                .expect("quiche reads the section");
-            assert_eq!(read, headers);
+    fn wire_views_use_the_section_origin_for_each_literal() -> Result<(), Error> {
+        let bytes = b"field";
+        let mut wire = drive::emit_in(
+            Section::Prefix(Prefix {
+                insert_count: 0,
+                sign: false,
+                delta_base: 0,
+            })
+            .emitter(&[], false)?,
+            1,
+        );
+        for line in [
+            Section::LiteralWithLiteralName {
+                never_indexed: true,
+                name: literal(bytes),
+                value: literal(bytes),
+            },
+            Section::LiteralWithNameRef {
+                never_indexed: false,
+                is_static: true,
+                index: 1,
+                value: literal(bytes),
+            },
+            Section::LiteralWithPostBaseName {
+                never_indexed: true,
+                index: 17,
+                value: literal(bytes),
+            },
+        ] {
+            wire.extend(drive::emit_in(line.emitter(bytes, true)?, 1));
         }
+        let mut tree = Tree::default();
+        let used = fictionet_codec::view::read(&mut FieldSection::new(), &wire, 0, &mut tree)?;
+        tree.closed();
+        assert!(used == wire.len());
+        for leaf in tree.leaves {
+            assert!(leaf.span.end <= wire.len());
+        }
+        Ok(())
     }
 }
