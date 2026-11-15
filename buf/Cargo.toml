@@ -1,0 +1,18 @@
+[package]
+name = "fictionet-buf"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The seeded random stream a Fictionet world draws from."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[features]
+entropy = ["dep:rand_chacha", "dep:sha2"]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+rand_chacha = { version = "0.10.0", default-features = false, optional = true }
+sha2 = { version = "0.11.1", default-features = false, optional = true }
