@@ -1,28 +1,7 @@
 #!/bin/bash
 set -euo pipefail
-if [[ "${1:-}" != tls ]]; then
-  out=$(realpath "$1")
-  here=$(cd "$(dirname "$0")" && pwd)
-  charon=${CHARON:-/home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon}
-  aeneas=${AENEAS:-/home/souvik/tools/aeneas/bin/aeneas}
-  mkdir -p "$out"
-  cd "$here/../../../protocols"
-  "$charon" cargo --preset=aeneas \
-    --start-from crate::prefix_int \
-    --start-from crate::quic::varint \
-    --start-from crate::quic::MAX_VARINT \
-    --exclude '{impl fictionet_codec::parse::Parse for _}' \
-    --exclude '{impl fictionet_codec::emit::Emit for _}' \
-    --exclude '{impl fictionet_codec::layout::Layout for _}' \
-    --exclude '{impl core::fmt::Debug for _}' \
-    --exclude '{impl core::convert::TryFrom<_> for _}' \
-    --dest-file "$out/fictionet_protocols.llbc"
-  "$aeneas" -backend lean -dest "$out" "$out/fictionet_protocols.llbc"
-
-  exit
-fi
 cd "$(dirname "$0")/../../.."
-export CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/prove-tls-target
+export CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/spec-tls-target
 charon=${CHARON:-/home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon}
 aeneas=${AENEAS:-/home/souvik/tools/aeneas/bin/aeneas}
 proof=verification/aeneas/protocols
@@ -46,6 +25,9 @@ deps=()
 for dir in "$CARGO_TARGET_DIR"/x86_64-unknown-linux-gnu/debug/build/*/*/out; do
   deps+=(-L "dependency=$dir")
 done
+# Full layout extraction reaches unsupported generic associated emitters
+# and trait method callbacks. Packet views also form mixed recursive groups.
+# These entry points translate the byte parsers and extension bitmap.
 "$charon" rustc --preset=aeneas --error-on-warnings \
   --start-from crate::tls::change_cipher_spec --start-from crate::tls::max_fragment_length \
   --start-from crate::tls::heartbeat_mode --start-from crate::tls::padding_byte \

@@ -445,7 +445,7 @@ pub struct List<T> {
     pub span: Span,
     /// The count of values.
     pub count: usize,
-    item: PhantomData<fn() -> T>,
+    item: PhantomData<T>,
 }
 
 impl<T> List<T> {
