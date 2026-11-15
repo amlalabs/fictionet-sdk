@@ -713,117 +713,13 @@ impl<A: Parse, B: Parse> Parse for Seq<A, B> {
     }
 }
 
-/// Which of two choices.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Side {
-    /// The first choice.
-    A,
-    /// The second choice.
-    B,
-}
-
-/// One of two things: what an [`Alt`] found, or one of two emitters.
+/// One of two emitters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arm<X, Y> {
     /// The first choice.
     A(X),
     /// The second choice.
     B(Y),
-}
-
-/// Why bytes are not what an [`Alt`] reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AltError<A, B> {
-    /// No choice starts with this byte.
-    Unknown(u8),
-    /// The first choice refused its bytes.
-    A(A),
-    /// The second choice refused its bytes.
-    B(B),
-}
-
-/// One of two parsers, chosen by the first byte of the value. `pick` looks
-/// at that byte and does not use it: the chosen parser reads it. A parser
-/// cannot give bytes back, so the choice is made once and from one byte.
-#[derive(Clone, Copy, Debug)]
-pub struct Alt<A, B, F> {
-    pub(crate) a: A,
-    pub(crate) b: B,
-    pub(crate) pick: F,
-    pub(crate) side: Option<Side>,
-}
-
-impl<A, B, F: Fn(u8) -> Option<Side>> Alt<A, B, F> {
-    /// The two choices and the function that picks one from a first byte.
-    pub const fn new(a: A, b: B, pick: F) -> Self {
-        Alt {
-            a,
-            b,
-            pick,
-            side: None,
-        }
-    }
-
-    /// The first choice.
-    pub const fn a(&self) -> &A {
-        &self.a
-    }
-
-    /// The second choice.
-    pub const fn b(&self) -> &B {
-        &self.b
-    }
-}
-
-impl<A: Parse, B: Parse, F: Fn(u8) -> Option<Side>> Parse for Alt<A, B, F> {
-    type Out<'a> = Arm<A::Out<'a>, B::Out<'a>>;
-    type Error = AltError<A::Error, B::Error>;
-
-    #[inline]
-    fn feed<'a>(&mut self, input: &'a [u8]) -> Result<(usize, Fed<Self::Out<'a>>), Self::Error> {
-        let side = match self.side {
-            Some(side) => side,
-            None => {
-                let Some(&byte) = input.first() else {
-                    return Ok((0, Fed::Nothing));
-                };
-                let side = (self.pick)(byte).ok_or(AltError::Unknown(byte))?;
-                self.side = Some(side);
-                side
-            }
-        };
-        Ok(match side {
-            Side::A => {
-                let (used, fed) = self.a.feed(input).map_err(AltError::A)?;
-                (used, fed.map(Arm::A))
-            }
-            Side::B => {
-                let (used, fed) = self.b.feed(input).map_err(AltError::B)?;
-                (used, fed.map(Arm::B))
-            }
-        })
-    }
-
-    fn end(&mut self) -> Result<Option<Self::Out<'static>>, Self::Error> {
-        Ok(match self.side {
-            None => None,
-            Some(Side::A) => self.a.end().map_err(AltError::A)?.map(Arm::A),
-            Some(Side::B) => self.b.end().map_err(AltError::B)?.map(Arm::B),
-        })
-    }
-
-    fn reset(&mut self) {
-        self.a.reset();
-        self.b.reset();
-        self.side = None;
-    }
-
-    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
-        match found {
-            Arm::A(found) => self.a.show(found, place, view),
-            Arm::B(found) => self.b.show(found, place, view),
-        }
-    }
 }
 
 /// What a [`Repeat`] found.

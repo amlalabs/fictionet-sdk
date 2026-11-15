@@ -9,9 +9,7 @@ use fictionet_codec::ber::{Base128, Length, PutBase128};
 use fictionet_codec::emit::{PutBytes, PutLine, PutUint};
 use fictionet_codec::layout::{Layout, Prefixed};
 use fictionet_codec::leb128::{Leb128, PutLeb128};
-use fictionet_codec::parse::{
-    Alt, Array, Be, Bytes, Le, Repeat, Rest, Seq, Side, Span, Uint, Until,
-};
+use fictionet_codec::parse::{Array, Be, Bytes, Le, Repeat, Rest, Seq, Span, Uint, Until};
 use fictionet_codec::view::{Moved, Name, Place, Print, View, read};
 use fictionet_codec::{Fed, Parse};
 
@@ -95,18 +93,6 @@ fn payload_is_shown_piece_by_piece_on_its_own_bytes() {
         .collect();
     assert_eq!(pieces.concat(), input);
     tree.covers(whole(&input));
-}
-
-#[test]
-fn one_of_two_is_shown_by_the_parser_that_was_chosen() {
-    let pick = |byte: u8| Some(if byte < 0x80 { Side::A } else { Side::B });
-    let make = || Alt::new(Uint::<1, Be, u8>::new(), Uint::<4, Le, u32>::new(), pick);
-    let small = viewed(make(), &[0x12]);
-    assert_eq!(small.one(&[Name::Is("number")]).value, Kept::Number(0x12));
-    let wide = viewed(make(), &[0x90, 1, 2, 3]);
-    let shown = wide.one(&[Name::Is("number")]);
-    assert_eq!(shown.value, Kept::Number(0x0302_0190));
-    assert_eq!(shown.span, Span { start: 0, end: 4 });
 }
 
 #[test]
