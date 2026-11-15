@@ -78,7 +78,7 @@ impl Subject {
     fn package(self) -> &'static str {
         match self {
             Self::Store | Self::Fixed | Self::Arena => "fictionet-buf",
-            Self::World | Self::Budget => "fictionet",
+            Self::World | Self::Budget => "fictionet-world",
         }
     }
 }
@@ -286,9 +286,9 @@ fn pass_through(from: impl std::io::Read, mut to: impl Write) -> Vec<String> {
 fn report_trust(root: &Path, subject: Subject) -> Result {
     let mut roots = vec![root.join("buf/src/lib.rs")];
     let mut packages = vec!["fictionet-buf"];
-    if subject.package() == "fictionet" {
-        roots.push(root.join("src/lib.rs"));
-        packages.push("fictionet");
+    if subject.package() == "fictionet-world" {
+        roots.push(root.join("world/src/lib.rs"));
+        packages.push("fictionet-world");
     }
     let mut cfgs = vec![
         "verus_keep_ghost".to_owned(),

@@ -12,7 +12,7 @@ use fictionet::stdlib::network::tcp::{
 };
 use fictionet::stdlib::network::{Flow, Listeners, MachineId, Network, Port, Protocol};
 use fictionet::world::{BudgetId, Env, LinkEnd};
-use fictionet::{Packet, Seed, Stream};
+use fictionet::{Label, Packet, Stream};
 use fictionet_buf::Fork;
 
 use super::{Machine, MachineOut};
@@ -21,17 +21,24 @@ use super::{Machine, MachineOut};
 /// with, and where the program hears of it. The world's state keeps one
 /// for each listened port ([`Listeners`]).
 pub trait Listener {
+    /// The program's handle, kept with its reserved accept place.
+    type Connection;
     /// The stack above each connection.
     type Stack: Layer;
+    /// The transport beneath each application.
+    type Transport: Layer;
+    /// The constructor kept until the connection has reserved its storage.
+    type Factory: tcp::Build<Self::Segments, Transport = Self::Transport>;
+    /// Selects the transport constructor for the next connection.
+    fn factory(&self) -> Self::Factory;
     /// The options each connection puts on its segments, and so whether the
     /// listener has a say in its handshakes: [`NoSegments`](tcp::NoSegments)
     /// for none, [`Answered`](tcp::Answered) for an [`Answer`](tcp::Answer)
     /// the listener owns, which the world's state hands out by port
     /// ([`Answers`](tcp::Answers)).
-    type Segments;
+    type Segments: tcp::ConnectionOptions;
     /// What gets each connection's proc stepped again when a layer of its
-    /// stack is woken, and what it hands the program at the end of its
-    /// handshake ([`ConnectionWake::established`](fictionet::stdlib::network::ConnectionWake::established)):
+    /// stack is woken:
     /// `()` in a world that forks, the run's [`RunWake`](fictionet::RunWake)
     /// in a run.
     type Wake;
@@ -40,7 +47,7 @@ pub trait Listener {
     /// what wakes it, or `None` to refuse it: the SYN then gets a RST, as a
     /// closed port's does. A run's listener puts its program's job region
     /// in the stack, so the connection's work runs in the program's region.
-    fn stack(&self, flow: &Flow) -> Option<(Self::Stack, Self::Wake)>;
+    fn stack(&self, flow: &Flow) -> Option<(Self::Stack, Self::Wake, Self::Connection)>;
 
     /// The program's node, where each connection's proc and inbox count.
     /// It must be the network proc's node or under it, as a node the
@@ -55,11 +62,10 @@ pub trait Listener {
         tcp::ROOM
     }
 
-    /// The post end of the program's inbox. Each connection whose
-    /// handshake is done puts an empty packet there, which waits until the
-    /// program takes the connection ([`TakeAccepted`](fictionet::stdlib::network::TakeAccepted)),
-    /// so the program's node pays for each connection it has not taken.
-    fn post(&self) -> LinkEnd;
+    /// The node that pays for the listener's accept queue.
+    fn queue_node(&self) -> Option<BudgetId> {
+        self.node()
+    }
 
     /// The most connections whose handshake is done that wait for the
     /// program to take them, as Linux's listen backlog. While that many
@@ -67,6 +73,11 @@ pub trait Listener {
     /// says, with a RST or not at all, and drops an ACK that would finish
     /// a handshake, so the peer sends it again.
     fn backlog(&self) -> usize;
+
+    /// The most incomplete handshakes retained in the listener queue.
+    fn syn_backlog(&self) -> usize {
+        self.backlog()
+    }
 
     /// The TCP settings of each connection. Default the core's. A
     /// `timestamp_clock` gives connections whose exploration key cannot be
@@ -90,6 +101,18 @@ pub trait Programs<P>: Sized {
     /// under the network proc's node. Gives the machine's random stream,
     /// or `None` when the world has no such machine.
     fn start(env: &mut Env<'_, Self, P>, machine: MachineId) -> Option<Stream>;
+
+    /// Runs commands in the fabric's step, so the transports they open
+    /// belong to the machine instead of the task submitting them.
+    fn run(
+        env: &mut Env<'_, Self, P>,
+        machine: MachineId,
+        node: BudgetId,
+        post: LinkEnd,
+        entropy: &mut Stream,
+    ) {
+        let _ = (env, machine, node, post, entropy);
+    }
 }
 
 /// The stdlib's machine: it starts the world's programs on itself as it
@@ -121,12 +144,53 @@ pub struct EndHost<L> {
     post: LinkEnd,
     /// The key of its connections' initial sequence numbers.
     keys: Keys,
-    /// Its random stream, which each connection's stream is drawn from.
+    /// The key from which each connection derives its stream.
     entropy: Stream,
+    /// The next successfully opened connection on this machine.
+    connections: u32,
     listener: PhantomData<fn() -> L>,
 }
 
 impl<L> EndHost<L> {
+    /// Ends ingress while existing transports drain the packets already delivered.
+    pub(crate) fn end_ingress<S: Network, P>(&self, env: &mut Env<'_, S, P>) {
+        let mut after = None;
+        while let Some((flow, _post)) = env
+            .state()
+            .network()
+            .next_machine_connection(self.machine, after)
+        {
+            after = Some(flow);
+            if let Some(owner) = env.state().network().end_connection_ingress(&flow) {
+                env.ring(owner);
+            }
+        }
+        let mut after = None;
+        while let Some((port, _post)) = env
+            .state()
+            .network()
+            .next_machine_socket(self.machine, after)
+        {
+            after = Some(port);
+            if let Some(owner) = env.state().network().end_socket_ingress(&port) {
+                env.ring(owner);
+            }
+        }
+        let mut after = None;
+        while let Some((port, owner)) = env
+            .state()
+            .network()
+            .next_machine_listener(self.machine, after)
+        {
+            after = Some(port);
+            env.cancel(owner);
+        }
+    }
+
+    pub(crate) fn quiescent<S: Network>(&self, state: &mut S) -> bool {
+        state.network().machine_empty(self.machine)
+    }
+
     /// Answers `segment`, which no connection or listener takes, with a
     /// RST, unless it is one.
     fn refuse<S: Network, P>(
@@ -134,18 +198,38 @@ impl<L> EndHost<L> {
         env: &mut Env<'_, S, P>,
         segment: &Packet,
         out: &mut MachineOut,
+        closed_port: bool,
     ) {
+        if env.state().tcp_settings(self.machine).closed_port == tcp::ClosedPort::Silent {
+            return;
+        }
         if let Some(rst) = tcp::refuse(env, self.machine, segment) {
+            if closed_port
+                && let Some(header) = Header::parse_whole(segment)
+                && let Some((number, remote, _)) = ports(&header, segment)
+            {
+                env.state().port_refused(
+                    Port {
+                        machine: self.machine,
+                        protocol: Protocol::Tcp,
+                        number,
+                    },
+                    SocketAddr::new(header.src, remote),
+                    SocketAddr::new(header.dst, number),
+                );
+            }
             out.send(rst);
         }
     }
 
-    /// A random stream for a new connection's stack, drawn from the
-    /// machine's.
-    fn connection_entropy(&mut self) -> Stream {
-        let mut seed = [0; 32];
-        self.entropy.fill(&mut seed);
-        Stream::new(Seed(seed))
+    /// A stream determined by this address pair and its machine connection ordinal.
+    fn connection_entropy(&mut self, flow: Flow) -> Stream {
+        let nth = self.connections;
+        self.entropy.child(Label::Tcp {
+            local: SocketAddr::new(flow.local, flow.port.number),
+            remote: flow.remote,
+            nth,
+        })
     }
 }
 
@@ -157,6 +241,7 @@ impl<L> Fork for EndHost<L> {
             post: self.post,
             keys: self.keys.fork(),
             entropy: self.entropy.fork(),
+            connections: self.connections,
             listener: PhantomData,
         }
     }
@@ -164,8 +249,9 @@ impl<L> Fork for EndHost<L> {
 
 impl<S, P, L> Machine<S, P> for EndHost<L>
 where
-    S: Listeners<L> + Programs<P>,
-    P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
+    S: Listeners<L> + Programs<P> + Network<Connection = L::Connection>,
+    P: From<ConnectionProc<L::Stack, L::Segments, L::Wake, L::Transport, L::Factory>>
+        + From<tcp::CookieProc<L::Segments>>,
     L: Listener,
     L::Segments: SegmentsIn<S>,
 {
@@ -174,15 +260,37 @@ where
         let keys = Keys::new(&mut entropy);
         // It bounds nothing of its own: what it holds counts in the
         // network proc's node.
-        let node = env.child_budget(usize::MAX);
-        Some(EndHost {
+        let node = env.node();
+        let mut host = EndHost {
             machine,
             node,
             post,
             keys,
             entropy,
+            connections: 0,
             listener: PhantomData,
-        })
+        };
+        S::run(env, machine, node, post, &mut host.entropy);
+        Some(host)
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        while let Some(owner) = env.state().network().retire_machine(self.machine) {
+            env.cancel(owner);
+        }
+    }
+
+    fn run(&mut self, env: &mut Env<'_, S, P>, out: &mut MachineOut) {
+        while let Some((flow, post)) = env.state().network().returned_connection(self.machine) {
+            env.state().network().give_back(&flow, post);
+            let read = post.other();
+            while let Ok(Some((packet, charge))) = env.recv_paid(read) {
+                self.arrive(env, packet, out);
+                env.release(charge);
+            }
+            env.close(read);
+        }
+        S::run(env, self.machine, self.node, self.post, &mut self.entropy);
     }
 
     fn arrive(&mut self, env: &mut Env<'_, S, P>, packet: Packet, out: &mut MachineOut) {
@@ -193,6 +301,34 @@ where
             ip::protocol::TCP => self.segment(env, &header, packet, out),
             ip::protocol::UDP => self.datagram(env, &header, packet, out),
             ip::protocol::ICMP | ip::protocol::ICMPV6 => {
+                if header.protocol == ip::protocol::ICMP {
+                    let message = header.payload(&packet);
+                    if message.len() >= 8
+                        && message[0] == 3
+                        && let Some(quoted) = Header::parse_truncated(&message[8..])
+                        && quoted.protocol == ip::protocol::TCP
+                    {
+                        let tcp = quoted.payload(&message[8..]);
+                        if tcp.len() >= 4 {
+                            let flow = Flow {
+                                port: Port {
+                                    machine: self.machine,
+                                    protocol: Protocol::Tcp,
+                                    number: u16::from_be_bytes([tcp[0], tcp[1]]),
+                                },
+                                local: quoted.src,
+                                remote: SocketAddr::new(
+                                    quoted.dst,
+                                    u16::from_be_bytes([tcp[2], tcp[3]]),
+                                ),
+                            };
+                            if let Some(to) = env.state().network().connection(&flow) {
+                                let _ = env.send(to, packet);
+                                return;
+                            }
+                        }
+                    }
+                }
                 if let Some(reply) = icmp::echo_reply(&packet, header.dst) {
                     out.send(reply);
                 }
@@ -211,13 +347,23 @@ impl<L: Listener> EndHost<L> {
         packet: Packet,
         out: &mut MachineOut,
     ) where
-        S: Listeners<L>,
+        S: Listeners<L> + Network<Connection = L::Connection>,
         L::Segments: SegmentsIn<S>,
-        P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
+        P: From<ConnectionProc<L::Stack, L::Segments, L::Wake, L::Transport, L::Factory>>
+            + From<tcp::CookieProc<L::Segments>>,
     {
+        if !tcp::unicast(header.src) || header.dst.is_unspecified() {
+            return;
+        }
         let Some((number, remote, flags)) = ports(header, &packet) else {
             return;
         };
+        if remote == 0
+            && flags & 0x17 == 2
+            && env.state().tcp_settings(self.machine).source_port_zero == tcp::SourcePortZero::Drop
+        {
+            return;
+        }
         let flow = Flow {
             port: Port {
                 machine: self.machine,
@@ -229,27 +375,19 @@ impl<L: Listener> EndHost<L> {
         };
         // The connections done with their handshake that wait for the
         // program to take them.
-        let waiting = env.state().network().accepted(&flow.port);
+        let waiting = env.state().network().pending(&flow.port);
+        let ready = env.state().network().accepted(&flow.port);
+        let peer_waiting = env
+            .state()
+            .network()
+            .pending_peer(&flow.port, flow.remote.ip());
         if let Some(to) = env.state().network().connection(&flow) {
-            // An ACK that would finish a handshake while the listener's
-            // backlog is full is dropped. The connection sends its SYN-ACK
-            // again, and the handshake finishes once the program has taken
-            // one, or is given up.
-            let finishing = flags & 0x16 == 0x10 && env.state().network().handshaking(&flow);
-            if finishing
-                && env
-                    .state()
-                    .listeners()
-                    .get(&flow.port)
-                    .is_some_and(|listened| waiting >= listened.listener().backlog())
-            {
-                return;
-            }
             // A segment the connection has no room for is dropped, and the
             // peer sends it again.
             let _ = env.send(to, packet);
             return;
         }
+        let isolated = env.state().isolated_peer(self.machine, flow.remote.ip());
         let holder = env.state().network().holder(&flow.port);
         let listened = match env.state().listeners().get(&flow.port) {
             Some(listened) if Some(listened.lease()) == holder => listened,
@@ -258,29 +396,49 @@ impl<L: Listener> EndHost<L> {
                     // The program that listened let the port go.
                     env.state().listeners().remove(&flow.port);
                 }
-                self.refuse(env, &packet, out);
+                self.refuse(env, &packet, out, true);
                 return;
             }
         };
-        // A listening socket takes a SYN alone among SYN, FIN, RST and ACK.
-        // It answers a segment with ACK with a RST, and drops the rest, a
-        // SYN with FIN among them, as Linux does.
-        if flags & 0x17 != 0x02 {
-            if flags & 0x10 != 0 {
-                self.refuse(env, &packet, out);
-            }
-            return;
-        }
         let lease = listened.lease();
         let listener = listened.listener();
-        // A SYN while the backlog is full opens nothing.
-        if waiting >= listener.backlog() {
-            if listener.settings().reset_full_queue {
-                self.refuse(env, &packet, out);
+        let settings = listener.settings();
+        let wire = listener.wire();
+        let room = listener.room();
+        let backlog = listener.backlog();
+        let syn_backlog = listener.syn_backlog();
+        let is_syn = flags & 0x17 == 2;
+        let is_cookie = flags & 0x17 == 0x10 && settings.cookies.is_some();
+        if !is_syn && !is_cookie {
+            if flags & 0x10 != 0 {
+                self.refuse(env, &packet, out, false);
             }
             return;
         }
-        let ring = listener.post();
+        let peer_full = settings
+            .backlog_per_peer
+            .is_some_and(|limit| peer_waiting >= limit);
+        if ready >= backlog || isolated && peer_full {
+            if settings.reset_full_queue {
+                self.refuse(env, &packet, out, false);
+            }
+            return;
+        }
+        if is_syn && (waiting.saturating_sub(ready) >= syn_backlog || peer_full) {
+            tcp::cookie::<S, P, L::Segments>(
+                env, &self.keys, flow, packet, settings, wire, lease, room, self.post,
+            );
+            return;
+        }
+        if is_cookie && waiting >= backlog.saturating_add(syn_backlog) {
+            return;
+        }
+        let listener = env
+            .state()
+            .listeners()
+            .get(&flow.port)
+            .expect("the listener remains while accepting")
+            .listener();
         let (stack, node, room, settings, wire) = (
             listener.stack(&flow),
             listener.node(),
@@ -288,11 +446,11 @@ impl<L: Listener> EndHost<L> {
             listener.settings(),
             listener.wire(),
         );
-        let Some((stack, wake)) = stack else {
-            self.refuse(env, &packet, out);
+        let Some((stack, wake, connection)) = stack else {
+            self.refuse(env, &packet, out, false);
             return;
         };
-        let into = tcp::Accept {
+        let into = tcp::AcceptWith {
             to_net: self.post,
             node: node.unwrap_or(self.node),
             room,
@@ -301,14 +459,29 @@ impl<L: Listener> EndHost<L> {
             lease,
             settings,
             wire,
-            entropy: self.connection_entropy(),
+            entropy: self.connection_entropy(flow),
         };
-        match tcp::accept(env, &self.keys, flow, packet, into) {
+        let factory = env
+            .state()
+            .listeners()
+            .get(&flow.port)
+            .expect("the listener remains during acceptance")
+            .listener()
+            .factory();
+        match tcp::accept(env, &self.keys, flow, packet, into, factory) {
             // The program hears of the connection once its handshake is
             // done, so a SYN that is never answered, as a scan's, is no
             // accepted connection.
-            Attempt::Opened(proc) => env.state().network().await_handshake(flow, proc, ring),
-            Attempt::Refused(rst) => out.send(rst),
+            Attempt::Opened(proc) => {
+                self.connections = self
+                    .connections
+                    .checked_add(1)
+                    .expect("a machine opens fewer than 2^32 connections");
+                env.state()
+                    .network()
+                    .await_handshake(flow, proc, connection, backlog);
+                env.ring(lease);
+            }
             Attempt::Dropped => {}
         }
     }
@@ -323,22 +496,53 @@ impl<L: Listener> EndHost<L> {
         packet: Packet,
         out: &mut MachineOut,
     ) {
-        let Some((number, _, _)) = ports(header, &packet) else {
-            return;
-        };
-        let port = Port {
-            machine: self.machine,
-            protocol: Protocol::Udp,
-            number,
-        };
-        if let Some(to) = env.state().network().receiver(&port) {
-            let _ = env.send(to, packet);
-            return;
+        datagram(
+            env,
+            self.machine,
+            header,
+            packet,
+            out,
+            &icmp::Options::default(),
+            false,
+            false,
+        );
+    }
+}
+
+/// Routes a validated datagram or answers a closed unicast port.
+pub(crate) fn datagram<S: Network, P>(
+    env: &mut Env<'_, S, P>,
+    machine: MachineId,
+    header: &Header,
+    packet: Packet,
+    out: &mut MachineOut,
+    icmp: &icmp::Options,
+    group: bool,
+    silent_zero: bool,
+) {
+    let Some(udp) = crate::stdlib::network::udp::Datagram::parse(header.payload(&packet)) else {
+        return;
+    };
+    if !udp.checksum_ok(header.src, header.dst) {
+        return;
+    }
+    let local = SocketAddr::new(header.dst, udp.destination_port());
+    let peer = SocketAddr::new(header.src, udp.source_port());
+    let port = Port {
+        machine,
+        protocol: Protocol::Udp,
+        number: local.port(),
+    };
+    if let Some(to) = env.state().network().receiver(&port) {
+        let _ = env.send(to, packet);
+    } else if !group {
+        if local.port() != 0 || !silent_zero {
+            let (kind, code) = if header.dst.is_ipv4() { (3, 3) } else { (1, 4) };
+            if let Some(unreachable) = icmp.error(&packet, header.dst, kind, code, 0) {
+                out.send(unreachable);
+            }
         }
-        let (kind, code) = if header.dst.is_ipv4() { (3, 3) } else { (1, 4) };
-        if let Some(unreachable) = icmp::error(&packet, header.dst, kind, code, 0) {
-            out.send(unreachable);
-        }
+        env.state().port_refused(port, peer, local);
     }
 }
 

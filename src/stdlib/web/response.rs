@@ -1,7 +1,4 @@
-use super::{
-    Body, Fields,
-    httpd::{Answer, UpgradeHandler},
-};
+use super::{Body, Fields};
 use fictionet::stdlib::protocols::fields::record_size;
 use fictionet::{Budget, Chunk};
 use fictionet_buf::Audit;
@@ -26,7 +23,7 @@ impl Facts {
 
 /// A handler's response, with explicit protocol and observation metadata.
 #[derive(Audit)]
-pub struct Response {
+pub struct Response<U = UpgradeHandler> {
     /// HTTP status.
     #[audit(skip)]
     pub status: StatusCode,
@@ -35,8 +32,7 @@ pub struct Response {
     /// The response body.
     pub body: Body,
     /// Work to run after handing the HTTP connection over.
-    #[audit(skip)]
-    pub upgrade: Option<UpgradeHandler>,
+    pub upgrade: Option<U>,
     /// A virtual host's built-in answer, when routing generated the response.
     #[audit(skip)]
     pub answer: Option<Answer>,
@@ -45,34 +41,8 @@ pub struct Response {
     pub facts: Option<Facts>,
 }
 
-/// Response state for synchronous handlers without opaque metadata.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ResponseKey {
-    status: u16,
-    fields: crate::stdlib::protocols::fields::FieldsKey,
-    body: fictionet_buf::ChunkKey,
-    answer: Option<Answer>,
-}
 
-impl Response {
-    #[cfg(feature = "explore")]
-    pub(crate) fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> ResponseKey {
-        assert!(
-            self.upgrade.is_none(),
-            "opaque upgrade handlers need an exploration key"
-        );
-        assert!(
-            self.facts.is_none(),
-            "opaque response facts need an exploration key"
-        );
-        ResponseKey {
-            status: self.status.as_u16(),
-            fields: self.fields.exploration_key(storage),
-            body: self.body.exploration_key(storage),
-            answer: self.answer,
-        }
-    }
+impl<U> Response<U> {
 
     /// An OK response with no fields or metadata.
     pub fn new(body: Body) -> Self {
@@ -86,6 +56,17 @@ impl Response {
         }
     }
 
+    pub(crate) fn observed(&self, budget: &Budget) -> Option<ObservedResponse> {
+        Some(ObservedResponse {
+            status: self.status,
+            fields: self.fields.copy_in(budget)?,
+            answer: self.answer,
+            facts: self.facts.clone(),
+        })
+    }
+}
+
+impl Response {
     /// Explicitly allocates field records from an external HTTP response.
     /// Only the named metadata types cross this boundary.
     pub fn from_http(response: http::Response<Body>) -> Self {
@@ -98,15 +79,6 @@ impl Response {
             answer: parts.extensions.remove::<Answer>(),
             facts: parts.extensions.remove::<Facts>(),
         }
-    }
-
-    pub(crate) fn observed(&self, budget: &Budget) -> Option<ObservedResponse> {
-        Some(ObservedResponse {
-            status: self.status,
-            fields: self.fields.copy_in(budget)?,
-            answer: self.answer,
-            facts: self.facts.clone(),
-        })
     }
 }
 

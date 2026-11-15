@@ -7,15 +7,13 @@ members = [
     "codegen/tests/golden",
     "codegen/tests/layouts",
     "demos/kit",
-    "examples/copied-tls",
     "examples/custom-ip",
-    "demos/search/app",
-    "demos/search/world",
     "demos/nuclear/world",
-    "demos/honeypot",
     "demos/honeypot/probe",
-    "demos/rapid-reset",
     "buf",
+    "core",
+    "protocols",
+    "crypto",
     "derive",
     "explore",
     "rfc/http2",
@@ -23,8 +21,6 @@ members = [
     "smoltcp",
     "rustls",
     "quinn-proto",
-    "tests/quic-interop",
-    "tests/quic-ngtcp2",
     "xtask",
 ]
 default-members = [".", "buf", "cli", "explore", "codegen", "codegen/tests/golden", "codegen/tests/layouts", "xtask"]
@@ -70,9 +66,6 @@ default = ["listen"]
 # socket. Without it no socket system call is linked in.
 listen = []
 explore = ["fictionet-buf/explore", "rustls/explore", "smoltcp/explore"]
-tokio = ["dep:tokio"]
-web-proxy = []
-page = ["tokio", "dep:axum", "dep:serde", "dep:tokio-stream"]
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
@@ -82,9 +75,6 @@ unsafe_op_in_unsafe_fn = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)", "cfg(verus_keep_ghost)", "cfg(verus_world)", "cfg(verus_budget)"] }
 
 [dependencies]
-axum = { version = "0.8", optional = true, default-features = false, features = ["http1", "tokio", "json"] }
-serde = { version = "1", optional = true, features = ["derive"] }
-tokio-stream = { version = "0.1", optional = true, features = ["sync"] }
 bytes = "1"
 slab = "0.4"
 hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
@@ -109,10 +99,9 @@ miniz_oxide = "0.9"
 rustls-pki-types = "1"
 rustls = { package = "fictionet-rustls", path = "rustls", default-features = false, features = ["std", "ring", "tls12"] }
 smoltcp = { path = "smoltcp", default-features = false }
-fictionet-buf = { path = "buf" }
+fictionet-buf = { path = "buf", features = ["entropy"] }
 fictionet-derive = { path = "derive" }
 quinn-proto = { package = "fictionet-quinn-proto", path = "quinn-proto", default-features = false }
-tokio = { version = "1", optional = true, default-features = false, features = ["io-util"] }
 
 # The host side: real sockets, threads, the relay and the listener.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -143,7 +132,6 @@ hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 http-body-util = "0.1"
 fictionet-codegen = { path = "codegen" }
 fictionet-codegen-golden = { path = "codegen/tests/golden" }
-fictionet-test-support = { path = "tests/support" }
 axum = { version = "0.8", default-features = false, features = ["ws"] }
 hyper = { version = "1.11.1", features = ["client", "http1", "http2", "server"] }
 etherparse = "0.21"
@@ -155,27 +143,8 @@ divan = "0.1.21"
 # Clients of the SSH transport's hybrid key exchange, in tests.
 sntrup761 = { version = "0.4", default-features = false, features = ["kgen", "ecap"] }
 
-# The web test fixture adds bulk transfers and a real upstream.
-[[example]]
-name = "web_fixture"
-path = "tests/web_fixture/world.rs"
-required-features = ["web-proxy", "tokio"]
-test = true
-
-[[bench]]
-name = "network"
-harness = false
-
-[[bench]]
-name = "runtime"
-harness = false
-
 [[bench]]
 name = "decoders"
-harness = false
-
-[[bench]]
-name = "world"
 harness = false
 
 # Keep development and test artifacts compatible, including dependency debug info.
@@ -191,62 +160,8 @@ opt-level = 2
 [profile.test]
 opt-level = 1
 
-[profile.release.package.web-world]
-debug = 1
-
 [profile.release.package.nuclear-world]
 debug = 1
-
-# Tests that need user namespaces, root or a tun device run when named.
-[[test]]
-name = "host"
-test = false
-
-# The differential test against the Lean model reads vectors that
-# `cargo xtask dns-verify vectors` writes, so it runs when named.
-[[test]]
-name = "dns_vectors"
-test = false
-
-# h2spec downloads its binary from GitHub, so it runs when named.
-[[test]]
-name = "h2spec"
-test = false
-required-features = ["web-proxy", "tokio"]
-
-# The S7comm differential test needs python-snap7 and nmap, so it runs
-# when named, through cargo xtask s7-verify diff.
-[[test]]
-name = "s7_diff"
-test = false
-required-features = ["tokio"]
-
-# Lean emits these vectors through cargo xtask mptcp-verify.
-[[test]]
-name = "mptcp_vectors"
-test = false
-
-# Lean emits these vectors through cargo xtask hpack-verify.
-[[test]]
-name = "hpack_vectors"
-test = false
-
-# Lean emits these vectors through cargo xtask http-verify.
-[[test]]
-name = "http1_vectors"
-test = false
-
-# Lean emits these vectors through cargo xtask ip-verify.
-[[test]]
-name = "ip_vectors"
-test = false
-
-# Needs nmap and Python client libraries, so cargo xtask ot-verify diff
-# runs it.
-[[test]]
-name = "ot_diff"
-test = false
-required-features = ["tokio"]
 
 [lints.clippy]
 undocumented_unsafe_blocks = "deny"

@@ -1,4 +1,4 @@
-//! `fictionet-work.slice`, the systemd slice every heavy verification step
+//! `fictionet-build.slice`, the systemd slice every heavy verification step
 //! runs in, each in its own scope with a memory cap and no swap.
 
 use std::ffi::OsStr;
@@ -30,9 +30,9 @@ pub fn scoped(program: impl AsRef<OsStr>, memory: Gib) -> Command {
         "--user",
         "--scope",
         "-q",
-        "--slice=fictionet-work.slice",
+        "--slice=fictionet-build.slice",
         "-p",
-        &format!("MemoryMax={memory}"),
+        &format!("MemoryMax={}", Gib(memory.0.min(16))),
         "-p",
         "MemorySwapMax=0",
         "--setenv=PATH",

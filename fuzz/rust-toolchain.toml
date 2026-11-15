@@ -1,5 +1,0 @@
-# cargo-fuzz needs nightly. This keeps the pinned stable toolchain in the
-# crate root's rust-toolchain.toml from applying here. Pinned, to one recent
-# enough for every dependency, the same one fv/ uses.
-[toolchain]
-channel = "nightly-2026-08-21"

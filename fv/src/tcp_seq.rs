@@ -19,7 +19,7 @@
 //! acceptance checks are private to the socket (`segment_in_window` and
 //! the ACK match in `Socket::process`), so the harness drives a real
 //! `smoltcp::socket::tcp::Socket` as Fictionet's TCP engine does
-//! (`src/stdlib/network/tcp/engine.rs`): whole IPv4 packets parsed with
+//! (`src/stdlib/network/tcp/layer.rs`): whole IPv4 packets parsed with
 //! `IpRepr::parse` and `TcpRepr::parse`, `accepts`, then `process`, the
 //! reply taken from `process` or else from one `dispatch` at the same
 //! instant. After every segment it compares the reply, the state, RCV.NXT
@@ -714,7 +714,7 @@ fn opened(iss: u32, irs: u32, capacity: usize, passive: bool) -> (Run, Result<()
     };
     let budget = Budget::unlimited();
     let pool = Pool::new(&budget, 2048, 64);
-    let mut socket: Socket = Socket::new(capacity, 256, budget.clone(), &pool);
+    let mut socket: Socket = Socket::new(capacity, 256, budget.clone(), &pool).expect("the socket fits");
     socket.set_nagle_enabled(false);
     socket.set_ack_delay(None);
     socket.set_settings(Settings {

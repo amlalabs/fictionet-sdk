@@ -315,8 +315,19 @@ pub fn run(live: &Path, only: &[String]) -> Result {
     if !listed.status.success() {
         return Err("listing the tree's files failed".into());
     }
-    let keep: std::collections::BTreeSet<PathBuf> = listed
-        .stdout
+    let mut present = Vec::with_capacity(listed.stdout.len());
+    for path in listed.stdout.split(|b| *b == 0).filter(|p| !p.is_empty()) {
+        let file = live.join(String::from_utf8_lossy(path).as_ref());
+        match std::fs::symlink_metadata(file) {
+            Ok(_) => {
+                present.extend_from_slice(path);
+                present.push(0);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    let keep: std::collections::BTreeSet<PathBuf> = present
         .split(|b| *b == 0)
         .filter(|p| !p.is_empty())
         .map(|p| PathBuf::from(String::from_utf8_lossy(p).into_owned()))
@@ -330,7 +341,7 @@ pub fn run(live: &Path, only: &[String]) -> Result {
         .spawn()?;
     std::io::Write::write_all(
         &mut rsync.stdin.take().ok_or("rsync has no stdin")?,
-        &listed.stdout,
+        &present,
     )?;
     if !rsync.wait()?.success() {
         return Err("copying the tree failed".into());

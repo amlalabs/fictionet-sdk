@@ -12,7 +12,6 @@
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
-use fictionet::Entropy;
 use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::protocols::dns::op::{Message, Query};
 use fictionet::stdlib::protocols::dns::{Parsed, Request, read_message};
@@ -27,7 +26,12 @@ use super::lookup::{Looked, Lookup};
 pub trait Exchanges {
     /// What `transmit`, sent at `now`, brings back for the engine: a reply,
     /// a failure, or nothing, which the engine sees as a timeout.
-    fn exchange(&mut self, transmit: &Transmit, now: Instant, entropy: &dyn Entropy) -> Vec<Input>;
+    fn exchange(
+        &mut self,
+        transmit: &Transmit,
+        now: Instant,
+        entropy: &mut fictionet::Stream,
+    ) -> Vec<Input>;
 }
 
 /// One exchange a client made with a server, as it was carried.
@@ -118,7 +122,12 @@ impl MemoryNet {
 
     /// What the server at `transmit`'s address replies, running its engine
     /// until it answers or has nothing left to wait for.
-    fn deliver(&mut self, transmit: &Transmit, now: Instant, entropy: &dyn Entropy) -> Outcome {
+    fn deliver(
+        &mut self,
+        transmit: &Transmit,
+        now: Instant,
+        entropy: &mut fictionet::Stream,
+    ) -> Outcome {
         let Some(server) = self.servers.get_mut(&transmit.to.ip()) else {
             return Outcome::Unreachable;
         };
@@ -177,7 +186,12 @@ impl Default for MemoryNet {
 }
 
 impl Exchanges for MemoryNet {
-    fn exchange(&mut self, transmit: &Transmit, now: Instant, entropy: &dyn Entropy) -> Vec<Input> {
+    fn exchange(
+        &mut self,
+        transmit: &Transmit,
+        now: Instant,
+        entropy: &mut fictionet::Stream,
+    ) -> Vec<Input> {
         let lost = self.lose.as_mut().is_some_and(|lose| lose(transmit));
         let outcome = if lost {
             Outcome::Timeout
@@ -238,7 +252,7 @@ impl Exchanges for Recording {
         &mut self,
         transmit: &Transmit,
         _now: Instant,
-        _entropy: &dyn Entropy,
+        _entropy: &mut fictionet::Stream,
     ) -> Vec<Input> {
         let Parsed::Request(request) = Request::parse(&transmit.bytes, transmit.transport) else {
             return Vec::new();
@@ -295,7 +309,7 @@ pub fn drive(
     net: &mut impl Exchanges,
     queries: Vec<ClientQuery>,
     start: Instant,
-    entropy: &dyn Entropy,
+    entropy: &mut fictionet::Stream,
 ) -> Vec<Answer> {
     let mut now = start;
     let mut inputs: Vec<Input> = queries.into_iter().map(Input::Query).collect();

@@ -80,6 +80,10 @@ impl TxStore {
         }
     }
 
+    pub(crate) fn rebind_budget(&mut self, budget: &Budget) {
+        self.budget = budget.clone();
+    }
+
     pub(crate) fn capacity(&self) -> usize {
         self.capacity
     }
@@ -111,7 +115,6 @@ impl TxStore {
 
     /// Each chunk retained, in order, for an exploration to read what pays
     /// for it.
-    #[cfg(feature = "explore")]
     pub(crate) fn chunks(&self) -> impl Iterator<Item = &Chunk> {
         self.chunks.iter()
     }
@@ -342,3 +345,5 @@ impl Piece<'_> {
         Some(packet)
     }
 }
+
+impl fictionet_buf::Audit for TxStore {fn audit(&self,held:&mut fictionet_buf::Held){self.chunks.audit(held);self.pool.audit(held);}}

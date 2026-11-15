@@ -233,10 +233,38 @@ impl Metrics {
     }
 }
 
+/// A provenance value as recorded by its writer. Older logs used free text;
+/// retain that text rather than guessing a typed value from its spelling.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Recorded<T> {
+    /// A value from the typed log format.
+    Typed(T),
+    /// The original text from an older log.
+    Text(String),
+}
+
+impl<T> From<T> for Recorded<T> {
+    fn from(value: T) -> Self {
+        Self::Typed(value)
+    }
+}
+
+fn schema_version<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let version = u32::deserialize(deserializer)?;
+    match version {
+        1 | 2 => Ok(version),
+        _ => Err(serde::de::Error::custom(format!(
+            "unsupported evidence schema version {version}"
+        ))),
+    }
+}
+
 /// One line of the event log: a record, with when and where it was written.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Line {
     /// The line format's version.
+    #[serde(deserialize_with = "schema_version")]
     pub schema_version: u32,
     /// The deployment's identity.
     pub sensor_id: String,
@@ -251,11 +279,11 @@ pub struct Line {
     /// Where those two times come from.
     pub clock_source: ClockSource,
     /// The packet backend.
-    pub backend: BackendKind,
+    pub backend: Recorded<BackendKind>,
     /// The system the world presents.
-    pub persona: Persona,
+    pub persona: Recorded<Persona>,
     /// Where the original packets are captured.
-    pub capture_boundary: CaptureBoundary,
+    pub capture_boundary: Recorded<CaptureBoundary>,
     /// Whether exact application bytes are kept.
     pub restricted_evidence: bool,
     /// The writer's losses when the line was written.
@@ -1018,16 +1046,16 @@ impl Worker {
         self.sequence += 1;
         let snapshot = metrics.snapshot();
         let line = Line {
-            schema_version: 1,
+            schema_version: 2,
             sensor_id: self.config.sensor_id.clone(),
             run_id: self.run_id.clone(),
             sequence: self.sequence,
             recorded_at_us: wall_us,
             elapsed_us,
             clock_source: ClockSource::HostSystemTimeAndMonotonicAdmission,
-            backend: self.config.backend,
-            persona: self.config.persona,
-            capture_boundary: CaptureBoundary::EthernetAndDerivedIp,
+            backend: self.config.backend.into(),
+            persona: self.config.persona.into(),
+            capture_boundary: CaptureBoundary::EthernetAndDerivedIp.into(),
             restricted_evidence: self.config.restricted_evidence,
             evidence_health: Health {
                 dropped_events: snapshot.dropped_events,
@@ -1493,6 +1521,45 @@ mod tests {
         assert!(read_log(&dir.0, |_| {}).is_err());
     }
 
+    #[test]
+    fn replay_preserves_old_provenance_and_reads_new_lines_in_order() {
+        let dir = Directory::new();
+        let (writer, events) = Writer::open(dir.config(), Vec::new()).unwrap();
+        assert!(events.observation(burst(1)));
+        assert!(events.observation(burst(2)));
+        writer.shutdown(Duration::from_secs(5)).unwrap();
+        let lines = dir.lines();
+        let mut old: serde_json::Value = serde_json::from_str(&lines[0]).unwrap();
+        old["schema_version"] = 1.into();
+        old["persona"] = "ubuntu-24.04-linux-6.8-caddy".into();
+        old["backend"] = "raw-ethernet".into();
+        old["capture_boundary"] = "original ethernet packets".into();
+        let new: serde_json::Value = serde_json::from_str(&lines[1]).unwrap();
+        assert_eq!(new["schema_version"], 2);
+        let path = dir.0.join("replay.jsonl");
+        fs::write(&path, format!("{old}\n{new}\n")).unwrap();
+        let mut replay = Vec::new();
+        read_log(&path, |line| replay.push(line)).unwrap();
+        assert_eq!(replay.len(), 2);
+        assert_eq!(serde_json::to_value(&replay[0]).unwrap(), old);
+        assert_eq!(serde_json::to_value(&replay[1]).unwrap(), new);
+        assert!(matches!(&replay[0].persona, Recorded::Text(text)
+            if text == "ubuntu-24.04-linux-6.8-caddy"));
+        assert_eq!(replay[0].sequence + 1, replay[1].sequence);
+        let mut previous_typed = new.clone();
+        previous_typed["schema_version"] = 1.into();
+        let previous: Line = serde_json::from_value(previous_typed.clone()).unwrap();
+        assert_eq!(serde_json::to_value(previous).unwrap(), previous_typed);
+        old["schema_version"] = 99.into();
+        fs::write(&path, format!("{old}\n")).unwrap();
+        let error = read_log(&path, |_| panic!("unknown version reached replay")).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("unsupported evidence schema version 99")
+        );
+    }
+
     fn admission(queue_bytes: usize, max_record_bytes: usize) -> (Admission, Receiver<Queued>) {
         let (sender, receiver) = mpsc::sync_channel(QUEUE_RECORDS + CONTROL_RECORDS);
         (
@@ -1605,9 +1672,12 @@ mod tests {
         assert_eq!(lines.len(), 2);
         for line in lines {
             let line: Line = serde_json::from_str(&line).unwrap();
-            assert_eq!(line.backend, BackendKind::AfXdp);
-            assert_eq!(line.persona, persona);
-            assert_eq!(line.capture_boundary, CaptureBoundary::EthernetAndDerivedIp);
+            assert_eq!(line.backend, Recorded::Typed(BackendKind::AfXdp));
+            assert_eq!(line.persona, Recorded::Typed(persona));
+            assert_eq!(
+                line.capture_boundary,
+                Recorded::Typed(CaptureBoundary::EthernetAndDerivedIp)
+            );
         }
     }
 
@@ -1744,7 +1814,7 @@ mod tests {
         let events = dir.events();
         let first: Line = serde_json::from_str(&dir.lines()[0]).unwrap();
         assert_eq!(first.run_id, run);
-        assert_eq!(events[0]["schema_version"], 1);
+        assert_eq!(events[0]["schema_version"], 2);
         assert_eq!(events[0]["sequence"], 1);
         assert_eq!(events[0]["event"]["event"], "port_zero");
         assert_eq!(events[0]["event"]["capture_packet"], 1);

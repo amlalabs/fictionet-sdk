@@ -38,6 +38,8 @@ pub(crate) struct PacketBlocks {
 }
 
 impl PacketBlocks {
+    /// Transfers a posted packet to the network's backing budget.
+    pub(crate) fn repay(&self, packet:&mut fictionet::Packet) { assert!(packet.repay(&self.budget)); }
     /// The capacity of the packet [`write`](Self::write) makes of `len`
     /// bytes: the smallest block it fits, or its length if it fits none.
     /// It is what the proc that holds the packet counts until it posts it.

@@ -6,12 +6,8 @@ publish = false
 license = "MIT OR Apache-2.0"
 description = "Blind search for HTTP/2 resource bugs in real servers, from the SDK's RFC 9113 model."
 
-[[bin]]
-name = "rapid-reset"
-path = "src/main.rs"
-
 [dependencies]
-fictionet = { path = "../..", features = ["tokio"] }
+fictionet = { path = "../.." }
 fictionet-extras = { path = "../../extras" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

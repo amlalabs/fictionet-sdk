@@ -50,6 +50,7 @@ optional = true
 
 [dependencies.fictionet-buf]
 path = "../buf"
+features = ["entropy"]
 
 [dependencies.bytes]
 version = "1"

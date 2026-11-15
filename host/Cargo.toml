@@ -16,7 +16,7 @@ undocumented_unsafe_blocks = "deny"
 [features]
 filesystem = ["dep:libc"]
 default = ["proxy"]
-proxy = ["fictionet/web-proxy"]
+proxy = []
 raw-ethernet = []
 af-xdp = ["raw-ethernet", "dep:libc", "dep:serde"]
 
@@ -43,6 +43,5 @@ futures-util = { version = "0.3", default-features = false }
 [dev-dependencies]
 serde_json = "1"
 fictionet-extras = { path = "../extras" }
-fictionet-test-support = { path = "../tests/support" }
 libc = "0.2"
 futures-util = { version = "0.3", default-features = false }

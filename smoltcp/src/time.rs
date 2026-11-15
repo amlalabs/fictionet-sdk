@@ -71,7 +71,7 @@ impl ops::Sub<Instant> for Instant {
 }
 
 /// A relative amount of time.
-#[derive(Debug, Default, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Duration {
     micros: u64,
 }

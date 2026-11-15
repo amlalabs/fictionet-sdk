@@ -59,7 +59,7 @@ use fictionet_buf::Fork;
 use super::layer::{Admit, CommandOf, Env as LayerEnv, EventOf, Layer, Port, Top};
 use super::network::Lease;
 use super::network::net::{Element, Fabric};
-use super::network::tcp::ConnectionProc;
+use super::network::tcp::{self, ConnectionProc, CookieProc};
 use super::network::udp::SocketProc;
 
 /// The open types of a world's [`Proc`], by name.
@@ -70,13 +70,17 @@ pub trait Procs {
     /// The stack above each TCP connection: a layer over its byte stream.
     /// A world that runs no connections names [`NoStack`]`<ByteStream>`.
     type Stack: Layer;
+    /// The TCP transport beneath its application.
+    type Transport: Layer;
+    /// The constructor applied after a connection reserves its storage.
+    type Factory;
     /// The options a listener puts on each of its connections' segments,
     /// such as Multipath TCP's. A world whose listeners put none names
     /// [`NoSegments`](super::network::tcp::NoSegments), and one whose
     /// listeners answer their handshakes names
     /// [`Answered`](super::network::tcp::Answered) and keeps the answers
     /// in its state ([`Answers`](super::network::tcp::Answers)).
-    type Segments;
+    type Segments: tcp::ConnectionOptions;
     /// What gets each TCP connection's proc stepped again when a layer of
     /// its stack is woken ([`ConnectionWake`](super::network::ConnectionWake)).
     /// A world with no async code, as every world that forks, names `()`.
@@ -152,9 +156,11 @@ macro_rules! procs {
 
 procs! {
     /// One TCP connection, with its stack above it.
-    Connection(ConnectionProc<K::Stack, K::Segments, K::Wake>),
+    Connection(ConnectionProc<K::Stack, K::Segments, K::Wake, K::Transport, K::Factory>),
+    /// One stateless cookie reply waiting for its listener decision.
+    Cookie(CookieProc<K::Segments>),
     /// One bound UDP socket, with its stack above it.
-    Socket(SocketProc<K::Socket>),
+    Socket(SocketProc<K::Socket, K::Wake>),
     /// A port held in the network's port table.
     Lease(Lease),
     /// The network: its forwarding elements, and the ends they lead to.
@@ -208,7 +214,7 @@ impl<Lo: Port> Layer for NoStack<Lo> {
         self.never()
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _: &mut LayerEnv<'_, Infallible>) -> Option<Infallible> {
         self.never()
     }
 }

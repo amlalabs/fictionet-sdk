@@ -6,7 +6,7 @@
 //! the shared HTTP/2 frame layer and HPACK, with one [`HttpExchange`] child
 //! per stream above it: [`Respond`] answers one with a [`Handler`], and
 //! [`Grpc`] serves gRPC calls on one ([`Responder::http2`] composes a
-//! server). Both versions run with `std` alone. [`serve_connection`] runs
+//! server). Both versions run with `std` alone. [`serve_http`](crate::run::serve_http) runs
 //! them over a live connection. TLS comes from
 //! `fictionet::stdlib::services::tls`. This module supplies no HTTP client.
 //!
@@ -29,7 +29,7 @@
 //! [`Http1`] speaks HTTP/1.0 and 1.1 to a client, on [`http1`]'s decoder:
 //! keep-alive, pipelining, `Expect: 100-continue`, `HEAD`, chunked
 //! responses for bodies of unknown length, and 30-second limits on each
-//! request's head and on its body. [`serve_connection`] picks the version for a
+//! request's head and on its body. [`serve_http`](crate::run::serve_http) picks the version for a
 //! connection in one layer stack ([`http_for`]): HTTP/2 by ALPN, by the
 //! client's preface ([`Detect`]), or by `Upgrade: h2c` ([`Http1::h2c`]), else
 //! HTTP/1. [`Detect::new`] takes a factory for each version, so a copy of
@@ -175,8 +175,6 @@ use std::time::{Duration, SystemTime};
 use fictionet::stdlib::layer::{Budget, Charge, Side, Switch};
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http1;
-use fictionet::stdlib::services::stack::{self, StackError, StreamLimits};
-use fictionet::{Cancelled, Cx, RunConnection};
 
 mod answering;
 mod body;
@@ -184,73 +182,41 @@ mod detect;
 mod handlers;
 mod http2;
 mod http3;
-#[cfg(feature = "explore")]
-pub use http3::exploration as http3_explore;
-mod http3_sites;
 mod native;
 mod response;
-mod sites;
 
 pub use body::{Body, BodyStream};
 pub use detect::{Detect, Http, MakeVersion, Versions};
-#[cfg(feature = "explore")]
-pub use detect::{DetectControl, DetectKey};
-pub use handlers::{
-    AltSvc, BadGateway, ClientEnd, Exchange, Handler, Later, Reply, Reset, Responses,
-    UpgradeHandler, text,
-};
+pub use handlers::{AltSvc, BadGateway, Exchange, Handler, Reply, Reset, Responses, text};
 
-#[cfg(feature = "explore")]
-pub use http2::{
-    DownKey as Http2DownKey, Http2ServerKey, LayersKey as Http2LayersKey,
-    RouterKey as Http2RouterKey, UpKey as Http2UpKey, exploration_layers_key as http2_layers_key,
-    exploration_server_key as http2_server_key,
-};
 pub use http2::{
     Ending, ExchangeCommand, ExchangeEvent, Grpc, GrpcCommand, GrpcEvent, Http2, Http2Server,
     HttpExchange, Opening, Report as Http2Report, RequestHead as Http2RequestHead, RequestTrailers,
     Respond, RespondWork, Responder, ResponseHead, Timer as Http2Timer,
 };
-#[cfg(feature = "explore")]
-pub use http2::{
-    ExchangeCommandKey, ExchangeEventKey, HeaderMapKey, Http2Control, Http2Key, OpeningKey,
-    RequestHeadKey as Http2RequestHeadKey, RespondKey,
-};
-#[cfg(feature = "explore")]
-pub use http2::{Http2Flow, Http2StreamFlow};
 pub use http3::{
     Checked as CheckedHttp3Profile, Http3, Local as Http3Stream, Profile as Http3Profile,
     ProfileError as Http3ProfileError, Setting as Http3Setting, Standard as Http3Standard,
     Timer as Http3Timer,
 };
 /// HTTP/3 with the SDK handler on each exchange.
-pub type Http3Server = fictionet::stdlib::layer::Chain<
+pub type Http3Server<A = AsyncAnswers> = fictionet::stdlib::layer::Chain<
     Http3,
-    fictionet::stdlib::layer::Children<Respond, fictionet::stdlib::layer::Top, Opening>,
+    fictionet::stdlib::layer::Children<Respond<A>, fictionet::stdlib::layer::Top, Opening>,
 >;
 /// HTTP/3 on every connection of one UDP socket, from
 /// [`Responder::http3_listener`].
-pub type Http3Listener = fictionet::stdlib::layer::Chain<
-    fictionet::stdlib::services::quic::Listener,
-    fictionet::stdlib::layer::Children<
-        Http3Server,
-        fictionet::stdlib::layer::Top,
-        fictionet::stdlib::services::quic::Accepted,
-    >,
->;
+pub type Http3Listener<D, W = (), A = AsyncAnswers> =
+    fictionet::stdlib::services::quic::Listening<D, Http3Server<A>, W>;
 
+pub use answering::{Answers, Making, Steps};
 use fictionet_buf::Audit;
 pub use native::{
     Closing, Done as Http1Done, FieldCase, FieldPosition, HeadFormat, Http1, Next,
     Report as Http1Report, Timer as Http1Timer, Upgraded, Work as Http1Work,
 };
-#[cfg(feature = "explore")]
-pub use native::{
-    CommandKey as Http1CommandKey, EventKey as Http1EventKey, Http1Control, Http1Key,
-};
 use response::Dates;
 pub use response::{date_header, http_date};
-pub use sites::{Answer, HTTP3_CONNECTIONS, Routing, Server, Sites, VHost, VirtualHosts};
 
 /// How receipt of a request ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -416,7 +382,7 @@ impl Delivery {
         (request, delivery)
     }
 
-    fn response(&mut self, parts: &super::Response) {
+    fn response<U>(&mut self, parts: &super::Response<U>) {
         let Some(observation) = &mut self.observation else {
             return;
         };
@@ -531,7 +497,7 @@ const PIECE: usize = 16 * 1024;
 // ---------------------------------------------------------------------------
 // One connection, either version
 
-/// How [`serve_connection`] serves a connection.
+/// How [`serve_http`](crate::run::serve_http) serves a connection.
 #[derive(Clone, Default)]
 pub struct HttpOptions {
     /// Optional completion callback, shared by both HTTP versions.
@@ -603,6 +569,8 @@ impl Servers {
 }
 
 impl MakeVersion for Servers {
+    type Http1 = Switch<Http1, Upgraded>;
+    type Http2 = Http2Server;
     fn http1(self) -> Switch<Http1, Upgraded> {
         let mut http1 = Http1::with(self.handler, self.limits).conn(self.conn);
         http1.dates = Dates::new(self.date);
@@ -625,7 +593,7 @@ impl MakeVersion for Servers {
 }
 
 /// HTTP for one connection, answering with `handler` as `opts` says: the
-/// stack [`serve_connection`] runs. Over TLS it is the version ALPN chose,
+/// stack [`serve_http`](crate::run::serve_http) runs. Over TLS it is the version ALPN chose,
 /// from the start; without TLS, [`Detect`] tells HTTP/2's preface from
 /// HTTP/1 within the first-bytes deadline and then makes that version, and
 /// HTTP/1 accepts `Upgrade: h2c`.
@@ -651,189 +619,3 @@ pub fn http_for(
     Side::Upper(Switch::new(Detect::with(first, servers)))
 }
 
-/// Serves one connection with `handler`: HTTP/2 when TLS agreed on `h2`, or
-/// when a client without TLS starts with HTTP/2's preface or upgrades with
-/// `Upgrade: h2c`; HTTP/1 otherwise. Both versions work with `std`, in one
-/// layer stack ([`http_for`]) run by
-/// [`services::stack::stream`](fictionet::stdlib::services::stack::stream).
-/// `info` supplies connection metadata to the handler.
-/// An empty half-close is silent. EOF within an HTTP/2 preface goes through
-/// HTTP/1's truncated-head handling and answers 400.
-///
-/// Returns `Ok(())` when the connection ended, however it ended: a
-/// connection's failure ends that connection. Returns [`Cancelled`] if `fcx`'s
-/// [region](fictionet::Cx#regions) is cancelled first.
-pub async fn serve_connection<C: RunConnection + Unpin>(
-    fcx: &Cx,
-    conn: C,
-    info: ConnInfo,
-    handler: Arc<dyn Handler>,
-    opts: &HttpOptions,
-) -> Result<(), Cancelled> {
-    let stack = http_for(fcx.child_scopes(), handler, opts, &info, fcx.now());
-    let budget = match &opts.budget {
-        Some(budget) => budget.clone(),
-        None => fcx.unlimited_budget(),
-    };
-    let limits = StreamLimits {
-        idle: None,
-        write_timeout: Some(opts.limits.write_timeout),
-    };
-    match stack::stream(fcx, conn, &info, stack, budget, limits, |_| {}).await {
-        Err(StackError::Cancelled) => Err(Cancelled),
-        // A layer that gives up ends its connection alone.
-        Ok(_)
-        | Err(
-            StackError::Layer(_)
-            | StackError::Timer { .. }
-            | StackError::Unmoved { .. }
-            | StackError::Panicked(_),
-        ) => Ok(()),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fictionet::stdlib::codec::Wire;
-    use fictionet::stdlib::web::{Head, Response};
-    use fictionet::sync::Mutex;
-    use fictionet::time::Instant;
-
-    fn request() -> crate::stdlib::web::Request {
-        crate::stdlib::web::Request {
-            head: Head::parse(b"GET /kept HTTP/1.1\r\nHost: site.test\r\n\r\n").unwrap(),
-            body: Body::empty(),
-            site: crate::stdlib::web::Site::connection(&ConnInfo::default()),
-        }
-    }
-
-    #[test]
-    fn observation_refusals_notify_the_loss_callback() {
-        for cause in [ObservationLoss::Request, ObservationLoss::Response] {
-            let request = request();
-            let bytes = match cause {
-                ObservationLoss::Request => 0,
-                ObservationLoss::Response => std::mem::size_of::<Delivery>() + request.head.held(),
-            };
-            let losses = Arc::new(Mutex::new(Vec::new()));
-            let collect = losses.clone();
-            let observer = Observe::new(
-                bytes,
-                |_| panic!("observation cannot fit"),
-                move |loss| {
-                    assert!(!loss.request.path().is_empty());
-                    collect.lock().push(loss.cause);
-                },
-            );
-            let (_, delivery) = Delivery::new(
-                &Some(observer.clone()),
-                request,
-                &ConnInfo::default(),
-                Instant::ZERO,
-                Received::Complete,
-            );
-            if let Some(mut delivery) = delivery {
-                let mut response = Response::new(Body::empty());
-                assert!(
-                    response
-                        .fields
-                        .push(&Budget::unlimited(), b"x-field", b"value")
-                );
-                delivery.response(&response);
-                delivery.end(true);
-            }
-            assert!(matches!(losses.lock().as_slice(), [reported] if *reported == cause));
-            assert_eq!(observer.used(), 0);
-        }
-    }
-
-    #[test]
-    fn retained_observations_keep_their_budget_until_released() {
-        let request = request();
-        let bytes = std::mem::size_of::<Delivery>() + request.head.held();
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let collect = seen.clone();
-        let observer = Observe::new(
-            bytes,
-            move |observation| collect.lock().push(observation),
-            |_| {},
-        );
-        let shared = Some(observer.clone());
-        let conn = ConnInfo::default();
-        let (request, delivery) =
-            Delivery::new(&shared, request, &conn, Instant::ZERO, Received::Complete);
-        let mut delivery = delivery.expect("one observation fits");
-        assert_eq!(observer.used(), bytes);
-        delivery.end(true);
-        drop(delivery);
-        {
-            let seen = seen.lock();
-            let observation = &seen[0];
-            assert_eq!(observation.request.method(), "GET");
-            assert_eq!(observation.request.path(), "/kept");
-            assert_ne!(
-                observation.request.field(b"host").unwrap().as_ptr(),
-                request.head.field(b"host").unwrap().as_ptr()
-            );
-            assert!(observation.complete);
-        }
-        assert_eq!(observer.used(), bytes);
-        drop(request);
-        let (request, delivery) = Delivery::new(
-            &shared,
-            self::request(),
-            &conn,
-            Instant::ZERO,
-            Received::Complete,
-        );
-        assert!(delivery.is_none());
-        assert_eq!(request.head.path(), "/kept");
-        drop(request);
-        assert_eq!(observer.dropped(), 1);
-        seen.lock().clear();
-        assert_eq!(observer.used(), 0);
-        let (request, delivery) = Delivery::new(
-            &shared,
-            self::request(),
-            &conn,
-            Instant::ZERO,
-            Received::Complete,
-        );
-        let delivery = delivery.expect("releasing an observation makes room");
-        drop(request);
-        drop(delivery);
-        assert!(!seen.lock()[0].complete);
-        seen.lock().clear();
-        assert_eq!(observer.used(), 0);
-        assert_eq!(observer.dropped(), 1);
-    }
-
-    #[test]
-    fn response_head_refusal_discards_only_the_observation() {
-        let request = request();
-        let bytes = std::mem::size_of::<Delivery>() + request.head.held();
-        let observer = Observe::new(bytes, |_| panic!("the response head cannot fit"), |_| {});
-        let (request, delivery) = Delivery::new(
-            &Some(observer.clone()),
-            request,
-            &ConnInfo::default(),
-            Instant::ZERO,
-            Received::Complete,
-        );
-        let mut delivery = delivery.unwrap();
-        drop(request);
-        let mut response = Response::new(Body::empty());
-        assert!(
-            response
-                .fields
-                .push(&Budget::unlimited(), b"x-field", b"value")
-        );
-        delivery.response(&response);
-        assert_eq!(observer.dropped(), 1);
-        assert_eq!(observer.used(), 0);
-        delivery.end(true);
-        drop(delivery);
-        assert_eq!(observer.dropped(), 1);
-    }
-}

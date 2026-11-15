@@ -32,7 +32,6 @@
 //! streams, and the frame rules of RFC 9114.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Child, ChildId, Chunk, Driver, Layer, MuxEvent, MuxOp, ScopeSource,
@@ -43,7 +42,7 @@ use fictionet::stdlib::services::quic::{
 };
 use fictionet::stdlib::web::httpd::{ExchangeEvent, Http3, Limits};
 use fictionet::time::Instant;
-use fictionet::{Seed as EntropySeed, SeededEntropy};
+use fictionet::Seed as EntropySeed;
 
 use crate::input::Input;
 use crate::qpack::rfc as qrfc;
@@ -1497,7 +1496,7 @@ impl Spec for Http3Spec {
         let scopes = ScopeSource::default();
         let driver = Driver::new(
             Http3::new(&scopes, Limits::default()),
-            Arc::new(SeededEntropy::new(EntropySeed::from_u64(9))),
+            fictionet::Stream::new(EntropySeed::from_u64(9)),
             Budget::new(64 << 20),
             Instant::ZERO,
         );

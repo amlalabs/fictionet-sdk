@@ -38,8 +38,8 @@
 //! - **Layers.** A [`Layer`](layer::Layer) is one protocol between the
 //!   carrier below it and what it offers above, written with no I/O, and
 //!   layers stack on any carrier with the semantics they need. A server is a
-//!   stack with nothing above it. [`stack::stream`](services::stack::stream)
-//!   and [`stack::datagrams`](services::stack::datagrams) run a stack over a
+//!   stack with nothing above it. [`fictionet::run::stream`](fictionet::run::stream)
+//!   and [`fictionet::run::datagrams`](fictionet::run::datagrams) run a stack over a
 //!   connection or a UDP socket. HTTP is one ([`httpd`](web::httpd)). Worlds
 //!   report typed facts through their own state.
 //! - **Networks.** [`net::Net`](world::net::Net) builds all of the above for
@@ -87,12 +87,12 @@
 //! | [`udp::endpoint`](network::udp::endpoint) | UDP packets and an address | sockets |
 //! | [`net::Net::start`](world::net::Net::start) | the attachments, and the hosts with their services | nothing: it builds DNS, routing, machines and every service |
 //! | [`web::Sites::start`] | the attachments, and a callback that gives the site for a hostname | nothing: it builds DNS, routing, machines, TLS and HTTP |
-//! | [`stack::stream`](services::stack::stream) | a connection and a stack | how the run ended, once the stack is done |
+//! | [`fictionet::run::stream`](fictionet::run::stream) | a connection and a stack | how the run ended, once the stack is done |
 //!
-//! **Functions you await.** These are `async`. They take `&Cx`, as every wait
-//! in Fictionet does, and run inside the task that awaits them. They start no
-//! task of their own. When the caller's region is cancelled, they return early
-//! with `Err`: [`Cancelled`](fictionet::Cancelled), or their error type's
+//! **Steps that wait.** Protocol operations return a [`Step`](fictionet::world::Step).
+//! A world steps them with its environment; an async caller uses
+//! [`Cx::run`](fictionet::Cx::run). The operation starts no task of its own.
+//! Runtime adapters observe cancellation and return their error type's
 //! `Cancelled` variant, such as
 //! [`ConnError::Cancelled`](network::ConnError::Cancelled). Examples are
 //! [`tls::server`](services::tls::server),
@@ -103,9 +103,8 @@
 //! context, and start nothing. Examples are
 //! [`icmp::echo_reply`](network::icmp::echo_reply), parsing a
 //! [`Prefix`](network::route::Prefix), and everything in
-//! [`dns`](protocols::dns). A builder such as
-//! [`tls::config_builder`](services::tls::config_builder) takes a `Cx` only to
-//! read its clock and random numbers. It never waits and starts nothing either.
+//! [`dns`](protocols::dns). TLS configuration builders likewise start nothing;
+//! the connection's explicit run state supplies its clock and entropy.
 //!
 //! # A small example
 //!
@@ -127,7 +126,7 @@
 //!     let (tcp, _udp, _icmp, _other) = ip::split_protocols(&fcx, link);
 //!     let machine = tcp::endpoint(&fcx, tcp, "10.0.0.1".parse()?);
 //!     let mut listener = machine.listen(80)?;
-//!     while let Ok(conn) = listener.accept(&fcx).await {
+//!     while let Ok(conn) = fcx.run(listener.accept(&fcx)).await {
 //!         // serve `conn`, usually in a task of its own
 //!         drop(conn);
 //!     }
@@ -156,7 +155,7 @@
 //! Three pieces put a protocol on the network. A server
 //! [`Layer`](layer::Layer) joins a framer to a server's replies and the facts
 //! it records, on whatever carrier it needs ([`layer::Framed`] frames a byte
-//! stream with a codec), and [`stack::stream`](services::stack::stream) runs
+//! stream with a codec), and [`fictionet::run::stream`](fictionet::run::stream) runs
 //! it over a connection. A [`net::Host`](world::net::Host) puts the stack on a
 //! port of a machine with a name and an address. Capture presentation belongs to
 //! [`dissect`]. Its `Present` adapters use these codecs, and its `Registry`
@@ -234,7 +233,6 @@
 //! | [`network::ip`] | IP packets, checksums, fragment reassembly and protocol splitting. |
 //! | [`network::observer`] | The passive TCP observer: captured packets in, one observed stream per connection out, with gaps and typed ends. |
 //! | [`network::packet`] | The IP layer: whole packets taken in as a host takes them, checked, reassembled and sorted for their transports. |
-//! | [`network::ports`] | Waiting on many link ends at once. |
 //! | [`network::route`] | Packet routing and LAN forwarding. |
 //! | [`network::tcp`] | Simulated TCP listeners and connections using smoltcp. |
 //! | [`network::transport`] | What the TCP, UDP and passive TCP observer layers offer above the IP layer: their ports, opening contexts and control messages. |
@@ -401,22 +399,12 @@
 //! | [`world::net`] | Networks of hosts, DNS names, addresses, routes and services. |
 //! | [`world::net::dns`] | DNS servers and resolvers as programs on hosts, their sources, and namespaces. |
 
-pub mod codec;
 pub mod devices;
-pub mod layer;
+pub use fictionet_layer as layer;
 pub mod network;
 pub mod proc;
-pub mod protocols;
 pub mod services;
-pub mod test_support;
 pub mod web;
 pub mod world;
-
-/// Opt-in packet dissection built on the stdlib decoders.
-pub mod dissect;
-#[cfg(feature = "page")]
-pub mod page;
-/// Pcapng output for packets supplied by the caller.
-pub mod pcap;
 
 pub use proc::{NoStack, Proc, Procs};

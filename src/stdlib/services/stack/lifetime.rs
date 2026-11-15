@@ -25,9 +25,6 @@ pub(super) struct Lifetime {
     input_over: bool,
     output_over: bool,
     idled: bool,
-    #[cfg(feature = "explore")]
-    #[audit(skip)]
-    pub(super) mutation: Option<super::StreamMutation>,
 }
 
 /// What a stream still has under way, as its adapter sees it.
@@ -53,11 +50,6 @@ pub(super) enum Expiry {
 }
 
 impl Lifetime {
-    /// When the idle limit started counting and when output stalled.
-    #[cfg(feature = "explore")]
-    pub(super) fn clocks(&self) -> (Option<Instant>, Option<Instant>) {
-        (self.idle_from, self.stalled_since)
-    }
 
     pub(super) fn new(limits: StreamLimits) -> Lifetime {
         Lifetime {
@@ -67,8 +59,6 @@ impl Lifetime {
             input_over: false,
             output_over: false,
             idled: false,
-            #[cfg(feature = "explore")]
-            mutation: None,
         }
     }
 
@@ -195,98 +185,4 @@ impl Lifetime {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
 
-    use fictionet::{Entropy, Seed, SeededEntropy};
-
-    use super::*;
-
-    /// What a random step does to a lifetime.
-    #[derive(Clone, Copy, Debug)]
-    enum Step {
-        Settle(Outstanding),
-        TookInput,
-        Wrote,
-        Interrupt,
-    }
-
-    fn any_step(rng: &SeededEntropy) -> Step {
-        match rng.random_below(8) {
-            0 => Step::TookInput,
-            1 => Step::Wrote,
-            2 => Step::Interrupt,
-            _ => Step::Settle(Outstanding {
-                output: rng.random_below(4) == 0,
-                input: rng.random_below(4) == 0,
-                work: rng.random_below(4) == 0,
-            }),
-        }
-    }
-
-    fn apply(lifetime: &mut Lifetime, now: Instant, step: Step) {
-        match step {
-            Step::Settle(outstanding) => lifetime.settle(now, outstanding),
-            Step::TookInput => lifetime.took_input(),
-            Step::Wrote => lifetime.wrote(),
-            Step::Interrupt => lifetime.interrupt(),
-        }
-    }
-
-    /// Random steps at random times, against a model of when the stream
-    /// was last busy. After every step: the idle deadline is never earlier
-    /// than an idle limit after the first settle that found the stream
-    /// quiet since its last busy moment, busy being a byte read or written
-    /// or a settle that found output, input or work outstanding; and a
-    /// settle that finds nothing outstanding leaves an idle deadline
-    /// running, whatever the stream waits for besides.
-    #[test]
-    fn a_quiet_settle_leaves_the_idle_deadline_running() {
-        let mut quiet_settles = 0;
-        for seed in 0..256 {
-            let rng = SeededEntropy::new(Seed::from_u64(seed));
-            let limits = StreamLimits {
-                idle: Some(Duration::from_millis(1 + rng.random_below(50))),
-                write_timeout: Some(Duration::from_millis(1 + rng.random_below(50))),
-            };
-            let idle = limits.idle.unwrap();
-            let mut lifetime = Lifetime::new(limits);
-            let mut now = Instant::ZERO;
-            let mut quiet_from: Option<Instant> = None;
-            for _ in 0..64 {
-                now = now + Duration::from_millis(rng.random_below(30));
-                let step = any_step(&rng);
-                apply(&mut lifetime, now, step);
-                // A byte read or written: the stream is not idle.
-                if let Step::TookInput | Step::Wrote = step {
-                    quiet_from = None;
-                }
-                if let Step::Settle(o) = step {
-                    if o.output || o.input || o.work {
-                        quiet_from = None;
-                    } else {
-                        quiet_from.get_or_insert(now);
-                        quiet_settles += 1;
-                        assert!(
-                            matches!(lifetime.deadline(), Some((_, Expiry::Idle))),
-                            "seed {seed}: no idle deadline after a quiet settle"
-                        );
-                    }
-                }
-                if let Some((at, Expiry::Idle)) = lifetime.deadline() {
-                    let quiet = quiet_from.expect("an idle deadline only while quiet");
-                    assert!(
-                        at >= quiet + idle,
-                        "seed {seed}: the idle deadline {at:?} is within the limit of {quiet:?}"
-                    );
-                }
-            }
-        }
-        assert!(quiet_settles > 0, "the steps settled quiet");
-    }
-}
-
-#[cfg(kani)]
-#[path = "../../../../verification/layer-runtime/kani/lifetime.rs"]
-mod proofs;

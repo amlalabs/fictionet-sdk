@@ -41,13 +41,8 @@
 
 pub mod args;
 pub mod http3;
-pub mod hyper_io;
-pub mod linux;
-pub mod log;
-pub mod network;
 pub mod ntp;
 pub mod ot;
-pub mod reverse_modbus;
 pub mod sql_server;
 pub mod ssh;
 pub mod whois;
@@ -67,8 +62,6 @@ pub mod sites;
 #[cfg(not(target_arch = "wasm32"))]
 mod text;
 
-#[cfg(not(target_arch = "wasm32"))]
-pub mod capture;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod crawl;
@@ -82,13 +75,6 @@ pub mod dns;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod guest_content;
 
-#[cfg(not(target_arch = "wasm32"))]
-pub mod web_world;
 
-#[cfg(not(target_arch = "wasm32"))]
-pub mod world_thread;
 
-#[cfg(not(target_arch = "wasm32"))]
-pub mod zscaler;
 
-pub mod httpd;

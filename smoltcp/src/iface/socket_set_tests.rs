@@ -10,7 +10,7 @@ use crate::wire::Ipv4Address;
 
 fn socket() -> Socket {
     let pool = Pool::new(&Budget::unlimited(), 2048, 64);
-    Socket::new(64, 64, Budget::unlimited(), &pool)
+    Socket::new(64, 64, Budget::unlimited(), &pool).unwrap()
 }
 
 const LOCAL: (Ipv4Address, u16) = (Ipv4Address::new(192, 168, 1, 1), 4242);

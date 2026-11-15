@@ -102,18 +102,6 @@ impl<T> Id<T> {
         Id::new(self.index, generation)
     }
 
-    /// The id of the same slot and generation, read as an id of `U`: for
-    /// a crate that names a value kept in an arena whose value type it
-    /// cannot name, as this crate names a world's buffers
-    /// ([`BufferId`](crate::BufferId)) while the world keeps their arena.
-    /// The arena that gave the id out reads it back the same way.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        ensures result.slot_index() == self.slot_index(), result.slot_generation() == self.slot_generation()
-    ))]
-    pub const fn cast<U>(self) -> Id<U> {
-        Id::new(self.index, self.generation)
-    }
-
     /// An id that names nothing in any arena: its slot index is
     /// `u32::MAX`, one past the last slot an arena can have, since an
     /// arena has at most `u32::MAX` slots, numbered from zero. No arena

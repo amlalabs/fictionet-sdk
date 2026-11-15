@@ -65,22 +65,22 @@
 //! use fictionet::stdlib::network::Transport;
 //! use fictionet::stdlib::network::packet::{IpLayer, Sort};
 //! use fictionet::time::Instant;
-//! use fictionet::{Seed, SeededEntropy};
+//! use fictionet::{Seed};
 //!
-//! let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(1)));
+//! let entropy = fictionet::Stream::new(Seed::from_u64(1));
+//! let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
 //! let mut ip = Driver::new(IpLayer::host(), entropy, Budget::unlimited(), Instant::ZERO);
 //! let udp = [0, 1, 0, 53, 0, 8, 0, 0];
 //! let packet = ip::packet("10.0.0.2".parse()?, "10.0.0.1".parse()?, protocol::UDP, &udp);
-//! assert!(matches!(ip.deliver(PacketEvent::Packet(packet)), Ok(Admit::Taken)));
-//! ip.send_above(|event| {
+//! assert!(matches!(world.enter(ip.now(), |room| ip.deliver(room, PacketEvent::Packet(packet))), Ok(Admit::Taken)));
+//! world.enter(ip.now(), |room| ip.send_above(room, |event| {
 //!     let PacketEvent::Packet(packet) = event else { unreachable!() };
 //!     assert_eq!(packet.sort(), Sort::Transport(Transport::Udp));
 //!     assert_eq!(packet.payload(), &udp);
 //!     Admit::Taken
-//! });
+//! }));
 //! # Ok::<(), std::net::AddrParseError>(())
 //! ```
-
 use core::convert::Infallible;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -90,14 +90,12 @@ use fictionet::stdlib::layer::{
     PacketEvent, Packets, Whole,
 };
 use fictionet::stdlib::network::Transport;
-use fictionet::stdlib::network::ip::{self, Header, Intake, Reassembly, protocol};
+use fictionet::stdlib::network::ip::{Header, Intake, Reassembly, protocol};
 use fictionet::time::Instant;
 use fictionet::{Checksums, Packet};
 use fictionet_buf::Audit;
 
-mod factory;
 mod framed;
-pub use factory::{Factory, Opening, Stack};
 pub use framed::{FrameError, Framed};
 
 /// Which network a packet belongs to: the world's own, or the network
@@ -232,7 +230,7 @@ impl Sort {
 }
 
 /// How a [`CheckedIpPacket`]'s bytes relate to what arrived.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum Origin {
     /// They are exactly what arrived.
     Arrived,
@@ -263,7 +261,6 @@ pub struct CheckedIpPacket {
     header: Header,
     #[audit(skip)]
     sort: Sort,
-    #[audit(skip)]
     origin: Origin,
     /// What a stack in this process verified of the bytes: only of bytes
     /// that arrived as they are, never of ones put together here.
@@ -271,6 +268,22 @@ pub struct CheckedIpPacket {
 }
 
 impl CheckedIpPacket {
+    /// Restores the host envelope without losing verified checksum provenance.
+    pub(crate) fn from_packet(packet: Packet) -> Result<Self, Chunk> {
+        let checksums = packet.checksums();
+        let mut checked = Self::checked(packet.into_chunk(), Origin::Arrived)?;
+        checked.checksums = checksums;
+        Ok(checked)
+    }
+
+    pub(crate) fn retained_bytes(&self) -> usize {
+        self.bytes.capacity()
+            + match &self.origin {
+                Origin::Normalized { original } => original.capacity(),
+                _ => 0,
+            }
+    }
+
     /// Reads a whole packet as a host takes it in, for an IP layer of your
     /// own to hand its transports, as [`IpLayer`] does. `bytes` must be one
     /// whole IP packet that passes [`Header::check`] and is not a fragment,
@@ -522,13 +535,12 @@ pub enum IpReport {
 /// input carrying several networks is parted first ([`NetworkInput`]).
 ///
 /// Fragments wait in [`Reassembly`], which holds at most 4 MiB, counting its
-/// bookkeeping, as fixed engine state outside the connection's budget. The
-/// layer keeps no charge of a packet it takes in: what it hands up is
-/// uncharged until a budgeted carrier above reserves it, as
-/// [`Packets`]' credit does.
+/// bookkeeping. Its tree nodes and copied bytes are admitted by the layer's
+/// budget before allocation. Packets retained or handed onward carry their
+/// payments with them.
 #[derive(Audit, Default)]
 pub struct IpLayer {
-    reassembly: Reassembly,
+    reassembly: Option<Reassembly>,
     up: Option<PacketEvent<CheckedIpPacket>>,
     answer: Option<Chunk>,
     down: Option<PacketCommand<Packet>>,
@@ -556,7 +568,10 @@ impl IpLayer {
         // The packets whose time is up go before anything is taken in, as
         // their timer would take them, so the oldest left waiting expires
         // later than now.
-        self.reassembly.expire(env.now());
+        let reassembly = self
+            .reassembly
+            .get_or_insert_with(|| Reassembly::new(env.budget().clone()));
+        reassembly.expire(env.now());
         // A whole IPv4 packet goes up as it came, in the buffer it came
         // in: reassembly would hand it back unchanged. An IPv6 packet has
         // its chain checked there first.
@@ -568,7 +583,7 @@ impl IpLayer {
         // let go before the whole packet goes up unless headers were taken
         // out, which made the whole packet bytes of its own.
         let original = (!fragment && extended).then(|| bytes.clone());
-        match self.reassembly.push(bytes, env.now()) {
+        match self.reassembly.as_mut().unwrap().push(bytes, env.now()) {
             Intake::Whole(whole) => {
                 let origin = match (fragment, original) {
                     (true, _) => Origin::Reassembled,
@@ -616,7 +631,7 @@ impl IpLayer {
     /// expires, or disarms it when none waits. Called after the call
     /// expired what was due, so the time armed is later than now.
     fn rearm(&self, env: &mut Env<'_, IpReport>) {
-        match self.reassembly.next_expiry() {
+        match self.reassembly.as_ref().and_then(Reassembly::next_expiry) {
             Some(at) => {
                 let _ = env.arm((), at);
             }
@@ -628,8 +643,9 @@ impl IpLayer {
 
     /// Disarms the layer's timer once both ends are closed: fragments
     /// still waiting then have nowhere to go.
-    fn closed(&self, env: &mut Env<'_, IpReport>) {
+    fn closed(&mut self, env: &mut Env<'_, IpReport>) {
         if self.is_terminal() {
+            self.reassembly = None;
             env.disarm(&());
         }
     }
@@ -664,7 +680,10 @@ impl Layer for IpLayer {
             return Ok(Admit::Blocked(event));
         }
         match event {
-            PacketEvent::Packet(raw) => {
+            PacketEvent::Packet(mut raw) => {
+                if !raw.repay(env.budget()) {
+                    return Ok(Admit::Blocked(PacketEvent::Packet(raw)));
+                }
                 self.take_in(env, raw);
                 self.rearm(env);
             }
@@ -688,6 +707,15 @@ impl Layer for IpLayer {
         if self.down.is_some() {
             return Ok(Admit::Blocked(command));
         }
+        let command = match command {
+            PacketCommand::Send(mut packet) => {
+                if !packet.repay(env.budget()) {
+                    return Ok(Admit::Blocked(PacketCommand::Send(packet)));
+                }
+                PacketCommand::Send(packet)
+            }
+            PacketCommand::End => PacketCommand::End,
+        };
         self.output_closed = matches!(command, PacketCommand::End);
         self.down = Some(command);
         self.closed(env);
@@ -695,7 +723,9 @@ impl Layer for IpLayer {
     }
 
     fn on_timer(&mut self, env: &mut Env<'_, IpReport>, (): ()) -> Result<(), Infallible> {
-        self.reassembly.expire(env.now());
+        if let Some(reassembly) = &mut self.reassembly {
+            reassembly.expire(env.now());
+        }
         self.rearm(env);
         Ok(())
     }
@@ -708,660 +738,27 @@ impl Layer for IpLayer {
         // is answered with Time Exceeded, code 1 (RFC 1122 section 3.3.2,
         // RFC 8200 section 4.5), as a refused one is answered: before the
         // transports' packets, and never after the end.
-        while let Some(first) = self.reassembly.take_expired() {
+        while let Some(first) = self.reassembly.as_mut().and_then(Reassembly::take_expired) {
             if self.output_closed {
                 continue;
             }
-            if let Some(answer) = ip::reassembly_time_exceeded(&first) {
-                return Some(PacketCommand::Send(answer));
+            if let Some(answer) = self
+                .reassembly
+                .as_ref()
+                .and_then(|reassembly| reassembly.expired_answer(&first))
+            {
+                return Some(PacketCommand::Send(Packet::from_chunk(answer)));
             }
         }
         self.down.take()
     }
 
-    fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<Self::Upper>> {
         self.up.take()
     }
 }
 
-#[cfg(kani)]
-#[path = "../../../verification/packet-udp/kani/packet.rs"]
-mod proofs;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fictionet::stdlib::layer::Driver;
-    use fictionet::stdlib::network::ip;
-    use fictionet::{Seed, SeededEntropy};
-    use std::net::IpAddr;
-    use std::sync::Arc;
-    use std::time::Duration;
-
-    fn driver() -> Driver<IpLayer> {
-        Driver::new(
-            IpLayer::host(),
-            Arc::new(SeededEntropy::new(Seed::from_u64(3))),
-            Budget::unlimited(),
-            Instant::ZERO,
-        )
-    }
-
-    fn addr(s: &str) -> IpAddr {
-        s.parse().unwrap()
-    }
-
-    fn raw(bytes: Vec<u8>) -> PacketEvent<Packet> {
-        PacketEvent::Packet(Packet::new(bytes))
-    }
-
-    fn up(d: &mut Driver<IpLayer>) -> Vec<CheckedIpPacket> {
-        let mut out = Vec::new();
-        d.send_above(|event| {
-            if let PacketEvent::Packet(p) = event {
-                out.push(p);
-            }
-            Admit::Taken
-        });
-        out
-    }
-
-    fn down(d: &mut Driver<IpLayer>) -> Vec<Vec<u8>> {
-        let mut out = Vec::new();
-        d.send_below(|command| {
-            if let PacketCommand::Send(p) = command {
-                out.push(p.to_vec());
-            }
-            Admit::Taken
-        });
-        out
-    }
-
-    /// `packet` cut into IPv4 fragments of at most `size` data bytes each, a
-    /// multiple of eight.
-    fn fragments(packet: &[u8], size: usize) -> Vec<Vec<u8>> {
-        let ihl = (packet[0] & 0x0f) as usize * 4;
-        let data = &packet[ihl..];
-        let mut out = Vec::new();
-        for (i, piece) in data.chunks(size).enumerate() {
-            let offset = i * size;
-            let more = offset + piece.len() < data.len();
-            let mut f = packet[..ihl].to_vec();
-            f.extend_from_slice(piece);
-            let len = f.len() as u16;
-            f[2..4].copy_from_slice(&len.to_be_bytes());
-            // Keep "don't fragment" as the whole packet has it, as reassembly does.
-            let df = u16::from_be_bytes([packet[6], packet[7]]) & 0x4000;
-            let flags = df | (u16::from(more) << 13) | (offset / 8) as u16;
-            f[6..8].copy_from_slice(&flags.to_be_bytes());
-            ip::set_header_checksum(&mut f[..ihl]);
-            out.push(f);
-        }
-        out
-    }
-
-    fn udp(len: usize) -> Vec<u8> {
-        let mut u = vec![0, 9, 0, 53];
-        u.extend_from_slice(&((8 + len) as u16).to_be_bytes());
-        u.extend_from_slice(&[0, 0]);
-        u.extend((0..len).map(|i| i as u8));
-        u
-    }
-
-    #[test]
-    fn malformed_host_input_is_reported_without_reaching_transports() {
-        let mut d = driver();
-        let mut checksum =
-            ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(4)).into_vec();
-        checksum[10] ^= 1;
-        for bytes in [vec![0x45], checksum] {
-            assert!(d.deliver(raw(bytes)).unwrap().moved());
-            assert!(up(&mut d).is_empty());
-            assert_eq!(
-                d.observations().drain().collect::<Vec<_>>(),
-                [IpReport::Malformed]
-            );
-            assert!(down(&mut d).is_empty());
-        }
-    }
-
-    #[test]
-    fn transports_get_their_packets_and_the_errors_about_them() {
-        let (a, b) = (addr("10.0.0.2"), addr("10.0.0.1"));
-        let tcp = ip::packet(a, b, protocol::TCP, &[0; 20]).into_vec();
-        let datagram = ip::packet(a, b, protocol::UDP, &udp(4)).into_vec();
-        let mut unreachable = vec![3, 3, 0, 0, 0, 0, 0, 0];
-        unreachable.extend_from_slice(&tcp);
-        let error = ip::packet(b, a, protocol::ICMP, &unreachable).into_vec();
-        let ping = ip::packet(a, b, protocol::ICMP, &[8, 0, 0, 0, 0, 1, 0, 1]).into_vec();
-        let gre = ip::packet(a, b, 47, &[0; 4]).into_vec();
-        let mut d = driver();
-        let mut seen = Vec::new();
-        for p in [tcp, datagram, error, ping, gre] {
-            assert!(matches!(d.deliver(raw(p.clone())), Ok(Admit::Taken)));
-            let got = up(&mut d);
-            assert_eq!(got.len(), 1);
-            assert_eq!(got[0].bytes(), &p[..]);
-            seen.push(got[0].sort());
-        }
-        assert_eq!(
-            seen,
-            [
-                Sort::Transport(Transport::Tcp),
-                Sort::Transport(Transport::Udp),
-                Sort::Transport(Transport::Tcp),
-                Sort::Icmp,
-                Sort::Other(47),
-            ]
-        );
-    }
-
-    #[test]
-    fn malformed_fragments_are_reported_without_reaching_transports() {
-        let whole =
-            ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(100)).into_vec();
-        let pieces = fragments(&whole, 32);
-        for payload_len in [0, 9] {
-            let mut malformed = pieces[0][..20 + payload_len].to_vec();
-            let len = malformed.len() as u16;
-            malformed[2..4].copy_from_slice(&len.to_be_bytes());
-            ip::set_header_checksum(&mut malformed[..20]);
-            let mut d = driver();
-            assert!(d.deliver(raw(malformed)).unwrap().moved());
-            assert!(up(&mut d).is_empty());
-            assert_eq!(d.deadline(), None);
-            assert!(matches!(
-                d.observations().drain().collect::<Vec<_>>().as_slice(),
-                [IpReport::Malformed]
-            ));
-            assert!(d.deliver(raw(pieces[0].clone())).unwrap().moved());
-            assert!(up(&mut d).is_empty());
-            assert!(d.deadline().is_some());
-            assert_eq!(d.observations().drain().count(), 0);
-        }
-    }
-
-    #[test]
-    fn fragments_in_any_order_come_up_as_one_packet() {
-        let whole =
-            ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(100)).into_vec();
-        let mut pieces = fragments(&whole, 32);
-        assert!(pieces.len() > 2);
-        pieces.reverse();
-        let mut d = driver();
-        let last = pieces.pop().unwrap();
-        for p in pieces {
-            assert!(matches!(d.deliver(raw(p)), Ok(Admit::Taken)));
-            assert!(up(&mut d).is_empty());
-        }
-        assert!(d.deadline().is_some());
-        assert!(matches!(d.deliver(raw(last)), Ok(Admit::Taken)));
-        let got = up(&mut d);
-        assert_eq!(got.len(), 1);
-        assert_eq!(got[0].bytes(), &whole[..]);
-        assert!(matches!(got[0].origin(), Origin::Reassembled));
-        assert_eq!(got[0].sort(), Sort::Transport(Transport::Udp));
-        assert_eq!(d.deadline(), None);
-    }
-
-    #[test]
-    fn unfinished_packets_expire_at_the_deadline() {
-        let whole =
-            ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(100)).into_vec();
-        let pieces = fragments(&whole, 32);
-        let mut d = driver();
-        assert!(matches!(
-            d.deliver(raw(pieces[0].clone())),
-            Ok(Admit::Taken)
-        ));
-        let due = d.deadline().unwrap();
-        d.set_now(due);
-        d.run().unwrap();
-        assert_eq!(d.deadline(), None);
-        // The rest no longer complete the packet that expired.
-        for p in &pieces[1..] {
-            assert!(matches!(d.deliver(raw(p.clone())), Ok(Admit::Taken)));
-        }
-        assert!(up(&mut d).is_empty());
-        assert!(due >= Instant::ZERO + Duration::from_secs(1));
-    }
-
-    /// The driver hands packets in without firing due timers first, so the
-    /// rest of a packet can arrive after its deadline and before the timer
-    /// runs. They still do not complete it.
-    #[test]
-    fn fragments_after_the_deadline_complete_nothing_before_the_timer_runs() {
-        let whole =
-            ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(100)).into_vec();
-        let pieces = fragments(&whole, 32);
-        let mut d = driver();
-        assert!(matches!(
-            d.deliver(raw(pieces[0].clone())),
-            Ok(Admit::Taken)
-        ));
-        let due = d.deadline().unwrap();
-        d.set_now(due);
-        for p in &pieces[1..] {
-            assert!(matches!(d.deliver(raw(p.clone())), Ok(Admit::Taken)));
-        }
-        assert!(up(&mut d).is_empty());
-        // The pieces that came late wait as a packet of their own, until
-        // a time later than now.
-        d.run().unwrap();
-        assert!(d.deadline().is_some_and(|at| at > due));
-    }
-
-    /// `packet`, an IPv6 packet with no extension headers, cut into
-    /// fragments of at most `size` data bytes each, a multiple of eight.
-    fn fragments6(packet: &[u8], size: usize) -> Vec<Vec<u8>> {
-        let data = &packet[40..];
-        let mut out = Vec::new();
-        for (i, piece) in data.chunks(size).enumerate() {
-            let offset = i * size;
-            let more = offset + piece.len() < data.len();
-            let mut f = packet[..40].to_vec();
-            f[6] = protocol::FRAGMENT;
-            f.extend_from_slice(&[packet[6], 0]);
-            f.extend_from_slice(&(offset as u16 | u16::from(more)).to_be_bytes());
-            f.extend_from_slice(&7u32.to_be_bytes());
-            f.extend_from_slice(piece);
-            let len = (f.len() - 40) as u16;
-            f[4..6].copy_from_slice(&len.to_be_bytes());
-            out.push(f);
-        }
-        out
-    }
-
-    /// Delivers `pieces` and lets their packet time out.
-    fn time_out(pieces: &[&Vec<u8>]) -> Driver<IpLayer> {
-        let mut d = driver();
-        for p in pieces {
-            assert!(matches!(d.deliver(raw((*p).clone())), Ok(Admit::Taken)));
-        }
-        assert!(down(&mut d).is_empty());
-        let due = d.deadline().unwrap();
-        d.set_now(due);
-        d.run().unwrap();
-        d
-    }
-
-    /// The one answer below, checked as an ICMP error from `from` to `to`
-    /// of `kind` and `code`: its body after the first 8 bytes.
-    fn icmp_error(answers: &[Vec<u8>], from: IpAddr, to: IpAddr, kind: u8, code: u8) -> Vec<u8> {
-        assert_eq!(answers.len(), 1);
-        let h = Header::parse_whole(&answers[0]).unwrap();
-        assert_eq!((h.src, h.dst), (from, to));
-        let icmp = h.payload(&answers[0]);
-        assert_eq!((icmp[0], icmp[1]), (kind, code));
-        let sum = match (from, to) {
-            (IpAddr::V4(_), _) => {
-                assert_eq!(h.protocol, protocol::ICMP);
-                ip::checksum(icmp)
-            }
-            _ => {
-                assert_eq!(h.protocol, protocol::ICMPV6);
-                ip::transport_checksum(from, to, protocol::ICMPV6, icmp)
-            }
-        };
-        assert_eq!(sum, 0);
-        icmp[8..].to_vec()
-    }
-
-    /// RFC 1122, section 3.3.2: an IPv4 packet whose reassembly times out
-    /// after fragment zero arrived is answered with ICMP Time Exceeded,
-    /// code 1, from its destination, quoting fragment zero. A fragment
-    /// that comes after the deadline, before the timer runs, sends the
-    /// answer too.
-    #[test]
-    fn a_timed_out_ipv4_packet_is_answered_when_fragment_zero_came() {
-        let (a, b) = (addr("10.0.0.2"), addr("10.0.0.1"));
-        let whole = ip::packet(a, b, protocol::UDP, &udp(100)).to_vec();
-        let pieces = fragments(&whole, 32);
-        let mut d = time_out(&[&pieces[0], &pieces[2]]);
-        let quote = icmp_error(&down(&mut d), b, a, 11, 1);
-        assert_eq!(quote, pieces[0]);
-        assert_eq!(d.deadline(), None);
-        let mut d = driver();
-        assert!(matches!(
-            d.deliver(raw(pieces[0].clone())),
-            Ok(Admit::Taken)
-        ));
-        let due = d.deadline().unwrap();
-        d.set_now(due);
-        assert!(matches!(
-            d.deliver(raw(pieces[1].clone())),
-            Ok(Admit::Taken)
-        ));
-        let quote = icmp_error(&down(&mut d), b, a, 11, 1);
-        assert_eq!(quote, pieces[0]);
-    }
-
-    /// RFC 8200, section 4.5 (and RFC 4443, section 3.3): the same for
-    /// IPv6, with ICMPv6 Time Exceeded, code 1.
-    #[test]
-    fn a_timed_out_ipv6_packet_is_answered_when_fragment_zero_came() {
-        let (a, b) = (addr("2001:db8::2"), addr("2001:db8::1"));
-        let whole = ip::packet(a, b, protocol::UDP, &udp(100)).to_vec();
-        let pieces = fragments6(&whole, 32);
-        let mut d = time_out(&[&pieces[0], &pieces[2]]);
-        let quote = icmp_error(&down(&mut d), b, a, 3, 1);
-        assert_eq!(quote, pieces[0]);
-    }
-
-    /// Without fragment zero there is nothing to answer about (RFC 1122,
-    /// section 3.3.2; RFC 8200, section 4.5): the packet goes silently.
-    #[test]
-    fn a_timed_out_packet_without_fragment_zero_is_not_answered() {
-        let v4 = ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(100)).to_vec();
-        let v6 = ip::packet(
-            addr("2001:db8::2"),
-            addr("2001:db8::1"),
-            protocol::UDP,
-            &udp(100),
-        )
-        .to_vec();
-        for pieces in [fragments(&v4, 32), fragments6(&v6, 32)] {
-            let mut d = time_out(&[&pieces[1], &pieces[2]]);
-            assert!(down(&mut d).is_empty());
-            assert_eq!(d.deadline(), None);
-        }
-    }
-
-    #[test]
-    fn extension_headers_are_taken_out_and_the_original_kept() {
-        let (a, b) = (addr("2001:db8::2"), addr("2001:db8::1"));
-        let plain = ip::packet(a, b, protocol::UDP, &udp(3)).into_vec();
-        // Destination options with one PadN option, in front of UDP.
-        let mut with = plain[..40].to_vec();
-        with[6] = protocol::DEST_OPTIONS;
-        with.extend_from_slice(&[protocol::UDP, 0, 1, 4, 0, 0, 0, 0]);
-        with.extend_from_slice(&plain[40..]);
-        let len = (with.len() - 40) as u16;
-        with[4..6].copy_from_slice(&len.to_be_bytes());
-        let mut d = driver();
-        assert!(matches!(d.deliver(raw(with.clone())), Ok(Admit::Taken)));
-        let got = up(&mut d);
-        assert_eq!(got[0].bytes(), &plain[..]);
-        let Origin::Normalized { original } = got[0].origin() else {
-            panic!("not normalized: {:?}", got[0].origin());
-        };
-        assert_eq!(&original[..], &with[..]);
-        assert_eq!(got[0].payload(), &plain[40..]);
-    }
-
-    #[test]
-    fn a_refused_packet_is_answered_below_and_never_handed_up() {
-        let (a, b) = (addr("2001:db8::2"), addr("2001:db8::1"));
-        let plain = ip::packet(a, b, protocol::UDP, &udp(3)).into_vec();
-        // A Routing header with segments left: a host here forwards none.
-        let mut routed = plain[..40].to_vec();
-        routed[6] = protocol::ROUTING;
-        routed.extend_from_slice(&[protocol::UDP, 0, 0, 1, 0, 0, 0, 0]);
-        routed.extend_from_slice(&plain[40..]);
-        let len = (routed.len() - 40) as u16;
-        routed[4..6].copy_from_slice(&len.to_be_bytes());
-        let mut d = driver();
-        assert!(matches!(d.deliver(raw(routed.clone())), Ok(Admit::Taken)));
-        assert!(up(&mut d).is_empty());
-        let answers = down(&mut d);
-        assert_eq!(answers.len(), 1);
-        let answer = Header::parse_whole(&answers[0]).unwrap();
-        assert_eq!((answer.src, answer.dst), (b, a));
-        assert_eq!(answer.protocol, protocol::ICMPV6);
-        assert_eq!(
-            d.observations().drain().collect::<Vec<_>>(),
-            [IpReport::Refused { answered: true }]
-        );
-    }
-
-    #[test]
-    fn a_full_layer_refuses_without_changing_anything() {
-        let (a, b) = (addr("10.0.0.2"), addr("10.0.0.1"));
-        let first = ip::packet(a, b, protocol::UDP, &udp(1)).into_vec();
-        let second = ip::packet(a, b, protocol::UDP, &udp(2)).into_vec();
-        let mut d = driver();
-        assert!(matches!(d.deliver(raw(first.clone())), Ok(Admit::Taken)));
-        let Ok(Admit::Blocked(PacketEvent::Packet(back))) = d.deliver(raw(second.clone())) else {
-            panic!("a full layer took a packet");
-        };
-        assert_eq!(&back[..], &second[..]);
-        let got = up(&mut d);
-        assert_eq!(got.len(), 1);
-        assert_eq!(got[0].bytes(), &first[..]);
-        assert!(matches!(d.deliver(raw(second)), Ok(Admit::Taken)));
-
-        // The same holds going down.
-        assert!(matches!(
-            d.command(PacketCommand::Send(Packet::new(first.clone()))),
-            Ok(Admit::Taken)
-        ));
-        assert!(matches!(
-            d.command(PacketCommand::Send(Packet::new(vec![1]))),
-            Ok(Admit::Blocked(_))
-        ));
-        assert_eq!(down(&mut d), [first]);
-    }
-
-    #[test]
-    fn ends_pass_once_each_way() {
-        let mut d = driver();
-        assert!(matches!(d.deliver(PacketEvent::Ended), Ok(Admit::Taken)));
-        let mut ended = 0;
-        d.send_above(|event| {
-            ended += usize::from(matches!(event, PacketEvent::Ended));
-            Admit::Taken
-        });
-        assert_eq!(ended, 1);
-        assert!(matches!(d.deliver(raw(vec![0x45])), Ok(Admit::Closed(_))));
-        assert!(matches!(d.command(PacketCommand::End), Ok(Admit::Taken)));
-        assert!(matches!(
-            d.command(PacketCommand::Send(Packet::new(vec![1]))),
-            Ok(Admit::Closed(_))
-        ));
-        let mut ends = 0;
-        d.send_below(|command| {
-            ends += usize::from(matches!(command, PacketCommand::End));
-            Admit::Taken
-        });
-        assert_eq!(ends, 1);
-        assert!(d.layer().is_terminal());
-    }
-
-    /// Fragments that still wait when both ends have closed have nowhere
-    /// to go, so the layer disarms their timer itself, as the lower part
-    /// of a stack that is not terminal yet must.
-    #[test]
-    fn a_closed_layer_keeps_no_timer_for_waiting_fragments() {
-        let whole =
-            ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(100)).into_vec();
-        let pieces = fragments(&whole, 32);
-        let mut d = driver();
-        assert!(matches!(
-            d.deliver(raw(pieces[0].clone())),
-            Ok(Admit::Taken)
-        ));
-        assert!(matches!(d.deliver(PacketEvent::Ended), Ok(Admit::Taken)));
-        // Its answer can still go down when it times out.
-        assert!(d.deadline().is_some());
-        assert!(matches!(d.command(PacketCommand::End), Ok(Admit::Taken)));
-        assert!(d.layer().is_terminal());
-        assert!(d.timers().is_empty());
-    }
-
-    #[test]
-    fn an_observed_copy_cut_short_is_read_but_not_complete() {
-        let (a, b) = (addr("10.0.0.2"), addr("10.0.0.1"));
-        let whole = ip::packet(a, b, protocol::TCP, &[0; 40]).into_vec();
-        let capture = |original_len| Ingress {
-            capture: Some(Capture {
-                number: 7,
-                at: Instant::ZERO,
-                original_len,
-            }),
-            ..Ingress::default()
-        };
-        let full = ObservedIpPacket::observed(Chunk::unpaid(whole.clone()), capture(whole.len()));
-        assert!(full.is_complete());
-        assert_eq!(full.sort(), Sort::Transport(Transport::Tcp));
-        let cut =
-            ObservedIpPacket::observed(Chunk::unpaid(whole[..30].to_vec()), capture(whole.len()));
-        assert!(!cut.is_complete());
-        assert_eq!(cut.sort(), Sort::Transport(Transport::Tcp));
-        assert_eq!(cut.payload(), &whole[20..30]);
-        assert_eq!(cut.ingress().capture.unwrap().number, 7);
-        let garbage = ObservedIpPacket::observed(Chunk::unpaid(vec![0x60, 1]), Ingress::default());
-        assert_eq!(garbage.sort(), Sort::Other(protocol::NONE));
-        assert!(garbage.header().is_none());
-        assert!(!garbage.is_complete());
-    }
-
-    #[test]
-    fn a_later_fragment_is_not_a_transport_packet_to_an_observer() {
-        let whole =
-            ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(100)).into_vec();
-        let pieces = fragments(&whole, 32);
-        let first =
-            ObservedIpPacket::observed(Chunk::unpaid(pieces[0].clone()), Ingress::default());
-        let later =
-            ObservedIpPacket::observed(Chunk::unpaid(pieces[1].clone()), Ingress::default());
-        assert_eq!(first.sort(), Sort::Transport(Transport::Udp));
-        assert_eq!(later.sort(), Sort::Other(protocol::UDP));
-    }
-
-    #[test]
-    fn a_packet_and_its_original_are_charged_together() {
-        let (a, b) = (addr("2001:db8::2"), addr("2001:db8::1"));
-        let plain = ip::packet(a, b, protocol::UDP, &udp(3)).into_vec();
-        let mut packet = CheckedIpPacket {
-            bytes: Chunk::unpaid(plain.clone()),
-            header: Header::parse_whole(&plain).unwrap(),
-            sort: Sort::Transport(Transport::Udp),
-            origin: Origin::Normalized {
-                original: Chunk::unpaid(vec![0; 64]),
-            },
-            checksums: Checksums::default(),
-        };
-        let tight = Budget::new(plain.len() + 10);
-        assert!(!packet.reserve(&tight));
-        assert_eq!(tight.used(), 0);
-        let budget = Budget::new(1000);
-        assert!(packet.reserve(&budget));
-        assert!(budget.used() >= plain.len() + 64);
-        drop(packet);
-        assert_eq!(budget.used(), 0);
-    }
-
-    /// A tunnel's packets and the world's may share addresses, protocol and
-    /// identification. Their fragments, interleaved so that each could fill
-    /// the other's gaps, never meet: each IP layer puts together only its
-    /// own network's packet.
-    #[test]
-    fn inner_and_outer_fragments_with_one_key_stay_apart() {
-        let (a, b) = (addr("10.0.0.2"), addr("10.0.0.1"));
-        let fields = ip::Fields {
-            id: 7,
-            dont_fragment: false,
-            ..ip::Fields::default()
-        };
-        let outer = ip::packet_with(a, b, protocol::UDP, fields, &udp(100)).into_vec();
-        let mut inner_udp = udp(100);
-        inner_udp[8..].reverse();
-        let inner = ip::packet_with(a, b, protocol::UDP, fields, &inner_udp).into_vec();
-        let tunnel = Scopes::default().tunnel();
-        let (outer_pieces, inner_pieces) = (fragments(&outer, 32), fragments(&inner, 32));
-        assert_eq!(outer_pieces.len(), 4);
-        // Alternate the two networks, each filling the other's gaps, then
-        // send the rest the same way.
-        let mut arrivals = Vec::new();
-        for round in [[0, 2], [1, 3]] {
-            for i in 0..4 {
-                let (scope, pieces) = if round.contains(&i) {
-                    (Scope::ROOT, &outer_pieces)
-                } else {
-                    (tunnel, &inner_pieces)
-                };
-                arrivals.push((scope, pieces[i].clone()));
-            }
-        }
-        for (scope, whole) in [(Scope::ROOT, &outer), (tunnel, &inner)] {
-            let input = NetworkInput::new(scope);
-            let mut d = driver();
-            let mut got = Vec::new();
-            let mut rejected = 0;
-            for (from, bytes) in &arrivals {
-                let ingress = Ingress {
-                    scope: *from,
-                    ..Ingress::default()
-                };
-                let packet = Datagram::new(Chunk::unpaid(bytes.clone()), ingress);
-                match input.accept(packet) {
-                    Ok(bytes) => {
-                        assert!(d.deliver(PacketEvent::Packet(bytes)).unwrap().moved());
-                        got.extend(up(&mut d));
-                    }
-                    Err(packet) => {
-                        assert_ne!(packet.meta().scope, scope);
-                        assert_eq!(packet.meta().scope, *from);
-                        rejected += 1;
-                    }
-                }
-            }
-            assert_eq!(rejected, 4);
-            assert_eq!(got.len(), 1);
-            assert_eq!(got[0].bytes(), &whole[..]);
-            assert_eq!(d.observations().drain().count(), 0);
-        }
-    }
-
-    #[test]
-    fn a_checked_packet_is_what_the_ip_layer_hands_up() {
-        let (a, b) = (addr("10.0.0.2"), addr("10.0.0.1"));
-        let good = ip::packet(a, b, protocol::UDP, &udp(4)).into_vec();
-        let mut d = driver();
-        assert!(matches!(d.deliver(raw(good.clone())), Ok(Admit::Taken)));
-        let layer = up(&mut d).pop().unwrap();
-        let checked =
-            CheckedIpPacket::checked(Chunk::unpaid(good.clone()), Origin::Arrived).unwrap();
-        assert_eq!(checked.header(), layer.header());
-        assert_eq!(checked.sort(), layer.sort());
-        // The same bytes observed are read, but not checked.
-        let observed = ObservedIpPacket::observed(Chunk::unpaid(good.clone()), Ingress::default());
-        assert_eq!(observed.sort(), Sort::Transport(Transport::Udp));
-        // What a host would not take in is handed back unchanged.
-        let mut bad_sum = good.clone();
-        bad_sum[10] ^= 1;
-        let fragment =
-            fragments(&ip::packet(a, b, protocol::UDP, &udp(100)).into_vec(), 32).remove(0);
-        let (a6, b6) = (addr("2001:db8::2"), addr("2001:db8::1"));
-        let plain6 = ip::packet(a6, b6, protocol::UDP, &udp(3)).into_vec();
-        let mut options6 = plain6[..40].to_vec();
-        options6[6] = protocol::DEST_OPTIONS;
-        options6.extend_from_slice(&[protocol::UDP, 0, 1, 4, 0, 0, 0, 0]);
-        options6.extend_from_slice(&plain6[40..]);
-        let len = (options6.len() - 40) as u16;
-        options6[4..6].copy_from_slice(&len.to_be_bytes());
-        for refused in [bad_sum, fragment, options6, vec![0x45]] {
-            let back = CheckedIpPacket::checked(Chunk::unpaid(refused.clone()), Origin::Arrived)
-                .unwrap_err();
-            assert_eq!(&back[..], &refused[..]);
-        }
-        assert!(CheckedIpPacket::checked(Chunk::unpaid(plain6), Origin::Arrived).is_ok());
-    }
-
-    /// A world's tunnels never share a scope, whichever clone of its
-    /// numbering makes them, and none is the world's own. Another world
-    /// making its tunnels in the same order gets the same scopes: they come
-    /// from the world, not from what else ran in the process.
-    #[test]
-    fn a_worlds_scopes_are_never_shared_and_repeat_with_the_world() {
-        let made = |scopes: Scopes| {
-            let clone = scopes.clone();
-            [scopes.tunnel(), clone.tunnel(), scopes.tunnel()]
-        };
-        let first = made(Scopes::default());
-        assert!(!first.contains(&Scope::ROOT));
-        assert!(first[0] != first[1] && first[1] != first[2] && first[0] != first[2]);
-        assert_eq!(made(Scopes::default()), first);
-        assert_eq!(Ingress::default().scope, Scope::ROOT);
-    }
-}

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use fictionet::stdlib::layer::{
     Admit, ByteStream, ChargedBytes, Chunk, Env, Handoff, Handover, Layer, Side, StreamCommand,
-    StreamEvent, Successor, Switch, Top,
+    StreamEvent, Switch, Top,
 };
 use fictionet::stdlib::protocols::http2::PREFACE;
 
@@ -16,19 +16,13 @@ use fictionet_buf::Audit;
 
 /// What serves a connection once its version is known: HTTP/1, which may
 /// hand on to a tunnel or to HTTP/2, or HTTP/2 from the start.
-pub type Versions = Side<Switch<Http1, Upgraded>, Http2Server>;
+pub type Versions<H1 = Switch<Http1, Upgraded>, H2 = Http2Server> = Side<H1, H2>;
 
 /// HTTP for one connection, as [`http_for`](super::http_for) makes it: over
 /// TLS, the version ALPN chose; without TLS, [`Detect`] until the version
 /// is known, then that version's server.
-/// [`serve_connection`](super::serve_connection) runs it.
+/// [`serve_http`](crate::run::serve_http) runs it.
 pub type Http = Side<Versions, Switch<Detect, Versions>>;
-
-impl Successor<Versions> for Versions {
-    fn succeed(versions: Versions) -> Versions {
-        versions
-    }
-}
 
 /// Makes the server for the version [`Detect`] chose, once the client's
 /// first bytes chose it: a connection makes only the server it uses.
@@ -37,13 +31,17 @@ impl Successor<Versions> for Versions {
 /// them. [`Servers`] is the pair [`http_for`](super::http_for) uses, both
 /// made from one handler and one set of options.
 pub trait MakeVersion: Sized {
-    /// HTTP/1, which may hand on to a tunnel or to HTTP/2.
-    fn http1(self) -> Switch<Http1, Upgraded>;
-    /// HTTP/2 from the start.
-    fn http2(self) -> Http2Server;
+    /// The HTTP/1 stack, including any upgrade policy.
+    type Http1: Layer<Lower = ByteStream, Upper = Top>;
+    /// The HTTP/2 stack.
+    type Http2: Layer<Lower = ByteStream, Upper = Top>;
+    /// Makes the HTTP/1 stack.
+    fn http1(self) -> Self::Http1;
+    /// Makes the HTTP/2 stack.
+    fn http2(self) -> Self::Http2;
 
     /// The server for one version: HTTP/2 with `h2`, else HTTP/1.
-    fn version(self, h2: bool) -> Versions {
+    fn version(self, h2: bool) -> Versions<Self::Http1, Self::Http2> {
         if h2 {
             Side::Upper(self.http2())
         } else {
@@ -53,16 +51,20 @@ pub trait MakeVersion: Sized {
 }
 
 /// One factory per version: only the chosen one runs.
-impl<H1, H2> MakeVersion for (H1, H2)
+impl<H1, H2, L1, L2> MakeVersion for (H1, H2)
 where
-    H1: FnOnce() -> Switch<Http1, Upgraded>,
-    H2: FnOnce() -> Http2Server,
+    H1: FnOnce() -> L1,
+    H2: FnOnce() -> L2,
+    L1: Layer<Lower = ByteStream, Upper = Top>,
+    L2: Layer<Lower = ByteStream, Upper = Top>,
 {
-    fn http1(self) -> Switch<Http1, Upgraded> {
+    type Http1 = L1;
+    type Http2 = L2;
+    fn http1(self) -> L1 {
         (self.0)()
     }
 
-    fn http2(self) -> Http2Server {
+    fn http2(self) -> L2 {
         (self.1)()
     }
 }
@@ -115,79 +117,17 @@ pub struct Detect<S = Servers> {
     peer_ended: bool,
     out: Option<StreamCommand>,
     closed: bool,
-    /// The rule an exploration broke, if any.
-    #[cfg(feature = "explore")]
-    #[audit(skip)]
-    control: DetectControl,
 }
 
-/// One rule of [`Detect`] broken, or none. Only builds with the `explore`
-/// feature have it; every other build runs the rules as they are.
-#[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum DetectControl {
-    /// Every rule as it is.
-    #[default]
-    Correct,
-    /// The byte that decides is read into the first bytes but left in the
-    /// rest of the delivery too, so it is read twice.
-    LeaveDecidingByte,
-    /// The handover drops the first bytes it read.
-    DropFirstBytes,
-}
 
-/// The complete detector state for finite exploration. The factory is
-/// included. The first-bytes deadline, once armed, is in the stack's
-/// timers, which the explorer keys itself.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct DetectKey<S> {
-    first: Option<crate::stdlib::layer::ChargedBytesKey>,
-    timeout: Option<Duration>,
-    servers: Option<S>,
-    chosen: Option<bool>,
-    peer_ended: bool,
-    end_pending: bool,
-    closed: bool,
-    control: DetectControl,
-}
 
-#[cfg(feature = "explore")]
-impl<S: Clone> Detect<S> {
-    /// Captures every field, including storage and its charge. Detect only
-    /// queues an end; a new kind of output must extend this key first.
-    pub fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> DetectKey<S> {
-        let end_pending = match &self.out {
-            None => false,
-            Some(StreamCommand::End) => true,
-            Some(_) => unreachable!("detector output needs a complete exploration key"),
-        };
-        DetectKey {
-            first: self
-                .first
-                .as_ref()
-                .map(|first| first.exploration_key(storage)),
-            timeout: self.timeout,
-            servers: self.servers.clone(),
-            chosen: self.chosen,
-            peer_ended: self.peer_ended,
-            end_pending,
-            closed: self.closed,
-            control: self.control,
-        }
-    }
 
-    /// Breaks one rule of the detector, for an exploration that must then
-    /// find the property it keeps broken.
-    pub fn exploration_control(&mut self, control: DetectControl) {
-        self.control = control;
-    }
-}
-
-impl<H1, H2> Detect<(H1, H2)>
+impl<H1, H2, L1, L2> Detect<(H1, H2)>
 where
-    H1: FnOnce() -> Switch<Http1, Upgraded>,
-    H2: FnOnce() -> Http2Server,
+    H1: FnOnce() -> L1,
+    H2: FnOnce() -> L2,
+    L1: Layer<Lower = ByteStream, Upper = Top>,
+    L2: Layer<Lower = ByteStream, Upper = Top>,
 {
     /// Reads the first bytes, for at most `timeout` from the first call,
     /// then makes the version they chose: HTTP/1 with `http1`, HTTP/2 with
@@ -209,8 +149,6 @@ impl<S: MakeVersion> Detect<S> {
             peer_ended: false,
             out: None,
             closed: false,
-            #[cfg(feature = "explore")]
-            control: DetectControl::Correct,
         }
     }
 
@@ -266,13 +204,6 @@ impl<S: MakeVersion> Detect<S> {
                     return Admit::Closed(StreamEvent::Data(chunk));
                 };
                 self.chosen = chosen;
-                #[cfg(feature = "explore")]
-                let taken = if self.control == DetectControl::LeaveDecidingByte && chosen.is_some()
-                {
-                    taken - 1
-                } else {
-                    taken
-                };
                 chunk.advance(taken);
                 if chunk.is_empty() {
                     Admit::Taken
@@ -344,7 +275,7 @@ impl<S: MakeVersion> Layer for Detect<S> {
         self.out.take()
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 
@@ -370,15 +301,11 @@ fn scan(first: &mut Vec<u8>, bytes: &[u8]) -> (usize, Option<bool>) {
     (bytes.len(), None)
 }
 
-/// Bounded proofs over [`scan`], run with `cargo kani`.
-#[cfg(kani)]
-#[path = "../../../../verification/http2-layer/kani/detect.rs"]
-mod proofs;
 
 impl<S: MakeVersion> Handoff for Detect<S> {
-    type Next = Versions;
+    type Next = Versions<S::Http1, S::Http2>;
 
-    fn handover(&mut self) -> Option<Handover<Versions, ByteStream, Top>> {
+    fn handover(&mut self) -> Option<Handover<Self::Next, ByteStream, Top>> {
         let h2 = self.chosen?;
         if self.closed {
             return None;
@@ -386,8 +313,6 @@ impl<S: MakeVersion> Handoff for Detect<S> {
         let servers = self.servers.take()?;
         let mut below = Vec::new();
         let first = self.first.take_if(|first| !first.is_empty());
-        #[cfg(feature = "explore")]
-        let first = first.filter(|_| self.control != DetectControl::DropFirstBytes);
         if let Some(first) = first {
             below.push(StreamEvent::Data(Chunk::from(first)));
         }
