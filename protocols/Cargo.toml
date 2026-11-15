@@ -25,6 +25,7 @@ sec1 = "0.7.3"
 x509-parser = { version = "0.18.1", default-features = false }
 der = { version = "0.7.10", features = ["alloc", "oid"] }
 httlib-hpack = "0.1.3"
+httlib-huffman = "0.3.4"
 dhcproto = { version = "0.15", default-features = false }
 pnet_packet = "0.35"
 hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
