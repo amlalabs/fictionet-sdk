@@ -9,7 +9,7 @@ use fictionet_codec::checksum::{self, Crc, Internet};
 use fictionet_codec::emit::{Each, PutArray, PutBytes, PutLine, PutUint};
 use fictionet_codec::layout::{Int, Layout, Prefixed};
 use fictionet_codec::leb128::{self, Leb128, Leb128Error, PutLeb128};
-use fictionet_codec::parse::{Arm, Array, Be, Item, Le, LineError, Part, Repeat, Seq, Span, Uint, UintError, Until};
+use fictionet_codec::parse::{Array, Be, Item, Le, LineError, Part, Repeat, Seq, Span, Uint, UintError, Until};
 use fictionet_core::{Piece, SM, Source, Time};
 
 macro_rules! numbers {
@@ -128,10 +128,6 @@ fn sequential_parsers_and_emitters_keep_their_order() -> Result<(), fictionet_co
     let second = [3, 4, 5];
     let wire = same_in_any_room(|| Seq::new(PutBytes::new(&first), PutBytes::new(&second)));
     assert!(wire.starts_with(&first) && wire.ends_with(&second));
-    let a = same_in_any_room(|| Arm::<_, PutArray<3>>::A(PutArray::new(first)));
-    let b = same_in_any_room(|| Arm::<PutArray<2>, _>::B(PutArray::new(second)));
-    assert_eq!(a, first);
-    assert_eq!(b, second);
     Ok(())
 }
 

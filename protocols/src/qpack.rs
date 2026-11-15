@@ -67,7 +67,7 @@
 //! ```
 
 use fictionet_codec::emit::PutBytes;
-use fictionet_codec::parse::{Arm, Fed, Parse, Seq, rest};
+use fictionet_codec::parse::{Fed, Parse, Seq, rest};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Scratch, Text};
 extern crate alloc;
@@ -1202,7 +1202,7 @@ impl<const CAP: usize> Parse for FieldSection<CAP> {
 
 /// A string literal being written: its length, under a flag that says
 /// whether it is Huffman-coded, then its bytes.
-type PutText<'a> = Seq<PutInteger, Arm<PutBytes<'a>, Encode<'a>>>;
+type PutText<'a> = Seq<PutInteger, huffman::Body<'a>>;
 
 /// A string literal with a length prefix of `prefix` bits, under the
 /// higher bits `flags`.
@@ -1212,9 +1212,12 @@ fn put_text(prefix: u8, flags: u8, bytes: &[u8], coded: bool) -> Result<PutText<
         _ => 0,
     };
     let (length, body) = if coded {
-        (huffman::encoded_len(bytes), Arm::B(Encode::new(bytes)))
+        (
+            huffman::encoded_len(bytes),
+            huffman::Body::Huffman(Encode::new(bytes)),
+        )
     } else {
-        (bytes.len(), Arm::A(PutBytes::new(bytes)))
+        (bytes.len(), huffman::Body::Plain(PutBytes::new(bytes)))
     };
     let length = PutInteger::new(prefix, flags | flag, length as u64)?;
     Ok(Seq::new(length, body))

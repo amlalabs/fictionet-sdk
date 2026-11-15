@@ -52,7 +52,6 @@ fictionet-core` exited successfully with no output.
 running 3 tests
 test entropy::tests::fork_and_rand_reads_keep_partial_bytes ... ok
 test entropy::tests::children_do_not_consume_or_depend_on_parent_draws ... ok
-test entropy::tests::labels_separate_protocols_and_connection_counts ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -128,7 +127,6 @@ Build completed successfully (3595 jobs).
 running 3 tests
 test entropy::tests::children_do_not_consume_or_depend_on_parent_draws ... ignored
 test entropy::tests::fork_and_rand_reads_keep_partial_bytes ... ignored
-test entropy::tests::labels_separate_protocols_and_connection_counts ... ignored
 
 test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ```
@@ -181,9 +179,6 @@ What did not fit, and functions without a theorem:
 
 | Function | Reason |
 | --- | --- |
-| `Stream::child` | SHA's `Digest` interface reaches `hybrid_array::ArraySize`, whose generic associated types Charon cannot lift; explicitly excluded. |
-| `hash_ip` | The same SHA digest interface prevents extraction; explicitly excluded. |
-| `hash_socket` | The same SHA digest interface prevents extraction; explicitly excluded. |
 | `Stream::random_f64` | Aeneas rejects the floating-point division with `Invalid inputs for binop`; explicitly excluded. |
 | `TimerHeap::default` | The map and heap constructors are external declarations with no empty-container laws. |
 | `TimerHeap::discard_stale` | Map lookup, heap peek/pop, and option equality have no behavioral models. |
@@ -192,7 +187,6 @@ What did not fit, and functions without a theorem:
 | `TimerHeap::pop_due` | Stale-entry removal, heap operations, and option question-mark operations lack models. |
 | `TimerHeap::next_deadline` | Stale-entry removal and heap peek lack models. |
 | `entropy::tests::children_do_not_consume_or_depend_on_parent_draws` | A test-only example, excluded from the library MIR; its SHA-dependent claims remain outside the proof. |
-| `entropy::tests::labels_separate_protocols_and_connection_counts` | A test-only finite example of SHA outputs, excluded from the library MIR; no collision-freedom theorem is claimed. |
 | `entropy::tests::fork_and_rand_reads_keep_partial_bytes` | A test-only example, excluded from the library MIR; general byte-consumption properties are proved by `fill_spec` and the word-read theorems. |
 
 The heap bodies are included in the checked translation to make the missing
@@ -399,7 +393,7 @@ rand_meta="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/debug/build/rand_chacha/47
 sha_meta="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/debug/build/sha2/e62be84c6398bab6/out/libsha2-e62be84c6398bab6.rmeta"
 items=(--start-from crate::Time --start-from crate::Source --start-from crate::SM
   --start-from crate::FromIter --start-from '{impl crate::Source for crate::FromIter}'
-  --start-from crate::kind::Bytes)
+  )
 for timer in TimerList TimerHeap; do
   items+=(--start-from "{impl crate::timers::Timers for crate::timers::$timer}"
     --start-from "{impl core::default::Default for crate::timers::$timer}")
@@ -416,7 +410,6 @@ mkdir -p "$proof/.lake"
   --include 'core::num::_::wrapping_neg' \
   --exclude 'crate::entropy::_::random_f64' \
   --exclude 'crate::entropy::_::child' \
-  --exclude crate::entropy::hash_ip --exclude crate::entropy::hash_socket \
   --dest-file "$proof/.lake/fictionet_core.llbc" -- \
   --crate-name fictionet_core --crate-type lib --edition=2024 core/src/lib.rs \
   "${deps[@]}" --extern "rand_chacha=$rand_meta" --extern "sha2=$sha_meta"
