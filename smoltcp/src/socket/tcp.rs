@@ -623,28 +623,50 @@ impl<O: SegmentOptions> Socket<'_, O> {
     pub fn timer_at(&self) -> Option<Instant> {
         match self.timer {
             Timer::Idle { keep_alive_at } => keep_alive_at,
-            Timer::Retransmit { expires_at } | Timer::ZeroWindowProbe { expires_at, .. }
-                | Timer::Close { expires_at } => expires_at,
+            Timer::Retransmit { expires_at }
+            | Timer::ZeroWindowProbe { expires_at, .. }
+            | Timer::Close { expires_at } => expires_at,
             Timer::FastRetransmit => None,
         }
     }
 
     /// Reads the state without external callback identity.
     pub fn explore_state(&self, now: Instant) -> Option<SocketState> {
-        if self.tsval_generator.is_some() || self.segment_options.is_some() { return None; }
-        let relative = |at: Instant| at.total_micros().checked_sub(now.total_micros()).map(Instant::from_micros);
+        if self.tsval_generator.is_some() || self.segment_options.is_some() {
+            return None;
+        }
+        let relative = |at: Instant| {
+            at.total_micros()
+                .checked_sub(now.total_micros())
+                .map(Instant::from_micros)
+        };
         let deadline = |at: Option<Instant>| -> Option<Option<Instant>> {
-            Some(match at { None => None, Some(at) => Some(relative(at.max(now))?) })
+            Some(match at {
+                None => None,
+                Some(at) => Some(relative(at.max(now))?),
+            })
         };
         let timer = match self.timer {
-            Timer::Idle { keep_alive_at } => Timer::Idle { keep_alive_at: deadline(keep_alive_at)? },
-            Timer::Retransmit { expires_at } => Timer::Retransmit { expires_at: deadline(expires_at)? },
+            Timer::Idle { keep_alive_at } => Timer::Idle {
+                keep_alive_at: deadline(keep_alive_at)?,
+            },
+            Timer::Retransmit { expires_at } => Timer::Retransmit {
+                expires_at: deadline(expires_at)?,
+            },
             Timer::FastRetransmit => Timer::FastRetransmit,
-            Timer::ZeroWindowProbe { expires_at, delay } => Timer::ZeroWindowProbe { expires_at: deadline(expires_at)?, delay },
-            Timer::Close { expires_at } => Timer::Close { expires_at: deadline(expires_at)? },
+            Timer::ZeroWindowProbe { expires_at, delay } => Timer::ZeroWindowProbe {
+                expires_at: deadline(expires_at)?,
+                delay,
+            },
+            Timer::Close { expires_at } => Timer::Close {
+                expires_at: deadline(expires_at)?,
+            },
         };
         let rtte = RttEstimator {
-            timestamp: match self.rtte.timestamp { None => None, Some((at, seq)) => Some((relative(at)?, seq)) },
+            timestamp: match self.rtte.timestamp {
+                None => None,
+                Some((at, seq)) => Some((relative(at)?, seq)),
+            },
             ..self.rtte
         };
         let remote_last_ts = match self.remote_last_ts {
@@ -3226,12 +3248,17 @@ impl<'a, O> Socket<'a, O> {
     pub fn shift_times(&mut self, mut shift: impl FnMut(Instant) -> Instant) {
         match &mut self.timer {
             Timer::Idle { keep_alive_at } => *keep_alive_at = keep_alive_at.map(&mut shift),
-            Timer::Retransmit { expires_at } | Timer::ZeroWindowProbe { expires_at, .. }
-                | Timer::Close { expires_at } => *expires_at = expires_at.map(&mut shift),
+            Timer::Retransmit { expires_at }
+            | Timer::ZeroWindowProbe { expires_at, .. }
+            | Timer::Close { expires_at } => *expires_at = expires_at.map(&mut shift),
             Timer::FastRetransmit => {}
         }
-        if let Some((at, _)) = &mut self.rtte.timestamp { *at = shift(*at); }
-        if let AckDelayTimer::Waiting(at) = &mut self.ack_delay_timer { *at = at.map(&mut shift); }
+        if let Some((at, _)) = &mut self.rtte.timestamp {
+            *at = shift(*at);
+        }
+        if let AckDelayTimer::Waiting(at) = &mut self.ack_delay_timer {
+            *at = at.map(&mut shift);
+        }
         self.remote_last_ts = self.remote_last_ts.map(&mut shift);
         self.challenge_ack_timer = shift(self.challenge_ack_timer);
     }

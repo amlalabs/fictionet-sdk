@@ -882,3 +882,73 @@ fn overlapping_retransmissions_preserve_the_first_retained_copy() -> TestResult 
     assert!(output.iter().copied().eq(expected));
     Ok(())
 }
+
+#[test]
+fn structural_state_is_invariant_when_the_socket_and_clock_move_together() -> TestResult {
+    let (mut s, mut cx) = established(64)?;
+    s.send_slice(b"pending").map_err(|_| "write")?;
+    s.dispatch(&mut cx, |_, _| Ok(()))?;
+    let before = s.explore_state(cx.now()).ok_or("state")?;
+    let delta = Duration::from_micros(1000);
+    s.shift_times(|at| at.checked_add(delta).unwrap_or(at));
+    cx.set_now(cx.now().checked_add(delta).ok_or("clock shift")?);
+    assert_eq!(s.explore_state(cx.now()), Some(before));
+    assert!(s.timer_at().is_some_and(|at| at > cx.now()));
+    Ok(())
+}
+
+#[test]
+fn tcp_option_encoding_preserves_every_option_and_its_successor() -> TestResult {
+    for kind in [30, 253, 254] {
+        for count in 0..16 {
+            let input = vec![kind; count];
+            let options = [
+                TcpOption::Unknown { kind, data: &input },
+                TcpOption::MaxSegmentSize(1400),
+            ];
+            let bytes =
+                encode_options_within(&options, TCP_OPTIONS_MAX_LEN).map_err(|_| "encode")?;
+            assert!(
+                TcpOptions::new(&bytes)
+                    .map(|option| option.ok())
+                    .eq(options.into_iter().map(Some))
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn sequence_offsets_are_reversible_across_wrapping_and_half_space_is_unordered() {
+    for bits in [0, 1, i32::MAX as u32, u32::MAX] {
+        let sequence = TcpSeqNumber::new(bits);
+        for offset in [0, 1, i32::MAX as u32, 1 << 31, u32::MAX] {
+            assert_eq!(sequence.at_offset(offset).relative_to(sequence), offset);
+        }
+        let opposite = sequence.at_offset(1 << 31);
+        assert!(sequence.partial_cmp(&opposite).is_none());
+        assert!(opposite.partial_cmp(&sequence).is_none());
+    }
+}
+
+#[test]
+fn reset_takes_precedence_over_every_other_wire_control_flag() -> TestResult {
+    let (s, _) = established(64)?;
+    let (ip, mut repr) = segment(&s, &[])?;
+    repr.control = TcpControl::Rst;
+    for syn in [false, true] {
+        for fin in [false, true] {
+            let mut bytes = vec![0; repr.buffer_len()];
+            let mut packet = TcpPacket::new_unchecked(&mut bytes);
+            repr.emit(&mut packet, &ip.src_addr(), &ip.dst_addr());
+            packet.set_syn(syn);
+            packet.set_fin(fin);
+            packet.fill_checksum(&ip.src_addr(), &ip.dst_addr());
+            let packet = TcpPacket::new_checked(&bytes).map_err(|_| "packet")?;
+            let parsed =
+                TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr()).map_err(|_| "parse")?;
+            assert!(parsed.is_reset());
+        }
+    }
+    Ok(())
+}
