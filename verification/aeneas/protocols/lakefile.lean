@@ -10,7 +10,9 @@ package protocolProofs where
 lean_lib FictionetProtocols
 lean_lib Feed
 lean_lib PrefixInt
-lean_lib QuicVarint
+lean_lib HttpProtocols
+lean_lib HttpProofs
+@[default_target] lean_lib QuicVarint
 lean_lib FictionetPki
 @[default_target] lean_lib Pki
 lean_lib FictionetDnsDhcp
