@@ -271,6 +271,14 @@ struct Slot {
 }
 
 impl Slot {
+    fn discard(&mut self) -> u64 {
+        let released = self.high.saturating_sub(self.read);
+        self.read = self.high;
+        self.receive = ReceiveState::DataRead;
+        self.rx.clear();
+        released
+    }
+
     fn write_byte(&mut self, value: u8) -> Result<(), Error> {
         let pos = position(self.written, self.tx.len())?;
         let target = match self.tx.get_mut(pos) {
@@ -719,6 +727,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
                         slot.stopped = true;
                         slot.stop_pending = true;
                         slot.receive_error = error.min(MAX);
+                    } else if slot.receive == ReceiveState::DataReceived {
+                        slot.stopped = true;
+                        self.receive_maximum =
+                            self.receive_maximum.saturating_add(slot.discard()).min(MAX);
+                        self.max_data_pending = true;
                     }
                 }
             }
@@ -787,6 +800,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
                 if slot.received == final_size {
                     slot.receive = ReceiveState::DataReceived;
                     slot.stop_pending = false;
+                    if slot.stopped {
+                        self.receive_maximum =
+                            self.receive_maximum.saturating_add(slot.discard()).min(MAX);
+                        self.max_data_pending = true;
+                    }
                 }
             }
         }
