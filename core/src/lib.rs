@@ -1,11 +1,9 @@
 #![no_std]
 //! Machines pull only what they can take. A world connects them by calls.
 
-mod either;
 mod entropy;
 mod kind;
 
-pub use either::Either;
 pub use entropy::{Label, Stream};
 pub use kind::Bytes;
 
