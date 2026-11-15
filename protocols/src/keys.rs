@@ -348,11 +348,7 @@ impl Frame {
                 }
             }
             Integer if self.first & 128 != 0 || !self.nonzero => return Err(Error::Integer),
-            Bits | ImplicitBits => {
-                if self.length < 2 || self.first != 0 {
-                    return Err(Error::Bits);
-                }
-            }
+            Bits | ImplicitBits if self.length < 2 || self.first != 0 => return Err(Error::Bits),
             _ => {}
         }
         Ok(())
