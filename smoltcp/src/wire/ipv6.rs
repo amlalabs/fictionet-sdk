@@ -131,17 +131,6 @@ impl<T: AsRef<[u8]>> Packet<T> {
     }
 }
 
-#[cfg(test)]
-impl<'a, T: AsRef<[u8]> + ?Sized> Packet<&'a T> {
-    /// Return a pointer to the payload.
-    #[inline]
-    pub(crate) fn payload(&self) -> &'a [u8] {
-        let data = self.buffer.as_ref();
-        let range = self.header_len()..self.total_len();
-        &data[range]
-    }
-}
-
 impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
     /// Set the version field.
     #[inline]
@@ -253,4 +242,3 @@ impl Repr {
         packet.set_dst_addr(self.dst_addr);
     }
 }
-

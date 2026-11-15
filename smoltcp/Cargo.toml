@@ -12,13 +12,8 @@ autoexamples = false
 
 [lints.rust]
 unsafe_code = "forbid"
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 
 [dependencies]
 managed = { version = "0.8", default-features = false, features = ["alloc"] }
 byteorder = { version = "1.0", default-features = false }
-
-[dev-dependencies]
-# Randomized segment assembler tests.
-rand = "0.8"
 

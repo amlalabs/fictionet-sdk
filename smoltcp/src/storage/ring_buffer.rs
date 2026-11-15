@@ -268,4 +268,3 @@ impl<'a> RingBuffer<'a> {
         self.read_at = self.get_idx(count);
     }
 }
-

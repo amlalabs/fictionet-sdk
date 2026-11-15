@@ -1,5 +1,5 @@
-use core::fmt::Display;
 use alloc::{vec, vec::Vec};
+use core::fmt::Display;
 
 use core::{fmt, mem};
 
@@ -121,7 +121,9 @@ pub fn encode_options_within(
     options: &[TcpOption],
     room: usize,
 ) -> Result<Vec<u8>, SynOptionsError> {
-    let len = options.iter().try_fold(0usize, |len, option| len.checked_add(option.buffer_len()))
+    let len = options
+        .iter()
+        .try_fold(0usize, |len, option| len.checked_add(option.buffer_len()))
         .ok_or(SynOptionsError::TooLong)?;
     if len > room.min(TCP_OPTIONS_MAX_LEN) {
         return Err(SynOptionsError::TooLong);
@@ -558,8 +560,6 @@ pub struct Socket<'a, O = NoSegments> {
     /// connection was aborted without any: the RST then carries what
     /// [`SegmentOptions::reset`] gives.
     rst_options: Option<Vec<u8>>,
-
-
 }
 
 const DEFAULT_MSS: usize = 536;
@@ -734,7 +734,6 @@ pub enum Verdict {
     Reset(Vec<u8>),
 }
 
-
 impl<'a> Socket<'a> {
     /// Create a socket using the given buffers.
     pub fn new(rx_buffer: SocketBuffer<'a>, tx_buffer: SocketBuffer<'a>) -> Socket<'a> {
@@ -796,11 +795,8 @@ impl<'a> Socket<'a> {
             segment_extra: Vec::new(),
             ack_asked: false,
             rst_options: None,
-
-
         }
     }
-
 }
 
 impl<'a, O: SegmentOptions> Socket<'a, O> {
@@ -864,11 +860,14 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     ) {
         self.remote_win_scale = scale.map(|s| s.min(14));
         self.remote_win_shift = if scale.is_some() {
-            self.settings.window_scale.unwrap_or_else(|| {
-                (usize::BITS - self.rx_buffer.capacity().leading_zeros())
-                    .saturating_sub(16)
-                    .min(14) as u8
-            })
+            self.settings
+                .window_scale
+                .unwrap_or_else(|| {
+                    (usize::BITS - self.rx_buffer.capacity().leading_zeros())
+                        .saturating_sub(16)
+                        .min(14) as u8
+                })
+                .min(14)
         } else {
             0
         };
@@ -956,7 +955,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.rx_buffer.read_unallocated(0, &mut later);
         self.rx_buffer.clear();
         let wrote = self.rx_buffer.write_unallocated(0, &data);
-        if wrote != data.len() || self.rx_buffer.write_unallocated(data.len(), &later) != later.len() {
+        if wrote != data.len()
+            || self.rx_buffer.write_unallocated(data.len(), &later) != later.len()
+        {
             self.heed(Verdict::Reset(Vec::new()));
             return;
         }
@@ -971,7 +972,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         if options.len() > TCP_OPTIONS_MAX_LEN {
             return Err(SynOptionsError::TooLong);
         }
-        if TcpOptions::new(&options).any(|option| option.is_err() || matches!(option, Ok(TcpOption::EndOfList))) {
+        if TcpOptions::new(&options)
+            .any(|option| option.is_err() || matches!(option, Ok(TcpOption::EndOfList)))
+        {
             return Err(SynOptionsError::Unreadable);
         }
         self.rst_options = Some(options);
@@ -1020,9 +1023,13 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             let mut later = vec![0; after];
             self.rx_buffer.read_unallocated(contiguous, &mut later);
             let wrote = self.rx_buffer.write_unallocated(0, &kept);
-            if wrote != kept.len() { return Verdict::Reset(Vec::new()); }
+            if wrote != kept.len() {
+                return Verdict::Reset(Vec::new());
+            }
             let wrote = self.rx_buffer.write_unallocated(kept.len(), &later);
-            if wrote != later.len() { return Verdict::Reset(Vec::new()); }
+            if wrote != later.len() {
+                return Verdict::Reset(Vec::new());
+            }
             self.remote_seq_no += contiguous;
             self.remote_seq_no = self.remote_seq_no - kept.len();
         }
@@ -1031,7 +1038,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     }
 
     fn drain_received(&mut self) {
-        let Some(options) = self.segment_options.as_mut() else { return; };
+        let Some(options) = self.segment_options.as_mut() else {
+            return;
+        };
         let after = self.assembler.iter_data().last().map_or(0, |(_, end)| end);
         let room = self.rx_buffer.window().saturating_sub(after);
         let mut ready = Vec::new();
@@ -1041,11 +1050,14 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             options.reset(&mut reset);
             verdict = Verdict::Reset(reset);
         }
-        if self.heed(verdict) || ready.is_empty() { return; }
+        if self.heed(verdict) || ready.is_empty() {
+            return;
+        }
         let mut later = vec![0; after];
         self.rx_buffer.read_unallocated(0, &mut later);
         if self.rx_buffer.write_unallocated(ready.len(), &later) != later.len()
-            || self.rx_buffer.write_unallocated(0, &ready) != ready.len() {
+            || self.rx_buffer.write_unallocated(0, &ready) != ready.len()
+        {
             self.heed(Verdict::Reset(Vec::new()));
             return;
         }
@@ -1067,7 +1079,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 self.rx_buffer.clear();
                 self.assembler = Assembler::new();
                 self.rx_fin_received = false;
-                if self.abort_with(options).is_err() { self.abort(); }
+                if self.abort_with(options).is_err() {
+                    self.abort();
+                }
                 true
             }
         }
@@ -1110,8 +1124,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.set_state(State::SynReceived);
         self.timer.set_for_idle(now, self.keep_alive);
     }
-
-
 
     /// Return the timeout duration.
     ///
@@ -1321,9 +1333,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.segment_options = None;
         self.ack_asked = false;
         self.rst_options = None;
-
-        {
-        }
     }
 
     /// Start listening on the given endpoint.
@@ -1357,26 +1366,25 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// including zero.
     /// Returns an error if the socket is already open or either endpoint is invalid.
     ///
-    /// ```no_run
-    /// # use smoltcp::socket::tcp::{Socket, SocketBuffer};
-    /// # use smoltcp::iface::Context;
-    /// #
-    /// # fn get_ephemeral_port() -> u16 {
-    /// #     49152
+    /// ```
+    /// # fn main() -> Result<(), &'static str> {
+    /// use smoltcp::iface::{Config, Context};
+    /// use smoltcp::socket::tcp::{Socket, SocketBuffer};
+    /// use smoltcp::time::Instant;
+    /// use core::net::Ipv4Addr;
+    /// let local = Ipv4Addr::new(192, 0, 2, 1);
+    /// let remote = Ipv4Addr::new(192, 0, 2, 2);
+    /// let mut context = Context::new(Config {
+    ///     ip_addr: local.into(), random_seed: 17,
+    /// }, 1500, Instant::from_micros(0)).ok_or("context")?;
+    /// let mut socket = Socket::new(
+    ///     SocketBuffer::new(vec![0; 1200]),
+    ///     SocketBuffer::new(vec![0; 1200]),
+    /// );
+    /// socket.connect(&mut context, (remote, 80), (local, 49152))
+    ///     .map_err(|_| "connect")?;
+    /// # Ok(())
     /// # }
-    /// #
-    /// # let mut socket = Socket::new(
-    /// #     SocketBuffer::new(vec![0; 1200]),
-    /// #     SocketBuffer::new(vec![0; 1200])
-    /// # );
-    /// #
-    /// # let mut context: Context = todo!();
-    /// #
-    /// socket.connect(
-    ///     &mut context,
-    ///     ("10.0.0.1".parse::<core::net::IpAddr>().unwrap(), 80),
-    ///     ("10.0.0.2".parse::<core::net::IpAddr>().unwrap(), get_ephemeral_port())
-    /// ).unwrap();
     /// ```
     pub fn connect<T, U>(
         &mut self,
@@ -1583,7 +1591,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
         let (size, result) = f(&mut self.rx_buffer);
         self.remote_seq_no += size;
-        if size > 0 { self.drain_received(); }
+        if size > 0 {
+            self.drain_received();
+        }
         Ok(result)
     }
 
@@ -1651,12 +1661,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     fn set_state(&mut self, state: State) {
         self.state = state;
-
-        {
-            // Wake all tasks waiting. Even if we haven't received/sent data, this
-            // is needed because return values of functions may change depending on the state.
-            // For example, a pending read has to fail with an error if the socket is closed.
-        }
     }
 
     fn reply(ip_repr: &IpRepr, repr: &TcpRepr) -> (IpRepr, TcpRepr<'static>) {
@@ -1710,8 +1714,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         repr: &TcpRepr,
         options: &'b [u8],
     ) -> Result<(IpRepr, TcpRepr<'b>), SynOptionsError> {
-        if options.len() > TCP_OPTIONS_MAX_LEN { return Err(SynOptionsError::TooLong); }
-        if TcpOptions::new(options).any(|option| option.is_err() || matches!(option, Ok(TcpOption::EndOfList))) {
+        if options.len() > TCP_OPTIONS_MAX_LEN {
+            return Err(SynOptionsError::TooLong);
+        }
+        if TcpOptions::new(options)
+            .any(|option| option.is_err() || matches!(option, Ok(TcpOption::EndOfList)))
+        {
             return Err(SynOptionsError::Unreadable);
         }
         let (mut ip, mut reply) = Self::rst_reply(ip_repr, repr);
@@ -1818,7 +1826,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             return None;
         }
 
-        self.challenge_ack_timer = cx.now().checked_add(self.settings.challenge_ack_interval).unwrap_or(Instant::from_micros(i64::MAX));
+        self.challenge_ack_timer = cx
+            .now()
+            .checked_add(self.settings.challenge_ack_interval)
+            .unwrap_or(Instant::from_micros(i64::MAX));
 
         Some(self.ack_reply(cx, ip_repr, repr))
     }
@@ -1893,7 +1904,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         repr: &TcpRepr,
         options: &[u8],
     ) -> Option<(IpRepr, TcpRepr<'static>)> {
-        if !self.accepts(cx, ip_repr, repr) { return None; }
+        if repr.payload.len() > usize::from(u16::MAX) || !self.accepts(cx, ip_repr, repr) {
+            return None;
+        }
 
         if self.settings.repeat_syn_ack
             && self.state == State::SynReceived
@@ -1948,7 +1961,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             // simultaneous open attempts (MUST-10)."
             (State::SynSent, TcpControl::Syn, None) => (),
             // ACKs in the SYN-SENT state are invalid.
-            (State::SynSent, TcpControl::None | TcpControl::Psh | TcpControl::Fin, Some(ack_number)) => {
+            (
+                State::SynSent,
+                TcpControl::None | TcpControl::Psh | TcpControl::Fin,
+                Some(ack_number),
+            ) => {
                 // Ignore an ACK of our SYN without the peer's SYN.
                 if self.acknowledges_syn(ack_number) {
                     return None;
@@ -2233,9 +2250,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             debug_assert!(self.tx_buffer.len() >= ack_len);
 
             self.tx_buffer.dequeue_allocated(ack_len);
-
-            // There's new room available in tx_buffer, wake the waiting task if any.
-
         }
 
         if let Some(ack_number) = repr.ack_number.filter(|_| !old_ack) {
@@ -2319,8 +2333,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             // the segment options keep.
             let verdict = self.arrived(window_start, contig_len);
 
-            // There's new data in rx_buffer, notify waiting task if any.
-
             if self.heed(verdict) {
                 return None;
             }
@@ -2358,16 +2370,24 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     }
 
     fn retain_payload(&mut self, offset: usize, payload: &[u8], retained: &Assembler) -> bool {
-        let Some(end) = offset.checked_add(payload.len()) else { return false; };
+        let Some(end) = offset.checked_add(payload.len()) else {
+            return false;
+        };
         let mut cursor = offset;
         for (start, next) in retained.iter_data().chain(core::iter::once((end, end))) {
             let until = start.min(end);
             if cursor < until {
-                let Some(bytes) = payload.get(cursor - offset..until - offset) else { return false; };
-                if self.rx_buffer.write_unallocated(cursor, bytes) != bytes.len() { return false; }
+                let Some(bytes) = payload.get(cursor - offset..until - offset) else {
+                    return false;
+                };
+                if self.rx_buffer.write_unallocated(cursor, bytes) != bytes.len() {
+                    return false;
+                }
             }
             cursor = cursor.max(next).min(end);
-            if cursor == end { break; }
+            if cursor == end {
+                break;
+            }
         }
         true
     }
@@ -2483,7 +2503,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         match (self.remote_last_ts, self.timeout) {
             (Some(remote_last_ts), Some(timeout)) => {
                 self.waits_for_answer()
-                    && remote_last_ts.checked_add(timeout).is_some_and(|at| timestamp >= at)
+                    && remote_last_ts
+                        .checked_add(timeout)
+                        .is_some_and(|at| timestamp >= at)
             }
             (_, _) => false,
         }
@@ -2938,7 +2960,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             if retrying {
                 self.remote_last_seq = previous_frontier;
                 self.pending_fast_retransmit = false;
-                self.timer.set_for_retransmit(cx.now(), self.rtte.retransmission_timeout());
+                self.timer
+                    .set_for_retransmit(cx.now(), self.rtte.retransmission_timeout());
             }
             return Err(error);
         }
@@ -2992,9 +3015,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         if self.state == State::Closed {
             // When aborting a connection, forget about it after sending a single RST packet.
             self.tuple = None;
-
-            {
-            }
         }
 
         Ok(())
@@ -3011,8 +3031,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             PollAt::Now
         } else if self.state == State::Closed {
             // Socket was aborted, we have an RST packet to transmit.
-            PollAt::Now
-        } else if self.ack_asked {
             PollAt::Now
         } else if self.seq_to_transmit(cx) {
             // We have a data or flag packet to transmit.
@@ -3036,9 +3054,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             let timeout_poll_at = match (self.remote_last_ts, self.timeout) {
                 // If we're waiting for an answer, we need to poll at the moment
                 // when the timeout would expire.
-                (Some(remote_last_ts), Some(timeout)) if self.waits_for_answer() => {
-                    remote_last_ts.checked_add(timeout).map_or(PollAt::Ingress, PollAt::Time)
-                }
+                (Some(remote_last_ts), Some(timeout)) if self.waits_for_answer() => remote_last_ts
+                    .checked_add(timeout)
+                    .map_or(PollAt::Ingress, PollAt::Time),
                 // Otherwise we have no timeout.
                 (_, _) => PollAt::Ingress,
             };
@@ -3052,11 +3070,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     }
 }
 
-
 impl<'a, O> Socket<'a, O> {
     /// Changes the option type only while no options are installed.
-    pub fn with_options<P>(self, options: Option<P>) -> Result<Socket<'a, P>, Self> {
-        if self.segment_options.is_some() { return Err(self); }
+    pub fn with_options<P>(self, options: Option<P>) -> Result<Socket<'a, P>, ConnectError> {
+        if self.segment_options.is_some() {
+            return Err(ConnectError::InvalidState);
+        }
         Ok(Socket {
             state: self.state,
             timer: self.timer,
@@ -3117,7 +3136,13 @@ impl<'a, O> Socket<'a, O> {
 pub enum NoSegments {}
 
 impl SegmentOptions for NoSegments {
-    fn room(&self) -> usize { match *self {} }
-    fn sent(&mut self, _: &Outgoing<'_>, _: &mut Vec<u8>) { match *self {} }
-    fn received(&mut self, _: &Incoming<'_>) -> Verdict { match *self {} }
+    fn room(&self) -> usize {
+        match *self {}
+    }
+    fn sent(&mut self, _: &Outgoing<'_>, _: &mut Vec<u8>) {
+        match *self {}
+    }
+    fn received(&mut self, _: &Incoming<'_>) -> Verdict {
+        match *self {}
+    }
 }

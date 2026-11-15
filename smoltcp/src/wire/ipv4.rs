@@ -1,6 +1,6 @@
-use alloc::vec::Vec;
 #[cfg(test)]
 use alloc::vec;
+use alloc::vec::Vec;
 
 use byteorder::{ByteOrder, NetworkEndian};
 
@@ -1134,4 +1134,3 @@ impl Repr {
         packet.fill_checksum();
     }
 }
-
