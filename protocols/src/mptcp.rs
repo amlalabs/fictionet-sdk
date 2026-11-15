@@ -360,7 +360,10 @@ impl MptcpOption {
             }
             Self::TcpRst { transient, reason } => out.put(&[0x80 | u8::from(transient), reason])?,
         }
-        *out.bytes.get_mut(1).ok_or(Error::Length)? = out.length;
+        let Some(length) = out.bytes.get_mut(1) else {
+            return Err(Error::Length);
+        };
+        *length = out.length;
         Ok(out)
     }
 }
@@ -529,7 +532,9 @@ impl Parser {
                     8..=15 => *receiver = (*receiver << 8) | u64::from(byte),
                     16..=17 => *data_level_length = (*data_level_length << 8) | u16::from(byte),
                     _ => {
-                        let sum = checksum.as_mut().ok_or(Error::Length)?;
+                        let Some(sum) = checksum else {
+                            return Err(Error::Length);
+                        };
                         *sum = (*sum << 8) | u16::from(byte);
                     }
                 },
@@ -540,20 +545,31 @@ impl Parser {
             }
             MptcpOption::Join(Join::SynAck { hmac, random, .. }) => {
                 if pos < 8 {
-                    *hmac.get_mut(usize::from(pos)).ok_or(Error::Length)? = byte;
+                    let Some(slot) = hmac.get_mut(usize::from(pos)) else {
+                        return Err(Error::Length);
+                    };
+                    *slot = byte;
                 } else {
                     *random = (*random << 8) | u32::from(byte);
                 }
             }
             MptcpOption::Join(Join::Ack { hmac }) => {
-                *hmac.get_mut(usize::from(pos)).ok_or(Error::Length)? = byte;
+                let Some(slot) = hmac.get_mut(usize::from(pos)) else {
+                    return Err(Error::Length);
+                };
+                *slot = byte;
             }
             MptcpOption::Dss(d) => {
                 let ack_len = d.data_ack.map_or(0, Sequence::width);
                 if pos < ack_len {
-                    d.data_ack.as_mut().ok_or(Error::Length)?.push(byte);
+                    let Some(ack) = &mut d.data_ack else {
+                        return Err(Error::Length);
+                    };
+                    ack.push(byte);
                 } else {
-                    let m = d.mapping.as_mut().ok_or(Error::Length)?;
+                    let Some(m) = &mut d.mapping else {
+                        return Err(Error::Length);
+                    };
                     let pos = pos.saturating_sub(ack_len);
                     let width = m.data_sequence_number.width();
                     if pos < width {
@@ -564,30 +580,50 @@ impl Parser {
                     } else if pos < width.saturating_add(6) {
                         m.data_level_length = (m.data_level_length << 8) | u16::from(byte);
                     } else {
-                        let sum = m.checksum.as_mut().ok_or(Error::Length)?;
+                        let Some(sum) = &mut m.checksum else {
+                            return Err(Error::Length);
+                        };
                         *sum = (*sum << 8) | u16::from(byte);
                     }
                 }
             }
             MptcpOption::AddAddr(a) => {
-                let octets: &mut [u8] = match &mut a.address {
-                    Address::V4(v) => v,
-                    Address::V6(v) => v,
+                let width = match a.address {
+                    Address::V4(_) => 4,
+                    Address::V6(_) => 16,
                 };
                 let pos = usize::from(pos);
-                if let Some(slot) = octets.get_mut(pos) {
-                    *slot = byte;
+                if pos < width {
+                    match &mut a.address {
+                        Address::V4(octets) => {
+                            let Some(slot) = octets.get_mut(pos) else {
+                                return Err(Error::Length);
+                            };
+                            *slot = byte;
+                        }
+                        Address::V6(octets) => {
+                            let Some(slot) = octets.get_mut(pos) else {
+                                return Err(Error::Length);
+                            };
+                            *slot = byte;
+                        }
+                    }
                 } else {
-                    let pos = pos.saturating_sub(octets.len());
+                    let pos = pos.saturating_sub(width);
                     if a.port.is_some() && pos < 2 {
-                        let port = a.port.as_mut().ok_or(Error::Length)?;
+                        let Some(port) = &mut a.port else {
+                            return Err(Error::Length);
+                        };
                         *port = (*port << 8) | u16::from(byte);
                     } else {
                         let pos = pos.saturating_sub(if a.port.is_some() { 2 } else { 0 });
-                        *a.hmac
-                            .as_mut()
-                            .and_then(|h| h.get_mut(pos))
-                            .ok_or(Error::Length)? = byte;
+                        let Some(hmac) = &mut a.hmac else {
+                            return Err(Error::Length);
+                        };
+                        let Some(slot) = hmac.get_mut(pos) else {
+                            return Err(Error::Length);
+                        };
+                        *slot = byte;
                     }
                 }
             }
@@ -937,10 +973,10 @@ impl Encoder {
     fn put(&mut self, bytes: &[u8]) -> Result<(), Error> {
         let start = usize::from(self.length);
         let end = start.checked_add(bytes.len()).ok_or(Error::Length)?;
-        self.bytes
-            .get_mut(start..end)
-            .ok_or(Error::Length)?
-            .copy_from_slice(bytes);
+        let Some(target) = self.bytes.get_mut(start..end) else {
+            return Err(Error::Length);
+        };
+        target.copy_from_slice(bytes);
         self.length = u8::try_from(end).map_err(|_| Error::Length)?;
         Ok(())
     }
