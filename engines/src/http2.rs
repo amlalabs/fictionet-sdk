@@ -186,7 +186,7 @@ impl<const N: usize> Http2<N> {
     fn local(&self, stream: u32) -> bool {
         match self.role {
             Role::Client => stream % 2 == 1,
-            Role::Server => stream % 2 == 0,
+            Role::Server => stream & 1 == 0,
         }
     }
 
@@ -206,10 +206,10 @@ impl<const N: usize> Http2<N> {
         };
         let mut index = 0usize;
         while index < N {
-            if let Some(entry) = self.streams.get(index) {
-                if entry.id == stream {
-                    state = entry.state;
-                }
+            if let Some(entry) = self.streams.get(index)
+                && entry.id == stream
+            {
+                state = entry.state;
             }
             index = index.saturating_add(1);
         }
@@ -220,10 +220,12 @@ impl<const N: usize> Http2<N> {
         let mut count = 0u32;
         let mut index = 0usize;
         while index < N {
-            if let Some(entry) = self.streams.get(index) {
-                if entry.id != 0 && self.local(entry.id) == local && active(entry.state) {
-                    count = count.saturating_add(1);
-                }
+            if let Some(entry) = self.streams.get(index)
+                && entry.id != 0
+                && self.local(entry.id) == local
+                && active(entry.state)
+            {
+                count = count.saturating_add(1);
             }
             index = index.saturating_add(1);
         }
