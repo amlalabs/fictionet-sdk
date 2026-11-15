@@ -20,6 +20,8 @@ mod drive;
 pub mod asn1;
 #[path = "dns/framing.rs"]
 pub mod dns_framing;
+#[path = "dns/message.rs"]
+pub mod dns_message;
 #[path = "dns/options.rs"]
 pub mod dns_options;
 pub mod hpack;
