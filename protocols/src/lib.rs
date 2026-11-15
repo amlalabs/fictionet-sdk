@@ -34,6 +34,7 @@ pub mod http3;
 pub mod huffman;
 pub mod icmp;
 pub mod ip;
+pub mod keys;
 pub mod modbus;
 pub mod mptcp;
 pub mod ndp;
