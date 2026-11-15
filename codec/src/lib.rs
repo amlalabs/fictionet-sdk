@@ -16,8 +16,8 @@
 //! from: a number, fixed bytes, a payload, a line, one part after another,
 //! one of two, and a list. [`held`] holds the scratch a parser keeps cut
 //! bytes in and the handle its outputs point at them with. [`layout!`]
-//! declares a fixed layout as a struct and writes its parser, its emitter
-//! and its proof. A text protocol, or one whose shape depends on what it
+//! declares a fixed layout as a struct and writes its parser and its
+//! emitter. A text protocol, or one whose shape depends on what it
 //! has read, is a machine written by hand from the same parts.
 //!
 //! [`checksum`], [`base64`], [`ber`], [`leb128`] and [`ascii`] hold what

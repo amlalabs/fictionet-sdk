@@ -13,5 +13,3 @@ publish = false
 
 [lints.rust]
 unsafe_code = "forbid"
-# `cargo kani` builds with `--cfg kani`, which adds the proofs.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
