@@ -1,6 +1,6 @@
 //! One machine, then another on the same lower side.
 
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
 use crate::machine::{Cx, In, Input, Machine, Out, Output};
 use crate::mem::Mem;
@@ -13,8 +13,10 @@ use crate::mem::Mem;
 #[derive(Debug, Fork)]
 pub struct Then<A, B> {
     /// The machine that runs first.
+    #[fork]
     pub first: A,
     /// The machine that runs after it.
+    #[fork]
     pub second: B,
     handed: bool,
 }

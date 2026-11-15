@@ -3,7 +3,7 @@
 use core::cmp::Ordering;
 use core::fmt::Debug;
 
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
 use crate::kind::{Held, Lossy, Rise, Tells, Told};
 use crate::machine::{
@@ -60,7 +60,7 @@ impl Line {
 
 /// A line's two ends, or a child's two neighbors in a line. A line's
 /// `next` is its head and its `prev` is its tail.
-#[derive(Clone, Copy, Fork)]
+#[derive(Clone, Copy)]
 struct Link {
     prev: u32,
     next: u32,
@@ -72,7 +72,7 @@ const LOOSE: Link = Link {
 };
 
 /// One link for each line.
-#[derive(Clone, Copy, Fork)]
+#[derive(Clone, Copy)]
 struct Links {
     run: Link,
     down: Link,
@@ -115,6 +115,7 @@ impl Links {
 #[derive(Fork)]
 struct Seat<K, C: Machine> {
     key: K,
+    #[fork]
     child: C,
     /// What the child last said.
     next: NextOf<C>,
@@ -147,13 +148,14 @@ impl<K, C: Machine> Seat<K, C> {
 #[derive(Fork)]
 enum Slot<K, C: Machine> {
     Vacant { next: u32 },
-    Full(Seat<K, C>),
+    Full(#[fork] Seat<K, C>),
 }
 
 /// The storage of an `Each`, drawn from the allocator.
 #[derive(Fork)]
 struct Rows<K, C: Machine> {
     /// The table: a child or a hole at each place.
+    #[fork]
     slots: Table<Slot<K, C>>,
     /// The places of the children, in key order.
     index: Table<u32>,
@@ -198,25 +200,6 @@ pub struct Keys<M>(pub M);
 #[derive(Clone, Copy, Debug)]
 pub struct Among<M>(pub M);
 
-/// The functions of a maker are code, and a fork gets a clone of them.
-impl<R: Clone, M: Clone> Fork for By<R, M> {
-    fn fork(&self) -> Self {
-        self.clone()
-    }
-}
-
-impl<M: Clone> Fork for Keys<M> {
-    fn fork(&self) -> Self {
-        self.clone()
-    }
-}
-
-impl<M: Clone> Fork for Among<M> {
-    fn fork(&self) -> Self {
-        self.clone()
-    }
-}
-
 impl<K, C, R, M: FnMut(&K, &Cx) -> Option<C>> Maker<K, C> for By<R, M> {
     const AMONG: bool = false;
     fn make(&mut self, key: &K, cx: &Cx) -> Option<C> {
@@ -254,6 +237,7 @@ impl<K, C, M: FnMut(&K, &Cx) -> Option<C>> Maker<K, C> for Among<M> {
 pub struct Each<K, Make, C: Machine> {
     make: Make,
     /// Nothing until the first step, which opens the account.
+    #[fork]
     rows: Option<Rows<K, C>>,
     /// The first hole in the table.
     free: u32,
@@ -959,7 +943,7 @@ impl<K: Copy + Ord, Make: Maker<K, C>, C: Machine> Each<K, Make, C> {
 
 impl<K, R, M, C> Machine for Each<K, By<R, M>, C>
 where
-    K: Copy + Ord + Debug + Fork,
+    K: Copy + Ord + Debug,
     C: Machine<LowerKey = Never>,
     C::FromBelow: Lossy + Tells<C::Fact>,
     R: Fn(&Mem<'_>, &C::FromBelow) -> Option<K>,
@@ -1037,7 +1021,7 @@ where
 
 impl<K, M, C> Machine for Each<K, Keys<M>, C>
 where
-    K: Copy + Ord + Debug + Fork,
+    K: Copy + Ord + Debug,
     C: Machine,
     M: FnMut(&K, &Cx) -> Option<C>,
 {
@@ -1090,7 +1074,7 @@ where
 
 impl<K, M, C, T, F> Each<K, Among<M>, C>
 where
-    K: Copy + Ord + Debug + Fork,
+    K: Copy + Ord + Debug,
     T: Held,
     C: Machine<FromAbove = Told<K, T>, ToAbove = Told<K, Rise<T, F>>, UpperKey = K>,
     M: FnMut(&K, &Cx) -> Option<C>,
@@ -1150,7 +1134,7 @@ where
 
 impl<K, M, C, T, F> Machine for Each<K, Among<M>, C>
 where
-    K: Copy + Ord + Debug + Fork,
+    K: Copy + Ord + Debug,
     T: Held,
     C: Machine<FromAbove = Told<K, T>, ToAbove = Told<K, Rise<T, F>>, UpperKey = K>,
     M: FnMut(&K, &Cx) -> Option<C>,

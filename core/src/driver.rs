@@ -1,7 +1,7 @@
 //! The driver: the outermost machine, the memory, and the loop that steps
 //! them.
 
-use fictionet_buf::Fork;
+use crate::fork::Fork;
 
 use crate::kind::{Rise, frames};
 use crate::machine::{Cx, Gave, Gives, In, Input, Machine, Next, NextOf, Out, Takes, Time};
@@ -134,25 +134,29 @@ where
     }
 }
 
-impl<R: Machine + Fork> Driver<'_, R> {
-    /// A fork: a copy of the root and of the memory, on the heap. The two
-    /// worlds share nothing from here on.
-    pub fn fork(&self) -> Driver<'static, R> {
+/// A fork: a copy of the memory, on the heap, and of the root. The two
+/// worlds share nothing from here on.
+impl<R: Machine + Fork> Clone for Driver<'_, R> {
+    fn clone(&self) -> Self {
+        let (mem, root) = self.mem.fork(&self.root);
         Driver {
-            root: self.root.fork(),
-            mem: self.mem.fork(),
+            root,
+            mem,
             next: self.next,
             cx: outermost(&self.mem, self.cx.turn),
             dropped: self.dropped,
         }
     }
+}
 
+impl<R: Machine + Fork> Driver<'_, R> {
     /// A fork over other memory the caller owns. Nothing when that memory
     /// is smaller than this world's.
     pub fn fork_onto<'b>(&self, bytes: &'b mut [u8]) -> Option<Driver<'b, R>> {
+        let (mem, root) = self.mem.fork_onto(bytes, &self.root)?;
         Some(Driver {
-            root: self.root.fork(),
-            mem: self.mem.fork_onto(bytes)?,
+            root,
+            mem,
             next: self.next,
             cx: outermost(&self.mem, self.cx.turn),
             dropped: self.dropped,

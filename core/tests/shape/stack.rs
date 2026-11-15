@@ -24,7 +24,7 @@ pub const CAP: usize = 8;
 pub const FRONT: usize = 8;
 
 /// The facts of these worlds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Note {
     /// The first byte of a stream.
     First(u8),
@@ -43,7 +43,9 @@ fn takes<K>(does: bool) -> Takes<K> {
 /// frame that arrives while that one is not yet pulled back to the memory.
 #[derive(Default, Fork)]
 pub struct Wire {
+    #[fork]
     up: Option<Datagram<u8>>,
+    #[fork]
     down: VecDeque<Buffer>,
     /// Frames and datagrams given back to the memory.
     pub dropped: u64,
@@ -115,11 +117,15 @@ impl Machine for Wire {
 #[derive(Default, Fork)]
 pub struct Reorder {
     want: u32,
+    #[fork]
     early: VecDeque<(u32, Buffer)>,
+    #[fork]
     ready: VecDeque<Buffer>,
     sent: u32,
+    #[fork]
     out: VecDeque<Datagram<u8>>,
     peer: u8,
+    #[fork]
     spare: Option<Buffer>,
     need: Option<Size>,
     /// Datagrams it had seen before.
@@ -271,9 +277,12 @@ impl Machine for Reorder {
 pub struct Lengths<const H: usize> {
     head: [u8; H],
     have: usize,
+    #[fork]
     body: Option<Buffer>,
     need: Option<Size>,
+    #[fork]
     ready: VecDeque<(u8, Buffer)>,
+    #[fork]
     down: VecDeque<Buffer>,
     broken: bool,
 }
@@ -402,6 +411,7 @@ impl<const H: usize> Lengths<H> {
 /// message on the stream is two bytes of length and then its bytes.
 #[derive(Default, Fork)]
 pub struct Framer {
+    #[fork]
     lengths: Lengths<2>,
 }
 
@@ -453,6 +463,7 @@ impl Machine for Framer {
 /// the stream is two bytes of length, one address byte, and its bytes.
 #[derive(Default, Fork)]
 pub struct Tunnel {
+    #[fork]
     lengths: Lengths<3>,
 }
 
@@ -506,6 +517,7 @@ impl Machine for Tunnel {
 /// An echo of whole messages: every message it is given, it sends back.
 #[derive(Default, Fork)]
 pub struct Reply {
+    #[fork]
     out: VecDeque<Buffer>,
     /// The messages it was given.
     pub seen: u64,

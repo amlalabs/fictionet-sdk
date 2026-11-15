@@ -1,6 +1,6 @@
 //! One of two machines.
 
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
 use crate::kind::Tells;
 use crate::machine::{Cx, In, Input, Machine, Next, Out, Output};
@@ -50,32 +50,23 @@ impl<F> Choose<F> for Chosen {
 #[derive(Debug, Fork)]
 pub enum Either<A, B, C = Chosen> {
     /// The first machine.
-    A(A),
+    A(#[fork] A),
     /// The second machine.
-    B(B),
+    B(#[fork] B),
     /// Not chosen yet.
-    Open(Open<A, B, C>),
+    Open(#[fork] Open<A, B, C>),
 }
 
 /// Both machines of an [`Either`] that has not chosen, and its choice
 /// function.
-#[derive(Debug)]
+#[derive(Debug, Fork)]
 pub struct Open<A, B, C> {
+    #[fork]
     a: Option<A>,
+    #[fork]
     b: Option<B>,
+    /// Code, which a fork gets a clone of.
     choose: C,
-}
-
-/// The two machines fork. The choice function is code, and the fork gets
-/// a clone of it.
-impl<A: Fork, B: Fork, C: Clone> Fork for Open<A, B, C> {
-    fn fork(&self) -> Self {
-        Open {
-            a: self.a.fork(),
-            b: self.b.fork(),
-            choose: self.choose.clone(),
-        }
-    }
 }
 
 impl<A, B, C> Either<A, B, C> {

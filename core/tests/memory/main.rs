@@ -2,7 +2,7 @@
 //! properties and checked on the heap and on fixed memory. Every order of
 //! its calls is walked inside the crate, in `mem/orders.rs`.
 
-use fictionet_core::{AccountId, Buffer, CHAIN, Held, Mem, Packet, Path, Size, Table};
+use fictionet_core::{AccountId, Buffer, CHAIN, Fork, Held, Mem, Packet, Path, Size, Table};
 
 /// Runs `case` on an allocator of `bytes` bytes on the heap, and on one
 /// over fixed memory of the same size.
@@ -342,5 +342,128 @@ fn a_table_keeps_what_was_pushed_through_removals() {
         let mut taken: Vec<u32> = taken.into_iter().flatten().collect();
         taken.sort_unstable();
         assert!(taken.into_iter().eq(0..40));
+    });
+}
+
+#[test]
+fn a_copy_has_the_same_bytes_and_room_and_is_its_own_buffer() {
+    on_both(4096, |mem| {
+        let root = mem.root();
+        let child = mem.open(root, 2 * Size::Small.bytes()).expect("an account");
+        let mut first = filled(mem, child, 8, 20);
+        let before = mem.used(child);
+        let mut copy = first.copy(mem).expect("room for a second slab");
+        assert_ne!(copy, first, "a new id");
+        assert_eq!(mem.bytes(&copy), mem.bytes(&first));
+        assert_eq!(mem.headroom(&copy), mem.headroom(&first));
+        assert_eq!(mem.holder(&copy), Some(child));
+        assert_eq!(mem.used(child), before + mem.charged(&copy));
+
+        let kept = mem.bytes(&first).to_vec();
+        assert!(mem.prepend(&mut copy, b"head"));
+        assert_eq!(mem.append(&mut copy, b"tail"), 4);
+        assert_eq!(mem.bytes(&first), kept, "the copy writes its own bytes");
+        assert!(mem.prepend(&mut first, b"h"));
+        assert_eq!(mem.bytes(&copy).get(4..24), Some(&kept[..]));
+
+        assert!(first.copy(mem).is_none(), "the account has no room");
+        assert_eq!(mem.audit(), Ok(()));
+        mem.free(first);
+        assert_eq!(mem.bytes(&copy).get(4..24), Some(&kept[..]));
+        mem.free(copy);
+        assert_eq!(mem.used(child), 0);
+        assert_eq!(mem.audit(), Ok(()));
+    });
+}
+
+#[test]
+fn a_copy_of_a_part_has_that_part_alone() {
+    on_both(4096, |mem| {
+        let root = mem.root();
+        let mut first = filled(mem, root, 8, 20);
+        let rest = mem.split(&mut first, 5).expect("a cut");
+        let copy = rest.copy(mem).expect("a slab");
+        assert_eq!(mem.bytes(&copy), mem.bytes(&rest));
+        mem.free(rest);
+        mem.free(first);
+        assert_eq!(mem.bytes(&copy).len(), 15);
+        let stale = copy.copy(mem).expect("a slab");
+        mem.free(copy);
+        mem.free(stale);
+        assert_eq!(mem.used(root), 0);
+        assert_eq!(mem.audit(), Ok(()));
+    });
+}
+
+/// A machine's state, for the fork below: a plain count, which is cloned,
+/// and what holds buffers, which is forked.
+#[derive(Fork)]
+struct Keeps {
+    count: u32,
+    #[fork]
+    packet: Packet<u8>,
+    #[fork]
+    spare: Option<Buffer>,
+}
+
+#[test]
+fn a_fork_keeps_every_id_and_shares_no_bytes() {
+    on_both(4096, |mem| {
+        let root = mem.root();
+        let mut keeps = Keeps {
+            count: 3,
+            packet: Packet::of(7, filled(mem, root, 8, 20)),
+            spare: Some(filled(mem, root, 0, 5)),
+        };
+        let (mut heap, mut on_heap) = mem.fork(&keeps);
+        let mut bytes = vec![0u8; 4096];
+        let (fixed, on_fixed) = mem.fork_onto(&mut bytes, &keeps).expect("as much memory");
+        assert!(mem.fork_onto(&mut [0u8; 64], &keeps).is_none());
+
+        for (copy, forked) in [(&heap, &on_heap), (&fixed, &on_fixed)] {
+            assert_eq!((forked.count, forked.packet.meta), (keeps.count, 7));
+            assert_eq!(forked.packet, keeps.packet, "the same ids");
+            assert_eq!(forked.spare, keeps.spare);
+            assert_eq!(copy.used(root), mem.used(root));
+            for (theirs, ours) in forked.packet.parts().zip(keeps.packet.parts()) {
+                assert_eq!(copy.bytes(theirs), mem.bytes(ours));
+            }
+            assert_eq!(copy.audit(), Ok(()));
+        }
+
+        let ours: Vec<u8> = keeps
+            .packet
+            .parts()
+            .flat_map(|part| mem.bytes(part).to_vec())
+            .collect();
+        for part in on_heap.packet.parts_mut() {
+            assert!(heap.prepend(part, b"fork"));
+        }
+        if let Some(spare) = on_heap.spare.take() {
+            heap.free(spare);
+        }
+        let after: Vec<u8> = keeps
+            .packet
+            .parts()
+            .flat_map(|part| mem.bytes(part).to_vec())
+            .collect();
+        assert_eq!(after, ours, "a write in the fork is not seen here");
+        assert_eq!(
+            keeps.spare.as_ref().map(|spare| mem.bytes(spare).len()),
+            Some(5)
+        );
+        assert_eq!(heap.audit(), Ok(()));
+
+        for part in keeps.packet.parts_mut() {
+            part.chop(usize::MAX);
+        }
+        if let Some(spare) = keeps.spare.take() {
+            mem.free(spare);
+        }
+        assert_eq!(
+            fixed.bytes(on_fixed.spare.as_ref().expect("its own")).len(),
+            5
+        );
+        assert_eq!(mem.audit(), Ok(()));
     });
 }
