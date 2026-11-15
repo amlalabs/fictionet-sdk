@@ -1869,7 +1869,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             }
             // Every acknowledgement must be for transmitted but unacknowledged data.
             (_, _, Some(ack_number)) => {
-                if ack_number >= self.local_seq_no && ack_number > self.local_seq_max {
+                if !matches!(
+                    ack_number.partial_cmp(&self.local_seq_max),
+                    Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+                ) {
                     return self.challenge_ack_reply(cx, ip_repr, repr);
                 }
             }
@@ -1929,7 +1932,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
                     // ACK data and FIN retransmissions per RFC 9293 sections 3.10.7.4 and
                     // 3.8.6.1; rate-limit other challenges per RFC 5961 sections 4.2 and 7.
-                    if !repr.payload.is_empty()
+                    if repr.segment_len() > 0
                         && matches!(
                             repr.control,
                             TcpControl::None | TcpControl::Psh | TcpControl::Fin
