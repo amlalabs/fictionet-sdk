@@ -486,6 +486,30 @@ fn key_exchange_authentication_and_channels_preserve_credit() -> Result<(), Erro
         .ok_or(Error::Channel)?
         .receive;
     assert!(u64::from(replenished) == u64::from(remaining).saturating_add(u64::from(adjust.bytes)));
+    let mut outgoing = [0; WIRE];
+    let end = put(&mut outgoing, 0, data)?;
+    let mut outgoing = Piece::new(outgoing);
+    outgoing.truncate(end);
+    assert!(server.send_capacity(id)? >= u32::try_from(end).map_err(|_| Error::Limit)?);
+    command(
+        &mut server,
+        Command::Data {
+            channel: id,
+            data: outgoing,
+        },
+    )?;
+    let (reply, payload) = peer.receive(&mut server)?;
+    let payload = payload.of(&reply).ok_or(Error::Limit)?;
+    let channel::Message::Data(sent) = read::<channel::Message>(payload)? else {
+        return Err(Error::State);
+    };
+    assert!(sent.recipient == original.peer && sent.data.of(payload) == Some(&data[..]));
+    let credit = server
+        .channels
+        .get(usize::try_from(id).map_err(|_| Error::Limit)?)
+        .ok_or(Error::Channel)?
+        .send;
+    assert!(u64::from(credit).saturating_add(data.len() as u64) == u64::from(original.send));
     peer.send::<channel::Message, _, 2>(
         &mut server,
         &channel::Message::WindowAdjust(channel::WindowAdjust {
@@ -603,4 +627,25 @@ fn unknown_messages_receive_unimplemented_without_changing_phase() -> Result<(),
     assert!(reply.sequence == sequence);
     assert!(matches!(server.state(), State::Connection));
     Ok(())
+}
+
+#[test]
+fn passwords_have_the_utf8_encoding_required_by_the_authentication_protocol() {
+    for password in [
+        &b""[..],
+        b"ascii",
+        "λ".as_bytes(),
+        b"\xff",
+        b"\xc0\x80",
+        b"\xe2\x82",
+    ] {
+        let mut bytes = [0; 32];
+        let encoded = string(&mut bytes, 1, password);
+        assert!(encoded.is_ok_and(|end| {
+            let parsed = bytes
+                .get(..end)
+                .is_some_and(|bytes| read::<auth::Password>(bytes).is_ok());
+            parsed == core::str::from_utf8(password).is_ok()
+        }));
+    }
 }
