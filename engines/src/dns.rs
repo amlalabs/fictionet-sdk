@@ -1,23 +1,25 @@
-//! Bounded UDP address authority and stub resolver.
-//!
-//! RFC 1035 sections 4 and 7 define messages and resolver exchanges;
-//! RFC 5452 section 9.1 requires matching both endpoints and the question.
-//! The world supplies unpredictable IDs and ports, clocks and routing.
-//! One lookup is outstanding; there is no cache or automatic retry.
+//! Bounded UDP address authority and single-lookup resolver.
+//! The world supplies clocks, routing, unpredictable IDs and ports.
+//! Authority decisions arrive as commands for retained, expiring questions.
 
 mod state;
-pub use state::{Address, Endpoint, Failure, Name, Query, Resolution};
-use state::{Reply, State};
+pub use state::{
+    Address, AuthorityCommand, AuthorityEvent, Endpoint, Failure, Name, Query, Resolution,
+    ResolverCommand, ResolverEvent,
+};
+use state::{Reply, Slot, State};
 
 use fictionet_codec::{Emit, Layout, Parse, parse::Span};
 use fictionet_core::{Piece, SM, Source, Time};
-use fictionet_protocols::dns_message::{self as wire, Event, Section};
+use fictionet_protocols::dns_message::{self as wire, Event as WireEvent, Section};
 
-/// A complete UDP payload and its transport endpoints.
-pub struct Datagram<B> {
-    pub source: Endpoint,
-    pub destination: Endpoint,
-    pub bytes: Piece<B>,
+/// One UDP payload and its transport endpoints.
+pub enum Datagram<B> {
+    Packet {
+        source: Endpoint,
+        destination: Endpoint,
+        bytes: Piece<B>,
+    },
 }
 
 impl Name {
@@ -38,7 +40,10 @@ impl Name {
     }
 
     fn read(name: wire::Name, bytes: &[u8]) -> Result<Self, Failure> {
-        let labels = name.labels(bytes).map_err(|_| Failure::Name)?;
+        let labels = match name.labels(bytes) {
+            Ok(labels) => labels,
+            Err(_) => return Err(Failure::Name),
+        };
         let mut result = Self {
             bytes: [0; 255],
             len: 0,
@@ -78,15 +83,6 @@ impl Name {
     }
 }
 
-impl Address {
-    pub const fn kind(self) -> u16 {
-        match self {
-            Self::V4(_) => 1,
-            Self::V6(_) => 28,
-        }
-    }
-}
-
 struct Message {
     id: u16,
     flags: u16,
@@ -113,15 +109,15 @@ fn parse<B: AsRef<[u8]>>(mut piece: Piece<B>) -> Result<Message, Failure> {
                 complete = event.is_last();
                 let bytes = piece.buffer().as_ref();
                 match event.found() {
-                    Event::Header(value) => {
+                    WireEvent::Header(value) => {
                         valid = value.questions == 1 && value.flags & 0x7800 == 0;
                         header = Some(value);
                     }
-                    Event::Question(value) => match Name::read(value.name, bytes) {
+                    WireEvent::Question(value) => match Name::read(value.name, bytes) {
                         Ok(name) if value.class == 1 => question = Some((name, value.kind)),
                         _ => valid = false,
                     },
-                    Event::Record(Section::Answer, value) => {
+                    WireEvent::Record(Section::Answer, value) => {
                         if let (Some((name, kind)), Ok(owner)) =
                             (question, Name::read(value.name, bytes))
                             && owner == name
@@ -191,7 +187,10 @@ fn encode(
         authorities: 0,
         additionals: 0,
     };
-    let mut emitter = wire::Header::emitter(&header, &[]).map_err(|_| Failure::Message)?;
+    let mut emitter = match wire::Header::emitter(&header, &[]) {
+        Ok(emitter) => emitter,
+        Err(_) => return Err(Failure::Message),
+    };
     let (mut at, done) = emitter.emit(&mut bytes);
     if !done {
         return Err(Failure::Message);
@@ -208,89 +207,196 @@ fn encode(
             Address::V4(data) => data.as_slice(),
             Address::V6(data) => data.as_slice(),
         };
-        let length = u16::try_from(data.len()).map_err(|_| Failure::Message)?;
+        let length = match u16::try_from(data.len()) {
+            Ok(length) => length,
+            Err(_) => return Err(Failure::Message),
+        };
         at = write(&mut bytes, at, &length.to_be_bytes())?;
         at = write(&mut bytes, at, data)?;
     }
     let mut bytes = Piece::new(bytes);
     bytes.truncate(at);
-    Ok(Datagram {
+    Ok(Datagram::Packet {
         source,
         destination,
         bytes,
     })
 }
 
-/// A configured positive authoritative record. Names must be unique per type.
-pub struct Record {
-    pub name: Name,
-    pub address: Address,
-    pub ttl: u32,
-}
-
-/// A positive address authority. Unserved names and types receive REFUSED.
-pub struct Authority<'a> {
+/// An owned authority table. Capacity and question lifetime are explicit.
+/// Answers are encoded only when the transport pulls them.
+pub struct Authority<const N: usize> {
     local: Endpoint,
-    records: &'a [Record],
-    output: Option<Datagram<[u8; 512]>>,
+    timeout: u64,
+    serial: Option<u64>,
+    slots: [Slot; N],
+    dropped: u64,
 }
 
-impl<'a> Authority<'a> {
-    pub fn new(local: Endpoint, records: &'a [Record]) -> Self {
+impl<const N: usize> Authority<N> {
+    pub const fn new(local: Endpoint, timeout: u64) -> Self {
         Self {
             local,
-            records,
-            output: None,
+            timeout,
+            serial: Some(0),
+            slots: [Slot::Empty; N],
+            dropped: 0,
         }
+    }
+
+    pub const fn dropped(&self) -> u64 {
+        self.dropped
+    }
+
+    fn expire(&mut self, now: Time) -> Option<Time> {
+        let mut wake: Option<Time> = None;
+        for place in &mut self.slots {
+            let slot = *place;
+            *place = slot.expire(now);
+            if !matches!(slot, Slot::Empty) && matches!(*place, Slot::Empty) {
+                self.dropped = self.dropped.saturating_add(1);
+            }
+            if let Some(deadline) = place.deadline() {
+                wake = Some(match wake {
+                    Some(previous) if previous < deadline => previous,
+                    _ => deadline,
+                });
+            }
+        }
+        wake
+    }
+
+    fn receive(&mut self, now: Time, source: Endpoint, message: Message) {
+        let (Some(question), Some(deadline)) = (self.serial, now.0.checked_add(self.timeout))
+        else {
+            self.dropped = self.dropped.saturating_add(1);
+            return;
+        };
+        if deadline <= now.0 {
+            self.dropped = self.dropped.saturating_add(1);
+            return;
+        }
+        for place in &mut self.slots {
+            let slot = *place;
+            if matches!(slot, Slot::Empty) {
+                *place = Slot::Question {
+                    question,
+                    query: Query {
+                        id: message.id,
+                        name: message.name,
+                        kind: message.kind,
+                        local: source,
+                        server: self.local,
+                        deadline: Time(deadline),
+                    },
+                    recursion: message.flags & 0x0100 != 0,
+                    announced: false,
+                };
+                self.serial = question.checked_add(1);
+                return;
+            }
+        }
+        self.dropped = self.dropped.saturating_add(1);
     }
 }
 
-impl<B: AsRef<[u8]>> SM<Datagram<B>> for Authority<'_> {
+impl<B: AsRef<[u8]>, const N: usize> SM<Datagram<B>> for Authority<N> {
     fn step<I: Source<Datagram<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.output.is_some() {
-            return None;
-        }
-        if let Some(packet) = inputs.next() {
-            if packet.destination == self.local
-                && let Ok(message) = parse(packet.bytes)
+        let wake = self.expire(now);
+        let mut taken = false;
+        while let Some(Datagram::Packet {
+            source,
+            destination,
+            bytes,
+        }) = inputs.next()
+        {
+            taken = true;
+            if destination == self.local
+                && let Ok(message) = parse(bytes)
                 && message.flags & 0x8200 == 0
             {
-                let mut answer = None;
-                let mut ttl = 0;
-                for record in self.records {
-                    if record.name == message.name && record.address.kind() == message.kind {
-                        answer = Some(record.address);
-                        ttl = record.ttl;
-                    }
-                }
-                let response = Message {
-                    flags: 0x8000
-                        | (message.flags & 0x0100)
-                        | if answer.is_some() { 0x0400 } else { 5 },
-                    address: answer,
-                    ..message
-                };
-                if let Ok(packet) = encode(self.local, packet.source, response, ttl) {
-                    self.output = Some(packet);
+                self.receive(now, source, message);
+            } else {
+                self.dropped = self.dropped.saturating_add(1);
+            }
+        }
+        if taken { Some(now) } else { wake }
+    }
+}
+
+impl<const N: usize> SM<AuthorityCommand> for Authority<N> {
+    fn step<I: Source<AuthorityCommand>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let wake = self.expire(now);
+        let mut taken = false;
+        while let Some(AuthorityCommand::Answer {
+            question,
+            address,
+            ttl,
+        }) = inputs.next()
+        {
+            taken = true;
+            for place in &mut self.slots {
+                let slot = *place;
+                *place = slot.answer(question, address, ttl);
+            }
+        }
+        if taken { Some(now) } else { wake }
+    }
+}
+
+impl<const N: usize> Source<AuthorityEvent> for Authority<N> {
+    fn next(&mut self) -> Option<AuthorityEvent> {
+        for place in &mut self.slots {
+            let slot = *place;
+            let (next, event) = slot.announce();
+            *place = next;
+            if event.is_some() {
+                return event;
+            }
+        }
+        None
+    }
+}
+
+impl<const N: usize> Source<Datagram<[u8; 512]>> for Authority<N> {
+    fn next(&mut self) -> Option<Datagram<[u8; 512]>> {
+        for place in &mut self.slots {
+            let slot = *place;
+            if let Slot::Answer {
+                query,
+                recursion,
+                address,
+                ttl,
+            } = slot
+            {
+                *place = Slot::Empty;
+                match encode(
+                    self.local,
+                    query.local,
+                    Message {
+                        id: query.id,
+                        flags: 0x8000
+                            | if recursion { 0x0100 } else { 0 }
+                            | if address.is_some() { 0x0400 } else { 5 },
+                        name: query.name,
+                        kind: query.kind,
+                        address,
+                    },
+                    ttl,
+                ) {
+                    Ok(packet) => return Some(packet),
+                    Err(_) => self.dropped = self.dropped.saturating_add(1),
                 }
             }
-            Some(now)
-        } else {
-            None
         }
+        None
     }
 }
 
-impl Source<Datagram<[u8; 512]>> for Authority<'_> {
-    fn next(&mut self) -> Option<Datagram<[u8; 512]>> {
-        self.output.take()
-    }
-}
-
-/// A single outstanding UDP address lookup with bounded output backpressure.
+/// One lookup. Plain pulling preserves application backpressure.
 pub struct Resolver {
     state: State,
-    output: Option<Datagram<[u8; 512]>>,
+    sent: bool,
 }
 
 impl Default for Resolver {
@@ -303,18 +409,14 @@ impl Resolver {
     pub const fn new() -> Self {
         Self {
             state: State::Idle,
-            output: None,
+            sent: false,
         }
     }
 
     fn expire(&mut self, now: Time) -> bool {
         let waiting = matches!(self.state, State::Waiting(_));
         self.state = self.state.expire(now);
-        let expired = waiting && matches!(self.state, State::Complete(_));
-        if expired {
-            self.output = None;
-        }
-        expired
+        waiting && matches!(self.state, State::Complete(_))
     }
 
     fn wake(&self) -> Option<Time> {
@@ -325,44 +427,28 @@ impl Resolver {
     }
 }
 
-impl SM<Query> for Resolver {
-    fn step<I: Source<Query>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+impl SM<ResolverCommand> for Resolver {
+    fn step<I: Source<ResolverCommand>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         if self.expire(now) {
             return Some(now);
         }
         if matches!(self.state, State::Idle)
-            && let Some(query) = inputs.next()
+            && let Some(ResolverCommand::Query(query)) = inputs.next()
         {
-            let result = if query.kind != 1 && query.kind != 28 {
-                Err(Failure::Unsupported)
+            self.sent = false;
+            self.state = if query.kind != 1 && query.kind != 28 {
+                State::Complete(Resolution {
+                    query,
+                    result: Err(Failure::Unsupported),
+                })
             } else if now.0 >= query.deadline.0 {
-                Err(Failure::Timeout)
+                State::Complete(Resolution {
+                    query,
+                    result: Err(Failure::Timeout),
+                })
             } else {
-                encode(
-                    query.local,
-                    query.server,
-                    Message {
-                        id: query.id,
-                        flags: 0x0100,
-                        name: query.name,
-                        kind: query.kind,
-                        address: None,
-                    },
-                    0,
-                )
+                State::Waiting(query)
             };
-            match result {
-                Ok(packet) => {
-                    self.state = State::Waiting(query);
-                    self.output = Some(packet);
-                }
-                Err(error) => {
-                    self.state = State::Complete(Resolution {
-                        query,
-                        result: Err(error),
-                    });
-                }
-            }
             return Some(now);
         }
         self.wake()
@@ -375,9 +461,13 @@ impl<B: AsRef<[u8]>> SM<Datagram<B>> for Resolver {
             return Some(now);
         }
         if matches!(self.state, State::Waiting(_))
-            && let Some(packet) = inputs.next()
+            && let Some(Datagram::Packet {
+                source,
+                destination,
+                bytes,
+            }) = inputs.next()
         {
-            if let Ok(message) = parse(packet.bytes)
+            if let Ok(message) = parse(bytes)
                 && message.flags & 0xfa00 == 0x8000
             {
                 let code = (message.flags & 15) as u8;
@@ -392,14 +482,11 @@ impl<B: AsRef<[u8]>> SM<Datagram<B>> for Resolver {
                         id: message.id,
                         name: message.name,
                         kind: message.kind,
-                        source: packet.source,
-                        destination: packet.destination,
+                        source,
+                        destination,
                         result,
                     },
                 );
-                if matches!(self.state, State::Complete(_)) {
-                    self.output = None;
-                }
             }
             return Some(now);
         }
@@ -409,16 +496,42 @@ impl<B: AsRef<[u8]>> SM<Datagram<B>> for Resolver {
 
 impl Source<Datagram<[u8; 512]>> for Resolver {
     fn next(&mut self) -> Option<Datagram<[u8; 512]>> {
-        self.output.take()
+        if let State::Waiting(query) = self.state
+            && !self.sent
+        {
+            self.sent = true;
+            return match encode(
+                query.local,
+                query.server,
+                Message {
+                    id: query.id,
+                    flags: 0x0100,
+                    name: query.name,
+                    kind: query.kind,
+                    address: None,
+                },
+                0,
+            ) {
+                Ok(packet) => Some(packet),
+                Err(error) => {
+                    self.state = State::Complete(Resolution {
+                        query,
+                        result: Err(error),
+                    });
+                    None
+                }
+            };
+        }
+        None
     }
 }
 
-impl Source<Resolution> for Resolver {
-    fn next(&mut self) -> Option<Resolution> {
+impl Source<ResolverEvent> for Resolver {
+    fn next(&mut self) -> Option<ResolverEvent> {
         match self.state {
             State::Complete(result) => {
                 self.state = State::Idle;
-                Some(result)
+                Some(ResolverEvent::Resolution(result))
             }
             _ => None,
         }

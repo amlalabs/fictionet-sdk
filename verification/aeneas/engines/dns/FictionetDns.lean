@@ -218,4 +218,115 @@ def dns.state.State.expire
     else ok self
   | dns.state.State.Complete _ => ok self
 
+/-- [fictionet_dns::dns::state::AuthorityEvent]
+    Source: 'engines/src/dns/state.rs', lines 123:0-125:1
+    Visibility: public -/
+@[discriminant isize]
+inductive dns.state.AuthorityEvent where
+| Question : Std.U64 → dns.state.Query → dns.state.AuthorityEvent
+
+/-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Address}::kind]:
+    Source: 'engines/src/dns/state.rs', lines 138:4-143:5
+    Visibility: public -/
+def dns.state.Address.kind (self : dns.state.Address) : Result Std.U16 := do
+  match self with
+  | dns.state.Address.V4 _ => ok 1#u16
+  | dns.state.Address.V6 _ => ok 28#u16
+
+/-- [fictionet_dns::dns::state::Slot]
+    Source: 'engines/src/dns/state.rs', lines 147:0-161:1 -/
+@[discriminant isize]
+inductive dns.state.Slot where
+| Empty : dns.state.Slot
+| Question : Std.U64 → dns.state.Query → Bool → Bool → dns.state.Slot
+| Answer :
+  dns.state.Query →
+  Bool →
+  Option dns.state.Address →
+  Std.U32 →
+  dns.state.Slot
+
+/-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::expire]:
+    Source: 'engines/src/dns/state.rs', lines 164:4-173:5
+    Visibility: public -/
+def dns.state.Slot.expire
+  (self : dns.state.Slot) (now : fictionet_core.Time) :
+  Result dns.state.Slot
+  := do
+  match self with
+  | dns.state.Slot.Empty => ok dns.state.Slot.Empty
+  | dns.state.Slot.Question _ query _ _ =>
+    let i := query.deadline
+    if now >= i
+    then ok dns.state.Slot.Empty
+    else ok self
+  | dns.state.Slot.Answer query _ _ _ =>
+    let i := query.deadline
+    if now >= i
+    then ok dns.state.Slot.Empty
+    else ok self
+
+/-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::deadline]:
+    Source: 'engines/src/dns/state.rs', lines 175:4-180:5
+    Visibility: public -/
+def dns.state.Slot.deadline
+  (self : dns.state.Slot) : Result (Option fictionet_core.Time) := do
+  match self with
+  | dns.state.Slot.Empty => ok none
+  | dns.state.Slot.Question _ query _ _ => ok (some query.deadline)
+  | dns.state.Slot.Answer query _ _ _ => ok (some query.deadline)
+
+/-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::announce]:
+    Source: 'engines/src/dns/state.rs', lines 182:4-200:5
+    Visibility: public -/
+def dns.state.Slot.announce
+  (self : dns.state.Slot) :
+  Result (dns.state.Slot × (Option dns.state.AuthorityEvent))
+  := do
+  match self with
+  | dns.state.Slot.Empty => ok (dns.state.Slot.Empty, none)
+  | dns.state.Slot.Question question query recursion b =>
+    if b
+    then ok (self, none)
+    else
+      ok (dns.state.Slot.Question question query recursion true, some
+        (dns.state.AuthorityEvent.Question question query))
+  | dns.state.Slot.Answer _ _ _ _ => ok (self, none)
+
+/-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::answer]:
+    Source: 'engines/src/dns/state.rs', lines 202:4-224:5
+    Visibility: public -/
+def dns.state.Slot.answer
+  (self : dns.state.Slot) («name» : Std.U64)
+  (address : Option dns.state.Address) (ttl : Std.U32) :
+  Result dns.state.Slot
+  := do
+  match self with
+  | dns.state.Slot.Empty => ok dns.state.Slot.Empty
+  | dns.state.Slot.Question question query recursion b =>
+    if b
+    then
+      if question = «name»
+      then
+        match address with
+        | none => ok (dns.state.Slot.Answer query recursion none ttl)
+        | some address1 =>
+          let i ← dns.state.Address.kind address1
+          if i != query.kind
+          then ok self
+          else ok (dns.state.Slot.Answer query recursion address ttl)
+      else ok self
+    else ok self
+  | dns.state.Slot.Answer _ _ _ _ => ok self
+
+/-- [fictionet_dns::dns::Authority]
+    Source: 'engines/src/dns.rs', lines 228:0-234:1
+    Visibility: public -/
+structure dns.Authority (N : Std.Usize) where
+  «local» : dns.state.Endpoint
+  timeout : Std.U64
+  serial : Option Std.U64
+  slots : Array dns.state.Slot N
+  dropped : Std.U64
+
 end fictionet_dns
