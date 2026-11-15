@@ -805,6 +805,7 @@ dependencies = [
 name = "fictionet-engines"
 version = "0.1.0"
 dependencies = [
+ "etherparse",
  "fictionet-codec",
  "fictionet-core",
  "fictionet-crypto",
