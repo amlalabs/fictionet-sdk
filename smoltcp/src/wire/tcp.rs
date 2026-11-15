@@ -573,8 +573,9 @@ pub enum TcpOption<'a> {
     SackRange([Option<(u32, u32)>; 4]),
     /// Timestamps: kind 8 (RFC 7323).
     TimeStamp { tsval: u32, tsecr: u32 },
-    /// Any other kind, or Timestamps of another length: the bytes after
-    /// Kind and Length.
+    /// Any other kind, or a known kind with a Length its RFC does not
+    /// define: the bytes after Kind and Length. Linux ignores those
+    /// (tcp_parse_options), and so does [`Repr::parse`].
     Unknown { kind: u8, data: &'a [u8] },
 }
 
@@ -598,15 +599,9 @@ impl<'a> TcpOption<'a> {
                     (field::OPT_MSS, 4) => {
                         option = TcpOption::MaxSegmentSize(NetworkEndian::read_u16(data))
                     }
-                    (field::OPT_MSS, _) => return Err(Error),
                     (field::OPT_WS, 3) => option = TcpOption::WindowScale(data[0]),
-                    (field::OPT_WS, _) => return Err(Error),
                     (field::OPT_SACKPERM, 2) => option = TcpOption::SackPermitted,
-                    (field::OPT_SACKPERM, _) => return Err(Error),
-                    (field::OPT_SACKRNG, n) => {
-                        if n < 10 || (n - 2) % 8 != 0 {
-                            return Err(Error);
-                        }
+                    (field::OPT_SACKRNG, n) if n >= 10 && (n - 2) % 8 == 0 => {
                         // Four blocks fill the option space; Repr keeps the first three.
                         let mut sack_ranges: [Option<(u32, u32)>; 4] = [None; 4];
 
@@ -870,7 +865,12 @@ impl<'a> Repr<'a> {
         let mut sack_ranges = [None, None, None];
         let mut timestamp = None;
         while !options.is_empty() {
-            let (next_options, option) = TcpOption::parse(options)?;
+            // An option whose Length is under 2 or runs past the header
+            // ends the list, and the segment is taken with the options
+            // before it, as Linux takes it (tcp_parse_options).
+            let Ok((next_options, option)) = TcpOption::parse(options) else {
+                break;
+            };
             match option {
                 TcpOption::EndOfList => break,
                 TcpOption::NoOperation => (),
