@@ -1,95 +1,91 @@
-//! LEB128 numbers, as protobuf, DWARF and WebAssembly use them: seven bits
-//! a byte, least significant first, the top bit set on every byte but the
-//! last. Also the zigzag mapping of signed numbers.
-
-use crate::emit::Emit;
-use crate::parse::{Fed, Parse};
+//! Unsigned LEB128 numbers and zigzag mappings.
 use crate::view::{Name, Place, Value, View};
+use crate::{Emit, Fed, Parse};
+use fictionet_core::{SM, Source, Time};
 
-/// Why bytes are not a LEB128 number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leb128Error {
-    /// The number is above its limit, or has more bytes than allowed.
     Large,
-    /// The input ended inside the number.
     Cut,
 }
 
-/// Reads one unsigned LEB128 number of up to 64 bits.
 #[derive(Clone, Copy, Debug)]
 pub struct Leb128 {
-    pub(crate) most_bytes: u8,
-    pub(crate) most: u64,
-    pub(crate) value: u64,
-    pub(crate) have: u8,
-    pub(crate) given: bool,
+    most_bytes: u8,
+    most: u64,
+    value: u64,
+    have: u8,
+    given: bool,
+    out: Option<Result<Fed<u64>, Leb128Error>>,
 }
-
 impl Leb128 {
-    /// A parser at the start of a number of at most `most_bytes` bytes
-    /// (never more than ten) and at most the value `most`.
     pub const fn new(most_bytes: u8, most: u64) -> Self {
-        Leb128 {
+        Self {
             most_bytes,
             most,
             value: 0,
             have: 0,
             given: false,
+            out: None,
         }
+    }
+    fn byte(&mut self, byte: u8) -> Result<Option<u64>, Leb128Error> {
+        if self.have >= self.most_bytes.min(10) || (self.have == 9 && byte > 1) {
+            return Err(Leb128Error::Large);
+        }
+        let digit = u64::from(byte & 0x7f)
+            .checked_shl(u32::from(self.have).saturating_mul(7))
+            .ok_or(Leb128Error::Large)?;
+        self.value |= digit;
+        self.have = self.have.saturating_add(1);
+        if byte & 0x80 != 0 {
+            return Ok(None);
+        }
+        if self.value > self.most {
+            return Err(Leb128Error::Large);
+        }
+        Ok(Some(self.value))
     }
 }
-
-impl Parse for Leb128 {
-    type Out<'a> = u64;
-    type Error = Leb128Error;
-
-    #[inline]
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<u64>), Leb128Error> {
-        const LARGE: Leb128Error = Leb128Error::Large;
+impl SM<u8> for Leb128 {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         if self.given {
-            return Ok((0, Fed::Nothing));
+            return None;
         }
-        let limit = self.most_bytes.min(10);
-        let mut used = 0usize;
-        for &byte in input {
-            used = used.saturating_add(1);
-            if self.have >= limit || (self.have == 9 && byte > 1) {
-                return Err(LARGE);
-            }
-            let digit = u64::from(byte & 0x7f)
-                .checked_shl(u32::from(self.have) * 7)
-                .ok_or(LARGE)?;
-            let value = self.value | digit;
-            if byte & 0x80 == 0 {
-                self.value = 0;
-                self.have = 0;
-                self.given = true;
-                return if value <= self.most {
-                    Ok((used, Fed::Last(value)))
-                } else {
-                    Err(LARGE)
-                };
-            }
-            self.value = value;
-            self.have = self.have.saturating_add(1);
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            self.out = match self.byte(byte) {
+                Ok(None) => continue,
+                Ok(Some(value)) => Some(Ok(Fed::Last(value))),
+                Err(error) => Some(Err(error)),
+            };
+            self.given = true;
+            break;
         }
-        Ok((used, Fed::Nothing))
+        if did { Some(now) } else { None }
     }
-
-    fn end(&mut self) -> Result<Option<u64>, Leb128Error> {
-        if self.have == 0 {
-            Ok(None)
+}
+impl Source<Result<Fed<u64>, Leb128Error>> for Leb128 {
+    fn next(&mut self) -> Option<Result<Fed<u64>, Leb128Error>> {
+        self.out.take()
+    }
+}
+impl Parse for Leb128 {
+    type Out = u64;
+    type Error = Leb128Error;
+    fn end(&mut self) -> Result<(), Leb128Error> {
+        if self.given || self.have == 0 {
+            Ok(())
         } else {
             Err(Leb128Error::Cut)
         }
     }
-
     fn reset(&mut self) {
-        *self = Leb128::new(self.most_bytes, self.most);
+        *self = Self::new(self.most_bytes, self.most);
     }
-
-    fn show<V: View>(&self, found: &u64, place: Place<'_>, view: &mut V) {
-        view.field(
+    fn show<V: View>(&self, found: &u64, place: Place<'_>, output: &mut V) {
+        output.field(
             Name::Is("number"),
             place.at,
             Value::Number(u128::from(*found)),
