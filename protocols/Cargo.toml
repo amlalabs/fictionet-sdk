@@ -24,8 +24,6 @@ unsafe_code = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)"] }
 
 [dependencies]
-fictionet-world = { path = "../world" }
-fictionet-layer = { path = "../layer" }
 # The seeded random stream keys are made from.
 fictionet-buf = { path = "../buf", features = ["entropy"] }
 hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }

@@ -1,0 +1,25 @@
+# The shape of Fictionet: the kinds of side, the machine trait, the four
+# ways to compose machines, the allocator, and the driver. From
+# fictionet-buf it takes the Fork trait and its derive, which copy a world
+# into a fork of itself.
+[package]
+name = "fictionet-core"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "State machines, the four ways to compose them, and the memory they share."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+fictionet-buf = { path = "../buf" }
+
+[dev-dependencies]
+divan = "0.1.21"
+
+[[bench]]
+name = "deep"
+harness = false
