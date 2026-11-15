@@ -1,0 +1,181 @@
+//! Owned ranges of the buffers held by a machine.
+
+use crate::Source;
+
+/// An owned buffer and a range of it.
+#[derive(Clone, Debug)]
+pub struct Piece<B> {
+    bytes: B,
+    start: usize,
+    end: usize,
+}
+
+impl<B: AsRef<[u8]>> Piece<B> {
+    /// All of `bytes`.
+    pub fn new(bytes: B) -> Self {
+        let end = bytes.as_ref().len();
+        Self {
+            bytes,
+            start: 0,
+            end,
+        }
+    }
+
+    /// The count of bytes left in the range.
+    pub fn len(&self) -> usize {
+        self.end.saturating_sub(self.start)
+    }
+
+    /// Whether the range is empty.
+    pub fn is_empty(&self) -> bool {
+        self.start >= self.end
+    }
+
+    /// Where the range starts in the buffer.
+    pub fn start(&self) -> usize {
+        self.start
+    }
+
+    /// The whole buffer, for reading positions counted in it.
+    pub fn buffer(&self) -> &B {
+        &self.bytes
+    }
+
+    /// Keeps at most the first `len` bytes of the range.
+    pub fn truncate(&mut self, len: usize) {
+        if len < self.len() {
+            self.end = self.start.saturating_add(len);
+        }
+    }
+}
+
+impl<B: AsRef<[u8]>> AsRef<[u8]> for Piece<B> {
+    fn as_ref(&self) -> &[u8] {
+        match self.bytes.as_ref().get(self.start..self.end) {
+            Some(bytes) => bytes,
+            None => &[],
+        }
+    }
+}
+
+impl<B: AsRef<[u8]>> Source<u8> for Piece<B> {
+    fn next(&mut self) -> Option<u8> {
+        if self.is_empty() {
+            return None;
+        }
+        let byte = *self.bytes.as_ref().get(self.start)?;
+        self.start = self.start.checked_add(1)?;
+        Some(byte)
+    }
+}
+
+/// Takes the first `n` bytes. The whole piece moves; a partial piece
+/// gets a second owner of the buffer.
+pub fn take<B: AsRef<[u8]> + Clone>(held: &mut Option<Piece<B>>, n: usize) -> Option<Piece<B>> {
+    let mut piece = held.take()?;
+    if n >= piece.len() {
+        return Some(piece);
+    }
+    let end = piece.start.saturating_add(n);
+    let front = Piece {
+        bytes: piece.bytes.clone(),
+        start: piece.start,
+        end,
+    };
+    piece.start = end;
+    *held = Some(piece);
+    Some(front)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Plain<'a>(&'a [u8]);
+    impl AsRef<[u8]> for Plain<'_> {
+        fn as_ref(&self) -> &[u8] {
+            self.0
+        }
+    }
+
+    struct Observed<'a> {
+        bytes: &'a [u8],
+        generation: usize,
+    }
+    impl AsRef<[u8]> for Observed<'_> {
+        fn as_ref(&self) -> &[u8] {
+            self.bytes
+        }
+    }
+    impl Clone for Observed<'_> {
+        fn clone(&self) -> Self {
+            Self {
+                bytes: self.bytes,
+                generation: self.generation.saturating_add(1),
+            }
+        }
+    }
+
+    #[test]
+    fn pulling_and_truncating_a_nonclone_buffer_preserves_its_identity() {
+        let bytes = [1, 2, 3, 4, 5];
+        for used in 0..=bytes.len() {
+            let mut piece = Piece::new(Plain(&bytes));
+            for byte in bytes.iter().take(used) {
+                assert_eq!(piece.next(), Some(*byte));
+            }
+            assert_eq!(
+                piece.as_ref(),
+                bytes
+                    .get(used..)
+                    .into_iter()
+                    .flatten()
+                    .copied()
+                    .collect::<alloc::vec::Vec<_>>()
+            );
+            assert_eq!(piece.buffer().as_ref().as_ptr(), bytes.as_ptr());
+            for keep in [0, 1, bytes.len(), usize::MAX] {
+                let mut narrowed = Piece::new(Plain(piece.as_ref()));
+                narrowed.truncate(keep);
+                assert_eq!(narrowed.len(), piece.len().min(keep));
+                assert!(piece.as_ref().starts_with(narrowed.as_ref()));
+            }
+        }
+    }
+
+    #[test]
+    fn splits_partition_the_unread_range_and_clone_only_the_front_part() {
+        let bytes = [1, 2, 3, 4, 5];
+        for consumed in 0..=bytes.len() {
+            for n in [0, 1, 2, 5, usize::MAX] {
+                let mut piece = Piece::new(Observed {
+                    bytes: &bytes,
+                    generation: 0,
+                });
+                for _ in 0..consumed {
+                    piece.next();
+                }
+                let left = piece.len();
+                let mut held = Some(piece);
+                let Some(front) = take(&mut held, n) else {
+                    assert!(false, "a held piece is returned");
+                    return;
+                };
+                assert_eq!(front.len(), n.min(left));
+                assert_eq!(front.buffer().generation, usize::from(n < left));
+                let mut joined = front.as_ref().to_vec();
+                if let Some(back) = held {
+                    assert!(n < left);
+                    assert_eq!(back.start(), front.start().saturating_add(front.len()));
+                    assert_eq!(back.buffer().generation, 0);
+                    joined.extend(back.as_ref());
+                } else {
+                    assert!(n >= left);
+                }
+                assert_eq!(Some(joined.as_slice()), bytes.get(consumed..));
+            }
+        }
+        let mut absent: Option<Piece<Observed<'_>>> = None;
+        assert!(take(&mut absent, 1).is_none());
+    }
+}

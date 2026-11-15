@@ -1,55 +1,8 @@
-//! Views: what a codec read or wrote, as named fields over the bytes.
-//!
-//! A packet view shows a message as a tree. Each line has a name, the
-//! bytes it stands for, and a value, and a line can hold more lines. A
-//! [`View`] is whatever draws that tree: it is told when a group opens and
-//! closes and what each field is. [`Print`] is one, which writes the tree
-//! as text.
-//!
-//! Every parser can feed a view. A parser turns
-//! what it found into fields, and [`read`] feeds a parser the bytes there
-//! are and shows each thing it finds, with the bytes it was read from:
-//!
-//! ```
-//! use fictionet_codec::layout;
-//! use fictionet_codec::layout::Layout;
-//! use fictionet_codec::view::{Print, read};
-//!
-//! layout! {
-//!     pub struct Record {
-//!         kind: u8,
-//!         serial: u16 be,
-//!         name: bytes(u8),
-//!     }
-//! }
-//!
-//! let wire = [7, 0x01, 0x02, 2, b'h', b'i'];
-//! let mut print = Print::new(String::new());
-//! let used = read(&mut Record::parser(), &wire, 0, &mut print)?;
-//! assert_eq!(used, wire.len());
-//! let Ok(text) = print.finish() else {
-//!     panic!("a string takes every line");
-//! };
-//! // One line for the record, one for each field, and two inside `name`:
-//! // its length and its bytes.
-//! assert_eq!(text.lines().count(), 6);
-//! # Ok::<(), fictionet_codec::Flaw>(())
-//! ```
-//!
-//! A layout shows a value without reading anything:
-//! [`Layout::show`] works out where each
-//! field is from the value. So what an emitter is about to write can be
-//! shown at the place it will be written. Anything else an emitter wrote
-//! is shown by reading it back with the parser that matches the emitter.
-//!
-//! A view costs a parser nothing: no parser keeps anything for it, and
-//! `feed` does not know it exists.
-
-use core::fmt;
-
-use crate::held::Text;
+//! Packet views borrow the bytes from their owner.
 use crate::layout::Layout;
 use crate::parse::{Parse, Span, rest};
+use core::fmt;
+use fictionet_core::{Piece, Time};
 
 /// What a line of a view is called.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,8 +96,7 @@ impl<V: View> View for Moved<'_, V> {
 pub struct Place<'a> {
     /// The bytes being viewed.
     pub input: &'a [u8],
-    /// Where in them the input of the call that found the thing began.
-    /// The spans and texts of what a parser finds count from there.
+    /// Where the value begins. Its spans count from here.
     pub fed: usize,
     /// The bytes the thing was read from: every byte the parser used
     /// since the thing before it.
@@ -167,89 +119,62 @@ impl<'a> Place<'a> {
             None => Value::Missing,
         }
     }
-
-    /// Where a text a parser gave is, and its bytes. `held` is what that
-    /// parser keeps. A text the parser keeps is in no one place of the
-    /// bytes viewed: it was cut across inputs, or decoded. Its place is
-    /// then all the bytes the thing it belongs to was read from.
-    pub fn text<'b>(&self, text: Text, held: &'b [u8]) -> (Span, Value<'b>)
-    where
-        'a: 'b,
-    {
-        if text.is_held() {
-            let value = match text.of(held, &[]) {
-                Some(bytes) => Value::Text(bytes),
-                None => Value::Missing,
-            };
-            return (self.at, value);
-        }
-        let span = self.span(text.span);
-        let value = match span.of(self.input) {
-            Some(bytes) => Value::Text(bytes),
-            None => Value::Missing,
-        };
-        (span, value)
-    }
 }
 
-/// Reads one value from `input`, from position `from` on, and shows each
-/// thing the parser finds. `input` is all the bytes there are: if they run
-/// out before the value has ended, the parser is told the input is over.
-/// Gives the position after the last byte used.
-///
-/// To view the next value, reset the parser and call this again from that
-/// position.
+/// Reads and shows one value. The input belongs to the caller.
 pub fn read<P: Parse, V: View>(
     parser: &mut P,
     input: &[u8],
     from: usize,
     view: &mut V,
 ) -> Result<usize, P::Error> {
-    let mut used = from;
+    let mut piece = Piece::new(rest(input, from));
     let mut start = from;
+    let mut ended = false;
     loop {
-        let fed = used;
-        let (count, found) = parser.feed(rest(input, fed))?;
-        used = used.saturating_add(count);
-        let last = found.is_last();
-        match found.found() {
-            Some(found) => {
-                let at = Span { start, end: used };
-                parser.show(&found, Place { input, fed, at }, view);
-                start = used;
+        let progress = parser.step(Time(0), &mut piece);
+        let out = match parser.next() {
+            Some(out) => Some(out),
+            None if piece.is_empty() && !ended => {
+                parser.end()?;
+                ended = true;
+                parser.next()
             }
-            None if count == 0 => break,
+            None => None,
+        };
+        let used = from.saturating_add(piece.start());
+        match out {
+            Some(out) => {
+                let fed = out?;
+                let last = fed.is_last();
+                parser.show(
+                    &fed.found(),
+                    Place {
+                        input,
+                        fed: from,
+                        at: Span { start, end: used },
+                    },
+                    view,
+                );
+                start = used;
+                if last {
+                    return Ok(used);
+                }
+            }
+            None if ended || progress.is_none() => return Ok(used),
             None => {}
         }
-        if last {
-            return Ok(used);
-        }
     }
-    if let Some(found) = parser.end()? {
-        let at = Span { start, end: used };
-        let place = Place {
-            input,
-            fed: used,
-            at,
-        };
-        parser.show(&found, place, view);
-    }
-    Ok(used)
 }
 
-/// Shows a value that the parser of the layout `L` found at `place`.
-/// `layout!` uses it for the parsers it writes.
+/// Shows a layout whose spans count from the beginning of its value.
 pub fn laid_out<L: Layout, V: View>(value: &L::Value, name: Name, place: Place<'_>, view: &mut V) {
-    let message = match place.at.of(place.input) {
-        Some(message) => message,
-        None => &[],
-    };
     L::show(
         value,
         name,
         0,
-        message,
-        &mut Moved::new(view, place.at.start),
+        rest(place.input, place.fed),
+        &mut Moved::new(view, place.fed),
     );
 }
 
