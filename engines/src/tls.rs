@@ -30,7 +30,7 @@ pub enum Error {
 }
 
 impl Error {
-    fn alert(self) -> u8 {
+    pub(crate) fn alert(self) -> u8 {
         match self {
             Self::UnexpectedMessage => 10,
             Self::BadRecordMac => 20,
@@ -558,14 +558,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
                 }
                 self.read_space = Space::Application;
             }
-            HandshakeOutput::Alert(alert) => {
-                if alert == 0 {
-                    self.closed = true;
-                    self.closing = true;
-                } else {
-                    self.fail(Error::HandshakeFailure);
-                }
-            }
+            HandshakeOutput::Alert(error) => self.fail(error),
             HandshakeOutput::Parameters { .. } => return Err(Error::UnexpectedMessage),
         }
         Ok(())

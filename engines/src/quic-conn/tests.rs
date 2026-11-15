@@ -422,3 +422,29 @@ fn transport_parameters_authenticate_identity_and_reject_duplicates_and_wrong_ro
     assert!(server.check_parameters(&[]).is_err());
     Ok(())
 }
+
+#[test]
+fn connection_establishment_requires_parameters_and_withholds_them_until_finished()
+-> Result<(), Error> {
+    let mut server = connection(Role::Server)?;
+    assert!(server.handshake(Handshake::Complete).is_err());
+    let client = connection(Role::Client)?;
+    let mut bytes = alloc::vec![0;128];
+    let length = client.parameters(&mut bytes)?;
+    for space in [Space::Handshake, Space::Application] {
+        server.handshake(Handshake::Secrets {
+            space,
+            read: Some([1; 32]),
+            write: Some([2; 32]),
+        })?;
+    }
+    server.handshake(Handshake::Parameters { bytes, length })?;
+    assert!(server.peer_parameters().is_none());
+    server.handshake(Handshake::Complete)?;
+    assert!(server.peer_parameters().is_some());
+    assert!(matches!(
+        Source::<Event>::next(&mut server),
+        Some(Event::Established)
+    ));
+    Ok(())
+}
