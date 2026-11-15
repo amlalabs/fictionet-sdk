@@ -13,6 +13,10 @@ lean_lib PrefixInt
 lean_lib HttpProtocols
 lean_lib HttpProofs
 @[default_target] lean_lib QuicVarint
+lean_lib QuicRules
+@[default_target] lean_lib PacketNumber
+lean_lib QpackRules
+@[default_target] lean_lib QpackTable
 lean_lib FictionetPki
 @[default_target] lean_lib Pki
 lean_lib FictionetDnsDhcp
