@@ -2,8 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use fictionet_core::{Fork, Mem};
-use fictionet_quic::recovery::{Bbr, Controller, Cubic, Input, NewReno, Packet, Role, Space};
+use fictionet_core::{Backing, Fork, Mem, Time};
+use fictionet_quic::recovery::{
+    Bbr, Controller, Cubic, Error, Gave, Input, NewReno, Packet, Recovery, Role, Space,
+};
 
 use crate::schedule::{Event, Run, Told, events, index};
 
@@ -165,10 +167,10 @@ fn forks<C: Controller + Fork>(seed: u64, controller: C) {
             run.step(Input::Pull).expect("valid");
         }
     }
-    let mem = Mem::heap(0);
-    let (_memory, machine) = mem.fork(&run.machine);
+    let (mem, machine) = run.mem.fork(&run.machine);
     let mut fork = Run {
         machine,
+        mem,
         now: run.now,
         last: run.last,
     };
@@ -185,4 +187,239 @@ fn a_fork_goes_on_as_the_original() {
         forks(seed, Cubic::new(DATAGRAM));
         forks(seed, Bbr::new(DATAGRAM, seed));
     }
+}
+
+fn storage<B: Backing, C: Controller + Fork>(
+    mut mem: Mem<B>,
+    controller: C,
+    parent_limit: usize,
+    limit: usize,
+    ack_eliciting: bool,
+    in_flight: bool,
+) -> Result<(), Error> {
+    let root = mem.root();
+    let before = mem.used(root);
+    let parent = mem.open(root, parent_limit).ok_or(Error::Memory)?;
+    let account = mem.open(parent, limit).ok_or(Error::Memory)?;
+    let mut machine = Recovery::new(account, Role::Server, controller);
+    let now = Time(1_000_000);
+    machine.step(&mut mem, now, Input::Confirmed)?;
+    let packet = |number| Packet {
+        space: Space::Application,
+        number,
+        bytes: DATAGRAM,
+        ack_eliciting,
+        in_flight,
+    };
+    let mut accepted = 0u64;
+    for number in 0..4096 {
+        match machine.step(&mut mem, now, Input::Sent(packet(number))) {
+            Ok(_) => accepted = accepted.saturating_add(1),
+            Err(Error::Memory) => break,
+            Err(error) => return Err(error),
+        }
+    }
+    assert!(accepted > 0);
+    let charged = mem.used(account);
+    assert!(charged > 0);
+    assert!(charged <= limit && charged <= parent_limit);
+    assert_eq!(mem.used(parent), charged);
+    assert_eq!(mem.used(root).saturating_sub(before), charged);
+
+    // Refusal must preserve an open ACK frame as well as the controller,
+    // timer, packet numbers, pending fates, and allocator ledger.
+    let first_range = Input::AckRange {
+        space: Space::Application,
+        first: 0,
+        last: 0,
+    };
+    machine.step(&mut mem, now, first_range)?;
+    let (mut copy_mem, mut copy) = mem.fork(&machine);
+    assert!(matches!(
+        machine.step(&mut mem, Time(u64::MAX), Input::Sent(packet(accepted))),
+        Err(Error::Memory)
+    ));
+    assert_eq!(mem.used(account), copy_mem.used(account));
+    assert_eq!(mem.room(root), copy_mem.room(root));
+
+    // A full account can keep a constant number of packets in flight by
+    // retiring and reusing slots, through repeated turns of the ring.
+    for number in 0..accepted.saturating_mul(4) {
+        let range = Input::AckRange {
+            space: Space::Application,
+            first: number,
+            last: number,
+        };
+        let ack = Input::Ack {
+            space: Space::Application,
+            delay: 0,
+            ce: None,
+        };
+        for input in [range, ack, Input::Pull] {
+            let output = machine.step(&mut mem, now, input)?;
+            assert_eq!(output, copy.step(&mut copy_mem, now, input)?);
+            if input == Input::Pull {
+                assert!(matches!(output.gave, Gave::Acked { number: told, .. } if told == number));
+            }
+        }
+        let send = Input::Sent(packet(number.saturating_add(accepted)));
+        assert_eq!(
+            machine.step(&mut mem, now, send)?,
+            copy.step(&mut copy_mem, now, send)?
+        );
+        assert_eq!(mem.used(account), charged);
+        assert_eq!(mem.used(root), copy_mem.used(root));
+        assert!(mem.audit().is_ok());
+        assert!(copy_mem.audit().is_ok());
+    }
+    let reclaimed = mem.close(parent);
+    assert_eq!(reclaimed, charged);
+    assert_eq!(mem.used(root), before);
+    assert!(matches!(
+        machine.step(
+            &mut mem,
+            now,
+            Input::Sent(packet(accepted.saturating_mul(5)))
+        ),
+        Err(Error::Memory)
+    ));
+    assert!(mem.audit().is_ok());
+    // Closing one world leaves the other world's charge intact.
+    assert_eq!(copy_mem.used(account), charged);
+    assert_eq!(copy_mem.close(account), charged);
+    assert_eq!(copy_mem.used(root), before);
+    assert!(copy_mem.audit().is_ok());
+    Ok(())
+}
+
+#[test]
+fn sent_storage_is_limited_reused_forked_and_reclaimed() -> Result<(), Error> {
+    for (parent_limit, limit) in [
+        (512, usize::MAX),
+        (usize::MAX, 512),
+        (usize::MAX, usize::MAX),
+    ] {
+        for (eliciting, flight) in [(false, false), (false, true), (true, true)] {
+            storage(
+                Mem::heap(4096),
+                NewReno::new(DATAGRAM),
+                parent_limit,
+                limit,
+                eliciting,
+                flight,
+            )?;
+            storage(
+                Mem::heap(4096),
+                Cubic::new(DATAGRAM),
+                parent_limit,
+                limit,
+                eliciting,
+                flight,
+            )?;
+            storage(
+                Mem::heap(4096),
+                Bbr::new(DATAGRAM, 1),
+                parent_limit,
+                limit,
+                eliciting,
+                flight,
+            )?;
+            storage(
+                Mem::fixed(vec![0; 4096].into_boxed_slice()),
+                NewReno::new(DATAGRAM),
+                parent_limit,
+                limit,
+                eliciting,
+                flight,
+            )?;
+            storage(
+                Mem::fixed(vec![0; 4096].into_boxed_slice()),
+                Cubic::new(DATAGRAM),
+                parent_limit,
+                limit,
+                eliciting,
+                flight,
+            )?;
+            storage(
+                Mem::fixed(vec![0; 4096].into_boxed_slice()),
+                Bbr::new(DATAGRAM, 1),
+                parent_limit,
+                limit,
+                eliciting,
+                flight,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn spaces<B: Backing>(mut mem: Mem<B>) -> Result<(), Error> {
+    let root = mem.root();
+    let empty = mem.open(root, 0).ok_or(Error::Memory)?;
+    let account = mem.open(root, usize::MAX).ok_or(Error::Memory)?;
+    let mut refused = Recovery::new(empty, Role::Server, Bbr::new(DATAGRAM, 1));
+    let mut machine = Recovery::new(account, Role::Server, Bbr::new(DATAGRAM, 1));
+    let now = Time(0);
+    let untouched = refused.step(&mut mem, now, Input::Pull)?;
+    for space in Space::ALL {
+        for (ack_eliciting, in_flight) in [(false, false), (false, true), (true, true)] {
+            let packet = Packet {
+                space,
+                number: 0,
+                bytes: DATAGRAM,
+                ack_eliciting,
+                in_flight,
+            };
+            let before = mem.used(root);
+            assert!(matches!(
+                refused.step(&mut mem, now, Input::Sent(packet)),
+                Err(Error::Memory)
+            ));
+            assert_eq!(refused.step(&mut mem, now, Input::Pull)?, untouched);
+            assert_eq!(mem.used(root), before);
+            assert!(matches!(
+                refused.step(
+                    &mut mem,
+                    now,
+                    Input::AckRange {
+                        space,
+                        first: 0,
+                        last: 0
+                    }
+                ),
+                Err(Error::Unsent)
+            ));
+        }
+        let before = mem.used(account);
+        machine.step(
+            &mut mem,
+            now,
+            Input::Sent(Packet {
+                space,
+                number: 0,
+                bytes: DATAGRAM,
+                ack_eliciting: true,
+                in_flight: true,
+            }),
+        )?;
+        assert!(mem.used(account) > before);
+    }
+    for space in [Space::Initial, Space::Handshake] {
+        let before = mem.used(account);
+        machine.step(&mut mem, now, Input::Discard(space))?;
+        assert!(mem.used(account) < before);
+        assert!(mem.audit().is_ok());
+    }
+    let charged = mem.used(account);
+    assert!(charged > 0);
+    assert_eq!(mem.close(account), charged);
+    assert_eq!(mem.used(root), mem.used(empty));
+    assert!(mem.audit().is_ok());
+    Ok(())
+}
+
+#[test]
+fn every_space_is_charged_and_discard_returns_its_storage() -> Result<(), Error> {
+    spaces(Mem::heap(4096))?;
+    spaces(Mem::fixed(vec![0; 4096].into_boxed_slice()))
 }
