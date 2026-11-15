@@ -308,6 +308,7 @@ mod tests {
     use super::*;
     use crate::drive::{Token, emit_in, same_however_cut};
     use crate::ip::checksum::{Checksum, checksum};
+    use std::vec::Vec;
 
     fn messages() -> Vec<(Family, Message)> {
         let mut messages = Vec::new();

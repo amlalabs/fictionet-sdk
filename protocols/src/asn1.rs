@@ -1008,6 +1008,7 @@ mod tests {
     use super::*;
     use crate::drive::{Token, Varied, emit_in, run, same_however_cut};
     use der::{Decode, Encode};
+    use std::vec::Vec;
 
     type Get = Value;
 

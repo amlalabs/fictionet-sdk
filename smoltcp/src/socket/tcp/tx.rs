@@ -1,8 +1,8 @@
 //! Application buffers retained until acknowledged.
 
 use super::rx::{SMALL, part};
+use core::ops::Range;
 use fictionet_core::{AccountId, Backing, Buffer, Fork, Mem, Table};
-use std::ops::Range;
 
 pub const HEADROOM: usize = 120;
 
@@ -48,7 +48,7 @@ impl TxStore {
         while let Some(buffer) = self.chunks.pop() {
             mem.free(buffer);
         }
-        std::mem::replace(&mut self.chunks, Table::new(self.account)).free(mem);
+        core::mem::replace(&mut self.chunks, Table::new(self.account)).free(mem);
         self.queued = 0;
     }
     pub(crate) fn push<B: Backing>(
@@ -138,7 +138,7 @@ impl TxStore {
             }
         }
         if self.chunks.is_empty() {
-            std::mem::replace(&mut self.chunks, Table::new(self.account)).free(mem);
+            core::mem::replace(&mut self.chunks, Table::new(self.account)).free(mem);
         }
     }
 }

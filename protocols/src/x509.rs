@@ -1771,6 +1771,7 @@ mod tests {
     use super::*;
     use crate::drive::{Token, Tree, emit_in, run};
     use der::Decode;
+    use std::vec::Vec;
     use x509_parser::prelude::FromDer;
 
     fn tlv(tag: u8, contents: &[u8]) -> Vec<u8> {

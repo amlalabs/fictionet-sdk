@@ -4,6 +4,8 @@
 #![allow(dead_code)]
 
 use core::fmt::Debug;
+use std::string::String;
+use std::vec::Vec;
 
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Value, View};

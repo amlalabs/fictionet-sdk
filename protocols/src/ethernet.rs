@@ -42,6 +42,7 @@ layout! {
 #[cfg(test)]
 mod tests {
     use core::fmt::Debug;
+    use std::vec::Vec;
 
     use fictionet_codec::layout::Layout;
     use fictionet_codec::{Fed, Parse};

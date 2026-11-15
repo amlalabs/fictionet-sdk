@@ -782,6 +782,9 @@ impl<const CAP: usize> Show for Message<CAP> {
 #[cfg(test)]
 mod tests {
     use core::fmt::Debug;
+    use std::borrow::ToOwned;
+    use std::string::String;
+    use std::vec::Vec;
 
     use fictionet_codec::emit::PutBytes;
 

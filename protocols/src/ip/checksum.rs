@@ -67,6 +67,7 @@ pub fn checksum(bytes: &[u8]) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::vec::Vec;
 
     #[test]
     fn checksum_is_independent_of_input_partitions_and_odd_cuts() {

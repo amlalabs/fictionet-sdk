@@ -680,6 +680,8 @@ mod tests {
     use super::*;
     use crate::drive::{Token, emit_in, same_however_cut};
     use fictionet_codec::parse::Span;
+    use std::string::ToString;
+    use std::vec::Vec;
 
     fn literal(start: usize, end: usize, huffman: bool) -> Literal {
         Literal {

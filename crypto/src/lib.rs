@@ -1,3 +1,5 @@
+#![no_std]
+
 mod aead;
 mod error;
 mod hash;

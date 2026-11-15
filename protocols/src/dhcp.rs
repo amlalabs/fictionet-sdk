@@ -309,6 +309,7 @@ mod tests {
     use crate::drive::{Token, emit_in, same_however_cut};
     use dhcproto::{Decodable, Decoder, Encodable};
     use fictionet_codec::layout::Layout;
+    use std::vec::Vec;
 
     fn message(op: u8, end: usize) -> Message {
         Message {
