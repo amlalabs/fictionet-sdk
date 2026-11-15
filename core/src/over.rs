@@ -58,36 +58,24 @@ where
     L: Machine,
     U: Machine<FromBelow = L::ToAbove, ToBelow = L::FromAbove>,
 {
-    /// When the lower part takes and the upper part gives: pulls one thing
-    /// from the upper part and steps the lower part with it.
+    /// Carries one value down when both parts permit the transfer.
     fn carry_down(&mut self, cx: &mut Cx) {
-        let Some(pick) = self
-            .lower_next
-            .above
-            .takes
-            .pull(self.upper_next.below.gives)
-        else {
+        if !self.lower_next.above.takes || !self.upper_next.below.gives {
             return;
-        };
-        let gave = self.upper.step(cx, Input::PullDown(pick));
+        }
+        let gave = self.upper.step(cx, Input::PullDown);
         self.upper_next = gave.next;
         if let Gave::Down(item) = gave.gave {
             self.lower_next = self.lower.step(cx, Input::Above(item)).next;
         }
     }
 
-    /// When the upper part takes and the lower part gives: pulls one thing
-    /// from the lower part and steps the upper part with it.
+    /// Carries one value up when both parts permit the transfer.
     fn carry_up(&mut self, cx: &mut Cx) {
-        let Some(pick) = self
-            .upper_next
-            .below
-            .takes
-            .pull(self.lower_next.above.gives)
-        else {
+        if !self.upper_next.below.takes || !self.lower_next.above.gives {
             return;
-        };
-        let gave = self.lower.step(cx, Input::PullUp(pick));
+        }
+        let gave = self.lower.step(cx, Input::PullUp);
         self.lower_next = gave.next;
         if let Gave::Up(item) = gave.gave {
             self.upper_next = self.upper.step(cx, Input::Below(item)).next;
@@ -96,17 +84,8 @@ where
 
     /// True when something can be carried between the two parts.
     fn moves(&self) -> bool {
-        self.lower_next
-            .above
-            .takes
-            .pull(self.upper_next.below.gives)
-            .is_some()
-            || self
-                .upper_next
-                .below
-                .takes
-                .pull(self.lower_next.above.gives)
-                .is_some()
+        (self.lower_next.above.takes && self.upper_next.below.gives)
+            || (self.upper_next.below.takes && self.lower_next.above.gives)
     }
 }
 
@@ -119,7 +98,6 @@ where
     type ToBelow = L::ToBelow;
     type FromAbove = U::FromAbove;
     type ToAbove = U::ToAbove;
-    type Fact = L::Fact;
 
     fn step(&mut self, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
@@ -138,15 +116,15 @@ where
                     self.upper_next = self.upper.step(cx, Input::Time).next;
                 }
             }
-            Input::PullDown(pick) => {
-                let out = self.lower.step(cx, Input::PullDown(pick));
+            Input::PullDown => {
+                let out = self.lower.step(cx, Input::PullDown);
                 self.lower_next = out.next;
                 if let Gave::Down(item) = out.gave {
                     gave = Gave::Down(item);
                 }
             }
-            Input::PullUp(pick) => {
-                let out = self.upper.step(cx, Input::PullUp(pick));
+            Input::PullUp => {
+                let out = self.upper.step(cx, Input::PullUp);
                 self.upper_next = out.next;
                 if let Gave::Up(item) = out.gave {
                     gave = Gave::Up(item);

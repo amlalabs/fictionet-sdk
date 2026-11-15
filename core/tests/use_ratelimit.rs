@@ -1,9 +1,7 @@
 use core::convert::Infallible;
 use core::num::NonZeroU32;
 
-use fictionet_core::{
-    Cx, Driver, Gave, Gives, In, Input, Machine, Next, Out, Output, Over, Rise, Side, Takes, Time,
-};
+use fictionet_core::{Cx, Driver, Gave, In, Input, Machine, Next, Out, Output, Over, Side, Time};
 
 // The host creates a frame only when pulled. Unsent traffic stays here as
 // borrowed application data, rather than in a buffer between machines.
@@ -13,23 +11,22 @@ struct Host<'a> {
 }
 
 impl<'a> Machine for Host<'a> {
-    type FromBelow = Rise<&'a [u8], Infallible>;
+    type FromBelow = &'a [u8];
     type ToBelow = &'a [u8];
     type FromAbove = Infallible;
     type ToAbove = Infallible;
-    type Fact = Infallible;
 
     fn step(&mut self, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
-            Input::PullDown(Takes::Next) if self.error.is_none() => {
+            Input::PullDown if self.error.is_none() => {
                 if let Some((payload, rest)) = self.remaining.split_first() {
                     self.remaining = rest;
                     gave = Gave::Down(*payload);
                 }
             }
-            Input::Above(never) | Input::Below(Rise::Fact(never)) => match never {},
-            Input::Below(Rise::Item(_)) => {
+            Input::Above(never) => match never {},
+            Input::Below(_) => {
                 self.error = Some("unexpected inbound frame");
             }
             _ => {}
@@ -38,12 +35,8 @@ impl<'a> Machine for Host<'a> {
             gave,
             next: Next {
                 below: Side {
-                    takes: Takes::Nothing,
-                    gives: if self.remaining.is_empty() || self.error.is_some() {
-                        Gives::Nothing
-                    } else {
-                        Gives::Item
-                    },
+                    takes: false,
+                    gives: !self.remaining.is_empty() && self.error.is_none(),
                 },
                 ..Next::IDLE
             },
@@ -100,11 +93,10 @@ impl Bucket<'_> {
 }
 
 impl<'a> Machine for Bucket<'a> {
-    type FromBelow = Rise<&'a [u8], Infallible>;
+    type FromBelow = &'a [u8];
     type ToBelow = &'a [u8];
     type FromAbove = &'a [u8];
-    type ToAbove = Rise<&'a [u8], Infallible>;
-    type Fact = Infallible;
+    type ToAbove = &'a [u8];
 
     fn step(&mut self, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if let Err(error) = self.advance(cx.now) {
@@ -121,16 +113,15 @@ impl<'a> Machine for Bucket<'a> {
                     self.held = Some(frame);
                 }
             }
-            Input::PullDown(Takes::Next) if self.error.is_none() && self.cost() <= self.credit => {
+            Input::PullDown if self.error.is_none() && self.cost() <= self.credit => {
                 if let Some(frame) = self.held.take() {
                     self.credit -= frame.len() as u128 * u128::from(self.period.get());
                     gave = Gave::Down(frame);
                 }
             }
-            Input::Below(Rise::Item(_)) => {
+            Input::Below(_) => {
                 self.error = Some("unexpected inbound frame");
             }
-            Input::Below(Rise::Fact(never)) => match never {},
             _ => {}
         }
         if self.error.is_some() {
@@ -157,16 +148,12 @@ impl<'a> Machine for Bucket<'a> {
             next: Next {
                 at,
                 below: Side {
-                    takes: Takes::Nothing,
-                    gives: if ready { Gives::Item } else { Gives::Nothing },
+                    takes: false,
+                    gives: ready,
                 },
                 above: Side {
-                    takes: if self.held.is_none() {
-                        Takes::Next
-                    } else {
-                        Takes::Nothing
-                    },
-                    gives: Gives::Nothing,
+                    takes: self.held.is_none(),
+                    gives: false,
                 },
                 ..Next::IDLE
             },

@@ -12,14 +12,13 @@ struct Frames<'a> {
 }
 
 impl<'a> Machine for Frames<'a> {
-    type FromBelow = fictionet_core::Rise<&'a [u8], core::convert::Infallible>;
+    type FromBelow = &'a [u8];
     type ToBelow = &'a [u8];
     type FromAbove = core::convert::Infallible;
     type ToAbove = core::convert::Infallible;
-    type Fact = core::convert::Infallible;
 
     fn step(&mut self, cx: &mut Cx, input: fictionet_core::In<Self>) -> fictionet_core::Out<Self> {
-        use fictionet_core::{Gave, Gives, Input, Next, Output, Rise, Side, Takes};
+        use fictionet_core::{Gave, Input, Next, Output, Side};
 
         let mut gave = Gave::Nothing;
         match input {
@@ -33,7 +32,7 @@ impl<'a> Machine for Frames<'a> {
                     self.remaining = rest;
                 }
             }
-            Input::PullDown(Takes::Next) => {
+            Input::PullDown => {
                 self.pulls = self.pulls.saturating_add(1);
                 if let Some(frame) = self.held.take() {
                     gave = Gave::Down(frame);
@@ -41,8 +40,8 @@ impl<'a> Machine for Frames<'a> {
                     self.error = Some("pulled an empty source");
                 }
             }
-            Input::Above(never) | Input::Below(Rise::Fact(never)) => match never {},
-            Input::Below(Rise::Item(_)) => {
+            Input::Above(never) => match never {},
+            Input::Below(_) => {
                 self.error = Some("unexpected incoming frame");
             }
             _ => {}
@@ -53,12 +52,8 @@ impl<'a> Machine for Frames<'a> {
                 at: self.at,
                 more: self.error.is_none() && self.held.is_none() && !self.remaining.is_empty(),
                 below: Side {
-                    takes: Takes::Nothing,
-                    gives: if self.held.is_some() {
-                        Gives::Item
-                    } else {
-                        Gives::Nothing
-                    },
+                    takes: false,
+                    gives: self.held.is_some(),
                 },
                 ..Next::IDLE
             },

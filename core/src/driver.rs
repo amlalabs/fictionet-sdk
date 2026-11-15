@@ -1,6 +1,6 @@
 //! Drives the outermost machine with owned or borrowed frames.
 
-use crate::{Cx, Gave, Gives, In, Input, Machine, Next, Out, Rise, Takes, Time};
+use crate::{Cx, Gave, In, Input, Machine, Next, Out, Time};
 
 /// A world whose state can be cloned with its root.
 #[derive(Clone)]
@@ -37,11 +37,11 @@ impl<R: Machine> Driver<R> {
     }
 
     /// Pulls once from above. Call [`Self::step`] to bring the world to rest.
-    pub fn pull(&mut self, now: Time, pick: Takes) -> Option<R::ToAbove> {
-        if self.next.above.gives == Gives::Nothing {
+    pub fn pull(&mut self, now: Time) -> Option<R::ToAbove> {
+        if !self.next.above.gives {
             return None;
         }
-        match self.run(now, Input::PullUp(pick)).gave {
+        match self.run(now, Input::PullUp).gave {
             Gave::Up(up) => Some(up),
             Gave::Down(_) | Gave::Nothing => None,
         }
@@ -49,7 +49,7 @@ impl<R: Machine> Driver<R> {
 
     /// Gives once from above, returning a refused value untouched.
     pub fn give(&mut self, now: Time, down: R::FromAbove) -> Result<(), R::FromAbove> {
-        if self.next.above.takes == Takes::Nothing {
+        if !self.next.above.takes {
             return Err(down);
         }
         self.run(now, Input::Above(down));
@@ -57,10 +57,9 @@ impl<R: Machine> Driver<R> {
     }
 }
 
-impl<R, B> Driver<R>
+impl<R: Machine> Driver<R>
 where
-    R: Machine<FromBelow = Rise<B, <R as Machine>::Fact>>,
-    B: AsRef<[u8]>,
+    R::FromBelow: AsRef<[u8]>,
     R::ToBelow: AsRef<[u8]>,
 {
     fn rest<C, O>(&mut self, now: Time, can_take: &mut C, out: &mut O)
@@ -70,8 +69,8 @@ where
     {
         loop {
             let mut acted = false;
-            if self.next.below.gives != Gives::Nothing && can_take() {
-                if let Gave::Down(frame) = self.run(now, Input::PullDown(Takes::Next)).gave {
+            if self.next.below.gives && can_take() {
+                if let Gave::Down(frame) = self.run(now, Input::PullDown).gave {
                     out(frame.as_ref());
                 }
                 acted = true;
@@ -100,16 +99,16 @@ where
         mut out: O,
     ) -> Option<Time>
     where
-        I: IntoIterator<Item = B>,
+        I: IntoIterator<Item = R::FromBelow>,
         C: FnMut() -> bool,
         O: FnMut(&[u8]),
     {
         self.rest(now, &mut can_take, &mut out);
         for frame in frames {
-            if self.next.below.takes == Takes::Nothing {
+            if !self.next.below.takes {
                 self.dropped = self.dropped.saturating_add(1);
             } else {
-                self.run(now, Input::Below(Rise::Item(frame)));
+                self.run(now, Input::Below(frame));
             }
             self.rest(now, &mut can_take, &mut out);
         }

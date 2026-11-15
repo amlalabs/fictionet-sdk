@@ -11,40 +11,20 @@ pub struct Cx {
     pub now: Time,
 }
 
-/// What a receiver accepts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Takes {
-    /// No data. Facts are still accepted.
-    Nothing,
-    /// The next item.
-    Next,
-}
-
-/// What a giver has available.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gives {
-    /// Nothing.
-    Nothing,
-    /// Data available to a receiver taking the next item.
-    Item,
-    /// A fact, accepted regardless of the receiver's data readiness.
-    Fact,
-}
-
 /// What one side accepts and has available after a step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Side {
-    /// What it accepts.
-    pub takes: Takes,
-    /// What it has available.
-    pub gives: Gives,
+    /// Whether it accepts the next value.
+    pub takes: bool,
+    /// Whether it has a value available to pull.
+    pub gives: bool,
 }
 
 impl Side {
     /// A side that accepts and gives nothing.
     pub const SHUT: Self = Self {
-        takes: Takes::Nothing,
-        gives: Gives::Nothing,
+        takes: false,
+        gives: false,
     };
 }
 
@@ -85,16 +65,6 @@ impl Next {
     }
 }
 
-impl Takes {
-    /// The pull permitted by the receiver and giver. Facts always pass.
-    pub fn pull(self, gives: Gives) -> Option<Self> {
-        match (self, gives) {
-            (_, Gives::Fact) | (Self::Next, Gives::Item) => Some(self),
-            (_, Gives::Nothing) | (Self::Nothing, Gives::Item) => None,
-        }
-    }
-}
-
 /// One owned input. A receiver keeps any portion it has not consumed.
 pub enum Input<B, A> {
     /// A value from below.
@@ -104,9 +74,9 @@ pub enum Input<B, A> {
     /// The time in [`Cx::now`], including the first step.
     Time,
     /// A request for one value going down.
-    PullDown(Takes),
+    PullDown,
     /// A request for one value going up.
-    PullUp(Takes),
+    PullUp,
 }
 
 /// The answer to a pull.
@@ -141,7 +111,9 @@ impl<D, U> Output<D, U> {
 ///
 /// Values cross sides by moving. A machine receiving bytes is generic over
 /// their owner and reads through `AsRef<[u8]>`. It chooses its own output
-/// types. One step does bounded work; remaining work sets [`Next::more`].
+/// types. Ends, resets and handshake results are ordinary values, delivered
+/// in order when the receiver next takes. One step does bounded work;
+/// remaining work sets [`Next::more`].
 pub trait Machine: Sized {
     /// What it receives from below.
     type FromBelow;
@@ -151,8 +123,6 @@ pub trait Machine: Sized {
     type FromAbove;
     /// What it passes up.
     type ToAbove;
-    /// The facts it receives from below.
-    type Fact;
 
     /// Consumes one input and reports the resulting state.
     fn step(&mut self, cx: &mut Cx, input: In<Self>) -> Out<Self>;

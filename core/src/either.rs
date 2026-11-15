@@ -5,7 +5,7 @@ use crate::machine::{Cx, In, Machine, Out};
 /// One of two machines with the same sides.
 ///
 /// Construct the selected arm directly. For a choice that depends on incoming
-/// facts, use [`crate::Then`]: its first machine collects the facts and finishes,
+/// values, use [`crate::Then`]: its first machine collects the values and finishes,
 /// and its constructor moves that state into the selected arm.
 #[derive(Clone, Debug)]
 pub enum Either<A, B> {
@@ -23,14 +23,12 @@ where
             ToBelow = A::ToBelow,
             FromAbove = A::FromAbove,
             ToAbove = A::ToAbove,
-            Fact = A::Fact,
         >,
 {
     type FromBelow = A::FromBelow;
     type ToBelow = A::ToBelow;
     type FromAbove = A::FromAbove;
     type ToAbove = A::ToAbove;
-    type Fact = A::Fact;
 
     fn step(&mut self, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         match self {
