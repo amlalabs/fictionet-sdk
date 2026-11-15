@@ -18,13 +18,14 @@
 mod drive;
 
 pub mod arp;
-pub mod ethernet;
 #[path = "dns/framing.rs"]
 pub mod dns_framing;
 #[path = "dns/options.rs"]
 pub mod dns_options;
+pub mod ethernet;
 pub mod http1;
 pub mod huffman;
+pub mod ip;
 pub mod modbus;
 pub mod mptcp;
 pub mod ndp;
