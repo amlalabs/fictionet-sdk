@@ -1,4 +1,7 @@
-//! Out of order segment tracking.
+//! TCP byte buffers and out-of-order segment tracking.
 
 mod assembler;
-pub(crate) use assembler::Assembler;
+mod ring_buffer;
+
+pub(crate) use self::assembler::Assembler;
+pub(crate) use self::ring_buffer::RingBuffer;

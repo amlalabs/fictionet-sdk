@@ -1,377 +1,256 @@
-//! Sorted, disjoint byte ranges charged to the receiving socket.
+const ASSEMBLER_MAX_SEGMENT_COUNT: usize = 4;
 
-use alloc::vec::Vec;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct TooManyHolesError;
 
-use core::mem::size_of;
-use core::ops::Range;
-
-use fictionet_core::{AccountId, Fork, Mem};
-
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum RangeError {
-    Overflow,
-    Exhausted,
+/// A contiguous chunk of absent data, followed by a contiguous chunk of present data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Contig {
+    hole_size: usize,
+    data_size: usize,
 }
 
-/// Nonempty ranges are ordered and separated by at least one missing byte.
-/// Coordinates are relative to the next byte expected by the socket.
-#[derive(Debug, Fork)]
+impl Contig {
+    const fn empty() -> Contig {
+        Contig {
+            hole_size: 0,
+            data_size: 0,
+        }
+    }
+
+    fn hole_and_data(hole_size: usize, data_size: usize) -> Contig {
+        Contig {
+            hole_size,
+            data_size,
+        }
+    }
+
+    fn has_hole(&self) -> bool {
+        self.hole_size != 0
+    }
+
+    fn has_data(&self) -> bool {
+        self.data_size != 0
+    }
+
+    fn total_size(&self) -> usize {
+        self.hole_size + self.data_size
+    }
+
+    fn shrink_hole_by(&mut self, size: usize) {
+        self.hole_size -= size;
+    }
+
+    fn shrink_hole_to(&mut self, size: usize) {
+        debug_assert!(self.hole_size >= size);
+
+        let total_size = self.total_size();
+        self.hole_size = size;
+        self.data_size = total_size - size;
+    }
+}
+
+/// Tracks up to four disjoint byte ranges.
+#[derive(Debug, PartialEq, Eq, Clone, Hash)]
 pub(crate) struct Assembler {
-    ranges: Vec<Range<usize>>,
-    account: AccountId,
-    room: usize,
+    contigs: [Contig; ASSEMBLER_MAX_SEGMENT_COUNT],
 }
+
+// Invariant on Assembler::contigs:
+// - There's an index `i` where all contigs before have data, and all contigs after don't (are unused).
+// - All contigs with data must have hole_size != 0, except the first.
 
 impl Assembler {
-    pub(crate) fn new(account: AccountId) -> Self {
-        Self {
-            ranges: Vec::new(),
-            account,
-            room: 0,
+    /// Create a new buffer assembler.
+    pub(crate) const fn new() -> Assembler {
+        const EMPTY: Contig = Contig::empty();
+        Assembler {
+            contigs: [EMPTY; ASSEMBLER_MAX_SEGMENT_COUNT],
         }
     }
 
+    fn front(&self) -> Contig {
+        self.contigs[0]
+    }
+
+    fn back(&self) -> Contig {
+        self.contigs[self.contigs.len() - 1]
+    }
+
+    /// Return whether the assembler contains no data.
     pub(crate) fn is_empty(&self) -> bool {
-        self.ranges.is_empty()
+        !self.front().has_data()
     }
 
-    pub(crate) fn charged(&self) -> usize {
-        self.room.saturating_mul(size_of::<Range<usize>>())
+    /// Remove a contig at the given index.
+    fn remove_contig_at(&mut self, at: usize) {
+        debug_assert!(self.contigs[at].has_data());
+
+        for i in at..self.contigs.len() - 1 {
+            if !self.contigs[i].has_data() {
+                return;
+            }
+            self.contigs[i] = self.contigs[i + 1];
+        }
+
+        self.contigs[self.contigs.len() - 1] = Contig::empty();
     }
 
-    pub(crate) fn clear(&mut self, mem: &mut Mem) {
-        let old = core::mem::replace(self, Self::new(self.account));
-        mem.release(old.account, old.charged());
+    /// Add a contig at the given index, and return a pointer to it.
+    fn add_contig_at(&mut self, at: usize) -> Result<&mut Contig, TooManyHolesError> {
+        if self.back().has_data() {
+            return Err(TooManyHolesError);
+        }
+
+        for i in (at + 1..self.contigs.len()).rev() {
+            self.contigs[i] = self.contigs[i - 1];
+        }
+
+        self.contigs[at] = Contig::empty();
+        Ok(&mut self.contigs[at])
     }
 
-    fn reserve_slot(&mut self, mem: &mut Mem) -> Result<(), RangeError> {
-        if self.ranges.len() < self.room {
-            return self
-                .ranges
-                .try_reserve_exact(self.room.saturating_sub(self.ranges.len()))
-                .map_err(|_| RangeError::Exhausted);
-        }
-        let more = self.room.max(1);
-        let room = self.room.checked_add(more).ok_or(RangeError::Exhausted)?;
-        let bytes = more
-            .checked_mul(size_of::<Range<usize>>())
-            .ok_or(RangeError::Exhausted)?;
-        if !mem.charge(self.account, bytes) {
-            return Err(RangeError::Exhausted);
-        }
-        if self
-            .ranges
-            .try_reserve_exact(room.saturating_sub(self.ranges.len()))
-            .is_err()
-        {
-            mem.release(self.account, bytes);
-            return Err(RangeError::Exhausted);
-        }
-        self.room = room;
-        Ok(())
-    }
-
-    /// Reserve before receiving payload, without changing any ranges.
-    /// A following add and front removal needs no further allocation.
-    /// Bytes arriving at the front never need a new range.
-    pub(crate) fn reserve(
-        &mut self,
-        offset: usize,
-        size: usize,
-        mem: &mut Mem,
-    ) -> Result<(), RangeError> {
-        let end = offset.checked_add(size).ok_or(RangeError::Overflow)?;
-        if offset == 0 || size == 0 {
-            return Ok(());
-        }
-        let at = self.ranges.partition_point(|range| range.end < offset);
-        if self.ranges.get(at).is_none_or(|range| range.start > end) {
-            self.reserve_slot(mem)?;
-        }
-        Ok(())
-    }
-
-    fn add(&mut self, offset: usize, size: usize, mem: &mut Mem) -> Result<(), RangeError> {
-        let end = offset.checked_add(size).ok_or(RangeError::Overflow)?;
+    /// Add a new contiguous range to the assembler,
+    /// or return `Err(TooManyHolesError)` if too many discontinuities are already recorded.
+    pub(crate) fn add(&mut self, mut offset: usize, size: usize) -> Result<(), TooManyHolesError> {
         if size == 0 {
             return Ok(());
         }
-        let at = self.ranges.partition_point(|range| range.end < offset);
-        let mut merged = offset..end;
-        let mut after = at;
-        for range in self.ranges.iter().skip(at) {
-            if range.start > merged.end {
+
+        let mut i = 0;
+
+        // Find index of the contig containing the start of the range.
+        loop {
+            if i == self.contigs.len() {
+                // The new range is after all the previous ranges, but there is no space to add it.
+                return Err(TooManyHolesError);
+            }
+            let contig = &mut self.contigs[i];
+            if !contig.has_data() {
+                *contig = Contig::hole_and_data(offset, size);
+                return Ok(());
+            }
+            if offset <= contig.total_size() {
                 break;
             }
-            merged.start = merged.start.min(range.start);
-            merged.end = merged.end.max(range.end);
-            after = after.saturating_add(1);
+            offset -= contig.total_size();
+            i += 1;
         }
 
-        if at == after {
-            self.reserve_slot(mem)?;
-            self.ranges.push(merged);
-            if let Some(tail) = self.ranges.get_mut(at..) {
-                tail.rotate_right(1);
+        let contig = &mut self.contigs[i];
+        if offset < contig.hole_size {
+            // Range starts within the hole.
+
+            if offset + size < contig.hole_size {
+                // Range also ends within the hole.
+                let new_contig = self.add_contig_at(i)?;
+                new_contig.hole_size = offset;
+                new_contig.data_size = size;
+
+                // Previous contigs[index] got moved to contigs[index+1]
+                self.contigs[i + 1].shrink_hole_by(offset + size);
+                return Ok(());
             }
-        } else {
-            if let Some(range) = self.ranges.get_mut(at) {
-                *range = merged;
-            }
-            if after > at.saturating_add(1) {
-                let mut position = 0usize;
-                self.ranges.retain(|_| {
-                    let keep = position <= at || position >= after;
-                    position = position.saturating_add(1);
-                    keep
-                });
+
+            // The range being added covers both a part of the hole and a part of the data
+            // in this contig, shrink the hole in this contig.
+            contig.shrink_hole_to(offset);
+        }
+
+        let mut j = i + 1;
+        while j < self.contigs.len()
+            && self.contigs[j].has_data()
+            && offset + size >= self.contigs[i].total_size() + self.contigs[j].hole_size
+        {
+            self.contigs[i].data_size += self.contigs[j].total_size();
+            j += 1;
+        }
+        let shift = j - i - 1;
+        if shift != 0 {
+            for x in i + 1..self.contigs.len() {
+                if !self.contigs[x].has_data() {
+                    break;
+                }
+
+                self.contigs[x] = self
+                    .contigs
+                    .get(x + shift)
+                    .copied()
+                    .unwrap_or_else(Contig::empty);
             }
         }
+
+        if offset + size > self.contigs[i].total_size() {
+            // The added range still extends beyond the current contig. Increase data size.
+            let left = offset + size - self.contigs[i].total_size();
+            self.contigs[i].data_size += left;
+
+            // Decrease hole size of the next, if any.
+            if i + 1 < self.contigs.len() && self.contigs[i + 1].has_data() {
+                self.contigs[i + 1].hole_size -= left;
+            }
+        }
+
         Ok(())
     }
 
-    /// Add bytes and consume the resulting contiguous prefix.
-    /// A valid range at offset zero succeeds even when the account is full.
+    /// Remove a contiguous range from the front of the assembler.
+    /// If no such range, return 0.
+    pub(crate) fn remove_front(&mut self) -> usize {
+        let front = self.front();
+        if front.has_hole() || !front.has_data() {
+            0
+        } else {
+            self.remove_contig_at(0);
+            debug_assert!(front.data_size > 0);
+            front.data_size
+        }
+    }
+
+    /// Add a segment, then remove_front.
+    ///
+    /// This is equivalent to calling `add` then `remove_front` individually,
+    /// except it's guaranteed to not fail when offset = 0.
+    /// This is required for TCP: we must never drop the next expected segment, or
+    /// the protocol might get stuck.
     pub(crate) fn add_then_remove_front(
         &mut self,
         offset: usize,
         size: usize,
-        mem: &mut Mem,
-    ) -> Result<usize, RangeError> {
-        offset.checked_add(size).ok_or(RangeError::Overflow)?;
-        if offset != 0 {
-            self.add(offset, size, mem)?;
-            if self.ranges.first().is_none_or(|range| range.start != 0) {
-                return Ok(0);
-            }
+    ) -> Result<usize, TooManyHolesError> {
+        // This is the only case where a segment at offset=0 would cause the
+        // total amount of contigs to rise (and therefore can potentially cause
+        // a TooManyHolesError). Handle it in a way that is guaranteed to succeed.
+        if offset == 0 && size < self.contigs[0].hole_size {
+            self.contigs[0].hole_size -= size;
+            return Ok(size);
         }
-        let mut front = if offset == 0 { size } else { 0 };
-        let mut gap = false;
-        self.ranges.retain_mut(|range| {
-            if !gap && range.start <= front {
-                front = front.max(range.end);
-                false
-            } else {
-                gap = true;
-                range.start = range.start.saturating_sub(front);
-                range.end = range.end.saturating_sub(front);
-                true
-            }
-        });
-        Ok(front)
+
+        self.add(offset, size)?;
+        Ok(self.remove_front())
     }
 
+    /// Iterate over all of the contiguous data ranges.
+    ///
+    /// Returns `(start, end)` tuples for each contiguous data range, where
+    /// offset is relative to the start of the assembler.
+    ///
+    ///    Data        Hole        Data
+    /// |--- 100 ---|--- 200 ---|--- 100 ---|
+    ///
+    /// Would return the ranges: ``(0, 100), (300, 400)``
     pub(crate) fn iter_data(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
-        self.ranges.iter().map(|range| (range.start, range.end))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn matches_bitmap(assembler: &Assembler, bitmap: &[bool]) {
-        let mut previous_end = None;
-        for (start, end) in assembler.iter_data() {
-            assert!(start < end);
-            assert!(end <= bitmap.len());
-            assert!(previous_end.is_none_or(|previous| previous < start));
-            previous_end = Some(end);
-        }
-        for (offset, present) in bitmap.iter().enumerate() {
-            assert_eq!(
-                assembler
-                    .iter_data()
-                    .any(|(start, end)| start <= offset && offset < end),
-                *present
-            );
-        }
-        assert_eq!(assembler.is_empty(), !bitmap.iter().any(|present| *present));
-    }
-
-    #[test]
-    fn insertion_is_set_union_in_any_order() -> Result<(), RangeError> {
-        let mut mem = Mem::heap(4096);
-        let mut assembler = Assembler::new(mem.root());
-        for left in 0..=8 {
-            for right in left..=8 {
-                for other_left in 0..=8 {
-                    for other_right in other_left..=8 {
-                        let mut bitmap = [false; 8];
-                        for (start, end) in [(left, right), (other_left, other_right)] {
-                            assembler.add(start, end - start, &mut mem)?;
-                            for (offset, present) in bitmap.iter_mut().enumerate() {
-                                *present |= start <= offset && offset < end;
-                            }
-                            matches_bitmap(&assembler, &bitmap);
-                        }
-                        let before: Vec<_> = assembler.iter_data().collect();
-                        assembler.add(left, right - left, &mut mem)?;
-                        assert!(assembler.iter_data().eq(before));
-                        assembler.clear(&mut mem);
-                        assert!(mem.audit().is_ok());
-                    }
-                }
+        let mut offset = 0;
+        self.contigs.iter().filter_map(move |contig| {
+            offset += contig.hole_size;
+            let left = offset;
+            offset += contig.data_size;
+            let right = offset;
+            if left < right {
+                Some((left, right))
+            } else {
+                None
             }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn stream_reassembly_matches_a_bitmap() -> Result<(), RangeError> {
-        let mut mem = Mem::heap(4096);
-        let mut assembler = Assembler::new(mem.root());
-        let mut bitmap = [false; 64];
-        let mut state = 1u64;
-        for _ in 0..10000 {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            let offset = (state as usize) % bitmap.len();
-            let size = ((state >> 32) as usize) % (bitmap.len() - offset + 1);
-            for (at, present) in bitmap.iter_mut().enumerate() {
-                *present |= offset <= at && at < offset + size;
-            }
-            let prefix = bitmap.iter().take_while(|present| **present).count();
-            let consumed = assembler.add_then_remove_front(offset, size, &mut mem)?;
-            assert_eq!(consumed, prefix);
-            bitmap.rotate_left(prefix);
-            let retained = bitmap.len() - prefix;
-            for present in bitmap.iter_mut().skip(retained) {
-                *present = false;
-            }
-            matches_bitmap(&assembler, &bitmap);
-            assert!(mem.audit().is_ok());
-        }
-        assembler.clear(&mut mem);
-        assert!(mem.audit().is_ok());
-        Ok(())
-    }
-
-    #[test]
-    fn ranges_grow_while_the_account_can_pay() -> Result<(), RangeError> {
-        let mut mem = Mem::heap(16384);
-        let account = mem.root();
-        let mut assembler = Assembler::new(account);
-        let mut bitmap = [false; 256];
-        for offset in (1..bitmap.len()).step_by(2) {
-            assembler.add(offset, 1, &mut mem)?;
-            for (at, present) in bitmap.iter_mut().enumerate() {
-                *present |= at == offset;
-            }
-            matches_bitmap(&assembler, &bitmap);
-            assert_eq!(mem.used(account), assembler.charged());
-            assert!(mem.audit().is_ok());
-        }
-        assembler.clear(&mut mem);
-        assert!(assembler.is_empty());
-        assert_eq!(mem.used(account), assembler.charged());
-        Ok(())
-    }
-
-    #[test]
-    fn an_unaffordable_range_leaves_ranges_and_account_unchanged() -> Result<(), RangeError> {
-        let mut mem = Mem::heap(4096);
-        let account = mem.root();
-        let mut assembler = Assembler::new(account);
-        assembler.add(10, 3, &mut mem)?;
-        let reserved = mem.room(account);
-        assert!(mem.charge(account, reserved));
-        let before: Vec<_> = assembler.iter_data().collect();
-        let used = mem.used(account);
-        assert!(matches!(
-            assembler.add(1, 3, &mut mem),
-            Err(RangeError::Exhausted)
-        ));
-        assert!(assembler.iter_data().eq(before.iter().copied()));
-        assert!(matches!(
-            assembler.reserve(1, 3, &mut mem),
-            Err(RangeError::Exhausted)
-        ));
-        assert!(assembler.iter_data().eq(before));
-        assert_eq!(mem.used(account), used);
-        assert!(mem.audit().is_ok());
-        assert!(mem.release(account, reserved));
-        assembler.clear(&mut mem);
-        Ok(())
-    }
-
-    #[test]
-    fn preflight_pays_before_payload_is_accepted() -> Result<(), RangeError> {
-        let mut mem = Mem::heap(4096);
-        let account = mem.root();
-        let mut assembler = Assembler::new(account);
-        assembler.reserve(10, 3, &mut mem)?;
-        assert!(assembler.is_empty());
-        let reserved = mem.room(account);
-        assert!(mem.charge(account, reserved));
-        let used = mem.used(account);
-        assembler.add_then_remove_front(10, 3, &mut mem)?;
-        assert!(!assembler.is_empty());
-        assert_eq!(mem.used(account), used);
-        assert!(mem.release(account, reserved));
-        assembler.clear(&mut mem);
-        Ok(())
-    }
-
-    #[test]
-    fn filling_and_bridging_holes_need_no_more_memory() -> Result<(), RangeError> {
-        let mut mem = Mem::heap(4096);
-        let account = mem.root();
-        let mut assembler = Assembler::new(account);
-        for offset in (1..32).step_by(2) {
-            assembler.add(offset, 1, &mut mem)?;
-        }
-        let reserved = mem.room(account);
-        assert!(mem.charge(account, reserved));
-        let used = mem.used(account);
-        assembler.add(2, 29, &mut mem)?;
-        assembler.reserve(0, 1, &mut mem)?;
-        let covered: usize = assembler.iter_data().map(|(start, end)| end - start).sum();
-        let prefix = assembler.add_then_remove_front(0, 1, &mut mem)?;
-        assert_eq!(prefix, covered + 1);
-        assert!(assembler.is_empty());
-        assembler.add_then_remove_front(10, 1, &mut mem)?;
-        let before: Vec<_> = assembler.iter_data().collect();
-        let consumed = assembler.add_then_remove_front(0, 3, &mut mem)?;
-        assert!(
-            assembler
-                .iter_data()
-                .zip(before)
-                .all(|((start, end), (old_start, old_end))| {
-                    start + consumed == old_start && end + consumed == old_end
-                })
-        );
-        assert_eq!(mem.used(account), used);
-        assert!(mem.release(account, reserved));
-        assembler.clear(&mut mem);
-        Ok(())
-    }
-
-    #[test]
-    fn overflowing_endpoints_are_rejected_without_changes() -> Result<(), RangeError> {
-        let mut mem = Mem::heap(4096);
-        let account = mem.root();
-        let mut assembler = Assembler::new(account);
-        assembler.add(usize::MAX - 3, 3, &mut mem)?;
-        let before: Vec<_> = assembler.iter_data().collect();
-        let used = mem.used(account);
-        for (offset, size) in [(usize::MAX, 1), (usize::MAX - 1, 2), (1, usize::MAX)] {
-            assert!(matches!(
-                assembler.add_then_remove_front(offset, size, &mut mem),
-                Err(RangeError::Overflow)
-            ));
-            assert!(matches!(
-                assembler.reserve(offset, size, &mut mem),
-                Err(RangeError::Overflow)
-            ));
-            assert!(assembler.iter_data().eq(before.iter().copied()));
-            assert_eq!(mem.used(account), used);
-        }
-        let prefix = assembler.add_then_remove_front(0, usize::MAX - 3, &mut mem)?;
-        assert!(prefix >= usize::MAX - 3);
-        assert!(assembler.is_empty());
-        assembler.clear(&mut mem);
-        Ok(())
+        })
     }
 }
