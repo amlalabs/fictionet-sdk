@@ -37,7 +37,7 @@
 //! ```
 //!
 //! A layout shows a value without reading anything:
-//! [`Layout::show`](crate::layout::Layout::show) works out where each
+//! [`Layout::show`] works out where each
 //! field is from the value. So what an emitter is about to write can be
 //! shown at the place it will be written. Anything else an emitter wrote
 //! is shown by reading it back with the parser that matches the emitter.
