@@ -878,7 +878,7 @@ mod tests {
             TcpOption::WindowScale(7),
         ] {
             let mut options = list(&[option]);
-            while options.len() % 4 != 0 {
+            while !options.len().is_multiple_of(4) {
                 options.push(1);
             }
             for flags in [0, flags::ACK, flags::SYN, flags::SYN | flags::ACK] {
