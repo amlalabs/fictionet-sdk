@@ -57,7 +57,7 @@ fn the_time_arrives_before_the_answer() {
 /// and each child that is not answered times out at its own limit.
 #[test]
 fn each_asker_keeps_its_own_time() {
-    let make = |_key: &u8, _cx: &mut Cx<'_, '_>| Some(Asker::new(LIMIT));
+    let make = |_key: &u8, _cx: &Cx| Some(Asker::new(LIMIT));
     let mut driver = Driver::new(
         Each::new(By {
             route: byte(0),

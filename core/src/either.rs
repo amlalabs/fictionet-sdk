@@ -2,8 +2,9 @@
 
 use fictionet_buf::Fork;
 
-use crate::kind::Kind;
+use crate::kind::Tells;
 use crate::machine::{Cx, In, Input, Machine, Next, Out, Output};
+use crate::mem::Mem;
 
 /// Which of the two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,42 +92,58 @@ impl<A, B, C> Either<A, B, C> {
 impl<A, B, C> Machine for Either<A, B, C>
 where
     A: Machine,
-    B: Machine<Lower = A::Lower, Upper = A::Upper, Fact = A::Fact>,
+    A::FromBelow: Tells<A::Fact>,
+    B: Machine<
+            FromBelow = A::FromBelow,
+            ToBelow = A::ToBelow,
+            FromAbove = A::FromAbove,
+            ToAbove = A::ToAbove,
+            LowerKey = A::LowerKey,
+            UpperKey = A::UpperKey,
+            Fact = A::Fact,
+        >,
     C: Choose<A::Fact>,
 {
-    type Lower = A::Lower;
-    type Upper = A::Upper;
+    type FromBelow = A::FromBelow;
+    type ToBelow = A::ToBelow;
+    type FromAbove = A::FromAbove;
+    type ToAbove = A::ToAbove;
+    type LowerKey = A::LowerKey;
+    type UpperKey = A::UpperKey;
     type Fact = A::Fact;
 
-    fn step(&mut self, cx: &mut Cx<'_, '_>, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let open = match self {
-            Either::A(a) => return a.step(cx, input),
-            Either::B(b) => return b.step(cx, input),
+            Either::A(a) => return a.step(mem, cx, input),
+            Either::B(b) => return b.step(mem, cx, input),
             Either::Open(open) => open,
         };
         let arm = match &input {
-            Input::Below(up) => {
-                <A::Lower as Kind>::fact(up).and_then(|fact| open.choose.choose(fact))
-            }
+            Input::Below(item) => match item.fact() {
+                Some(fact) => open.choose.choose(fact),
+                None => None,
+            },
             _ => None,
         };
-        match arm {
-            Some(Arm::A) => {
-                if let Some(mut a) = open.a.take() {
-                    a.step(cx, Input::Time);
-                    *self = Either::A(a);
-                    return self.step(cx, input);
-                }
+        let chosen = match arm {
+            Some(Arm::A) => open.a.take().map(Either::A),
+            Some(Arm::B) => open.b.take().map(Either::B),
+            None => None,
+        };
+        let Some(chosen) = chosen else {
+            return Output::of(Next::IDLE);
+        };
+        *self = chosen;
+        match self {
+            Either::A(a) => {
+                a.step(mem, cx, Input::Time);
+                a.step(mem, cx, input)
             }
-            Some(Arm::B) => {
-                if let Some(mut b) = open.b.take() {
-                    b.step(cx, Input::Time);
-                    *self = Either::B(b);
-                    return self.step(cx, input);
-                }
+            Either::B(b) => {
+                b.step(mem, cx, Input::Time);
+                b.step(mem, cx, input)
             }
-            None => {}
+            Either::Open(_) => Output::of(Next::IDLE),
         }
-        Output::of(Next::IDLE)
     }
 }
