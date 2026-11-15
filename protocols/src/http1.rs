@@ -34,6 +34,10 @@
 //! [`PutRequestLine`], [`PutStatusLine`], [`PutField`] and [`PutChunk`]
 //! write the lines and chunks, and refuse what the reader would refuse.
 //!
+//! The reader can feed a packet view: it shows each event as named fields
+//! on the bytes it was read from. What the writers wrote is viewed by
+//! reading it back.
+//!
 //! ```
 //! use fictionet_codec::{Fed, Parse};
 //! use fictionet_protocols::http1::{Event, Framing, Message};
@@ -69,6 +73,7 @@ use core::fmt;
 
 use fictionet_codec::Text;
 use fictionet_codec::parse::{Fed, LineError, Parse, Span, Until, rest};
+use fictionet_codec::view::{Name, Place, Show, Value, View};
 
 pub use emit::{HEAD_END, LAST_CHUNK, PutChunk, PutField, PutRequestLine, PutStatusLine};
 use syntax::{Codings, Options};
@@ -654,6 +659,123 @@ impl<const CAP: usize> Parse for Message<CAP> {
         self.lines.reset();
         self.stale = false;
         self.reader = Reader::new(self.reader.side);
+    }
+}
+
+/// The length of a version in a start line.
+const VERSION_LEN: usize = Version::Http11.as_bytes().len();
+
+/// The span of `len` bytes that begins `after` bytes past position `from`.
+fn span_past(from: usize, after: usize, len: usize) -> Span {
+    let start = from.saturating_add(after);
+    Span {
+        start,
+        end: start.saturating_add(len),
+    }
+}
+
+/// Shows a field line as a group of its name and its value.
+fn show_field<V: View>(
+    group: &'static str,
+    (name, value): (Text, Text),
+    held: &[u8],
+    place: Place<'_>,
+    view: &mut V,
+) {
+    view.open(Name::Is(group), place.at);
+    let (span, text) = place.text(name, held);
+    view.field(Name::Is("name"), span, text);
+    let (span, text) = place.text(value, held);
+    view.field(Name::Is("value"), span, text);
+    view.close();
+}
+
+/// Each event is shown on the bytes it was read from: a start line or a
+/// field line as a group with its parts inside, the end of the head as
+/// how the body is framed, and a piece of the body as its bytes. A line
+/// that was cut across inputs is in none of them whole, so each of its
+/// parts is placed on all the bytes of the line that the viewer has.
+impl<const CAP: usize> Show for Message<CAP> {
+    fn show<V: View>(&self, found: &Event, place: Place<'_>, view: &mut V) {
+        let held = self.held();
+        let at = place.at;
+        match *found {
+            Event::Request {
+                method,
+                target,
+                version,
+            } => {
+                view.open(Name::Is("request line"), at);
+                let (span, text) = place.text(method, held);
+                view.field(Name::Is("method"), span, text);
+                let (span, text) = place.text(target, held);
+                view.field(Name::Is("target"), span, text);
+                // The version comes one space after the target.
+                let span = if target.is_held() {
+                    at
+                } else {
+                    span_past(span.end, 1, VERSION_LEN)
+                };
+                view.field(Name::Is("version"), span, Value::Text(version.as_bytes()));
+                view.close();
+            }
+            Event::Status {
+                version,
+                status,
+                reason,
+            } => {
+                view.open(Name::Is("status line"), at);
+                // The line starts with the version, and the status code is
+                // the three digits one space after it.
+                let whole = !reason.is_held();
+                let span = |after: usize, len: usize| {
+                    if whole {
+                        span_past(at.start, after, len)
+                    } else {
+                        at
+                    }
+                };
+                view.field(
+                    Name::Is("version"),
+                    span(0, VERSION_LEN),
+                    Value::Text(version.as_bytes()),
+                );
+                view.field(
+                    Name::Is("status"),
+                    span(VERSION_LEN.saturating_add(1), 3),
+                    Value::Number(status.into()),
+                );
+                let (span, text) = place.text(reason, held);
+                view.field(Name::Is("reason"), span, text);
+                view.close();
+            }
+            Event::Field { name, value } => {
+                show_field("field", (name, value), held, place, view);
+            }
+            Event::Trailer { name, value } => {
+                show_field("trailer field", (name, value), held, place, view);
+            }
+            Event::Head { framing, close } => {
+                view.open(Name::Is("end of head"), at);
+                let (word, length) = match framing {
+                    Framing::Empty => ("no body", None),
+                    Framing::Length(length) => ("content length", Some(length)),
+                    Framing::Chunked => ("chunked", None),
+                    Framing::Close => ("to the end of the connection", None),
+                };
+                view.field(Name::Is("body"), at, Value::Word(word));
+                if let Some(length) = length {
+                    view.field(Name::Is("length"), at, Value::Number(length.into()));
+                }
+                view.field(Name::Is("close"), at, Value::Flag(close));
+                view.close();
+            }
+            Event::Body(body) => {
+                let span = place.span(body);
+                view.field(Name::Is("body"), span, place.bytes(span));
+            }
+            Event::End => {}
+        }
     }
 }
 

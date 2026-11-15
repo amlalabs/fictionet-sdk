@@ -25,6 +25,8 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 [dependencies]
 # The parsers and encoders every module is written on.
 fictionet-codec = { path = "../codec" }
+# The allocator the QPACK table takes its storage from.
+fictionet-core = { path = "../core" }
 # The seeded random stream keys are made from.
 fictionet-buf = { path = "../buf", features = ["entropy"] }
 hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
