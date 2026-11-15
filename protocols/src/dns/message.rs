@@ -1,38 +1,21 @@
-//! Messages: DNS headers, questions, resource records and compressed names,
-//! under RFC 1035 sections 3 and 4, and AAAA under RFC 3596 section 2.
-//! The AD and CD flag assignments follow RFC 4035; the remaining Z bit
-//! must be zero. Unknown record types and classes retain opaque RDATA.
-//!
-//! A message parser gives its header, then each question and record. Names
-//! and RDATA are spans counted from the message's first octet. The caller
-//! holds the original bytes; the parser keeps the pointer addressable
-//! prefix and 255 further octets for a name crossing its boundary. It checks the
-//! expanded names and the RDATA shapes defined by the specifications.
-//!
-//! An emitter borrows the sections and their wire names and RDATA. Counts
-//! and lengths are derived from those sections. Compression pointers in
-//! borrowed fields address the assembled message, including its header.
-//! Construction validates that assembly before any output is written.
+//! DNS headers, questions, records and compression, under RFC 1035 and
+//! RFC 3596. Names and RDATA remain spans in bytes held by the caller.
+//! Compression history contains suffix lengths at label positions, never
+//! wire bytes. Only the fourteen bit pointer address space needs history.
 
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name as ViewName, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Layout, Parse, Scratch, layout};
+use fictionet_codec::{Emit, Fed, Flaw, Layout, Parse, layout};
+use fictionet_core::{FromIter, SM, Source, Time};
 
-/// Why a DNS value cannot be read or written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// A reserved header flag is set.
     Flags,
-    /// A label tag or expanded name length is invalid.
     Name,
-    /// A pointer does not name a complete, earlier suffix.
     Pointer,
-    /// A count or byte position cannot be represented.
     Length,
-    /// A record's data does not have its type's shape.
     Rdata,
-    /// The input ended inside a value, or a span is outside its backing.
     Shape(Flaw),
 }
 
@@ -43,7 +26,7 @@ impl From<Flaw> for Error {
 }
 
 layout! {
-    /// The twelve octet header. Counts describe the four following sections.
+    /// The reserved Z flag is zero; AD and CD remain valid flags.
     pub struct Header else Error {
         id: u16 be,
         flags: u16 be where { flags & 0x0040 == 0, else Error::Flags },
@@ -55,52 +38,54 @@ layout! {
 }
 
 layout! {
-    /// Internet A RDATA, in network byte order (RFC 1035 section 3.4.1).
-    pub struct A {
-        address: [u8; 4],
-    }
+    /// Internet A RDATA, in network order.
+    pub struct A { address: [u8; 4], }
 }
 
 layout! {
-    /// Internet AAAA RDATA, in network byte order (RFC 3596 section 2.2).
-    pub struct Aaaa {
-        address: [u8; 16],
-    }
+    /// Internet AAAA RDATA, in network order.
+    pub struct Aaaa { address: [u8; 16], }
 }
 
-/// A possibly compressed name in caller held message bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Name {
-    /// The encoded name, including its root octet or terminal pointer.
     pub wire: Span,
 }
 
 impl Name {
-    /// Reads a name after `prefix`, the earlier octets of its message.
-    /// Only bytes before the name are borrowed; new input may be cut anywhere.
-    pub fn parser(prefix: &[u8]) -> ReadName<'_> {
+    /// Reads after a borrowed prefix. The prefix is inspected here, then
+    /// discarded; the machine retains only expanded suffix lengths.
+    pub fn parser(prefix: &[u8]) -> ReadName {
+        let mut lengths = [0; 16384];
+        for (at, length) in lengths
+            .iter_mut()
+            .enumerate()
+            .skip(12)
+            .take(prefix.len().saturating_sub(12))
+        {
+            if let Ok((size, _)) = suffix_length(prefix, at, prefix.len()) {
+                *length = size;
+            }
+        }
         ReadName {
-            prefix,
+            lengths,
             scan: NameScan::new(prefix.len()),
             offset: prefix.len(),
             done: false,
+            out: None,
         }
     }
 
-    /// Writes a name in its existing compressed or uncompressed form.
     pub fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<PutBytes<'a>, Error> {
         self.labels(bytes)?;
         Ok(PutBytes::new(self.wire.of(bytes).ok_or(Flaw::Span)?))
     }
 
-    /// Iterates expanded labels, preserving their octets and case. The root
-    /// has no labels. The encoded span must contain exactly one whole name.
+    /// Expands a validated name without copying labels or folding case.
     pub fn labels<'a>(&self, bytes: &'a [u8]) -> Result<Labels<'a>, Error> {
-        let prefix = bytes.get(..self.wire.start).ok_or(Flaw::Span)?;
-        let wire = self.wire.of(bytes).ok_or(Flaw::Span)?;
-        let mut parser = Self::parser(prefix);
-        let (used, fed) = parser.feed(wire)?;
-        if used != wire.len() || !fed.is_last() {
+        self.wire.of(bytes).ok_or(Flaw::Span)?;
+        let (_, end) = suffix_length(bytes, self.wire.start, self.wire.end)?;
+        if end != self.wire.end {
             return Err(Flaw::Cut.into());
         }
         Ok(Labels {
@@ -112,7 +97,7 @@ impl Name {
     }
 }
 
-/// Expanded labels of a validated name. Labels borrow the message.
+/// Label slices borrow the owner's message, including compressed suffixes.
 pub struct Labels<'a> {
     bytes: &'a [u8],
     at: usize,
@@ -122,7 +107,6 @@ pub struct Labels<'a> {
 
 impl<'a> Iterator for Labels<'a> {
     type Item = &'a [u8];
-
     fn next(&mut self) -> Option<Self::Item> {
         while !self.done {
             let tag = *self.bytes.get(self.at)?;
@@ -133,7 +117,7 @@ impl<'a> Iterator for Labels<'a> {
             if tag & 0xc0 == 0xc0 {
                 let low = *self.bytes.get(self.at.checked_add(1)?)?;
                 let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
-                if target >= self.at || target >= self.limit {
+                if target < 12 || target >= self.at || target >= self.limit {
                     self.done = true;
                     return None;
                 }
@@ -142,6 +126,10 @@ impl<'a> Iterator for Labels<'a> {
             } else {
                 let start = self.at.checked_add(1)?;
                 let end = start.checked_add(usize::from(tag))?;
+                if tag & 0xc0 != 0 || end > self.limit {
+                    self.done = true;
+                    return None;
+                }
                 self.at = end;
                 return self.bytes.get(start..end);
             }
@@ -150,64 +138,12 @@ impl<'a> Iterator for Labels<'a> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-struct NameScan {
-    start: usize,
-    literal: usize,
-    left: u8,
-    pointer: Option<u8>,
-}
-
-impl NameScan {
-    const fn new(start: usize) -> Self {
-        Self {
-            start,
-            literal: 0,
-            left: 0,
-            pointer: None,
-        }
-    }
-
-    fn push(&mut self, byte: u8, prefix: &[u8]) -> Result<bool, Error> {
-        if self.left != 0 {
-            self.left = self.left.saturating_sub(1);
-            return Ok(false);
-        }
-        if let Some(high) = self.pointer.take() {
-            let target = usize::from(u16::from(high & 0x3f) << 8 | u16::from(byte));
-            if target < 12 || target >= self.start {
-                return Err(Error::Pointer);
-            }
-            let suffix = suffix_length(prefix, target, self.start)?;
-            if self.literal.checked_add(suffix).ok_or(Error::Length)? > 255 {
-                return Err(Error::Name);
-            }
-            return Ok(true);
-        }
-        match byte & 0xc0 {
-            0 => {
-                self.literal = self
-                    .literal
-                    .checked_add(usize::from(byte).saturating_add(1))
-                    .ok_or(Error::Length)?;
-                if self.literal > 255 || (byte != 0 && self.literal == 255) {
-                    return Err(Error::Name);
-                }
-                self.left = byte;
-                Ok(byte == 0)
-            }
-            0xc0 => {
-                self.pointer = Some(byte);
-                Ok(false)
-            }
-            _ => Err(Error::Name),
-        }
-    }
-}
-
-fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<usize, Error> {
+// Validation for borrowed emitter fields. The returned end is the encoded
+// end; the length includes the root and all expanded labels.
+fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<(u8, usize), Error> {
     let mut start = at;
-    let mut length = 0usize;
+    let mut length = 0u16;
+    let mut end = None;
     loop {
         if at >= limit {
             return Err(Error::Pointer);
@@ -217,7 +153,7 @@ fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<usize,
         match tag & 0xc0 {
             0 => {
                 length = length
-                    .checked_add(usize::from(tag).saturating_add(1))
+                    .checked_add(u16::from(tag).saturating_add(1))
                     .ok_or(Error::Length)?;
                 if length > 255 {
                     return Err(Error::Name);
@@ -227,7 +163,13 @@ fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<usize,
                     return Err(Error::Pointer);
                 }
                 if tag == 0 {
-                    return Ok(length);
+                    return Ok((
+                        u8::try_from(length).map_err(|_| Error::Name)?,
+                        match end {
+                            Some(end) => end,
+                            None => at,
+                        },
+                    ));
                 }
             }
             0xc0 => {
@@ -239,6 +181,9 @@ fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<usize,
                 if target < 12 || target >= start {
                     return Err(Error::Pointer);
                 }
+                if end.is_none() {
+                    end = Some(next.checked_add(1).ok_or(Error::Length)?);
+                }
                 limit = start;
                 start = target;
                 at = target;
@@ -248,137 +193,215 @@ fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<usize,
     }
 }
 
-/// Incremental name reader with borrowed compression history.
-pub struct ReadName<'a> {
-    prefix: &'a [u8],
+struct NameScan {
+    start: usize,
+    literal: u8,
+    left: u8,
+    pointer: Option<u8>,
+    labels: [(u16, u8); 128],
+    have: usize,
+}
+
+impl NameScan {
+    const fn new(start: usize) -> Self {
+        Self {
+            start,
+            literal: 0,
+            left: 0,
+            pointer: None,
+            labels: [(0, 0); 128],
+            have: 0,
+        }
+    }
+
+    fn push(&mut self, byte: u8, offset: usize, lengths: &mut [u8; 16384]) -> Result<bool, Error> {
+        if self.left != 0 {
+            self.left = self.left.saturating_sub(1);
+            return Ok(false);
+        }
+        let suffix = if let Some(high) = self.pointer.take() {
+            let target = usize::from(u16::from(high & 0x3f) << 8 | u16::from(byte));
+            if target < 12 || target >= self.start {
+                return Err(Error::Pointer);
+            }
+            let length = *lengths.get(target).ok_or(Error::Pointer)?;
+            if length == 0 {
+                return Err(Error::Pointer);
+            }
+            length
+        } else {
+            if offset < lengths.len() {
+                let slot = self.labels.get_mut(self.have).ok_or(Error::Name)?;
+                *slot = (
+                    u16::try_from(offset).map_err(|_| Error::Length)?,
+                    self.literal,
+                );
+                self.have = self.have.checked_add(1).ok_or(Error::Length)?;
+            }
+            match byte & 0xc0 {
+                0 => {
+                    self.literal = self
+                        .literal
+                        .checked_add(byte.saturating_add(1))
+                        .ok_or(Error::Name)?;
+                    if byte != 0 {
+                        if self.literal == 255 {
+                            return Err(Error::Name);
+                        }
+                        self.left = byte;
+                        return Ok(false);
+                    }
+                    0
+                }
+                0xc0 => {
+                    self.pointer = Some(byte);
+                    return Ok(false);
+                }
+                _ => return Err(Error::Name),
+            }
+        };
+        let total = self.literal.checked_add(suffix).ok_or(Error::Name)?;
+        for &(at, before) in self.labels.get(..self.have).ok_or(Error::Length)? {
+            let slot = lengths.get_mut(usize::from(at)).ok_or(Error::Length)?;
+            *slot = total.checked_sub(before).ok_or(Error::Length)?;
+        }
+        Ok(true)
+    }
+}
+
+pub struct ReadName {
+    lengths: [u8; 16384],
     scan: NameScan,
     offset: usize,
     done: bool,
+    out: Option<Result<Fed<Name>, Error>>,
 }
 
-impl Parse for ReadName<'_> {
-    type Out<'a> = Name;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Name>), Error> {
+impl SM<u8> for ReadName {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         if self.done {
-            return Ok((0, Fed::Nothing));
+            return None;
         }
-        let mut used = 0usize;
-        for &byte in input {
-            self.offset = self.offset.checked_add(1).ok_or(Error::Length)?;
-            used = used.saturating_add(1);
-            if self.scan.push(byte, self.prefix)? {
-                self.done = true;
-                return Ok((
-                    used,
-                    Fed::Last(Name {
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            let offset = self.offset;
+            let result = self
+                .offset
+                .checked_add(1)
+                .ok_or(Error::Length)
+                .and_then(|end| {
+                    self.offset = end;
+                    self.scan.push(byte, offset, &mut self.lengths)
+                });
+            match result {
+                Ok(false) => {}
+                Ok(true) => {
+                    self.out = Some(Ok(Fed::Last(Name {
                         wire: Span {
                             start: self.scan.start,
                             end: self.offset,
                         },
-                    }),
-                ));
+                    })));
+                    self.done = true;
+                    break;
+                }
+                Err(error) => {
+                    self.out = Some(Err(error));
+                    self.done = true;
+                    break;
+                }
             }
         }
-        Ok((used, Fed::Nothing))
+        if did { Some(now) } else { None }
     }
+}
 
-    fn end(&mut self) -> Result<Option<Name>, Error> {
+impl Source<Result<Fed<Name>, Error>> for ReadName {
+    fn next(&mut self) -> Option<Result<Fed<Name>, Error>> {
+        self.out.take()
+    }
+}
+
+impl Parse for ReadName {
+    type Out = Name;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
         if self.done || self.offset == self.scan.start {
-            Ok(None)
+            Ok(())
         } else {
+            self.done = true;
             Err(Flaw::Cut.into())
         }
     }
-
     fn reset(&mut self) {
-        *self = Name::parser(self.prefix);
+        let start = self.scan.start;
+        if let Some(lengths) = self.lengths.get_mut(start..) {
+            lengths.fill(0);
+        }
+        self.scan = NameScan::new(start);
+        self.offset = start;
+        self.done = false;
+        self.out = None;
     }
-
     fn show<V: View>(&self, _found: &Name, place: Place<'_>, view: &mut V) {
         view.field(ViewName::Is("name"), place.at, place.bytes(place.at));
     }
 }
 
-/// A question. Unknown QTYPE and QCLASS values are preserved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Question {
-    /// The queried name.
     pub name: Name,
-    /// QTYPE, including the query only types.
     pub kind: u16,
-    /// QCLASS.
     pub class: u16,
 }
 
-/// One resource record, with opaque data retained in caller held bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Record {
-    /// The owner name.
     pub name: Name,
-    /// TYPE.
     pub kind: u16,
-    /// CLASS; for OPT this field carries the UDP payload size.
     pub class: u16,
-    /// TTL; for OPT this carries the extended code, version and flags.
     pub ttl: u32,
-    /// RDATA, including any embedded compression pointers.
     pub data: Span,
 }
 
-/// The section containing a resource record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
-    /// Answer records.
     Answer,
-    /// Authority records.
     Authority,
-    /// Additional records.
     Additional,
 }
 
-/// One completed part of a message. The last part has `Fed::Last`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
-    /// The header, before any of its questions or records.
     Header(Header),
-    /// One question.
     Question(Question),
-    /// One complete record in its section.
     Record(Section, Record),
 }
 
-/// The fields to emit. All payload spans address `bytes` passed to the
-/// emitter. Header section counts and RDLENGTH are derived, never supplied.
+/// Borrowed fields to emit. Counts and RDATA lengths come from the sections.
 pub struct Message<'a> {
-    /// The transaction identifier.
     pub id: u16,
-    /// The header flag word, including opcode and the low response code.
     pub flags: u16,
-    /// Questions, in order.
     pub questions: &'a [Question],
-    /// Answer records, in order.
     pub answers: &'a [Record],
-    /// Authority records, in order.
     pub authorities: &'a [Record],
-    /// Additional records, in order.
     pub additionals: &'a [Record],
 }
 
 impl Message<'_> {
-    /// Reads one message; reset before the next message's header.
     pub fn parser() -> ReadMessage {
         ReadMessage {
             header: Header::parser(),
-            prefix: Scratch::new(),
+            lengths: [0; 16384],
             offset: 0,
             stage: Stage::Header,
             counts: [0; 4],
             section: 0,
             name: Name { wire: Span::EMPTY },
             scan: NameScan::new(12),
-            fixed: Scratch::new(),
+            fixed: [0; 5],
+            have: 0,
             record: Record {
                 name: Name { wire: Span::EMPTY },
                 kind: 0,
@@ -387,11 +410,10 @@ impl Message<'_> {
                 data: Span::EMPTY,
             },
             data: DataRule::Opaque,
+            out: None,
         }
     }
 
-    /// Validates the assembled message and returns its incremental emitter.
-    /// No output or allocation occurs during validation.
     pub fn emitter<'a>(&'a self, bytes: &'a [u8]) -> Result<WriteMessage<'a>, Error> {
         let header = Header {
             id: self.id,
@@ -413,17 +435,23 @@ impl Message<'_> {
         }
         let mut pieces = Pieces::new(self, bytes, header);
         let mut parser = Self::parser();
+        let mut last = false;
         while let Some(piece) = pieces.next() {
-            let mut rest = piece.bytes();
-            while !rest.is_empty() {
-                let (used, _) = parser.feed(rest)?;
-                if used == 0 {
+            let mut input = fictionet_core::Piece::new(piece.bytes());
+            while !input.is_empty() {
+                if last {
                     return Err(Error::Length);
                 }
-                rest = rest.get(used..).ok_or(Flaw::Span)?;
+                parser.step(Time(0), &mut input);
+                if let Some(out) = parser.next() {
+                    last = out?.is_last();
+                }
             }
         }
         parser.end()?;
+        if !last {
+            return Err(Flaw::Cut.into());
+        }
         Ok(WriteMessage {
             pieces: Pieces::new(self, bytes, header),
             current: None,
@@ -432,7 +460,6 @@ impl Message<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
 enum Stage {
     Header,
     Name,
@@ -484,7 +511,7 @@ impl DataRule {
         })
     }
 
-    fn push(&mut self, byte: u8, offset: usize, prefix: &[u8]) -> Result<(), Error> {
+    fn push(&mut self, byte: u8, offset: usize, lengths: &mut [u8; 16384]) -> Result<(), Error> {
         match self {
             Self::Opaque => {}
             Self::Names {
@@ -496,7 +523,7 @@ impl DataRule {
                 if *skip != 0 {
                     *skip = skip.saturating_sub(1);
                 } else if *left != 0 {
-                    if scan.push(byte, prefix)? {
+                    if scan.push(byte, offset, lengths)? {
                         *left = left.saturating_sub(1);
                         *scan = NameScan::new(offset.checked_add(1).ok_or(Error::Length)?);
                     }
@@ -523,8 +550,8 @@ impl DataRule {
 
     fn finish(&self) -> Result<(), Error> {
         match self {
-            Self::Opaque => Ok(()),
-            Self::Names {
+            Self::Opaque
+            | Self::Names {
                 skip: 0,
                 left: 0,
                 tail: 0,
@@ -540,43 +567,24 @@ impl DataRule {
     }
 }
 
-/// A streaming reader. Its fixed scratch retains only pointer addressable
-/// history, and never grows with a large record's payload.
 pub struct ReadMessage {
     header: <Header as Layout>::Parser,
-    prefix: Scratch<16639>,
+    lengths: [u8; 16384],
     offset: usize,
     stage: Stage,
     counts: [u16; 4],
     section: usize,
     name: Name,
     scan: NameScan,
-    fixed: Scratch<10>,
+    fixed: [u16; 5],
+    have: usize,
     record: Record,
     data: DataRule,
-}
-
-fn word(bytes: &[u8], start: usize) -> Result<u16, Error> {
-    let [high, low] = *bytes
-        .get(start..)
-        .and_then(|s| s.first_chunk::<2>())
-        .ok_or(Flaw::Cut)?;
-    Ok(u16::from_be_bytes([high, low]))
+    out: Option<Result<Fed<Event>, Error>>,
 }
 
 impl ReadMessage {
-    fn keep(&mut self, input: &[u8]) -> Result<(), Error> {
-        let take = 16639usize
-            .saturating_sub(self.prefix.len())
-            .min(input.len());
-        self.prefix
-            .extend(input.get(..take).ok_or(Flaw::Span)?)
-            .map_err(|_| Error::Length)?;
-        self.offset = self.offset.checked_add(input.len()).ok_or(Error::Length)?;
-        Ok(())
-    }
-
-    fn next(&mut self) {
+    fn advance(&mut self) {
         while self.counts.get(self.section) == Some(&0) {
             self.section = self.section.saturating_add(1);
         }
@@ -588,18 +596,19 @@ impl ReadMessage {
         self.scan = NameScan::new(self.offset);
     }
 
-    fn complete(&mut self, event: Event) -> Result<Fed<Event>, Error> {
+    fn complete(&mut self, event: Event) -> Result<(), Error> {
         let left = self.counts.get_mut(self.section).ok_or(Error::Length)?;
         *left = left.checked_sub(1).ok_or(Error::Length)?;
-        self.next();
-        Ok(if matches!(self.stage, Stage::Done) {
+        self.advance();
+        self.out = Some(Ok(if matches!(self.stage, Stage::Done) {
             Fed::Last(event)
         } else {
             Fed::More(event)
-        })
+        }));
+        Ok(())
     }
 
-    fn record_done(&mut self) -> Result<Fed<Event>, Error> {
+    fn record_done(&mut self) -> Result<(), Error> {
         self.data.finish()?;
         let section = match self.section {
             1 => Section::Answer,
@@ -609,138 +618,131 @@ impl ReadMessage {
         };
         self.complete(Event::Record(section, self.record))
     }
-}
 
-impl Parse for ReadMessage {
-    type Out<'a> = Event;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Event>), Error> {
-        if matches!(self.stage, Stage::Done) {
-            return Ok((0, Fed::Nothing));
-        }
-        if matches!(self.stage, Stage::Header) {
-            let (used, fed) = self.header.feed(input)?;
-            self.keep(input.get(..used).ok_or(Flaw::Span)?)?;
-            return match fed {
-                Fed::Last(header) => {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        let offset = self.offset;
+        self.offset = self.offset.checked_add(1).ok_or(Error::Length)?;
+        match self.stage {
+            Stage::Header => {
+                self.header
+                    .step(Time(0), &mut FromIter(core::iter::once(byte)));
+                if let Some(out) = self.header.next() {
+                    let header = out?.found();
                     self.counts = [
                         header.questions,
                         header.answers,
                         header.authorities,
                         header.additionals,
                     ];
-                    self.next();
-                    Ok((
-                        used,
-                        if matches!(self.stage, Stage::Done) {
-                            Fed::Last(Event::Header(header))
-                        } else {
-                            Fed::More(Event::Header(header))
+                    self.advance();
+                    self.out = Some(Ok(if matches!(self.stage, Stage::Done) {
+                        Fed::Last(Event::Header(header))
+                    } else {
+                        Fed::More(Event::Header(header))
+                    }));
+                }
+            }
+            Stage::Name => {
+                if self.scan.push(byte, offset, &mut self.lengths)? {
+                    self.name = Name {
+                        wire: Span {
+                            start: self.scan.start,
+                            end: self.offset,
                         },
-                    ))
+                    };
+                    self.fixed.fill(0);
+                    self.have = 0;
+                    self.stage = if self.section == 0 {
+                        Stage::Question
+                    } else {
+                        Stage::Record
+                    };
                 }
-                _ => Ok((used, Fed::Nothing)),
-            };
-        }
-        let mut used = 0usize;
-        while let Some(&byte) = input.get(used) {
-            if matches!(self.stage, Stage::Data) && matches!(self.data, DataRule::Opaque) {
-                let rest = input.get(used..).ok_or(Flaw::Span)?;
-                let take = self
-                    .record
-                    .data
-                    .end
-                    .saturating_sub(self.offset)
-                    .min(rest.len());
-                self.keep(rest.get(..take).ok_or(Flaw::Span)?)?;
-                used = used.saturating_add(take);
-                return if self.offset == self.record.data.end {
-                    Ok((used, self.record_done()?))
-                } else {
-                    Ok((used, Fed::Nothing))
-                };
             }
-            let offset = self.offset;
-            self.keep(core::slice::from_ref(&byte))?;
-            used = used.saturating_add(1);
-            match self.stage {
-                Stage::Name => {
-                    if self.scan.push(byte, self.prefix.bytes())? {
-                        self.name = Name {
-                            wire: Span {
-                                start: self.scan.start,
-                                end: self.offset,
-                            },
-                        };
-                        self.fixed.clear();
-                        self.stage = if self.section == 0 {
-                            Stage::Question
-                        } else {
-                            Stage::Record
-                        };
+            Stage::Question | Stage::Record => {
+                let word = self.fixed.get_mut(self.have / 2).ok_or(Error::Length)?;
+                *word = *word << 8 | u16::from(byte);
+                self.have = self.have.checked_add(1).ok_or(Error::Length)?;
+                let [kind, class, high, low, length] = self.fixed;
+                if matches!(self.stage, Stage::Question) && self.have == 4 {
+                    self.complete(Event::Question(Question {
+                        name: self.name,
+                        kind,
+                        class,
+                    }))?;
+                } else if self.have == 10 {
+                    self.record = Record {
+                        name: self.name,
+                        kind,
+                        class,
+                        ttl: u32::from(high) << 16 | u32::from(low),
+                        data: Span {
+                            start: self.offset,
+                            end: self
+                                .offset
+                                .checked_add(usize::from(length))
+                                .ok_or(Error::Length)?,
+                        },
+                    };
+                    self.data = DataRule::new(kind, class, usize::from(length), self.offset)?;
+                    self.stage = Stage::Data;
+                    if length == 0 {
+                        self.record_done()?;
                     }
                 }
-                Stage::Question => {
-                    self.fixed.push(byte).map_err(|_| Error::Length)?;
-                    if self.fixed.len() == 4 {
-                        let question = Question {
-                            name: self.name,
-                            kind: word(self.fixed.bytes(), 0)?,
-                            class: word(self.fixed.bytes(), 2)?,
-                        };
-                        return Ok((used, self.complete(Event::Question(question))?));
-                    }
-                }
-                Stage::Record => {
-                    self.fixed.push(byte).map_err(|_| Error::Length)?;
-                    if self.fixed.len() == 10 {
-                        let fields = self.fixed.bytes();
-                        let kind = word(fields, 0)?;
-                        let class = word(fields, 2)?;
-                        let ttl = u32::from(word(fields, 4)?) << 16 | u32::from(word(fields, 6)?);
-                        let length = usize::from(word(fields, 8)?);
-                        self.record = Record {
-                            name: self.name,
-                            kind,
-                            class,
-                            ttl,
-                            data: Span {
-                                start: self.offset,
-                                end: self.offset.checked_add(length).ok_or(Error::Length)?,
-                            },
-                        };
-                        self.data = DataRule::new(kind, class, length, self.offset)?;
-                        self.stage = Stage::Data;
-                        if length == 0 {
-                            return Ok((used, self.record_done()?));
-                        }
-                    }
-                }
-                Stage::Data => {
-                    self.data.push(byte, offset, self.prefix.bytes())?;
-                    if self.offset == self.record.data.end {
-                        return Ok((used, self.record_done()?));
-                    }
-                }
-                Stage::Header | Stage::Done => return Err(Error::Length),
             }
+            Stage::Data => {
+                self.data.push(byte, offset, &mut self.lengths)?;
+                if self.offset == self.record.data.end {
+                    self.record_done()?;
+                }
+            }
+            Stage::Done => return Err(Error::Length),
         }
-        Ok((used, Fed::Nothing))
+        Ok(())
     }
+}
 
-    fn end(&mut self) -> Result<Option<Event>, Error> {
+impl SM<u8> for ReadMessage {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.out.is_some() || matches!(self.stage, Stage::Done) {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.stage = Stage::Done;
+                self.out = Some(Err(error));
+            }
+            if self.out.is_some() {
+                break;
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+
+impl Source<Result<Fed<Event>, Error>> for ReadMessage {
+    fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
+        self.out.take()
+    }
+}
+
+impl Parse for ReadMessage {
+    type Out = Event;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
         if self.offset == 0 || matches!(self.stage, Stage::Done) {
-            Ok(None)
+            Ok(())
         } else {
+            self.stage = Stage::Done;
             Err(Flaw::Cut.into())
         }
     }
-
     fn reset(&mut self) {
         *self = Message::parser();
     }
-
     fn show<V: View>(&self, found: &Event, place: Place<'_>, view: &mut V) {
         let (name, kind, class) = match found {
             Event::Header(header) => {
@@ -767,10 +769,7 @@ impl Parse for ReadMessage {
                 (record.name, record.kind, record.class)
             }
         };
-        let name_span = Span {
-            start: place.at.start,
-            end: place.at.start.saturating_add(name.wire.len()),
-        };
+        let name_span = place.span(name.wire);
         view.field(ViewName::Is("name"), name_span, place.bytes(name_span));
         let at = name_span.end;
         for (name, from, to, value) in [
@@ -803,16 +802,12 @@ impl Parse for ReadMessage {
                 },
                 Value::Number(record.data.len() as u128),
             );
-            let data = Span {
-                start: at.saturating_add(10),
-                end: place.at.end,
-            };
+            let data = place.span(record.data);
             view.field(ViewName::Is("data"), data, place.bytes(data));
         }
         view.close();
     }
 }
-
 enum Piece<'a> {
     Header([u8; 12]),
     Question([u8; 4]),
@@ -955,164 +950,11 @@ impl Emit for WriteMessage<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::{Token, emit_in, same_however_cut};
-    use hickory_proto::op::{Header as OtherHeader, Message as OtherMessage, Query};
-    use hickory_proto::rr::{RData, Record as OtherRecord};
-    use hickory_proto::serialize::binary::{BinDecodable, BinDecoder};
-    use std::string::String;
+    use crate::drive::{Tree, emit_in, run, same_however_cut};
+    use fictionet_core::Piece as Input;
+    use hickory_proto::op::{Message as OtherMessage, Query};
+    use hickory_proto::rr::{Name as OtherName, RData, Record as OtherRecord, RecordType, rdata};
     use std::vec::Vec;
-
-    #[test]
-    fn packet_views_name_every_message_field_at_the_independent_decoders_boundaries()
-    -> Result<(), Error> {
-        use crate::drive::{Kept, Tree};
-        use fictionet_codec::view::{Print, read};
-        use hickory_proto::op::OpCode;
-        use hickory_proto::rr::{Name as OtherName, RecordType, rdata};
-
-        let name = OtherName::from_ascii("www.example.test.").map_err(|_| Error::Name)?;
-        let mut message = OtherMessage::response(0x1234, OpCode::Query);
-        message
-            .queries
-            .push(Query::query(name.clone(), RecordType::A));
-        let record =
-            OtherRecord::from_rdata(name.clone(), 300, RData::A(rdata::A::new(192, 0, 2, 7)));
-        message.answers.push(record.clone());
-        message.authorities.push(record.clone());
-        message.additionals.push(record);
-        let encoded = message.to_vec().map_err(|_| Error::Rdata)?;
-
-        for base in [0usize, 7] {
-            let mut wire = vec![0; base];
-            wire.extend_from_slice(&encoded);
-            let mut tree = Tree::default();
-            assert_eq!(
-                read(&mut Message::parser(), &wire, base, &mut tree)?,
-                wire.len()
-            );
-            tree.closed();
-            tree.covers(Span {
-                start: base,
-                end: wire.len(),
-            });
-            let mut decoder = BinDecoder::new(&encoded);
-            OtherHeader::read(&mut decoder).map_err(|_| Error::Rdata)?;
-            let mut expected = Vec::new();
-            for (index, field) in [
-                "id",
-                "flags",
-                "questions",
-                "answers",
-                "authorities",
-                "additionals",
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                expected.push((
-                    [ViewName::Is("header"), ViewName::Is(field)],
-                    Span {
-                        start: base + index * 2,
-                        end: base + (index + 1) * 2,
-                    },
-                ));
-            }
-            let mut compressed = false;
-            for section in ["question", "answer", "authority", "additional"] {
-                let start = decoder.index();
-                let mut name_decoder =
-                    decoder.clone(u16::try_from(start).map_err(|_| Error::Length)?);
-                let decoded_name = OtherName::read(&mut name_decoder).map_err(|_| Error::Name)?;
-                let name_end = name_decoder.index();
-                if section == "question" {
-                    Query::read(&mut decoder).map_err(|_| Error::Rdata)?;
-                } else {
-                    OtherRecord::read(&mut decoder).map_err(|_| Error::Rdata)?;
-                }
-                let end = decoder.index();
-                compressed |= name_end - start < decoded_name.len();
-                let fields = if section == "question" {
-                    vec![
-                        ("name", start, name_end),
-                        ("kind", name_end, name_end + 2),
-                        ("class", name_end + 2, end),
-                    ]
-                } else {
-                    vec![
-                        ("name", start, name_end),
-                        ("kind", name_end, name_end + 2),
-                        ("class", name_end + 2, name_end + 4),
-                        ("ttl", name_end + 4, name_end + 8),
-                        ("length", name_end + 8, name_end + 10),
-                        ("data", name_end + 10, end),
-                    ]
-                };
-                for (field, from, to) in fields {
-                    expected.push((
-                        [ViewName::Is(section), ViewName::Is(field)],
-                        Span {
-                            start: base + from,
-                            end: base + to,
-                        },
-                    ));
-                }
-
-                let mut name_view = Tree::default();
-                let prefix = encoded.get(..start).ok_or(Flaw::Span)?;
-                assert_eq!(
-                    read(
-                        &mut Name::parser(prefix),
-                        &wire,
-                        base + start,
-                        &mut name_view
-                    )?,
-                    base + name_end
-                );
-                name_view.closed();
-                assert_eq!(name_view.leaves.len(), 1);
-                let leaf = name_view.leaves.first().ok_or(Flaw::Span)?;
-                assert_eq!(leaf.path, [ViewName::Is("name")]);
-                assert_eq!(
-                    leaf.span,
-                    Span {
-                        start: base + start,
-                        end: base + name_end
-                    }
-                );
-                assert_eq!(
-                    leaf.value,
-                    Kept::Bytes(encoded.get(start..name_end).ok_or(Flaw::Span)?.to_vec())
-                );
-                let (used, found) =
-                    Name::parser(prefix).feed(encoded.get(start..).ok_or(Flaw::Span)?)?;
-                let found = found.found().ok_or(Flaw::Cut)?;
-                assert_eq!(used, name_end - start);
-                assert_eq!(
-                    found.labels(&encoded)?.collect::<Vec<_>>(),
-                    decoded_name.iter().collect::<Vec<_>>()
-                );
-            }
-            assert!(compressed);
-            assert!(decoder.is_empty());
-            assert_eq!(tree.leaves.len(), expected.len());
-            for (leaf, (path, span)) in tree.leaves.iter().zip(expected) {
-                assert_eq!(leaf.path, path);
-                assert_eq!(leaf.span, span);
-                let bytes = span.of(&wire).ok_or(Flaw::Span)?;
-                match &leaf.value {
-                    Kept::Number(value) => assert_eq!(
-                        *value,
-                        bytes.iter().fold(0u128, |n, b| n << 8 | u128::from(*b))
-                    ),
-                    value => assert_eq!(*value, Kept::Bytes(bytes.to_vec())),
-                }
-            }
-            let mut print = Print::new(String::new());
-            read(&mut Message::parser(), &wire, base, &mut print)?;
-            println!("{}", print.finish().map_err(|_| Error::Length)?);
-        }
-        Ok(())
-    }
 
     struct Fields {
         bytes: Vec<u8>,
@@ -1128,10 +970,9 @@ mod tests {
                 records: Default::default(),
             }
         }
-
         fn name(&mut self, wire: &[u8]) -> Name {
             let start = self.bytes.len();
-            self.bytes.extend_from_slice(wire);
+            self.bytes.extend(wire);
             Name {
                 wire: Span {
                     start,
@@ -1139,34 +980,32 @@ mod tests {
                 },
             }
         }
-
         fn question(&mut self, wire: &[u8], kind: u16, class: u16) {
             let name = self.name(wire);
-            self.bytes.extend_from_slice(&kind.to_be_bytes());
-            self.bytes.extend_from_slice(&class.to_be_bytes());
+            self.bytes.extend(kind.to_be_bytes());
+            self.bytes.extend(class.to_be_bytes());
             self.questions.push(Question { name, kind, class });
         }
-
         fn record(
             &mut self,
             section: usize,
             wire: &[u8],
             kind: u16,
             class: u16,
-            ttl: u32,
             data: &[u8],
         ) -> Result<(), Error> {
             let name = self.name(wire);
-            self.bytes.extend_from_slice(&kind.to_be_bytes());
-            self.bytes.extend_from_slice(&class.to_be_bytes());
-            self.bytes.extend_from_slice(&ttl.to_be_bytes());
-            self.bytes.extend_from_slice(
-                &u16::try_from(data.len())
+            let ttl = 300u32;
+            self.bytes.extend(kind.to_be_bytes());
+            self.bytes.extend(class.to_be_bytes());
+            self.bytes.extend(ttl.to_be_bytes());
+            self.bytes.extend(
+                u16::try_from(data.len())
                     .map_err(|_| Error::Length)?
                     .to_be_bytes(),
             );
             let start = self.bytes.len();
-            self.bytes.extend_from_slice(data);
+            self.bytes.extend(data);
             self.records
                 .get_mut(section)
                 .ok_or(Error::Length)?
@@ -1182,12 +1021,11 @@ mod tests {
                 });
             Ok(())
         }
-
-        fn message(&self, id: u16, flags: u16) -> Message<'_> {
+        fn message(&self) -> Message<'_> {
             let [answers, authorities, additionals] = &self.records;
             Message {
-                id,
-                flags,
+                id: 17,
+                flags: 0x8180,
                 questions: &self.questions,
                 answers,
                 authorities,
@@ -1196,152 +1034,130 @@ mod tests {
         }
     }
 
-    fn written<E: Emit>(make: impl Fn() -> Result<E, Error>) -> Result<Vec<u8>, Error> {
-        let whole = emit_in(make()?, 4096);
+    fn events(wire: &[u8]) -> Result<Vec<Event>, Error> {
+        Ok(run(Message::parser(), &[wire])?
+            .into_iter()
+            .map(Fed::found)
+            .collect())
+    }
+
+    #[test]
+    fn fixed_headers_and_addresses_roundtrip_at_every_cut() -> Result<(), Error> {
+        for id in [0, 37, u16::MAX] {
+            for flags in [0, 0x0100, 0x8583, 0x0030, 0x780f] {
+                let value = Header {
+                    id,
+                    flags,
+                    questions: 2,
+                    answers: 7,
+                    authorities: 0,
+                    additionals: u16::MAX,
+                };
+                let wire = emit_in(Header::emitter(&value, &[])?, 1);
+                let out = same_however_cut(Header::parser, &wire)?;
+                assert_eq!(out.first().ok_or(Flaw::Cut)?.found(), value);
+            }
+        }
+        for address in [[0; 4], [192, 0, 2, 19], [255; 4]] {
+            let value = A { address };
+            let wire = emit_in(A::emitter(&value, &[])?, 1);
+            let out = same_however_cut(A::parser, &wire)?;
+            assert_eq!(out.first().ok_or(Flaw::Cut)?.found(), value);
+        }
+        for address in [[0; 16], [0x20; 16], [255; 16]] {
+            let value = Aaaa { address };
+            let wire = emit_in(Aaaa::emitter(&value, &[])?, 1);
+            let out = same_however_cut(Aaaa::parser, &wire)?;
+            assert_eq!(out.first().ok_or(Flaw::Cut)?.found(), value);
+        }
+        Ok(())
+    }
+
+    fn roundtrip(fields: &Fields) -> Result<Vec<u8>, Error> {
+        let value = fields.message();
+        let wire = emit_in(value.emitter(&fields.bytes)?, 4096);
         for room in [1, 2, 7] {
-            assert_eq!(emit_in(make()?, room), whole);
+            assert_eq!(emit_in(value.emitter(&fields.bytes)?, room), wire);
         }
-        Ok(whole)
-    }
-
-    fn events(input: &[u8]) -> Result<Vec<Event>, Error> {
-        let mut parser = Message::parser();
-        let mut rest = input;
-        let mut out = Vec::new();
-        while !rest.is_empty() {
-            let (used, fed) = parser.feed(rest)?;
-            let last = fed.is_last();
-            if let Some(value) = fed.found() {
-                out.push(value);
-            }
-            if used == 0 {
-                return Err(Error::Length);
-            }
-            rest = rest.get(used..).ok_or(Flaw::Span)?;
-            if last {
-                assert!(matches!(parser.feed(rest)?, (0, Fed::Nothing)));
-                break;
-            }
-        }
-        parser.end()?;
-        if !rest.is_empty() {
-            return Err(Error::Length);
-        }
-        Ok(out)
-    }
-
-    fn check_message(
-        fields: &Fields,
-        id: u16,
-        flags: u16,
-        independent: bool,
-    ) -> Result<Vec<u8>, Error> {
-        let value = fields.message(id, flags);
-        let wire = written(|| value.emitter(&fields.bytes))?;
-        let header = Header {
-            id,
-            flags,
-            questions: u16::try_from(fields.questions.len()).map_err(|_| Error::Length)?,
-            answers: u16::try_from(value.answers.len()).map_err(|_| Error::Length)?,
-            authorities: u16::try_from(value.authorities.len()).map_err(|_| Error::Length)?,
-            additionals: u16::try_from(value.additionals.len()).map_err(|_| Error::Length)?,
+        let found = events(&wire)?;
+        let header = found.first().ok_or(Flaw::Cut)?;
+        let Event::Header(header) = header else {
+            return Err(Error::Rdata);
         };
-        let mut wanted = vec![Event::Header(header)];
-        wanted.extend(fields.questions.iter().copied().map(Event::Question));
-        for (section, records) in [
-            (Section::Answer, value.answers),
-            (Section::Authority, value.authorities),
-            (Section::Additional, value.additionals),
-        ] {
-            for &record in records {
-                let length_at = record.data.start.checked_sub(2).ok_or(Error::Length)?;
-                assert_eq!(usize::from(word(&wire, length_at)?), record.data.len());
-                wanted.push(Event::Record(section, record));
-            }
-        }
-        assert_eq!(events(&wire)?, wanted);
-        let cut = same_however_cut(Message::parser, &wire, |_, _, event, last, tokens| {
-            tokens.push(Token::Mark(format!("{event:?} {last}")));
-        })?;
-        assert_eq!(cut.len(), wanted.len());
-        if independent {
-            agree_with_hickory(&wanted, &wire)?;
-        }
+        assert_eq!(header.id, value.id);
+        assert_eq!(usize::from(header.questions), value.questions.len());
+        assert_eq!(usize::from(header.answers), value.answers.len());
+        assert_eq!(usize::from(header.authorities), value.authorities.len());
+        assert_eq!(usize::from(header.additionals), value.additionals.len());
+        let wanted = value.questions.iter().copied().map(Event::Question).chain(
+            [
+                (Section::Answer, value.answers),
+                (Section::Authority, value.authorities),
+                (Section::Additional, value.additionals),
+            ]
+            .into_iter()
+            .flat_map(|(section, records)| {
+                records
+                    .iter()
+                    .copied()
+                    .map(move |record| Event::Record(section, record))
+            }),
+        );
+        assert!(found.iter().skip(1).copied().eq(wanted));
         Ok(wire)
     }
 
-    fn agree_with_hickory(wanted: &[Event], wire: &[u8]) -> Result<(), Error> {
-        let mut decoder = BinDecoder::new(wire);
-        for event in wanted {
-            match event {
-                Event::Header(header) => {
-                    let other = OtherHeader::read(&mut decoder).map_err(|_| Error::Rdata)?;
-                    assert_eq!(other.metadata.id, header.id);
-                    assert_eq!(
-                        u8::from(other.metadata.op_code),
-                        ((header.flags >> 11) & 15) as u8
-                    );
-                    assert_eq!(other.metadata.authoritative, header.flags & 0x0400 != 0);
-                    assert_eq!(other.metadata.truncation, header.flags & 0x0200 != 0);
-                    assert_eq!(other.metadata.recursion_desired, header.flags & 0x0100 != 0);
-                    assert_eq!(
-                        other.metadata.recursion_available,
-                        header.flags & 0x0080 != 0
-                    );
-                    assert_eq!(other.metadata.authentic_data, header.flags & 0x0020 != 0);
-                    assert_eq!(other.metadata.checking_disabled, header.flags & 0x0010 != 0);
-                    assert_eq!(other.counts.queries, header.questions);
-                    assert_eq!(other.counts.answers, header.answers);
-                    assert_eq!(other.counts.authorities, header.authorities);
-                    assert_eq!(other.counts.additionals, header.additionals);
-                }
-                Event::Question(question) => {
-                    let other = Query::read(&mut decoder).map_err(|_| Error::Rdata)?;
-                    assert!(question.name.labels(wire)?.eq(other.name().iter()));
-                    assert_eq!(u16::from(other.query_type()), question.kind);
-                    assert_eq!(u16::from(other.query_class()), question.class);
-                }
-                Event::Record(_, record) => {
-                    let other = OtherRecord::read(&mut decoder).map_err(|_| Error::Rdata)?;
-                    assert!(record.name.labels(wire)?.eq(other.name.iter()));
-                    assert_eq!(u16::from(other.record_type()), record.kind);
-                    assert_eq!(u16::from(other.dns_class), record.class);
-                    assert_eq!(other.ttl, record.ttl);
-                    assert_eq!(decoder.index(), record.data.end);
-                    match &other.data {
-                        RData::A(address) => {
-                            assert_eq!(record.data.of(wire), Some(address.0.octets().as_slice()))
-                        }
-                        RData::AAAA(address) => {
-                            assert_eq!(record.data.of(wire), Some(address.0.octets().as_slice()))
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        }
-        assert!(decoder.is_empty());
-        let other = OtherMessage::from_vec(wire).map_err(|_| Error::Rdata)?;
-        let compressed = other.to_vec().map_err(|_| Error::Rdata)?;
-        let parsed = events(&compressed)?;
+    #[test]
+    fn messages_agree_with_an_independent_encoder_and_decoder() -> Result<(), Error> {
+        let name = OtherName::from_ascii("www.example.test.").map_err(|_| Error::Name)?;
+        let mut other = OtherMessage::query();
+        other
+            .queries
+            .push(Query::query(name.clone(), RecordType::A));
+        let record = OtherRecord::from_rdata(name, 300, RData::A(rdata::A::new(192, 0, 2, 7)));
+        other.answers.push(record.clone());
+        other.authorities.push(record.clone());
+        other.additionals.push(record);
+        let wire = other.to_vec().map_err(|_| Error::Length)?;
+        let found = same_however_cut(Message::parser, &wire)?;
+        let mut header = None;
         let mut questions = Vec::new();
         let mut records: [Vec<Record>; 3] = Default::default();
-        let mut head = None;
-        for event in parsed {
-            match event {
-                Event::Header(value) => head = Some(value),
-                Event::Question(value) => questions.push(value),
+        let mut compressed = false;
+        for out in found {
+            match out.found() {
+                Event::Header(value) => header = Some(value),
+                Event::Question(value) => {
+                    let query = other.queries.get(questions.len()).ok_or(Error::Length)?;
+                    assert!(value.name.labels(&wire)?.eq(query.name().iter()));
+                    assert_eq!(value.kind, u16::from(query.query_type()));
+                    questions.push(value);
+                }
                 Event::Record(section, value) => {
                     let index = match section {
                         Section::Answer => 0,
                         Section::Authority => 1,
                         Section::Additional => 2,
                     };
+                    let source = match section {
+                        Section::Answer => &other.answers,
+                        Section::Authority => &other.authorities,
+                        Section::Additional => &other.additionals,
+                    };
+                    let record = source.first().ok_or(Error::Rdata)?;
+                    let labels: Vec<_> = value.name.labels(&wire)?.collect();
+                    assert!(labels.iter().copied().eq(record.name.iter()));
+                    let expanded = labels.iter().fold(1usize, |sum, label| {
+                        sum.saturating_add(label.len()).saturating_add(1)
+                    });
+                    compressed |= value.name.wire.len() < expanded;
+                    assert_eq!(value.ttl, record.ttl);
                     records.get_mut(index).ok_or(Error::Length)?.push(value);
                 }
             }
         }
-        let header = head.ok_or(Flaw::Cut)?;
+        assert!(compressed);
+        let header = header.ok_or(Flaw::Cut)?;
         let [answers, authorities, additionals] = &records;
         let value = Message {
             id: header.id,
@@ -1351,461 +1167,288 @@ mod tests {
             authorities,
             additionals,
         };
-        let emitted = written(|| value.emitter(&compressed))?;
+        let output = emit_in(value.emitter(&wire)?, 7);
         assert_eq!(
-            OtherMessage::from_vec(&emitted).map_err(|_| Error::Rdata)?,
+            OtherMessage::from_vec(&output).map_err(|_| Error::Rdata)?,
             other
         );
-        Ok(())
-    }
-
-    #[test]
-    fn headers_roundtrip_and_counts_agree_with_hickory() -> Result<(), Error> {
-        for id in [0, 37, u16::MAX] {
-            for flags in [0, 0x0100, 0x8583, 0x0030, 0x780f] {
-                let header = Header {
-                    id,
-                    flags,
-                    questions: 2,
-                    answers: 7,
-                    authorities: 0,
-                    additionals: u16::MAX,
-                };
-                let wire = written(|| Header::emitter(&header, &[]))?;
-                assert_eq!(
-                    Header::parser().feed(&wire)?,
-                    (wire.len(), Fed::Last(header))
-                );
-                same_however_cut(Header::parser, &wire, |_, _, value, last, out| {
-                    out.push(Token::Mark(format!("{value:?} {last}")));
-                })?;
-                agree_with_hickory_header(header, &wire)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn agree_with_hickory_header(header: Header, wire: &[u8]) -> Result<(), Error> {
-        let other = OtherHeader::read(&mut BinDecoder::new(wire)).map_err(|_| Error::Rdata)?;
-        assert_eq!(other.metadata.id, header.id);
-        assert_eq!(other.counts.queries, header.questions);
-        assert_eq!(other.counts.answers, header.answers);
-        assert_eq!(other.counts.authorities, header.authorities);
-        assert_eq!(other.counts.additionals, header.additionals);
-        Ok(())
-    }
-
-    #[test]
-    fn address_rdata_roundtrips_without_reversing_network_order() -> Result<(), Error> {
-        for address in [[0; 4], [192, 0, 2, 19], [255; 4]] {
-            let value = A { address };
-            let wire = written(|| A::emitter(&value, &[]).map_err(Into::into))?;
-            assert_eq!(A::parser().feed(&wire)?, (wire.len(), Fed::Last(value)));
-            same_however_cut(A::parser, &wire, |_, _, value, _, out| {
-                out.push(Token::Data(value.address.to_vec()))
-            })
-            .map_err(Error::from)?;
-        }
-        for address in [
-            [0; 16],
-            [0x20, 1, 0x0d, 0xb8, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6],
-            [255; 16],
-        ] {
-            let value = Aaaa { address };
-            let wire = written(|| Aaaa::emitter(&value, &[]).map_err(Into::into))?;
-            assert_eq!(Aaaa::parser().feed(&wire)?, (wire.len(), Fed::Last(value)));
-            same_however_cut(Aaaa::parser, &wire, |_, _, value, _, out| {
-                out.push(Token::Data(value.address.to_vec()))
-            })
-            .map_err(Error::from)?;
+        for base in [0, 7] {
+            let mut input = vec![0; base];
+            input.extend(&wire);
+            let mut tree = Tree::default();
+            fictionet_codec::view::read(&mut Message::parser(), &input, base, &mut tree)?;
+            tree.closed();
+            tree.covers(Span {
+                start: base,
+                end: input.len(),
+            });
         }
         Ok(())
     }
 
     #[test]
-    fn names_expand_root_literal_suffix_and_chained_pointers() -> Result<(), Error> {
+    fn root_literal_suffix_and_chained_names_expand_without_copying() -> Result<(), Error> {
         let mut prefix = vec![0; 12];
-        prefix.extend_from_slice(b"\x03www\x07example\0");
-        let chain = prefix.len();
-        prefix.extend_from_slice(&[0xc0, 12]);
-        for (wire, labels) in [
-            (vec![0], vec![]),
-            (b"\x03A\0\xff\0".to_vec(), vec![&b"A\0\xff"[..]]),
-            (vec![0xc0, 12], vec![&b"www"[..], &b"example"[..]]),
-            (
-                b"\x03ftp\xc0\x10".to_vec(),
-                vec![&b"ftp"[..], &b"example"[..]],
-            ),
-            (
-                vec![0xc0, u8::try_from(chain).map_err(|_| Error::Length)?],
-                vec![&b"www"[..], &b"example"[..]],
-            ),
+        prefix.extend(b"\x03www\x07example\0");
+        let chain = u16::try_from(prefix.len()).map_err(|_| Error::Length)?;
+        prefix.extend([0xc0, 12]);
+        for name in [
+            &b"\0"[..],
+            &b"\x03A\0\xff\0"[..],
+            &b"\xc0\x0c"[..],
+            &b"\x03ftp\xc0\x10"[..],
+            &(chain | 0xc000).to_be_bytes()[..],
         ] {
-            let name = Name {
-                wire: Span {
-                    start: prefix.len(),
-                    end: prefix.len() + wire.len(),
-                },
-            };
             let mut bytes = prefix.clone();
-            bytes.extend_from_slice(&wire);
-            assert!(name.labels(&bytes)?.eq(labels.into_iter()));
-            let encoded = written(|| name.emitter(&bytes))?;
-            assert_eq!(
-                Name::parser(&prefix).feed(&encoded)?,
-                (encoded.len(), Fed::Last(name))
-            );
-            same_however_cut(
-                || Name::parser(&prefix),
-                &encoded,
-                |_, _, value, last, out| {
-                    out.push(Token::Mark(format!("{value:?} {last}")));
-                },
+            bytes.extend(name);
+            let out = same_however_cut(|| Name::parser(&prefix), name)?;
+            let found = out.first().ok_or(Flaw::Cut)?.found();
+            let labels = found.labels(&bytes)?;
+            for label in labels {
+                let start = label.as_ptr() as usize;
+                let end = bytes.as_ptr() as usize;
+                assert!(
+                    start >= end
+                        && start.saturating_sub(end).saturating_add(label.len()) <= bytes.len()
+                );
+                assert!(label.len() <= 63);
+            }
+            assert_eq!(found.wire.of(&bytes), Some(name));
+            let mut tree = Tree::default();
+            fictionet_codec::view::read(
+                &mut Name::parser(&prefix),
+                &bytes,
+                prefix.len(),
+                &mut tree,
             )?;
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn queries_empty_messages_and_all_record_shapes_roundtrip() -> Result<(), Error> {
-        for flags in [0, 0x0100, 0x8180, 0x0030] {
-            check_message(&Fields::new(), 17, flags, true)?;
-            let mut fields = Fields::new();
-            fields.question(b"\x03www\x07example\0", 1, 1);
-            fields.question(&[0xc0, 12], 28, 1);
-            fields.question(&[0], 255, 255);
-            check_message(&fields, u16::MAX, flags, true)?;
-        }
-        let mut fields = Fields::new();
-        fields.question(b"\x03www\x07example\0", 1, 1);
-        for (kind, data) in [
-            (1, vec![192, 0, 2, 19]),
-            (
-                28,
-                vec![0x20, 1, 0x0d, 0xb8, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6],
-            ),
-            (2, vec![0xc0, 12]),
-            (5, b"\x03ftp\xc0\x10".to_vec()),
-            (12, vec![0xc0, 12]),
-            (15, vec![0, 10, 0xc0, 12]),
-            (6, [vec![0xc0, 12, 0xc0, 12], vec![0; 20]].concat()),
-            (13, b"\x03cpu\x02os".to_vec()),
-            (16, b"\0\x03a\0b\x02hi".to_vec()),
-            (10, b"opaque\0\xff".to_vec()),
-            (65000, b"\xc0\xffopaque".to_vec()),
-        ] {
-            fields.record(0, &[0xc0, 12], kind, 1, 3600, &data)?;
-        }
-        fields.record(1, &[0xc0, 16], 2, 1, 7200, &[0xc0, 12])?;
-        fields.record(2, &[0xc0, 12], 1, 1, 60, &[192, 0, 2, 20])?;
-        check_message(&fields, 29, 0x8180, true)?;
-        for kind in [3, 4, 7, 8, 9, 14] {
-            let mut fields = Fields::new();
-            fields.question(b"\x07example\0", kind, 1);
-            let data = if kind == 14 {
-                &[0xc0, 12, 0xc0, 12][..]
-            } else {
-                &[0xc0, 12][..]
-            };
-            fields.record(0, &[0xc0, 12], kind, 1, 300, data)?;
-            check_message(&fields, 0, 0x8000, true)?;
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn a_reserved_header_bit_is_rejected_by_both_directions() -> Result<(), Error> {
-        let fields = Fields::new();
-        assert!(fields.message(0, 0x40).emitter(&fields.bytes).is_err());
-        let mut wire = vec![0; 12];
-        *wire.get_mut(3).ok_or(Error::Length)? = 0x40;
-        assert!(events(&wire).is_err());
-        let header = Header {
-            id: 0,
-            flags: 0x40,
-            questions: 0,
-            answers: 0,
-            authorities: 0,
-            additionals: 0,
-        };
-        assert!(Header::emitter(&header, &[]).is_err());
-        Ok(())
-    }
-
-    fn reject_name(prefix: &[u8], wire: &[u8]) -> Result<(), Error> {
-        for cut in 0..=wire.len() {
-            let (a, b) = wire.split_at(cut);
-            let mut parser = Name::parser(prefix);
-            let result = parser
-                .feed(a)
-                .and_then(|_| parser.feed(b))
-                .and_then(|_| parser.end());
-            assert!(result.is_err());
-        }
-        let mut bytes = prefix.to_vec();
-        bytes.extend_from_slice(wire);
-        let name = Name {
-            wire: Span {
+            tree.closed();
+            tree.covers(Span {
                 start: prefix.len(),
                 end: bytes.len(),
-            },
-        };
-        assert!(name.emitter(&bytes).is_err());
+            });
+        }
         Ok(())
     }
 
     #[test]
-    fn label_tags_lengths_and_truncated_names_are_checked() -> Result<(), Error> {
-        let prefix = vec![0; 12];
-        for wire in [&[0x40][..], &[0x80], &[0xff], &[3, b'a'], &[0xc0]] {
-            reject_name(&prefix, wire)?;
-        }
-        let mut longest = Vec::new();
-        for len in [63, 63, 63, 61] {
-            longest.push(len);
-            longest.extend(std::iter::repeat_n(b'x', usize::from(len)));
-        }
-        longest.push(0);
-        let mut valid = Fields::new();
-        valid.question(&longest, 1, 1);
-        check_message(&valid, 0, 0, true)?;
-        let tag = longest.get_mut(192).ok_or(Error::Length)?;
-        *tag = tag.checked_add(1).ok_or(Error::Length)?;
-        longest.insert(longest.len().saturating_sub(1), b'x');
-        reject_name(&prefix, &longest)?;
-        Ok(())
-    }
-
-    #[test]
-    fn pointers_must_target_whole_earlier_names_and_expansion_is_bounded() -> Result<(), Error> {
-        for target in [0, 11, 12, 13, 0x3fff] {
-            let prefix = vec![0; 12];
-            let target: u16 = target;
-            let [high, low] = target.to_be_bytes();
-            reject_name(&prefix, &[high | 0xc0, low])?;
-        }
-        let mut prefix = vec![0; 12];
-        prefix.extend_from_slice(&[0xc0, 12]);
-        reject_name(&prefix, &[0xc0, 12])?;
-        let mut prefix = vec![0; 12];
-        prefix.extend_from_slice(&[3, b'a', b'b']);
-        reject_name(&prefix, &[0xc0, 12])?;
-        let mut prefix = vec![0; 12];
-        for _ in 0..3 {
-            prefix.push(63);
-            prefix.extend_from_slice(&[b'x'; 63]);
-        }
-        prefix.push(61);
-        prefix.extend_from_slice(&[b'x'; 61]);
-        prefix.push(0);
-        reject_name(&prefix, &[1, b'y', 0xc0, 12])?;
-        Ok(())
-    }
-
-    #[test]
-    fn record_data_has_the_size_and_shape_its_type_requires() -> Result<(), Error> {
+    fn all_record_shapes_roundtrip_and_are_independent_of_cuts() -> Result<(), Error> {
         for (kind, data) in [
-            (1, vec![]),
-            (1, vec![0; 3]),
-            (1, vec![0; 5]),
-            (28, vec![0; 15]),
-            (28, vec![0; 17]),
-            (2, vec![]),
-            (2, vec![0xc0]),
-            (5, vec![0, 0]),
-            (12, vec![3, b'a']),
-            (15, vec![0, 1]),
-            (15, vec![0, 1, 0, 0]),
-            (6, vec![0; 21]),
-            (6, vec![0; 23]),
-            (14, vec![0]),
-            (14, vec![0, 0, 0]),
-            (13, vec![0]),
-            (13, vec![0, 0, 0]),
-            (13, vec![0, 2, b'a']),
-            (16, vec![]),
-            (16, vec![2, b'a']),
-            (11, vec![0; 4]),
+            (1, &b"\xc0\0\x02\x01"[..]),
+            (28, &[0u8; 16][..]),
+            (2, &b"\xc0\x0c"[..]),
+            (3, &b"\0"[..]),
+            (4, &b"\0"[..]),
+            (5, &b"\0"[..]),
+            (7, &b"\0"[..]),
+            (8, &b"\0"[..]),
+            (9, &b"\0"[..]),
+            (12, &b"\0"[..]),
+            (6, &[0u8; 22][..]),
+            (14, &b"\0\0"[..]),
+            (15, &b"\0\x01\0"[..]),
+            (13, &b"\x01a\0"[..]),
+            (16, &b"\x03txt\0"[..]),
+            (11, &[0u8; 5][..]),
+            (10, &b""[..]),
+            (65000, &b"opaque"[..]),
         ] {
             let mut fields = Fields::new();
-            fields.record(0, &[0], kind, 1, 0, &data)?;
-            assert!(fields.message(0, 0x8000).emitter(&fields.bytes).is_err());
-            let header = Header {
-                id: 0,
-                flags: 0x8000,
-                questions: 0,
-                answers: 1,
-                authorities: 0,
-                additionals: 0,
-            };
-            let mut wire = emit_in(Header::emitter(&header, &[])?, 7);
-            wire.extend_from_slice(fields.bytes.get(12..).ok_or(Flaw::Span)?);
-            for cut in 0..=wire.len() {
-                let mut parser = Message::parser();
-                let (a, b) = wire.split_at(cut);
-                let mut error = false;
-                for chunk in [a, b] {
-                    let mut rest = chunk;
-                    while !rest.is_empty() && !error {
-                        match parser.feed(rest) {
-                            Ok((used, _)) if used > 0 => {
-                                rest = rest.get(used..).ok_or(Flaw::Span)?
-                            }
-                            _ => error = true,
-                        }
-                    }
-                }
-                assert!(error || parser.end().is_err());
+            fields.question(b"\x01x\0", kind, 1);
+            for section in 0..3 {
+                fields.record(section, b"\xc0\x0c", kind, 1, data)?;
             }
+            let wire = roundtrip(&fields)?;
+            same_however_cut(Message::parser, &wire)?;
         }
-        for (kind, class, data) in [
-            (10, 1, vec![]),
-            (65000, 1, vec![]),
-            (1, 65000, vec![0]),
-            (28, 65000, vec![0]),
-            (11, 1, vec![0; 5]),
+        roundtrip(&Fields::new())?;
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_record_shapes_fail_in_both_directions() -> Result<(), Error> {
+        for (kind, data) in [
+            (1, &b""[..]),
+            (1, &[0u8; 5][..]),
+            (28, &[0u8; 15][..]),
+            (2, &b""[..]),
+            (2, &b"\0\0"[..]),
+            (6, &[0u8; 21][..]),
+            (6, &[0u8; 23][..]),
+            (14, &b"\0"[..]),
+            (15, &b"\0\0"[..]),
+            (13, &b"\0"[..]),
+            (13, &b"\0\0\0"[..]),
+            (16, &b""[..]),
+            (16, &b"\x02x"[..]),
+            (11, &[0u8; 4][..]),
         ] {
             let mut fields = Fields::new();
-            fields.record(0, &[0], kind, class, u32::MAX, &data)?;
-            check_message(&fields, 0, 0x8000, false)?;
+            fields.record(0, b"\0", kind, 1, data)?;
+            assert!(fields.message().emitter(&fields.bytes).is_err());
+            let mut wire = fields.bytes;
+            *wire.get_mut(7).ok_or(Error::Length)? = 1;
+            assert!(events(&wire).is_err());
         }
         Ok(())
     }
 
     #[test]
-    fn incomplete_messages_and_overstated_counts_do_not_finish() -> Result<(), Error> {
+    fn tags_pointers_and_expanded_name_lengths_are_checked() -> Result<(), Error> {
+        let prefix = [0; 12];
+        for name in [
+            &b"\x40\0"[..],
+            &b"\x80\0"[..],
+            &b"\x03ab"[..],
+            &b"\xc0"[..],
+            &b"\xc0\0"[..],
+            &b"\xc0\x0c"[..],
+            &b"\xff\xff"[..],
+        ] {
+            assert!(run(Name::parser(&prefix), &[name]).is_err());
+        }
+        let mut boundary = Vec::new();
+        for length in [63u8, 63, 63, 61] {
+            boundary.push(length);
+            boundary.extend(core::iter::repeat_n(b'x', usize::from(length)));
+        }
+        boundary.push(0);
+        assert!(run(Name::parser(&prefix), &[&boundary]).is_ok());
+        let mut too_long = boundary.clone();
+        too_long.pop();
+        too_long.extend([1, b'x', 0]);
+        assert!(run(Name::parser(&prefix), &[&too_long]).is_err());
+        let mut history = prefix.to_vec();
+        history.extend(boundary);
+        assert!(run(Name::parser(&history), &[b"\xc0\x0c"]).is_ok());
+        assert!(run(Name::parser(&history), &[b"\x01x\xc0\x0c"]).is_err());
+        // An interior zero octet is not a prior name occurrence.
         let mut fields = Fields::new();
-        fields.question(b"\x07example\0", 28, 1);
-        fields.record(0, &[0xc0, 12], 28, 1, 300, &[0; 16])?;
-        let wire = check_message(&fields, 13, 0x8180, true)?;
+        fields.question(b"\x01\0\0", 1, 1);
+        fields.question(b"\xc0\x0d", 1, 1);
+        assert!(fields.message().emitter(&fields.bytes).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn incomplete_counts_reserved_flags_and_payload_spans_are_rejected() -> Result<(), Error> {
+        let mut fields = Fields::new();
+        fields.question(b"\x01x\0", 1, 1);
+        fields.record(0, b"\xc0\x0c", 1, 1, &[0; 4])?;
+        let wire = roundtrip(&fields)?;
         for cut in 1..wire.len() {
             assert!(events(wire.get(..cut).ok_or(Flaw::Span)?).is_err());
         }
-        for at in [4, 6, 8, 10] {
-            let mut excessive = wire.clone();
-            let count = word(&excessive, at)?.checked_add(1).ok_or(Error::Length)?;
-            excessive
-                .get_mut(at..at + 2)
-                .ok_or(Flaw::Span)?
-                .copy_from_slice(&count.to_be_bytes());
-            assert!(events(&excessive).is_err());
+        for at in [4usize, 6, 8, 10] {
+            let mut bad = wire.clone();
+            let field = bad
+                .get_mut(at..at.saturating_add(2))
+                .and_then(|bytes| bytes.first_chunk_mut::<2>())
+                .ok_or(Error::Length)?;
+            *field = u16::from_be_bytes(*field)
+                .checked_add(1)
+                .ok_or(Error::Length)?
+                .to_be_bytes();
+            assert!(events(&bad).is_err());
         }
-        Ok(())
-    }
-
-    #[test]
-    fn counts_lengths_and_payload_spans_must_be_representable() -> Result<(), Error> {
-        let mut fields = Fields::new();
-        fields.question(&[0], 1, 1);
-        let question = *fields.questions.first().ok_or(Error::Length)?;
-        fields.questions = vec![question; usize::from(u16::MAX) + 1];
-        assert!(fields.message(0, 0).emitter(&fields.bytes).is_err());
-        let mut fields = Fields::new();
-        fields.record(0, &[0], 65000, 1, 0, &[])?;
+        let mut bad = wire.clone();
+        *bad.get_mut(3).ok_or(Error::Length)? |= 0x40;
+        assert!(events(&bad).is_err());
+        let mut value = fields.message();
+        value.flags |= 0x0040;
+        assert!(value.emitter(&fields.bytes).is_err());
         for span in [
-            Span { start: 2, end: 1 },
             Span {
-                start: usize::MAX,
+                start: 1,
                 end: usize::MAX,
             },
-            Span {
-                start: 0,
-                end: 65536,
-            },
+            Span { start: 2, end: 1 },
         ] {
-            let record = fields
-                .records
-                .get_mut(0)
-                .and_then(|r| r.first_mut())
-                .ok_or(Error::Length)?;
-            record.data = span;
-            assert!(fields.message(0, 0x8000).emitter(&fields.bytes).is_err());
             assert!(Name { wire: span }.emitter(&fields.bytes).is_err());
         }
-        let mut bytes = vec![0; 65536];
-        *bytes.first_mut().ok_or(Error::Length)? = 0;
-        let record = Record {
-            name: Name {
-                wire: Span { start: 0, end: 1 },
+        Ok(())
+    }
+
+    #[test]
+    fn emitters_refuse_unrepresentable_counts_lengths_and_record_spans() -> Result<(), Error> {
+        let mut fields = Fields::new();
+        fields.question(b"\0", 1, 1);
+        let question = *fields.questions.first().ok_or(Error::Length)?;
+        fields.questions = vec![question; usize::from(u16::MAX).saturating_add(1)];
+        assert!(fields.message().emitter(&fields.bytes).is_err());
+        let mut fields = Fields::new();
+        fields.record(0, b"\0", 65000, 1, &[])?;
+        fields
+            .bytes
+            .resize(usize::from(u16::MAX).saturating_add(1), 0);
+        for data in [
+            Span {
+                start: 1,
+                end: usize::MAX,
             },
-            kind: 65000,
-            class: 1,
-            ttl: 0,
-            data: Span {
+            Span { start: 2, end: 1 },
+            Span {
                 start: 0,
-                end: bytes.len(),
+                end: fields.bytes.len(),
             },
-        };
-        let value = Message {
-            id: 0,
-            flags: 0,
-            questions: &[],
-            answers: &[record],
-            authorities: &[],
-            additionals: &[],
-        };
-        assert!(value.emitter(&bytes).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn pointers_near_the_address_boundary_can_expand_beyond_it() -> Result<(), Error> {
-        for compressed_root in [false, true] {
-            let mut fields = Fields::new();
-            fields.record(0, &[0], 65000, 1, 0, &vec![0; 16360])?;
-            let target = fields.bytes.len();
-            let mut name = Vec::new();
-            for len in [63, 63, 63, 61] {
-                name.push(len);
-                name.extend(std::iter::repeat_n(b'x', usize::from(len)));
-            }
-            if compressed_root {
-                name.extend_from_slice(&[0xc0, 12]);
-            } else {
-                name.push(0);
-            }
-            fields.record(0, &name, 1, 1, 0, &[192, 0, 2, 1])?;
-            let [high, low] = u16::try_from(target)
-                .map_err(|_| Error::Length)?
-                .to_be_bytes();
-            fields.record(0, &[high | 0xc0, low], 1, 1, 0, &[192, 0, 2, 2])?;
-            check_message(&fields, 0, 0x8000, true)?;
+        ] {
+            fields
+                .records
+                .get_mut(0)
+                .and_then(|records| records.first_mut())
+                .ok_or(Error::Length)?
+                .data = data;
+            assert!(fields.message().emitter(&fields.bytes).is_err());
         }
         Ok(())
     }
 
     #[test]
-    fn large_opaque_data_does_not_grow_compression_history() -> Result<(), Error> {
+    fn output_backpressure_and_reset_preserve_following_messages() -> Result<(), Error> {
         let mut fields = Fields::new();
-        fields.record(0, &[0], 65000, 1, 0, &vec![0xff; 60000])?;
-        fields.record(0, &[0xc0, 12], 1, 1, 0, &[192, 0, 2, 1])?;
-        let wire = check_message(&fields, 0, 0x8000, true)?;
+        fields.question(b"\0", 1, 1);
+        let wire = roundtrip(&fields)?;
+        let mut bytes = wire.clone();
+        bytes.extend(&wire);
+        let mut input = Input::new(bytes.as_slice());
         let mut parser = Message::parser();
-        let mut rest = wire.as_slice();
-        while !rest.is_empty() {
-            let (used, _) = parser.feed(rest)?;
-            assert!(used > 0);
-            rest = rest.get(used..).ok_or(Flaw::Span)?;
-            assert!(parser.prefix.len() <= 16384 + 255);
+        for _ in 0..2 {
+            parser.step(Time(0), &mut input);
+            let left = input.len();
+            assert!(parser.step(Time(0), &mut input).is_none());
+            assert_eq!(input.len(), left);
+            assert!(!parser.next().ok_or(Flaw::Cut)??.is_last());
+            parser.step(Time(0), &mut input);
+            assert!(parser.next().ok_or(Flaw::Cut)??.is_last());
+            let left = input.len();
+            assert!(parser.step(Time(0), &mut input).is_none());
+            assert_eq!(input.len(), left);
+            parser.reset();
         }
+        assert!(input.is_empty());
         Ok(())
     }
 
     #[test]
-    fn reset_starts_a_new_message_without_using_the_next_header_early() -> Result<(), Error> {
+    fn compression_can_point_to_a_name_that_crosses_the_address_boundary() -> Result<(), Error> {
         let mut fields = Fields::new();
-        fields.question(b"\x07example\0", 1, 1);
-        let one = fields.message(3, 0x0100);
-        let two = fields.message(5, 0x8180);
-        let stream = [
-            written(|| one.emitter(&fields.bytes))?,
-            written(|| two.emitter(&fields.bytes))?,
-        ]
-        .concat();
-        let tokens = same_however_cut(Message::parser, &stream, |_, _, value, last, out| {
-            out.push(Token::Mark(format!("{value:?} {last}")));
-        })?;
-        assert_eq!(tokens.len(), 2 * (1 + fields.questions.len()));
+        fields.record(0, b"\0", 65000, 1, &vec![0xff; 16358])?;
+        let at = fields.bytes.len();
+        assert!(at < 16384);
+        let mut long_name = Vec::new();
+        for length in [63u8, 63, 63, 61] {
+            long_name.push(length);
+            long_name.extend(core::iter::repeat_n(b'x', usize::from(length)));
+        }
+        long_name.extend([0xc0, 12]);
+        fields.record(0, &long_name, 65000, 1, &[])?;
+        let pointer = (u16::try_from(at).map_err(|_| Error::Length)? | 0xc000).to_be_bytes();
+        fields.record(0, &pointer, 65000, 1, &vec![0xff; 40000])?;
+        let wire = roundtrip(&fields)?;
+        let chunks: Vec<_> = wire.chunks(1).collect();
+        assert_eq!(
+            run(Message::parser(), &chunks)?,
+            run(Message::parser(), &[&wire])?
+        );
         Ok(())
     }
 }

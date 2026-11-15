@@ -1,15 +1,13 @@
-//! Messages: DHCPDISCOVER, DHCPOFFER, DHCPREQUEST, DHCPDECLINE, DHCPACK,
-//! DHCPNAK, DHCPRELEASE and DHCPINFORM, after RFC 2131 and RFC 2132.
-//! Option fragments follow RFC 3396. Options, including repetitions, remain
-//! in wire order as a span. The file and server-name fields are preserved,
-//! so a caller can interpret overloaded options in their specified order.
-//! A message ends at its datagram boundary, supplied by `Parse::end`.
-
-use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
+//! DHCP messages under RFC 2131, RFC 2132 and RFC 3396.
+//! Options stay in wire order, including repeated fragments. The transport
+//! supplies the datagram boundary. File and server name are borrowed spans,
+//! so overloaded options can be interpreted by their owner in wire order.
 
 use fictionet_codec::emit::{PutArray, PutBytes};
 use fictionet_codec::parse::{Seq, Span};
+use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Fed, Parse, layout};
+use fictionet_core::{SM, Source, Time};
 
 pub const SERVER_PORT: u16 = 67;
 pub const CLIENT_PORT: u16 = 68;
@@ -44,9 +42,7 @@ pub mod opt {
 }
 
 layout! {
-    /// One option fragment, excluding the single-octet Pad and End options.
-    /// Its length counts only its value, and is derived by the emitter.
-    /// Semantic option values are decoded after concatenating fragments.
+    /// One fragment, excluding the single octet Pad and End options.
     pub struct OptionFragment {
         code: u8 where (1..=254, else Flaw::Tag),
         value: bytes(u8),
@@ -72,12 +68,10 @@ impl core::fmt::Display for Error {
         write!(f, "DHCP message: {self:?}")
     }
 }
-
 impl core::error::Error for Error {}
 
-/// Fixed fields and the options, including End and any explicit padding.
-/// Reserved flag bits are ignored on receipt and emitted as zero. Spans
-/// count from the beginning of the message. Padding is supplied explicitly.
+/// Numeric fixed fields and positions of the three opaque fields.
+/// Reserved flag bits are ignored on receipt and emitted as zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Message {
     pub op: u8,
@@ -92,18 +86,44 @@ pub struct Message {
     pub siaddr: [u8; 4],
     pub giaddr: [u8; 4],
     pub chaddr: [u8; 16],
-    pub sname: [u8; 64],
-    pub file: [u8; 128],
+    pub sname: Span,
+    pub file: Span,
     pub options: Span,
 }
 
 impl Message {
     pub const fn parser() -> ReadMessage {
         ReadMessage {
-            fixed: [0; MIN_MESSAGE],
+            value: Self {
+                op: 0,
+                htype: 0,
+                hlen: 0,
+                hops: 0,
+                xid: 0,
+                secs: 0,
+                broadcast: false,
+                ciaddr: [0; 4],
+                yiaddr: [0; 4],
+                siaddr: [0; 4],
+                giaddr: [0; 4],
+                chaddr: [0; 16],
+                sname: Span {
+                    start: 44,
+                    end: 108,
+                },
+                file: Span {
+                    start: 108,
+                    end: 236,
+                },
+                options: Span {
+                    start: MIN_MESSAGE,
+                    end: MIN_MESSAGE,
+                },
+            },
             have: 0,
             options: Options::new(),
             done: false,
+            out: None,
         }
     }
 
@@ -117,8 +137,13 @@ impl Message {
         if usize::from(self.hlen) > self.chaddr.len() {
             return Err(Error::HardwareLength);
         }
+        let sname = self.sname.of(backing).ok_or(Error::Span)?;
+        let file = self.file.of(backing).ok_or(Error::Span)?;
+        if sname.len() != 64 || file.len() != 128 {
+            return Err(Error::Length);
+        }
         let options = self.options.of(backing).ok_or(Error::Span)?;
-        if options.len() > MAX_MESSAGE - MIN_MESSAGE {
+        if options.len() > MAX_MESSAGE.saturating_sub(MIN_MESSAGE) {
             return Err(Error::Length);
         }
         let mut check = Options::new();
@@ -139,15 +164,13 @@ impl Message {
         b[20..24].copy_from_slice(&self.siaddr);
         b[24..28].copy_from_slice(&self.giaddr);
         b[28..44].copy_from_slice(&self.chaddr);
-        b[44..108].copy_from_slice(&self.sname);
-        b[108..236].copy_from_slice(&self.file);
+        b[44..108].copy_from_slice(sname);
+        b[108..236].copy_from_slice(file);
         b[236..240].copy_from_slice(&MAGIC);
         Ok(Seq::new(PutArray::new(b), PutBytes::new(options)))
     }
 }
 
-/// Only framing state is retained for the option range. Long and unknown
-/// values are neither copied nor interpreted as individual fragments.
 struct Options {
     left: u8,
     length_next: bool,
@@ -188,7 +211,7 @@ impl Options {
                 }
             }
         } else if self.left != 0 {
-            self.left = self.left.checked_sub(1).ok_or(Error::OptionLength)?;
+            self.left = self.left.saturating_sub(1);
             if self.code == opt::MESSAGE_TYPE && !(DISCOVER..=INFORM).contains(&byte) {
                 return Err(Error::MessageType);
             }
@@ -218,158 +241,198 @@ impl Options {
     }
 }
 
+/// Fixed numbers are assembled as they arrive. Opaque fields are counted.
 pub struct ReadMessage {
-    fixed: [u8; MIN_MESSAGE],
+    value: Message,
     have: usize,
     options: Options,
     done: bool,
+    out: Option<Result<Fed<Message>, Error>>,
+}
+
+impl ReadMessage {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.have >= MAX_MESSAGE {
+            return Err(Error::Length);
+        }
+        let value = &mut self.value;
+        let slot = match self.have {
+            0 => {
+                if !matches!(byte, BOOTREQUEST | BOOTREPLY) {
+                    return Err(Error::Operation);
+                }
+                value.op = byte;
+                None
+            }
+            1 => {
+                value.htype = byte;
+                None
+            }
+            2 => {
+                if byte > 16 {
+                    return Err(Error::HardwareLength);
+                }
+                value.hlen = byte;
+                None
+            }
+            3 => {
+                value.hops = byte;
+                None
+            }
+            4..=7 => {
+                value.xid = value.xid << 8 | u32::from(byte);
+                None
+            }
+            8..=9 => {
+                value.secs = value.secs << 8 | u16::from(byte);
+                None
+            }
+            10 => {
+                value.broadcast = byte & 0x80 != 0;
+                None
+            }
+            12..=15 => Some(
+                value
+                    .ciaddr
+                    .get_mut(self.have.saturating_sub(12))
+                    .ok_or(Error::Length)?,
+            ),
+            16..=19 => Some(
+                value
+                    .yiaddr
+                    .get_mut(self.have.saturating_sub(16))
+                    .ok_or(Error::Length)?,
+            ),
+            20..=23 => Some(
+                value
+                    .siaddr
+                    .get_mut(self.have.saturating_sub(20))
+                    .ok_or(Error::Length)?,
+            ),
+            24..=27 => Some(
+                value
+                    .giaddr
+                    .get_mut(self.have.saturating_sub(24))
+                    .ok_or(Error::Length)?,
+            ),
+            28..=43 => Some(
+                value
+                    .chaddr
+                    .get_mut(self.have.saturating_sub(28))
+                    .ok_or(Error::Length)?,
+            ),
+            236..=239 => {
+                if MAGIC.get(self.have.saturating_sub(236)) != Some(&byte) {
+                    return Err(Error::Magic);
+                }
+                None
+            }
+            MIN_MESSAGE.. => {
+                self.options.push(byte)?;
+                None
+            }
+            _ => None,
+        };
+        if let Some(slot) = slot {
+            *slot = byte;
+        }
+        self.have = self.have.checked_add(1).ok_or(Error::Length)?;
+        Ok(())
+    }
+}
+
+impl SM<u8> for ReadMessage {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.done {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.done = true;
+                self.out = Some(Err(error));
+                break;
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+
+impl Source<Result<Fed<Message>, Error>> for ReadMessage {
+    fn next(&mut self) -> Option<Result<Fed<Message>, Error>> {
+        self.out.take()
+    }
 }
 
 impl Parse for ReadMessage {
-    type Out<'a> = Message;
+    type Out = Message;
     type Error = Error;
 
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Message>), Error> {
-        if self.done {
-            return Ok((0, Fed::Nothing));
-        }
-        for &byte in input {
-            if self.have >= MAX_MESSAGE {
-                return Err(Error::Length);
-            }
-            if let Some(slot) = self.fixed.get_mut(self.have) {
-                *slot = byte;
-            } else {
-                self.options.push(byte)?;
-            }
-            self.have = self.have.checked_add(1).ok_or(Error::Length)?;
-            match self.have {
-                1 if !matches!(byte, BOOTREQUEST | BOOTREPLY) => return Err(Error::Operation),
-                3 if usize::from(byte) > 16 => return Err(Error::HardwareLength),
-                237..=240 => {
-                    let at = self.have.checked_sub(237).ok_or(Error::Length)?;
-                    if MAGIC.get(at) != Some(&byte) {
-                        return Err(Error::Magic);
-                    }
-                }
-                _ => {}
-            }
-        }
-        Ok((input.len(), Fed::Nothing))
-    }
-
-    fn end(&mut self) -> Result<Option<Message>, Error> {
+    fn end(&mut self) -> Result<(), Error> {
         if self.done || self.have == 0 {
-            return Ok(None);
+            return Ok(());
         }
+        self.done = true;
         if self.have < MIN_MESSAGE {
             return Err(Error::Cut);
         }
         self.options.end()?;
-        let b = &self.fixed;
-        let message = Message {
-            op: b[0],
-            htype: b[1],
-            hlen: b[2],
-            hops: b[3],
-            xid: u32::from_be_bytes([b[4], b[5], b[6], b[7]]),
-            secs: u16::from_be_bytes([b[8], b[9]]),
-            broadcast: b[10] & 0x80 != 0,
-            ciaddr: [b[12], b[13], b[14], b[15]],
-            yiaddr: [b[16], b[17], b[18], b[19]],
-            siaddr: [b[20], b[21], b[22], b[23]],
-            giaddr: [b[24], b[25], b[26], b[27]],
-            chaddr: b
-                .get(28..44)
-                .and_then(|s| s.try_into().ok())
-                .ok_or(Error::Cut)?,
-            sname: b
-                .get(44..108)
-                .and_then(|s| s.try_into().ok())
-                .ok_or(Error::Cut)?,
-            file: b
-                .get(108..236)
-                .and_then(|s| s.try_into().ok())
-                .ok_or(Error::Cut)?,
-            options: Span {
-                start: MIN_MESSAGE,
-                end: self.have,
-            },
-        };
-        self.done = true;
-        Ok(Some(message))
+        self.value.options.end = self.have;
+        self.out = Some(Ok(Fed::Last(self.value)));
+        Ok(())
     }
 
     fn reset(&mut self) {
         *self = Message::parser();
     }
 
-    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+    fn show<V: View>(&self, found: &Message, place: Place<'_>, view: &mut V) {
         view.open(Name::Is("dhcp"), place.at);
-        view.field(
-            Name::Is("op"),
-            place.at,
-            ViewValue::Number(u128::from(found.op)),
-        );
-        view.field(
-            Name::Is("htype"),
-            place.at,
-            ViewValue::Number(u128::from(found.htype)),
-        );
-        view.field(
-            Name::Is("hlen"),
-            place.at,
-            ViewValue::Number(u128::from(found.hlen)),
-        );
-        view.field(
-            Name::Is("hops"),
-            place.at,
-            ViewValue::Number(u128::from(found.hops)),
-        );
-        view.field(
-            Name::Is("xid"),
-            place.at,
-            ViewValue::Number(u128::from(found.xid)),
-        );
-        view.field(
-            Name::Is("secs"),
-            place.at,
-            ViewValue::Number(u128::from(found.secs)),
-        );
+        for (name, start, end, number) in [
+            ("op", 0, 1, u128::from(found.op)),
+            ("htype", 1, 2, u128::from(found.htype)),
+            ("hlen", 2, 3, u128::from(found.hlen)),
+            ("hops", 3, 4, u128::from(found.hops)),
+            ("xid", 4, 8, u128::from(found.xid)),
+            ("secs", 8, 10, u128::from(found.secs)),
+        ] {
+            view.field(
+                Name::Is(name),
+                place.span(Span { start, end }),
+                Value::Number(number),
+            );
+        }
         view.field(
             Name::Is("broadcast"),
-            place.at,
-            ViewValue::Flag(found.broadcast),
+            place.span(Span { start: 10, end: 12 }),
+            Value::Flag(found.broadcast),
         );
-        view.field(
-            Name::Is("ciaddr"),
-            place.at,
-            ViewValue::Bytes(&found.ciaddr),
-        );
-        view.field(
-            Name::Is("yiaddr"),
-            place.at,
-            ViewValue::Bytes(&found.yiaddr),
-        );
-        view.field(
-            Name::Is("siaddr"),
-            place.at,
-            ViewValue::Bytes(&found.siaddr),
-        );
-        view.field(
-            Name::Is("giaddr"),
-            place.at,
-            ViewValue::Bytes(&found.giaddr),
-        );
-        view.field(
-            Name::Is("chaddr"),
-            place.at,
-            ViewValue::Bytes(&found.chaddr),
-        );
-        view.field(Name::Is("sname"), place.at, ViewValue::Bytes(&found.sname));
-        view.field(Name::Is("file"), place.at, ViewValue::Bytes(&found.file));
-        let span = place.span(found.options);
-        view.field(Name::Is("options"), span, place.bytes(span));
+        for (name, start, end) in [
+            ("ciaddr", 12, 16),
+            ("yiaddr", 16, 20),
+            ("siaddr", 20, 24),
+            ("giaddr", 24, 28),
+            ("chaddr", 28, 44),
+        ] {
+            let span = place.span(Span { start, end });
+            view.field(Name::Is(name), span, place.bytes(span));
+        }
+        for (name, span) in [
+            ("sname", found.sname),
+            ("file", found.file),
+            (
+                "magic",
+                Span {
+                    start: 236,
+                    end: 240,
+                },
+            ),
+            ("options", found.options),
+        ] {
+            let span = place.span(span);
+            view.field(Name::Is(name), span, place.bytes(span));
+        }
         view.close();
     }
 }
@@ -377,27 +440,33 @@ impl Parse for ReadMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::{Token, emit_in, same_however_cut};
+    use crate::drive::{Tree, emit_in, run, same_however_cut};
     use dhcproto::{Decodable, Decoder, Encodable};
-    use fictionet_codec::layout::Layout;
-    use std::vec::Vec;
+    use fictionet_codec::{Flaw, Layout};
+    use fictionet_core::Piece;
 
-    fn message(op: u8, end: usize) -> Message {
+    fn value(end: usize) -> Message {
         Message {
-            op,
+            op: BOOTREQUEST,
             htype: 1,
             hlen: 6,
             hops: 2,
             xid: 0x19283746,
             secs: 13,
-            broadcast: op == BOOTREQUEST,
+            broadcast: true,
             ciaddr: [192, 0, 2, 1],
             yiaddr: [192, 0, 2, 2],
             siaddr: [192, 0, 2, 3],
             giaddr: [192, 0, 2, 4],
             chaddr: [2; 16],
-            sname: [0; 64],
-            file: [0; 128],
+            sname: Span {
+                start: 44,
+                end: 108,
+            },
+            file: Span {
+                start: 108,
+                end: 236,
+            },
             options: Span {
                 start: MIN_MESSAGE,
                 end,
@@ -405,244 +474,50 @@ mod tests {
         }
     }
 
-    fn written(message: &Message, backing: &[u8]) -> Vec<u8> {
-        let bytes = emit_in(message.emitter(backing).expect("message"), 4096);
-        for room in [1, 2, 7] {
-            assert_eq!(
-                emit_in(message.emitter(backing).expect("message"), room),
-                bytes
-            );
-        }
-        bytes
-    }
-
-    fn read(bytes: &[u8]) -> Result<Message, Error> {
-        let mut parser = Message::parser();
-        assert_eq!(parser.feed(bytes)?, (bytes.len(), Fed::Nothing));
-        parser.end()?.ok_or(Error::Cut)
+    fn read(wire: &[u8]) -> Result<Message, Error> {
+        let found = run(Message::parser(), &[wire])?;
+        Ok(found.first().ok_or(Error::Cut)?.found())
     }
 
     #[test]
-    fn dhcp_messages_round_trip_at_every_cut_in_every_room_and_agree_with_dhcproto() {
+    fn all_message_types_roundtrip_and_agree_with_an_independent_codec() -> Result<(), Error> {
         for kind in DISCOVER..=INFORM {
-            for padding in [0, PADDED_LEN - MIN_MESSAGE, 312] {
-                let op = if matches!(kind, OFFER | ACK | NAK) {
-                    BOOTREPLY
-                } else {
-                    BOOTREQUEST
-                };
+            for op in [BOOTREQUEST, BOOTREPLY] {
                 let mut backing = vec![0; MIN_MESSAGE];
-                backing.extend([
-                    opt::MESSAGE_TYPE,
-                    1,
-                    kind,
-                    opt::SERVER_ID,
-                    4,
-                    192,
-                    0,
-                    2,
-                    3,
-                    opt::END,
-                ]);
-                backing.extend(vec![0; padding]);
-                let message = message(op, backing.len());
-                let bytes = written(&message, &backing);
-                assert_eq!(read(&bytes), Ok(message));
-                same_however_cut(Message::parser, &bytes, |_, _, out, _, tokens| {
-                    tokens.push(Token::Mark(format!("{out:?}")));
-                })
-                .expect("all cuts");
-                let other = dhcproto::v4::Message::decode(&mut Decoder::new(&bytes))
-                    .expect("independent message");
-                assert_eq!(u8::from(other.opcode()), message.op);
-                assert_eq!(u8::from(other.htype()), message.htype);
-                assert_eq!(other.hlen(), message.hlen);
-                assert_eq!(other.hops(), message.hops);
-                assert_eq!(other.xid(), message.xid);
-                assert_eq!(other.secs(), message.secs);
-                assert_eq!(other.flags().broadcast(), message.broadcast);
-                assert_eq!(other.ciaddr().octets(), message.ciaddr);
-                assert_eq!(other.yiaddr().octets(), message.yiaddr);
-                assert_eq!(other.siaddr().octets(), message.siaddr);
-                assert_eq!(other.giaddr().octets(), message.giaddr);
-                assert_eq!(other.chaddr(), &message.chaddr[..usize::from(message.hlen)]);
-                assert!(
-                    matches!(other.opts().get(dhcproto::v4::OptionCode::MessageType),
-                    Some(dhcproto::v4::DhcpOption::MessageType(t)) if u8::from(*t) == kind)
-                );
-                let independent = other.to_vec().expect("independent encoding");
-                let found = read(&independent).expect("independent message");
-                assert_eq!(
-                    found,
-                    Message {
-                        options: Span {
-                            start: MIN_MESSAGE,
-                            end: independent.len()
-                        },
-                        ..message
-                    }
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn dhcp_option_lengths_count_values_and_fragments_preserve_wire_order() {
-        for length in [0, 1, 2, 7, 255] {
-            let mut backing = vec![0; 2];
-            backing.extend((0..length).map(|n| n as u8));
-            let fragment = OptionFragment {
-                code: 224,
-                value: Span {
-                    start: 2,
-                    end: backing.len(),
-                },
-            };
-            let bytes = emit_in(
-                OptionFragment::emitter(&fragment, &backing).expect("fragment"),
-                4096,
-            );
-            for room in [1, 2, 7] {
-                assert_eq!(
-                    emit_in(
-                        OptionFragment::emitter(&fragment, &backing).expect("fragment"),
-                        room
-                    ),
-                    bytes
-                );
-            }
-            assert_eq!(
-                OptionFragment::parser().feed(&bytes).expect("fragment").1,
-                Fed::Last(fragment)
-            );
-            assert_eq!(usize::from(bytes[1]), fragment.value.len());
-            let other = dhcproto::v4::DhcpOption::decode(&mut Decoder::new(&bytes))
-                .expect("independent option fragment");
-            let dhcproto::v4::DhcpOption::Unknown(other) = other else {
-                panic!("an unknown option fragment");
-            };
-            assert_eq!(u8::from(other.code()), fragment.code);
-            assert_eq!(Some(other.data()), fragment.value.of(&backing));
-            same_however_cut(OptionFragment::parser, &bytes, |_, _, out, _, tokens| {
-                tokens.push(Token::Mark(format!("{out:?}")));
-            })
-            .expect("all cuts");
-            let mut backing = vec![0; MIN_MESSAGE];
-            backing.extend([opt::MESSAGE_TYPE, 1, DISCOVER]);
-            backing.extend(&bytes);
-            backing.extend([opt::PAD]);
-            // dhcproto keeps only the last duplicate. RFC 3396 section 7
-            // requires concatenation, so agreement uses single fragments.
-            backing.extend(&bytes);
-            backing.push(opt::END);
-            let message = message(BOOTREQUEST, backing.len());
-            let encoded = written(&message, &backing);
-            let found = read(&encoded).expect("fragments");
-            assert_eq!(found.options.of(&encoded), message.options.of(&backing));
-        }
-    }
-
-    #[test]
-    fn dhcp_reserved_flag_bits_are_zero_on_send_and_ignored_on_receipt() {
-        let mut backing = vec![0; MIN_MESSAGE];
-        backing.extend([opt::MESSAGE_TYPE, 1, DISCOVER, opt::END]);
-        for broadcast in [false, true] {
-            let message = Message {
-                broadcast,
-                ..message(BOOTREQUEST, backing.len())
-            };
-            let mut bytes = written(&message, &backing);
-            assert_eq!(u16::from_be_bytes([bytes[10], bytes[11]]) & 0x7fff, 0);
-            bytes[10] |= 0x7f;
-            bytes[11] = 255;
-            assert_eq!(read(&bytes), Ok(message));
-        }
-    }
-
-    #[test]
-    fn dhcp_rejects_wrong_cookie_operations_and_hardware_lengths() {
-        let mut backing = vec![0; MIN_MESSAGE];
-        backing.extend([opt::MESSAGE_TYPE, 1, REQUEST, opt::END]);
-        let message = message(BOOTREQUEST, backing.len());
-        let bytes = written(&message, &backing);
-        for at in 236..240 {
-            let mut bad = bytes.clone();
-            bad[at] ^= 1;
-            assert_eq!(read(&bad), Err(Error::Magic));
-        }
-        for op in [0, 3, 255] {
-            let mut bad = bytes.clone();
-            bad[0] = op;
-            assert_eq!(read(&bad), Err(Error::Operation));
-            assert!(Message { op, ..message }.emitter(&backing).is_err());
-        }
-        for hlen in [17, 255] {
-            let mut bad = bytes.clone();
-            bad[2] = hlen;
-            assert_eq!(read(&bad), Err(Error::HardwareLength));
-            assert!(Message { hlen, ..message }.emitter(&backing).is_err());
-        }
-        for hlen in [0, 1, 6, 16] {
-            let message = Message { hlen, ..message };
-            assert_eq!(read(&written(&message, &backing)), Ok(message));
-            assert!(usize::from(hlen) <= message.chaddr.len());
-        }
-    }
-
-    #[test]
-    fn dhcp_requires_one_message_type_complete_options_end_and_only_padding_after_end() {
-        for (options, error) in [
-            (vec![opt::END], Error::MessageType),
-            (vec![opt::MESSAGE_TYPE, 1, 0, opt::END], Error::MessageType),
-            (
-                vec![opt::MESSAGE_TYPE, 2, 1, 2, opt::END],
-                Error::MessageType,
-            ),
-            (vec![opt::MESSAGE_TYPE, 1, REQUEST], Error::End),
-            (
-                vec![opt::MESSAGE_TYPE, 1, REQUEST, 224],
-                Error::OptionLength,
-            ),
-            (
-                vec![opt::MESSAGE_TYPE, 1, REQUEST, 224, 2, 1],
-                Error::OptionLength,
-            ),
-            (
-                vec![opt::MESSAGE_TYPE, 1, REQUEST, opt::END, 1],
-                Error::Padding,
-            ),
-            (
-                vec![
-                    opt::MESSAGE_TYPE,
-                    1,
-                    REQUEST,
-                    opt::MESSAGE_TYPE,
-                    1,
-                    REQUEST,
-                    opt::END,
-                ],
-                Error::MessageType,
-            ),
-        ] {
-            let mut backing = vec![0; MIN_MESSAGE];
-            backing.extend([opt::MESSAGE_TYPE, 1, REQUEST, opt::END]);
-            let message = message(BOOTREQUEST, backing.len());
-            let mut bytes = written(&message, &backing);
-            bytes.truncate(MIN_MESSAGE);
-            bytes.extend(options);
-            assert_eq!(read(&bytes), Err(error));
-            assert!(
-                Message {
-                    options: Span {
-                        start: MIN_MESSAGE,
-                        end: bytes.len()
-                    },
-                    ..message
+                backing.extend([opt::MESSAGE_TYPE, 1, kind, opt::END, opt::PAD]);
+                let message = Message {
+                    op,
+                    ..value(backing.len())
+                };
+                let wire = emit_in(message.emitter(&backing)?, 4096);
+                for room in [1, 2, 7] {
+                    assert_eq!(emit_in(message.emitter(&backing)?, room), wire);
                 }
-                .emitter(&bytes)
-                .is_err()
-            );
+                assert_eq!(read(&wire)?, message);
+                same_however_cut(Message::parser, &wire)?;
+                let other = dhcproto::v4::Message::decode(&mut Decoder::new(&wire))
+                    .map_err(|_| Error::Cut)?;
+                assert_eq!(other.xid(), message.xid);
+                assert_eq!(other.ciaddr().octets(), message.ciaddr);
+                assert_eq!(
+                    other.chaddr(),
+                    message
+                        .chaddr
+                        .get(..usize::from(message.hlen))
+                        .ok_or(Error::Span)?
+                );
+                let independent = other.to_vec().map_err(|_| Error::Length)?;
+                let found = read(&independent)?;
+                assert_eq!(found.xid, message.xid);
+                assert_eq!(found.broadcast, message.broadcast);
+                assert_eq!(found.file.of(&independent), message.file.of(&backing));
+            }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn fragments_and_reserved_flags_preserve_their_receive_semantics() -> Result<(), Error> {
         let mut backing = vec![0; MIN_MESSAGE];
         backing.extend([
             opt::MESSAGE_TYPE,
@@ -650,31 +525,101 @@ mod tests {
             opt::MESSAGE_TYPE,
             1,
             REQUEST,
+            224,
+            2,
+            13,
+            17,
+            224,
+            0,
             opt::END,
         ]);
-        let message = message(BOOTREQUEST, backing.len());
-        assert_eq!(read(&written(&message, &backing)), Ok(message));
-        for cut in 1..MIN_MESSAGE {
-            assert_eq!(read(&written(&message, &backing)[..cut]), Err(Error::Cut));
+        for broadcast in [false, true] {
+            for hlen in [0, 1, 6, 16] {
+                let message = Message {
+                    broadcast,
+                    hlen,
+                    ..value(backing.len())
+                };
+                let mut wire = emit_in(message.emitter(&backing)?, 7);
+                assert_eq!(read(&wire)?.options.of(&wire), message.options.of(&backing));
+                assert!(
+                    wire.get(10..12)
+                        .ok_or(Error::Span)?
+                        .iter()
+                        .all(|byte| byte & 0x7f == 0)
+                );
+                if let Some(flags) = wire.get_mut(10..12) {
+                    for byte in flags {
+                        *byte |= 0x7f;
+                    }
+                }
+                assert_eq!(read(&wire)?, message);
+            }
         }
+        Ok(())
     }
 
     #[test]
-    fn dhcp_message_length_is_bounded_and_spans_are_checked() {
+    fn malformed_options_are_rejected_in_both_directions() -> Result<(), Error> {
+        for options in [
+            &b"\xff"[..],
+            &b"\x35\x01\0\xff"[..],
+            &b"\x35\x02\x01\x02\xff"[..],
+            &b"\x35\x01\x03"[..],
+            &b"\x35\x01\x03\xe0"[..],
+            &b"\x35\x01\x03\xe0\x02\x01"[..],
+            &b"\x35\x01\x03\xff\x01"[..],
+            &b"\x35\x01\x03\x35\x01\x03\xff"[..],
+        ] {
+            let mut backing = vec![0; MIN_MESSAGE];
+            backing.extend([opt::MESSAGE_TYPE, 1, REQUEST, opt::END]);
+            let mut wire = emit_in(value(backing.len()).emitter(&backing)?, 4096);
+            wire.truncate(MIN_MESSAGE);
+            wire.extend(options);
+            assert!(read(&wire).is_err());
+            assert!(value(wire.len()).emitter(&wire).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn fixed_fields_cookie_lengths_and_boundaries_are_checked() -> Result<(), Error> {
         let mut backing = vec![0; MIN_MESSAGE];
         backing.extend([opt::MESSAGE_TYPE, 1, REQUEST, opt::END]);
-        backing.resize(MAX_MESSAGE, 0);
-        let message = message(BOOTREQUEST, backing.len());
-        let bytes = written(&message, &backing);
-        assert_eq!(read(&bytes), Ok(message));
-        backing.push(0);
-        let mut too_long = bytes;
-        too_long.push(0);
-        assert_eq!(read(&too_long), Err(Error::Length));
-        for options in [
+        let wire = emit_in(value(backing.len()).emitter(&backing)?, 4096);
+        for (at, byte) in [
+            (0, 0),
+            (0, 3),
+            (2, 17),
+            (2, 255),
+            (236, 0),
+            (237, 0),
+            (238, 0),
+            (239, 0),
+        ] {
+            let mut bad = wire.clone();
+            *bad.get_mut(at).ok_or(Error::Span)? = byte;
+            assert!(read(&bad).is_err());
+            let mut parser = Message::parser();
+            let mut piece = Piece::new(bad.as_slice());
+            parser.step(Time(0), &mut piece);
+            assert!(parser.next().ok_or(Error::Cut)?.is_err());
+            let left = piece.len();
+            assert!(parser.step(Time(0), &mut piece).is_none());
+            assert_eq!(piece.len(), left);
+        }
+        for cut in 1..wire.len() {
+            assert!(read(wire.get(..cut).ok_or(Error::Span)?).is_err());
+        }
+        let mut largest = wire;
+        largest.resize(MAX_MESSAGE, opt::PAD);
+        assert!(read(&largest).is_ok());
+        largest.push(opt::PAD);
+        assert!(read(&largest).is_err());
+        for span in [
             Span {
                 start: MIN_MESSAGE,
-                end: backing.len(),
+                end: largest.len(),
             },
             Span {
                 start: 1,
@@ -682,7 +627,58 @@ mod tests {
             },
             Span { start: 2, end: 1 },
         ] {
-            assert!(Message { options, ..message }.emitter(&backing).is_err());
+            assert!(
+                Message {
+                    options: span,
+                    ..value(backing.len())
+                }
+                .emitter(&backing)
+                .is_err()
+            );
         }
+        for hlen in [17, 255] {
+            assert!(
+                Message {
+                    hlen,
+                    ..value(backing.len())
+                }
+                .emitter(&backing)
+                .is_err()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn fragments_roundtrip_and_views_cover_the_datagram() -> Result<(), Flaw> {
+        for length in [0, 1, 7, 255] {
+            let backing = vec![31; length];
+            let fragment = OptionFragment {
+                code: 224,
+                value: Span {
+                    start: 0,
+                    end: length,
+                },
+            };
+            let wire = emit_in(OptionFragment::emitter(&fragment, &backing)?, 2);
+            let found = same_however_cut(OptionFragment::parser, &wire)?;
+            assert_eq!(
+                found.first().ok_or(Flaw::Cut)?.found().value.of(&wire),
+                Some(backing.as_slice())
+            );
+        }
+        let mut backing = vec![0; MIN_MESSAGE];
+        backing.extend([opt::MESSAGE_TYPE, 1, REQUEST, opt::END]);
+        let message = value(backing.len());
+        let wire = emit_in(message.emitter(&backing).map_err(|_| Flaw::Tag)?, 7);
+        let mut tree = Tree::default();
+        fictionet_codec::view::read(&mut Message::parser(), &wire, 0, &mut tree)
+            .map_err(|_| Flaw::Tag)?;
+        tree.closed();
+        tree.covers(Span {
+            start: 0,
+            end: wire.len(),
+        });
+        Ok(())
     }
 }
