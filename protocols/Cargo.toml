@@ -20,6 +20,9 @@ fictionet-codec = { path = "../codec" }
 fictionet-core = { path = "../core" }
 
 [dev-dependencies]
+pkcs8 = "0.10.2"
+pkcs1 = { version = "0.7.5", features = ["alloc"] }
+sec1 = "0.7.3"
 x509-parser = { version = "0.18.1", default-features = false }
 der = { version = "0.7.10", features = ["alloc", "oid"] }
 httlib-hpack = "0.1.3"
