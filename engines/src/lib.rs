@@ -19,3 +19,5 @@ pub mod tcp;
 pub mod quic_conn;
 #[path = "quic-streams.rs"]
 pub mod quic_streams;
+#[path = "quic-endpoint.rs"]
+pub mod quic_endpoint;
