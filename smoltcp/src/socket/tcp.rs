@@ -533,8 +533,10 @@ pub struct Socket<'a, O = NoSegments> {
     /// The congestion control algorithm.
     congestion_controller: reno::Reno,
 
-    /// tsval generator - if some, tcp timestamp is enabled
+    /// Configured timestamp clock, retained when a peer declines timestamps.
     tsval_generator: Option<TcpTimestampGenerator>,
+    /// Whether negotiation permits using the configured clock.
+    timestamps_enabled: bool,
     timestamp_offset: u32,
     /// Private identification counter, when configured by the endpoint.
     ipv4_identification: Option<u16>,
@@ -759,6 +761,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             challenge_ack_timer: Instant::from_secs(0),
             nagle: true,
             tsval_generator: None,
+            timestamps_enabled: true,
             timestamp_offset: 0,
             ipv4_identification: None,
             settings: Settings::default(),
@@ -779,6 +782,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// Enable or disable TCP Timestamp. The generator receives the stack clock.
     pub fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
         self.tsval_generator = generator;
+        self.timestamps_enabled = true;
     }
 
     /// Sets the transport choices before starting a connection.
@@ -853,6 +857,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
         if let Some((generator, offset, remote)) = timestamp {
             self.tsval_generator = Some(generator);
+            self.timestamps_enabled = true;
             self.timestamp_offset = offset;
             self.last_remote_tsval = remote;
         }
@@ -860,7 +865,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     /// Return whether TCP Timestamp is enabled.
     pub fn timestamp_enabled(&self) -> bool {
-        self.tsval_generator.is_some()
+        self.timestamp_generator().is_some()
+    }
+
+    fn timestamp_generator(&self) -> Option<TcpTimestampGenerator> {
+        self.tsval_generator.filter(|_| self.timestamps_enabled)
     }
 
     /// Set IPv4 options on SYN segments, including retransmissions. The optional
@@ -1017,7 +1026,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.remote_has_sack = false;
         self.remote_win_scale = None;
         self.remote_win_shift = 0;
-        self.tsval_generator = None;
+        self.timestamps_enabled = false;
         self.tuple = Some(Tuple { local, remote });
         self.local_seq_no = iss;
         self.remote_seq_no = irs + 1;
@@ -1220,6 +1229,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             .min(14);
         self.remote_mss = DEFAULT_MSS;
         self.remote_last_ts = None;
+        self.timestamps_enabled = true;
         self.remote_has_sack = false;
         self.local_rx_last_seq = None;
         self.local_rx_last_ack = None;
@@ -1620,7 +1630,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     ) -> (IpRepr, TcpRepr<'static>) {
         let (mut ip_reply_repr, mut reply_repr) = Self::reply(ip_repr, repr);
         reply_repr.timestamp = TcpTimestampRepr::generate_reply_with_tsval(
-            self.tsval_generator,
+            self.timestamp_generator(),
             self.last_remote_tsval,
             cx.now(),
         )
@@ -2271,7 +2281,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             self.remote_win_shift = 0;
         }
         if repr.timestamp.is_none() {
-            self.tsval_generator = None;
+            self.timestamps_enabled = false;
         }
     }
 
@@ -2368,11 +2378,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         };
 
         // The effective max segment size, taking into account the options and the local and remote limits.
-        let options_len = if self.tsval_generator.is_some() {
-            12
-        } else {
-            0
-        };
+        let options_len = if self.timestamp_enabled() { 12 } else { 0 };
 
         let local_mss = cx.ip_mtu() - ip_header_len - TCP_HEADER_LEN;
         let effective_mss = local_mss.min(self.remote_mss).saturating_sub(options_len);
@@ -2610,7 +2616,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 align: false,
             },
             timestamp: TcpTimestampRepr::generate_reply_with_tsval(
-                self.tsval_generator,
+                self.timestamp_generator(),
                 self.last_remote_tsval,
                 cx.now(),
             ),
