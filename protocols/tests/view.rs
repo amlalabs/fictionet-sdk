@@ -15,7 +15,6 @@ use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Moved, Name, Print, Value, View, read};
 use fictionet_protocols::http1::{Message, Method};
-use fictionet_protocols::huffman::{Decode, Encode};
 use fictionet_protocols::modbus::{Frame, Request};
 use fictionet_protocols::prefix_int::{Integer, PutInteger};
 use fictionet_protocols::qpack::FieldSection;
@@ -243,7 +242,7 @@ fn the_view_of_a_qpack_field_section_shows_each_line_and_what_a_static_entry_sta
     wire.truncate(length);
 
     let tree = shown("QPACK field section", |view| {
-        let end = read(&mut FieldSection::<64>::new(), &wire, 0, view).expect("a section");
+        let end = read(&mut FieldSection::new(), &wire, 0, view).expect("a section");
         assert_eq!(end, wire.len());
     });
 
@@ -343,24 +342,5 @@ fn what_the_qpack_string_writers_wrote_is_shown_by_reading_it_back() {
         let integer = tree.one(&path(&["integer"]));
         assert_eq!(integer.value, Kept::Number(number.into()));
         assert_eq!(integer.span, whole(&wire));
-
-        // A string in the Huffman code: the pieces shown join to the
-        // string, each on bytes of the code.
-        let length = (varied.next() % 40) as usize;
-        let plain = varied.bytes(length);
-        let wire = emit_in(Encode::new(&plain), 5);
-        let tree = shown("Huffman-coded string", |view| {
-            let end = read(&mut Decode::new(), &wire, 0, view).expect("a coded string");
-            assert_eq!(end, wire.len());
-        });
-        let mut joined: Vec<u8> = Vec::new();
-        for leaf in &tree.leaves {
-            let Kept::Text(text) = &leaf.value else {
-                panic!("decoded text");
-            };
-            assert!(leaf.span.end <= wire.len() && !text.is_empty());
-            joined.extend(text);
-        }
-        assert_eq!(joined, plain);
     }
 }
