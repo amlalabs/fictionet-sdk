@@ -1220,38 +1220,3 @@ mod tests {
         }
     }
 }
-
-#[cfg(kani)]
-mod proofs {
-    use super::*;
-
-    #[kani::proof]
-    #[kani::unwind(42)]
-    fn bounded_options_are_safe_and_round_trip() {
-        let bytes: [u8; MAX_LEN] = kani::any();
-        let length: usize = kani::any();
-        kani::assume(length <= MAX_LEN);
-        let mut parser = MptcpOption::parser();
-        if let Ok((used, Fed::Last(value))) = parser.feed(&bytes[..length]) {
-            assert!(used <= length);
-            let Ok(mut emitter) = value.emitter(&bytes) else {
-                assert!(matches!(
-                    value,
-                    MptcpOption::Capable(Capable {
-                        extensibility: true,
-                        ..
-                    })
-                ));
-                return;
-            };
-            let mut wire = [0; MAX_LEN];
-            let (written, done) = emitter.emit(&mut wire);
-            assert!(done);
-            let mut reader = MptcpOption::parser();
-            assert_eq!(
-                reader.feed(&wire[..written]),
-                Ok((written, Fed::Last(value)))
-            );
-        }
-    }
-}

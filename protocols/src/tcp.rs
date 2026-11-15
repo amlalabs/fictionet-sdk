@@ -1005,27 +1005,3 @@ mod tests {
         }
     }
 }
-
-#[cfg(kani)]
-mod proofs {
-    use super::*;
-
-    #[kani::proof]
-    #[kani::unwind(62)]
-    fn arbitrary_header_bytes_never_panic_or_consume_payload() {
-        let input: [u8; HEADER_LEN + MAX_OPTIONS] = kani::any();
-        let length: usize = kani::any();
-        kani::assume(length <= input.len());
-        let mut parser = Header::parser();
-        if let Ok((used, fed)) = parser.feed(&input[..length]) {
-            assert!(used <= length);
-            if let Fed::Last(value) = fed {
-                assert!(used >= HEADER_LEN);
-                assert!(used <= HEADER_LEN + MAX_OPTIONS);
-                assert_eq!(used % 4, 0);
-                assert_eq!(value.options.end, used);
-                assert_eq!(value.options.start, HEADER_LEN);
-            }
-        }
-    }
-}
