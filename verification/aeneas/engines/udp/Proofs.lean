@@ -153,12 +153,13 @@ def WireDecodeCorrect : Prop :=
         ⟨source.val.map (fun x => x.val), destination.val.map (fun x => x.val),
           wire.val.map (fun x => x.val), false⟩
 
-/-- For every lawful byte buffer, receiving a packet must equal the RFC receive transition,
-including the payload's exact range and identity, and must terminate without failure. -/
+/-- For every lawful byte buffer and valid owned range, receiving a packet must
+equal the RFC receive transition, including its payload range, without failure. -/
 def ReceiveCorrect : Prop :=
   ∀ (B : Type) (n : Usize) (buffer : core.convert.AsRef B (Slice U8)) (bytes : B → List Nat),
     (∀ b, ∃ wire, buffer.as_ref b = ok wire ∧ wire.val.map (fun x => x.val) = bytes b) →
     ∀ (s : udp.Udp B n) now p, s.out = none →
+      p.bytes.start.val ≤ p.bytes.end.val → p.bytes.end.val ≤ (bytes p.bytes.bytes).length →
       ∃ after, udp.Udp.receive buffer s now p = ok after ∧
         stateView bytes after = { stateView bytes s with
           output := UdpSpec.receive (stateView bytes s) (packetView bytes p) }
@@ -172,6 +173,8 @@ theorem step_refines_of_receive (receiveCorrect : ReceiveCorrect)
       wire.val.map (fun x => x.val) = bytes b)
     (src : fictionet_core.Source I (udp.Datagram B)) (s : udp.Udp B n)
     (now : fictionet_core.Time) (inputs rest : I) (input : Option (udp.Datagram B))
+    (validInput : ∀ p, input = some p → p.bytes.start.val ≤ p.bytes.end.val ∧
+      p.bytes.end.val ≤ (bytes p.bytes.bytes).length)
     (pull : src.next inputs = ok (input, rest)) :
     ∃ wake after remaining progress,
       udp.Udp.Insts.Fictionet_coreSMDatagram.step buffer src s now inputs =
@@ -191,7 +194,9 @@ theorem step_refines_of_receive (receiveCorrect : ReceiveCorrect)
           · simp
           · exact .empty _ (by simp [stateView, pending])
       | some p =>
-          obtain ⟨after, call, view⟩ := receiveCorrect B n buffer bytes lawful s now p pending
+          obtain ⟨startBound, endBound⟩ := validInput p rfl
+          obtain ⟨after, call, view⟩ :=
+            receiveCorrect B n buffer bytes lawful s now p pending startBound endBound
           refine ⟨some now, after, rest, true,
             packet_step buffer src s after now inputs rest p pending pull call, by simp, ?_⟩
           rw [view]
