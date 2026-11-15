@@ -41,5 +41,7 @@ pub mod prefix_int;
 pub mod qpack;
 pub mod quic;
 pub mod ssh;
+#[path = "ssh/connection.rs"]
+pub mod ssh_connection;
 pub mod tcp;
 pub mod udp;
