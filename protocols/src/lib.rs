@@ -41,6 +41,13 @@ pub mod ndp;
 pub mod prefix_int;
 pub mod qpack;
 pub mod quic;
+pub mod ssh;
+#[path = "ssh/connection.rs"]
+pub mod ssh_connection;
+#[path = "ssh/transport/host.rs"]
+pub mod ssh_host;
+#[path = "ssh/transport.rs"]
+pub mod ssh_transport;
 pub mod tcp;
 pub mod udp;
 pub mod x509;
