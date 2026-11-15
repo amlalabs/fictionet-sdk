@@ -120,10 +120,11 @@ impl Decode {
         if self.bits != 0 || self.out.is_some() {
             return Err(Error::Padding);
         }
-        let ones = 1u32
-            .checked_shl(u32::from(self.len))
-            .map(|n| n.wrapping_sub(1));
-        if self.len >= 8 || Some(self.code) != ones {
+        if self.len >= 8 {
+            return Err(Error::Padding);
+        }
+        let ones = (1u32 << self.len).wrapping_sub(1);
+        if self.code != ones {
             return Err(Error::Padding);
         }
         self.ended = true;

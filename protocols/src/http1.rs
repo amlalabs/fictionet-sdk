@@ -128,24 +128,29 @@ impl Matches {
             len: 0,
         }
     }
-    fn byte(&mut self, byte: u8, words: &[&[u8]], insensitive: bool) {
-        for (i, word) in words.iter().enumerate() {
-            let mask = 1u16.checked_shl(i as u32).unwrap_or(0);
-            let same = word.get(self.len).is_some_and(|&want| {
-                if insensitive {
-                    byte.eq_ignore_ascii_case(&want)
-                } else {
-                    byte == want
+    fn byte<const N: usize>(&mut self, byte: u8, words: [Option<u8>; N], insensitive: bool) {
+        let mut i = 0usize;
+        while i < words.len() {
+            let want = words[i];
+            let same = match want {
+                Some(want) => {
+                    if insensitive {
+                        byte.eq_ignore_ascii_case(&want)
+                    } else {
+                        byte == want
+                    }
                 }
-            });
-            if !same {
-                self.bits &= !mask;
+                None => false,
+            };
+            if !same && i < 16 {
+                self.bits &= !(1u16 << i);
             }
+            i = i.saturating_add(1);
         }
         self.len = self.len.saturating_add(1);
     }
     fn is(&self, i: u32, word: &[u8]) -> bool {
-        self.len == word.len() && self.bits & 1u16.checked_shl(i).unwrap_or(0) != 0
+        i < 16 && self.len == word.len() && self.bits & (1u16 << i) != 0
     }
 }
 
@@ -266,11 +271,14 @@ impl Authority {
                 return Err(Error::Host);
             }
             self.port_digits = true;
-            self.port_value = self
-                .port_value
-                .checked_mul(10)
-                .and_then(|v| v.checked_add(u32::from(byte.wrapping_sub(b'0'))))
-                .ok_or(Error::Host)?;
+            let value = match self.port_value.checked_mul(10) {
+                Some(value) => value,
+                None => return Err(Error::Host),
+            };
+            self.port_value = match value.checked_add(u32::from(byte.wrapping_sub(b'0'))) {
+                Some(value) => value,
+                None => return Err(Error::Host),
+            };
             if self.port_value > 65535 {
                 return Err(Error::Host);
             }
@@ -291,7 +299,10 @@ impl Authority {
         {
             return Err(Error::Host);
         }
-        self.count = self.count.checked_add(1).ok_or(Error::Host)?;
+        self.count = match self.count.checked_add(1) {
+            Some(count) => count,
+            None => return Err(Error::Host),
+        };
         Ok(())
     }
     fn end(&self, require_port: bool) -> bool {
@@ -345,7 +356,14 @@ impl Target {
                     }
                     self.state = 4;
                 }
-                3 => self.scheme.byte(byte, &[b"http", b"https"], true),
+                3 => self.scheme.byte(
+                    byte,
+                    [
+                        b"http".get(self.scheme.len).copied(),
+                        b"https".get(self.scheme.len).copied(),
+                    ],
+                    true,
+                ),
                 4 | 5 if byte == b'/' => self.state = self.state.saturating_add(1),
                 4 | 5 => return Err(Error::StartLine),
                 6 if matches!(byte, b'/' | b'?') => {
@@ -358,7 +376,10 @@ impl Target {
                 _ => return Err(Error::StartLine),
             }
         }
-        self.count = self.count.checked_add(1).ok_or(Error::StartLine)?;
+        self.count = match self.count.checked_add(1) {
+            Some(count) => count,
+            None => return Err(Error::StartLine),
+        };
         Ok(())
     }
     fn end(&self) -> bool {
@@ -599,11 +620,14 @@ impl<const CAP: usize> Message<CAP> {
                 if !byte.is_ascii_digit() || self.space {
                     return Err(Error::ContentLength);
                 }
-                self.number = self
-                    .number
-                    .checked_mul(10)
-                    .and_then(|v| v.checked_add(u64::from(byte.wrapping_sub(b'0'))))
-                    .ok_or(Error::ContentLength)?;
+                let value = match self.number.checked_mul(10) {
+                    Some(value) => value,
+                    None => return Err(Error::ContentLength),
+                };
+                self.number = match value.checked_add(u64::from(byte.wrapping_sub(b'0'))) {
+                    Some(value) => value,
+                    None => return Err(Error::ContentLength),
+                };
                 self.digits = true;
             }
             Field::Encoding | Field::Connection if byte == b',' => self.member_end()?,
@@ -620,8 +644,15 @@ impl<const CAP: usize> Message<CAP> {
                         Error::Field
                     });
                 }
-                self.member
-                    .byte(byte, &[b"chunked", b"close", b"keep-alive"], true);
+                self.member.byte(
+                    byte,
+                    [
+                        b"chunked".get(self.member.len).copied(),
+                        b"close".get(self.member.len).copied(),
+                        b"keep-alive".get(self.member.len).copied(),
+                    ],
+                    true,
+                );
             }
             Field::Host if ows => {
                 if self.authority.count != 0 {
@@ -702,7 +733,14 @@ impl<const CAP: usize> Message<CAP> {
                 if !is_tchar(byte) {
                     return Err(Error::StartLine);
                 }
-                self.matched.byte(byte, &[b"CONNECT", b"OPTIONS"], false);
+                self.matched.byte(
+                    byte,
+                    [
+                        b"CONNECT".get(self.matched.len).copied(),
+                        b"OPTIONS".get(self.matched.len).copied(),
+                    ],
+                    false,
+                );
             }
             Line::Target if byte == b' ' => {
                 if !self.target.end() {
@@ -753,11 +791,11 @@ impl<const CAP: usize> Message<CAP> {
                 }
                 self.matched.byte(
                     byte,
-                    &[
-                        b"content-length",
-                        b"transfer-encoding",
-                        b"connection",
-                        b"host",
+                    [
+                        b"content-length".get(self.matched.len).copied(),
+                        b"transfer-encoding".get(self.matched.len).copied(),
+                        b"connection".get(self.matched.len).copied(),
+                        b"host".get(self.matched.len).copied(),
                     ],
                     true,
                 );
@@ -779,12 +817,18 @@ impl<const CAP: usize> Message<CAP> {
                 if self.space {
                     return Err(Error::ChunkSize);
                 }
-                let digit = hex_value(byte).ok_or(Error::ChunkSize)?;
-                self.number = self
-                    .number
-                    .checked_mul(16)
-                    .and_then(|v| v.checked_add(u64::from(digit)))
-                    .ok_or(Error::ChunkSize)?;
+                let digit = match hex_value(byte) {
+                    Some(digit) => digit,
+                    None => return Err(Error::ChunkSize),
+                };
+                let value = match self.number.checked_mul(16) {
+                    Some(value) => value,
+                    None => return Err(Error::ChunkSize),
+                };
+                self.number = match value.checked_add(u64::from(digit)) {
+                    Some(value) => value,
+                    None => return Err(Error::ChunkSize),
+                };
                 self.digits = true;
             }
             Line::Extension => {
@@ -818,7 +862,7 @@ impl<const CAP: usize> Message<CAP> {
                 if self.status < 200
                     || matches!(self.status, 204 | 304)
                     || method == Method::Head
-                    || (method == Method::Connect && (200..=299).contains(&self.status))
+                    || (method == Method::Connect && matches!(self.status, 200..=299))
                 {
                     Framing::Empty
                 } else if self.chunked {
@@ -860,7 +904,7 @@ impl<const CAP: usize> Message<CAP> {
             State::Start => {
                 if !matches!(self.line, Line::Status | Line::Reason)
                     || self.status_digits != 3
-                    || !(100..=599).contains(&self.status)
+                    || !matches!(self.status, 100..=599)
                 {
                     return Err(Error::StartLine);
                 }
@@ -914,7 +958,10 @@ impl<const CAP: usize> Message<CAP> {
     }
     fn byte(&mut self, byte: u8) -> Result<(), Error> {
         let at = self.position;
-        self.position = self.position.checked_add(1).ok_or(Error::LineTooLong)?;
+        self.position = match self.position.checked_add(1) {
+            Some(position) => position,
+            None => return Err(Error::LineTooLong),
+        };
         match self.state {
             State::ChunkCr if byte == b'\r' => self.state = State::ChunkLf,
             State::ChunkLf if byte == b'\n' => {
@@ -946,27 +993,33 @@ impl<const CAP: usize> Message<CAP> {
     }
     fn body<I: Source<u8>>(&mut self, inputs: &mut I) -> Result<bool, Error> {
         let start = self.position;
+        let mut reading = true;
         let mut result = Ok(());
-        while result.is_ok()
+        while reading
             && matches!(
                 self.state,
                 State::Length(1..) | State::ChunkData(1..) | State::ToEnd
             )
         {
             if inputs.next().is_none() {
-                break;
-            }
-            if let Some(position) = self.position.checked_add(1) {
-                self.position = position;
-                self.state = match self.state {
-                    State::Length(1) => State::Ending,
-                    State::Length(n) => State::Length(n.saturating_sub(1)),
-                    State::ChunkData(1) => State::ChunkCr,
-                    State::ChunkData(n) => State::ChunkData(n.saturating_sub(1)),
-                    other => other,
-                };
+                reading = false;
             } else {
-                result = Err(Error::LineTooLong);
+                match self.position.checked_add(1) {
+                    Some(position) => {
+                        self.position = position;
+                        self.state = match self.state {
+                            State::Length(1) => State::Ending,
+                            State::Length(n) => State::Length(n.saturating_sub(1)),
+                            State::ChunkData(1) => State::ChunkCr,
+                            State::ChunkData(n) => State::ChunkData(n.saturating_sub(1)),
+                            other => other,
+                        };
+                    }
+                    None => {
+                        result = Err(Error::LineTooLong);
+                        reading = false;
+                    }
+                }
             }
         }
         result?;
@@ -992,7 +1045,8 @@ impl<const CAP: usize> SM<u8> for Message<CAP> {
             return Some(now);
         }
         let mut did = false;
-        loop {
+        let mut stepping = true;
+        while stepping {
             let result = if matches!(
                 self.state,
                 State::Length(_) | State::ChunkData(_) | State::ToEnd
@@ -1001,24 +1055,25 @@ impl<const CAP: usize> SM<u8> for Message<CAP> {
             } else if let Some(byte) = inputs.next() {
                 self.byte(byte).map(|()| true)
             } else {
-                break;
+                Ok(false)
             };
             match result {
-                Ok(false) => break,
+                Ok(false) => stepping = false,
                 Ok(true) => did = true,
                 Err(error) => {
                     self.state = State::Done;
                     self.out = Some(Err(error));
                     did = true;
+                    stepping = false;
                 }
             }
             if self.out.is_some() {
-                break;
+                stepping = false;
             }
-            if self.state == State::Ending {
+            if stepping && self.state == State::Ending {
                 self.state = State::Done;
                 self.out = Some(Ok(Fed::Last(Event::End)));
-                break;
+                stepping = false;
             }
         }
         if did { Some(now) } else { None }
