@@ -40,5 +40,6 @@ pub mod ndp;
 pub mod prefix_int;
 pub mod qpack;
 pub mod quic;
+pub mod ssh;
 pub mod tcp;
 pub mod udp;
