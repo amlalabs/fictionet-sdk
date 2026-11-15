@@ -84,8 +84,7 @@ impl Display for RecvError {
 
 impl core::error::Error for RecvError {}
 
-/// Error returned by [`Socket::set_syn_options`] and
-/// [`Socket::set_rst_options`]
+/// Error returned by [`Socket::set_syn_options`] and [`encode_options`]
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum SynOptionsError {
     /// They take more than [`SYN_OPTIONS_ROOM`] bytes.
@@ -107,8 +106,9 @@ impl Display for SynOptionsError {
 impl core::error::Error for SynOptionsError {}
 
 /// Encodes options for a SYN, SYN-ACK or RST, checking that they fit in
-/// [`SYN_OPTIONS_ROOM`] and read back as themselves.
-fn encode_options(options: &[TcpOption]) -> Result<Vec<u8>, SynOptionsError> {
+/// [`SYN_OPTIONS_ROOM`] and read back as themselves: whole options, with
+/// no End of Option List and no padding.
+pub fn encode_options(options: &[TcpOption]) -> Result<Vec<u8>, SynOptionsError> {
     let len: usize = options.iter().map(TcpOption::buffer_len).sum();
     if len > SYN_OPTIONS_ROOM {
         return Err(SynOptionsError::TooLong);
@@ -532,10 +532,6 @@ pub struct Socket<'a> {
     /// [`Socket::set_syn_options`].
     syn_options: Vec<u8>,
 
-    /// Options added to the RST of an abort, encoded: see
-    /// [`Socket::set_rst_options`].
-    rst_options: Vec<u8>,
-
 
 }
 
@@ -599,7 +595,6 @@ impl<'a> Socket<'a> {
             last_remote_tsval: 0,
             congestion_controller: reno::Reno::new(),
             syn_options: Vec::new(),
-            rst_options: Vec::new(),
 
 
         }
@@ -628,16 +623,41 @@ impl<'a> Socket<'a> {
         Ok(())
     }
 
-    /// Adds `options` to the RST this socket sends when it is next
-    /// [aborted](Socket::abort), as an MPTCP host puts MP_TCPRST on a RST
-    /// that refuses a subflow (RFC 8684 section 3.6). The socket drops them
-    /// once that RST is sent, or when it forgets the connection.
-    ///
-    /// Fails, changing nothing, as [`set_syn_options`](Socket::set_syn_options)
-    /// does: a RST has the same room.
-    pub fn set_rst_options(&mut self, options: &[TcpOption]) -> Result<(), SynOptionsError> {
-        self.rst_options = encode_options(options)?;
-        Ok(())
+    /// Takes up a handshake that a listener answered without keeping any
+    /// state: a SYN with sequence number `irs` from `remote` to `local`,
+    /// answered by a SYN-ACK with sequence number `iss` that echoed
+    /// nothing but a Maximum Segment Size, as a SYN cookie does (RFC 4987
+    /// section 3.6). `remote_mss` is the peer's MSS as the cookie kept it,
+    /// and `now` the time. The socket must be listening on `local`'s port.
+    /// It is left in SYN-RECEIVED as if it had sent that SYN-ACK, with no
+    /// window scaling, SACK or timestamps, so the ACK that returns the
+    /// cookie, processed next, establishes the connection. The window it
+    /// advertised is the receive buffer's capacity, at most 65,535.
+    pub fn accept_syn_cookie(
+        &mut self,
+        local: IpEndpoint,
+        remote: IpEndpoint,
+        irs: u32,
+        iss: u32,
+        remote_mss: u16,
+        now: Instant,
+    ) {
+        debug_assert_eq!(self.state, State::Listen);
+        let (irs, iss) = (TcpSeqNumber(irs as i32), TcpSeqNumber(iss as i32));
+        self.remote_mss = (remote_mss as usize).max(MIN_REMOTE_MSS);
+        self.congestion_controller.set_mss(self.remote_mss);
+        self.remote_has_sack = false;
+        self.remote_win_scale = None;
+        self.remote_win_shift = 0;
+        self.tsval_generator = None;
+        self.tuple = Some(Tuple { local, remote });
+        self.local_seq_no = iss;
+        self.remote_seq_no = irs + 1;
+        self.remote_last_seq = iss + 1;
+        self.local_seq_max = iss + 1;
+        self.remember_window(Some(irs + 1), self.scaled_window());
+        self.set_state(State::SynReceived);
+        self.timer.set_for_idle(now, self.keep_alive);
     }
 
 
@@ -833,7 +853,6 @@ impl<'a> Socket<'a> {
         self.last_remote_tsval = 0;
         self.congestion_controller = reno::Reno::new();
         self.syn_options = Vec::new();
-        self.rst_options = Vec::new();
 
         {
         }
@@ -2124,7 +2143,6 @@ impl<'a> Socket<'a> {
             // with a specified endpoint, it means that the socket was aborted.
             State::Closed => {
                 repr.control = TcpControl::Rst;
-                repr.extra = &self.rst_options;
             }
 
             // We never transmit anything in the LISTEN state.
@@ -2294,7 +2312,6 @@ impl<'a> Socket<'a> {
         if self.state == State::Closed {
             // When aborting a connection, forget about it after sending a single RST packet.
             self.tuple = None;
-            self.rst_options = Vec::new();
 
             {
             }
