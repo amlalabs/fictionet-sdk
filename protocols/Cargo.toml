@@ -37,3 +37,4 @@ octets = "0.3.7"
 mptcp-rs = "0.2"
 etherparse = "0.21"
 ssh-packet = { version = "0.12", default-features = false }
+tls-parser = "0.12.2"
