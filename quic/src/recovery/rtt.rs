@@ -1,7 +1,7 @@
 //! The round-trip time estimate, RFC 9002 section 5 and `UpdateRtt` in
 //! its Appendix A.7. Every duration is in nanoseconds.
 
-use fictionet_core::{Fork, Time};
+use fictionet_core::Time;
 
 use super::math::narrow;
 
@@ -9,7 +9,7 @@ use super::math::narrow;
 pub const INITIAL_RTT: u64 = 333_000_000;
 
 /// The round-trip time of one path, as RFC 9002 Appendix A.3 names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rtt {
     /// latest_rtt: the most recent sample.
     pub latest: u64,

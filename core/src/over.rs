@@ -1,13 +1,6 @@
 //! One machine on top of another.
-//!
-//! The allocator is called `memory` in this file and not `mem`, as it is
-//! elsewhere: Aeneas keeps a parameter's name, and in the Lean it writes a
-//! parameter called `mem` hides the module of that name.
-
-use fictionet_derive::Fork;
 
 use crate::machine::{Cx, Gave, In, Input, Machine, Next, Out, Output, Time};
-use crate::mem::Mem;
 
 /// `upper` over `lower`. It is a machine only when what `lower` passes up
 /// is what `upper` is given from below, and what `upper` sends down is
@@ -29,13 +22,11 @@ use crate::mem::Mem;
 /// each part has finitely much to give at this time and, once it says it
 /// gives, gives something when pulled. A part that always has more keeps
 /// its `Over` stepping for as long as it is stepped.
-#[derive(Fork)]
+#[derive(Clone)]
 pub struct Over<U: Machine, L: Machine> {
     /// The part on top.
-    #[fork]
     pub upper: U,
     /// The part beneath.
-    #[fork]
     pub lower: L,
     upper_next: Next,
     lower_next: Next,
@@ -69,7 +60,7 @@ where
 {
     /// When the lower part takes and the upper part gives: pulls one thing
     /// from the upper part and steps the lower part with it.
-    fn carry_down(&mut self, memory: &mut Mem, cx: &mut Cx) {
+    fn carry_down(&mut self, cx: &mut Cx) {
         let Some(pick) = self
             .lower_next
             .above
@@ -78,16 +69,16 @@ where
         else {
             return;
         };
-        let gave = self.upper.step(memory, cx, Input::PullDown(pick));
+        let gave = self.upper.step(cx, Input::PullDown(pick));
         self.upper_next = gave.next;
         if let Gave::Down(item) = gave.gave {
-            self.lower_next = self.lower.step(memory, cx, Input::Above(item)).next;
+            self.lower_next = self.lower.step(cx, Input::Above(item)).next;
         }
     }
 
     /// When the upper part takes and the lower part gives: pulls one thing
     /// from the lower part and steps the upper part with it.
-    fn carry_up(&mut self, memory: &mut Mem, cx: &mut Cx) {
+    fn carry_up(&mut self, cx: &mut Cx) {
         let Some(pick) = self
             .upper_next
             .below
@@ -96,10 +87,10 @@ where
         else {
             return;
         };
-        let gave = self.lower.step(memory, cx, Input::PullUp(pick));
+        let gave = self.lower.step(cx, Input::PullUp(pick));
         self.lower_next = gave.next;
         if let Gave::Up(item) = gave.gave {
-            self.upper_next = self.upper.step(memory, cx, Input::Below(item)).next;
+            self.upper_next = self.upper.step(cx, Input::Below(item)).next;
         }
     }
 
@@ -130,55 +121,45 @@ where
     type ToAbove = U::ToAbove;
     type Fact = L::Fact;
 
-    fn step(&mut self, memory: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(item) => {
-                self.lower_next = self.lower.step(memory, cx, Input::Below(item)).next;
+                self.lower_next = self.lower.step(cx, Input::Below(item)).next;
             }
             Input::Above(item) => {
-                self.upper_next = self.upper.step(memory, cx, Input::Above(item)).next;
+                self.upper_next = self.upper.step(cx, Input::Above(item)).next;
             }
             Input::Time => {
                 if self.lower_next.due(cx.now) {
-                    self.lower_next = self.lower.step(memory, cx, Input::Time).next;
+                    self.lower_next = self.lower.step(cx, Input::Time).next;
                 }
                 if self.upper_next.due(cx.now) {
-                    self.upper_next = self.upper.step(memory, cx, Input::Time).next;
-                }
-            }
-            Input::Retry => {
-                if self.lower_next.wait && !self.lower_next.done {
-                    self.lower_next = self.lower.step(memory, cx, Input::Retry).next;
-                }
-                if self.upper_next.wait && !self.upper_next.done {
-                    self.upper_next = self.upper.step(memory, cx, Input::Retry).next;
+                    self.upper_next = self.upper.step(cx, Input::Time).next;
                 }
             }
             Input::PullDown(pick) => {
-                let out = self.lower.step(memory, cx, Input::PullDown(pick));
+                let out = self.lower.step(cx, Input::PullDown(pick));
                 self.lower_next = out.next;
                 if let Gave::Down(item) = out.gave {
                     gave = Gave::Down(item);
                 }
             }
             Input::PullUp(pick) => {
-                let out = self.upper.step(memory, cx, Input::PullUp(pick));
+                let out = self.upper.step(cx, Input::PullUp(pick));
                 self.upper_next = out.next;
                 if let Gave::Up(item) = out.gave {
                     gave = Gave::Up(item);
                 }
             }
         }
-        self.carry_up(memory, cx);
-        self.carry_down(memory, cx);
+        self.carry_up(cx);
+        self.carry_down(cx);
         Output {
             gave,
             next: Next {
                 at: sooner(self.lower_next.at, self.upper_next.at),
                 more: self.lower_next.more || self.upper_next.more || self.moves(),
-                wait: (self.lower_next.wait && !self.lower_next.done)
-                    || (self.upper_next.wait && !self.upper_next.done),
                 done: self.lower_next.done && self.upper_next.done,
                 below: self.lower_next.below,
                 above: self.upper_next.above,

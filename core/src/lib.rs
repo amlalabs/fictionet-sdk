@@ -1,51 +1,16 @@
 #![no_std]
-//! State machines, the three ways to compose them, and the memory they share.
+//! State machines with concrete types on each side.
 //!
-//! A [`Machine`] is a struct and one function, [`Machine::step`]. It has a
-//! lower side and an upper side whose concrete item types determine
-//! composition, independently of the identity of the machine underneath.
-//!
-//! Machines compose in three ways, and each composition is a machine again:
-//! [`Over`] puts one on top of another,
-//! [`Either`] is one of two, and [`Then`] is one and then another.
-//!
-//! Nothing is pushed. A machine keeps what it has not yet handed out in its
-//! own state and gives one thing when the machine that contains it pulls.
-//! With every step it says which sides it takes from, and it is offered an
-//! input only on a side it said yes to. A machine that is full takes
-//! nothing, the machine feeding it keeps its output, and the stop travels
-//! one machine at a time to something that can act on it.
-//!
-//! What crosses a side is handed over. The taker owns it, and a taker that
-//! uses part of a buffer keeps the rest.
-//!
-//! One step is a bounded amount of work. A machine with more to do at the
-//! same time says so and is stepped again, and the [`Driver`] steps the
-//! world until nothing at that time is left to do. Nothing is counted.
-//!
-//! Memory comes from one allocator, [`Mem`], passed into every step. A
-//! [`Driver`] holds the outermost machine and the memory and steps them.
-//!
-//! A world is copied by cloning its [`Driver`]: the memory and every machine
-//! are copied together, and buffers keep their ids. The [`macro@Fork`]
-//! derive supplies the supporting implementation.
-//! A [`Buffer`] is not `Clone`. A machine that wants a second buffer with
-//! the same bytes calls [`Buffer::copy`].
+//! Values move between machines. Each machine owns what it keeps and
+//! chooses its own storage. Byte inputs need only implement `AsRef<[u8]>`.
+//! Machines compose with [`Over`], [`Either`] and [`Then`].
 
-extern crate alloc;
-// The allocator's own tests, inside the crate, use the standard library.
 #[cfg(test)]
 extern crate std;
 
-// The Fork derive names this crate by its own name, as it does everywhere.
-extern crate self as fictionet_core;
-
 mod driver;
-
 mod either;
 mod entropy;
-#[doc(hidden)]
-pub mod fork;
 mod kind;
 mod machine;
 mod over;
@@ -54,7 +19,7 @@ mod then;
 pub use driver::Driver;
 pub use either::Either;
 pub use entropy::{Label, Stream};
-pub use fictionet_derive::Fork;
-pub use kind::{Bytes, Lossy, Rise};
+pub use kind::{Bytes, Rise};
 pub use machine::{Cx, Gave, Gives, In, Input, Machine, Next, Out, Output, Side, Takes, Time};
+pub use over::Over;
 pub use then::Then;

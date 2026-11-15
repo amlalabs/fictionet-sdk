@@ -1,13 +1,9 @@
-# The shape of Fictionet: the kinds of side, the machine trait, the four
-# ways to compose machines, the allocator, and the driver. From
-# fictionet-derive it takes the Fork derive, which copies a machine with
-# its world.
 [package]
 name = "fictionet-core"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
-description = "State machines, the four ways to compose them, and the memory they share."
+description = "State machines and their composition."
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -15,14 +11,5 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
-fictionet-derive = { path = "../derive" }
 rand_chacha = "0.10.0"
 sha2 = { version = "0.11.1", default-features = false }
-
-[dev-dependencies]
-divan = "0.1.21"
-
-[[bench]]
-name = "deep"
-harness = false
-

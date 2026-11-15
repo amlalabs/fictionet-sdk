@@ -4,9 +4,8 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::fork::Fork;
 use fictionet_core::{
-    Cx, Driver, Either, Gave, Gives, In, Input, Machine, Mem, Next, Out, Output, Over, Rise, Side,
+    Cx, Driver, Either, Gave, Gives, In, Input, Machine, Next, Out, Output, Over, Rise, Side,
     Takes, Then, Time,
 };
 
@@ -19,13 +18,13 @@ pub type Up = Rise<u32, Note>;
 
 /// A machine with one line of numbers each way.
 pub trait Lined:
-    Machine<FromBelow = Up, ToBelow = u32, FromAbove = u32, ToAbove = Up, Fact = Note> + Fork + Look
+    Machine<FromBelow = Up, ToBelow = u32, FromAbove = u32, ToAbove = Up, Fact = Note> + Clone + Look
 {
 }
 
 impl<M> Lined for M where
     M: Machine<FromBelow = Up, ToBelow = u32, FromAbove = u32, ToAbove = Up, Fact = Note>
-        + Fork
+        + Clone
         + Look
 {
 }
@@ -33,7 +32,7 @@ impl<M> Lined for M where
 /// A pipe: it takes numbers and facts from below and passes them up in
 /// the order they came, and takes numbers from above and sends them
 /// down. It keeps up to `room` things each way.
-#[derive(Clone, Debug, Default, fictionet_core::Fork)]
+#[derive(Clone, Debug, Default)]
 pub struct Pipe {
     room: usize,
     /// With a number: it finishes once it has taken that many numbers
@@ -117,7 +116,7 @@ impl Machine for Pipe {
     type ToAbove = Up;
     type Fact = Note;
 
-    fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         self.steps += 1;
         match input {
@@ -158,7 +157,7 @@ impl Machine for Pipe {
                 }
             }
             Input::Time => self.shut = false,
-            Input::PullUp(_) | Input::Retry => {}
+            Input::PullUp(_) => {}
         }
         self.takes_below = self.has_room();
         self.takes_above = self.down.len() < self.room && self.head.is_none();
@@ -173,7 +172,6 @@ impl Machine for Pipe {
         Output {
             gave,
             next: Next {
-                wait: false,
                 at: None,
                 more: self.shut,
                 done: self.finished(),
@@ -235,8 +233,8 @@ impl<A: Look, B: Look, F> Look for Then<A, B, F> {
 /// A machine with a fault, for the controls: it is the machine inside,
 /// but once it has been told the time it says it has no more to do,
 /// whatever is left.
-#[derive(fictionet_core::Fork)]
-pub struct Hushed<R>(#[fork] pub R);
+#[derive(Clone)]
+pub struct Hushed<R>(pub R);
 
 impl<R: Machine> Machine for Hushed<R> {
     type FromBelow = R::FromBelow;
@@ -245,9 +243,9 @@ impl<R: Machine> Machine for Hushed<R> {
     type ToAbove = R::ToAbove;
     type Fact = R::Fact;
 
-    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let timed = matches!(input, Input::Time);
-        let mut out = self.0.step(mem, cx, input);
+        let mut out = self.0.step(cx, input);
         if timed {
             out.next.more = false;
         }
@@ -348,11 +346,8 @@ fn walk<W: World>(
     Ok(())
 }
 
-fn cx(mem: &Mem) -> Cx {
-    Cx {
-        now: Time(1),
-        account: mem.root(),
-    }
+fn cx() -> Cx {
+    Cx { now: Time(1) }
 }
 
 /// How many steps with the time a world may take to come to rest before
@@ -414,7 +409,7 @@ pub struct OneLine<R: Lined> {
 impl<R: Lined> OneLine<R> {
     pub fn new(root: R, limit: u32, skip: u32) -> Self {
         OneLine {
-            driver: Driver::new(root, Mem::heap(1 << 16)),
+            driver: Driver::new(root),
             next: Next::START,
             limit,
             skip,
@@ -434,8 +429,8 @@ impl<R: Lined> OneLine<R> {
     }
 
     fn run(&mut self, input: In<R>) -> Out<R> {
-        let mut cx = cx(&self.driver.mem);
-        let out = self.driver.root.step(&mut self.driver.mem, &mut cx, input);
+        let mut cx = cx();
+        let out = self.driver.root.step(&mut cx, input);
         self.next = out.next;
         out
     }

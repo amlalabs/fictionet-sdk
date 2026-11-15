@@ -1,11 +1,11 @@
 //! NewReno, as RFC 9002 Appendix B writes it.
 
-use fictionet_core::{Fork, Time};
+use fictionet_core::Time;
 
 use super::control::{Controller, Flight, Flown, LEAST_DATAGRAM, initial_window, minimum_window};
 
 /// The NewReno congestion controller of RFC 9002 section 7.
-#[derive(Clone, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewReno {
     /// max_datagram_size.
     datagram: u64,

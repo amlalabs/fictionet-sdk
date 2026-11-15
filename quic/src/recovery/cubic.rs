@@ -4,7 +4,7 @@
 //! fraction of a byte that an acknowledgment earns is carried to the next
 //! one, so small acknowledgments are not rounded away.
 
-use fictionet_core::{Fork, Time};
+use fictionet_core::Time;
 
 use super::control::{Controller, Flight, Flown, LEAST_DATAGRAM, initial_window, minimum_window};
 use super::math::{after, cbrt, narrow, since};
@@ -17,7 +17,7 @@ const MILLI: u64 = 1_000_000;
 /// C is 0.4 and beta is 0.7, with fast convergence (RFC 9438 section 4.7).
 /// Slow start is Reno's. A congestion event is dated by packet send time,
 /// as RFC 9002 Appendix B.6 does, so one round of losses is one event.
-#[derive(Clone, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cubic {
     /// SMSS: max_datagram_size.
     datagram: u64,
@@ -39,7 +39,7 @@ pub struct Cubic {
 }
 
 /// One congestion avoidance stage.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Epoch {
     /// t_epoch.
     start: Time,

@@ -22,7 +22,7 @@
 //!   and the filter would hold two round trips, not the two cycles the
 //!   draft says it holds.
 
-use fictionet_core::{Fork, Time};
+use fictionet_core::Time;
 
 use super::control::{Controller, Flight, Flown, LEAST_DATAGRAM, initial_window, minimum_window};
 use super::math::{SECOND, after, mul_div, since};
@@ -66,7 +66,7 @@ const MOST_QUANTUM: u64 = 64 * 1024;
 const INFINITY: u64 = u64::MAX;
 
 /// BBR.state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BbrState {
     /// Doubling the sending rate each round to find the bottleneck.
     Startup,
@@ -85,7 +85,7 @@ pub enum BbrState {
 }
 
 /// BBR.ack_phase.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AckPhase {
     /// Not waiting for anything.
     Init,
@@ -96,7 +96,7 @@ enum AckPhase {
 }
 
 /// The per-packet state of the draft's sections 2.2 and 4.1.2.1.2.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BbrMark {
     /// P.delivered.
     delivered: u64,
@@ -113,7 +113,7 @@ pub struct BbrMark {
 }
 
 /// RS: the rate sample of the ACK frame being handled.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Sample {
     /// True once a packet has been put in the sample.
     has_data: bool,
@@ -147,7 +147,7 @@ impl Sample {
 }
 
 /// The BBR congestion controller.
-#[derive(Clone, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bbr {
     /// C.SMSS.
     datagram: u64,

@@ -3,7 +3,8 @@
 //! the model's, and the same packets were acknowledged and lost and the
 //! same spaces probed.
 
-use fictionet_core::{Fork, Time};
+use fictionet_core::Time;
+
 use fictionet_quic::recovery::{Controller, Flight, Flown, Gave, NewReno, Role};
 
 use crate::model::Model;
@@ -148,7 +149,7 @@ fn new_reno_follows_the_pseudocode() {
 
 /// The control: NewReno, except that congestion leaves the window as it
 /// was.
-#[derive(Clone, Debug, Fork)]
+#[derive(Clone, Debug)]
 struct Unmoved(NewReno);
 
 impl Controller for Unmoved {

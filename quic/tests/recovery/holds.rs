@@ -2,10 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use fictionet_core::{Mem, Time};
-use fictionet_quic::recovery::{
-    Bbr, Controller, Cubic, Error, Gave, Input, NewReno, Packet, Recovery, Role, Space,
-};
+use fictionet_quic::recovery::{Bbr, Controller, Cubic, Gave, NewReno, Packet, Role, Space};
 
 use crate::schedule::{Event, Run, events, index};
 
@@ -155,74 +152,4 @@ fn bbr_keeps_the_books() {
     for seed in 0..1000 {
         check(seed, Bbr::new(DATAGRAM, seed));
     }
-}
-
-fn spaces(mut mem: Mem) -> Result<(), Error> {
-    let root = mem.root();
-    let empty = mem.open(root, 0, 0).ok_or(Error::Memory)?;
-    let account = mem.open(root, 0, usize::MAX).ok_or(Error::Memory)?;
-    let mut refused = Recovery::new(empty, Role::Server, Bbr::new(DATAGRAM, 1));
-    let mut machine = Recovery::new(account, Role::Server, Bbr::new(DATAGRAM, 1));
-    let now = Time(0);
-    let untouched = refused.step(&mut mem, now, Input::Pull)?;
-    for space in Space::ALL {
-        for (ack_eliciting, in_flight) in [(false, false), (false, true), (true, true)] {
-            let packet = Packet {
-                space,
-                number: 0,
-                bytes: DATAGRAM,
-                ack_eliciting,
-                in_flight,
-            };
-            let before = mem.used(root);
-            assert!(matches!(
-                refused.step(&mut mem, now, Input::Sent(packet)),
-                Err(Error::Memory)
-            ));
-            assert_eq!(refused.step(&mut mem, now, Input::Pull)?, untouched);
-            assert_eq!(mem.used(root), before);
-            assert!(matches!(
-                refused.step(
-                    &mut mem,
-                    now,
-                    Input::AckRange {
-                        space,
-                        first: 0,
-                        last: 0
-                    }
-                ),
-                Err(Error::Unsent)
-            ));
-        }
-        let before = mem.used(account);
-        machine.step(
-            &mut mem,
-            now,
-            Input::Sent(Packet {
-                space,
-                number: 0,
-                bytes: DATAGRAM,
-                ack_eliciting: true,
-                in_flight: true,
-            }),
-        )?;
-        assert!(mem.used(account) > before);
-    }
-    for space in [Space::Initial, Space::Handshake] {
-        let before = mem.used(account);
-        machine.step(&mut mem, now, Input::Discard(space))?;
-        assert!(mem.used(account) < before);
-        assert!(mem.audit().is_ok());
-    }
-    let charged = mem.used(account);
-    assert!(charged > 0);
-    assert_eq!(mem.close(account), charged);
-    assert_eq!(mem.used(root), mem.used(empty));
-    assert!(mem.audit().is_ok());
-    Ok(())
-}
-
-#[test]
-fn every_space_is_charged_and_discard_returns_its_storage() -> Result<(), Error> {
-    spaces(Mem::heap(4096))
 }
