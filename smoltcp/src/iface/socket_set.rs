@@ -1,15 +1,23 @@
-use alloc::{collections::{BTreeSet, VecDeque}, vec::Vec};
+use alloc::{
+    collections::{BTreeSet, VecDeque},
+    vec::Vec,
+};
 use core::ops::Bound::{Excluded, Unbounded};
 
 use crate::iface::Context;
-use crate::socket::{PollAt, tcp::{NoSegments, SegmentOptions, Socket}};
+use crate::socket::{
+    PollAt,
+    tcp::{NoSegments, SegmentOptions, Socket},
+};
 use crate::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Hash)]
 pub struct SocketHandle(usize);
 
 impl SocketHandle {
-    pub fn index(self) -> usize { self.0 }
+    pub fn index(self) -> usize {
+        self.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -34,16 +42,26 @@ pub struct SocketSet<'a, O = NoSegments> {
 impl<O> Default for SocketSet<'_, O> {
     fn default() -> Self {
         Self {
-            sockets: Vec::new(), dirty: VecDeque::new(), changed: VecDeque::new(),
-            pending: Vec::new(), deadlines: BTreeSet::new(), scheduled: Vec::new(),
-            ready: BTreeSet::new(), served: None,
+            sockets: Vec::new(),
+            dirty: VecDeque::new(),
+            changed: VecDeque::new(),
+            pending: Vec::new(),
+            deadlines: BTreeSet::new(),
+            scheduled: Vec::new(),
+            ready: BTreeSet::new(),
+            served: None,
         }
     }
 }
 
 impl<'a, O: SegmentOptions> SocketSet<'a, O> {
     pub fn add(&mut self, socket: Socket<'a, O>) -> SocketHandle {
-        let handle = if let Some((index, slot)) = self.sockets.iter_mut().enumerate().find(|(_, slot)| slot.is_none()) {
+        let handle = if let Some((index, slot)) = self
+            .sockets
+            .iter_mut()
+            .enumerate()
+            .find(|(_, slot)| slot.is_none())
+        {
             *slot = Some(socket);
             SocketHandle(index)
         } else {
@@ -71,7 +89,9 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
         let socket = self.sockets.get_mut(handle.0)?.take()?;
         self.dirty.retain(|&queued| queued != handle);
         self.acknowledge_changed(handle);
-        if let Some(pending) = self.pending.get_mut(handle.0) { *pending = Pending::default(); }
+        if let Some(pending) = self.pending.get_mut(handle.0) {
+            *pending = Pending::default();
+        }
         self.ready.remove(&handle);
         if let Some(at) = self.scheduled.get_mut(handle.0).and_then(Option::take) {
             self.deadlines.remove(&(at, handle));
@@ -80,7 +100,10 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (SocketHandle, &Socket<'a, O>)> {
-        self.sockets.iter().enumerate().filter_map(|(i, slot)| slot.as_ref().map(|socket| (SocketHandle(i), socket)))
+        self.sockets
+            .iter()
+            .enumerate()
+            .filter_map(|(i, slot)| slot.as_ref().map(|socket| (SocketHandle(i), socket)))
     }
 
     pub fn changed(&self) -> impl ExactSizeIterator<Item = SocketHandle> + '_ {
@@ -88,26 +111,38 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
     }
 
     pub fn order_changed<K: Ord>(&mut self, mut key: impl FnMut(SocketHandle) -> K) {
-        self.changed.make_contiguous().sort_unstable_by_key(|&handle| key(handle));
+        self.changed
+            .make_contiguous()
+            .sort_unstable_by_key(|&handle| key(handle));
     }
 
     pub fn mark_changed(&mut self, handle: SocketHandle) {
-        if self.get(handle).is_none() { return; }
-        if let Some(pending) = self.pending.get_mut(handle.0) && !pending.changed {
+        if self.get(handle).is_none() {
+            return;
+        }
+        if let Some(pending) = self.pending.get_mut(handle.0)
+            && !pending.changed
+        {
             pending.changed = true;
             self.changed.push_back(handle);
         }
     }
 
     pub fn acknowledge_changed(&mut self, handle: SocketHandle) {
-        if let Some(pending) = self.pending.get_mut(handle.0) && pending.changed {
-            if let Some(index) = self.changed.iter().position(|&queued| queued == handle) { self.changed.remove(index); }
+        if let Some(pending) = self.pending.get_mut(handle.0)
+            && pending.changed
+        {
+            if let Some(index) = self.changed.iter().position(|&queued| queued == handle) {
+                self.changed.remove(index);
+            }
             pending.changed = false;
         }
     }
 
     fn mark(&mut self, handle: SocketHandle) {
-        if let Some(pending) = self.pending.get_mut(handle.0) && !pending.dirty {
+        if let Some(pending) = self.pending.get_mut(handle.0)
+            && !pending.dirty
+        {
             pending.dirty = true;
             self.dirty.push_back(handle);
         }
@@ -116,17 +151,36 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
 
     pub fn schedule(&mut self, cx: &mut Context) {
         while let Some(handle) = self.dirty.pop_front() {
-            if let Some(pending) = self.pending.get_mut(handle.0) { pending.dirty = false; }
-            let Some(socket) = self.get(handle) else { continue; };
-            let at = match socket.poll_at(cx) {
-                PollAt::Ingress => { self.ready.remove(&handle); None }
-                PollAt::Time(at) => { self.ready.remove(&handle); Some(at) }
-                PollAt::Now => { self.ready.insert(handle); None }
+            if let Some(pending) = self.pending.get_mut(handle.0) {
+                pending.dirty = false;
+            }
+            let Some(socket) = self.get(handle) else {
+                continue;
             };
-            if let Some(scheduled) = self.scheduled.get_mut(handle.0) && *scheduled != at {
-                if let Some(old) = scheduled.take() { self.deadlines.remove(&(old, handle)); }
+            let at = match socket.poll_at(cx) {
+                PollAt::Ingress => {
+                    self.ready.remove(&handle);
+                    None
+                }
+                PollAt::Time(at) => {
+                    self.ready.remove(&handle);
+                    Some(at)
+                }
+                PollAt::Now => {
+                    self.ready.insert(handle);
+                    None
+                }
+            };
+            if let Some(scheduled) = self.scheduled.get_mut(handle.0)
+                && *scheduled != at
+            {
+                if let Some(old) = scheduled.take() {
+                    self.deadlines.remove(&(old, handle));
+                }
                 *scheduled = at;
-                if let Some(at) = at { self.deadlines.insert((at, handle)); }
+                if let Some(at) = at {
+                    self.deadlines.insert((at, handle));
+                }
             }
         }
     }
@@ -134,27 +188,40 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
     pub fn prepare(&mut self, cx: &mut Context, now: Instant) -> usize {
         self.schedule(cx);
         while let Some(&(at, handle)) = self.deadlines.first() {
-            if at > now { break; }
+            if at > now {
+                break;
+            }
             self.deadlines.pop_first();
-            if let Some(scheduled) = self.scheduled.get_mut(handle.0) { *scheduled = None; }
+            if let Some(scheduled) = self.scheduled.get_mut(handle.0) {
+                *scheduled = None;
+            }
             self.ready.insert(handle);
         }
         self.ready.len()
     }
 
     pub fn next_ready(&self) -> Option<SocketHandle> {
-        self.served.and_then(|after| self.ready.range((Excluded(after), Unbounded)).next())
-            .or_else(|| self.ready.first()).copied()
+        self.served
+            .and_then(|after| self.ready.range((Excluded(after), Unbounded)).next())
+            .or_else(|| self.ready.first())
+            .copied()
     }
 
     pub fn dispatched(&mut self, handle: SocketHandle, blocked: bool) {
-        if !blocked { self.served = Some(handle); }
+        if !blocked {
+            self.served = Some(handle);
+        }
     }
 
-    pub fn finish_egress(&mut self) { self.served = None; }
+    pub fn finish_egress(&mut self) {
+        self.served = None;
+    }
 
     pub fn next_deadline(&self) -> Option<Instant> {
-        if self.ready.is_empty() { self.deadlines.first().map(|&(at, _)| at) }
-        else { Some(Instant::ZERO) }
+        if self.ready.is_empty() {
+            self.deadlines.first().map(|&(at, _)| at)
+        } else {
+            Some(Instant::ZERO)
+        }
     }
 }

@@ -5,12 +5,22 @@ use crate::wire::{Ipv4Address, TcpPacket, TcpSum};
 type TestResult<T = ()> = Result<T, &'static str>;
 
 fn context(seed: u64) -> TestResult<Context> {
-    Context::new(Config { ip_addr: Ipv4Address::new(192, 0, 2, 1).into(), random_seed: seed },
-        1500, Instant::ZERO).ok_or("context")
+    Context::new(
+        Config {
+            ip_addr: Ipv4Address::new(192, 0, 2, 1).into(),
+            random_seed: seed,
+        },
+        1500,
+        Instant::ZERO,
+    )
+    .ok_or("context")
 }
 
 fn socket(capacity: usize) -> Socket<'static> {
-    Socket::new(SocketBuffer::new(vec![0; capacity]), SocketBuffer::new(vec![0; capacity]))
+    Socket::new(
+        SocketBuffer::new(vec![0; capacity]),
+        SocketBuffer::new(vec![0; capacity]),
+    )
 }
 
 fn established(capacity: usize) -> TestResult<(Socket<'static>, Context)> {
@@ -36,19 +46,38 @@ fn established(capacity: usize) -> TestResult<(Socket<'static>, Context)> {
 fn segment<'b, O>(s: &Socket<'_, O>, payload: &'b [u8]) -> TestResult<(IpRepr, TcpRepr<'b>)> {
     let tuple = s.tuple.ok_or("tuple")?;
     let repr = TcpRepr {
-        src_port: tuple.remote.port, dst_port: tuple.local.port,
-        control: TcpControl::None, seq_number: s.remote_seq_no + s.rx_buffer.len(),
-        ack_number: Some(s.local_seq_no), window_len: u16::MAX,
-        window_scale: None, max_seg_size: None, sack_permitted: false,
-        sack_ranges: [None; 3], timestamp: None, extra: &[],
-        layout: crate::wire::OptionLayout::default(), payload,
+        src_port: tuple.remote.port,
+        dst_port: tuple.local.port,
+        control: TcpControl::None,
+        seq_number: s.remote_seq_no + s.rx_buffer.len(),
+        ack_number: Some(s.local_seq_no),
+        window_len: u16::MAX,
+        window_scale: None,
+        max_seg_size: None,
+        sack_permitted: false,
+        sack_ranges: [None; 3],
+        timestamp: None,
+        extra: &[],
+        layout: crate::wire::OptionLayout::default(),
+        payload,
     };
-    let ip = IpRepr::new(tuple.remote.addr, tuple.local.addr, IpProtocol::Tcp, repr.buffer_len(), 64);
+    let ip = IpRepr::new(
+        tuple.remote.addr,
+        tuple.local.addr,
+        IpProtocol::Tcp,
+        repr.buffer_len(),
+        64,
+    );
     Ok((ip, repr))
 }
 
-fn receive<O: SegmentOptions>(s: &mut Socket<'_, O>, cx: &mut Context, payload: &[u8], offset: usize,
-    control: TcpControl) -> TestResult<Option<(IpRepr, TcpRepr<'static>)>> {
+fn receive<O: SegmentOptions>(
+    s: &mut Socket<'_, O>,
+    cx: &mut Context,
+    payload: &[u8],
+    offset: usize,
+    control: TcpControl,
+) -> TestResult<Option<(IpRepr, TcpRepr<'static>)>> {
     let (ip, mut repr) = segment(s, payload)?;
     repr.seq_number += offset;
     repr.control = control;
@@ -62,11 +91,18 @@ fn unread_bytes_survive_abort_and_peek_does_not_consume_them() -> TestResult {
         let input: Vec<_> = (0..count).map(|i| i as u8).collect();
         receive(&mut s, &mut cx, &input, 0, TcpControl::None)?;
         let queued = s.recv_queue();
-        assert!(s.peek(usize::MAX).map_err(|_| "peek")?.iter().eq(input.iter()));
+        assert!(
+            s.peek(usize::MAX)
+                .map_err(|_| "peek")?
+                .iter()
+                .eq(input.iter())
+        );
         assert_eq!(s.recv_queue(), queued);
         s.abort();
         let mut output = vec![0; count];
-        let n = s.recv_slice(&mut output).map_err(|_| "read aborted bytes")?;
+        let n = s
+            .recv_slice(&mut output)
+            .map_err(|_| "read aborted bytes")?;
         assert_eq!(n, input.len());
         assert_eq!(output, input);
     }
@@ -144,7 +180,10 @@ fn bad_active_handshake_acknowledgments_reset_with_any_other_flag() -> TestResul
         assert_eq!(s.state(), State::SynSent);
         s.close();
         let mut sent = false;
-        s.dispatch(&mut cx, |_, _| { sent = true; Ok(()) })?;
+        s.dispatch(&mut cx, |_, _| {
+            sent = true;
+            Ok(())
+        })?;
         assert!(!sent);
     }
     Ok(())
@@ -162,7 +201,14 @@ fn a_second_fin_still_acknowledges_our_finish() -> TestResult {
         repr.control = TcpControl::Fin;
         repr.ack_number = Some(s.local_seq_max);
         s.process(&mut cx, &ip, &repr, &[]);
-        assert_eq!(s.state(), if state == State::LastAck { State::Closed } else { State::TimeWait });
+        assert_eq!(
+            s.state(),
+            if state == State::LastAck {
+                State::Closed
+            } else {
+                State::TimeWait
+            }
+        );
     }
     Ok(())
 }
@@ -196,15 +242,23 @@ fn refused_retransmissions_retain_a_future_retry() -> TestResult {
         let (mut s, mut cx) = established(128)?;
         let input = b"retained through refused retransmission";
         s.send_slice(input).map_err(|_| "write")?;
-        s.dispatch(&mut cx, |_, (_, repr)| { assert_eq!(repr.payload, input); Ok(()) })?;
-        if fast { s.timer.set_for_fast_retransmit(); }
-        else {
-            let PollAt::Time(at) = s.timer.poll_at() else { return Err("retransmission timer"); };
+        s.dispatch(&mut cx, |_, (_, repr)| {
+            assert_eq!(repr.payload, input);
+            Ok(())
+        })?;
+        if fast {
+            s.timer.set_for_fast_retransmit();
+        } else {
+            let PollAt::Time(at) = s.timer.poll_at() else {
+                return Err("retransmission timer");
+            };
             cx.set_now(at);
         }
         let failed: Result<(), ()> = s.dispatch(&mut cx, |_, _| Err(()));
         assert!(failed.is_err());
-        let PollAt::Time(retry) = s.poll_at(&mut cx) else { return Err("future retry"); };
+        let PollAt::Time(retry) = s.poll_at(&mut cx) else {
+            return Err("future retry");
+        };
         assert!(retry > cx.now());
         cx.set_now(retry);
         let mut emitted = false;
@@ -271,16 +325,29 @@ struct Options {
 }
 
 impl SegmentOptions for Options {
-    fn room(&self) -> usize { 4 }
-    fn sent(&mut self, _: &Outgoing<'_>, out: &mut Vec<u8>) { out.extend_from_slice(&[253, 2]); }
+    fn room(&self) -> usize {
+        4
+    }
+    fn sent(&mut self, _: &Outgoing<'_>, out: &mut Vec<u8>) {
+        out.extend_from_slice(&[253, 2]);
+    }
     fn received(&mut self, _: &Incoming<'_>) -> Verdict {
         self.seen = self.seen.saturating_add(1);
-        if self.reject { Verdict::Reset(Vec::new()) } else { Verdict::Acknowledge }
+        if self.reject {
+            Verdict::Reset(Vec::new())
+        } else {
+            Verdict::Acknowledge
+        }
     }
     fn arrived(&mut self, _: u32, data: &[u8], room: usize, out: &mut Vec<u8>) -> Verdict {
-        if self.hold { self.held.extend_from_slice(data); }
-        else { out.extend(data.iter().copied().filter(|byte| *byte != b'x')); }
-        if self.oversized { out.resize(room.saturating_add(1), 0); }
+        if self.hold {
+            self.held.extend_from_slice(data);
+        } else {
+            out.extend(data.iter().copied().filter(|byte| *byte != b'x'));
+        }
+        if self.oversized {
+            out.resize(room.saturating_add(1), 0);
+        }
         Verdict::Take
     }
     fn drain(&mut self, room: usize, out: &mut Vec<u8>) -> Verdict {
@@ -293,19 +360,31 @@ impl SegmentOptions for Options {
 #[test]
 fn typed_hooks_filter_bytes_and_survive_independent_cloning() -> TestResult {
     let (plain, mut cx) = established(64)?;
-    let mut s = plain.with_options(Some(Options::default())).map_err(|_| "options")?;
+    let mut s = plain
+        .with_options(Some(Options::default()))
+        .map_err(|_| "options")?;
     let input = b"axbxcxd";
     receive(&mut s, &mut cx, input, 0, TcpControl::None)?;
     let mut copy = s.clone();
     let mut output = [0; 16];
     let n = copy.recv_slice(&mut output).map_err(|_| "read clone")?;
-    assert!(output.get(..n).ok_or("output")?.iter().copied().eq(input.iter().copied().filter(|byte| *byte != b'x')));
+    assert!(
+        output
+            .get(..n)
+            .ok_or("output")?
+            .iter()
+            .copied()
+            .eq(input.iter().copied().filter(|byte| *byte != b'x'))
+    );
     assert!(s.can_recv());
     assert!(!copy.can_recv());
     copy.abort();
     assert_eq!(s.state(), State::Established);
     s.dispatch(&mut cx, |_, (_, repr)| {
-        assert!(crate::wire::TcpOptions::new(repr.extra).any(|option| matches!(option, Ok(TcpOption::Unknown { kind: 253, .. }))));
+        assert!(
+            crate::wire::TcpOptions::new(repr.extra)
+                .any(|option| matches!(option, Ok(TcpOption::Unknown { kind: 253, .. })))
+        );
         Ok(())
     })?;
     Ok(())
@@ -315,7 +394,9 @@ fn typed_hooks_filter_bytes_and_survive_independent_cloning() -> TestResult {
 fn hooks_reset_on_oversized_output_and_discard_rejected_unread_bytes() -> TestResult {
     for oversized in [false, true] {
         let (plain, mut cx) = established(64)?;
-        let mut s = plain.with_options(Some(Options::default())).map_err(|_| "options")?;
+        let mut s = plain
+            .with_options(Some(Options::default()))
+            .map_err(|_| "options")?;
         receive(&mut s, &mut cx, b"readable", 0, TcpControl::None)?;
         assert!(s.can_recv());
         let options = s.segment_options.as_mut().ok_or("installed options")?;
@@ -332,7 +413,12 @@ fn hooks_reset_on_oversized_output_and_discard_rejected_unread_bytes() -> TestRe
 fn reads_release_held_hook_bytes_without_a_peer_segment() -> TestResult {
     let (mut plain, mut cx) = established(16)?;
     receive(&mut plain, &mut cx, b"ready", 0, TcpControl::None)?;
-    let mut s = plain.with_options(Some(Options { hold: true, ..Options::default() })).map_err(|_| "options")?;
+    let mut s = plain
+        .with_options(Some(Options {
+            hold: true,
+            ..Options::default()
+        }))
+        .map_err(|_| "options")?;
     let held = b"held";
     receive(&mut s, &mut cx, held, 0, TcpControl::None)?;
     let mut ready = [0; 5];
@@ -356,7 +442,10 @@ fn a_cloned_socket_keeps_ready_pending_and_unacknowledged_bytes() -> TestResult 
     copy.recv_slice(&mut [0; 5]).map_err(|_| "copy read")?;
     assert!(s.can_recv());
     assert!(copy.has_pending_recv() && s.has_pending_recv());
-    copy.dispatch(&mut copied_context, |_, (_, repr)| { assert_eq!(repr.payload, input); Ok(()) })?;
+    copy.dispatch(&mut copied_context, |_, (_, repr)| {
+        assert_eq!(repr.payload, input);
+        Ok(())
+    })?;
     assert_eq!(s.flight_size(), 0);
     assert!(copy.flight_size() > s.flight_size());
     Ok(())
@@ -366,7 +455,10 @@ fn a_cloned_socket_keeps_ready_pending_and_unacknowledged_bytes() -> TestResult 
 fn socket_observations_are_unique_and_removed_slots_have_no_pending_work() -> TestResult {
     let mut set = SocketSet::default();
     let handle = set.add(socket(64));
-    for _ in 0..8 { set.mark_changed(handle); set.get_mut(handle).ok_or("socket")?; }
+    for _ in 0..8 {
+        set.mark_changed(handle);
+        set.get_mut(handle).ok_or("socket")?;
+    }
     assert_eq!(set.changed().count(), set.iter().count());
     set.acknowledge_changed(handle);
     assert!(set.changed().next().is_none());
@@ -384,7 +476,11 @@ fn socket_observations_are_unique_and_removed_slots_have_no_pending_work() -> Te
 fn ready_sockets_rotate_under_backpressure_and_restart_in_slot_order() -> TestResult {
     let mut cx = context(91)?;
     let mut set = SocketSet::default();
-    for _ in 0..4 { let (mut s, _) = established(64)?; s.abort(); set.add(s); }
+    for _ in 0..4 {
+        let (mut s, _) = established(64)?;
+        s.abort();
+        set.add(s);
+    }
     assert_eq!(set.prepare(&mut cx, Instant::ZERO), set.iter().count());
     let first = set.next_ready().ok_or("first")?;
     set.dispatched(first, true);
@@ -401,8 +497,12 @@ fn ready_sockets_rotate_under_backpressure_and_restart_in_slot_order() -> TestRe
     Ok(())
 }
 
-fn deliver(source: &mut Socket<'_>, destination: &mut Socket<'_>,
-    source_context: &mut Context, destination_context: &mut Context) -> TestResult<bool> {
+fn deliver(
+    source: &mut Socket<'_>,
+    destination: &mut Socket<'_>,
+    source_context: &mut Context,
+    destination_context: &mut Context,
+) -> TestResult<bool> {
     let mut emitted = false;
     let mut reply = None;
     source.dispatch(source_context, |_, (ip, repr)| {
@@ -410,16 +510,23 @@ fn deliver(source: &mut Socket<'_>, destination: &mut Socket<'_>,
         let mut bytes = vec![0; ip.buffer_len()];
         let (header, payload) = bytes.split_at_mut(ip.header_len());
         ip.emit(header);
-        repr.emit(&mut TcpPacket::new_unchecked(payload), &ip.src_addr(), &ip.dst_addr());
+        repr.emit(
+            &mut TcpPacket::new_unchecked(payload),
+            &ip.src_addr(),
+            &ip.dst_addr(),
+        );
         let parsed_ip = IpRepr::parse(&bytes).map_err(|_| "IP parse")?;
         let payload = bytes.get(parsed_ip.header_len()..).ok_or("TCP bytes")?;
         let packet = TcpPacket::new_checked(payload).map_err(|_| "TCP packet")?;
-        let parsed = TcpRepr::parse(&packet, &parsed_ip.src_addr(), &parsed_ip.dst_addr()).map_err(|_| "TCP parse")?;
+        let parsed = TcpRepr::parse(&packet, &parsed_ip.src_addr(), &parsed_ip.dst_addr())
+            .map_err(|_| "TCP parse")?;
         assert!(destination.accepts(destination_context, &parsed_ip, &parsed));
         reply = destination.process(destination_context, &parsed_ip, &parsed, packet.options());
         Ok(())
     })?;
-    if let Some((ip, repr)) = reply { source.process(source_context, &ip, &repr, repr.extra); }
+    if let Some((ip, repr)) = reply {
+        source.process(source_context, &ip, &repr, repr.extra);
+    }
     Ok(emitted)
 }
 
@@ -436,22 +543,54 @@ fn literal_ports_complete_handshakes_transfer_bytes_and_close() -> TestResult {
             client.set_ack_delay(None);
             server.set_ack_delay(None);
             server.listen(remote).map_err(|_| "listen")?;
-            client.connect(&mut client_context, remote, local).map_err(|_| "connect")?;
-            assert!(deliver(&mut client, &mut server, &mut client_context, &mut server_context)?);
-            assert!(deliver(&mut server, &mut client, &mut server_context, &mut client_context)?);
-            assert!(deliver(&mut client, &mut server, &mut client_context, &mut server_context)?);
+            client
+                .connect(&mut client_context, remote, local)
+                .map_err(|_| "connect")?;
+            assert!(deliver(
+                &mut client,
+                &mut server,
+                &mut client_context,
+                &mut server_context
+            )?);
+            assert!(deliver(
+                &mut server,
+                &mut client,
+                &mut server_context,
+                &mut client_context
+            )?);
+            assert!(deliver(
+                &mut client,
+                &mut server,
+                &mut client_context,
+                &mut server_context
+            )?);
             assert_eq!(client.state(), State::Established);
             assert_eq!(server.state(), State::Established);
             let input: Vec<_> = (0..257).map(|i| i as u8).collect();
             assert_eq!(client.send_slice(&input).map_err(|_| "write")?, input.len());
-            deliver(&mut client, &mut server, &mut client_context, &mut server_context)?;
-            deliver(&mut server, &mut client, &mut server_context, &mut client_context)?;
+            deliver(
+                &mut client,
+                &mut server,
+                &mut client_context,
+                &mut server_context,
+            )?;
+            deliver(
+                &mut server,
+                &mut client,
+                &mut server_context,
+                &mut client_context,
+            )?;
             let mut output = vec![0; input.len()];
             server.recv_slice(&mut output).map_err(|_| "read")?;
             assert_eq!(output, input);
             assert_eq!(client.send_queue(), 0);
             client.close();
-            deliver(&mut client, &mut server, &mut client_context, &mut server_context)?;
+            deliver(
+                &mut client,
+                &mut server,
+                &mut client_context,
+                &mut server_context,
+            )?;
             assert_eq!(server.state(), State::CloseWait);
             assert_eq!(server.recv_slice(&mut output), Err(RecvError::Finished));
         }
@@ -465,9 +604,13 @@ fn small_syn_windows_do_not_cause_repeated_syn_acknowledgments() -> TestResult {
     let tuple = s.tuple.ok_or("tuple")?;
     s.forget();
     s.listen(tuple.local).map_err(|_| "listen")?;
-    s.set_settings(Settings { syn_window: Some(16), ..Settings::default() });
+    s.set_settings(Settings {
+        syn_window: Some(16),
+        ..Settings::default()
+    });
     let mut peer = socket(128);
-    peer.connect(&mut cx, tuple.local, tuple.remote).map_err(|_| "connect")?;
+    peer.connect(&mut cx, tuple.local, tuple.remote)
+        .map_err(|_| "connect")?;
     let mut peer_context = context(11)?;
     deliver(&mut peer, &mut s, &mut peer_context, &mut cx)?;
     let mut sent = false;
@@ -484,28 +627,44 @@ fn small_syn_windows_do_not_cause_repeated_syn_acknowledgments() -> TestResult {
 
 #[test]
 fn configured_hop_limit_identification_mss_and_options_reach_the_wire() -> TestResult {
-    for mss in [SynMss::Interface, SynMss::Fixed(900), SynMss::Peer { max: 1200 }] {
+    for mss in [
+        SynMss::Interface,
+        SynMss::Fixed(900),
+        SynMss::Peer { max: 1200 },
+    ] {
         let (mut s, mut cx) = established(128)?;
         let tuple = s.tuple.ok_or("tuple")?;
         s.forget();
         s.set_syn_mss(mss);
         s.set_hop_limit(Some(43));
         s.set_ipv4_identification(u16::MAX);
-        s.connect(&mut cx, tuple.remote, tuple.local).map_err(|_| "connect")?;
-        let options = [TcpOption::Unknown { kind: 253, data: b"hi" }];
+        s.connect(&mut cx, tuple.remote, tuple.local)
+            .map_err(|_| "connect")?;
+        let options = [TcpOption::Unknown {
+            kind: 253,
+            data: b"hi",
+        }];
         s.set_syn_options(&options).map_err(|_| "options")?;
         let hop_limit = s.hop_limit;
         s.dispatch(&mut cx, |_, (ip, repr)| {
-            let IpRepr::Ipv4(ip) = ip else { return Err("IPv4"); };
+            let IpRepr::Ipv4(ip) = ip else {
+                return Err("IPv4");
+            };
             assert_eq!(Some(ip.hop_limit), hop_limit);
             assert_eq!(ip.identification, u16::MAX);
             let advertised = repr.max_seg_size.ok_or("MSS")?;
             match mss {
                 SynMss::Fixed(value) => assert_eq!(advertised, value),
                 SynMss::Peer { max } => assert!(advertised <= max),
-                SynMss::Interface => assert!(usize::from(advertised) + ip.buffer_len() + TCP_HEADER_LEN <= 1500),
+                SynMss::Interface => {
+                    assert!(usize::from(advertised) + ip.buffer_len() + TCP_HEADER_LEN <= 1500)
+                }
             }
-            assert!(TcpOptions::new(repr.extra).map(|option| option.ok()).eq(options.into_iter().map(Some)));
+            assert!(
+                TcpOptions::new(repr.extra)
+                    .map(|option| option.ok())
+                    .eq(options.into_iter().map(Some))
+            );
             Ok(())
         })?;
         assert_eq!(s.ipv4_identification, Some(0));
@@ -521,9 +680,14 @@ fn packet_checksums_reject_mutation_and_extensions_can_be_ignored() -> TestResul
     repr.window_scale = Some(7);
     repr.sack_permitted = true;
     let mut bytes = vec![0; repr.buffer_len()];
-    repr.emit(&mut TcpPacket::new_unchecked(&mut bytes), &ip.src_addr(), &ip.dst_addr());
+    repr.emit(
+        &mut TcpPacket::new_unchecked(&mut bytes),
+        &ip.src_addr(),
+        &ip.dst_addr(),
+    );
     let packet = TcpPacket::new_checked(&bytes).map_err(|_| "packet")?;
-    let mut parsed = TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr()).map_err(|_| "checksum")?;
+    let mut parsed =
+        TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr()).map_err(|_| "checksum")?;
     assert_eq!(parsed.payload, input);
     parsed.ignore_extensions(false, false);
     assert!(parsed.window_scale.is_none() && !parsed.sack_permitted);
@@ -531,7 +695,16 @@ fn packet_checksums_reject_mutation_and_extensions_can_be_ignored() -> TestResul
     *bytes.last_mut().ok_or("payload")? ^= 1;
     let packet = TcpPacket::new_checked(&bytes).map_err(|_| "mutated packet")?;
     assert!(TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr()).is_err());
-    assert!(TcpRepr::parse_with(&packet, &ip.src_addr(), &ip.dst_addr(), false, TcpSum::Check).is_err());
+    assert!(
+        TcpRepr::parse_with(
+            &packet,
+            &ip.src_addr(),
+            &ip.dst_addr(),
+            false,
+            TcpSum::Check
+        )
+        .is_err()
+    );
     let mut header = vec![0; ip.header_len()];
     ip.emit(&mut header);
     assert!(IpRepr::parse(&header).is_err());
@@ -545,14 +718,31 @@ fn packet_checksums_reject_mutation_and_extensions_can_be_ignored() -> TestResul
 
 #[test]
 fn exact_resets_close_synchronized_states_and_restore_passive_listeners() -> TestResult {
-    for state in [State::SynReceived, State::Established, State::FinWait1, State::FinWait2,
-        State::CloseWait, State::Closing, State::LastAck, State::TimeWait] {
+    for state in [
+        State::SynReceived,
+        State::Established,
+        State::FinWait1,
+        State::FinWait2,
+        State::CloseWait,
+        State::Closing,
+        State::LastAck,
+        State::TimeWait,
+    ] {
         let (mut s, mut cx) = established(64)?;
         let local = s.local_endpoint().ok_or("local")?;
         s.state = state;
-        if state == State::SynReceived { s.listen_endpoint = Some(local.into()); }
+        if state == State::SynReceived {
+            s.listen_endpoint = Some(local.into());
+        }
         receive(&mut s, &mut cx, &[], 0, TcpControl::Rst)?;
-        assert_eq!(s.state(), if state == State::SynReceived { State::Listen } else { State::Closed });
+        assert_eq!(
+            s.state(),
+            if state == State::SynReceived {
+                State::Listen
+            } else {
+                State::Closed
+            }
+        );
     }
     Ok(())
 }
@@ -584,36 +774,88 @@ fn window_reopening_resends_the_bytes_a_closed_window_may_have_refused() -> Test
 fn a_socket_cloned_from_borrowed_storage_owns_independent_bytes() -> TestResult {
     let mut receive_storage = [0; 32];
     let mut send_storage = [0; 32];
-    let mut original = Socket::new(SocketBuffer::new(&mut receive_storage[..]), SocketBuffer::new(&mut send_storage[..]));
+    let mut original = Socket::new(
+        SocketBuffer::new(&mut receive_storage[..]),
+        SocketBuffer::new(&mut send_storage[..]),
+    );
     let input = b"independent";
     assert_eq!(original.rx_buffer.enqueue_slice(input), input.len());
     let mut copy = original.clone();
     original.rx_buffer.clear();
-    assert_eq!(original.rx_buffer.enqueue_slice(&[0xff; 32]), original.recv_capacity());
+    assert_eq!(
+        original.rx_buffer.enqueue_slice(&[0xff; 32]),
+        original.recv_capacity()
+    );
     let mut out = [0; 32];
     let count = copy.rx_buffer.dequeue_slice(&mut out);
-    assert!(out.get(..count).ok_or("copied bytes")?.iter().eq(input.iter()));
+    assert!(
+        out.get(..count)
+            .ok_or("copied bytes")?
+            .iter()
+            .eq(input.iter())
+    );
     Ok(())
 }
 
 #[test]
 fn ipv6_packets_transfer_bytes_with_their_own_pseudo_header() -> TestResult {
     let local = IpEndpoint::new(core::net::Ipv6Addr::LOCALHOST.into(), 80);
-    let remote = IpEndpoint::new(core::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2).into(), 1234);
+    let remote = IpEndpoint::new(
+        core::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2).into(),
+        1234,
+    );
     let mut client = socket(128);
     let mut server = socket(128);
-    let mut client_context = Context::new(Config { ip_addr: local.addr, random_seed: 19 }, 1280, Instant::ZERO).ok_or("client context")?;
-    let mut server_context = Context::new(Config { ip_addr: remote.addr, random_seed: 71 }, 1280, Instant::ZERO).ok_or("server context")?;
+    let mut client_context = Context::new(
+        Config {
+            ip_addr: local.addr,
+            random_seed: 19,
+        },
+        1280,
+        Instant::ZERO,
+    )
+    .ok_or("client context")?;
+    let mut server_context = Context::new(
+        Config {
+            ip_addr: remote.addr,
+            random_seed: 71,
+        },
+        1280,
+        Instant::ZERO,
+    )
+    .ok_or("server context")?;
     client.set_ack_delay(None);
     server.set_ack_delay(None);
     server.listen(remote).map_err(|_| "listen")?;
-    client.connect(&mut client_context, remote, local).map_err(|_| "connect")?;
-    deliver(&mut client, &mut server, &mut client_context, &mut server_context)?;
-    deliver(&mut server, &mut client, &mut server_context, &mut client_context)?;
-    deliver(&mut client, &mut server, &mut client_context, &mut server_context)?;
+    client
+        .connect(&mut client_context, remote, local)
+        .map_err(|_| "connect")?;
+    deliver(
+        &mut client,
+        &mut server,
+        &mut client_context,
+        &mut server_context,
+    )?;
+    deliver(
+        &mut server,
+        &mut client,
+        &mut server_context,
+        &mut client_context,
+    )?;
+    deliver(
+        &mut client,
+        &mut server,
+        &mut client_context,
+        &mut server_context,
+    )?;
     let input = b"IPv6 payload";
     client.send_slice(input).map_err(|_| "write")?;
-    deliver(&mut client, &mut server, &mut client_context, &mut server_context)?;
+    deliver(
+        &mut client,
+        &mut server,
+        &mut client_context,
+        &mut server_context,
+    )?;
     let mut output = [0; 128];
     let count = server.recv_slice(&mut output).map_err(|_| "read")?;
     assert!(output.get(..count).ok_or("bytes")?.iter().eq(input.iter()));
@@ -631,7 +873,11 @@ fn overlapping_retransmissions_preserve_the_first_retained_copy() -> TestResult 
     let mut output = vec![0; later.len()];
     s.recv_slice(&mut output).map_err(|_| "read")?;
     let expected = later.iter().copied().enumerate().map(|(index, byte)| {
-        index.checked_sub(offset).and_then(|at| first.get(at)).copied().unwrap_or(byte)
+        index
+            .checked_sub(offset)
+            .and_then(|at| first.get(at))
+            .copied()
+            .unwrap_or(byte)
     });
     assert!(output.iter().copied().eq(expected));
     Ok(())

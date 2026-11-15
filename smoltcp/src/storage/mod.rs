@@ -5,4 +5,3 @@ mod ring_buffer;
 
 pub(crate) use self::assembler::Assembler;
 pub(crate) use self::ring_buffer::RingBuffer;
-

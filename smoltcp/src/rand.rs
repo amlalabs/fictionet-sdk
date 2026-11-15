@@ -20,5 +20,4 @@ impl Rand {
         let shift = 29 - (s >> 61);
         (s >> shift) as u32
     }
-
 }
