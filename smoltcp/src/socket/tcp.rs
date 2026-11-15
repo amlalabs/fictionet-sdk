@@ -959,9 +959,16 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// Resets the connection, as [`abort`](Socket::abort) does, with a RST
     /// that carries `options`, whole options encoded with
     /// [`encode_options`].
-    pub fn abort_with(&mut self, options: Vec<u8>) {
+    pub fn abort_with(&mut self, options: Vec<u8>) -> Result<(), SynOptionsError> {
+        if options.len() > TCP_OPTIONS_MAX_LEN {
+            return Err(SynOptionsError::TooLong);
+        }
+        if TcpOptions::new(&options).any(|option| option.is_err() || matches!(option, Ok(TcpOption::EndOfList))) {
+            return Err(SynOptionsError::Unreadable);
+        }
         self.rst_options = Some(options);
         self.abort();
+        Ok(())
     }
 
     /// A copy of the bytes received and not yet read.
@@ -1049,7 +1056,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 self.rx_buffer.clear();
                 self.assembler = Assembler::new();
                 self.rx_fin_received = false;
-                self.abort_with(options);
+                if self.abort_with(options).is_err() { self.abort(); }
                 true
             }
         }
@@ -1684,6 +1691,27 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         }
 
         (ip_reply_repr, reply_repr)
+    }
+
+    /// Forms a reset carrying the listener's encoded options.
+    pub fn rst_reply_with<'b>(
+        ip_repr: &IpRepr,
+        repr: &TcpRepr,
+        options: &'b [u8],
+    ) -> Result<(IpRepr, TcpRepr<'b>), SynOptionsError> {
+        if options.len() > TCP_OPTIONS_MAX_LEN { return Err(SynOptionsError::TooLong); }
+        if TcpOptions::new(options).any(|option| option.is_err() || matches!(option, Ok(TcpOption::EndOfList))) {
+            return Err(SynOptionsError::Unreadable);
+        }
+        let (mut ip, mut reply) = Self::rst_reply(ip_repr, repr);
+        reply.extra = options;
+        ip.set_payload_len(reply.buffer_len());
+        Ok((ip, reply))
+    }
+
+    /// Closes a refused handshake without sending a segment.
+    pub fn forget(&mut self) {
+        self.reset();
     }
 
     fn ack_reply(
