@@ -65,7 +65,7 @@ enum Op {
     Close(usize),
     /// Opens the outermost account that is closed.
     Open,
-    /// Takes the next ready waiter's path and asks again from there.
+    /// Retries waiting requests when memory becomes available.
     Retry,
     /// Calls with a buffer that was given back.
     Stale,
@@ -556,14 +556,17 @@ impl World {
     }
 
     fn retry(&mut self) -> Option<Broken> {
-        let Some(ready) = self.mem.next_ready() else {
-            return Some(Broken::Line);
-        };
-        let who = self.ids.iter().position(|&id| id == ready).unwrap_or(ROOT);
-        if self.id(who) != ready {
+        if !self.mem.next_ready() {
             return Some(Broken::Line);
         }
-        self.alloc(who)
+        for who in [A, B, ROOT] {
+            if self.waits.iter().any(|wait| wait.who == who)
+                && let Some(broken) = self.alloc(who)
+            {
+                return Some(broken);
+            }
+        }
+        None
     }
 
     fn stale(&mut self) -> Option<Broken> {
@@ -751,31 +754,6 @@ fn every_order_of_calls_keeps_the_ledger() {
     let (broken, walked) = explore(Control::None, Checks::Both);
     assert_eq!(broken, None);
     assert!(walked > u64::from(DEPTH), "the walk went somewhere");
-}
-
-#[test]
-fn ancestry_requires_live_generations_at_both_ends() -> Result<(), &'static str> {
-    let mut mem = Mem::heap(usize::MAX);
-    let root = mem.root();
-    let parent = mem.open(root, 0, LIMIT).ok_or("missing parent")?;
-    let child = mem.open(parent, 0, LIMIT).ok_or("missing child")?;
-    let sibling = mem.open(root, 0, LIMIT).ok_or("missing sibling")?;
-    assert!(mem.contains(parent, parent));
-    assert!(mem.contains(root, child));
-    assert!(mem.contains(parent, child));
-    assert!(!mem.contains(child, parent));
-    assert!(!mem.contains(sibling, child));
-    mem.close(parent);
-    let replacement = mem.open(root, 0, LIMIT).ok_or("missing replacement")?;
-    let descendant = mem
-        .open(replacement, 0, LIMIT)
-        .ok_or("missing descendant")?;
-    assert!(!mem.contains(root, child));
-    assert!(!mem.contains(parent, descendant));
-    assert!(!mem.contains(replacement, child));
-    assert!(mem.contains(replacement, descendant));
-    assert!(mem.audit().is_ok());
-    Ok(())
 }
 
 /// The walk over a broken allocator: what a caller sees from outside

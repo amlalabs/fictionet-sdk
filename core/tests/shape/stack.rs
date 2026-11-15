@@ -520,7 +520,7 @@ impl Machine for Framer {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(Bytes::Data(data))) => self.lengths.feed(mem, cx, data),
-            Input::Retry(_) => self.lengths.retry(mem, cx),
+            Input::Retry => self.lengths.retry(mem, cx),
             Input::PullUp(_) => {
                 if let Some((_, message)) = self.lengths.pop(mem, cx) {
                     gave = Gave::Up(Rise::Item(message));
@@ -540,6 +540,7 @@ impl Machine for Framer {
         Output {
             gave,
             next: Next {
+                wait: self.lengths.need.is_some(),
                 below: self.lengths.below(),
                 above: self.lengths.above(),
                 ..Next::IDLE
@@ -569,7 +570,7 @@ impl Machine for Tunnel {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(Bytes::Data(data))) => self.lengths.feed(mem, cx, data),
-            Input::Retry(_) => self.lengths.retry(mem, cx),
+            Input::Retry => self.lengths.retry(mem, cx),
             Input::PullUp(_) => {
                 if let Some((addr, data)) = self.lengths.pop(mem, cx) {
                     let mut packet = Packet::new(addr);
@@ -605,6 +606,7 @@ impl Machine for Tunnel {
         Output {
             gave,
             next: Next {
+                wait: self.lengths.need.is_some(),
                 below: self.lengths.below(),
                 above: self.lengths.above(),
                 ..Next::IDLE
