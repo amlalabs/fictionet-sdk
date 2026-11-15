@@ -276,7 +276,7 @@ layout! {
     /// carries. The header's length is worked out from the PDU, so it is
     /// not kept.
     pub struct Frame else Error {
-        /// Chosen by the client and copied into the reply, so it can match
+        /// Set by the client and copied into the reply, so it can match
         /// replies to requests.
         transaction: u16 be,
         /// The protocol identifier, which is always 0.

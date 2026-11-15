@@ -16,9 +16,11 @@
 
 mod kit;
 
-use fictionet_core::{Cx, Either, Over, Rise, Then};
+use fictionet_core::{
+    Cx, Either, Fork, In, Input, Machine, Mem, Never, Next, Out, Output, Over, Rise, Then,
+};
 
-use kit::{Broke, Found, Hushed, Make, OneLine, Pipe, TwoKeys, Up, World, explore};
+use kit::{Broke, Found, Hushed, Look, Make, Note, OneLine, Pipe, TwoKeys, Up, World, explore};
 
 /// A case: the walk finds no state that breaks the property, and it
 /// reaches states the property is about.
@@ -99,36 +101,62 @@ fn a_part_that_hides_what_it_holds_is_caught() {
     breaks(&OneLine::new(faulty, 3, 0), 9, Broke::Restless);
 }
 
-type Choice = fn(&Up, &Cx) -> Option<Either<Stack, Pipe>>;
-type Chooses = Over<Either<Stack, Pipe, Choice>, Pipe>;
+/// Consumes the selecting fact while numbers remain owned by the pipe below.
+#[derive(Default, Fork)]
+struct First {
+    note: Option<Note>,
+}
+
+impl Machine for First {
+    type FromBelow = Up;
+    type ToBelow = u32;
+    type FromAbove = u32;
+    type ToAbove = Up;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        if let Input::Below(Rise::Fact(note)) = input {
+            self.note = Some(note);
+        }
+        Output::of(Next {
+            done: self.note.is_some(),
+            ..Next::IDLE
+        })
+    }
+}
+
+impl Look for First {
+    fn pipes<'a>(&'a self, _into: &mut Vec<&'a Pipe>) {}
+}
+
+type Choice = fn(First, &Cx) -> Either<Stack, Pipe>;
+type Chooses = Over<Then<First, Either<Stack, Pipe>, Choice>, Pipe>;
 
 /// The first fact chooses: a stack for an even fact, a pipe for an odd.
-fn by_fact(item: &Up, _cx: &Cx) -> Option<Either<Stack, Pipe>> {
-    let Rise::Fact(note) = item else {
-        return None;
-    };
-    Some(if note % 2 == 0 {
+fn by_fact(first: First, _cx: &Cx) -> Either<Stack, Pipe> {
+    if first.note.is_some_and(|note| note % 2 == 0) {
         Either::A(stack())
     } else {
         Either::B(Pipe::new(2))
-    })
+    }
 }
 
-/// Until its fact comes an `Either` takes nothing, and the fact that
-/// chooses is used up by the choice. So the numbers that went in before
-/// that fact wait below, and all of them come out above after it.
+/// Numbers stay below until the first machine consumes the selecting fact.
+/// Both arms must deliver every remaining item in order.
 #[test]
 fn either_takes_nothing_until_it_chooses_and_then_loses_nothing() {
-    let root: Chooses = Over::new(Either::Open(by_fact as Choice), Pipe::new(3));
+    let root: Chooses = Over::new(Then::new(First::default(), by_fact as Choice), Pipe::new(3));
     holds(&OneLine::new(root, 3, 0).chooses(), 9);
 }
 
 #[test]
 fn an_arm_that_gives_out_of_order_is_caught() {
-    fn faulty(_item: &Up, _cx: &Cx) -> Option<Either<Stack, Pipe>> {
-        Some(Either::B(Pipe::new(2).newest_first()))
+    fn faulty(_first: First, _cx: &Cx) -> Either<Stack, Pipe> {
+        Either::B(Pipe::new(2).newest_first())
     }
-    let root: Chooses = Over::new(Either::Open(faulty as Choice), Pipe::new(3));
+    let root: Chooses = Over::new(Then::new(First::default(), faulty as Choice), Pipe::new(3));
     breaks(&OneLine::new(root, 4, 0).chooses(), 9, Broke::Order);
 }
 

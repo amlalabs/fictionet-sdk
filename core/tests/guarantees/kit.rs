@@ -228,12 +228,11 @@ impl<U: Machine + Look, L: Machine + Look> Look for Over<U, L> {
     }
 }
 
-impl<A: Look, B: Look, C> Look for Either<A, B, C> {
+impl<A: Look, B: Look> Look for Either<A, B> {
     fn pipes<'a>(&'a self, into: &mut Vec<&'a Pipe>) {
         match self {
             Either::A(a) => a.pipes(into),
             Either::B(b) => b.pipes(into),
-            Either::Open(_) => {}
         }
     }
 }

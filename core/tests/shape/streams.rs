@@ -1,8 +1,11 @@
 //! Streams whose buffers are handed over, and the two compositions that
 //! build the machine they go on with: `Then` from the machine that
-//! finished, `Either` from the facts.
+//! finished, including an `Either` selected from the facts.
 
-use fictionet_core::{Cx, Driver, Either, Mem, Over, Rise, Size, Then, stream};
+use fictionet_core::{
+    Cx, Driver, Either, Fork, In, Input, Machine, Mem, Never, Next, Out, Output, Over, Rise, Size,
+    Then, messages, stream,
+};
 
 use crate::machines::{Carry, Greeter, Mirror, Sink, Sniff};
 use crate::send;
@@ -71,71 +74,151 @@ fn until_the_first_machine_finishes_the_second_does_not_exist() {
     assert!(world.root.upper.second().is_none());
 }
 
-type Choice = fn(&stream::Up<Note>, &Cx) -> Option<Either<Mirror, Sink>>;
-type Chooses = Over<Either<Mirror, Sink, Choice>, Over<Sniff, Carry>>;
+/// Collects a first-byte fact without taking ownership of stream bytes.
+#[derive(Default, Fork)]
+struct First {
+    byte: Option<Note>,
+    ready: bool,
+}
 
-/// An echo for a stream whose first byte is odd, and a sink for one whose
-/// first byte is even. Each is made knowing that byte.
-fn by_first(item: &stream::Up<Note>, _cx: &Cx) -> Option<Either<Mirror, Sink>> {
-    let Rise::Fact(first) = item else {
-        return None;
-    };
-    Some(if first % 2 == 1 {
-        Either::A(Mirror::told(*first))
-    } else {
-        Either::B(Sink::told(*first))
-    })
+impl Machine for First {
+    type FromBelow = stream::Up<Note>;
+    type ToBelow = stream::Down;
+    type FromAbove = messages::Down<Never>;
+    type ToAbove = messages::Up<Never, Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        if let Input::Below(Rise::Fact(byte)) = input {
+            self.byte = Some(byte);
+        }
+        Output::of(Next {
+            done: self.ready && self.byte.is_some(),
+            ..Next::IDLE
+        })
+    }
+}
+
+type Choice = fn(First, &Cx) -> Either<Mirror, Sink>;
+type Chooses = Over<Then<First, Either<Mirror, Sink>, Choice>, Over<Sniff, Carry>>;
+
+#[test]
+fn a_delayed_arm_owns_the_unused_remainder_of_the_selecting_buffer() {
+    fn after_line(first: Greeter, _cx: &Cx) -> Either<Mirror, Mirror> {
+        let byte = first.line.first().copied();
+        let mut mirror = Mirror::with(first.rest());
+        mirror.first = byte;
+        if byte.is_some_and(|byte| byte % 2 == 1) {
+            Either::A(mirror)
+        } else {
+            Either::B(mirror)
+        }
+    }
+
+    for byte in 0..=u8::MAX {
+        let line = [byte, b'\n'];
+        let payload = [byte, 1, 2, 3, 4];
+        let sent = [line.as_slice(), payload.as_slice()].concat();
+        for cut in 0..=sent.len() {
+            let (head, tail) = sent.split_at(cut);
+            let first = Then::new(Greeter::default(), after_line);
+            let mut world = Driver::new(Over::new(first, Carry::default()), Mem::heap(1 << 16));
+            let back = send(&mut world, &[head.to_vec(), tail.to_vec()]);
+            // A newline in the selecting byte ends the line immediately.
+            let rest = if byte == b'\n' {
+                &sent[1..]
+            } else {
+                payload.as_slice()
+            };
+            assert_eq!(back.concat(), rest, "the owned remainder is delivered once");
+            match world.root.upper.second() {
+                Some(Either::A(mirror)) => {
+                    assert!(byte % 2 == 1);
+                    assert_eq!(mirror.first, Some(byte));
+                }
+                Some(Either::B(mirror)) => {
+                    assert!(byte % 2 == 0);
+                    assert_eq!(mirror.first, Some(byte));
+                }
+                None => assert!(world.root.upper.second().is_some()),
+            }
+            assert!(world.mem.used(world.mem.root()) == 0);
+            assert!(world.mem.audit().is_ok());
+        }
+    }
+}
+
+/// Only the selected arm is constructed, with the fact collected by the first machine.
+fn by_first(first: First, _cx: &Cx) -> Either<Mirror, Sink> {
+    match first.byte {
+        Some(byte) if byte % 2 == 1 => Either::A(Mirror::told(byte)),
+        Some(byte) => Either::B(Sink::told(byte)),
+        None => Either::B(Sink::default()),
+    }
 }
 
 fn chooses() -> Driver<Chooses> {
     let root = Over::new(
-        Either::Open(by_first as Choice),
+        Then::new(
+            First {
+                ready: true,
+                ..First::default()
+            },
+            by_first as Choice,
+        ),
         Over::new(Sniff::default(), Carry::default()),
     );
     Driver::new(root, Mem::heap(1 << 16))
 }
 
 #[test]
-fn an_either_builds_the_machine_the_fact_chooses_and_no_byte_is_replayed_or_lost() {
-    let mut world = chooses();
-    assert!(matches!(world.root.upper, Either::Open(_)));
-    let frames = [vec![7, 1, 2], vec![3, 4], vec![5]];
-    let back = send(&mut world, &frames);
-    assert_eq!(back.concat(), frames.concat());
-    let Either::A(mirror) = &world.root.upper else {
-        panic!("an odd first byte chooses the echo");
-    };
-    assert_eq!(mirror.first, Some(7), "it was made from the fact");
-    assert_eq!(mirror.facts, 0, "and was not given the fact again");
-    assert_eq!(world.mem.used(world.mem.root()), 0);
-
-    let mut world = chooses();
-    let frames = [vec![8, 1, 2], vec![3, 4]];
-    assert!(send(&mut world, &frames).is_empty());
-    let Either::B(sink) = &world.root.upper else {
-        panic!("an even first byte chooses the sink");
-    };
-    assert_eq!((sink.first, sink.facts), (Some(8), 0));
-    assert_eq!(sink.bytes, 5, "each byte once");
-    assert_eq!(world.root.lower.upper.keeps(), 0);
-    assert_eq!(world.mem.audit(), Ok(()));
-}
-
-/// A choice function that never settles.
-fn never(_item: &stream::Up<Note>, _cx: &Cx) -> Option<Either<Mirror, Sink>> {
-    None
+fn delayed_choice_uses_the_fact_at_construction_and_delivers_every_byte_once() {
+    for byte in 0..=u8::MAX {
+        let mut world = chooses();
+        assert!(world.root.upper.second().is_none());
+        let frames = [vec![byte, 1, 2], vec![3, 4], vec![5]];
+        let back = send(&mut world, &frames);
+        match world.root.upper.second() {
+            Some(Either::A(mirror)) => {
+                assert!(byte % 2 == 1);
+                assert_eq!(back.concat(), frames.concat());
+                assert_eq!(mirror.first, Some(byte), "constructed from the fact");
+                assert!(mirror.facts == 0, "the construction fact is consumed once");
+            }
+            Some(Either::B(sink)) => {
+                assert!(byte % 2 == 0);
+                assert!(back.is_empty());
+                assert_eq!(sink.first, Some(byte), "constructed from the fact");
+                assert!(sink.facts == 0, "the construction fact is consumed once");
+                assert_eq!(sink.bytes, frames.iter().map(Vec::len).sum::<usize>());
+            }
+            None => assert!(world.root.upper.second().is_some()),
+        }
+        assert!(world.root.lower.upper.keeps() == 0);
+        assert!(world.mem.used(world.mem.root()) == 0);
+        assert!(world.mem.audit().is_ok());
+    }
 }
 
 #[test]
-fn an_either_that_has_not_chosen_takes_nothing() {
+fn until_the_first_machine_finishes_bytes_stay_below_and_neither_arm_exists() {
     let root: Chooses = Over::new(
-        Either::Open(never as Choice),
+        Then::new(First::default(), by_first as Choice),
         Over::new(Sniff::default(), Carry::default()),
     );
     let mut world = Driver::new(root, Mem::heap(1 << 16));
     let frames = [vec![1, 2], vec![3], vec![4]];
     assert!(send(&mut world, &frames).is_empty());
-    assert!(matches!(world.root.upper, Either::Open(_)));
+    assert!(
+        world
+            .root
+            .upper
+            .first()
+            .is_some_and(|first| first.byte.is_some())
+    );
+    assert!(world.root.upper.second().is_none());
     assert_eq!(
         world.root.lower.upper.keeps(),
         frames.len(),
