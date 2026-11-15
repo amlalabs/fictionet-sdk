@@ -23,3 +23,7 @@ divan = "0.1.21"
 [[bench]]
 name = "deep"
 harness = false
+
+[[bench]]
+name = "packets"
+harness = false
