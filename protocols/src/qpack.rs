@@ -71,7 +71,7 @@
 
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::{Arm, Fed, Parse, Seq, rest};
-use fictionet_codec::view::{Name, Place, Show, Value, View};
+use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Scratch, Text};
 use fictionet_core::{AccountId, Mem, Table as Row};
 
@@ -606,6 +606,35 @@ impl<const CAP: usize> Parse for EncoderStream<CAP> {
         self.step = Encoding::Start;
         self.name = None;
     }
+
+    fn show<V: View>(&self, found: &EncoderInstruction, place: Place<'_>, view: &mut V) {
+        let at = place.at;
+        match *found {
+            EncoderInstruction::SetCapacity(capacity) => {
+                let name = Name::Is("set dynamic table capacity");
+                view.field(name, at, Value::Number(capacity.into()));
+            }
+            EncoderInstruction::Duplicate(index) => {
+                view.field(Name::Is("duplicate"), at, Value::Number(index.into()));
+            }
+            EncoderInstruction::InsertWithNameRef {
+                is_static,
+                index,
+                value,
+            } => {
+                view.open(Name::Is("insert with name reference"), at);
+                show_index(is_static, index, false, place, view);
+                show_text("value", value, self.held(), place, view);
+                view.close();
+            }
+            EncoderInstruction::InsertWithLiteralName { name, value } => {
+                view.open(Name::Is("insert with literal name"), at);
+                show_text("name", name, self.held(), place, view);
+                show_text("value", value, self.held(), place, view);
+                view.close();
+            }
+        }
+    }
 }
 
 /// An instruction on the decoder stream (RFC 9204 section 4.4).
@@ -694,6 +723,15 @@ impl Parse for DecoderStream {
 
     fn reset(&mut self) {
         *self = DecoderStream::new();
+    }
+
+    fn show<V: View>(&self, found: &DecoderInstruction, place: Place<'_>, view: &mut V) {
+        let (name, number) = match *found {
+            DecoderInstruction::SectionAck(stream) => ("section acknowledgment", stream),
+            DecoderInstruction::StreamCancel(stream) => ("stream cancellation", stream),
+            DecoderInstruction::InsertCountIncrement(count) => ("insert count increment", count),
+        };
+        view.field(Name::Is(name), place.at, Value::Number(number.into()));
     }
 }
 
@@ -1096,6 +1134,69 @@ impl<const CAP: usize> Parse for FieldSection<CAP> {
 
     fn reset(&mut self) {
         *self = FieldSection::new();
+    }
+
+    fn show<V: View>(&self, found: &Section, place: Place<'_>, view: &mut V) {
+        let at = place.at;
+        let never = |never_indexed: bool, view: &mut V| {
+            view.field(Name::Is("never indexed"), at, Value::Flag(never_indexed));
+        };
+        match *found {
+            Section::End => {}
+            Section::Prefix(prefix) => {
+                view.open(Name::Is("prefix"), at);
+                let count = Value::Number(prefix.insert_count.into());
+                view.field(Name::Is("encoded required insert count"), at, count);
+                view.field(Name::Is("sign"), at, Value::Flag(prefix.sign));
+                let delta = Value::Number(prefix.delta_base.into());
+                view.field(Name::Is("delta base"), at, delta);
+                view.close();
+            }
+            Section::Indexed { is_static, index } => {
+                view.open(Name::Is("indexed field line"), at);
+                show_index(is_static, index, true, place, view);
+                view.close();
+            }
+            Section::IndexedPostBase(index) => {
+                let name = Name::Is("indexed field line with post-base index");
+                view.field(name, at, Value::Number(index.into()));
+            }
+            Section::LiteralWithNameRef {
+                never_indexed,
+                is_static,
+                index,
+                value,
+            } => {
+                view.open(Name::Is("literal field line with name reference"), at);
+                never(never_indexed, view);
+                show_index(is_static, index, false, place, view);
+                show_text("value", value, self.held(), place, view);
+                view.close();
+            }
+            Section::LiteralWithPostBaseName {
+                never_indexed,
+                index,
+                value,
+            } => {
+                let name = Name::Is("literal field line with post-base name reference");
+                view.open(name, at);
+                never(never_indexed, view);
+                view.field(Name::Is("index"), at, Value::Number(index.into()));
+                show_text("value", value, self.held(), place, view);
+                view.close();
+            }
+            Section::LiteralWithLiteralName {
+                never_indexed,
+                name,
+                value,
+            } => {
+                view.open(Name::Is("literal field line with literal name"), at);
+                never(never_indexed, view);
+                show_text("name", name, self.held(), place, view);
+                show_text("value", value, self.held(), place, view);
+                view.close();
+            }
+        }
     }
 }
 
@@ -1770,113 +1871,6 @@ fn show_text<V: View>(name: &'static str, text: Text, held: &[u8], at: Place<'_>
     view.field(Name::Is(name), span, value);
 }
 
-impl<const CAP: usize> Show for EncoderStream<CAP> {
-    fn show<V: View>(&self, found: &EncoderInstruction, place: Place<'_>, view: &mut V) {
-        let at = place.at;
-        match *found {
-            EncoderInstruction::SetCapacity(capacity) => {
-                let name = Name::Is("set dynamic table capacity");
-                view.field(name, at, Value::Number(capacity.into()));
-            }
-            EncoderInstruction::Duplicate(index) => {
-                view.field(Name::Is("duplicate"), at, Value::Number(index.into()));
-            }
-            EncoderInstruction::InsertWithNameRef {
-                is_static,
-                index,
-                value,
-            } => {
-                view.open(Name::Is("insert with name reference"), at);
-                show_index(is_static, index, false, place, view);
-                show_text("value", value, self.held(), place, view);
-                view.close();
-            }
-            EncoderInstruction::InsertWithLiteralName { name, value } => {
-                view.open(Name::Is("insert with literal name"), at);
-                show_text("name", name, self.held(), place, view);
-                show_text("value", value, self.held(), place, view);
-                view.close();
-            }
-        }
-    }
-}
-
-impl Show for DecoderStream {
-    fn show<V: View>(&self, found: &DecoderInstruction, place: Place<'_>, view: &mut V) {
-        let (name, number) = match *found {
-            DecoderInstruction::SectionAck(stream) => ("section acknowledgment", stream),
-            DecoderInstruction::StreamCancel(stream) => ("stream cancellation", stream),
-            DecoderInstruction::InsertCountIncrement(count) => ("insert count increment", count),
-        };
-        view.field(Name::Is(name), place.at, Value::Number(number.into()));
-    }
-}
-
-impl<const CAP: usize> Show for FieldSection<CAP> {
-    fn show<V: View>(&self, found: &Section, place: Place<'_>, view: &mut V) {
-        let at = place.at;
-        let never = |never_indexed: bool, view: &mut V| {
-            view.field(Name::Is("never indexed"), at, Value::Flag(never_indexed));
-        };
-        match *found {
-            Section::End => {}
-            Section::Prefix(prefix) => {
-                view.open(Name::Is("prefix"), at);
-                let count = Value::Number(prefix.insert_count.into());
-                view.field(Name::Is("encoded required insert count"), at, count);
-                view.field(Name::Is("sign"), at, Value::Flag(prefix.sign));
-                let delta = Value::Number(prefix.delta_base.into());
-                view.field(Name::Is("delta base"), at, delta);
-                view.close();
-            }
-            Section::Indexed { is_static, index } => {
-                view.open(Name::Is("indexed field line"), at);
-                show_index(is_static, index, true, place, view);
-                view.close();
-            }
-            Section::IndexedPostBase(index) => {
-                let name = Name::Is("indexed field line with post-base index");
-                view.field(name, at, Value::Number(index.into()));
-            }
-            Section::LiteralWithNameRef {
-                never_indexed,
-                is_static,
-                index,
-                value,
-            } => {
-                view.open(Name::Is("literal field line with name reference"), at);
-                never(never_indexed, view);
-                show_index(is_static, index, false, place, view);
-                show_text("value", value, self.held(), place, view);
-                view.close();
-            }
-            Section::LiteralWithPostBaseName {
-                never_indexed,
-                index,
-                value,
-            } => {
-                let name = Name::Is("literal field line with post-base name reference");
-                view.open(name, at);
-                never(never_indexed, view);
-                view.field(Name::Is("index"), at, Value::Number(index.into()));
-                show_text("value", value, self.held(), place, view);
-                view.close();
-            }
-            Section::LiteralWithLiteralName {
-                never_indexed,
-                name,
-                value,
-            } => {
-                view.open(Name::Is("literal field line with literal name"), at);
-                never(never_indexed, view);
-                show_text("name", name, self.held(), place, view);
-                show_text("value", value, self.held(), place, view);
-                view.close();
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
@@ -2221,7 +2215,7 @@ mod tests {
 
     /// The view of every value a reader reads from `bytes`: each value is
     /// viewed and the reader reset, until the bytes run out.
-    fn viewed<P: Show>(mut reader: P, bytes: &[u8]) -> Tree
+    fn viewed<P: Parse>(mut reader: P, bytes: &[u8]) -> Tree
     where
         P::Error: core::fmt::Debug,
     {

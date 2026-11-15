@@ -16,7 +16,7 @@
 
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Span;
-use fictionet_codec::view::{Name as ViewName, Place, Show, Value, View};
+use fictionet_codec::view::{Name as ViewName, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Layout, Parse, Scratch, layout};
 
 /// Why a DNS value cannot be read or written.
@@ -294,6 +294,10 @@ impl Parse for ReadName<'_> {
 
     fn reset(&mut self) {
         *self = Name::parser(self.prefix);
+    }
+
+    fn show<V: View>(&self, _found: &Name, place: Place<'_>, view: &mut V) {
+        view.field(ViewName::Is("name"), place.at, place.bytes(place.at));
     }
 }
 
@@ -736,15 +740,7 @@ impl Parse for ReadMessage {
     fn reset(&mut self) {
         *self = Message::parser();
     }
-}
 
-impl Show for ReadName<'_> {
-    fn show<V: View>(&self, _found: &Name, place: Place<'_>, view: &mut V) {
-        view.field(ViewName::Is("name"), place.at, place.bytes(place.at));
-    }
-}
-
-impl Show for ReadMessage {
     fn show<V: View>(&self, found: &Event, place: Place<'_>, view: &mut V) {
         let (name, kind, class) = match found {
             Event::Header(header) => {

@@ -27,7 +27,7 @@
 use fictionet_codec::emit::{PutBytes, PutUint};
 use fictionet_codec::layout::{Layout, List, ListOf, span_at};
 use fictionet_codec::parse::{Be, Fed, Parse, Seq, Span, Uint, rest};
-use fictionet_codec::view::{Name, Place, Show, Value, View};
+use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Flaw, layout};
 
 /// A violation of a TLS wire structure.
@@ -165,6 +165,10 @@ impl<T: Layout<Error = Error>> Parse for List24<T> {
         self.started = false;
         self.done = false;
     }
+
+    fn show<V: View>(&self, found: &List<T>, place: Place<'_>, view: &mut V) {
+        fictionet_codec::view::laid_out::<Self, V>(found, Name::Is("list"), place, view);
+    }
 }
 
 impl<T: Layout<Error = Error>> Layout for List24<T> {
@@ -215,12 +219,6 @@ impl<T: Layout<Error = Error>> Layout for List24<T> {
             view,
         );
         view.close();
-    }
-}
-
-impl<T: Layout<Error = Error>> Show for List24<T> {
-    fn show<V: View>(&self, found: &List<T>, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<Self, V>(found, Name::Is("list"), place, view);
     }
 }
 
@@ -400,6 +398,15 @@ impl Parse for ReadExtensions {
         self.done = false;
         self.seen.fill(0);
     }
+
+    fn show<V: View>(&self, found: &Extensions, place: Place<'_>, view: &mut V) {
+        fictionet_codec::view::laid_out::<Extensions, V>(
+            found,
+            Name::Is("extensions"),
+            place,
+            view,
+        );
+    }
 }
 
 impl Layout for Extensions {
@@ -459,17 +466,6 @@ impl Layout for Extensions {
             view,
         );
         view.close();
-    }
-}
-
-impl Show for ReadExtensions {
-    fn show<V: View>(&self, found: &Extensions, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<Extensions, V>(
-            found,
-            Name::Is("extensions"),
-            place,
-            view,
-        );
     }
 }
 

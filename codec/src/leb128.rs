@@ -4,6 +4,7 @@
 
 use crate::emit::Emit;
 use crate::parse::{Fed, Parse};
+use crate::view::{Name, Place, Value, View};
 
 /// Why bytes are not a LEB128 number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +86,14 @@ impl Parse for Leb128 {
 
     fn reset(&mut self) {
         *self = Leb128::new(self.most_bytes, self.most);
+    }
+
+    fn show<V: View>(&self, found: &u64, place: Place<'_>, view: &mut V) {
+        view.field(
+            Name::Is("number"),
+            place.at,
+            Value::Number(u128::from(*found)),
+        );
     }
 }
 

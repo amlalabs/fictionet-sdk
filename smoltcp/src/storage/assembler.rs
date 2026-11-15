@@ -374,37 +374,4 @@ mod tests {
         assembler.clear(&mut mem);
         Ok(())
     }
-
-    #[test]
-    fn a_fork_keeps_its_own_ranges_and_charges() -> Result<(), RangeError> {
-        let mut mem = Mem::heap(4096);
-        let mut assembler = Assembler::new(mem.root());
-        assembler.add(1, 1, &mut mem)?;
-        let (mut copy_mem, mut copy) = mem.fork(&assembler);
-        let before: Vec<_> = assembler.iter_data().collect();
-        assert!(copy.iter_data().eq(before.iter().copied()));
-        assert_eq!(copy_mem.used(copy_mem.root()), mem.used(mem.root()));
-        copy.add(3, 1, &mut copy_mem)?;
-        assert!(assembler.iter_data().eq(before));
-        assert!(copy_mem.used(copy_mem.root()) > mem.used(mem.root()));
-        copy.add(5, 1, &mut copy_mem)?;
-        let (mut spare_mem, mut spare) = copy_mem.fork(&copy);
-        let account = spare_mem.root();
-        let reserved = spare_mem.room(account);
-        assert!(spare_mem.charge(account, reserved));
-        let used = spare_mem.used(account);
-        spare.reserve(7, 1, &mut spare_mem)?;
-        assert!(spare.ranges.capacity() >= spare.room);
-        spare.add_then_remove_front(7, 1, &mut spare_mem)?;
-        assert_eq!(spare_mem.used(account), used);
-        assert!(spare_mem.release(account, reserved));
-        spare.clear(&mut spare_mem);
-        assert!(spare_mem.audit().is_ok());
-        assembler.clear(&mut mem);
-        assert!(!copy.is_empty());
-        copy.clear(&mut copy_mem);
-        assert!(mem.audit().is_ok());
-        assert!(copy_mem.audit().is_ok());
-        Ok(())
-    }
 }

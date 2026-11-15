@@ -16,8 +16,10 @@
 
 mod kit;
 
+use core::convert::Infallible;
+
 use fictionet_core::{
-    Cx, Either, Fork, In, Input, Machine, Mem, Never, Next, Out, Output, Over, Rise, Then,
+    Cx, Either, Fork, In, Input, Machine, Mem, Next, Out, Output, Over, Rise, Then,
 };
 
 use kit::{Broke, Found, Hushed, Look, Note, OneLine, Pipe, Up, World, explore};
@@ -112,8 +114,8 @@ impl Machine for First {
     type ToBelow = u32;
     type FromAbove = u32;
     type ToAbove = Up;
-    type LowerKey = Never;
-    type UpperKey = Never;
+    type LowerKey = Infallible;
+    type UpperKey = Infallible;
     type Fact = Note;
 
     fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {

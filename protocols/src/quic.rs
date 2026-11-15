@@ -6,7 +6,7 @@
 use fictionet_codec::emit::{PutArray, PutBytes, PutUint};
 use fictionet_codec::layout::{Layout, List, ListOf, span_at};
 use fictionet_codec::parse::{Be, Seq, Span, rest};
-use fictionet_codec::view::{Name, Place, Show, Value, View};
+use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
 
 pub const PORT: u16 = 443;
@@ -84,7 +84,7 @@ pub use self::varint::{Integer, PutInteger, VarInt, varint_len};
 mod varint {
     use super::MAX_VARINT;
     use fictionet_codec::layout::{Layout, span_at};
-    use fictionet_codec::view::{Name, Place, Show, Value, View};
+    use fictionet_codec::view::{Name, Place, Value, View};
     use fictionet_codec::{Emit, Fed, Flaw, Parse};
 
     /// An integer retains its width because all four encodings are legal,
@@ -200,9 +200,7 @@ mod varint {
         fn reset(&mut self) {
             *self = Self::default();
         }
-    }
 
-    impl Show for Integer {
         fn show<V: View>(&self, found: &VarInt, place: Place<'_>, view: &mut V) {
             view.field(
                 Name::Is("integer"),
@@ -366,9 +364,7 @@ impl Parse for ReadOctets {
     fn reset(&mut self) {
         *self = Self::default();
     }
-}
 
-impl Show for ReadOctets {
     fn show<V: View>(&self, found: &Octets, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<Octets, V>(found, Name::Is("octets"), place, view);
     }
@@ -541,9 +537,7 @@ impl Parse for ReadAck {
     fn reset(&mut self) {
         *self = Ack::parser();
     }
-}
 
-impl Show for ReadAck {
     fn show<V: View>(&self, found: &Ack, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<Ack, V>(found, Name::Is("acknowledgment"), place, view);
     }
@@ -776,8 +770,7 @@ impl Parse for ReadPacketNumber {
         self.value = 0;
         self.have = 0;
     }
-}
-impl Show for ReadPacketNumber {
+
     fn show<V: View>(&self, found: &PacketNumber, place: Place<'_>, view: &mut V) {
         view.field(
             Name::Is("packet number"),
@@ -786,6 +779,7 @@ impl Show for ReadPacketNumber {
         );
     }
 }
+
 pub struct PutPacketNumber {
     value: PacketNumber,
     at: u8,
@@ -1187,6 +1181,12 @@ impl Parse for ReadPacket {
         self.integer.reset();
         self.number_parser = None;
     }
+
+    fn show<V: View>(&self, found: &Packet, place: Place<'_>, view: &mut V) {
+        let message = place.at.of(place.input).map_or(&[][..], |bytes| bytes);
+        let mut moved = fictionet_codec::view::Moved::new(view, place.at.start);
+        found.show(message, &mut moved);
+    }
 }
 
 type LongWrite<'a> = Seq<PutArray<1>, <LongFields as Layout>::Emitter<'a>>;
@@ -1480,8 +1480,7 @@ impl Parse for ReadPreferredAddress {
     fn reset(&mut self) {
         *self = PreferredAddress::parser();
     }
-}
-impl Show for ReadPreferredAddress {
+
     fn show<V: View>(&self, found: &PreferredAddress, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<PreferredAddress, V>(
             found,
@@ -1491,6 +1490,7 @@ impl Show for ReadPreferredAddress {
         );
     }
 }
+
 type Address4Write = Seq<PutArray<4>, PutUint<2, Be>>;
 type Address6Write = Seq<PutArray<16>, PutUint<2, Be>>;
 impl Layout for PreferredAddress {
@@ -1745,8 +1745,7 @@ impl Parse for ReadTransportParameter {
     fn reset(&mut self) {
         *self = TransportParameter::parser();
     }
-}
-impl Show for ReadTransportParameter {
+
     fn show<V: View>(&self, found: &TransportParameter, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<TransportParameter, V>(
             found,
@@ -1756,6 +1755,7 @@ impl Show for ReadTransportParameter {
         );
     }
 }
+
 pub enum PutParameterValue<'a> {
     Number(PutInteger),
     Preferred(<PreferredAddress as Layout>::Emitter<'a>),
@@ -1848,14 +1848,6 @@ impl Layout for TransportParameter {
             ),
         }
         view.close();
-    }
-}
-
-impl Show for ReadPacket {
-    fn show<V: View>(&self, found: &Packet, place: Place<'_>, view: &mut V) {
-        let message = place.at.of(place.input).map_or(&[][..], |bytes| bytes);
-        let mut moved = fictionet_codec::view::Moved::new(view, place.at.start);
-        found.show(message, &mut moved);
     }
 }
 

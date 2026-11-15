@@ -4,7 +4,7 @@
 //! would give it back twice. The one copy of a handle that is right is
 //! the one made together with a copy of the memory, where the same id
 //! names the copied bytes. [`Fork`] is that copy, and only the allocator
-//! starts one, in [`Mem::fork`](crate::Mem::fork).
+//! starts one while cloning a [`Driver`](crate::Driver).
 
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::vec::Vec;
@@ -31,25 +31,6 @@ impl Forking {
 /// `#[derive(Fork)]` writes it: a field marked `#[fork]` is forked, and
 /// every other field is cloned. A machine marks the fields that hold
 /// buffers and the machines inside it. Plain values are only `Clone`.
-///
-/// ```
-/// use fictionet_core::{Buffer, Fork, Mem, Size};
-///
-/// #[derive(Fork)]
-/// struct Keeps {
-///     sent: u32,
-///     #[fork]
-///     held: Option<Buffer>,
-/// }
-///
-/// let mut mem = Mem::heap(4096);
-/// let held = mem.grant(mem.root(), Size::Small);
-/// let keeps = Keeps { sent: 1, held };
-/// let (copy, forked) = mem.fork(&keeps);
-/// assert_eq!(forked.sent, keeps.sent);
-/// assert_eq!(forked.held, keeps.held);
-/// assert_eq!(copy.used(copy.root()), mem.used(mem.root()));
-/// ```
 ///
 /// A field that holds a buffer and is not marked does not compile, since
 /// a buffer is not `Clone`:
