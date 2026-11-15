@@ -266,7 +266,7 @@ fn a_request_no_limit_allows_is_refused_for_good_and_leaves_no_waiter() {
     );
     assert_eq!(mem.waiting(), 1);
     mem.free(held);
-    assert_eq!(mem.next_ready(), Some(inner));
+    assert!(mem.next_ready());
     assert!(mem.alloc(inner, Size::Medium).is_ok());
     assert_eq!(mem.waiting(), 0);
     assert_eq!(mem.audit(), Ok(()));
@@ -295,10 +295,42 @@ fn memory_is_held_for_the_oldest_waiter_until_it_asks_again() {
             mem.grant(root, Size::Small).is_none(),
             "the slab is held for a waiter"
         );
-        assert_eq!(mem.next_ready(), Some(account), "oldest first");
+        assert!(mem.next_ready());
         held = mem.alloc(account, Size::Small).expect("the held buffer");
     }
     assert_eq!((mem.waiting(), mem.ready()), (0, 0));
+}
+
+#[test]
+fn one_notification_covers_all_newly_held_allocations() -> Result<(), &'static str> {
+    let mut mem = Mem::heap(3 * SMALL);
+    let root = mem.root();
+    let mut accounts = Vec::new();
+    for _ in 0..3 {
+        accounts.push(mem.open(root, 0, SMALL).ok_or("missing account")?);
+    }
+    assert!(mem.charge(root, mem.room(root)));
+    for &account in &accounts {
+        assert!(matches!(
+            mem.alloc(account, Size::Small),
+            Err(Refused::Wait)
+        ));
+    }
+    assert!(mem.release(root, 3 * SMALL));
+    assert_eq!(mem.ready(), accounts.len());
+    assert!(mem.next_ready());
+    assert!(!mem.next_ready());
+    for &account in accounts.iter().rev() {
+        let buffer = mem
+            .alloc(account, Size::Small)
+            .map_err(|_| "unserved wait")?;
+        assert_eq!(mem.holder(&buffer), Some(account));
+        mem.free(buffer);
+        assert!(!mem.next_ready());
+    }
+    assert!(mem.waiting() == 0);
+    assert!(mem.audit().is_ok());
+    Ok(())
 }
 
 #[test]
@@ -313,19 +345,19 @@ fn a_ready_wait_is_copied_with_its_account_and_owned_independently() -> Result<(
     ));
     mem.free(blocker);
     let (mut copy, _) = mem.fork(&0u32);
-    assert_eq!(mem.next_ready(), Some(account));
-    assert!(mem.next_ready().is_none());
+    assert!(mem.next_ready());
+    assert!(!mem.next_ready());
     let original = mem
         .alloc(account, Size::Small)
         .map_err(|_| "unserved wait")?;
     mem.close(account);
     assert!(mem.holder(&original).is_none());
-    assert_eq!(copy.next_ready(), Some(account));
+    assert!(copy.next_ready());
     let copied = copy
         .alloc(account, Size::Small)
         .map_err(|_| "unserved copied wait")?;
     assert_eq!(copy.holder(&copied), Some(account));
-    assert!(copy.next_ready().is_none());
+    assert!(!copy.next_ready());
     copy.free(copied);
     assert!(mem.audit().is_ok());
     assert!(copy.audit().is_ok());

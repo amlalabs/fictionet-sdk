@@ -175,7 +175,7 @@ impl Machine for Pipe {
                 }
             }
             Input::Time => self.shut = false,
-            Input::PullUp(_) | Input::Retry(_) => {}
+            Input::PullUp(_) | Input::Retry => {}
         }
         self.takes_below = self.has_room();
         self.takes_above = self.down.len() < self.room && self.head.is_none();
@@ -190,6 +190,7 @@ impl Machine for Pipe {
         Output {
             gave,
             next: Next {
+                wait: false,
                 at: None,
                 more: self.shut,
                 done: self.finished(),

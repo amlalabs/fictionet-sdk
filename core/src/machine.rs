@@ -23,11 +23,11 @@ pub struct Cx {
 
 impl Cx {
     /// Takes a buffer charged to this machine's account. When there is no
-    /// memory now ([`Refused::Wait`]) the allocator puts this machine in
-    /// the line for the size, and the machine is stepped with
-    /// [`Input::Retry`] once the memory is held for it. Asking again then
-    /// gives the buffer. A request that can never be met
-    /// ([`Refused::Never`]) leaves no one in the line.
+    /// memory now ([`Refused::Wait`]) the allocator queues the allocation
+    /// for this account and size. The machine reports [`Next::wait`] and
+    /// asks again when stepped with [`Input::Retry`]. If memory is held
+    /// for its request, asking again gives the buffer. A request that can
+    /// never be met ([`Refused::Never`]) leaves no one in the line.
     #[inline]
     pub fn alloc(&self, mem: &mut Mem, size: Size) -> Result<Buffer, Refused> {
         mem.alloc(self.account, size)
@@ -93,6 +93,9 @@ pub struct Next<L, U> {
     /// True when it has more to do at this same time: step it with
     /// [`Input::Time`] again.
     pub more: bool,
+    /// True while this machine or one of its children waits for memory.
+    /// A memory notification steps it with [`Input::Retry`] so it can ask again.
+    pub wait: bool,
     /// True when it is finished: it will give nothing more and take
     /// nothing more.
     pub done: bool,
@@ -107,6 +110,7 @@ impl<L, U> Next<L, U> {
     pub const IDLE: Self = Next {
         at: None,
         more: false,
+        wait: false,
         done: false,
         below: Side::SHUT,
         above: Side::SHUT,
@@ -117,6 +121,7 @@ impl<L, U> Next<L, U> {
     pub const START: Self = Next {
         at: None,
         more: true,
+        wait: false,
         done: false,
         below: Side::SHUT,
         above: Side::SHUT,
@@ -125,11 +130,12 @@ impl<L, U> Next<L, U> {
     /// True when the machine should be stepped with [`Input::Time`].
     #[inline]
     pub fn due(&self, now: Time) -> bool {
-        self.more
-            || match self.at {
-                Some(at) => at <= now,
-                None => false,
-            }
+        !self.done
+            && (self.more
+                || match self.at {
+                    Some(at) => at <= now,
+                    None => false,
+                })
     }
 }
 
@@ -177,10 +183,10 @@ pub enum Input<B, A, L, U> {
     Above(A),
     /// The time, in [`Cx::now`]. Also the first step of a new machine.
     Time,
-    /// Try again: memory this machine, or a machine inside it, waited for
-    /// is now held for it. The account names the destination, including
-    /// its generation; containers route through its live ancestors.
-    Retry(AccountId),
+    /// Try waiting allocations again. A parent steps only children whose
+    /// last [`Next`] said they wait and are not done. Memory may still be
+    /// unavailable to a child, which keeps saying it waits.
+    Retry,
     /// Give one thing to send down, of what the taker below takes.
     PullDown(Takes<L>),
     /// Give one thing to pass up, of what the taker above takes.

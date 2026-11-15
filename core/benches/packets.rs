@@ -21,11 +21,10 @@ use divan::counter::ItemsCount;
 use divan::{AllocProfiler, Bencher};
 use fictionet_core::{
     Buffer, Cx, Driver, Each, Gave, Gives, In, Input, Machine, Mem, Never, Next, Out, Output, Over,
-    Rise, Side, Takes, Time, Told, frames, messages,
+    Rise, Side, Takes, Time, frames, messages,
 };
 
-use machines::Hoard;
-use machines::Tag;
+use machines::{Hoard, KEEP, Tag};
 use stack::Note;
 
 #[global_allocator]
@@ -243,8 +242,8 @@ fn up_and_down_an_over_on_the_heap(bencher: Bencher) {
     measure(bencher, Driver::new(stack(), Mem::heap(MEMORY)));
 }
 
-/// The routing search alone, with destinations spread over the children.
-/// The child has no pending allocation, so it only records the retry.
+/// One child waits while the others are idle. Retrying it needs no search
+/// through the idle children and allocates no storage.
 #[divan::bench(args = [1, 16, 256, 4096])]
 fn retries_through_an_each(bencher: Bencher, children: u32) {
     fn make(_key: &u32, _cx: &Cx) -> Option<Hoard> {
@@ -256,22 +255,29 @@ fn retries_through_an_each(bencher: Bencher, children: u32) {
         now: Time(0),
         account: mem.root(),
     };
-    let mut each = Each::new(make as fn(&u32, &Cx) -> Option<Hoard>);
+    let mut each = Each::new(make as fn(&u32, &Cx) -> Option<Hoard>).child_limit(2048 + 1024);
     for key in 0..children {
-        each.step(&mut mem, &mut cx, Input::Below(Told::Ready(key)));
+        each.step(
+            &mut mem,
+            &mut cx,
+            Input::Below(fictionet_core::Told::Ready(key)),
+        );
     }
-    let targets: Vec<_> = (0..children)
-        .filter_map(|key| each.account_of(&key))
-        .collect();
-    assert_eq!(targets.len(), children as usize);
+    let key = children.saturating_sub(1);
+    for _ in 0..2 {
+        if let Some(mut frame) = mem.grant(cx.account, fictionet_core::Size::Small) {
+            mem.append(&mut frame, &[0, KEEP]);
+            each.step(
+                &mut mem,
+                &mut cx,
+                Input::Below(fictionet_core::Told::Item(key, Rise::Item(frame))),
+            );
+        }
+    }
+    assert!(mem.waiting() > 0);
     bencher.counter(ItemsCount::new(PACKETS)).bench_local(|| {
-        for &target in targets
-            .iter()
-            .step_by((targets.len() / 16).max(1))
-            .cycle()
-            .take(PACKETS)
-        {
-            divan::black_box(each.step(&mut mem, &mut cx, Input::Retry(target)));
+        for _ in 0..PACKETS {
+            divan::black_box(each.step(&mut mem, &mut cx, Input::Retry));
         }
     });
 }
