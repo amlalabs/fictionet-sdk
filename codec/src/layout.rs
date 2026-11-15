@@ -153,6 +153,7 @@ use core::marker::PhantomData;
 use crate::emit::{Emit, PutArray, PutBytes, PutUint};
 use crate::error::Flaw;
 use crate::parse::{Array, Endian, Fed, Parse, Seq, Span, Uint, UintError, rest};
+use crate::view::{Name, Value, View};
 
 impl From<UintError> for Flaw {
     fn from(error: UintError) -> Flaw {
@@ -197,6 +198,29 @@ pub trait Layout {
 
     /// The value with its spans counted from a point `by` bytes earlier.
     fn shifted(value: Self::Value, by: usize) -> Result<Self::Value, Flaw>;
+
+    /// Shows `value` to a view, as the field `name`. The value's first
+    /// byte is at position `at`, and each field is placed by the sizes of
+    /// the fields before it, so a value can be shown where it was read or
+    /// where it will be written. The value's spans are counted in `bytes`.
+    fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], view: &mut V);
+}
+
+/// The span of `size` bytes from position `at`.
+#[doc(hidden)]
+pub const fn span_at(at: usize, size: usize) -> Span {
+    Span {
+        start: at,
+        end: at.saturating_add(size),
+    }
+}
+
+/// The bytes at `span` of `bytes`, as a view shows them.
+fn payload(span: Span, bytes: &[u8]) -> Value<'_> {
+    match span.of(bytes) {
+        Some(payload) => Value::Bytes(payload),
+        None => Value::Missing,
+    }
 }
 
 impl Layout for u8 {
@@ -220,6 +244,10 @@ impl Layout for u8 {
 
     fn shifted(value: u8, _: usize) -> Result<u8, Flaw> {
         Ok(value)
+    }
+
+    fn show<V: View>(value: &u8, name: Name, at: usize, _: &[u8], view: &mut V) {
+        view.field(name, span_at(at, 1), Value::Number(u128::from(*value)));
     }
 }
 
@@ -252,6 +280,10 @@ macro_rules! ints {
             fn shifted(value: $ty, _: usize) -> Result<$ty, Flaw> {
                 Ok(value)
             }
+
+            fn show<V: View>(value: &$ty, name: Name, at: usize, _: &[u8], view: &mut V) {
+                view.field(name, span_at(at, $width), Value::Number(u128::from(*value)));
+            }
         }
     )*};
 }
@@ -278,6 +310,10 @@ impl<const N: usize> Layout for [u8; N] {
 
     fn shifted(value: [u8; N], _: usize) -> Result<[u8; N], Flaw> {
         Ok(value)
+    }
+
+    fn show<V: View>(value: &[u8; N], name: Name, at: usize, _: &[u8], view: &mut V) {
+        view.field(name, span_at(at, N), Value::Bytes(value));
     }
 }
 
@@ -395,6 +431,23 @@ where
     fn shifted(value: Span, by: usize) -> Result<Span, Flaw> {
         shifted_span(value, by)
     }
+
+    /// A group of two fields: the length, then the bytes.
+    fn show<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        let head = P::size(&P::EMPTY);
+        view.open(name, span_at(at, Self::size(value)));
+        view.field(
+            Name::Is("length"),
+            span_at(at, head),
+            Value::Number(value.len() as u128),
+        );
+        view.field(
+            Name::Is("bytes"),
+            span_at(at.saturating_add(head), value.len()),
+            payload(*value, bytes),
+        );
+        view.close();
+    }
 }
 
 /// The wire type of every byte to the end. `layout!` writes it for `bytes`.
@@ -463,6 +516,10 @@ impl Layout for ToEnd {
 
     fn shifted(value: Span, by: usize) -> Result<Span, Flaw> {
         shifted_span(value, by)
+    }
+
+    fn show<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.field(name, span_at(at, value.len()), payload(*value, bytes));
     }
 }
 
@@ -696,6 +753,17 @@ impl<T: Layout> Layout for ListOf<T> {
 
     fn shifted(value: List<T>, by: usize) -> Result<List<T>, Flaw> {
         Ok(List::new(shifted_span(value.span, by)?, value.count))
+    }
+
+    /// A group with each value inside it, named by its place.
+    fn show<V: View>(value: &List<T>, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, value.span.len()));
+        let mut at = at;
+        for (nth, item) in value.items(bytes).enumerate() {
+            T::show(&item, Name::Nth(nth), at, bytes, view);
+            at = at.saturating_add(T::size(&item));
+        }
+        view.close();
     }
 }
 
@@ -1076,8 +1144,68 @@ macro_rules! layout {
                 fn shifted(value: $name, by: usize) -> Result<$name, Flaw> {
                     Ok($name { $($keep: <$kwire as Layout>::shifted(value.$keep, by)?,)+ })
                 }
+
+                /// A group with each field inside it, the lengths among
+                /// them, in the order they are on the wire.
+                #[allow(unused_variables, unused_mut, unused_assignments)]
+                fn show<V: $crate::view::View>(
+                    value: &$name,
+                    name: $crate::view::Name,
+                    at: usize,
+                    bytes: &[u8],
+                    view: &mut V,
+                ) {
+                    view.open(name, $crate::layout::span_at(at, <$name as Layout>::size(value)));
+                    // Each length is the size of the fields it covers.
+                    let mut covered = [0usize; DONE];
+                    let mut open = 0usize;
+                    $( $crate::layout!(@measure $role covered open value $field [$wire]); )+
+                    let mut at = at;
+                    $( $crate::layout!(@show $role covered value $field [$wire] at bytes view); )+
+                    view.close();
+                }
+            }
+
+            impl $crate::view::Show for Parser {
+                fn show<V: $crate::view::View>(
+                    &self,
+                    found: &$name,
+                    place: $crate::view::Place<'_>,
+                    view: &mut V,
+                ) {
+                    let name = $crate::view::Name::Is(stringify!($name));
+                    $crate::view::laid_out::<$name, V>(found, name, place, view);
+                }
             }
         };
+    };
+
+    // A length shows the size of what it covers. Any other field shows
+    // its value. Each moves the place on by its own size.
+    (@show opens $covered:ident $value:ident $field:ident [$wire:ty]
+        $at:ident $bytes:ident $view:ident) => {
+        let width = <$wire as Layout>::size(&<$wire as Layout>::EMPTY);
+        let length = match $covered.get(At::$field as usize) {
+            Some(&sum) => sum,
+            None => 0,
+        };
+        $view.field(
+            $crate::view::Name::Is(stringify!($field)),
+            $crate::layout::span_at($at, width),
+            $crate::view::Value::Number(length as u128),
+        );
+        $at = $at.saturating_add(width);
+    };
+    (@show $other:ident $covered:ident $value:ident $field:ident [$wire:ty]
+        $at:ident $bytes:ident $view:ident) => {
+        <$wire as Layout>::show(
+            &$value.$field,
+            $crate::view::Name::Is(stringify!($field)),
+            $at,
+            $bytes,
+            $view,
+        );
+        $at = $at.saturating_add(<$wire as Layout>::size(&$value.$field));
     };
 
     // A counted list is told its count, from the field that holds it.
@@ -1320,6 +1448,46 @@ macro_rules! layout {
 
                 fn shifted(value: $name, _: usize) -> Result<$name, Flaw> {
                     Ok(value)
+                }
+
+                /// A group over the number's bytes, with each field
+                /// inside it as bits of the number.
+                #[allow(unused_assignments)]
+                fn show<V: $crate::view::View>(
+                    value: &$name,
+                    name: $crate::view::Name,
+                    at: usize,
+                    _: &[u8],
+                    view: &mut V,
+                ) {
+                    let span = $crate::layout::span_at(at, (BITS / 8) as usize);
+                    view.open(name, span);
+                    let mut below = BITS;
+                    $(
+                        below = below.saturating_sub($width);
+                        view.field(
+                            $crate::view::Name::Is(stringify!($field)),
+                            span,
+                            $crate::view::Value::Bits {
+                                value: u64::from(value.$field),
+                                below,
+                                width: $width,
+                            },
+                        );
+                    )+
+                    view.close();
+                }
+            }
+
+            impl $crate::view::Show for Parser {
+                fn show<V: $crate::view::View>(
+                    &self,
+                    found: &$name,
+                    place: $crate::view::Place<'_>,
+                    view: &mut V,
+                ) {
+                    let name = $crate::view::Name::Is(stringify!($name));
+                    $crate::view::laid_out::<$name, V>(found, name, place, view);
                 }
             }
         };
@@ -1647,6 +1815,58 @@ macro_rules! layout {
                             $name::$other(tag, <$owire as Layout>::shifted(value, by)?)
                         } )?
                     })
+                }
+
+                /// A group of two: the tag as it is on the wire, then the
+                /// choice, under the choice's name.
+                fn show<V: $crate::view::View>(
+                    value: &$name,
+                    name: $crate::view::Name,
+                    at: usize,
+                    bytes: &[u8],
+                    view: &mut V,
+                ) {
+                    use $crate::view::{Name, Value};
+                    let head = $crate::layout::span_at(
+                        at,
+                        <$tag as Layout>::size(&<$tag as Layout>::EMPTY),
+                    );
+                    view.open(name, $crate::layout::span_at(at, <$name as Layout>::size(value)));
+                    match value {
+                        $( $name::$choice(value) => {
+                            let tag: Tag = $value;
+                            view.field(Name::Is("tag"), head, Value::Number(u128::from(tag)));
+                            <$wire as Layout>::show(
+                                value, Name::Is(stringify!($choice)), head.end, bytes, view,
+                            );
+                        } )+
+                        $( $name::$flagged(tag, value) => {
+                            let tag: Tag = *tag | $bit;
+                            view.field(Name::Is("tag"), head, Value::Number(u128::from(tag)));
+                            <$fwire as Layout>::show(
+                                value, Name::Is(stringify!($flagged)), head.end, bytes, view,
+                            );
+                        } )?
+                        $( $name::$other(tag, value) => {
+                            view.field(Name::Is("tag"), head, Value::Number(u128::from(*tag)));
+                            <$owire as Layout>::show(
+                                value, Name::Is(stringify!($other)), head.end, bytes, view,
+                            );
+                        } )?
+                    }
+                    view.close();
+                }
+            }
+
+            impl $crate::view::Show for Parser {
+                fn show<V: $crate::view::View>(
+                    &self,
+                    found: &$name,
+                    place: $crate::view::Place<'_>,
+                    view: &mut V,
+                ) {
+                    let name = $crate::view::Name::Is(stringify!($name));
+                    $crate::view::laid_out::<$name, V>(found, name, place, view);
                 }
             }
         };

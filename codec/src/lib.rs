@@ -22,6 +22,10 @@
 //!
 //! [`checksum`], [`base64`], [`ber`], [`leb128`] and [`ascii`] hold what
 //! many protocols share.
+//!
+//! [`view`] shows what a codec read or wrote as a tree of named fields
+//! over the bytes, for a packet view. Every parser here can feed one, and
+//! every layout shows its values.
 
 #![no_std]
 
@@ -35,6 +39,7 @@ pub mod held;
 pub mod layout;
 pub mod leb128;
 pub mod parse;
+pub mod view;
 
 pub use emit::Emit;
 pub use error::{Cut, Flaw};
