@@ -51,7 +51,7 @@ pub enum Output<B, H: Hash> {
         length: usize,
     },
     Complete,
-    Alert(u8),
+    Alert(Error),
 }
 
 /// `parameters` is absent for records, or contains local bytes and peer storage
@@ -631,7 +631,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
         if self.alert_pending {
             self.alert_pending = false;
             return Ok(Some(Output::Alert(
-                self.failure.ok_or(Error::InternalError)?.alert(),
+                self.failure.ok_or(Error::InternalError)?,
             )));
         }
         if self.failure.is_some() {

@@ -96,7 +96,6 @@ struct Receive<B> {
 struct Transmit<B> {
     bytes: B,
     length: usize,
-    credited: bool,
     offset: u64,
     sent: Vec<bool>,
     acked: Vec<bool>,
@@ -392,6 +391,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         let mut exponent = 3u8;
         let mut source_id = false;
         let mut original_id = false;
+        let mut identifiers = Vec::new();
         while at < bytes.len() {
             let rest = bytes.get(at..).ok_or(Error::TransportParameter)?;
             let (parameter, used) = parse(wire::TransportParameter::parser(), rest)
@@ -400,7 +400,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                 return Err(Error::TransportParameter);
             }
             let id = parameter.id.value;
-            Self::unique_parameter(bytes.get(..at).ok_or(Error::TransportParameter)?, id)?;
+            identifiers.try_reserve(1).or(Err(Error::Capacity))?;
+            identifiers.push(id);
             if self.settings.role == Role::Server && matches!(id, 0 | 2 | 13 | 16) {
                 return Err(Error::TransportParameter);
             }
@@ -435,21 +436,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         if !source_id || self.settings.role == Role::Client && !original_id {
             return Err(Error::TransportParameter);
         }
-        Ok(exponent)
-    }
-
-    fn unique_parameter(bytes: &[u8], id: u64) -> Result<(), Error> {
-        let mut at = 0usize;
-        while at < bytes.len() {
-            let previous = bytes.get(at..).ok_or(Error::TransportParameter)?;
-            let (old, count) = parse(wire::TransportParameter::parser(), previous)
-                .or(Err(Error::TransportParameter))?;
-            if count == 0 || old.id.value == id {
-                return Err(Error::TransportParameter);
-            }
-            at = at.checked_add(count).ok_or(Error::TransportParameter)?;
+        identifiers.sort_unstable();
+        let mut previous = None;
+        let mut unique = true;
+        for id in identifiers {
+            unique &= previous != Some(id);
+            previous = Some(id);
         }
-        Ok(())
+        if !unique {
+            return Err(Error::TransportParameter);
+        }
+        Ok(exponent)
     }
 
     fn space_ref(&self, space: Space) -> Result<&NumberSpace<B, A>, Error> {
@@ -570,7 +567,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             slot.transmit.push(Transmit {
                 bytes,
                 length,
-                credited: false,
                 offset: slot.offset,
                 sent: flags(length)?,
                 acked: flags(length)?,
@@ -789,7 +785,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                     self.discard(Space::Handshake)?;
                 }
             }
-            Handshake::Alert(alert) => self.close(0x100u64.saturating_add(u64::from(alert))),
+            Handshake::Alert(error) => {
+                self.close(0x100u64.saturating_add(u64::from(error.alert())))
+            }
         }
         Ok(())
     }
@@ -848,13 +846,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                             offset = offset.saturating_add(1);
                         }
                     }
+                    let mut at = 0usize;
                     let mut result = Ok(());
-                    for transmit in &mut slot.transmit {
-                        if transmit.complete() && !transmit.credited {
+                    while at < slot.transmit.len() && result.is_ok() {
+                        let complete = match slot.transmit.get(at) {
+                            Some(transmit) => transmit.complete(),
+                            None => false,
+                        };
+                        if complete {
+                            let transmit = slot.transmit.remove(at);
                             match slot.grant.checked_add(transmit.length) {
-                                Some(grant) => { slot.grant = grant; transmit.credited = true; }
+                                Some(grant) => slot.grant = grant,
                                 None => result = Err(Error::Capacity),
                             }
+                        } else {
+                            at = at.saturating_add(1);
                         }
                     }
                     result?;
@@ -987,8 +993,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             slot.credit = slot.credit.checked_add(more)?;
             slot.grant = 0;
             output = Some(HandshakeEvent::Writable { space, more });
-        } else if let Some(at) = slot.transmit.iter().position(Transmit::complete) {
-            return Some(HandshakeEvent::Buffer(slot.transmit.remove(at).bytes));
         } else if let Some(buffer) = self.handshake_buffer.as_mut() {
             let receive = &mut slot.receive;
             let start = receive.delivered;
