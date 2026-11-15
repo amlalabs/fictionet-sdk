@@ -38,7 +38,7 @@ mod over;
 mod then;
 
 pub use driver::{Driver, lab};
-pub use each::{Among, By, Each, Keys, Maker};
+pub use each::{Among, By, Each, Keys, Maker, Route};
 pub use either::{Arm, Choose, Chosen, Either, Open};
 pub use fictionet_derive::Fork;
 pub use fork::{Fork, Forking};
@@ -49,6 +49,8 @@ pub use machine::{
     Cx, Gave, Gives, In, Input, Machine, Never, Next, NextOf, Out, Output, Side, TURN, Takes, Time,
     pull,
 };
-pub use mem::{AccountId, Buffer, CHAIN, Fault, Mem, Packet, Path, Size, Table, View};
+pub use mem::{
+    AccountId, Backing, Buffer, CHAIN, Fault, Fixed, Heap, Mem, Packet, Path, Size, Table, View,
+};
 pub use over::Over;
 pub use then::Then;

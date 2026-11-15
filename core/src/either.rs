@@ -4,7 +4,7 @@ use fictionet_derive::Fork;
 
 use crate::kind::Tells;
 use crate::machine::{Cx, In, Input, Machine, Next, Out, Output};
-use crate::mem::Mem;
+use crate::mem::{Backing, Mem};
 
 /// Which of the two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,7 +103,7 @@ where
     type UpperKey = A::UpperKey;
     type Fact = A::Fact;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<Bk: Backing>(&mut self, mem: &mut Mem<Bk>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let open = match self {
             Either::A(a) => return a.step(mem, cx, input),
             Either::B(b) => return b.step(mem, cx, input),

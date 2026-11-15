@@ -3,7 +3,7 @@
 use fictionet_derive::Fork;
 
 use crate::machine::{Cx, In, Input, Machine, Out, Output};
-use crate::mem::Mem;
+use crate::mem::{Backing, Mem};
 
 /// `first` until it says it is finished, then `second` on the same sides.
 ///
@@ -57,7 +57,7 @@ where
     type UpperKey = A::UpperKey;
     type Fact = A::Fact;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<Bk: Backing>(&mut self, mem: &mut Mem<Bk>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if self.handed {
             return self.second.step(mem, cx, input);
         }

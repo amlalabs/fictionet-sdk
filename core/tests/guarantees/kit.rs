@@ -6,8 +6,8 @@ use std::collections::VecDeque;
 use std::fmt::Debug;
 
 use fictionet_core::{
-    AccountId, Cx, Each, Either, Fork, Gave, Gives, Held, In, Input, Keys, Machine, Mem, Never,
-    Next, NextOf, Out, Output, Over, Path, Rise, Side, Takes, Then, Time, Told,
+    AccountId, Backing, Cx, Each, Either, Fork, Gave, Gives, Heap, Held, In, Input, Keys, Machine,
+    Mem, Never, Next, NextOf, Out, Output, Over, Path, Rise, Side, Takes, Then, Time, Told,
 };
 
 /// A fact. Its value says which fact it is.
@@ -25,7 +25,7 @@ pub struct Span {
 impl Held for Span {
     const LENT: bool = true;
 
-    fn hand(&self, _mem: &mut Mem<'_>, _to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
         true
     }
 }
@@ -233,7 +233,7 @@ impl Machine for Pipe {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, _mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, _mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -373,7 +373,13 @@ impl<M, C: Machine + Look> Look for Each<u8, Keys<M>, C> {
 /// combinator and each input, and steps the one with the other its own
 /// wrong way.
 pub trait Twist<R: Machine>: Clone {
-    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R>;
+    fn step<B: Backing>(
+        &mut self,
+        root: &mut R,
+        mem: &mut Mem<B>,
+        cx: &mut Cx,
+        input: In<R>,
+    ) -> Out<R>;
 }
 
 /// A real combinator with one fault at its edge: a control.
@@ -393,7 +399,7 @@ impl<R: Machine, T: Twist<R>> Machine for Bent<R, T> {
     type UpperKey = R::UpperKey;
     type Fact = R::Fact;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         self.twist.step(&mut self.root, mem, cx, input)
     }
 }
@@ -680,7 +686,7 @@ fn clock<K, L>(next: &Next<K, L>, now: Time, out: &mut Vec<Choice>) {
 /// from as the machine takes, and a top that pulls.
 pub struct OneLine<R: Machine> {
     pub root: R,
-    mem: Mem<'static>,
+    mem: Mem<Heap>,
     /// What the root last said.
     pub next: NextOf<R>,
     pub now: Time,
@@ -892,7 +898,7 @@ fn line_of(key: u8) -> Option<usize> {
 /// hears which keys are ready and pulls them by name.
 pub struct TwoLines<R: Machine> {
     pub root: R,
-    mem: Mem<'static>,
+    mem: Mem<Heap>,
     /// What the root last said.
     pub next: NextOf<R>,
     pub now: Time,

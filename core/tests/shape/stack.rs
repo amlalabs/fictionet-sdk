@@ -13,8 +13,8 @@
 use std::collections::VecDeque;
 
 use fictionet_core::{
-    Buffer, Bytes, Cx, Datagram, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next, NextOf,
-    Out, Output, Rise, Side, Size, Takes, View, datagrams, frames, messages, stream,
+    Backing, Buffer, Bytes, Cx, Datagram, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next,
+    NextOf, Out, Output, Rise, Side, Size, Takes, View, datagrams, frames, messages, stream,
 };
 
 /// How many things a machine keeps before it says it takes nothing.
@@ -60,7 +60,7 @@ impl Machine for Wire {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(mut frame)) => match mem.bytes(&frame).first().copied() {
@@ -140,7 +140,7 @@ impl Reorder {
         self.ready.len()
     }
 
-    fn accept(&mut self, mem: &mut Mem<'_>, mut data: Buffer) {
+    fn accept<B: Backing>(&mut self, mem: &mut Mem<B>, mut data: Buffer) {
         data.skip(4);
         self.want = self.want.wrapping_add(1);
         if data.is_empty() {
@@ -174,7 +174,7 @@ impl Machine for Reorder {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -302,7 +302,7 @@ impl<const H: usize> Default for Lengths<H> {
 }
 
 impl<const H: usize> Lengths<H> {
-    fn body(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, size: Size) {
+    fn body<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, size: Size) {
         match cx.alloc(mem, size) {
             Some(mut body) => {
                 mem.leave_front(&mut body, FRONT);
@@ -315,7 +315,7 @@ impl<const H: usize> Lengths<H> {
 
     /// Reads as much of the lent bytes as it has room for. Returns how
     /// many it used.
-    fn feed(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, mut view: View) -> usize {
+    fn feed<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, mut view: View) -> usize {
         let mut used = 0;
         while !self.broken && self.need.is_none() && self.ready.len() < CAP {
             if self.have < H {
@@ -363,13 +363,13 @@ impl<const H: usize> Lengths<H> {
         used
     }
 
-    fn retry(&mut self, mem: &mut Mem<'_>, cx: &mut Cx) {
+    fn retry<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
         if let Some(size) = self.need {
             self.body(mem, cx, size);
         }
     }
 
-    fn send(&mut self, mem: &mut Mem<'_>, mut buffer: Buffer, header: [u8; H]) {
+    fn send<B: Backing>(&mut self, mem: &mut Mem<B>, mut buffer: Buffer, header: [u8; H]) {
         if mem.prepend(&mut buffer, &header) {
             self.down.push_back(buffer);
         } else {
@@ -381,7 +381,7 @@ impl<const H: usize> Lengths<H> {
         self.down.front().map(|front| Bytes::Lent(front.view()))
     }
 
-    fn lent(&mut self, mem: &mut Mem<'_>, count: usize) {
+    fn lent<B: Backing>(&mut self, mem: &mut Mem<B>, count: usize) {
         if let Some(front) = self.down.front_mut() {
             front.skip(count);
             if front.is_empty()
@@ -424,7 +424,7 @@ impl Machine for Framer {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -476,7 +476,7 @@ impl Machine for Tunnel {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -532,7 +532,7 @@ impl Machine for Reply {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, _mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, _mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(message)) => {

@@ -4,7 +4,7 @@ use fictionet_derive::Fork;
 
 use crate::kind::Held;
 use crate::machine::{Cx, Gave, In, Input, Machine, Next, NextOf, Out, Output, Time, pull};
-use crate::mem::Mem;
+use crate::mem::{Backing, Mem};
 
 /// `upper` over `lower`. It is a machine only when what `lower` passes up
 /// is what `upper` is given from below, and what `upper` sends down is
@@ -57,7 +57,7 @@ where
 {
     /// Pulls one thing from the upper part and steps the lower part with
     /// it. On a lent side the upper part then hears how much was used.
-    fn carry_down(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, pick: Option<L::UpperKey>) {
+    fn carry_down<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, pick: Option<L::UpperKey>) {
         let gave = self.upper.step(mem, cx, Input::PullDown(pick));
         self.upper_next = gave.next;
         if let Gave::Down(item) = gave.gave {
@@ -71,7 +71,7 @@ where
 
     /// Pulls one thing from the lower part and steps the upper part with
     /// it. On a lent side the lower part then hears how much was used.
-    fn carry_up(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, pick: Option<L::UpperKey>) {
+    fn carry_up<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, pick: Option<L::UpperKey>) {
         let gave = self.lower.step(mem, cx, Input::PullUp(pick));
         self.lower_next = gave.next;
         if let Gave::Up(item) = gave.gave {
@@ -86,7 +86,7 @@ where
     /// Carries what can be carried between the two parts, one thing down
     /// and one thing up in turn, until neither direction can move or the
     /// turn's work is spent. Each thing carried is one unit of work.
-    fn settle(&mut self, mem: &mut Mem<'_>, cx: &mut Cx) {
+    fn settle<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
         loop {
             let down = pull(self.lower_next.above.takes, self.upper_next.below.gives);
             if let Some(pick) = down {
@@ -127,7 +127,7 @@ where
     type UpperKey = U::UpperKey;
     type Fact = L::Fact;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {

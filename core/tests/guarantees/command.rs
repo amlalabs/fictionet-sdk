@@ -5,7 +5,7 @@
 //! In every state every command given has reached it, and a command can
 //! always be given.
 
-use fictionet_core::{Cx, In, Machine, Mem, Out, Over, Takes};
+use fictionet_core::{Backing, Cx, In, Machine, Mem, Out, Over, Takes};
 
 use crate::kit::{Bent, Broke, Lent, LentByKey, Limits, Look, OneLine, Pipe, Twist, TwoLines};
 use crate::{Make, Stack, breaks, holds, table};
@@ -57,7 +57,13 @@ fn a_command_reaches_the_lower_part_of_over_that_holds_blocked_data() {
 struct DataFirst;
 
 impl<R: Machine> Twist<R> for DataFirst {
-    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
+    fn step<B: Backing>(
+        &mut self,
+        root: &mut R,
+        mem: &mut Mem<B>,
+        cx: &mut Cx,
+        input: In<R>,
+    ) -> Out<R> {
         let mut out = root.step(mem, cx, input);
         if out.next.below.takes == Takes::Nothing {
             out.next.above.takes = Takes::Nothing;
@@ -133,7 +139,13 @@ impl<R> Twist<R> for DataFirstEach
 where
     R: Machine<UpperKey = u8> + Look,
 {
-    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
+    fn step<B: Backing>(
+        &mut self,
+        root: &mut R,
+        mem: &mut Mem<B>,
+        cx: &mut Cx,
+        input: In<R>,
+    ) -> Out<R> {
         let mut out = root.step(mem, cx, input);
         if let Takes::Key(key) = out.next.above.takes {
             let mut pipes = Vec::new();
