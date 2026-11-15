@@ -17,20 +17,27 @@
 #[path = "../../codec/tests/drive/mod.rs"]
 mod drive;
 
+pub mod arp;
 pub mod asn1;
+pub mod dhcp;
 #[path = "dns/framing.rs"]
 pub mod dns_framing;
 #[path = "dns/message.rs"]
 pub mod dns_message;
 #[path = "dns/options.rs"]
 pub mod dns_options;
+pub mod ethernet;
 pub mod hpack;
 pub mod http1;
 pub mod http2;
 pub mod huffman;
+pub mod icmp;
+pub mod ip;
 pub mod modbus;
 pub mod mptcp;
+pub mod ndp;
 pub mod prefix_int;
 pub mod qpack;
 pub mod quic;
 pub mod tcp;
+pub mod udp;
