@@ -23,7 +23,10 @@
 //!   charged for them;
 //! - after an account is closed, no buffer and no waiter names it.
 
-use std::collections::VecDeque;
+use alloc::boxed::Box;
+use alloc::collections::VecDeque;
+use alloc::vec;
+use alloc::vec::Vec;
 
 use crate::fork::{Fork, Forking};
 
