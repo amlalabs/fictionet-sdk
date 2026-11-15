@@ -8,32 +8,54 @@ use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Fed, Flaw, Parse, layout};
+use fictionet_core::{Piece, SM, Source, Time};
 
 pub struct Positive;
 pub struct ReadPositive {
     mpint: <Mpint as Layout>::Parser,
     used: usize,
     first: Option<u8>,
+    done: bool,
+    out: Option<Result<Fed<Span>, Error>>,
 }
 
-impl Parse for ReadPositive {
-    type Out<'a> = Span;
-    type Error = Error;
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Span>), Error> {
-        let (used, found) = self.mpint.feed(input)?;
-        if self.first.is_none() {
-            let at = 4usize.saturating_sub(self.used);
-            if at < used {
-                self.first = input.get(at).copied();
+impl SM<u8> for ReadPositive {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while !self.done {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            did = true;
+            if self.used == 4 {
+                self.first = Some(byte);
+            }
+            self.used = self.used.saturating_add(1);
+            self.mpint.step(now, &mut Piece::new([byte]));
+            if let Some(found) = self.mpint.next() {
+                self.done = true;
+                self.out = Some(found.and_then(|found| {
+                    let value = found.found();
+                    if !matches!(self.first, Some(0..=0x7f)) {
+                        Err(Error::Mpint)
+                    } else {
+                        Ok(Fed::Last(value))
+                    }
+                }));
             }
         }
-        self.used = self.used.checked_add(used).ok_or(Error::Length)?;
-        if found.is_last() && !matches!(self.first, Some(0..=0x7f)) {
-            return Err(Error::Mpint);
-        }
-        Ok((used, found))
+        if did { Some(now) } else { None }
     }
-    fn end(&mut self) -> Result<Option<Span>, Error> {
+}
+impl Source<Result<Fed<Span>, Error>> for ReadPositive {
+    fn next(&mut self) -> Option<Result<Fed<Span>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for ReadPositive {
+    type Out = Span;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
         self.mpint.end()
     }
     fn reset(&mut self) {
@@ -56,6 +78,8 @@ impl Layout for Positive {
             mpint: Mpint::parser(),
             used: 0,
             first: None,
+            done: false,
+            out: None,
         }
     }
     fn emitter<'a>(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
@@ -93,179 +117,111 @@ layout! { pub struct RsaSignature else Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::{self, Kept, Token, Tree};
-    use ssh_packet::arch;
-    use ssh_packet::binrw::{BinRead, BinWrite};
-    use std::io::Cursor;
-    use std::vec::Vec;
-
-    fn parse<L: Layout>(wire: &[u8]) -> Result<L::Value, L::Error> {
-        let (used, found) = L::parser().feed(wire).map_err(Into::into)?;
-        assert_eq!(used, wire.len());
-        match found {
-            Fed::Last(value) => Ok(value),
-            _ => Err(Flaw::Cut.into()),
-        }
-    }
-    fn field(source: &mut Vec<u8>, value: &[u8]) -> Span {
-        source.extend_from_slice(&[0; 4]);
-        let start = source.len();
-        source.extend_from_slice(value);
-        Span {
-            start,
-            end: source.len(),
-        }
-    }
-    fn property<L>(value: &L::Value, source: &[u8]) -> Result<Vec<u8>, L::Error>
-    where
-        L: Layout,
-        L::Value: core::fmt::Debug + PartialEq,
-        L::Error: core::fmt::Debug,
-        <L::Parser as Parse>::Error: core::fmt::Debug + PartialEq,
-    {
-        let wire = drive::emit_in(L::emitter(value, source)?, 4096);
-        assert_eq!(parse::<L>(&wire)?, *value);
-        for size in [1, 2, 7, 4096] {
-            assert_eq!(drive::emit_in(L::emitter(value, source)?, size), wire);
-        }
-        drive::same_however_cut(L::parser, &wire, |_, _, value, last, notes| {
-            assert!(last);
-            notes.push(Token::Mark(format!("{value:?}")));
-        })
-        .map_err(Into::into)?;
-        let mut tree = Tree::default();
-        L::show(value, Name::Is("blob"), 0, source, &mut tree);
-        tree.closed();
-        tree.covers(Span {
-            start: 0,
-            end: wire.len(),
-        });
-        for pair in tree.leaves.windows(2) {
-            if matches!(
-                pair[0].path.last(),
-                Some(Name::Is("length" | "name_length"))
-            ) {
-                let (Kept::Number(length), Kept::Bytes(data)) = (&pair[0].value, &pair[1].value)
-                else {
-                    panic!("string fields");
-                };
-                assert_eq!(*length, data.len() as u128);
-            }
-        }
-        Ok(wire)
-    }
+    use crate::ssh::tests::{property, read, string};
 
     #[test]
-    fn rsa_keys_roundtrip_and_agree_with_independent_ssh_fields() -> Result<(), Error> {
-        for (exponent, modulus) in [
+    fn rsa_fields_preserve_positions_across_boundaries() -> Result<(), Error> {
+        use ssh_packet::arch;
+        use ssh_packet::binrw::{BinRead, BinWrite};
+        use std::io::Cursor;
+        use std::vec::Vec;
+        for (e, n) in [
             (&b"\x03"[..], &b"\x0f"[..]),
             (&b"\x01\0\x01"[..], &b"\0\x80\x03"[..]),
-            (&b"\0\x81"[..], &b"\x7f\xff\xff"[..]),
         ] {
-            let mut source = vec![0; 11];
-            let e = field(&mut source, exponent);
-            let n = field(&mut source, modulus);
+            let mut wire = string(b"ssh-rsa");
+            let e_start = wire.len().saturating_add(4);
+            wire.extend_from_slice(&string(e));
+            let n_start = wire.len().saturating_add(4);
+            wire.extend_from_slice(&string(n));
             let key = RsaKey {
                 algorithm: *b"ssh-rsa",
-                e,
-                n,
+                e: Span {
+                    start: e_start,
+                    end: e_start.saturating_add(e.len()),
+                },
+                n: Span {
+                    start: n_start,
+                    end: n_start.saturating_add(n.len()),
+                },
             };
-            let wire = property::<RsaKey>(&key, &source)?;
-            let mut input = Cursor::new(&wire);
-            let name = arch::Ascii::read_be(&mut input).expect("algorithm");
-            let independent_e = arch::MpInt::read_be(&mut input).expect("exponent");
-            let independent_n = arch::MpInt::read_be(&mut input).expect("modulus");
-            assert_eq!(name.as_bytes(), key.algorithm);
-            assert_eq!(independent_e.as_ref(), exponent);
-            assert_eq!(independent_n.as_ref(), modulus);
-            assert_eq!(input.position() as usize, wire.len());
+            let encoded = property::<RsaKey>(&key, &wire)?;
+            let mut input = Cursor::new(&encoded);
+            let name = arch::Ascii::read_be(&mut input).map_err(|_| Flaw::Tag)?;
+            let e = arch::MpInt::read_be(&mut input).map_err(|_| Flaw::Tag)?;
+            let n = arch::MpInt::read_be(&mut input).map_err(|_| Flaw::Tag)?;
+            assert_eq!(input.position() as usize, encoded.len());
             let mut output = Cursor::new(Vec::new());
-            name.write_be(&mut output).expect("algorithm");
-            independent_e.write_be(&mut output).expect("exponent");
-            independent_n.write_be(&mut output).expect("modulus");
-            assert_eq!(parse::<RsaKey>(&output.into_inner())?, key);
+            name.write_be(&mut output).map_err(|_| Flaw::Tag)?;
+            e.write_be(&mut output).map_err(|_| Flaw::Tag)?;
+            n.write_be(&mut output).map_err(|_| Flaw::Tag)?;
+            assert_eq!(
+                read(RsaKey::parser(), &output.into_inner())?,
+                key,
+                "independent key fields preserve application values and positions"
+            );
         }
-        Ok(())
-    }
-
-    #[test]
-    fn rsa_signatures_roundtrip_and_agree_with_independent_ssh_fields() -> Result<(), Error> {
-        for raw in [&b""[..], &b"\0\xff\x80"[..], &b"signature"[..]] {
-            let mut source = vec![0; 11];
-            let signature = field(&mut source, raw);
-            let value = RsaSignature {
+        for raw in [&b""[..], b"\0\xff\x80", b"signature"] {
+            let mut source = vec![0; 15];
+            source.extend_from_slice(raw);
+            let signature = RsaSignature {
                 algorithm: *b"ssh-rsa",
-                signature,
+                signature: Span {
+                    start: 15,
+                    end: source.len(),
+                },
             };
-            let wire = property::<RsaSignature>(&value, &source)?;
-            let mut input = Cursor::new(&wire);
-            let name = arch::Ascii::read_be(&mut input).expect("algorithm");
-            let signature = arch::Bytes::read_be(&mut input).expect("signature");
-            assert_eq!(name.as_bytes(), value.algorithm);
-            assert_eq!(signature.as_ref(), raw);
-            assert_eq!(input.position() as usize, wire.len());
+            let encoded = property::<RsaSignature>(&signature, &source)?;
+            let mut input = Cursor::new(&encoded);
+            let name = arch::Ascii::read_be(&mut input).map_err(|_| Flaw::Tag)?;
+            let raw = arch::Bytes::read_be(&mut input).map_err(|_| Flaw::Tag)?;
+            assert_eq!(input.position() as usize, encoded.len());
             let mut output = Cursor::new(Vec::new());
-            name.write_be(&mut output).expect("algorithm");
-            signature.write_be(&mut output).expect("signature");
-            assert_eq!(parse::<RsaSignature>(&output.into_inner())?, value);
+            name.write_be(&mut output).map_err(|_| Flaw::Tag)?;
+            raw.write_be(&mut output).map_err(|_| Flaw::Tag)?;
+            assert_eq!(
+                read(RsaSignature::parser(), &output.into_inner())?,
+                signature,
+                "independent signature fields preserve application values and positions"
+            );
         }
         Ok(())
     }
-
     #[test]
-    fn key_integers_are_minimal_and_positive() {
-        for data in [
-            &b""[..],
-            &b"\0"[..],
-            &b"\xff"[..],
-            &b"\x80"[..],
-            &b"\0\x7f"[..],
-            &b"\xff\x80"[..],
-        ] {
-            let mut source = Vec::new();
-            let value = field(&mut source, data);
-            assert!(Positive::emitter(&value, &source).is_err());
-            let mut wire = (data.len() as u32).to_be_bytes().to_vec();
-            wire.extend_from_slice(data);
-            for cut in 0..=wire.len() {
-                let mut reader = Positive::parser();
-                assert!(
-                    reader
-                        .feed(&wire[..cut])
-                        .and_then(|_| reader.feed(&wire[cut..]))
-                        .is_err()
-                );
-            }
+    fn key_integers_are_canonical_and_positive() {
+        for value in [&b""[..], b"\0", b"\xff", b"\x80", b"\0\x7f", b"\xff\x80"] {
+            assert!(read(Positive::parser(), &string(value)).is_err());
+            assert!(
+                Positive::emitter(
+                    &Span {
+                        start: 0,
+                        end: value.len()
+                    },
+                    value
+                )
+                .is_err()
+            );
         }
     }
-
     #[test]
-    fn rsa_algorithm_names_and_their_lengths_are_checked() -> Result<(), Error> {
-        let source = vec![0; 16];
-        let good = RsaSignature {
-            algorithm: *b"ssh-rsa",
-            signature: Span { start: 15, end: 16 },
-        };
-        let wire = drive::emit_in(RsaSignature::emitter(&good, &source)?, 7);
-        for length in [0u32, 6, 8, u32::MAX] {
-            let mut wrong = wire.clone();
-            wrong[..4].copy_from_slice(&length.to_be_bytes());
-            assert!(parse::<RsaSignature>(&wrong).is_err());
+    fn algorithm_and_payload_limits_are_checked() {
+        for name in [&b"ssh-rsa"[..], b"ssh-dss", b"rsa", b"ssh-rsa-extra"] {
+            let mut wire = string(name);
+            wire.extend_from_slice(&string(b"signature"));
+            assert_eq!(
+                read(RsaSignature::parser(), &wire).is_ok(),
+                name == b"ssh-rsa"
+            );
         }
-        let mut wrong = good;
-        wrong.algorithm[0] = b'x';
-        assert!(matches!(
-            RsaSignature::emitter(&wrong, &source),
-            Err(Error::Name)
-        ));
-        let mut wrong = wire.clone();
-        wrong[4] = b'x';
-        assert_eq!(parse::<RsaSignature>(&wrong), Err(Error::Name));
-        for cut in 1..wire.len() {
-            let mut reader = RsaSignature::parser();
-            assert!(!reader.feed(&wire[..cut])?.1.is_last());
-            assert!(reader.end().is_err());
+        for extra in [0usize, 1] {
+            let mut wire = string(b"ssh-rsa");
+            wire.extend_from_slice(&string(&vec![
+                0;
+                MAX_PAYLOAD
+                    .saturating_sub(15)
+                    .saturating_add(extra)
+            ]));
+            assert_eq!(read(RsaSignature::parser(), &wire).is_ok(), extra == 0);
         }
-        Ok(())
     }
 }

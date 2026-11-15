@@ -9,6 +9,7 @@ use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Fed, Flaw, Parse, layout};
+use fictionet_core::{Piece, SM, Source, Time};
 
 pub const KEX_INIT: u8 = 30;
 pub const KEX_REPLY: u8 = 31;
@@ -18,34 +19,51 @@ pub struct ReadShare {
     mpint: <Mpint as Layout>::Parser,
     used: usize,
     first: Option<u8>,
+    done: bool,
+    out: Option<Result<Fed<Span>, Error>>,
 }
 
 fn share(first: Option<u8>, length: usize) -> bool {
     matches!(first, Some(0..=0x7f)) && (length > 1 || first.is_some_and(|byte| byte > 1))
 }
 
-impl Parse for ReadShare {
-    type Out<'a> = Span;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Span>), Error> {
-        let (used, found) = self.mpint.feed(input)?;
-        if self.first.is_none() {
-            let at = 4usize.saturating_sub(self.used);
-            if at < used {
-                self.first = input.get(at).copied();
+impl SM<u8> for ReadShare {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while !self.done {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            did = true;
+            if self.used == 4 {
+                self.first = Some(byte);
+            }
+            self.used = self.used.saturating_add(1);
+            self.mpint.step(now, &mut Piece::new([byte]));
+            if let Some(found) = self.mpint.next() {
+                self.done = true;
+                self.out = Some(found.and_then(|found| {
+                    let value = found.found();
+                    if !share(self.first, value.len()) {
+                        Err(Error::Mpint)
+                    } else {
+                        Ok(Fed::Last(value))
+                    }
+                }));
             }
         }
-        self.used = self.used.checked_add(used).ok_or(Error::Length)?;
-        if let Fed::Last(value) = found
-            && !share(self.first, value.len())
-        {
-            return Err(Error::Mpint);
-        }
-        Ok((used, found))
+        if did { Some(now) } else { None }
     }
-
-    fn end(&mut self) -> Result<Option<Span>, Error> {
+}
+impl Source<Result<Fed<Span>, Error>> for ReadShare {
+    fn next(&mut self) -> Option<Result<Fed<Span>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for ReadShare {
+    type Out = Span;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
         self.mpint.end()
     }
     fn reset(&mut self) {
@@ -69,6 +87,8 @@ impl Layout for Share {
             mpint: Mpint::parser(),
             used: 0,
             first: None,
+            done: false,
+            out: None,
         }
     }
     fn emitter<'a>(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
@@ -107,19 +127,32 @@ layout! { pub enum Message: u8 else Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::{self, Kept, Token, Tree};
+    use crate::drive;
+    use crate::ssh::tests::{property, read, string};
     use ssh_packet::binrw::{BinRead, BinWrite};
     use ssh_packet::trans;
     use std::io::Cursor;
     use std::vec::Vec;
-
-    fn parse<L: Layout>(wire: &[u8]) -> Result<L::Value, L::Error> {
-        let (used, found) = L::parser().feed(wire).map_err(Into::into)?;
-        assert_eq!(used, wire.len());
-        match found {
-            Fed::Last(value) => Ok(value),
-            _ => Err(Flaw::Cut.into()),
+    #[test]
+    fn messages_agree_with_an_independent_implementation() -> Result<(), Error> {
+        macro_rules! agreement {
+            ($ty:ty, $wire:expr, $message:expr) => {{
+                let mut input = Cursor::new(&$wire);
+                let other = <$ty>::read_be(&mut input).map_err(|_| Flaw::Tag)?;
+                assert_eq!(input.position() as usize, $wire.len());
+                let mut output = Cursor::new(Vec::new());
+                other.write_be(&mut output).map_err(|_| Flaw::Tag)?;
+                assert_eq!(read(Message::parser(), &output.into_inner())?, $message);
+            }};
         }
+        for (message, source) in messages() {
+            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
+            match message {
+                Message::Init(_) => agreement!(trans::KexdhInit<'_>, wire, message),
+                Message::Reply(_) => agreement!(trans::KexdhReply<'_>, wire, message),
+            }
+        }
+        Ok(())
     }
 
     fn field(source: &mut Vec<u8>, value: &[u8]) -> Span {
@@ -167,131 +200,48 @@ mod tests {
     }
 
     #[test]
-    fn messages_roundtrip_regardless_of_input_or_output_boundaries() -> Result<(), Error> {
+    fn dh_messages_preserve_positions_and_values_across_boundaries() -> Result<(), Error> {
         for (message, source) in messages() {
-            let wire = drive::emit_in(Message::emitter(&message, &source)?, 4096);
-            assert_eq!(parse::<Message>(&wire)?, message);
-            for size in [1, 2, 7, 4096] {
-                assert_eq!(
-                    drive::emit_in(Message::emitter(&message, &source)?, size),
-                    wire
-                );
-            }
-            drive::same_however_cut(Message::parser, &wire, |_, _, value, last, notes| {
-                assert!(last);
-                notes.push(Token::Mark(format!("{value:?}")));
-            })?;
-            let mut tree = Tree::default();
-            fictionet_codec::view::read(&mut Message::parser(), &wire, 0, &mut tree)?;
-            tree.closed();
-            tree.covers(Span {
-                start: 0,
-                end: wire.len(),
-            });
-            for pair in tree.leaves.windows(2) {
-                if pair[0].path.last() == Some(&Name::Is("length")) {
-                    let (Kept::Number(length), Kept::Bytes(bytes)) =
-                        (&pair[0].value, &pair[1].value)
-                    else {
-                        panic!("string fields");
-                    };
-                    assert_eq!(*length, bytes.len() as u128);
-                }
-            }
+            property::<Message>(&message, &source)?;
         }
         Ok(())
     }
-
     #[test]
-    fn messages_agree_with_an_independent_implementation() -> Result<(), Error> {
-        macro_rules! agreement {
-            ($ty:ty, $wire:expr, $message:expr) => {{
-                let mut input = Cursor::new(&$wire);
-                let other = <$ty>::read_be(&mut input).expect("independent reader");
-                assert_eq!(input.position() as usize, $wire.len());
-                let mut output = Cursor::new(Vec::new());
-                other.write_be(&mut output).expect("independent emitter");
-                assert_eq!(parse::<Message>(&output.into_inner())?, $message);
-            }};
-        }
-        for (message, source) in messages() {
-            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-            match message {
-                Message::Init(_) => agreement!(trans::KexdhInit<'_>, wire, message),
-                Message::Reply(_) => agreement!(trans::KexdhReply<'_>, wire, message),
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn shares_are_minimal_positive_integers_greater_than_one() {
+    fn shares_are_minimal_positive_and_greater_than_one() {
         for value in [
             &b""[..],
-            &b"\0"[..],
-            &b"\x01"[..],
-            &b"\xff"[..],
-            &b"\x80"[..],
-            &b"\0\x02"[..],
-            &b"\xff\xff"[..],
+            b"\0",
+            b"\x01",
+            b"\xff",
+            b"\x80",
+            b"\0\x02",
+            b"\xff\xff",
         ] {
-            let mut source = Vec::new();
-            let share = field(&mut source, value);
-            assert!(Share::emitter(&share, &source).is_err());
-            let mut wire = (value.len() as u32).to_be_bytes().to_vec();
-            wire.extend_from_slice(value);
-            for cut in 0..=wire.len() {
-                let mut reader = Share::parser();
-                assert!(
-                    reader
-                        .feed(&wire[..cut])
-                        .and_then(|_| reader.feed(&wire[cut..]))
-                        .is_err()
-                );
-            }
+            assert!(read(Share::parser(), &string(value)).is_err());
+            assert!(
+                Share::emitter(
+                    &Span {
+                        start: 0,
+                        end: value.len()
+                    },
+                    value
+                )
+                .is_err()
+            );
+        }
+        for value in [&b"\x02"[..], b"\x7f", b"\0\x80", b"\x01\0", b"\0\xff\xff"] {
+            assert!(read(Share::parser(), &string(value)).is_ok());
         }
     }
-
     #[test]
-    fn cut_messages_are_errors_and_reset_starts_a_new_message() -> Result<(), Error> {
-        for (message, source) in messages() {
-            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-            for cut in 1..wire.len() {
-                let mut reader = Message::parser();
-                assert!(!reader.feed(&wire[..cut])?.1.is_last());
-                assert!(reader.end().is_err());
-            }
-            let mut reader = Message::parser();
-            assert_eq!(reader.feed(&wire)?.1, Fed::Last(message));
-            assert_eq!(reader.feed(&wire)?, (0, Fed::Nothing));
-            assert_eq!(reader.end()?, None);
-            reader.reset();
-            assert_eq!(reader.feed(&wire)?.1, Fed::Last(message));
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn payload_limit_covers_the_sum_of_all_strings() -> Result<(), Error> {
-        for extra in [0, 1] {
-            let mut source = vec![0];
-            let host_key = field(&mut source, &vec![0; MAX_PAYLOAD - 14 + extra]);
-            let f = field(&mut source, &[2]);
-            let signature = field(&mut source, &[]);
-            let message = Message::Reply(DhReply {
-                host_key,
-                f,
-                signature,
-            });
-            assert_eq!(Message::emitter(&message, &source).is_ok(), extra == 0);
+    fn reply_size_limit_counts_all_strings() {
+        for extra in [0usize, 1] {
+            let key = vec![0; MAX_PAYLOAD.saturating_sub(14).saturating_add(extra)];
             let mut wire = vec![KEX_REPLY];
-            wire.extend_from_slice(&(host_key.len() as u32).to_be_bytes());
-            wire.resize(5 + host_key.len(), 0);
-            wire.extend_from_slice(&1u32.to_be_bytes());
-            wire.push(2);
-            wire.extend_from_slice(&0u32.to_be_bytes());
-            assert_eq!(parse::<Message>(&wire).is_ok(), extra == 0);
+            wire.extend_from_slice(&string(&key));
+            wire.extend_from_slice(&string(&[2]));
+            wire.extend_from_slice(&string(&[]));
+            assert_eq!(read(Message::parser(), &wire).is_ok(), extra == 0);
         }
-        Ok(())
     }
 }

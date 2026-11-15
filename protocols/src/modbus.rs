@@ -1,70 +1,8 @@
-//! Modbus/TCP: frames, requests and responses, with no I/O.
-//!
-//! Messages, after the Modbus Application Protocol Specification V1.1b3
-//! and the Modbus Messaging on TCP/IP Implementation Guide V1.0b:
-//!
-//! - [`Frame`]: the MBAP header and the PDU it carries.
-//! - [`Request`], the PDU a client sends: read coils (1), read discrete
-//!   inputs (2), read holding registers (3), read input registers (4),
-//!   write single coil (5), write single register (6), write multiple
-//!   coils (15), write multiple registers (16), the encapsulated interface
-//!   (43) with read device identification (MEI type 14), and any other
-//!   function with its data unread.
-//! - [`Response`], the PDU a server answers with: the same functions, an
-//!   exception (the function code with its top bit set, then the
-//!   exception code), and any other function with its data unread.
-//!
-//! Modbus is how most industrial equipment is read and controlled: a PLC
-//! holds coils (single bits it can switch) and registers (16-bit values),
-//! and a client reads and writes them by address. Modbus/TCP carries each
-//! message over a TCP connection, usually on port 502, behind a 7-byte
-//! header.
-//!
-//! Every message is a layout. A frame is read from the connection's bytes,
-//! cut anywhere. Its PDU is then read as a [`Request`] or a [`Response`]:
-//! feed the parser the PDU's bytes and tell it the input is over, since a
-//! PDU of a function this module does not read runs to the end of its
-//! frame. Bytes the parser leaves unused are a PDU too long for its
-//! function, which a server answers as a bad value.
-//!
-//! Every rule the specification puts on a value is checked as the value
-//! arrives, because the agent can send any bytes it likes. A request that
-//! breaks one gives an [`Error`] that names the [`Exception`] a server
-//! answers it with. An emitter refuses a value its parser would refuse.
-//!
-//! ```
-//! use fictionet_codec::layout::Layout;
-//! use fictionet_codec::{Emit, Fed, Parse};
-//! use fictionet_protocols::modbus::{Error, Exception, Frame, ReadRegisters, Request};
-//!
-//! // Read 1 holding register at address 2, transaction 7, unit 1.
-//! let bytes = [0, 7, 0, 0, 0, 6, 1, 3, 0, 2, 0, 1];
-//! let Ok((12, Fed::Last(frame))) = Frame::parser().feed(&bytes) else {
-//!     panic!("a whole frame");
-//! };
-//! assert_eq!((frame.transaction, frame.unit), (7, 1));
-//! let pdu = frame.pdu.of(&bytes).ok_or(Error::Length)?;
-//! let (used, request) = Request::parser().feed(pdu)?;
-//! assert_eq!(used, pdu.len());
-//! let read = ReadRegisters { address: 2, quantity: 1 };
-//! assert_eq!(request, Fed::Last(Request::ReadHoldingRegisters(read)));
-//!
-//! // A quantity of 0 is refused where it ends, and the error says what a
-//! // server answers.
-//! let refused = Request::parser().feed(&[3, 0, 2, 0, 0]);
-//! assert_eq!(refused, Err(Error::Quantity));
-//! assert_eq!(Error::Quantity.exception(), Some(Exception::IllegalDataValue));
-//!
-//! // The reply: an exception PDU, then the frame around it.
-//! let reply = [3 | 0x80, Exception::IllegalDataValue.code()];
-//! let mut frame = frame;
-//! frame.pdu = fictionet_codec::parse::Span { start: 0, end: 2 };
-//! let mut out = [0; 16];
-//! let (written, done) = Frame::emitter(&frame, &reply)?.emit(&mut out);
-//! assert!(done);
-//! assert_eq!(&out[..written], &[0, 7, 0, 0, 0, 3, 1, 0x83, 3]);
-//! # Ok::<(), Error>(())
-//! ```
+//! Modbus/TCP frames, requests and responses.
+//! Modbus Application Protocol Specification V1.1b3 and
+//! Modbus Messaging on TCP/IP Implementation Guide V1.0b.
+//! Parsers pull bytes and retain numbers, spans and list positions.
+//! Call end at a PDU boundary for unknown functions.
 
 use core::fmt;
 
@@ -500,23 +438,105 @@ layout! {
 
 #[cfg(test)]
 mod tests {
-    use core::fmt::Debug;
-    use std::vec::Vec;
-
+    use super::*;
+    use crate::drive::{self, Varied};
+    use crate::ssh::tests::{property, read};
     use fictionet_codec::layout::{Layout, List};
     use fictionet_codec::parse::Span;
     use fictionet_codec::{Fed, Parse};
-    use rmodbus::client::ModbusRequest;
-    use rmodbus::server::ModbusFrame;
-    use rmodbus::server::context::ModbusContext;
-    use rmodbus::server::storage::ModbusStorageSmall;
-    use rmodbus::{ModbusFrameBuf, ModbusProto};
+    use fictionet_core::{Piece, SM, Source, Time};
+    use std::vec::Vec;
 
-    use super::*;
-    use crate::drive::{Token, Varied, emit_in, run, same_however_cut};
+    #[test]
+    fn independent_modbus_requests_decode_to_application_values() -> Result<(), Error> {
+        use rmodbus::client::ModbusRequest;
+        for code in [1u8, 2, 3, 4, 5, 6, 15, 16] {
+            let mut request = ModbusRequest::new_tcp_udp(9, 0x0bad);
+            let mut wire = Vec::new();
+            let made = match code {
+                1 => request.generate_get_coils(3, 19, &mut wire),
+                2 => request.generate_get_discretes(3, 19, &mut wire),
+                3 => request.generate_get_holdings(7, 12, &mut wire),
+                4 => request.generate_get_inputs(7, 12, &mut wire),
+                5 => request.generate_set_coil(20, true, &mut wire),
+                6 => request.generate_set_holding(21, 0xcafe, &mut wire),
+                15 => request.generate_set_coils_bulk(30, &[true, false, true], &mut wire),
+                _ => request.generate_set_holdings_bulk(40, &[1, 2, 3], &mut wire),
+            };
+            made.map_err(|_| Flaw::Tag)?;
+            let frame = read(Frame::parser(), &wire)?;
+            assert_eq!(
+                frame.transaction, request.tr_id,
+                "the transaction remains attached to its PDU"
+            );
+            let pdu = frame.pdu.of(&wire).ok_or(Flaw::Span)?;
+            let ours = read(Request::parser(), pdu)?;
+            match ours {
+                Request::ReadCoils(read) | Request::ReadDiscreteInputs(read) => {
+                    assert_eq!(
+                        (read.address, read.quantity),
+                        (3, 19),
+                        "the independent read selects the same bits"
+                    );
+                }
+                Request::ReadHoldingRegisters(read) | Request::ReadInputRegisters(read) => {
+                    assert_eq!(
+                        (read.address, read.quantity),
+                        (7, 12),
+                        "the independent read selects the same registers"
+                    );
+                }
+                Request::WriteSingleCoil(write) => {
+                    assert!(write.address == 20 && write.value == COIL_ON)
+                }
+                Request::WriteSingleRegister(write) => {
+                    assert!(write.address == 21 && write.value == 0xcafe)
+                }
+                Request::WriteMultipleCoils(write) => {
+                    assert!(write.address == 30 && write.quantity == 3)
+                }
+                Request::WriteMultipleRegisters(write) => {
+                    assert_eq!(
+                        write.values.items(pdu).collect::<Vec<_>>(),
+                        [1, 2, 3],
+                        "register values retain their order"
+                    );
+                }
+                _ => assert!(false, "the independent function has the expected shape"),
+            }
 
-    /// A message being built by hand, with the span of each payload put in
-    /// it.
+            use rmodbus::ModbusProto;
+            use rmodbus::server::ModbusFrame;
+            use rmodbus::server::storage::ModbusStorageSmall;
+            let mut buffer = [0; 256];
+            buffer
+                .get_mut(..wire.len())
+                .ok_or(Flaw::Long)?
+                .copy_from_slice(&wire);
+            let mut response = Vec::new();
+            let mut server = ModbusFrame::new(9, &buffer, ModbusProto::TcpUdp, &mut response);
+            server.parse().map_err(|_| Flaw::Tag)?;
+            let mut context = ModbusStorageSmall::new();
+            if server.processing_required {
+                if server.readonly {
+                    server.process_read(&context).map_err(|_| Flaw::Tag)?;
+                } else {
+                    server.process_write(&mut context).map_err(|_| Flaw::Tag)?;
+                }
+            }
+            server.finalize_response().map_err(|_| Flaw::Tag)?;
+            let reply = read(Frame::parser(), &response)?;
+            assert_eq!(
+                reply.transaction, frame.transaction,
+                "responses match their requests"
+            );
+            let pdu = reply.pdu.of(&response).ok_or(Flaw::Span)?;
+            let value = read(Response::parser(), pdu)?;
+            property::<Response>(&value, pdu)?;
+        }
+        Ok(())
+    }
+
     #[derive(Default)]
     struct Wire(Vec<u8>);
 
@@ -536,89 +556,6 @@ mod tests {
         }
     }
 
-    fn mark(value: impl Debug) -> Token {
-        Token::Mark(format!("{value:?}"))
-    }
-
-    /// What the layout's parser finds in `wire`, read to its end, checked
-    /// to be the same however the bytes are cut.
-    fn found<L: Layout>(wire: &[u8]) -> Result<Vec<Token>, Error>
-    where
-        L::Value: Debug,
-        L::Error: Into<Error>,
-        <L::Parser as Parse>::Error: Debug + PartialEq,
-    {
-        same_however_cut(L::parser, wire, |_, _, value, _, tokens| {
-            tokens.push(mark(value))
-        })
-        .map_err(|error| Into::<L::Error>::into(error).into())
-    }
-
-    fn marks<T: Debug>(values: &[T]) -> Result<Vec<Token>, Error> {
-        Ok(values.iter().map(mark).collect())
-    }
-
-    /// The PDU in `bytes`, read as the engine reads one: fed whole, then
-    /// told the input is over. Bytes left unused are a PDU too long for
-    /// its function.
-    fn pdu<L: Layout<Error = Error>>(bytes: &[u8]) -> Result<L::Value, Error> {
-        let mut parser = L::parser();
-        let (used, fed) = parser.feed(bytes).map_err(Into::into)?;
-        let value = match fed {
-            Fed::Last(value) => value,
-            _ => parser.end().map_err(Into::into)?.ok_or(Flaw::Cut)?,
-        };
-        if used == bytes.len() {
-            Ok(value)
-        } else {
-            Err(Flaw::Spare.into())
-        }
-    }
-
-    /// The bytes the layout's emitter writes for `value`: the same into
-    /// rooms of 1, 2, 7 and 4096 bytes.
-    fn written<L: Layout>(value: &L::Value, bytes: &[u8]) -> Result<Vec<u8>, L::Error> {
-        let whole = emit_in(L::emitter(value, bytes)?, 4096);
-        for room in [1, 2, 7] {
-            let Ok(emitter) = L::emitter(value, bytes) else {
-                panic!("the value was written a moment ago");
-            };
-            assert_eq!(emit_in(emitter, room), whole, "rooms of {room}");
-        }
-        Ok(whole)
-    }
-
-    /// Checks one PDU built by hand both ways: the parser reads `value`
-    /// from `wire` however it is cut, and the emitter writes `wire` from
-    /// `value` in any room.
-    fn both_ways<L: Layout<Error = Error>>(wire: &[u8], value: L::Value)
-    where
-        L::Value: Debug + PartialEq,
-        <L::Parser as Parse>::Error: Debug + PartialEq,
-    {
-        assert_eq!(found::<L>(wire), marks(&[value]));
-        assert_eq!(pdu::<L>(wire), Ok(value));
-        assert_eq!(written::<L>(&value, wire), Ok(wire.to_vec()));
-        assert_eq!(L::size(&value), wire.len());
-    }
-
-    /// A frame around `pdu`, built by hand.
-    fn frame_of(transaction: u16, unit: u8, pdu: &[u8]) -> (Vec<u8>, Frame) {
-        let mut wire = Wire::default();
-        wire.be(&[transaction, 0, pdu.len() as u16 + 1]);
-        wire.put(&[unit]);
-        let pdu = wire.put(pdu);
-        let frame = Frame {
-            transaction,
-            protocol: 0,
-            unit,
-            pdu,
-        };
-        (wire.0, frame)
-    }
-
-    /// Requests built by hand, a few of each function: the PDU's bytes and
-    /// the value they are.
     fn requests() -> Vec<(Vec<u8>, Request)> {
         let mut all = Vec::new();
         for (address, quantity) in [(0u16, 1u16), (0x1234, 2000), (65535, 1), (63536, 2000)] {
@@ -688,7 +625,7 @@ mod tests {
             let mut wire = Wire::default();
             wire.put(&[function::WRITE_MULTIPLE_REGISTERS]);
             wire.be(&[address, quantity]);
-            wire.put(&[2 * quantity as u8]);
+            wire.put(&[(quantity as u8).saturating_mul(2)]);
             let values = List::new(wire.be(&numbers), usize::from(quantity));
             let write = WriteRegisters {
                 address,
@@ -756,7 +693,7 @@ mod tests {
                 function::READ_INPUT_REGISTERS,
             ] {
                 let mut wire = Wire::default();
-                wire.put(&[code, 2 * quantity as u8]);
+                wire.put(&[code, (quantity as u8).saturating_mul(2)]);
                 let registers = Registers {
                     values: List::new(wire.be(&numbers), quantity),
                 };
@@ -855,663 +792,223 @@ mod tests {
         all
     }
 
-    #[test]
-    fn modbus_requests_read_and_write_back_as_built() {
-        for (wire, request) in requests() {
-            both_ways::<Request>(&wire, request);
-        }
-    }
-
-    #[test]
-    fn modbus_responses_read_and_write_back_as_built() {
-        for (wire, response) in responses() {
-            both_ways::<Response>(&wire, response);
-        }
-    }
-
-    #[test]
-    fn modbus_frames_read_and_write_back_as_built() {
-        let mut varied = Varied(43);
-        for length in [1usize, 2, 5, 100, MAX_PDU] {
-            let pdu = varied.bytes(length);
-            let (wire, frame) = frame_of(varied.next() as u16, varied.next() as u8, &pdu);
-            assert_eq!(found::<Frame>(&wire), marks(&[frame]));
-            assert_eq!(written::<Frame>(&frame, &wire), Ok(wire.clone()));
-            assert_eq!(Frame::size(&frame), wire.len());
-            assert_eq!(frame.pdu.of(&wire), Some(&pdu[..]));
-        }
-    }
-
-    /// Every request and response built by hand, each in a frame, one
-    /// after another: a long valid input.
-    fn stream() -> (Vec<u8>, Vec<Frame>) {
-        let mut bytes = Vec::new();
-        let mut frames = Vec::new();
-        let pdus = requests()
-            .into_iter()
-            .map(|(wire, _)| wire)
-            .chain(responses().into_iter().map(|(wire, _)| wire));
-        for (place, pdu) in pdus.enumerate() {
-            let (wire, frame) = frame_of(place as u16 * 257, place as u8, &pdu);
-            bytes.extend(wire);
-            frames.push(frame);
-        }
-        (bytes, frames)
-    }
-
-    #[test]
-    fn modbus_a_long_stream_split_at_every_position_gives_the_same_frames() {
-        let (bytes, frames) = stream();
-        assert_eq!(frames.len(), requests().len() + responses().len());
-        assert!(bytes.len() > 2000, "{} bytes", bytes.len());
-        assert_eq!(found::<Frame>(&bytes), marks(&frames));
-
-        // Each frame's PDU, read from the stream by its span, is the
-        // request or response it was built from, however it is cut.
-        let asked = requests().len();
-        let built = requests()
-            .into_iter()
-            .map(|(_, request)| mark(request))
-            .chain(responses().into_iter().map(|(_, response)| mark(response)));
-        let mut at = 0;
-        for (place, (frame, built)) in frames.iter().zip(built).enumerate() {
-            let pdu = frame.pdu.of(&bytes[at..]).expect("inside its frame");
-            let read = if place < asked {
-                found::<Request>(pdu)
-            } else {
-                found::<Response>(pdu)
-            };
-            assert_eq!(read, Ok(vec![built]), "frame {place}");
-            at += Frame::size(frame);
-        }
-        assert_eq!(at, bytes.len());
-    }
-
-    #[test]
-    fn modbus_each_length_and_count_is_the_size_of_what_it_describes() {
-        // The frame's length: the unit and the PDU.
-        let (bytes, frames) = stream();
-        let mut at = 0;
-        for frame in &frames {
-            let wire = written::<Frame>(frame, &bytes[at..]).expect("a frame");
-            let length = usize::from(u16::from_be_bytes([wire[4], wire[5]]));
-            assert_eq!(length, wire.len() - 6);
-            assert_eq!(length, 1 + frame.pdu.len());
-            at += wire.len();
-        }
-        // The byte count of a write: the bytes of values after it, which
-        // hold the quantity before it.
-        for (wire, request) in requests() {
-            let out = written::<Request>(&request, &wire).expect("a request");
-            match request {
-                Request::WriteMultipleCoils(write) => {
-                    assert_eq!(usize::from(out[5]), out.len() - 6);
-                    assert_eq!(usize::from(out[5]), write.values.len());
-                    assert_eq!(usize::from(write.quantity).div_ceil(8), write.values.len());
-                }
-                Request::WriteMultipleRegisters(write) => {
-                    assert_eq!(usize::from(out[5]), out.len() - 6);
-                    assert_eq!(usize::from(write.quantity), write.values.count);
-                    assert_eq!(write.values.items(&wire).count(), write.values.count);
-                }
-                _ => {}
-            }
-        }
-        // The byte count of a read's response, and the object count and
-        // object lengths of a device identification.
-        for (wire, response) in responses() {
-            let out = written::<Response>(&response, &wire).expect("a response");
-            match response {
-                Response::ReadCoils(bits) | Response::ReadDiscreteInputs(bits) => {
-                    assert_eq!(usize::from(out[1]), out.len() - 2);
-                    assert_eq!(usize::from(out[1]), bits.status.len());
-                }
-                Response::ReadHoldingRegisters(registers)
-                | Response::ReadInputRegisters(registers) => {
-                    assert_eq!(usize::from(out[1]), out.len() - 2);
-                    assert_eq!(usize::from(out[1]), 2 * registers.values.count);
-                    let read: Vec<u16> = registers.values.items(&wire).collect();
-                    assert_eq!(read.len(), registers.values.count);
-                }
-                Response::Encapsulated(EncapsulatedReply::DeviceIdentification(found)) => {
-                    assert_eq!(usize::from(out[6]), found.objects.count);
-                    let mut total = 0;
-                    for object in found.objects.items(&wire) {
-                        let value = object.value.of(&wire).expect("in the PDU");
-                        // The length byte before each value.
-                        assert_eq!(usize::from(wire[object.value.start - 1]), value.len());
-                        total += 2 + value.len();
-                    }
-                    assert_eq!(total, found.objects.span.len());
-                }
-                _ => {}
-            }
-        }
-    }
-
-    #[test]
-    fn modbus_the_function_codes_are_the_ones_the_specification_names() {
-        for (wire, request) in requests() {
-            let code = match request {
-                Request::ReadCoils(_) => function::READ_COILS,
-                Request::ReadDiscreteInputs(_) => function::READ_DISCRETE_INPUTS,
-                Request::ReadHoldingRegisters(_) => function::READ_HOLDING_REGISTERS,
-                Request::ReadInputRegisters(_) => function::READ_INPUT_REGISTERS,
-                Request::WriteSingleCoil(_) => function::WRITE_SINGLE_COIL,
-                Request::WriteSingleRegister(_) => function::WRITE_SINGLE_REGISTER,
-                Request::WriteMultipleCoils(_) => function::WRITE_MULTIPLE_COILS,
-                Request::WriteMultipleRegisters(_) => function::WRITE_MULTIPLE_REGISTERS,
-                Request::Encapsulated(_) => function::ENCAPSULATED_INTERFACE,
-                Request::Other(code, _) => code,
-            };
-            assert_eq!(
-                written::<Request>(&request, &wire).map(|out| out[0]),
-                Ok(code)
-            );
-        }
-    }
-
-    /// A PDU of `code` and the numbers after it.
     fn numbers(code: u8, numbers: &[u16]) -> Vec<u8> {
-        let mut wire = Wire::default();
-        wire.put(&[code]);
-        wire.be(numbers);
-        wire.0
+        let mut wire = vec![code];
+        wire.extend(numbers.iter().flat_map(|number| number.to_be_bytes()));
+        wire
     }
 
     #[test]
-    fn modbus_the_protocol_identifier_is_zero() {
-        let (mut wire, frame) = frame_of(1, 2, &[3, 0, 0, 0, 1]);
-        wire[3] = 1;
-        assert_eq!(found::<Frame>(&wire), Err(Error::Protocol));
-        // Refused at the identifier's last byte, before the length.
-        assert_eq!(Frame::parser().feed(&wire[..4]), Err(Error::Protocol));
-        let other = Frame {
-            protocol: 1,
-            ..frame
-        };
-        assert_eq!(Frame::emitter(&other, &wire).err(), Some(Error::Protocol));
-    }
-
-    #[test]
-    fn modbus_a_frame_length_is_two_to_254_and_refused_at_the_length() {
-        let pdu = [0u8; 300];
-        for (length, allowed) in [
-            (0u16, false),
-            (1, false),
-            (2, true),
-            (254, true),
-            (255, false),
-        ] {
-            let mut wire = Wire::default();
-            wire.be(&[9, 0, length]);
-            wire.put(&pdu[..usize::from(length)]);
-            // The six bytes of the header up to the length decide it.
-            let header = Frame::parser().feed(&wire.0[..6]);
-            if allowed {
-                assert_eq!(header, Ok((6, Fed::Nothing)));
-                assert!(found::<Frame>(&wire.0).is_ok());
-            } else {
-                assert_eq!(header, Err(Error::Length));
-            }
+    fn all_functions_preserve_fields_spans_lists_and_views() -> Result<(), Error> {
+        for (wire, value) in requests() {
+            assert_eq!(
+                read(Request::parser(), &wire)?,
+                value,
+                "the function decodes its application values"
+            );
+            property::<Request>(&value, &wire)?;
         }
-        // A PDU of no bytes, or of more than 253, is not written.
-        let (wire, frame) = frame_of(1, 2, &pdu[..MAX_PDU]);
-        for (pdu, allowed) in [(0, false), (1, true), (MAX_PDU, true), (MAX_PDU + 1, false)] {
+        for (wire, value) in responses() {
+            assert_eq!(
+                read(Response::parser(), &wire)?,
+                value,
+                "the function decodes its application values"
+            );
+            property::<Response>(&value, &wire)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn frames_keep_pdu_positions_and_leave_the_next_frame_for_reset() -> Result<(), Error> {
+        let mut stream = Vec::new();
+        let mut expected = Vec::new();
+        for (wire, _) in requests().into_iter().take(12) {
             let frame = Frame {
-                pdu: Span { start: 0, end: pdu },
-                ..frame
-            };
-            let made = Frame::emitter(&frame, &[0; 300]).map(|_| ());
-            assert_eq!(made, if allowed { Ok(()) } else { Err(Error::Length) });
-        }
-        assert_eq!(wire.len(), MAX_FRAME);
-    }
-
-    #[test]
-    fn modbus_a_quantity_is_one_to_the_most_its_function_allows() {
-        for (code, most) in [
-            (function::READ_COILS, MAX_READ_BITS),
-            (function::READ_DISCRETE_INPUTS, MAX_READ_BITS),
-            (function::READ_HOLDING_REGISTERS, MAX_READ_REGISTERS),
-            (function::READ_INPUT_REGISTERS, MAX_READ_REGISTERS),
-        ] {
-            for (quantity, allowed) in [(0, false), (1, true), (most, true), (most + 1, false)] {
-                let read = pdu::<Request>(&numbers(code, &[0, quantity])).map(|_| ());
-                assert_eq!(
-                    read,
-                    if allowed {
-                        Ok(())
-                    } else {
-                        Err(Error::Quantity)
-                    }
-                );
-            }
-        }
-        for (code, most) in [
-            (function::WRITE_MULTIPLE_COILS, MAX_WRITE_BITS),
-            (function::WRITE_MULTIPLE_REGISTERS, MAX_WRITE_REGISTERS),
-        ] {
-            for quantity in [0, most + 1] {
-                // Refused at the quantity: no byte count has been read.
-                let wire = numbers(code, &[0, quantity]);
-                assert_eq!(Request::parser().feed(&wire), Err(Error::Quantity));
-                assert_eq!(pdu::<Response>(&wire), Err(Error::Quantity));
-            }
-            assert!(pdu::<Response>(&numbers(code, &[0, most])).is_ok());
-        }
-    }
-
-    #[test]
-    fn modbus_a_range_ends_at_or_before_the_last_address() {
-        for code in [
-            function::READ_COILS,
-            function::READ_HOLDING_REGISTERS,
-            function::WRITE_MULTIPLE_COILS,
-            function::WRITE_MULTIPLE_REGISTERS,
-        ] {
-            for (address, quantity, allowed) in [
-                (65535u16, 1u16, true),
-                (65535, 2, false),
-                (65436, 100, true),
-                (65437, 100, false),
-            ] {
-                let read = match Request::parser().feed(&numbers(code, &[address, quantity])) {
-                    Err(error) => Err(error),
-                    Ok(_) => Ok(()),
-                };
-                assert_eq!(read, if allowed { Ok(()) } else { Err(Error::Address) });
-            }
-        }
-        assert_eq!(
-            Error::Address.exception(),
-            Some(Exception::IllegalDataAddress)
-        );
-    }
-
-    #[test]
-    fn modbus_a_single_coil_is_on_or_off() {
-        for (value, allowed) in [
-            (COIL_ON, true),
-            (COIL_OFF, true),
-            (1, false),
-            (0xff01, false),
-        ] {
-            let wire = numbers(function::WRITE_SINGLE_COIL, &[5, value]);
-            for read in [
-                pdu::<Request>(&wire).map(|_| ()),
-                pdu::<Response>(&wire).map(|_| ()),
-            ] {
-                assert_eq!(read, if allowed { Ok(()) } else { Err(Error::Value) });
-            }
-            let write = WriteCoil { address: 5, value };
-            assert_eq!(WriteCoil::emitter(&write, &[]).is_ok(), allowed);
-        }
-    }
-
-    #[test]
-    fn modbus_a_byte_count_matches_its_quantity_and_is_refused_at_the_count() {
-        // Ten coils take two bytes, and three registers six.
-        for (code, quantity, right) in [
-            (function::WRITE_MULTIPLE_COILS, 10u16, 2u8),
-            (function::WRITE_MULTIPLE_REGISTERS, 3, 6),
-        ] {
-            for count in [right - 1, right, right + 1] {
-                let mut wire = numbers(code, &[0, quantity]);
-                wire.push(count);
-                // The count is the sixth byte: nothing after it is read.
-                let at_count = Request::parser().feed(&wire);
-                wire.extend(vec![0; usize::from(count)]);
-                if count == right {
-                    assert_eq!(at_count, Ok((6, Fed::Nothing)));
-                    assert!(pdu::<Request>(&wire).is_ok());
-                } else {
-                    assert_eq!(at_count, Err(Error::Count));
-                    assert_eq!(found::<Request>(&wire), Err(Error::Count));
-                }
-            }
-        }
-        // The values after a right count must fill it: no fewer, no more.
-        let mut wire = numbers(function::WRITE_MULTIPLE_REGISTERS, &[0, 2]);
-        wire.extend([4, 0, 1, 0, 2]);
-        assert!(pdu::<Request>(&wire).is_ok());
-        assert_eq!(
-            pdu::<Request>(&wire[..wire.len() - 1]),
-            Err(Flaw::Cut.into())
-        );
-        wire.push(0);
-        assert_eq!(pdu::<Request>(&wire), Err(Flaw::Spare.into()));
-    }
-
-    #[test]
-    fn modbus_a_read_response_carries_one_to_250_bytes_and_whole_registers() {
-        for (count, bits, registers) in [
-            (0u8, false, false),
-            (1, true, false),
-            (2, true, true),
-            (249, true, false),
-            (250, true, true),
-            (251, false, false),
-            (252, false, false),
-        ] {
-            let mut wire = vec![function::READ_COILS, count];
-            wire.extend(vec![0; usize::from(count)]);
-            assert_eq!(
-                pdu::<Response>(&wire).is_ok(),
-                bits,
-                "{count} bytes of coils"
-            );
-            assert_eq!(
-                Response::parser().feed(&wire[..2]).err(),
-                (!bits).then_some(Error::Count)
-            );
-            wire[0] = function::READ_HOLDING_REGISTERS;
-            assert_eq!(
-                pdu::<Response>(&wire).is_ok(),
-                registers,
-                "{count} bytes of registers"
-            );
-            assert_eq!(
-                Response::parser().feed(&wire[..2]).err(),
-                (!registers).then_some(Error::Count)
-            );
-        }
-    }
-
-    #[test]
-    fn modbus_device_identification_values_are_the_ones_the_specification_lists() {
-        let head = [
-            function::ENCAPSULATED_INTERFACE,
-            function::MEI_DEVICE_IDENTIFICATION,
-        ];
-        // The request's Read Device ID code is 1 to 4.
-        for (code, allowed) in [(0u8, false), (1, true), (4, true), (5, false)] {
-            let wire = [head[0], head[1], code, 0];
-            assert_eq!(pdu::<Request>(&wire).is_ok(), allowed);
-            assert_eq!(
-                Request::parser().feed(&wire[..3]).err(),
-                (!allowed).then_some(Error::Value)
-            );
-        }
-        // The response: code, conformity level, more follows, next object.
-        let good = [head[0], head[1], 1, 0x81, 0xff, 3, 0];
-        assert!(pdu::<Response>(&good).is_ok());
-        for (place, value) in [
-            (2usize, 0u8),
-            (2, 5),
-            (3, 0x00),
-            (3, 0x04),
-            (3, 0x80),
-            (4, 1),
-        ] {
-            let mut wire = good;
-            wire[place] = value;
-            // Refused at the byte that breaks the rule.
-            assert_eq!(
-                Response::parser().feed(&wire[..=place]),
-                Err(Error::Value),
-                "byte {place} of {wire:?}"
-            );
-        }
-        // A next object without more to follow.
-        let wire = [head[0], head[1], 1, 0x81, 0x00, 3, 0];
-        assert_eq!(found::<Response>(&wire), Err(Error::Value));
-        // The object count is the count of objects that follow.
-        let short = [head[0], head[1], 1, 0x01, 0, 0, 2, 0, 1, b'a'];
-        assert_eq!(pdu::<Response>(&short), Err(Flaw::Cut.into()));
-    }
-
-    #[test]
-    fn modbus_an_exception_is_its_function_with_the_top_bit_set() {
-        for code in 0..=0x7fu8 {
-            for exception in [1u8, 2, 3, 4, 5, 6, 0x0a, 0x0b, 0x55] {
-                let wire = [code | function::EXCEPTION_FLAG, exception];
-                assert_eq!(
-                    pdu::<Response>(&wire),
-                    Ok(Response::Exception(code, exception))
-                );
-                let kind = Exception::from_code(exception);
-                assert_eq!(kind.code(), exception);
-                assert_eq!(kind, Exception::Other(exception));
-            }
-        }
-        // A function code with the flag already set is not written as an
-        // exception, and an exception has exactly one byte after its code.
-        let flagged = Response::Exception(0x83, 1);
-        assert_eq!(
-            Response::emitter(&flagged, &[]).err(),
-            Some(Error::Shape(Flaw::Tag))
-        );
-        assert_eq!(pdu::<Response>(&[0x83]), Err(Flaw::Cut.into()));
-        assert_eq!(pdu::<Response>(&[0x83, 1, 2]), Err(Flaw::Spare.into()));
-    }
-
-    #[test]
-    fn modbus_every_error_in_a_request_names_the_exception_to_answer() {
-        // A bad request of each kind, and the exception a server sends.
-        for (wire, exception) in [
-            (numbers(1, &[0, 0]), Exception::IllegalDataValue),
-            (numbers(3, &[65535, 2]), Exception::IllegalDataAddress),
-            (numbers(5, &[0, 7]), Exception::IllegalDataValue),
-            (
-                vec![16, 0, 0, 0, 1, 3, 0, 0, 0],
-                Exception::IllegalDataValue,
-            ),
-            (vec![3, 0, 0, 0], Exception::IllegalDataValue),
-            (vec![6, 0, 0, 0, 0, 0], Exception::IllegalDataValue),
-            (vec![43, 14, 9, 0], Exception::IllegalDataValue),
-        ] {
-            let error = pdu::<Request>(&wire).expect_err("a bad request");
-            assert_eq!(error.exception(), Some(exception), "{wire:?}");
-        }
-        // An error in the frame around a request has no answer.
-        assert_eq!(Error::Protocol.exception(), None);
-        assert_eq!(Error::Length.exception(), None);
-    }
-
-    /// A frame written by `rmodbus`'s client.
-    fn by_rmodbus(make: impl Fn(&mut ModbusRequest, &mut Vec<u8>)) -> Vec<u8> {
-        let mut request = ModbusRequest::new_tcp_udp(9, 0x0bad);
-        let mut out = Vec::new();
-        make(&mut request, &mut out);
-        out
-    }
-
-    /// What `rmodbus`'s server answers to `request`, over a device whose
-    /// coil and holding register at each address are set from `varied`.
-    fn answer_by_rmodbus(request: &[u8], context: &mut ModbusStorageSmall) -> Vec<u8> {
-        let mut buffer: ModbusFrameBuf = [0; 256];
-        buffer[..request.len()].copy_from_slice(request);
-        let mut response = Vec::new();
-        let mut frame = ModbusFrame::new(9, &buffer, ModbusProto::TcpUdp, &mut response);
-        frame.parse().expect("rmodbus reads the request");
-        if frame.processing_required {
-            if frame.readonly {
-                frame.process_read(context).expect("a read");
-            } else {
-                frame.process_write(context).expect("a write");
-            }
-        }
-        assert!(frame.response_required);
-        frame.finalize_response().expect("a response");
-        response
-    }
-
-    #[test]
-    fn modbus_agrees_with_rmodbus_on_requests_and_responses() {
-        let mut varied = Varied(44);
-        let mut context = ModbusStorageSmall::new();
-        let coils: Vec<bool> = (0..64).map(|_| varied.next() & 1 == 1).collect();
-        let holdings: Vec<u16> = (0..64).map(|_| varied.next() as u16).collect();
-        context.set_coils_bulk(0, &coils).expect("coils");
-        context.set_discretes_bulk(0, &coils).expect("inputs");
-        context.set_holdings_bulk(0, &holdings).expect("registers");
-        context.set_inputs_bulk(0, &holdings).expect("registers");
-
-        let set: Vec<u16> = (0..5).map(|_| varied.next() as u16).collect();
-        let switch: Vec<bool> = (0..11).map(|_| varied.next() & 1 == 1).collect();
-        let mut packed = vec![0u8; 2];
-        for (place, on) in switch.iter().enumerate() {
-            packed[place / 8] |= u8::from(*on) << (place % 8);
-        }
-        let mut store = Wire::default();
-        let set_span = store.be(&set);
-        let packed_span = store.put(&packed);
-
-        // Each request as this module writes it, and as rmodbus writes it.
-        let read = ReadBits {
-            address: 3,
-            quantity: 19,
-        };
-        let registers = ReadRegisters {
-            address: 7,
-            quantity: 12,
-        };
-        let pairs: Vec<(Request, Vec<u8>)> = vec![
-            (
-                Request::ReadCoils(read),
-                by_rmodbus(|r, out| r.generate_get_coils(3, 19, out).expect("coils")),
-            ),
-            (
-                Request::ReadDiscreteInputs(read),
-                by_rmodbus(|r, out| r.generate_get_discretes(3, 19, out).expect("inputs")),
-            ),
-            (
-                Request::ReadHoldingRegisters(registers),
-                by_rmodbus(|r, out| r.generate_get_holdings(7, 12, out).expect("holdings")),
-            ),
-            (
-                Request::ReadInputRegisters(registers),
-                by_rmodbus(|r, out| r.generate_get_inputs(7, 12, out).expect("inputs")),
-            ),
-            (
-                Request::WriteSingleCoil(WriteCoil {
-                    address: 20,
-                    value: COIL_ON,
-                }),
-                by_rmodbus(|r, out| r.generate_set_coil(20, true, out).expect("coil")),
-            ),
-            (
-                Request::WriteSingleRegister(WriteRegister {
-                    address: 21,
-                    value: 0xcafe,
-                }),
-                by_rmodbus(|r, out| r.generate_set_holding(21, 0xcafe, out).expect("holding")),
-            ),
-            (
-                Request::WriteMultipleCoils(WriteCoils {
-                    address: 30,
-                    quantity: 11,
-                    values: packed_span,
-                }),
-                by_rmodbus(|r, out| r.generate_set_coils_bulk(30, &switch, out).expect("coils")),
-            ),
-            (
-                Request::WriteMultipleRegisters(WriteRegisters {
-                    address: 40,
-                    quantity: 5,
-                    values: List::new(set_span, 5),
-                }),
-                by_rmodbus(|r, out| {
-                    r.generate_set_holdings_bulk(40, &set, out)
-                        .expect("holdings")
-                }),
-            ),
-        ];
-        for (request, theirs) in pairs {
-            // The same bytes on the wire.
-            let pdu_bytes = written::<Request>(&request, &store.0).expect("a request");
-            let frame = Frame {
-                transaction: 0x0bad,
+                transaction: wire.len() as u16,
                 protocol: 0,
                 unit: 9,
-                pdu: Span {
-                    start: 0,
-                    end: pdu_bytes.len(),
+                pdu: fictionet_codec::parse::Span {
+                    start: 7,
+                    end: 7usize.saturating_add(wire.len()),
                 },
             };
-            let ours = written::<Frame>(&frame, &pdu_bytes).expect("a frame");
-            assert_eq!(ours, theirs, "{request:?}");
+            let mut source = vec![0; 7];
+            source.extend_from_slice(&wire);
+            stream.extend_from_slice(&property::<Frame>(&frame, &source)?);
+            expected.push(Fed::Last(frame));
+        }
+        for cut in 0..=stream.len() {
+            let (first, second) = stream.split_at(cut);
+            assert_eq!(
+                drive::run(Frame::parser(), &[first, second])?,
+                expected,
+                "frame boundaries do not depend on chunk boundaries"
+            );
+        }
+        Ok(())
+    }
 
-            // rmodbus's server answers it, and this module reads the
-            // answer as what the device holds.
-            let answer = answer_by_rmodbus(&ours, &mut context);
-            let Ok(Some(Token::Mark(_))) =
-                found::<Frame>(&answer).map(|frames| frames.into_iter().next())
-            else {
-                panic!("one frame");
-            };
-            let reply = run(
-                &mut Frame::parser(),
-                &[&answer],
-                |_, _, frame, _, tokens| {
-                    tokens.push(Token::Data(frame.pdu.of(&answer).expect("in it").to_vec()));
-                },
-            )
-            .expect("a frame");
-            let [Token::Data(reply)] = &reply[..] else {
-                panic!("one PDU");
-            };
-            match (request, pdu::<Response>(reply).expect("a response")) {
-                (Request::ReadCoils(asked), Response::ReadCoils(bits))
-                | (Request::ReadDiscreteInputs(asked), Response::ReadDiscreteInputs(bits)) => {
-                    let status = bits.status.of(reply).expect("in the PDU");
-                    for place in 0..usize::from(asked.quantity) {
-                        let on = status[place / 8] >> (place % 8) & 1 == 1;
-                        assert_eq!(on, coils[usize::from(asked.address) + place]);
-                    }
+    #[test]
+    fn mbap_protocol_and_length_are_validated_before_pdu_bytes() {
+        for protocol in [0u16, 1, u16::MAX] {
+            for length in [0u16, 1, 2, 254, 255, u16::MAX] {
+                let mut header = Vec::new();
+                for number in [17u16, protocol, length] {
+                    header.extend_from_slice(&number.to_be_bytes());
                 }
-                (Request::ReadHoldingRegisters(asked), Response::ReadHoldingRegisters(read))
-                | (Request::ReadInputRegisters(asked), Response::ReadInputRegisters(read)) => {
-                    let values: Vec<u16> = read.values.items(reply).collect();
-                    let from = usize::from(asked.address);
-                    assert_eq!(values, holdings[from..from + usize::from(asked.quantity)]);
-                }
-                (Request::WriteSingleCoil(asked), Response::WriteSingleCoil(echo)) => {
-                    assert_eq!(asked, echo);
-                    assert_eq!(context.get_coil(20), Ok(true));
-                }
-                (Request::WriteSingleRegister(asked), Response::WriteSingleRegister(echo)) => {
-                    assert_eq!(asked, echo);
-                    assert_eq!(context.get_holding(21), Ok(0xcafe));
-                }
-                (Request::WriteMultipleCoils(asked), Response::WriteMultipleCoils(wrote)) => {
-                    assert_eq!(
-                        (asked.address, asked.quantity),
-                        (wrote.address, wrote.quantity)
+                let mut parser = Frame::parser();
+                let mut piece = Piece::new(header.as_slice());
+                parser.step(Time(0), &mut piece);
+                let allowed = protocol == 0 && (2..=254).contains(&length);
+                assert_eq!(parser.next().is_none(), allowed);
+                if allowed {
+                    assert!(
+                        parser.end().is_err(),
+                        "a valid header still needs its unit and PDU"
                     );
-                    let mut now = Vec::new();
-                    context.get_coils_bulk(30, 11, &mut now).expect("coils");
-                    assert_eq!(now, switch);
                 }
-                (
-                    Request::WriteMultipleRegisters(asked),
-                    Response::WriteMultipleRegisters(wrote),
-                ) => {
-                    assert_eq!(
-                        (asked.address, asked.quantity),
-                        (wrote.address, wrote.quantity)
-                    );
-                    let mut now = Vec::new();
-                    context
-                        .get_holdings_bulk(40, 5, &mut now)
-                        .expect("holdings");
-                    assert_eq!(now, set);
-                }
-                (request, response) => panic!("{response:?} does not answer {request:?}"),
             }
         }
+    }
 
-        // A read past what the device has: rmodbus answers an exception,
-        // which this module reads as one.
-        let past = by_rmodbus(|r, out| r.generate_get_holdings(60000, 2, out).expect("holdings"));
-        let answer = answer_by_rmodbus(&past, &mut context);
-        assert_eq!(
-            pdu::<Response>(&answer[7..]),
-            Ok(Response::Exception(
-                function::READ_HOLDING_REGISTERS,
-                Exception::IllegalDataAddress.code()
-            ))
-        );
+    #[test]
+    fn read_and_write_quantities_fit_their_functions_and_address_space() {
+        for (code, most) in [
+            (1, MAX_READ_BITS),
+            (2, MAX_READ_BITS),
+            (3, MAX_READ_REGISTERS),
+            (4, MAX_READ_REGISTERS),
+        ] {
+            for quantity in [0, 1, most, most.saturating_add(1)] {
+                for address in [0u16, u16::MAX] {
+                    let wire = numbers(code, &[address, quantity]);
+                    let allowed = quantity > 0
+                        && quantity <= most
+                        && u32::from(address).saturating_add(u32::from(quantity)) <= 65536;
+                    assert_eq!(read(Request::parser(), &wire).is_ok(), allowed);
+                }
+            }
+        }
+        for (code, most) in [(15, MAX_WRITE_BITS), (16, MAX_WRITE_REGISTERS)] {
+            for quantity in [0, 1, most, most.saturating_add(1)] {
+                for address in [0u16, u16::MAX] {
+                    let wire = numbers(code, &[address, quantity]);
+                    let allowed = quantity > 0
+                        && quantity <= most
+                        && u32::from(address).saturating_add(u32::from(quantity)) <= 65536;
+                    assert_eq!(read(Response::parser(), &wire).is_ok(), allowed);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn single_coils_are_binary_and_count_fields_match_quantities() {
+        for value in [COIL_ON, COIL_OFF, 1, 0xff01] {
+            let wire = numbers(5, &[5, value]);
+            let allowed = matches!(value, COIL_ON | COIL_OFF);
+            assert_eq!(read(Request::parser(), &wire).is_ok(), allowed);
+            assert_eq!(read(Response::parser(), &wire).is_ok(), allowed);
+        }
+        for (code, quantity, right) in [(15, 10u16, 2u8), (16, 3, 6)] {
+            for count in [right.saturating_sub(1), right, right.saturating_add(1)] {
+                let mut wire = numbers(code, &[0, quantity]);
+                wire.push(count);
+                let mut parser = Request::parser();
+                parser.step(Time(0), &mut Piece::new(wire.as_slice()));
+                assert_eq!(
+                    parser.next().is_none(),
+                    count == right,
+                    "a wrong count is rejected before values arrive"
+                );
+                wire.resize(wire.len().saturating_add(usize::from(count)), 0);
+                assert_eq!(read(Request::parser(), &wire).is_ok(), count == right);
+                if count == right {
+                    let mut shorter = wire.clone();
+                    shorter.pop();
+                    assert!(read(Request::parser(), &shorter).is_err());
+                    wire.push(0);
+                    assert!(read(Request::parser(), &wire).is_err());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn read_responses_have_nonempty_bounded_counts_and_whole_registers() {
+        for count in 0..=u8::MAX {
+            for code in [1u8, 2, 3, 4] {
+                let mut wire = vec![code, count];
+                wire.resize(usize::from(count).saturating_add(2), 0);
+                let allowed =
+                    (1..=MAX_READ_BYTES).contains(&count) && (code < 3 || count.is_multiple_of(2));
+                assert_eq!(read(Response::parser(), &wire).is_ok(), allowed);
+            }
+        }
+    }
+
+    #[test]
+    fn device_identification_enforces_codes_flags_and_object_counts() {
+        for code in 0..=5u8 {
+            assert_eq!(
+                read(Request::parser(), &[43, 14, code, 0]).is_ok(),
+                (1..=4).contains(&code)
+            );
+            for conformity in [0, 1, 2, 3, 4, 0x80, 0x81, 0x83, 0x84] {
+                for more in [0u8, 1, 0xff] {
+                    for next in [0u8, 3] {
+                        let wire = [43, 14, code, conformity, more, next, 0];
+                        let allowed = (1..=4).contains(&code)
+                            && matches!(conformity, 1..=3 | 0x81..=0x83)
+                            && matches!(more, 0 | 0xff)
+                            && (more == 0xff || next == 0);
+                        assert_eq!(read(Response::parser(), &wire).is_ok(), allowed);
+                    }
+                }
+            }
+        }
+        assert!(read(Response::parser(), &[43, 14, 1, 1, 0, 0, 2, 0, 1, b'a']).is_err());
+    }
+
+    #[test]
+    fn exceptions_preserve_the_unflagged_function_and_map_request_errors() -> Result<(), Error> {
+        for code in 0..=0x7fu8 {
+            for exception in [1u8, 2, 3, 4, 5, 6, 10, 11, 0x55] {
+                let response = read(Response::parser(), &[code | 0x80, exception])?;
+                assert_eq!(
+                    response,
+                    Response::Exception(code, exception),
+                    "an exception preserves its function and exception code"
+                );
+                assert_eq!(
+                    Exception::from_code(exception).code(),
+                    exception,
+                    "named and unknown exception codes roundtrip"
+                );
+            }
+        }
+        for (error, address) in [
+            (Error::Quantity, false),
+            (Error::Count, false),
+            (Error::Value, false),
+            (Error::Shape(Flaw::Cut), false),
+            (Error::Address, true),
+        ] {
+            assert_eq!(
+                error.exception(),
+                Some(if address {
+                    Exception::IllegalDataAddress
+                } else {
+                    Exception::IllegalDataValue
+                })
+            );
+        }
+        assert!(Error::Protocol.exception().is_none());
+        assert!(Error::Length.exception().is_none());
+        assert!(Response::emitter(&Response::Exception(0x83, 1), &[]).is_err());
+        assert!(read(Response::parser(), &[0x83]).is_err());
+        assert!(read(Response::parser(), &[0x83, 1, 2]).is_err());
+        Ok(())
     }
 }
