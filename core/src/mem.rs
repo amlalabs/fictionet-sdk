@@ -1292,6 +1292,18 @@ impl<B: Backing> Mem<B> {
             .unwrap_or(&[])
     }
 
+    /// Lends an unshared buffer's bytes writable. Shared or stale buffers
+    /// are refused, including a buffer whose shared bytes were trimmed.
+    #[inline]
+    pub fn bytes_mut(&mut self, buffer: &Buffer) -> Option<&mut [u8]> {
+        let record = self.record(buffer.record, buffer.life)?;
+        if record.flo != record.fhi {
+            return None;
+        }
+        let (start, end) = self.range(buffer.record, buffer.life, buffer.off, buffer.len)?;
+        self.backing.all_mut().get_mut(start..end)
+    }
+
     /// The bytes a view shows. Empty once the buffer was given back.
     #[inline]
     pub fn look(&self, view: View) -> &[u8] {
