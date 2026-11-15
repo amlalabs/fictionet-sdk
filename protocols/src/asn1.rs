@@ -886,7 +886,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             }
             parent.previous = Some(header.tag);
         }
-        *self.open.get_mut(self.depth).ok_or(Error::TooDeep)? = Open {
+        let open = Open {
             tag: header.tag,
             start,
             end,
@@ -895,6 +895,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             previous: None,
             unused: 0,
         };
+        *self.open.get_mut(self.depth).ok_or(Error::TooDeep)? = open;
         let event = Event::Header {
             header,
             span: Span {
