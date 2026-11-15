@@ -2663,8 +2663,8 @@ mod tests {
 
         for fast in [false, true] {
             let mut mem = Mem::heap(16384);
-            let account = mem.open(mem.root(), 4096).ok_or("socket account")?;
-            let output = mem.open(mem.root(), 4096).ok_or("output account")?;
+            let account = mem.open(mem.root(), 0, 4096).ok_or("socket account")?;
+            let output = mem.open(mem.root(), 0, 4096).ok_or("output account")?;
             let local = IpEndpoint {
                 addr: IpAddress::Ipv4(Ipv4Address::new(192, 168, 1, 1)),
                 port: 80,
@@ -5982,7 +5982,7 @@ pub(crate) mod test {
     }
 
     #[test]
-    fn send_window_admits_small_writes_until_its_byte_capacity() {
+    fn send_window_takes_small_writes_until_its_byte_capacity() {
         for capacity in [256 * 1024, 2 * 1024 * 1024] {
             let mut s = socket_established_with_buffer_sizes(capacity, 64);
             let stream: Vec<u8> = (0..capacity)
@@ -11662,7 +11662,7 @@ pub(crate) mod test {
                 State::FinWait2 => socket_fin_wait_2(),
                 _ => unreachable!(),
             };
-            let account = s.mem.open(s.mem.root(), 4096).unwrap();
+            let account = s.mem.open(s.mem.root(), 0, 4096).unwrap();
             s.rx = RxStore::new(64, account);
             assert!(s.mem.charge(account, 4096));
             let before = s.remote_seq_no;

@@ -12,7 +12,7 @@
 //! root. It is charged for what it holds and for the accounts under it,
 //! and never more than its limit. [`Mem::open`] makes one.
 //!
-//! **Memory set aside.** [`Mem::admit`] opens an account with bytes set
+//! **Memory set aside.** [`Mem::open`] can open an account with bytes set
 //! aside for it. The accounts above are charged those bytes at once, so
 //! they are there whenever the account asks, for a buffer of any size or
 //! for storage. An account that cannot have them set aside is not opened.
@@ -582,22 +582,16 @@ impl Mem {
             .filter(|account| account.open && account.life == id.life)
     }
 
-    /// Opens an account under `parent` that may hold up to `limit` bytes.
-    /// Nothing is set aside for it.
-    #[inline]
-    pub fn open(&mut self, parent: AccountId, limit: usize) -> Option<AccountId> {
-        self.admit(parent, 0, limit)
-    }
-
     /// Opens an account under `parent` with `aside` bytes set aside for
-    /// it, which may hold up to `limit` bytes.
+    /// it, which may hold up to `limit` bytes. An account with nothing
+    /// set aside is opened with `aside` zero.
     ///
     /// The accounts above are charged the bytes set aside from now until
     /// the account is closed, so the account can always be charged that
     /// much, for buffers of any size and for storage. Nothing, with
     /// nothing changed, when the accounts above have no room for them, or
     /// when they are more than `limit`.
-    pub fn admit(&mut self, parent: AccountId, aside: usize, limit: usize) -> Option<AccountId> {
+    pub fn open(&mut self, parent: AccountId, aside: usize, limit: usize) -> Option<AccountId> {
         let first = self.account(parent)?.child;
         if aside > limit || !self.fits(parent.index, aside) {
             return None;

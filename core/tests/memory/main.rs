@@ -120,7 +120,7 @@ fn memory_freed_in_one_size_serves_a_request_of_another() {
 fn shared_bytes_are_not_written_while_they_are_shared() {
     let mem = &mut Mem::heap(4096);
     let root = mem.root();
-    let reader = mem.open(root, 1024).expect("an account");
+    let reader = mem.open(root, 0, 1024).expect("an account");
     for (front, back) in [(0usize, 0usize), (3, 0), (0, 3), (2, 2), (20, 0), (0, 20)] {
         let mut first = filled(mem, root, 8, 20);
         let mut second = mem.share(&first, reader).expect("room for the share");
@@ -235,7 +235,7 @@ fn the_first_buffer_keeps_its_room_around_what_it_shared() {
 fn a_share_that_its_account_has_no_room_for_changes_nothing() {
     let mem = &mut Mem::heap(4096);
     let root = mem.root();
-    let tight = mem.open(root, 19).expect("an account");
+    let tight = mem.open(root, 0, 19).expect("an account");
     let mut first = filled(mem, root, 8, 20);
     assert!(mem.share(&first, tight).is_none());
     assert_eq!(mem.used(tight), 0);
@@ -250,13 +250,13 @@ fn a_share_that_its_account_has_no_room_for_changes_nothing() {
 fn a_request_no_limit_allows_is_refused_for_good_and_leaves_no_waiter() {
     let mem = &mut Mem::heap(8 * LARGE);
     let root = mem.root();
-    let outer = mem.open(root, LARGE - 1).expect("an account");
-    let inner = mem.open(outer, 4 * LARGE).expect("an account");
+    let outer = mem.open(root, 0, LARGE - 1).expect("an account");
+    let inner = mem.open(outer, 0, 4 * LARGE).expect("an account");
     for (account, size) in [(outer, Size::Large), (inner, Size::Large)] {
         assert_eq!(mem.alloc(account, size, &path(1)), Err(Refused::Never));
         assert_eq!((mem.waiting(), mem.used(account)), (0, 0));
     }
-    let closed = mem.open(root, LARGE).expect("an account");
+    let closed = mem.open(root, 0, LARGE).expect("an account");
     mem.close(closed);
     assert_eq!(
         mem.alloc(closed, Size::Small, &path(2)),
@@ -320,12 +320,12 @@ fn memory_set_aside_is_there_whatever_the_others_take() {
     let root = mem.root();
     let aside = LARGE + 2 * SMALL;
     let connection = mem
-        .admit(root, aside, 2 * LARGE)
+        .open(root, aside, 2 * LARGE)
         .expect("room to set it aside");
     assert_eq!(mem.used(root), aside, "the root is charged at once");
     assert_eq!((mem.used(connection), mem.aside(connection)), (0, aside));
 
-    let greedy = mem.open(root, usize::MAX).expect("an account");
+    let greedy = mem.open(root, 0, usize::MAX).expect("an account");
     let mut taken = Vec::new();
     while let Some(buffer) = mem.grant(greedy, Size::Small) {
         taken.push(buffer);
@@ -376,24 +376,24 @@ fn memory_set_aside_is_there_whatever_the_others_take() {
 fn an_account_that_cannot_have_its_memory_set_aside_is_not_opened() {
     let mem = &mut Mem::heap(4 * LARGE);
     let root = mem.root();
-    let server = mem.open(root, 3 * LARGE).expect("an account");
+    let server = mem.open(root, 0, 3 * LARGE).expect("an account");
     let first = mem
-        .admit(server, 2 * LARGE, 2 * LARGE)
+        .open(server, 2 * LARGE, 2 * LARGE)
         .expect("room for one");
     let before = (mem.used(root), mem.used(server));
     assert!(
-        mem.admit(server, 2 * LARGE, 2 * LARGE).is_none(),
+        mem.open(server, 2 * LARGE, 2 * LARGE).is_none(),
         "no room for two"
     );
     assert!(
-        mem.admit(server, LARGE + 1, LARGE).is_none(),
+        mem.open(server, LARGE + 1, LARGE).is_none(),
         "more than its limit"
     );
     assert_eq!((mem.used(root), mem.used(server)), before);
-    assert!(mem.admit(server, LARGE, LARGE).is_some(), "what is left");
+    assert!(mem.open(server, LARGE, LARGE).is_some(), "what is left");
     mem.close(first);
     assert!(
-        mem.admit(server, 2 * LARGE, 2 * LARGE).is_some(),
+        mem.open(server, 2 * LARGE, 2 * LARGE).is_some(),
         "room again"
     );
     assert_eq!(mem.audit(), Ok(()));
@@ -403,7 +403,7 @@ fn an_account_that_cannot_have_its_memory_set_aside_is_not_opened() {
 fn what_an_account_holds_beyond_what_was_set_aside_is_charged_above() {
     let mem = &mut Mem::heap(8 * SMALL);
     let root = mem.root();
-    let child = mem.admit(root, 2 * SMALL, 6 * SMALL).expect("an account");
+    let child = mem.open(root, 2 * SMALL, 6 * SMALL).expect("an account");
     let mut held = Vec::new();
     for count in 1..=6usize {
         held.push(mem.grant(child, Size::Small).expect("within its limit"));
@@ -465,7 +465,7 @@ fn a_packet_is_its_buffers_in_order() {
 fn a_packet_crosses_whole_with_its_chain_or_not_at_all() {
     let mem = &mut Mem::heap(1 << 16);
     let root = mem.root();
-    let from = mem.open(root, 8 * SMALL).expect("an account");
+    let from = mem.open(root, 0, 8 * SMALL).expect("an account");
     let mut packet = Packet::new(());
     for _ in 0..3 {
         let buffer = filled(mem, from, 0, 9);
@@ -476,13 +476,13 @@ fn a_packet_crosses_whole_with_its_chain_or_not_at_all() {
     let all = 3 * SMALL + chain;
     assert_eq!(mem.used(from), all, "by the account that holds the buffers");
 
-    let narrow = mem.open(root, all - 1).expect("an account");
-    assert!(!mem.adopt_packet(&packet, narrow), "one byte short");
+    let narrow = mem.open(root, 0, all - 1).expect("an account");
+    assert!(!packet.adopt(mem, narrow), "one byte short");
     assert_eq!((mem.used(from), mem.used(narrow)), (all, 0));
     assert!(packet.parts().all(|part| mem.holder(part) == Some(from)));
 
-    let wide = mem.open(root, all).expect("an account");
-    assert!(mem.adopt_packet(&packet, wide));
+    let wide = mem.open(root, 0, all).expect("an account");
+    assert!(packet.adopt(mem, wide));
     assert_eq!(
         (mem.used(from), mem.used(wide)),
         (0, all),
@@ -497,8 +497,8 @@ fn a_packet_crosses_whole_with_its_chain_or_not_at_all() {
         all,
         "and closing the giver takes nothing from it"
     );
-    let grown = mem.open(root, 1 << 12).expect("an account");
-    assert!(mem.adopt_packet(&packet, grown));
+    let grown = mem.open(root, 0, 1 << 12).expect("an account");
+    assert!(packet.adopt(mem, grown));
     for _ in 0..8 {
         let buffer = filled(mem, grown, 0, 9);
         assert!(packet.push_front(mem, buffer).is_ok());
@@ -517,15 +517,12 @@ fn a_packet_crosses_whole_with_its_chain_or_not_at_all() {
 fn an_empty_packet_is_paid_for_by_whoever_fills_it() {
     let mem = &mut Mem::heap(4096);
     let root = mem.root();
-    let maker = mem.open(root, 1024).expect("an account");
-    let filler = mem.open(root, 1024).expect("an account");
+    let maker = mem.open(root, 0, 1024).expect("an account");
+    let filler = mem.open(root, 0, 1024).expect("an account");
     let mut packet = Packet::new(());
-    assert!(mem.adopt_packet(&packet, filler), "nothing to move");
+    assert!(packet.adopt(mem, filler), "nothing to move");
     mem.close(maker);
-    assert!(
-        !mem.adopt_packet(&packet, maker),
-        "a closed account takes nothing"
-    );
+    assert!(!packet.adopt(mem, maker), "a closed account takes nothing");
     let buffer = filled(mem, filler, 0, 9);
     assert!(packet.push_back(mem, buffer).is_ok());
     assert_eq!(mem.used(filler), SMALL + packet.charged());
@@ -537,10 +534,10 @@ fn an_empty_packet_is_paid_for_by_whoever_fills_it() {
 fn packet_handoffs_keep_mixed_holders_on_failure_and_accept_accounts_above() {
     let mem = &mut Mem::heap(1 << 16);
     let root = mem.root();
-    let parent = mem.open(root, 4096).expect("an account");
-    let first = mem.open(parent, 2048).expect("an account");
-    let second = mem.open(parent, 2048).expect("an account");
-    let narrow = mem.open(root, 1023).expect("an account");
+    let parent = mem.open(root, 0, 4096).expect("an account");
+    let first = mem.open(parent, 0, 2048).expect("an account");
+    let second = mem.open(parent, 0, 2048).expect("an account");
+    let narrow = mem.open(root, 0, 1023).expect("an account");
     let mut packet = Packet::new(());
     for index in 0..8 {
         let buffer = filled(mem, if index % 2 == 0 { first } else { second }, 0, 9);
@@ -548,17 +545,17 @@ fn packet_handoffs_keep_mixed_holders_on_failure_and_accept_accounts_above() {
     }
     let before: Vec<_> = packet.parts().map(|part| mem.holder(part)).collect();
     let used = (mem.used(first), mem.used(second));
-    assert!(!mem.adopt_packet(&packet, narrow));
+    assert!(!packet.adopt(mem, narrow));
     let after: Vec<_> = packet.parts().map(|part| mem.holder(part)).collect();
     assert_eq!(after, before);
     assert_eq!(
         (mem.used(first), mem.used(second), mem.used(narrow)),
         (used.0, used.1, 0)
     );
-    assert!(mem.adopt_packet(&packet, parent));
+    assert!(packet.adopt(mem, parent));
     assert!(packet.parts().all(|part| mem.holder(part) == Some(parent)));
     assert_eq!((mem.used(first), mem.used(second)), (0, 0));
-    assert!(mem.adopt_packet(&packet, second));
+    assert!(packet.adopt(mem, second));
     assert!(packet.parts().all(|part| mem.holder(part) == Some(second)));
     assert_eq!(mem.used(second), mem.used(parent));
     assert_eq!(mem.audit(), Ok(()));
@@ -570,8 +567,8 @@ fn packet_handoffs_keep_mixed_holders_on_failure_and_accept_accounts_above() {
 fn a_packet_handed_into_memory_set_aside_charges_no_one_twice() {
     let mem = &mut Mem::heap(1 << 14);
     let root = mem.root();
-    let giver = mem.admit(root, 4 * SMALL, 8 * SMALL).expect("an account");
-    let taker = mem.admit(root, 4 * SMALL, 8 * SMALL).expect("an account");
+    let giver = mem.open(root, 4 * SMALL, 8 * SMALL).expect("an account");
+    let taker = mem.open(root, 4 * SMALL, 8 * SMALL).expect("an account");
     let mut packet = Packet::new(());
     for _ in 0..6 {
         let buffer = filled(mem, giver, 0, 9);
@@ -579,7 +576,7 @@ fn a_packet_handed_into_memory_set_aside_charges_no_one_twice() {
     }
     let all = 6 * SMALL + packet.charged();
     assert_eq!(mem.used(root), all + 4 * SMALL);
-    assert!(mem.adopt_packet(&packet, taker));
+    assert!(packet.adopt(mem, taker));
     assert_eq!((mem.used(giver), mem.used(taker)), (0, all));
     assert_eq!(
         mem.used(root),
@@ -594,7 +591,7 @@ fn packet_storage_grows_only_while_its_account_can_pay() {
     let mem = &mut Mem::heap(1 << 16);
     let root = mem.root();
     for limit in [SMALL, SMALL + 63, 2 * SMALL, 1024] {
-        let account = mem.open(root, limit).expect("an account");
+        let account = mem.open(root, 0, limit).expect("an account");
         let mut packet = Packet::new(());
         let mut accepted = Vec::new();
         while let Some(mut buffer) = mem.grant(account, Size::Small) {
@@ -637,7 +634,7 @@ fn a_table_grows_while_its_account_has_room_and_no_further() {
     let mem = &mut Mem::heap(4096);
     let root = mem.root();
     for limit in [0usize, 7, 8, 64, 100, 1000] {
-        let account = mem.open(root, limit).expect("an account");
+        let account = mem.open(root, 0, limit).expect("an account");
         let mut table = Table::new(account);
         let mut pushed = 0u64;
         while table.push(mem, pushed).is_ok() {
@@ -689,7 +686,7 @@ fn a_table_keeps_what_was_pushed_through_removals() {
 fn a_copy_of_a_table_is_paid_for_and_is_its_own() {
     let mem = &mut Mem::heap(1 << 14);
     let root = mem.root();
-    let account = mem.open(root, 1 << 12).expect("an account");
+    let account = mem.open(root, 0, 1 << 12).expect("an account");
     let mut table = Table::new(account);
     for value in 0..37u32 {
         assert!(table.push(mem, value).is_ok());
@@ -716,7 +713,7 @@ fn a_copy_of_a_table_is_paid_for_and_is_its_own() {
     copy.free(mem);
     assert_eq!(mem.used(account), 0);
 
-    let tight = mem.open(root, 40).expect("an account");
+    let tight = mem.open(root, 0, 40).expect("an account");
     let mut small = Table::new(tight);
     assert!(small.push(mem, 1u64).is_ok());
     assert!(small.copy(mem).is_none(), "no room for a second one");
@@ -728,7 +725,7 @@ fn a_copy_of_a_table_is_paid_for_and_is_its_own() {
 fn a_copy_has_the_same_bytes_and_room_and_is_its_own_buffer() {
     let mem = &mut Mem::heap(4096);
     let root = mem.root();
-    let child = mem.open(root, 2 * SMALL).expect("an account");
+    let child = mem.open(root, 0, 2 * SMALL).expect("an account");
     let mut first = filled(mem, child, 8, 20);
     let before = mem.used(child);
     let mut copy = first.copy(mem).expect("room for a second slab");
@@ -798,7 +795,7 @@ struct Keeps {
 fn a_fork_keeps_every_id_and_shares_no_bytes() {
     let mem = &mut Mem::heap(8192);
     let root = mem.root();
-    let child = mem.admit(root, SMALL, 4096).expect("an account");
+    let child = mem.open(root, SMALL, 4096).expect("an account");
     let mut packet = Packet::new(7);
     let buffer = filled(mem, child, 8, 20);
     assert!(packet.push_back(mem, buffer).is_ok());
@@ -872,8 +869,8 @@ fn a_fork_keeps_every_id_and_shares_no_bytes() {
 fn closing_an_account_gives_back_all_it_and_the_accounts_under_it_hold() {
     let mem = &mut Mem::heap(1 << 14);
     let root = mem.root();
-    let outer = mem.admit(root, SMALL, 1 << 13).expect("an account");
-    let inner = mem.admit(outer, 2 * SMALL, 1 << 12).expect("an account");
+    let outer = mem.open(root, SMALL, 1 << 13).expect("an account");
+    let inner = mem.open(outer, 2 * SMALL, 1 << 12).expect("an account");
     let kept = filled(mem, root, 0, 4);
     let buffers = [filled(mem, outer, 0, 9), filled(mem, inner, 0, 9)];
     let mut table = Table::new(inner);

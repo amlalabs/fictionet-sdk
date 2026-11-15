@@ -12,7 +12,7 @@ use super::{AccountId, Buffer, Mem, Table};
 ///
 /// The chain's storage is a holding like its buffers. It is first charged
 /// to the account that holds the first buffer pushed, and
-/// [`Mem::adopt_packet`] moves it with the buffers, so whoever holds the
+/// [`Packet::adopt`] moves it with the buffers, so whoever holds the
 /// packet pays for all of it.
 #[derive(Debug, Fork)]
 pub struct Packet<M> {
@@ -148,16 +148,16 @@ impl<M> Packet<M> {
     }
 }
 
-impl Mem {
-    /// Moves a packet's whole charge to the account that now holds it:
+impl<M> Packet<M> {
+    /// Moves the packet's whole charge to the account that now holds it:
     /// every buffer and the chain's storage, or nothing. False, with
     /// nothing changed, when `to` has no room for all of it, or is
     /// closed, or a buffer was given back.
-    pub fn adopt_packet<M>(&mut self, packet: &Packet<M>, to: AccountId) -> bool {
-        let (chain, store) = match &packet.parts {
+    pub fn adopt(&self, mem: &mut Mem, to: AccountId) -> bool {
+        let (chain, store) = match &self.parts {
             Some(parts) => (parts.as_slice(), parts.store()),
             None => (&[][..], None),
         };
-        self.hand_all(chain, store, to)
+        mem.hand_all(chain, store, to)
     }
 }
