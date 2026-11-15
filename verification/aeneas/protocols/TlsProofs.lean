@@ -12,27 +12,33 @@ private def bytesSource : fictionet_core.Source (List U8) U8 where
     | [] => ok (none, [])
     | b :: rest => ok (some b, rest)
 
-private def chunks {S : Type} (feed : S → List U8 → Result S) :
-    S → List (List U8) → Result S
-  | s, [] => ok s
+private def pieces {S : Type} (read : S → List U8 → Result (S × List U8)) :
+    S → List (List U8) → Result (S × List U8)
+  | s, [] => ok (s, [])
   | s, part :: rest => do
-      let s1 ← feed s part
-      chunks feed s1 rest
+      let (s1, unread) ← read s part
+      let (s2, later) ← pieces read s1 rest
+      ok (s2, unread ++ later)
 
-private theorem chunks_flatten {S : Type} (feed : S → List U8 → Result S)
-    (empty : ∀ s, feed s [] = ok s)
-    (append : ∀ s a b, feed s (a ++ b) = do
-      let s1 ← feed s a
-      feed s1 b)
+private theorem pieces_flatten {S : Type}
+    (read : S → List U8 → Result (S × List U8))
+    (empty : ∀ s, read s [] = ok (s, []))
+    (append : ∀ s a b, read s (a ++ b) = do
+      let (s1, unread) ← read s a
+      let (s2, later) ← read s1 b
+      ok (s2, unread ++ later))
     (s : S) (parts : List (List U8)) :
-    chunks feed s parts = feed s parts.flatten := by
+    pieces read s parts = read s parts.flatten := by
   induction parts generalizing s with
-  | nil => simp [chunks, empty]
+  | nil => simp [pieces, empty]
   | cons part rest ih =>
-    simp only [chunks, List.flatten_cons, append]
-    congr 1
-    funext s1
-    exact ih s1
+      simp only [pieces, List.flatten_cons, append]
+      congr 1
+      funext pair
+      rcases pair with ⟨s1, unread⟩
+      exact congrArg (fun r : Result (S × List U8) => do
+        let (s2, later) ← r
+        ok (s2, unread ++ later)) (ih s1)
 
 namespace ChangeCipherSpec
 
@@ -81,44 +87,6 @@ theorem step_total {I : Type} (source : fictionet_core.Source I U8)
     simp only [bind_ok]
     cases byte <;> exact ⟨ _, rfl ⟩
 
-private def feed (s : Parser) (bytes : List U8) : Result Parser := do
-  let (_, s1, _) ← Fictionet_coreSMU8.step bytesSource s 0#u64 bytes
-  ok s1
-
-private theorem feed_spec (s : Parser) (bytes : List U8) :
-    feed s bytes = ok (if s.done then s else
-      match bytes with
-      | [] => s
-      | b :: _ => { done := true, out := some (output b) }) := by
-  unfold feed
-  rw [step_spec]
-  cases h : s.done <;> cases bytes <;> simp_all [bytesSource]
-
-private theorem feed_empty (s : Parser) : feed s [] = ok s := by
-  rw [feed_spec]
-  cases s.done <;> rfl
-
-private theorem feed_append (s : Parser) (a b : List U8) :
-    feed s (a ++ b) = (do let s1 ← feed s a; feed s1 b) := by
-  cases h : s.done <;> cases a <;> simp [feed_spec, h]
-
-/-- All cuts, including empty pieces, give the same complete parser state. -/
-theorem cutting (s : Parser) (parts : List (List U8)) :
-    chunks feed s parts = feed s parts.flatten :=
-  chunks_flatten feed feed_empty feed_append s parts
-
-/-- RFC 5246 section 7.1 and RFC 8446 section 5: every allowed byte is delivered unchanged. -/
-theorem accepts_wire (b : U8) (valid : accepts b) (tail : List U8) :
-    feed initial (b :: tail) =
-      ok { done := true, out := some (.Ok (.Last { value := b })) } := by
-  simp [feed_spec, initial, output, valid]
-
-/-- RFC 5246 section 7.1 and RFC 8446 section 5: every forbidden byte produces a value error. -/
-theorem rejects_wire (b : U8) (invalid : ¬ accepts b) (tail : List U8) :
-    feed initial (b :: tail) =
-      ok { done := true, out := some (.Err .Value) } := by
-  simp [feed_spec, initial, output, invalid]
-
 /-- Taking an output clears it exactly once and preserves completion. -/
 theorem output_once (s : Parser) :
     Fictionet_coreSourceResultFedChangeCipherSpecError.next s =
@@ -129,6 +97,71 @@ theorem output_once (s : Parser) :
 theorem reset (s : Parser) :
     Fictionet_codecParseParseChangeCipherSpecError.reset s = ok initial := by
   rfl
+
+/-- RFC 5246 section 7.1; RFC 8446 section 5. The change cipher spec body is one octet with value one.
+This is a prefix grammar: an empty stream has no next message, and bytes
+after the first octet remain available for the enclosing grammar. -/
+def grammar : List U8 → Option (Output tls.ChangeCipherSpec) × List U8
+  | [] => (none, [])
+  | b :: rest => (some (output b), rest)
+
+private def read (s : Parser) (bytes : List U8) : Result (Parser × List U8) := do
+  let (_, s1, rest) ← Fictionet_coreSMU8.step bytesSource s 0#u64 bytes
+  ok (s1, rest)
+
+private theorem read_spec (s : Parser) (bytes : List U8) :
+    read s bytes = ok (if s.done then (s, bytes) else
+      match bytes with
+      | [] => (s, [])
+      | b :: rest => ({ done := true, out := some (output b) }, rest)) := by
+  unfold read
+  rw [step_spec]
+  cases h : s.done <;> cases bytes <;> simp_all [bytesSource]
+
+private theorem read_empty (s : Parser) : read s [] = ok (s, []) := by
+  rw [read_spec]
+  cases s.done <;> rfl
+
+private theorem read_append (s : Parser) (a b : List U8) :
+    read s (a ++ b) = (do
+      let (s1, unread) ← read s a
+      let (s2, later) ← read s1 b
+      ok (s2, unread ++ later)) := by
+  cases h : s.done <;> cases a <;> cases b <;> simp [read_spec, h]
+
+/-- Every partition preserves the complete state and unread suffix,
+even when the parser has already succeeded or failed. -/
+theorem cutting (s : Parser) (parts : List (List U8)) :
+    pieces read s parts = read s parts.flatten :=
+  pieces_flatten read read_empty read_append s parts
+
+/-- The extracted step has the same values, errors, and unread bytes for
+every source implementation obeying the byte FIFO law. -/
+theorem source_independent {I : Type} (source : fictionet_core.Source I U8)
+    (contents : I → List U8)
+    (fifo : ∀ i, ∃ rest,
+      source.next i = ok ((contents i).head?, rest) ∧
+      contents rest = (contents i).drop 1)
+    (s : Parser) (now : fictionet_core.Time) (input : I) :
+    (do
+      let (_, s1, rest) ← Fictionet_coreSMU8.step source s now input
+      ok (s1, contents rest)) = read s (contents input) := by
+  rw [step_spec, read_spec]
+  cases done : s.done with
+  | true => simp
+  | false =>
+      obtain ⟨rest, next, remaining⟩ := fifo input
+      cases bytes : contents input <;> simp [next, remaining, bytes]
+
+/-- RFC 5246 section 7.1; RFC 8446 section 5. For every stream and every partition,
+the real extracted parser returns exactly the grammar's value or error,
+and preserves exactly its unread suffix. Empty pieces are permitted. -/
+theorem refinement (parts : List (List U8)) :
+    (do
+      let (s, rest) ← pieces read initial parts
+      ok (s.out, rest)) = ok (grammar parts.flatten) := by
+  rw [cutting]
+  cases parts.flatten <;> simp [read_spec, initial, grammar]
 
 end ChangeCipherSpec
 
@@ -180,44 +213,6 @@ theorem step_total {I : Type} (source : fictionet_core.Source I U8)
     simp only [bind_ok]
     cases byte <;> exact ⟨ _, rfl ⟩
 
-private def feed (s : Parser) (bytes : List U8) : Result Parser := do
-  let (_, s1, _) ← Fictionet_coreSMU8.step bytesSource s 0#u64 bytes
-  ok s1
-
-private theorem feed_spec (s : Parser) (bytes : List U8) :
-    feed s bytes = ok (if s.done then s else
-      match bytes with
-      | [] => s
-      | b :: _ => { done := true, out := some (output b) }) := by
-  unfold feed
-  rw [step_spec]
-  cases h : s.done <;> cases bytes <;> simp_all [bytesSource]
-
-private theorem feed_empty (s : Parser) : feed s [] = ok s := by
-  rw [feed_spec]
-  cases s.done <;> rfl
-
-private theorem feed_append (s : Parser) (a b : List U8) :
-    feed s (a ++ b) = (do let s1 ← feed s a; feed s1 b) := by
-  cases h : s.done <;> cases a <;> simp [feed_spec, h]
-
-/-- All cuts, including empty pieces, give the same complete parser state. -/
-theorem cutting (s : Parser) (parts : List (List U8)) :
-    chunks feed s parts = feed s parts.flatten :=
-  chunks_flatten feed feed_empty feed_append s parts
-
-/-- RFC 8446 section 4.6.3: every allowed byte is delivered unchanged. -/
-theorem accepts_wire (b : U8) (valid : accepts b) (tail : List U8) :
-    feed initial (b :: tail) =
-      ok { done := true, out := some (.Ok (.Last { request_update := b })) } := by
-  simp [feed_spec, initial, output, valid]
-
-/-- RFC 8446 section 4.6.3: every forbidden byte produces a value error. -/
-theorem rejects_wire (b : U8) (invalid : ¬ accepts b) (tail : List U8) :
-    feed initial (b :: tail) =
-      ok { done := true, out := some (.Err .Value) } := by
-  simp [feed_spec, initial, output, invalid]
-
 /-- Taking an output clears it exactly once and preserves completion. -/
 theorem output_once (s : Parser) :
     Fictionet_coreSourceResultFedKeyUpdateError.next s =
@@ -228,6 +223,71 @@ theorem output_once (s : Parser) :
 theorem reset (s : Parser) :
     Fictionet_codecParseParseKeyUpdateError.reset s = ok initial := by
   rfl
+
+/-- RFC 8446 section 4.6.3. The key update body is one octet, zero or one.
+This is a prefix grammar: an empty stream has no next message, and bytes
+after the first octet remain available for the enclosing grammar. -/
+def grammar : List U8 → Option (Output tls.KeyUpdate) × List U8
+  | [] => (none, [])
+  | b :: rest => (some (output b), rest)
+
+private def read (s : Parser) (bytes : List U8) : Result (Parser × List U8) := do
+  let (_, s1, rest) ← Fictionet_coreSMU8.step bytesSource s 0#u64 bytes
+  ok (s1, rest)
+
+private theorem read_spec (s : Parser) (bytes : List U8) :
+    read s bytes = ok (if s.done then (s, bytes) else
+      match bytes with
+      | [] => (s, [])
+      | b :: rest => ({ done := true, out := some (output b) }, rest)) := by
+  unfold read
+  rw [step_spec]
+  cases h : s.done <;> cases bytes <;> simp_all [bytesSource]
+
+private theorem read_empty (s : Parser) : read s [] = ok (s, []) := by
+  rw [read_spec]
+  cases s.done <;> rfl
+
+private theorem read_append (s : Parser) (a b : List U8) :
+    read s (a ++ b) = (do
+      let (s1, unread) ← read s a
+      let (s2, later) ← read s1 b
+      ok (s2, unread ++ later)) := by
+  cases h : s.done <;> cases a <;> cases b <;> simp [read_spec, h]
+
+/-- Every partition preserves the complete state and unread suffix,
+even when the parser has already succeeded or failed. -/
+theorem cutting (s : Parser) (parts : List (List U8)) :
+    pieces read s parts = read s parts.flatten :=
+  pieces_flatten read read_empty read_append s parts
+
+/-- The extracted step has the same values, errors, and unread bytes for
+every source implementation obeying the byte FIFO law. -/
+theorem source_independent {I : Type} (source : fictionet_core.Source I U8)
+    (contents : I → List U8)
+    (fifo : ∀ i, ∃ rest,
+      source.next i = ok ((contents i).head?, rest) ∧
+      contents rest = (contents i).drop 1)
+    (s : Parser) (now : fictionet_core.Time) (input : I) :
+    (do
+      let (_, s1, rest) ← Fictionet_coreSMU8.step source s now input
+      ok (s1, contents rest)) = read s (contents input) := by
+  rw [step_spec, read_spec]
+  cases done : s.done with
+  | true => simp
+  | false =>
+      obtain ⟨rest, next, remaining⟩ := fifo input
+      cases bytes : contents input <;> simp [next, remaining, bytes]
+
+/-- RFC 8446 section 4.6.3. For every stream and every partition,
+the real extracted parser returns exactly the grammar's value or error,
+and preserves exactly its unread suffix. Empty pieces are permitted. -/
+theorem refinement (parts : List (List U8)) :
+    (do
+      let (s, rest) ← pieces read initial parts
+      ok (s.out, rest)) = ok (grammar parts.flatten) := by
+  rw [cutting]
+  cases parts.flatten <;> simp [read_spec, initial, grammar]
 
 end KeyUpdate
 
@@ -280,44 +340,6 @@ theorem step_total {I : Type} (source : fictionet_core.Source I U8)
     simp only [bind_ok]
     cases byte <;> exact ⟨ _, rfl ⟩
 
-private def feed (s : Parser) (bytes : List U8) : Result Parser := do
-  let (_, s1, _) ← Fictionet_coreSMU8.step bytesSource s 0#u64 bytes
-  ok s1
-
-private theorem feed_spec (s : Parser) (bytes : List U8) :
-    feed s bytes = ok (if s.done then s else
-      match bytes with
-      | [] => s
-      | b :: _ => { done := true, out := some (output b) }) := by
-  unfold feed
-  rw [step_spec]
-  cases h : s.done <;> cases bytes <;> simp_all [bytesSource]
-
-private theorem feed_empty (s : Parser) : feed s [] = ok s := by
-  rw [feed_spec]
-  cases s.done <;> rfl
-
-private theorem feed_append (s : Parser) (a b : List U8) :
-    feed s (a ++ b) = (do let s1 ← feed s a; feed s1 b) := by
-  cases h : s.done <;> cases a <;> simp [feed_spec, h]
-
-/-- All cuts, including empty pieces, give the same complete parser state. -/
-theorem cutting (s : Parser) (parts : List (List U8)) :
-    chunks feed s parts = feed s parts.flatten :=
-  chunks_flatten feed feed_empty feed_append s parts
-
-/-- RFC 6066 section 4: every allowed byte is delivered unchanged. -/
-theorem accepts_wire (b : U8) (valid : accepts b) (tail : List U8) :
-    feed initial (b :: tail) =
-      ok { done := true, out := some (.Ok (.Last { code := b })) } := by
-  simp [feed_spec, initial, output, valid]
-
-/-- RFC 6066 section 4: every forbidden byte produces a value error. -/
-theorem rejects_wire (b : U8) (invalid : ¬ accepts b) (tail : List U8) :
-    feed initial (b :: tail) =
-      ok { done := true, out := some (.Err .Value) } := by
-  simp [feed_spec, initial, output, invalid]
-
 /-- Taking an output clears it exactly once and preserves completion. -/
 theorem output_once (s : Parser) :
     Fictionet_coreSourceResultFedMaxFragmentLengthError.next s =
@@ -328,6 +350,71 @@ theorem output_once (s : Parser) :
 theorem reset (s : Parser) :
     Fictionet_codecParseParseMaxFragmentLengthError.reset s = ok initial := by
   rfl
+
+/-- RFC 6066 section 4. The maximum fragment length code is one octet in the range one through four.
+This is a prefix grammar: an empty stream has no next message, and bytes
+after the first octet remain available for the enclosing grammar. -/
+def grammar : List U8 → Option (Output tls.MaxFragmentLength) × List U8
+  | [] => (none, [])
+  | b :: rest => (some (output b), rest)
+
+private def read (s : Parser) (bytes : List U8) : Result (Parser × List U8) := do
+  let (_, s1, rest) ← Fictionet_coreSMU8.step bytesSource s 0#u64 bytes
+  ok (s1, rest)
+
+private theorem read_spec (s : Parser) (bytes : List U8) :
+    read s bytes = ok (if s.done then (s, bytes) else
+      match bytes with
+      | [] => (s, [])
+      | b :: rest => ({ done := true, out := some (output b) }, rest)) := by
+  unfold read
+  rw [step_spec]
+  cases h : s.done <;> cases bytes <;> simp_all [bytesSource]
+
+private theorem read_empty (s : Parser) : read s [] = ok (s, []) := by
+  rw [read_spec]
+  cases s.done <;> rfl
+
+private theorem read_append (s : Parser) (a b : List U8) :
+    read s (a ++ b) = (do
+      let (s1, unread) ← read s a
+      let (s2, later) ← read s1 b
+      ok (s2, unread ++ later)) := by
+  cases h : s.done <;> cases a <;> cases b <;> simp [read_spec, h]
+
+/-- Every partition preserves the complete state and unread suffix,
+even when the parser has already succeeded or failed. -/
+theorem cutting (s : Parser) (parts : List (List U8)) :
+    pieces read s parts = read s parts.flatten :=
+  pieces_flatten read read_empty read_append s parts
+
+/-- The extracted step has the same values, errors, and unread bytes for
+every source implementation obeying the byte FIFO law. -/
+theorem source_independent {I : Type} (source : fictionet_core.Source I U8)
+    (contents : I → List U8)
+    (fifo : ∀ i, ∃ rest,
+      source.next i = ok ((contents i).head?, rest) ∧
+      contents rest = (contents i).drop 1)
+    (s : Parser) (now : fictionet_core.Time) (input : I) :
+    (do
+      let (_, s1, rest) ← Fictionet_coreSMU8.step source s now input
+      ok (s1, contents rest)) = read s (contents input) := by
+  rw [step_spec, read_spec]
+  cases done : s.done with
+  | true => simp
+  | false =>
+      obtain ⟨rest, next, remaining⟩ := fifo input
+      cases bytes : contents input <;> simp [next, remaining, bytes]
+
+/-- RFC 6066 section 4. For every stream and every partition,
+the real extracted parser returns exactly the grammar's value or error,
+and preserves exactly its unread suffix. Empty pieces are permitted. -/
+theorem refinement (parts : List (List U8)) :
+    (do
+      let (s, rest) ← pieces read initial parts
+      ok (s.out, rest)) = ok (grammar parts.flatten) := by
+  rw [cutting]
+  cases parts.flatten <;> simp [read_spec, initial, grammar]
 
 end MaxFragmentLength
 
@@ -379,44 +466,6 @@ theorem step_total {I : Type} (source : fictionet_core.Source I U8)
     simp only [bind_ok]
     cases byte <;> exact ⟨ _, rfl ⟩
 
-private def feed (s : Parser) (bytes : List U8) : Result Parser := do
-  let (_, s1, _) ← Fictionet_coreSMU8.step bytesSource s 0#u64 bytes
-  ok s1
-
-private theorem feed_spec (s : Parser) (bytes : List U8) :
-    feed s bytes = ok (if s.done then s else
-      match bytes with
-      | [] => s
-      | b :: _ => { done := true, out := some (output b) }) := by
-  unfold feed
-  rw [step_spec]
-  cases h : s.done <;> cases bytes <;> simp_all [bytesSource]
-
-private theorem feed_empty (s : Parser) : feed s [] = ok s := by
-  rw [feed_spec]
-  cases s.done <;> rfl
-
-private theorem feed_append (s : Parser) (a b : List U8) :
-    feed s (a ++ b) = (do let s1 ← feed s a; feed s1 b) := by
-  cases h : s.done <;> cases a <;> simp [feed_spec, h]
-
-/-- All cuts, including empty pieces, give the same complete parser state. -/
-theorem cutting (s : Parser) (parts : List (List U8)) :
-    chunks feed s parts = feed s parts.flatten :=
-  chunks_flatten feed feed_empty feed_append s parts
-
-/-- RFC 6520 section 2: every allowed byte is delivered unchanged. -/
-theorem accepts_wire (b : U8) (valid : accepts b) (tail : List U8) :
-    feed initial (b :: tail) =
-      ok { done := true, out := some (.Ok (.Last { mode := b })) } := by
-  simp [feed_spec, initial, output, valid]
-
-/-- RFC 6520 section 2: every forbidden byte produces a value error. -/
-theorem rejects_wire (b : U8) (invalid : ¬ accepts b) (tail : List U8) :
-    feed initial (b :: tail) =
-      ok { done := true, out := some (.Err .Value) } := by
-  simp [feed_spec, initial, output, invalid]
-
 /-- Taking an output clears it exactly once and preserves completion. -/
 theorem output_once (s : Parser) :
     Fictionet_coreSourceResultFedHeartbeatModeError.next s =
@@ -427,6 +476,71 @@ theorem output_once (s : Parser) :
 theorem reset (s : Parser) :
     Fictionet_codecParseParseHeartbeatModeError.reset s = ok initial := by
   rfl
+
+/-- RFC 6520 section 2. The heartbeat extension mode is one octet, one or two.
+This is a prefix grammar: an empty stream has no next message, and bytes
+after the first octet remain available for the enclosing grammar. -/
+def grammar : List U8 → Option (Output tls.HeartbeatMode) × List U8
+  | [] => (none, [])
+  | b :: rest => (some (output b), rest)
+
+private def read (s : Parser) (bytes : List U8) : Result (Parser × List U8) := do
+  let (_, s1, rest) ← Fictionet_coreSMU8.step bytesSource s 0#u64 bytes
+  ok (s1, rest)
+
+private theorem read_spec (s : Parser) (bytes : List U8) :
+    read s bytes = ok (if s.done then (s, bytes) else
+      match bytes with
+      | [] => (s, [])
+      | b :: rest => ({ done := true, out := some (output b) }, rest)) := by
+  unfold read
+  rw [step_spec]
+  cases h : s.done <;> cases bytes <;> simp_all [bytesSource]
+
+private theorem read_empty (s : Parser) : read s [] = ok (s, []) := by
+  rw [read_spec]
+  cases s.done <;> rfl
+
+private theorem read_append (s : Parser) (a b : List U8) :
+    read s (a ++ b) = (do
+      let (s1, unread) ← read s a
+      let (s2, later) ← read s1 b
+      ok (s2, unread ++ later)) := by
+  cases h : s.done <;> cases a <;> cases b <;> simp [read_spec, h]
+
+/-- Every partition preserves the complete state and unread suffix,
+even when the parser has already succeeded or failed. -/
+theorem cutting (s : Parser) (parts : List (List U8)) :
+    pieces read s parts = read s parts.flatten :=
+  pieces_flatten read read_empty read_append s parts
+
+/-- The extracted step has the same values, errors, and unread bytes for
+every source implementation obeying the byte FIFO law. -/
+theorem source_independent {I : Type} (source : fictionet_core.Source I U8)
+    (contents : I → List U8)
+    (fifo : ∀ i, ∃ rest,
+      source.next i = ok ((contents i).head?, rest) ∧
+      contents rest = (contents i).drop 1)
+    (s : Parser) (now : fictionet_core.Time) (input : I) :
+    (do
+      let (_, s1, rest) ← Fictionet_coreSMU8.step source s now input
+      ok (s1, contents rest)) = read s (contents input) := by
+  rw [step_spec, read_spec]
+  cases done : s.done with
+  | true => simp
+  | false =>
+      obtain ⟨rest, next, remaining⟩ := fifo input
+      cases bytes : contents input <;> simp [next, remaining, bytes]
+
+/-- RFC 6520 section 2. For every stream and every partition,
+the real extracted parser returns exactly the grammar's value or error,
+and preserves exactly its unread suffix. Empty pieces are permitted. -/
+theorem refinement (parts : List (List U8)) :
+    (do
+      let (s, rest) ← pieces read initial parts
+      ok (s.out, rest)) = ok (grammar parts.flatten) := by
+  rw [cutting]
+  cases parts.flatten <;> simp [read_spec, initial, grammar]
 
 end HeartbeatMode
 
@@ -477,44 +591,6 @@ theorem step_total {I : Type} (source : fictionet_core.Source I U8)
     simp only [bind_ok]
     cases byte <;> exact ⟨ _, rfl ⟩
 
-private def feed (s : Parser) (bytes : List U8) : Result Parser := do
-  let (_, s1, _) ← Fictionet_coreSMU8.step bytesSource s 0#u64 bytes
-  ok s1
-
-private theorem feed_spec (s : Parser) (bytes : List U8) :
-    feed s bytes = ok (if s.done then s else
-      match bytes with
-      | [] => s
-      | b :: _ => { done := true, out := some (output b) }) := by
-  unfold feed
-  rw [step_spec]
-  cases h : s.done <;> cases bytes <;> simp_all [bytesSource]
-
-private theorem feed_empty (s : Parser) : feed s [] = ok s := by
-  rw [feed_spec]
-  cases s.done <;> rfl
-
-private theorem feed_append (s : Parser) (a b : List U8) :
-    feed s (a ++ b) = (do let s1 ← feed s a; feed s1 b) := by
-  cases h : s.done <;> cases a <;> simp [feed_spec, h]
-
-/-- All cuts, including empty pieces, give the same complete parser state. -/
-theorem cutting (s : Parser) (parts : List (List U8)) :
-    chunks feed s parts = feed s parts.flatten :=
-  chunks_flatten feed feed_empty feed_append s parts
-
-/-- RFC 7685 section 3: every allowed byte is delivered unchanged. -/
-theorem accepts_wire (b : U8) (valid : accepts b) (tail : List U8) :
-    feed initial (b :: tail) =
-      ok { done := true, out := some (.Ok (.Last { zero := b })) } := by
-  simp [feed_spec, initial, output, valid]
-
-/-- RFC 7685 section 3: every forbidden byte produces a value error. -/
-theorem rejects_wire (b : U8) (invalid : ¬ accepts b) (tail : List U8) :
-    feed initial (b :: tail) =
-      ok { done := true, out := some (.Err .Value) } := by
-  simp [feed_spec, initial, output, invalid]
-
 /-- Taking an output clears it exactly once and preserves completion. -/
 theorem output_once (s : Parser) :
     Fictionet_coreSourceResultFedPaddingByteError.next s =
@@ -525,6 +601,71 @@ theorem output_once (s : Parser) :
 theorem reset (s : Parser) :
     Fictionet_codecParseParsePaddingByteError.reset s = ok initial := by
   rfl
+
+/-- RFC 7685 section 3. Each padding octet is zero.
+This is a prefix grammar: an empty stream has no next message, and bytes
+after the first octet remain available for the enclosing grammar. -/
+def grammar : List U8 → Option (Output tls.PaddingByte) × List U8
+  | [] => (none, [])
+  | b :: rest => (some (output b), rest)
+
+private def read (s : Parser) (bytes : List U8) : Result (Parser × List U8) := do
+  let (_, s1, rest) ← Fictionet_coreSMU8.step bytesSource s 0#u64 bytes
+  ok (s1, rest)
+
+private theorem read_spec (s : Parser) (bytes : List U8) :
+    read s bytes = ok (if s.done then (s, bytes) else
+      match bytes with
+      | [] => (s, [])
+      | b :: rest => ({ done := true, out := some (output b) }, rest)) := by
+  unfold read
+  rw [step_spec]
+  cases h : s.done <;> cases bytes <;> simp_all [bytesSource]
+
+private theorem read_empty (s : Parser) : read s [] = ok (s, []) := by
+  rw [read_spec]
+  cases s.done <;> rfl
+
+private theorem read_append (s : Parser) (a b : List U8) :
+    read s (a ++ b) = (do
+      let (s1, unread) ← read s a
+      let (s2, later) ← read s1 b
+      ok (s2, unread ++ later)) := by
+  cases h : s.done <;> cases a <;> cases b <;> simp [read_spec, h]
+
+/-- Every partition preserves the complete state and unread suffix,
+even when the parser has already succeeded or failed. -/
+theorem cutting (s : Parser) (parts : List (List U8)) :
+    pieces read s parts = read s parts.flatten :=
+  pieces_flatten read read_empty read_append s parts
+
+/-- The extracted step has the same values, errors, and unread bytes for
+every source implementation obeying the byte FIFO law. -/
+theorem source_independent {I : Type} (source : fictionet_core.Source I U8)
+    (contents : I → List U8)
+    (fifo : ∀ i, ∃ rest,
+      source.next i = ok ((contents i).head?, rest) ∧
+      contents rest = (contents i).drop 1)
+    (s : Parser) (now : fictionet_core.Time) (input : I) :
+    (do
+      let (_, s1, rest) ← Fictionet_coreSMU8.step source s now input
+      ok (s1, contents rest)) = read s (contents input) := by
+  rw [step_spec, read_spec]
+  cases done : s.done with
+  | true => simp
+  | false =>
+      obtain ⟨rest, next, remaining⟩ := fifo input
+      cases bytes : contents input <;> simp [next, remaining, bytes]
+
+/-- RFC 7685 section 3. For every stream and every partition,
+the real extracted parser returns exactly the grammar's value or error,
+and preserves exactly its unread suffix. Empty pieces are permitted. -/
+theorem refinement (parts : List (List U8)) :
+    (do
+      let (s, rest) ← pieces read initial parts
+      ok (s.out, rest)) = ok (grammar parts.flatten) := by
+  rw [cutting]
+  cases parts.flatten <;> simp [read_spec, initial, grammar]
 
 end PaddingByte
 
@@ -636,3 +777,15 @@ theorem duplicate (seen newer : Array U64 1024#usize) (kind : U16)
 end Extensions
 
 end TlsProofs
+
+#print axioms TlsProofs.ChangeCipherSpec.refinement
+#print axioms TlsProofs.ChangeCipherSpec.source_independent
+#print axioms TlsProofs.KeyUpdate.refinement
+#print axioms TlsProofs.KeyUpdate.source_independent
+#print axioms TlsProofs.MaxFragmentLength.refinement
+#print axioms TlsProofs.MaxFragmentLength.source_independent
+#print axioms TlsProofs.HeartbeatMode.refinement
+#print axioms TlsProofs.HeartbeatMode.source_independent
+#print axioms TlsProofs.PaddingByte.refinement
+#print axioms TlsProofs.PaddingByte.source_independent
+#print axioms TlsProofs.Extensions.duplicate
