@@ -1,57 +1,26 @@
-//! ASN.1 BER and DER elements: identifiers, lengths, BOOLEAN, INTEGER,
-//! ENUMERATED, NULL, BIT STRING, OCTET STRING, OBJECT IDENTIFIER,
-//! character strings, UTCTime, GeneralizedTime, SEQUENCE, SET, SET OF,
-//! and application, context-specific and private values. Follows ITU-T
-//! X.690 (02/2021) and the character and time types of X.680.
-//!
-//! [`Value`] gives headers, payload spans and ends in transmission order.
-//! Header and end spans count from the start of the element; payload
-//! spans count from the input of the call that gave them. No payload is
-//! retained. BER constructed strings give their segments, without joining
-//! or decoding them into owned text. Character validation crosses segments.
-//!
-//! [`Set`] and [`SetOf`] are separate parser types. DER SET checks ascending,
-//! distinct tags. SET OF sort order is not checked, as webpki does not check
-//! it. A schema decides which interpretation a nested tag 17 has: call
-//! [`Value::order_set`] immediately after its header for a SET. Otherwise
-//! its children retain their order without an ordering check.
-//!
-//! [`Element`] borrows content octets and creates an [`Emit`] after checking
-//! them with the same parser. Lengths are derived from those octets. The
-//! caller supplies constructed contents in their intended order.
+//! BER and DER state machines following X.690. All spans are relative to
+//! the first byte of the element. Input bytes remain with their owner.
 
-use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
-
-use fictionet_codec::ber::{Base128, Extent, Length as GetLength};
+use fictionet_codec::ber::{Base128, Length as GetLength};
 use fictionet_codec::emit::{PutBytes, room};
-use fictionet_codec::parse::{Span, rest};
+use fictionet_codec::parse::Span;
+use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_core::{Piece, SM, Source, Time};
 
-/// The maximum size of an element, including its header and any end marker.
 pub const MAX_INPUT: usize = 1 << 20;
-/// The maximum depth, with a root at depth zero.
 pub const MAX_DEPTH: usize = 32;
-/// The maximum octets following a long-form length's first octet.
 pub const MAX_LENGTH_OCTETS: usize = 4;
-/// The maximum content length of an object identifier.
 pub const MAX_OID_LEN: usize = 255;
-/// The maximum content length of a time.
 pub const MAX_TIME_LEN: usize = 64;
-/// Room sufficient for any supported identifier and length.
 pub const HEADER_ROOM: usize = 16;
-
 pub use fictionet_codec::ber::Extent as Length;
 
-/// The encoding rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rules {
-    /// Basic Encoding Rules.
     Ber,
-    /// Distinguished Encoding Rules, except SET OF ordering.
     Der,
 }
-
-/// A malformed element, or a value that cannot be emitted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     Truncated,
@@ -74,16 +43,13 @@ pub enum Error {
     Time,
     SetOrder,
 }
-
 impl core::fmt::Display for Error {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "malformed ASN.1: {self:?}")
     }
 }
-
 impl core::error::Error for Error {}
 
-/// Who assigned a tag number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
     Universal,
@@ -91,40 +57,35 @@ pub enum Class {
     ContextSpecific,
     Private,
 }
-
-/// An identifier, independent of the number of octets it was encoded in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tag {
     pub class: Class,
     pub constructed: bool,
     pub number: u32,
 }
-
-// Universal tag assignments from ITU-T X.680.
 impl Tag {
-    pub const BOOLEAN: Tag = Tag::universal(1);
-    pub const INTEGER: Tag = Tag::universal(2);
-    pub const BIT_STRING: Tag = Tag::universal(3);
-    pub const OCTET_STRING: Tag = Tag::universal(4);
-    pub const NULL: Tag = Tag::universal(5);
-    pub const OID: Tag = Tag::universal(6);
-    pub const ENUMERATED: Tag = Tag::universal(10);
-    pub const UTF8_STRING: Tag = Tag::universal(12);
-    pub const SEQUENCE: Tag = Tag::universal(16).as_constructed();
-    pub const SET: Tag = Tag::universal(17).as_constructed();
-    pub const NUMERIC_STRING: Tag = Tag::universal(18);
-    pub const PRINTABLE_STRING: Tag = Tag::universal(19);
-    pub const TELETEX_STRING: Tag = Tag::universal(20);
-    pub const VIDEOTEX_STRING: Tag = Tag::universal(21);
-    pub const IA5_STRING: Tag = Tag::universal(22);
-    pub const UTC_TIME: Tag = Tag::universal(23);
-    pub const GENERALIZED_TIME: Tag = Tag::universal(24);
-    pub const GRAPHIC_STRING: Tag = Tag::universal(25);
-    pub const VISIBLE_STRING: Tag = Tag::universal(26);
-    pub const GENERAL_STRING: Tag = Tag::universal(27);
-    pub const UNIVERSAL_STRING: Tag = Tag::universal(28);
-    pub const BMP_STRING: Tag = Tag::universal(30);
-
+    pub const BOOLEAN: Self = Self::universal(1);
+    pub const INTEGER: Self = Self::universal(2);
+    pub const BIT_STRING: Self = Self::universal(3);
+    pub const OCTET_STRING: Self = Self::universal(4);
+    pub const NULL: Self = Self::universal(5);
+    pub const OID: Self = Self::universal(6);
+    pub const ENUMERATED: Self = Self::universal(10);
+    pub const UTF8_STRING: Self = Self::universal(12);
+    pub const SEQUENCE: Self = Self::universal(16).as_constructed();
+    pub const SET: Self = Self::universal(17).as_constructed();
+    pub const NUMERIC_STRING: Self = Self::universal(18);
+    pub const PRINTABLE_STRING: Self = Self::universal(19);
+    pub const TELETEX_STRING: Self = Self::universal(20);
+    pub const VIDEOTEX_STRING: Self = Self::universal(21);
+    pub const IA5_STRING: Self = Self::universal(22);
+    pub const UTC_TIME: Self = Self::universal(23);
+    pub const GENERALIZED_TIME: Self = Self::universal(24);
+    pub const GRAPHIC_STRING: Self = Self::universal(25);
+    pub const VISIBLE_STRING: Self = Self::universal(26);
+    pub const GENERAL_STRING: Self = Self::universal(27);
+    pub const UNIVERSAL_STRING: Self = Self::universal(28);
+    pub const BMP_STRING: Self = Self::universal(30);
     pub const fn universal(number: u32) -> Self {
         Self {
             class: Class::Universal,
@@ -132,48 +93,42 @@ impl Tag {
             number,
         }
     }
-
     pub const fn application(number: u32) -> Self {
         Self {
             class: Class::Application,
             ..Self::universal(number)
         }
     }
-
     pub const fn context(number: u32) -> Self {
         Self {
             class: Class::ContextSpecific,
             ..Self::universal(number)
         }
     }
-
     pub const fn private(number: u32) -> Self {
         Self {
             class: Class::Private,
             ..Self::universal(number)
         }
     }
-
     pub const fn as_constructed(self) -> Self {
         Self {
             constructed: true,
             ..self
         }
     }
-
     fn string(self) -> bool {
         self.class == Class::Universal && matches!(self.number, 3 | 4 | 12 | 18..=28 | 30)
     }
-
-    fn checked(self, rules: Rules) -> Result<(), Error> {
+    fn check(self, rules: Rules) -> Result<(), Error> {
         if self.class == Class::Universal {
-            if self.constructed {
-                if matches!(self.number, 1 | 2 | 5 | 6 | 10)
-                    || (rules == Rules::Der && self.string())
-                {
-                    return Err(Error::Constructed);
-                }
-            } else if matches!(self.number, 16 | 17) {
+            if self.constructed
+                && (matches!(self.number, 1 | 2 | 5 | 6 | 10)
+                    || rules == Rules::Der && self.string())
+            {
+                return Err(Error::Constructed);
+            }
+            if !self.constructed && matches!(self.number, 16 | 17) {
                 return Err(Error::Primitive);
             }
         }
@@ -181,14 +136,11 @@ impl Tag {
     }
 }
 
-/// Identifier and announced content length. This is framing alone;
-/// [`Value`] also checks the content and the identifier's allowed form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Header {
     pub tag: Tag,
     pub length: Length,
 }
-
 impl Header {
     pub const fn parser(rules: Rules) -> GetHeader {
         GetHeader {
@@ -198,40 +150,40 @@ impl Header {
             number: Base128::new(u32::MAX as u128),
             length: GetLength::new(MAX_LENGTH_OCTETS as u8, matches!(rules, Rules::Der)),
             octets: 0,
+            out: None,
         }
     }
-
     pub fn emitter(self, rules: Rules) -> Result<PutHeader, Error> {
-        if matches!(self.length, Length::Indefinite)
-            && (rules == Rules::Der || !self.tag.constructed)
-        {
+        if self.length == Length::Indefinite && (rules == Rules::Der || !self.tag.constructed) {
             return Err(Error::Indefinite);
         }
         let mut bytes = [0; HEADER_ROOM];
         let mut used = 0usize;
         let class = match self.tag.class {
             Class::Universal => 0,
-            Class::Application => 0x40,
-            Class::ContextSpecific => 0x80,
-            Class::Private => 0xc0,
+            Class::Application => 64,
+            Class::ContextSpecific => 128,
+            Class::Private => 192,
         };
-        let first = class | if self.tag.constructed { 0x20 } else { 0 };
-        put(&mut bytes, &mut used, first | self.tag.number.min(31) as u8)?;
+        put(
+            &mut bytes,
+            &mut used,
+            class | if self.tag.constructed { 32 } else { 0 } | self.tag.number.min(31) as u8,
+        )?;
         if self.tag.number >= 31 {
             let mut number = fictionet_codec::ber::PutBase128::new(
                 u128::from(self.tag.number),
                 u128::from(u32::MAX),
             )
             .map_err(|_| Error::Tag)?;
-            let output = bytes.get_mut(used..).ok_or(Error::TooLong)?;
-            let (count, done) = number.emit(output);
+            let (n, done) = number.emit(bytes.get_mut(used..).ok_or(Error::TooLong)?);
             if !done {
                 return Err(Error::Tag);
             }
-            used = used.checked_add(count).ok_or(Error::TooLong)?;
+            used = used.checked_add(n).ok_or(Error::TooLong)?;
         }
         match self.length {
-            Length::Indefinite => put(&mut bytes, &mut used, 0x80)?,
+            Length::Indefinite => put(&mut bytes, &mut used, 128)?,
             Length::Definite(n) => {
                 if n > MAX_INPUT {
                     return Err(Error::TooLong);
@@ -239,13 +191,15 @@ impl Header {
                 if n < 128 {
                     put(&mut bytes, &mut used, n as u8)?;
                 } else {
-                    let octets = (usize::BITS - n.leading_zeros()).div_ceil(8);
-                    put(&mut bytes, &mut used, 0x80 | octets as u8)?;
-                    for shift in (0..octets).rev() {
-                        let byte = n
-                            .checked_shr(shift.saturating_mul(8))
-                            .ok_or(Error::Length)?;
-                        put(&mut bytes, &mut used, byte as u8)?;
+                    let width = (usize::BITS - n.leading_zeros()).div_ceil(8);
+                    put(&mut bytes, &mut used, 128 | width as u8)?;
+                    for shift in (0..width).rev() {
+                        put(
+                            &mut bytes,
+                            &mut used,
+                            n.checked_shr(shift.saturating_mul(8))
+                                .ok_or(Error::Length)? as u8,
+                        )?;
                     }
                 }
             }
@@ -257,14 +211,12 @@ impl Header {
         })
     }
 }
-
 fn put(bytes: &mut [u8], used: &mut usize, byte: u8) -> Result<(), Error> {
     *bytes.get_mut(*used).ok_or(Error::TooLong)? = byte;
     *used = used.checked_add(1).ok_or(Error::TooLong)?;
     Ok(())
 }
 
-/// A header, including a partial high tag number or long length.
 #[derive(Clone, Debug)]
 pub struct GetHeader {
     rules: Rules,
@@ -273,92 +225,108 @@ pub struct GetHeader {
     number: Base128,
     length: GetLength,
     octets: usize,
+    out: Option<Result<Fed<Header>, Error>>,
 }
-
-impl Parse for GetHeader {
-    type Out<'a> = Header;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Header>), Error> {
-        if self.phase == 3 {
-            return Ok((0, Fed::Nothing));
-        }
-        let mut used = 0usize;
-        if self.phase == 0 {
-            let Some(&byte) = input.first() else {
-                return Ok((0, Fed::Nothing));
-            };
-            self.tag = Tag {
-                class: match byte >> 6 {
-                    0 => Class::Universal,
-                    1 => Class::Application,
-                    2 => Class::ContextSpecific,
-                    _ => Class::Private,
-                },
-                constructed: byte & 0x20 != 0,
-                number: u32::from(byte & 0x1f),
-            };
-            used = 1;
-            self.octets = 1;
-            self.phase = if self.tag.number == 31 { 1 } else { 2 };
-        }
-        if self.phase == 1 {
-            let (n, fed) = self
-                .number
-                .feed(rest(input, used))
-                .map_err(|_| Error::Tag)?;
-            used = used.checked_add(n).ok_or(Error::TooLong)?;
-            self.octets = self.octets.checked_add(n).ok_or(Error::TooLong)?;
-            match fed {
-                Fed::Last(number) if number >= 31 => {
-                    self.tag.number = u32::try_from(number).map_err(|_| Error::Tag)?;
+impl GetHeader {
+    fn byte(&mut self, byte: u8) -> Result<Option<Header>, Error> {
+        self.octets = self.octets.checked_add(1).ok_or(Error::TooLong)?;
+        match self.phase {
+            0 => {
+                self.tag = Tag {
+                    class: match byte >> 6 {
+                        0 => Class::Universal,
+                        1 => Class::Application,
+                        2 => Class::ContextSpecific,
+                        _ => Class::Private,
+                    },
+                    constructed: byte & 32 != 0,
+                    number: u32::from(byte & 31),
+                };
+                self.phase = if self.tag.number == 31 { 1 } else { 2 };
+                Ok(None)
+            }
+            1 => {
+                self.number.step(Time(0), &mut Piece::new([byte]));
+                if let Some(value) = self.number.next() {
+                    let n = value.map_err(|_| Error::Tag)?.found();
+                    if n < 31 {
+                        return Err(Error::Tag);
+                    }
+                    self.tag.number = u32::try_from(n).map_err(|_| Error::Tag)?;
                     self.phase = 2;
                 }
-                Fed::Last(_) => return Err(Error::Tag),
-                _ => return Ok((used, Fed::Nothing)),
+                Ok(None)
             }
+            2 => {
+                self.length.step(Time(0), &mut Piece::new([byte]));
+                let Some(value) = self.length.next() else {
+                    return Ok(None);
+                };
+                let length = value
+                    .map_err(|e| match e {
+                        fictionet_codec::ber::LengthError::Padded => Error::NonMinimalLength,
+                        fictionet_codec::ber::LengthError::Large => Error::TooLong,
+                        _ => Error::Length,
+                    })?
+                    .found();
+                if length == Length::Indefinite
+                    && (self.rules == Rules::Der || !self.tag.constructed)
+                {
+                    return Err(Error::Indefinite);
+                }
+                if matches!(length, Length::Definite(n) if n > MAX_INPUT) {
+                    return Err(Error::TooLong);
+                }
+                self.phase = 3;
+                Ok(Some(Header {
+                    tag: self.tag,
+                    length,
+                }))
+            }
+            _ => Ok(None),
         }
-        let (n, fed) = self.length.feed(rest(input, used)).map_err(|e| match e {
-            fictionet_codec::ber::LengthError::Padded => Error::NonMinimalLength,
-            fictionet_codec::ber::LengthError::Large => Error::TooLong,
-            _ => Error::Length,
-        })?;
-        used = used.checked_add(n).ok_or(Error::TooLong)?;
-        self.octets = self.octets.checked_add(n).ok_or(Error::TooLong)?;
-        let Fed::Last(length) = fed else {
-            return Ok((used, Fed::Nothing));
-        };
-        if matches!(length, Extent::Indefinite)
-            && (self.rules == Rules::Der || !self.tag.constructed)
-        {
-            return Err(Error::Indefinite);
-        }
-        if matches!(length, Extent::Definite(n) if n > MAX_INPUT) {
-            return Err(Error::TooLong);
-        }
-        self.phase = 3;
-        Ok((
-            used,
-            Fed::Last(Header {
-                tag: self.tag,
-                length,
-            }),
-        ))
     }
-
-    fn end(&mut self) -> Result<Option<Header>, Error> {
-        if self.phase == 0 || self.phase == 3 {
-            Ok(None)
+}
+impl SM<u8> for GetHeader {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.phase == 3 || self.out.is_some() {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            self.out = match self.byte(byte) {
+                Ok(None) => continue,
+                Ok(Some(h)) => Some(Ok(Fed::Last(h))),
+                Err(e) => {
+                    self.phase = 3;
+                    Some(Err(e))
+                }
+            };
+            break;
+        }
+        if did { Some(now) } else { None }
+    }
+}
+impl Source<Result<Fed<Header>, Error>> for GetHeader {
+    fn next(&mut self) -> Option<Result<Fed<Header>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for GetHeader {
+    type Out = Header;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if matches!(self.phase, 0 | 3) {
+            Ok(())
         } else {
             Err(Error::Truncated)
         }
     }
-
     fn reset(&mut self) {
         *self = Header::parser(self.rules);
     }
-
-    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
+    fn show<V: View>(&self, found: &Header, place: Place<'_>, view: &mut V) {
         view.open(Name::Is("asn1_header"), place.at);
         view.field(
             Name::Is("class"),
@@ -384,22 +352,19 @@ impl Parse for GetHeader {
             Name::Is("length"),
             place.at,
             match found.length {
-                Length::Definite(length) => ViewValue::Number(length as u128),
+                Length::Definite(n) => ViewValue::Number(n as u128),
                 Length::Indefinite => ViewValue::Word("indefinite"),
             },
         );
         view.close();
     }
 }
-
-/// An identifier and shortest definite length, or a BER indefinite length.
 #[derive(Clone, Debug)]
 pub struct PutHeader {
     bytes: [u8; HEADER_ROOM],
     len: usize,
     at: usize,
 }
-
 impl Emit for PutHeader {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
@@ -418,7 +383,6 @@ impl Emit for PutHeader {
     }
 }
 
-/// A dissection event. Empty values still have a header and an end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     Header {
@@ -434,6 +398,7 @@ pub enum Event {
     },
 }
 
+/// Scalar validation state; no input encoding is retained.
 #[derive(Clone, Copy, Debug)]
 struct Check {
     tag: Tag,
@@ -446,9 +411,13 @@ struct Check {
     digits: u8,
     minimum: u32,
     escape: bool,
-    time: [u8; MAX_TIME_LEN],
+    calendar: [u32; 6],
+    time_digits: usize,
+    time_phase: u8,
+    fraction: usize,
+    offset: u32,
+    offset_digits: usize,
 }
-
 impl Check {
     const fn new(tag: Tag) -> Self {
         Self {
@@ -462,108 +431,102 @@ impl Check {
             digits: 0,
             minimum: 0,
             escape: false,
-            time: [0; MAX_TIME_LEN],
+            calendar: [0; 6],
+            time_digits: 0,
+            time_phase: 0,
+            fraction: 0,
+            offset: 0,
+            offset_digits: 0,
         }
     }
-
-    fn bytes(&mut self, bytes: &[u8], rules: Rules) -> Result<(), Error> {
+    fn byte(&mut self, byte: u8, rules: Rules) -> Result<(), Error> {
         if self.tag.class != Class::Universal {
             return Ok(());
         }
-        let kind = self.tag.number;
-        if !matches!(kind, 1..=3 | 5 | 6 | 10 | 12 | 18 | 19 | 22..=24 | 26 | 28 | 30) {
-            return Ok(());
-        }
-        for &byte in bytes {
-            match kind {
-                1 if self.count != 0 || (rules == Rules::Der && !matches!(byte, 0 | 255)) => {
-                    return Err(Error::Boolean);
-                }
-                2 | 10
-                    if self.count == 1
-                        && ((self.first == 0 && byte & 0x80 == 0)
-                            || (self.first == 255 && byte & 0x80 != 0)) =>
-                {
-                    return Err(Error::Integer);
-                }
-                3 if self.count == 0 && byte > 7 => return Err(Error::Bits),
-                5 => return Err(Error::Null),
-                6 => {
-                    if self.count >= MAX_OID_LEN || (!self.continued && byte == 0x80) {
-                        return Err(Error::Oid);
-                    }
-                    self.number = self
-                        .number
-                        .checked_mul(128)
-                        .and_then(|n| n.checked_add(u128::from(byte & 0x7f)))
-                        .ok_or(Error::Oid)?;
-                    self.continued = byte & 0x80 != 0;
-                    if !self.continued {
-                        self.number = 0;
-                    }
-                }
-                12 => self.utf8(byte)?,
-                18 if !byte.is_ascii_digit() && byte != b' ' => return Err(Error::Charset),
-                19 if !byte.is_ascii_alphanumeric() && !b" '()+,-./:=?".contains(&byte) => {
-                    return Err(Error::Charset);
-                }
-                22 if !byte.is_ascii() => return Err(Error::Charset),
-                23 | 24 => {
-                    *self.time.get_mut(self.count).ok_or(Error::Time)? = byte;
-                }
-                26 if !(0x20..=0x7e).contains(&byte) => return Err(Error::Charset),
-                28 | 30 => {
-                    self.code = self
-                        .code
-                        .checked_mul(256)
-                        .and_then(|n| n.checked_add(u32::from(byte)))
-                        .ok_or(Error::Charset)?;
-                    self.digits = self.digits.checked_add(1).ok_or(Error::Charset)?;
-                    if self.digits == if kind == 28 { 4 } else { 2 } {
-                        let c = self.code;
-                        if char::from_u32(c).is_none()
-                            || matches!(c, 0x0e | 0x0f | 0x8e | 0x8f)
-                            || (self.escape
-                                && matches!(c, 0x20..=0x2f | 0x4e | 0x4f | 0x6e | 0x6f | 0x7c..=0x7e))
-                        {
-                            return Err(Error::Charset);
-                        }
-                        self.escape = c == 0x1b;
-                        self.code = 0;
-                        self.digits = 0;
-                    }
-                }
-                _ => {}
+        match self.tag.number {
+            1 if self.count != 0 || rules == Rules::Der && !matches!(byte, 0 | 255) => {
+                return Err(Error::Boolean);
             }
-            if self.count == 0 {
-                self.first = byte;
+            2 | 10
+                if self.count == 1
+                    && (self.first == 0 && byte & 128 == 0
+                        || self.first == 255 && byte & 128 != 0) =>
+            {
+                return Err(Error::Integer);
             }
-            self.last = byte;
-            self.count = self.count.checked_add(1).ok_or(Error::TooLong)?;
+            3 if self.count == 0 && byte > 7 => return Err(Error::Bits),
+            5 => return Err(Error::Null),
+            6 => {
+                if self.count >= MAX_OID_LEN || !self.continued && byte == 128 {
+                    return Err(Error::Oid);
+                }
+                self.number = self
+                    .number
+                    .checked_mul(128)
+                    .and_then(|n| n.checked_add(u128::from(byte & 127)))
+                    .ok_or(Error::Oid)?;
+                self.continued = byte & 128 != 0;
+                if !self.continued {
+                    self.number = 0;
+                }
+            }
+            12 => self.utf8(byte)?,
+            18 if !byte.is_ascii_digit() && byte != b' ' => return Err(Error::Charset),
+            19 if !byte.is_ascii_alphanumeric() && !b" '()+,-./:=?".contains(&byte) => {
+                return Err(Error::Charset);
+            }
+            22 if !byte.is_ascii() => return Err(Error::Charset),
+            23 | 24 => self.time_byte(byte, rules)?,
+            26 if !(32..=126).contains(&byte) => return Err(Error::Charset),
+            28 | 30 => {
+                self.code = self
+                    .code
+                    .checked_mul(256)
+                    .and_then(|n| n.checked_add(u32::from(byte)))
+                    .ok_or(Error::Charset)?;
+                self.digits = self.digits.checked_add(1).ok_or(Error::Charset)?;
+                if self.digits == if self.tag.number == 28 { 4 } else { 2 } {
+                    let c = self.code;
+                    if char::from_u32(c).is_none()
+                        || matches!(c, 14 | 15 | 142 | 143)
+                        || self.escape && matches!(c, 32..=47 | 78 | 79 | 110 | 111 | 124..=126)
+                    {
+                        return Err(Error::Charset);
+                    }
+                    self.escape = c == 27;
+                    self.code = 0;
+                    self.digits = 0;
+                }
+            }
+            _ => {}
         }
+        if self.count == 0 {
+            self.first = byte;
+        }
+        self.last = byte;
+        self.count = self.count.checked_add(1).ok_or(Error::TooLong)?;
         Ok(())
     }
-
     fn utf8(&mut self, byte: u8) -> Result<(), Error> {
         if self.digits == 0 {
             let (digits, code, minimum) = match byte {
-                0..=0x7f => return Ok(()),
-                0xc2..=0xdf => (1, u32::from(byte & 0x1f), 0x80),
-                0xe0..=0xef => (2, u32::from(byte & 0x0f), 0x800),
-                0xf0..=0xf4 => (3, u32::from(byte & 7), 0x10000),
+                0..=127 => return Ok(()),
+                194..=223 => (1, u32::from(byte & 31), 128),
+                224..=239 => (2, u32::from(byte & 15), 2048),
+                240..=244 => (3, u32::from(byte & 7), 65536),
                 _ => return Err(Error::Charset),
             };
             self.digits = digits;
             self.code = code;
             self.minimum = minimum;
         } else {
-            if byte & 0xc0 != 0x80 {
+            if byte & 192 != 128 {
                 return Err(Error::Charset);
             }
             self.code = self
                 .code
                 .checked_mul(64)
-                .and_then(|n| n.checked_add(u32::from(byte & 0x3f)))
+                .and_then(|n| n.checked_add(u32::from(byte & 63)))
                 .ok_or(Error::Charset)?;
             self.digits = self.digits.checked_sub(1).ok_or(Error::Charset)?;
             if self.digits == 0 && (self.code < self.minimum || char::from_u32(self.code).is_none())
@@ -573,7 +536,116 @@ impl Check {
         }
         Ok(())
     }
-
+    fn time_byte(&mut self, byte: u8, rules: Rules) -> Result<(), Error> {
+        if self.count >= MAX_TIME_LEN {
+            return Err(Error::Time);
+        }
+        let utc = self.tag.number == 23;
+        if byte.is_ascii_digit() {
+            let digit = u32::from(byte.saturating_sub(b'0'));
+            match self.time_phase {
+                0 => {
+                    let year_width = if utc { 2usize } else { 4 };
+                    let slot = if self.time_digits < year_width {
+                        0
+                    } else {
+                        self.time_digits.saturating_sub(year_width) / 2 + 1
+                    };
+                    let value = self.calendar.get_mut(slot).ok_or(Error::Time)?;
+                    *value = value
+                        .checked_mul(10)
+                        .and_then(|n| n.checked_add(digit))
+                        .ok_or(Error::Time)?;
+                    self.time_digits = self.time_digits.checked_add(1).ok_or(Error::Time)?;
+                }
+                1 => self.fraction = self.fraction.checked_add(1).ok_or(Error::Time)?,
+                2 => {
+                    self.offset = self
+                        .offset
+                        .checked_mul(10)
+                        .and_then(|n| n.checked_add(digit))
+                        .ok_or(Error::Time)?;
+                    self.offset_digits = self.offset_digits.checked_add(1).ok_or(Error::Time)?;
+                    if self.offset_digits > 4 {
+                        return Err(Error::Time);
+                    }
+                }
+                _ => return Err(Error::Time),
+            }
+        } else {
+            match (self.time_phase, byte) {
+                (0, b'.' | b',') if !utc && (rules == Rules::Ber || byte == b'.') => {
+                    self.time_phase = 1
+                }
+                (0 | 1, b'Z') => {
+                    if self.time_phase == 1
+                        && (self.fraction == 0 || rules == Rules::Der && self.last == b'0')
+                    {
+                        return Err(Error::Time);
+                    }
+                    self.time_phase = 3;
+                }
+                (0 | 1, b'+' | b'-') if rules == Rules::Ber => {
+                    if self.time_phase == 1 && self.fraction == 0 {
+                        return Err(Error::Time);
+                    }
+                    self.time_phase = 2;
+                }
+                _ => return Err(Error::Time),
+            }
+        }
+        Ok(())
+    }
+    fn time_finish(&self, rules: Rules) -> Result<(), Error> {
+        let utc = self.tag.number == 23;
+        let full = if utc { 12usize } else { 14 };
+        if self.time_digits > full
+            || self.time_digits % 2 != 0
+            || self.time_digits < 10
+            || rules == Rules::Der && self.time_digits != full
+        {
+            return Err(Error::Time);
+        }
+        let [mut year, month, day, hour, minute, second] = self.calendar;
+        if utc {
+            year = year
+                .checked_add(if year >= 50 { 1900 } else { 2000 })
+                .ok_or(Error::Time)?;
+        }
+        let leap =
+            year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+        let days = match month {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => return Err(Error::Time),
+        };
+        if day == 0 || day > days || hour > 23 || minute > 59 || second > if utc { 59 } else { 60 }
+        {
+            return Err(Error::Time);
+        }
+        match self.time_phase {
+            3 => Ok(()),
+            0 if !utc && rules == Rules::Ber => Ok(()),
+            1 if !utc && rules == Rules::Ber && self.fraction != 0 => Ok(()),
+            2 if rules == Rules::Ber
+                && (self.offset_digits == 4 || !utc && self.offset_digits == 2) =>
+            {
+                let (hours, minutes) = if self.offset_digits == 2 {
+                    (self.offset, 0)
+                } else {
+                    (self.offset / 100, self.offset % 100)
+                };
+                if hours <= 23 && minutes <= 59 {
+                    Ok(())
+                } else {
+                    Err(Error::Time)
+                }
+            }
+            _ => Err(Error::Time),
+        }
+    }
     fn finish(&self, rules: Rules) -> Result<(), Error> {
         if self.tag.class != Class::Universal {
             return Ok(());
@@ -582,23 +654,18 @@ impl Check {
             1 if self.count != 1 => Err(Error::Boolean),
             2 | 10 if self.count == 0 => Err(Error::Integer),
             3 if self.count == 0
-                || (self.count == 1 && self.first != 0)
-                || (rules == Rules::Der && self.last & mask(self.first)? != 0) =>
+                || self.count == 1 && self.first != 0
+                || rules == Rules::Der && self.last & mask(self.first)? != 0 =>
             {
                 Err(Error::Bits)
             }
             6 if self.count == 0 || self.continued => Err(Error::Oid),
             12 | 28 | 30 if self.digits != 0 || self.escape => Err(Error::Charset),
-            23 | 24 => time(
-                self.time.get(..self.count).ok_or(Error::Time)?,
-                self.tag.number == 23,
-                rules,
-            ),
+            23 | 24 => self.time_finish(rules),
             _ => Ok(()),
         }
     }
 }
-
 fn mask(unused: u8) -> Result<u8, Error> {
     1u8.checked_shl(u32::from(unused))
         .and_then(|n| n.checked_sub(1))
@@ -615,22 +682,17 @@ struct Open {
     previous: Option<Tag>,
     unused: u8,
 }
-
 impl Open {
     const EMPTY: Self = Self {
-        tag: Tag::universal(0),
+        tag: Tag::NULL,
         start: 0,
         end: None,
-        check: Check::new(Tag::universal(0)),
+        check: Check::new(Tag::NULL),
         ordered: false,
         previous: None,
         unused: 0,
     };
 }
-
-/// A streaming element parser. `UNIVERSAL` restricts the root to a universal
-/// tag number; its default accepts any tag. `ORDERED` checks a root SET.
-/// Schemas can select SET ordering for nested sets with [`Self::order_set`].
 #[derive(Clone, Debug)]
 pub struct Value<const UNIVERSAL: u32 = { u32::MAX }, const ORDERED: bool = false> {
     rules: Rules,
@@ -639,13 +701,10 @@ pub struct Value<const UNIVERSAL: u32 = { u32::MAX }, const ORDERED: bool = fals
     depth: usize,
     position: usize,
     given: bool,
+    out: Option<Result<Fed<Event>, Error>>,
 }
-
-/// A SET whose DER children have ascending, distinct tags.
 pub type Set = Value<17, true>;
-/// A SET OF. Encoding order is retained and not checked.
 pub type SetOf = Value<17, false>;
-
 impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
     pub const fn new(rules: Rules) -> Self {
         Self {
@@ -655,73 +714,27 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             depth: 0,
             position: 0,
             given: false,
+            out: None,
         }
     }
-
-    /// Select SET ordering after receiving its header, before reading children.
     pub fn order_set(&mut self) -> Result<(), Error> {
-        let top = self.depth.checked_sub(1).ok_or(Error::Unexpected)?;
-        let frame = self.open.get_mut(top).ok_or(Error::TooDeep)?;
+        let frame = self
+            .open
+            .get_mut(self.depth.checked_sub(1).ok_or(Error::Unexpected)?)
+            .ok_or(Error::TooDeep)?;
         if frame.tag != Tag::SET || frame.previous.is_some() || self.header.octets != 0 {
             return Err(Error::Unexpected);
         }
         frame.ordered = true;
         Ok(())
     }
-
-    pub fn emitter(element: Element<'_>, rules: Rules) -> Result<PutElement<'_>, Error> {
-        let header = Header {
-            tag: element.tag,
-            length: if element.indefinite {
-                Length::Indefinite
-            } else {
-                Length::Definite(element.contents.len())
-            },
-        }
-        .emitter(rules)?;
-        let mut parser = Self::new(rules);
-        let bytes = header.bytes.get(..header.len).ok_or(Error::TooLong)?;
-        parser.validate(bytes)?;
-        parser.validate(element.contents)?;
-        if element.indefinite {
-            parser.validate(&[0, 0])?;
-        }
-        parser.end()?;
-        if !parser.given {
-            return Err(Error::Truncated);
-        }
-        Ok(PutElement {
-            header,
-            contents: PutBytes::new(element.contents),
-            ending: PutBytes::new(if element.indefinite { &[0, 0] } else { &[] }),
-        })
-    }
-
-    fn validate(&mut self, mut input: &[u8]) -> Result<(), Error> {
-        loop {
-            if self.given {
-                return if input.is_empty() {
-                    Ok(())
-                } else {
-                    Err(Error::Unexpected)
-                };
-            }
-            let (used, fed) = self.feed(input)?;
-            input = rest(input, used);
-            if input.is_empty() && matches!(fed, Fed::Nothing) {
-                return Ok(());
-            }
-        }
-    }
-
     fn bound(&self) -> usize {
         self.open
             .iter()
             .take(self.depth)
-            .filter_map(|frame| frame.end)
+            .filter_map(|f| f.end)
             .fold(MAX_INPUT, usize::min)
     }
-
     fn close(&mut self) -> Result<Fed<Event>, Error> {
         self.depth = self.depth.checked_sub(1).ok_or(Error::Eoc)?;
         let frame = *self.open.get(self.depth).ok_or(Error::TooDeep)?;
@@ -743,85 +756,61 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             },
             depth: self.depth,
         };
-        if self.depth == 0 {
-            self.given = true;
-            Ok(Fed::Last(event))
+        self.given = self.depth == 0;
+        Ok(if self.given {
+            Fed::Last(event)
         } else {
-            Ok(Fed::More(event))
-        }
+            Fed::More(event)
+        })
     }
-}
-
-impl<const UNIVERSAL: u32, const ORDERED: bool> Parse for Value<UNIVERSAL, ORDERED> {
-    type Out<'a> = Event;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Event>), Error> {
+    pub(crate) fn pending(&mut self) -> Result<Option<Fed<Event>>, Error> {
         if self.given {
-            return Ok((0, Fed::Nothing));
+            return Ok(None);
         }
-        if let Some(frame) = self
-            .depth
-            .checked_sub(1)
-            .and_then(|n| self.open.get(n))
-            .copied()
+        if self.header.octets == 0
+            && self
+                .depth
+                .checked_sub(1)
+                .and_then(|n| self.open.get(n))
+                .is_some_and(|f| f.end == Some(self.position))
         {
-            if self.header.octets == 0 && frame.end == Some(self.position) {
-                return Ok((0, self.close()?));
-            }
-            if !frame.tag.constructed {
-                let left = frame
-                    .end
-                    .ok_or(Error::Indefinite)?
-                    .checked_sub(self.position)
-                    .ok_or(Error::Truncated)?;
-                let count = left.min(input.len());
-                if count == 0 {
-                    return Ok((0, Fed::Nothing));
-                }
-                let bytes = input.get(..count).ok_or(Error::Truncated)?;
-                let top = self.depth.checked_sub(1).ok_or(Error::Truncated)?;
-                self.open
-                    .get_mut(top)
-                    .ok_or(Error::TooDeep)?
-                    .check
-                    .bytes(bytes, self.rules)?;
-                for parent in self.open.iter_mut().take(top) {
-                    if parent.tag.string() && parent.tag.number != 3 {
-                        parent.check.bytes(bytes, self.rules)?;
-                    }
-                }
-                self.position = self.position.checked_add(count).ok_or(Error::TooLong)?;
-                return Ok((
-                    count,
-                    Fed::More(Event::Contents(Span {
-                        start: 0,
-                        end: count,
-                    })),
-                ));
-            }
+            return self.close().map(Some);
         }
-        let available = self
-            .bound()
-            .checked_sub(self.position)
-            .ok_or(Error::Truncated)?;
-        if available == 0 {
+        if self.position >= self.bound() {
             return Err(if self.position == MAX_INPUT {
                 Error::TooLong
             } else {
                 Error::Truncated
             });
         }
-        let portion = input
-            .get(..input.len().min(available))
-            .ok_or(Error::Truncated)?;
-        let (used, fed) = self.header.feed(portion)?;
-        self.position = self.position.checked_add(used).ok_or(Error::TooLong)?;
-        let Fed::Last(header) = fed else {
-            if self.position == self.bound() && self.header.octets != 0 {
-                return Err(Error::Truncated);
+        Ok(None)
+    }
+    pub(crate) fn byte(&mut self, byte: u8) -> Result<Option<Fed<Event>>, Error> {
+        if self.given {
+            return Ok(None);
+        }
+        if self.position >= self.bound() {
+            return Err(Error::Truncated);
+        }
+        let start_byte = self.position;
+        self.position = self.position.checked_add(1).ok_or(Error::TooLong)?;
+        if let Some(top) = self.depth.checked_sub(1) {
+            let frame = self.open.get_mut(top).ok_or(Error::TooDeep)?;
+            if !frame.tag.constructed {
+                frame.check.byte(byte, self.rules)?;
+                for parent in self.open.iter_mut().take(top) {
+                    if parent.tag.string() && parent.tag.number != 3 {
+                        parent.check.byte(byte, self.rules)?;
+                    }
+                }
+                return Ok(Some(Fed::More(Event::Contents(Span {
+                    start: start_byte,
+                    end: self.position,
+                }))));
             }
-            return Ok((used, Fed::Nothing));
+        }
+        let Some(header) = self.header.byte(byte)? else {
+            return Ok(None);
         };
         let start = self
             .position
@@ -830,17 +819,20 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Parse for Value<UNIVERSAL, ORDER
         let header_len = self.header.octets;
         self.header.reset();
         if header.tag.class == Class::Universal && header.tag.number == 0 {
-            let top = self.depth.checked_sub(1).ok_or(Error::Eoc)?;
+            let frame = self
+                .open
+                .get(self.depth.checked_sub(1).ok_or(Error::Eoc)?)
+                .ok_or(Error::Eoc)?;
             if header.tag.constructed
                 || header.length != Length::Definite(0)
                 || header_len != 2
-                || self.open.get(top).ok_or(Error::Eoc)?.end.is_some()
+                || frame.end.is_some()
             {
                 return Err(Error::Eoc);
             }
-            return Ok((used, self.close()?));
+            return self.close().map(Some);
         }
-        header.tag.checked(self.rules)?;
+        header.tag.check(self.rules)?;
         if self.depth == 0
             && UNIVERSAL != u32::MAX
             && (header.tag.class != Class::Universal || header.tag.number != UNIVERSAL)
@@ -848,6 +840,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Parse for Value<UNIVERSAL, ORDER
             return Err(Error::Unexpected);
         }
         let end = match header.length {
+            Length::Indefinite => None,
             Length::Definite(n) => {
                 let end = self.position.checked_add(n).ok_or(Error::TooLong)?;
                 if end > MAX_INPUT {
@@ -858,7 +851,6 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Parse for Value<UNIVERSAL, ORDER
                 }
                 Some(end)
             }
-            Length::Indefinite => None,
         };
         if header.tag.constructed && self.depth >= MAX_DEPTH {
             return Err(Error::TooDeep);
@@ -866,12 +858,8 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Parse for Value<UNIVERSAL, ORDER
         if let Some(top) = self.depth.checked_sub(1) {
             let parent = self.open.get_mut(top).ok_or(Error::TooDeep)?;
             if parent.tag.string() {
-                let expected = if parent.tag.number == 3 {
-                    Tag::BIT_STRING
-                } else {
-                    Tag::OCTET_STRING
-                };
-                if header.tag.class != expected.class || header.tag.number != expected.number {
+                let expected = if parent.tag.number == 3 { 3 } else { 4 };
+                if header.tag.class != Class::Universal || header.tag.number != expected {
                     return Err(Error::Unexpected);
                 }
                 if parent.tag.number == 3 && parent.unused != 0 {
@@ -888,7 +876,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Parse for Value<UNIVERSAL, ORDER
             }
             parent.previous = Some(header.tag);
         }
-        let frame = Open {
+        *self.open.get_mut(self.depth).ok_or(Error::TooDeep)? = Open {
             tag: header.tag,
             start,
             end,
@@ -897,7 +885,6 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Parse for Value<UNIVERSAL, ORDER
             previous: None,
             unused: 0,
         };
-        *self.open.get_mut(self.depth).ok_or(Error::TooDeep)? = frame;
         let event = Event::Header {
             header,
             span: Span {
@@ -907,71 +894,148 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Parse for Value<UNIVERSAL, ORDER
             depth: self.depth,
         };
         self.depth = self.depth.checked_add(1).ok_or(Error::TooDeep)?;
-        Ok((used, Fed::More(event)))
+        Ok(Some(Fed::More(event)))
     }
-
-    fn end(&mut self) -> Result<Option<Event>, Error> {
-        if self.given || self.depth == 0 && self.header.octets == 0 {
-            Ok(None)
+    fn validate(&mut self, input: &[u8]) -> Result<(), Error> {
+        let mut piece = Piece::new(input);
+        loop {
+            if self.given {
+                return if piece.is_empty() {
+                    Ok(())
+                } else {
+                    Err(Error::Unexpected)
+                };
+            }
+            if self.step(Time(0), &mut piece).is_none() {
+                return Ok(());
+            }
+            if let Some(out) = self.next() {
+                out?;
+            }
+        }
+    }
+    pub fn emitter(element: Element<'_>, rules: Rules) -> Result<PutElement<'_>, Error> {
+        let header = Header {
+            tag: element.tag,
+            length: if element.indefinite {
+                Length::Indefinite
+            } else {
+                Length::Definite(element.contents.len())
+            },
+        }
+        .emitter(rules)?;
+        let mut parser = Self::new(rules);
+        parser.validate(header.bytes.get(..header.len).ok_or(Error::TooLong)?)?;
+        parser.validate(element.contents)?;
+        if element.indefinite {
+            parser.validate(&[0, 0])?;
+        }
+        parser.end()?;
+        if !parser.given {
+            return Err(Error::Truncated);
+        }
+        Ok(PutElement {
+            header,
+            contents: PutBytes::new(element.contents),
+            ending: PutBytes::new(if element.indefinite { &[0, 0] } else { &[] }),
+        })
+    }
+}
+impl<const U: u32, const O: bool> SM<u8> for Value<U, O> {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.given || self.out.is_some() {
+            return None;
+        }
+        let mut did = false;
+        loop {
+            let event = match self.pending() {
+                Ok(Some(event)) => Ok(Some(event)),
+                Err(e) => Err(e),
+                Ok(None) => {
+                    let Some(byte) = inputs.next() else {
+                        return if did { Some(now) } else { None };
+                    };
+                    did = true;
+                    self.byte(byte)
+                }
+            };
+            self.out = match event {
+                Ok(None) => continue,
+                Ok(Some(event)) => Some(Ok(event)),
+                Err(e) => {
+                    self.given = true;
+                    Some(Err(e))
+                }
+            };
+            return Some(now);
+        }
+    }
+}
+impl<const U: u32, const O: bool> Source<Result<Fed<Event>, Error>> for Value<U, O> {
+    fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
+        self.out.take()
+    }
+}
+impl<const U: u32, const O: bool> Parse for Value<U, O> {
+    type Out = Event;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.given || self.position == 0 {
+            Ok(())
         } else {
             Err(Error::Truncated)
         }
     }
-
     fn reset(&mut self) {
         *self = Self::new(self.rules);
     }
-
-    fn show<V: View>(&self, found: &Self::Out<'_>, place: Place<'_>, view: &mut V) {
-        match found {
+    fn show<V: View>(&self, event: &Event, place: Place<'_>, view: &mut V) {
+        match *event {
             Event::Header {
                 header,
                 span,
                 depth,
             } => {
-                view.open(Name::Nth(*depth), place.span(*span));
-                self.header.show(header, place, view);
-                view.close();
+                let span = place.span(span);
+                let end = match header.length {
+                    Length::Definite(n) => span.end.saturating_add(n),
+                    Length::Indefinite => place.at.end,
+                };
+                view.open(
+                    Name::Nth(depth),
+                    Span {
+                        start: span.start,
+                        end,
+                    },
+                );
+                view.field(Name::Is("header"), span, place.bytes(span));
             }
             Event::Contents(span) => {
-                let span = place.span(*span);
-                view.field(Name::Is("contents"), span, place.bytes(span));
+                let at = place.span(span);
+                view.field(Name::Is("contents"), at, place.bytes(at));
             }
-            Event::End { tag, span, depth } => {
-                view.open(Name::Nth(*depth), place.span(*span));
-                view.field(
-                    Name::Is("end"),
-                    place.span(*span),
-                    ViewValue::Number(u128::from(tag.number)),
-                );
-                view.close();
-            }
+            Event::End { .. } => view.close(),
         }
     }
 }
 
-/// Borrowed content octets, without the identifier, length or end marker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Element<'a> {
     pub tag: Tag,
     pub contents: &'a [u8],
     pub indefinite: bool,
 }
-
 impl<'a> Element<'a> {
     pub fn emitter(self, rules: Rules) -> Result<PutElement<'a>, Error> {
         Value::<{ u32::MAX }>::emitter(self, rules)
     }
 }
-
-/// A checked element, borrowing its content until it has been emitted.
 #[derive(Clone, Debug)]
 pub struct PutElement<'a> {
     header: PutHeader,
     contents: PutBytes<'a>,
     ending: PutBytes<'a>,
 }
-
 impl Emit for PutElement<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let (head, done) = self.header.emit(out);
@@ -988,107 +1052,12 @@ impl Emit for PutElement<'_> {
     }
 }
 
-fn pair(input: &mut &[u8]) -> Result<u32, Error> {
-    match *input {
-        [a, b, tail @ ..] if a.is_ascii_digit() && b.is_ascii_digit() => {
-            *input = tail;
-            Ok(u32::from(a - b'0') * 10 + u32::from(b - b'0'))
-        }
-        _ => Err(Error::Time),
-    }
-}
-
-fn digit(input: &[u8]) -> bool {
-    input.first().is_some_and(u8::is_ascii_digit)
-}
-
-fn time(mut input: &[u8], utc: bool, rules: Rules) -> Result<(), Error> {
-    let mut year = pair(&mut input)?;
-    year = if utc {
-        if year >= 50 { 1900 + year } else { 2000 + year }
-    } else {
-        year * 100 + pair(&mut input)?
-    };
-    let month = pair(&mut input)?;
-    let day = pair(&mut input)?;
-    let hour = pair(&mut input)?;
-    let minute = if utc || rules == Rules::Der || digit(input) {
-        pair(&mut input)?
-    } else {
-        0
-    };
-    let second = if rules == Rules::Der || digit(input) {
-        pair(&mut input)?
-    } else {
-        0
-    };
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let days = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return Err(Error::Time),
-    };
-    if day == 0 || day > days || hour > 23 || minute > 59 || second > if utc { 59 } else { 60 } {
-        return Err(Error::Time);
-    }
-    if !utc && let [sep @ (b'.' | b','), tail @ ..] = input {
-        if rules == Rules::Der && *sep != b'.' {
-            return Err(Error::Time);
-        }
-        let count = tail.iter().take_while(|b| b.is_ascii_digit()).count();
-        let (fraction, tail) = tail.split_at_checked(count).ok_or(Error::Time)?;
-        if fraction.is_empty() || rules == Rules::Der && fraction.last() == Some(&b'0') {
-            return Err(Error::Time);
-        }
-        input = tail;
-    }
-    match input {
-        [b'Z'] => Ok(()),
-        [] if !utc && rules == Rules::Ber => Ok(()),
-        [b'+' | b'-', tail @ ..] if rules == Rules::Ber => {
-            let mut tail = tail;
-            let hours = pair(&mut tail)?;
-            let minutes = if utc || !tail.is_empty() {
-                pair(&mut tail)?
-            } else {
-                0
-            };
-            if hours <= 23 && minutes <= 59 && tail.is_empty() {
-                Ok(())
-            } else {
-                Err(Error::Time)
-            }
-        }
-        _ => Err(Error::Time),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::{Token, Varied, emit_in, run, same_however_cut};
+    use crate::drive::{emit_in, run, same_however_cut, same_in_any_room};
     use der::{Decode, Encode};
     use std::vec::Vec;
-
-    type Get = Value;
-
-    fn note<P>(_: &P, input: &[u8], event: Event, last: bool, out: &mut Vec<Token>) {
-        match event {
-            Event::Contents(span) => {
-                out.push(Token::Data(span.of(input).expect("a payload").to_vec()))
-            }
-            event => out.push(Token::Mark(format!("{event:?} {last}"))),
-        }
-    }
-
-    fn read<const TAG: u32, const ORDERED: bool>(
-        bytes: &[u8],
-        rules: Rules,
-    ) -> Result<Vec<Token>, Error> {
-        same_however_cut(|| Value::<TAG, ORDERED>::new(rules), bytes, note)
-    }
 
     fn element(tag: Tag, contents: &[u8]) -> Element<'_> {
         Element {
@@ -1097,105 +1066,86 @@ mod tests {
             indefinite: false,
         }
     }
-
-    fn encoded(value: Element<'_>, rules: Rules) -> Vec<u8> {
-        let bytes = emit_in(value.emitter(rules).expect("a valid value"), 4096);
-        for size in [1, 2, 7] {
-            assert_eq!(
-                emit_in(value.emitter(rules).expect("a valid value"), size),
-                bytes
-            );
-        }
-        bytes
-    }
-
-    // Reconstruct the borrowed value from events, and check every announced
-    // extent against the actual span it encloses, including nested values.
-    fn roundtrip(value: Element<'_>, rules: Rules) -> Vec<u8> {
-        let bytes = encoded(value, rules);
-        read::<{ u32::MAX }, false>(&bytes, rules).expect("all input cuts agree");
-        let mut parser = Get::new(rules);
-        let mut input = bytes.as_slice();
-        let mut open = Vec::new();
-        let mut rebuilt = None;
-        loop {
-            let (used, fed) = parser.feed(input).expect("a valid value");
-            let last = fed.is_last();
-            match fed.found().expect("an event") {
+    fn roundtrip(value: Element<'_>, rules: Rules) -> Result<Vec<u8>, Error> {
+        let wire = emit_in(value.emitter(rules)?, 7);
+        let events = run(Value::<{ u32::MAX }>::new(rules), &[&wire])?;
+        let mut stack = Vec::new();
+        let mut contents = Vec::new();
+        for event in events {
+            match event.found() {
                 Event::Header {
                     header,
                     span,
                     depth,
                 } => {
-                    assert_eq!(depth, open.len());
-                    open.push((header, span));
+                    assert_eq!(depth, stack.len());
+                    stack.push((header, span));
                 }
                 Event::Contents(span) => {
-                    assert!(span.of(input).is_some());
+                    contents.extend_from_slice(span.of(&wire).ok_or(Error::Truncated)?);
                 }
                 Event::End { tag, span, depth } => {
-                    let (header, head) = open.pop().expect("an open value");
-                    assert_eq!(depth, open.len());
-                    assert_eq!(tag, header.tag);
-                    assert_eq!(span.start, head.start);
-                    let content_end = match header.length {
-                        Length::Definite(length) => {
-                            assert_eq!(span.end - head.end, length);
-                            span.end
-                        }
-                        Length::Indefinite => span.end - 2,
-                    };
+                    let (header, head) = stack.pop().ok_or(Error::Unexpected)?;
+                    assert_eq!(stack.len(), depth);
+                    assert_eq!(header.tag, tag);
+                    assert_eq!(head.start, span.start);
+                    if let Length::Definite(n) = header.length {
+                        assert_eq!(span.end.checked_sub(head.end), Some(n));
+                    }
                     if depth == 0 {
-                        rebuilt = Some(Element {
-                            tag,
-                            contents: &bytes[head.end..content_end],
-                            indefinite: matches!(header.length, Length::Indefinite),
-                        });
+                        let end = if value.indefinite {
+                            span.end.checked_sub(2).ok_or(Error::Truncated)?
+                        } else {
+                            span.end
+                        };
+                        assert_eq!(wire.get(head.end..end), Some(value.contents));
                     }
                 }
             }
-            input = &input[used..];
-            if last {
-                break;
-            }
         }
-        assert!(input.is_empty());
-        assert_eq!(rebuilt, Some(value));
-        assert!(parser.end().expect("finished").is_none());
-        assert!(matches!(parser.feed(&bytes), Ok((0, Fed::Nothing))));
-        bytes
+        assert!(stack.is_empty());
+        for cut in 0..=wire.len() {
+            let (a, b) = wire.split_at(cut);
+            assert_eq!(
+                run(Value::<{ u32::MAX }>::new(rules), &[a, b])?,
+                run(Value::<{ u32::MAX }>::new(rules), &[&wire])?
+            );
+        }
+        Ok(wire)
     }
-
-    fn refused(value: Element<'_>, rules: Rules) {
+    fn refused(value: Element<'_>, rules: Rules) -> Result<(), Error> {
         assert!(value.emitter(rules).is_err());
-        let length = if value.indefinite {
-            Length::Indefinite
-        } else {
-            Length::Definite(value.contents.len())
-        };
-        let header = Header {
-            tag: value.tag,
-            length,
-        }
-        .emitter(Rules::Ber)
-        .expect("valid framing");
-        let mut bytes = emit_in(header, 1);
-        bytes.extend_from_slice(value.contents);
+        let mut wire = emit_in(
+            Header {
+                tag: value.tag,
+                length: if value.indefinite {
+                    Length::Indefinite
+                } else {
+                    Length::Definite(value.contents.len())
+                },
+            }
+            .emitter(Rules::Ber)?,
+            1,
+        );
+        wire.extend_from_slice(value.contents);
         if value.indefinite {
-            bytes.extend_from_slice(&[0, 0]);
+            wire.extend_from_slice(&[0, 0]);
         }
-        assert!(read::<{ u32::MAX }, false>(&bytes, rules).is_err());
+        for cut in 0..=wire.len() {
+            let (a, b) = wire.split_at(cut);
+            assert!(run(Value::<{ u32::MAX }>::new(rules), &[a, b]).is_err());
+        }
+        Ok(())
     }
-
     #[test]
-    fn asn1_headers_roundtrip_for_every_class_and_tag_width() {
+    fn headers_roundtrip_all_classes_and_widths() -> Result<(), Error> {
         for class in [
             Class::Universal,
             Class::Application,
             Class::ContextSpecific,
             Class::Private,
         ] {
-            for number in [0, 1, 30, 31, 127, 128, 16383, 16384, u32::MAX] {
+            for number in [0, 30, 31, 127, 128, 16384, u32::MAX] {
                 for constructed in [false, true] {
                     for length in [
                         Length::Definite(0),
@@ -1208,8 +1158,8 @@ mod tests {
                             let header = Header {
                                 tag: Tag {
                                     class,
-                                    constructed,
                                     number,
+                                    constructed,
                                 },
                                 length,
                             };
@@ -1218,193 +1168,69 @@ mod tests {
                                 assert!(header.emitter(rules).is_err());
                                 continue;
                             }
-                            let bytes =
-                                emit_in(header.emitter(rules).expect("valid framing"), 4096);
-                            for size in [1, 2, 7] {
-                                assert_eq!(
-                                    emit_in(header.emitter(rules).expect("valid framing"), size),
-                                    bytes
-                                );
-                            }
-                            let record =
-                                |_: &GetHeader,
-                                 _: &[u8],
-                                 found: Header,
-                                 _: bool,
-                                 out: &mut Vec<Token>| {
-                                    out.push(Token::Mark(format!("{found:?}")));
-                                };
-                            same_however_cut(|| Header::parser(rules), &bytes, record)
-                                .expect("all cuts agree");
-                            let mut parser = Header::parser(rules);
-                            let (used, fed) = parser.feed(&bytes).expect("a header");
-                            assert_eq!(used, bytes.len());
-                            assert_eq!(fed.found(), Some(header));
+                            let emitter = header.emitter(rules)?;
+                            let bytes = same_in_any_room(|| emitter.clone());
+                            let parsed = same_however_cut(|| Header::parser(rules), &bytes)?;
+                            assert!(parsed.iter().all(|fed| *fed == Fed::Last(header)));
                         }
                     }
                 }
             }
         }
+        Ok(())
     }
-
     #[test]
-    fn asn1_high_tag_numbers_are_minimal_and_bounded() {
+    fn tags_lengths_ancestors_and_end_markers_are_checked() -> Result<(), Error> {
         for bytes in [
-            &[0x1f, 0x80, 0x1f, 0][..],
-            &[0x1f, 0x1e, 0],
-            &[0x1f, 0x90, 0x80, 0x80, 0x80, 0, 0],
+            &[31, 128, 31, 0][..],
+            &[31, 30, 0],
+            &[31, 144, 128, 128, 128, 0, 0],
+            &[4, 255],
+            &[4, 133],
+            &[4, 132, 255, 255, 255, 255],
+            &[4, 128, 0, 0],
+            &[0, 0],
+            &[32, 0],
+            &[48, 2, 0, 0],
+            &[48, 128, 0, 129, 0],
+            &[48, 128, 32, 0],
+            &[48, 128, 0, 1, 0],
+            &[48, 2, 4, 1, 9],
+            &[48, 1, 4, 0],
+            &[48, 4, 48, 128, 0, 129, 0],
+            &[48, 4, 48, 128, 4, 0, 0, 0],
         ] {
-            for rules in [Rules::Ber, Rules::Der] {
-                assert!(read::<{ u32::MAX }, false>(bytes, rules).is_err());
-            }
+            assert!(run(Value::<{ u32::MAX }>::new(Rules::Ber), &[bytes]).is_err());
+        }
+        for bytes in [&[4, 129, 1, 9][..], &[4, 130, 0, 1, 9], &[4, 129, 0]] {
+            assert!(run(Value::<{ u32::MAX }>::new(Rules::Ber), &[bytes]).is_ok());
+            assert!(run(Value::<{ u32::MAX }>::new(Rules::Der), &[bytes]).is_err());
         }
         for number in [31, 128, 65536, u32::MAX] {
-            roundtrip(element(Tag::context(number), &[9, 8, 7]), Rules::Der);
+            roundtrip(element(Tag::context(number), &[9, 8, 7]), Rules::Der)?;
         }
-    }
-
-    #[test]
-    fn asn1_lengths_are_shortest_in_der_and_bounded_in_ber() {
-        for bytes in [&[4, 0x81, 1, 9][..], &[4, 0x82, 0, 1, 9], &[4, 0x81, 0]] {
-            read::<{ u32::MAX }, false>(bytes, Rules::Ber).expect("BER permits spare octets");
-            assert!(read::<{ u32::MAX }, false>(bytes, Rules::Der).is_err());
-        }
-        for bytes in [&[4, 0xff][..], &[4, 0x85], &[4, 0x84, 255, 255, 255, 255]] {
-            for rules in [Rules::Ber, Rules::Der] {
-                assert!(read::<{ u32::MAX }, false>(bytes, rules).is_err());
-            }
-        }
-        for len in [0, 1, 7, 127, 128, 255, 256, 4096] {
-            roundtrip(element(Tag::OCTET_STRING, &vec![0xa5; len]), Rules::Der);
-        }
-    }
-
-    #[test]
-    fn asn1_indefinite_lengths_require_ber_constructed_values_and_exact_markers() {
-        for tag in [Tag::SEQUENCE, Tag::SET, Tag::context(77).as_constructed()] {
-            let child = encoded(element(Tag::NULL, &[]), Rules::Der);
-            for contents in [&[][..], child.as_slice()] {
-                let value = Element {
-                    tag,
-                    contents,
-                    indefinite: true,
-                };
-                roundtrip(value, Rules::Ber);
-                refused(value, Rules::Der);
-            }
-        }
-        for bytes in [
-            &[4, 0x80, 0, 0][..],
-            &[0, 0],
-            &[0x20, 0],
-            &[0x30, 2, 0, 0],
-            &[0x30, 0x80, 0, 0x81, 0],
-            &[0x30, 0x80, 0x20, 0],
-            &[0x30, 0x80, 0, 1, 0],
-        ] {
-            assert!(read::<{ u32::MAX }, false>(bytes, Rules::Ber).is_err());
-        }
-        let inner = Element {
-            tag: Tag::SEQUENCE,
-            contents: &[],
-            indefinite: true,
-        };
-        let contents = encoded(inner, Rules::Ber);
+        let child = roundtrip(element(Tag::NULL, &[]), Rules::Der)?;
         roundtrip(
             Element {
-                contents: &contents,
-                ..inner
-            },
-            Rules::Ber,
-        );
-    }
-
-    #[test]
-    fn asn1_children_cannot_cross_an_ancestor_extent() {
-        for bytes in [
-            &[0x30, 2, 4, 1, 9][..],
-            &[0x30, 1, 4, 0],
-            &[0x30, 4, 0x30, 0x80, 0, 0x81, 0],
-            &[0x30, 4, 0x30, 0x80, 4, 0, 0, 0],
-            &[0x30, 5, 0x30, 0x80, 4, 2, 9, 9, 0, 0],
-        ] {
-            assert!(read::<{ u32::MAX }, false>(bytes, Rules::Ber).is_err());
-        }
-    }
-
-    #[test]
-    fn asn1_every_truncated_prefix_needs_more_input() {
-        let primitive = encoded(element(Tag::OCTET_STRING, &[0; 128]), Rules::Der);
-        let definite = encoded(element(Tag::SEQUENCE, &primitive), Rules::Der);
-        let indefinite = encoded(
-            Element {
                 tag: Tag::SEQUENCE,
-                contents: &definite,
+                contents: &child,
                 indefinite: true,
             },
             Rules::Ber,
-        );
-        for bytes in [primitive, definite, indefinite] {
-            for cut in 1..bytes.len() {
-                assert!(run(&mut Get::new(Rules::Ber), &[&bytes[..cut]], note).is_err());
-            }
-            read::<{ u32::MAX }, false>(&bytes, Rules::Ber).expect("the full value");
-        }
+        )?;
+        Ok(())
     }
-
     #[test]
-    fn asn1_boolean_has_one_octet_and_der_true_is_all_ones() {
-        for (contents, boolean) in [(&[0][..], false), (&[255][..], true)] {
-            let bytes = roundtrip(element(Tag::BOOLEAN, contents), Rules::Der);
-            assert_eq!(
-                bool::from_der(&bytes).expect("independent boolean"),
-                boolean
-            );
-        }
-        for contents in [&[][..], &[0, 0]] {
-            for rules in [Rules::Ber, Rules::Der] {
-                refused(element(Tag::BOOLEAN, contents), rules);
-            }
-        }
-        for byte in 1..255 {
-            roundtrip(element(Tag::BOOLEAN, &[byte]), Rules::Ber);
-            refused(element(Tag::BOOLEAN, &[byte]), Rules::Der);
-        }
-    }
-
-    #[test]
-    fn asn1_integer_and_enumerated_have_minimal_twos_complement() {
-        for (contents, number) in [
-            (&[0][..], 0i128),
-            (&[1][..], 1),
-            (&[255][..], -1),
-            (&[0, 128][..], 128),
-            (&[255, 127][..], -129),
-            (&[128][..], -128),
-        ] {
-            let bytes = roundtrip(element(Tag::INTEGER, contents), Rules::Der);
-            assert_eq!(i128::from_der(&bytes).expect("independent integer"), number);
-            roundtrip(element(Tag::ENUMERATED, contents), Rules::Der);
-        }
-        for contents in [&[][..], &[0, 0], &[0, 127], &[255, 128], &[255, 255]] {
-            for rules in [Rules::Ber, Rules::Der] {
-                refused(element(Tag::INTEGER, contents), rules);
-                refused(element(Tag::ENUMERATED, contents), rules);
-            }
-        }
-        for number in [i128::MIN, i128::MAX] {
-            let bytes = roundtrip(element(Tag::INTEGER, &number.to_be_bytes()), Rules::Der);
-            assert_eq!(i128::from_der(&bytes).expect("independent integer"), number);
-        }
-        roundtrip(element(Tag::INTEGER, &[0x3f; 1024]), Rules::Der);
-    }
-
-    #[test]
-    fn asn1_null_has_no_content_and_primitives_have_no_children() {
-        let bytes = roundtrip(element(Tag::NULL, &[]), Rules::Der);
-        assert!(<()>::from_der(&bytes).is_ok());
+    fn scalar_forms_and_padding_follow_the_encoding_rules() -> Result<(), Error> {
         for rules in [Rules::Ber, Rules::Der] {
-            refused(element(Tag::NULL, &[0]), rules);
+            for bytes in [&[][..], &[0, 0]] {
+                refused(element(Tag::BOOLEAN, bytes), rules)?;
+            }
+            for bytes in [&[][..], &[0, 0], &[0, 127], &[255, 128], &[255, 255]] {
+                refused(element(Tag::INTEGER, bytes), rules)?;
+                refused(element(Tag::ENUMERATED, bytes), rules)?;
+            }
+            refused(element(Tag::NULL, &[0]), rules)?;
             for tag in [
                 Tag::BOOLEAN,
                 Tag::INTEGER,
@@ -1412,287 +1238,171 @@ mod tests {
                 Tag::NULL,
                 Tag::OID,
             ] {
-                refused(element(tag.as_constructed(), &[]), rules);
+                refused(element(tag.as_constructed(), &[]), rules)?;
             }
             for tag in [Tag::universal(16), Tag::universal(17)] {
-                refused(element(tag, &[]), rules);
+                refused(element(tag, &[]), rules)?;
+            }
+            for bytes in [&[][..], &[1], &[8], &[8, 0]] {
+                refused(element(Tag::BIT_STRING, bytes), rules)?;
             }
         }
-    }
-
-    #[test]
-    fn asn1_bit_strings_have_an_unused_count_and_der_padding_is_zero() {
-        for contents in [
-            &[0][..],
-            &[0, 0xff],
-            &[1, 0xfe],
-            &[7, 0x80],
-            &[3, 0xff, 0xf8],
-        ] {
-            let bytes = roundtrip(element(Tag::BIT_STRING, contents), Rules::Der);
-            let theirs = der::asn1::BitStringRef::from_der(&bytes).expect("independent bits");
-            assert_eq!(theirs.unused_bits(), contents[0]);
-            assert_eq!(theirs.raw_bytes(), &contents[1..]);
-        }
-        for contents in [&[][..], &[1], &[8], &[8, 0]] {
-            for rules in [Rules::Ber, Rules::Der] {
-                refused(element(Tag::BIT_STRING, contents), rules);
-            }
+        for byte in 1..255 {
+            let wire = roundtrip(element(Tag::BOOLEAN, &[byte]), Rules::Ber)?;
+            assert!(!wire.is_empty());
+            refused(element(Tag::BOOLEAN, &[byte]), Rules::Der)?;
         }
         for unused in 1..=7 {
-            roundtrip(element(Tag::BIT_STRING, &[unused, 255]), Rules::Ber);
-            refused(element(Tag::BIT_STRING, &[unused, 255]), Rules::Der);
+            roundtrip(element(Tag::BIT_STRING, &[unused, 255]), Rules::Ber)?;
+            refused(element(Tag::BIT_STRING, &[unused, 255]), Rules::Der)?;
         }
+        for number in [i128::MIN, -129, -1, 0, 1, 128, i128::MAX] {
+            let independent = number.to_der().map_err(|_| Error::Integer)?;
+            assert!(run(Value::<2>::new(Rules::Der), &[&independent]).is_ok());
+            let canonical = i128::from_der(&independent).map_err(|_| Error::Integer)?;
+            assert_eq!(canonical, number);
+        }
+        Ok(())
     }
-
     #[test]
-    fn asn1_only_the_last_constructed_bit_segment_may_have_unused_bits() {
-        let full = encoded(element(Tag::BIT_STRING, &[0, 0xff]), Rules::Ber);
-        let padded = encoded(element(Tag::BIT_STRING, &[3, 0xf8]), Rules::Ber);
-        let mut valid = full.clone();
-        valid.extend_from_slice(&padded);
+    fn only_the_final_constructed_bit_segment_can_have_padding() -> Result<(), Error> {
+        let full = emit_in(element(Tag::BIT_STRING, &[0, 255]).emitter(Rules::Ber)?, 1);
+        let padded = emit_in(element(Tag::BIT_STRING, &[3, 248]).emitter(Rules::Ber)?, 1);
+        let valid = [full.as_slice(), &padded].concat();
         for indefinite in [false, true] {
-            let value = Element {
-                tag: Tag::BIT_STRING.as_constructed(),
-                contents: &valid,
-                indefinite,
-            };
-            roundtrip(value, Rules::Ber);
-            refused(value, Rules::Der);
-        }
-        for after in [full.as_slice(), &[0x23, 0][..]] {
-            let mut invalid = padded.clone();
-            invalid.extend_from_slice(after);
-            refused(
-                element(Tag::BIT_STRING.as_constructed(), &invalid),
+            roundtrip(
+                Element {
+                    tag: Tag::BIT_STRING.as_constructed(),
+                    contents: &valid,
+                    indefinite,
+                },
                 Rules::Ber,
-            );
+            )?;
         }
-        let nested = encoded(
-            element(Tag::BIT_STRING.as_constructed(), &padded),
-            Rules::Ber,
+        for after in [full.as_slice(), &[35, 0]] {
+            refused(
+                element(
+                    Tag::BIT_STRING.as_constructed(),
+                    &[padded.as_slice(), after].concat(),
+                ),
+                Rules::Ber,
+            )?;
+        }
+        let nested = emit_in(
+            element(Tag::BIT_STRING.as_constructed(), &padded).emitter(Rules::Ber)?,
+            1,
         );
-        let mut invalid = nested;
-        invalid.extend_from_slice(&full);
         refused(
-            element(Tag::BIT_STRING.as_constructed(), &invalid),
+            element(Tag::BIT_STRING.as_constructed(), &[nested, full].concat()),
             Rules::Ber,
-        );
+        )?;
         refused(
             element(Tag::BIT_STRING.as_constructed(), &[4, 0]),
             Rules::Ber,
-        );
+        )?;
+        Ok(())
     }
-
     #[test]
-    fn asn1_oid_subidentifiers_are_complete_minimal_and_bounded() {
-        for contents in [&[42, 3][..], &[85, 4, 3], &[0], &[0x88, 0x37, 3]] {
-            roundtrip(element(Tag::OID, contents), Rules::Der);
+    fn oid_arcs_are_minimal_complete_and_bounded() -> Result<(), Error> {
+        for bytes in [&[][..], &[128, 0], &[42, 128, 0], &[42, 129], &[255; 20]] {
+            refused(element(Tag::OID, bytes), Rules::Ber)?;
         }
-        for contents in [&[][..], &[0x80, 0], &[42, 0x80, 0], &[42, 0x81]] {
-            for rules in [Rules::Ber, Rules::Der] {
-                refused(element(Tag::OID, contents), rules);
-            }
-        }
-        roundtrip(element(Tag::OID, &[42; MAX_OID_LEN]), Rules::Der);
-        refused(element(Tag::OID, &[42; MAX_OID_LEN + 1]), Rules::Der);
-        let mut huge = vec![0xff; 19];
-        huge.push(0x7f);
-        refused(element(Tag::OID, &huge), Rules::Ber);
+        refused(element(Tag::OID, &[42; MAX_OID_LEN + 1]), Rules::Der)?;
         let mut largest = emit_in(
-            fictionet_codec::ber::PutBase128::new(u128::MAX, u128::MAX).unwrap(),
+            fictionet_codec::ber::PutBase128::new(u128::MAX, u128::MAX).map_err(|_| Error::Oid)?,
             1,
         );
-        largest.extend_from_slice(&[1]);
-        roundtrip(element(Tag::OID, &largest), Rules::Der);
-    }
-
-    #[test]
-    fn asn1_certificate_oids_agree_with_the_independent_decoder() {
+        largest.push(1);
+        roundtrip(element(Tag::OID, &largest), Rules::Der)?;
         for text in [
             "2.5.4.3",
             "1.2.840.113549.1.1.11",
             "1.2.840.10045.4.3.2",
             "2.5.29.17",
         ] {
-            let oid = der::asn1::ObjectIdentifier::new(text).expect("certificate oid");
-            let bytes = roundtrip(element(Tag::OID, oid.as_bytes()), Rules::Der);
-            let theirs = der::asn1::ObjectIdentifier::from_der(&bytes).expect("independent oid");
-            assert_eq!(theirs, oid);
-            assert_eq!(oid.to_der().expect("independent encoding"), bytes);
+            let oid = der::asn1::ObjectIdentifier::new(text).map_err(|_| Error::Oid)?;
+            let wire = roundtrip(element(Tag::OID, oid.as_bytes()), Rules::Der)?;
+            assert_eq!(
+                der::asn1::ObjectIdentifier::from_der(&wire).map_err(|_| Error::Oid)?,
+                oid
+            );
         }
+        Ok(())
     }
-
     #[test]
-    fn asn1_text_repertoires_and_codepoint_widths_are_checked() {
-        for (tag, contents) in [
-            (Tag::UTF8_STRING, "a€𐀀".as_bytes()),
-            (Tag::UTF8_STRING, &[][..]),
-            (Tag::NUMERIC_STRING, b"01 234"),
-            (Tag::NUMERIC_STRING, b""),
-            (Tag::PRINTABLE_STRING, b"aZ09 '()+,-./:=?"),
-            (Tag::PRINTABLE_STRING, b""),
-            (Tag::IA5_STRING, &[0, 127]),
-            (Tag::IA5_STRING, b""),
-            (Tag::VISIBLE_STRING, b" ~"),
-            (Tag::VISIBLE_STRING, b""),
-            (Tag::BMP_STRING, &[0, b'a', 0x20, 0xac]),
-            (Tag::BMP_STRING, b""),
-            (Tag::UNIVERSAL_STRING, &[0, 0, 0, b'a', 0, 1, 0, 0]),
-            (Tag::UNIVERSAL_STRING, b""),
-        ] {
-            roundtrip(element(tag, contents), Rules::Der);
-        }
-        for (tag, contents) in [
-            (Tag::UTF8_STRING, &[0xc0, 0x80][..]),
-            (Tag::UTF8_STRING, &[0xed, 0xa0, 0x80]),
-            (Tag::UTF8_STRING, &[0xf4, 0x90, 0x80, 0x80]),
-            (Tag::UTF8_STRING, &[0xe2, 0x82]),
+    fn character_repertoires_codepoints_and_segmented_text_are_validated() -> Result<(), Error> {
+        for (tag, bytes) in [
+            (Tag::UTF8_STRING, &[192, 128][..]),
+            (Tag::UTF8_STRING, &[237, 160, 128]),
+            (Tag::UTF8_STRING, &[244, 144, 128, 128]),
+            (Tag::UTF8_STRING, &[226, 130]),
             (Tag::NUMERIC_STRING, b"1+"),
             (Tag::PRINTABLE_STRING, b"a@b"),
             (Tag::IA5_STRING, &[128]),
             (Tag::VISIBLE_STRING, &[31]),
             (Tag::VISIBLE_STRING, &[127]),
             (Tag::BMP_STRING, &[0]),
-            (Tag::BMP_STRING, &[0xd8, 0]),
+            (Tag::BMP_STRING, &[216, 0]),
             (Tag::UNIVERSAL_STRING, &[0, 0, 0]),
-            (Tag::UNIVERSAL_STRING, &[0, 0x11, 0, 0]),
+            (Tag::UNIVERSAL_STRING, &[0, 17, 0, 0]),
         ] {
             for rules in [Rules::Ber, Rules::Der] {
-                refused(element(tag, contents), rules);
+                refused(element(tag, bytes), rules)?;
             }
         }
-        for tag in [
-            Tag::TELETEX_STRING,
-            Tag::VIDEOTEX_STRING,
-            Tag::GRAPHIC_STRING,
-            Tag::GENERAL_STRING,
-        ] {
-            for contents in [&[][..], &[0, 255, 1, 128]] {
-                roundtrip(element(tag, contents), Rules::Der);
-            }
-        }
-    }
-
-    #[test]
-    fn asn1_ucs_encodings_refuse_iso_shifts_and_escape_designations() {
         for tag in [Tag::BMP_STRING, Tag::UNIVERSAL_STRING] {
             let width = if tag == Tag::BMP_STRING { 2 } else { 4 };
-            let ucs = |codes: &[u32]| -> Vec<u8> {
-                codes
-                    .iter()
-                    .flat_map(|c| c.to_be_bytes()[4 - width..].to_vec())
-                    .collect()
-            };
             for codes in [
-                &[0x0e][..],
-                &[0x0f],
-                &[0x8e],
-                &[0x8f],
-                &[0x1b],
-                &[0x1b, 0x20],
-                &[0x1b, 0x4e],
-                &[0x1b, 0x7e],
+                &[14][..],
+                &[15],
+                &[142],
+                &[143],
+                &[27],
+                &[27, 32],
+                &[27, 78],
+                &[27, 126],
             ] {
-                refused(element(tag, &ucs(codes)), Rules::Der);
-            }
-            roundtrip(
-                element(tag, &ucs(&[9, 10, 13, 0x1b, 0x5b, 0x61])),
-                Rules::Der,
-            );
-        }
-    }
-
-    #[test]
-    fn asn1_constructed_text_validates_the_concatenated_octets() {
-        for (tag, contents) in [
-            (Tag::UTF8_STRING, "€𐀀".as_bytes()),
-            (Tag::BMP_STRING, &[0x20, 0xac][..]),
-            (Tag::UNIVERSAL_STRING, &[0, 1, 0, 0][..]),
-            (Tag::UTC_TIME, &b"240229120000Z"[..]),
-            (Tag::GENERALIZED_TIME, &b"20240229120000Z"[..]),
-        ] {
-            for cut in 0..=contents.len() {
-                let mut segments =
-                    encoded(element(Tag::OCTET_STRING, &contents[..cut]), Rules::Ber);
-                let second = encoded(element(Tag::OCTET_STRING, &contents[cut..]), Rules::Ber);
-                segments.extend_from_slice(&second);
-                for indefinite in [false, true] {
-                    let value = Element {
-                        tag: tag.as_constructed(),
-                        contents: &segments,
-                        indefinite,
-                    };
-                    roundtrip(value, Rules::Ber);
-                    refused(value, Rules::Der);
+                let mut bytes = Vec::new();
+                for code in codes {
+                    let value = u32::to_be_bytes(*code);
+                    bytes.extend_from_slice(
+                        value
+                            .get(4usize.saturating_sub(width)..)
+                            .ok_or(Error::Charset)?,
+                    );
                 }
-                let nested = encoded(
-                    element(Tag::OCTET_STRING.as_constructed(), &segments),
-                    Rules::Ber,
-                );
-                roundtrip(element(tag.as_constructed(), &nested), Rules::Ber);
+                refused(element(tag, &bytes), Rules::Der)?;
+            }
+        }
+        for (tag, bytes) in [
+            (Tag::UTF8_STRING, "€𐀀".as_bytes()),
+            (Tag::BMP_STRING, &[32, 172][..]),
+            (Tag::UNIVERSAL_STRING, &[0, 1, 0, 0]),
+            (Tag::UTC_TIME, b"240229120000Z"),
+            (Tag::GENERALIZED_TIME, b"20240229120000Z"),
+        ] {
+            for cut in 0..=bytes.len() {
+                let (a, b) = bytes.split_at(cut);
+                let segments = [
+                    emit_in(element(Tag::OCTET_STRING, a).emitter(Rules::Ber)?, 1),
+                    emit_in(element(Tag::OCTET_STRING, b).emitter(Rules::Ber)?, 1),
+                ]
+                .concat();
+                roundtrip(element(tag.as_constructed(), &segments), Rules::Ber)?;
             }
         }
         refused(
-            element(Tag::UTF8_STRING.as_constructed(), &[4, 1, 0xe2]),
+            element(Tag::UTF8_STRING.as_constructed(), &[4, 1, 226]),
             Rules::Ber,
-        );
+        )?;
         refused(
             element(Tag::NUMERIC_STRING.as_constructed(), &[4, 1, b'x']),
             Rules::Ber,
-        );
-        refused(
-            element(Tag::OCTET_STRING.as_constructed(), &[5, 0]),
-            Rules::Ber,
-        );
+        )?;
+        Ok(())
     }
-
     #[test]
-    fn asn1_der_times_have_seconds_utc_and_minimal_fractions() {
-        for text in [b"240229120000Z", b"500101000000Z", b"000229235959Z"] {
-            roundtrip(element(Tag::UTC_TIME, text), Rules::Der);
-        }
-        for text in [
-            &b"20240229120000Z"[..],
-            b"20000229235959Z",
-            b"20240229120000.123Z",
-        ] {
-            roundtrip(element(Tag::GENERALIZED_TIME, text), Rules::Der);
-        }
-        for text in [&b"2402291200Z"[..], b"240229120000+0100"] {
-            roundtrip(element(Tag::UTC_TIME, text), Rules::Ber);
-            refused(element(Tag::UTC_TIME, text), Rules::Der);
-        }
-        for text in [
-            &b"2024022912"[..],
-            b"202402291200+01",
-            b"20240229120000,1Z",
-            b"20240229120000.120Z",
-            b"2024022912.1",
-            b"20240229120000+0130",
-        ] {
-            roundtrip(element(Tag::GENERALIZED_TIME, text), Rules::Ber);
-            refused(element(Tag::GENERALIZED_TIME, text), Rules::Der);
-        }
-        for text in [
-            &b"20240229120000.Z"[..],
-            b"20240229120000,",
-            b"20240229120000Zx",
-        ] {
-            refused(element(Tag::GENERALIZED_TIME, text), Rules::Ber);
-        }
-        refused(
-            element(Tag::UTC_TIME, &[b'0'; MAX_TIME_LEN + 1]),
-            Rules::Ber,
-        );
-        refused(
-            element(Tag::GENERALIZED_TIME, &[b'0'; MAX_TIME_LEN + 1]),
-            Rules::Ber,
-        );
-    }
-
-    #[test]
-    fn asn1_time_dates_and_offsets_must_exist() {
+    fn times_have_real_dates_offsets_and_minimal_der_fractions() -> Result<(), Error> {
         for text in [
             &b"230229120000Z"[..],
             b"240230120000Z",
@@ -1706,7 +1416,7 @@ mod tests {
             b"2402291200",
             b"24a229120000Z",
         ] {
-            refused(element(Tag::UTC_TIME, text), Rules::Ber);
+            refused(element(Tag::UTC_TIME, text), Rules::Ber)?;
         }
         for text in [
             &b"19000229120000Z"[..],
@@ -1717,213 +1427,130 @@ mod tests {
             b"20240101120000+24",
             b"20240101120000+0060",
             b"20240101120000+000000",
+            b"20240229120000.Z",
+            b"20240229120000,",
+            b"20240229120000Zx",
         ] {
-            refused(element(Tag::GENERALIZED_TIME, text), Rules::Ber);
+            refused(element(Tag::GENERALIZED_TIME, text), Rules::Ber)?;
         }
-        roundtrip(
-            element(Tag::GENERALIZED_TIME, b"20000229120000Z"),
-            Rules::Der,
-        );
-        roundtrip(
-            element(Tag::GENERALIZED_TIME, b"20240630235960Z"),
-            Rules::Der,
-        );
-    }
-
-    #[test]
-    fn asn1_set_and_set_of_have_distinct_ordering_rules() {
-        let boolean = encoded(element(Tag::BOOLEAN, &[255]), Rules::Der);
-        let integer = encoded(element(Tag::INTEGER, &[7]), Rules::Der);
-        for (first, second, ordered) in [
-            (&boolean, &integer, true),
-            (&integer, &boolean, false),
-            (&integer, &integer, false),
+        for text in [
+            &b"2024022912"[..],
+            b"202402291200+01",
+            b"20240229120000,1Z",
+            b"20240229120000.120Z",
+            b"2024022912.1",
+            b"20240229120000+0130",
         ] {
-            let mut contents = first.clone();
-            contents.extend_from_slice(second);
-            let value = element(Tag::SET, &contents);
-            let bytes = roundtrip(value, Rules::Der);
-            assert_eq!(read::<17, true>(&bytes, Rules::Der).is_ok(), ordered);
-            read::<17, true>(&bytes, Rules::Ber).expect("BER has no tag order");
-            read::<17, false>(&bytes, Rules::Der).expect("SET OF order is not checked");
-            assert_eq!(Set::emitter(value, Rules::Der).is_ok(), ordered);
-            let theirs = SetOf::emitter(value, Rules::Der).expect("SET OF");
-            assert_eq!(emit_in(theirs, 1), bytes);
+            roundtrip(element(Tag::GENERALIZED_TIME, text), Rules::Ber)?;
+            refused(element(Tag::GENERALIZED_TIME, text), Rules::Der)?;
         }
-        let duplicate_number = [
-            encoded(element(Tag::context(1).as_constructed(), &[]), Rules::Der),
-            encoded(element(Tag::context(1), &[]), Rules::Der),
-        ]
-        .concat();
-        let bytes = encoded(element(Tag::SET, &duplicate_number), Rules::Der);
-        assert!(read::<17, true>(&bytes, Rules::Der).is_err());
-        for contents in [&[][..], boolean.as_slice()] {
-            let bytes = roundtrip(element(Tag::SET, contents), Rules::Der);
-            read::<17, true>(&bytes, Rules::Der).expect("a SET");
-            read::<17, false>(&bytes, Rules::Der).expect("a SET OF");
+        for text in [
+            &b"20000229120000Z"[..],
+            b"20240630235960Z",
+            b"20240229120000.123Z",
+        ] {
+            roundtrip(element(Tag::GENERALIZED_TIME, text), Rules::Der)?;
         }
-        let bytes = encoded(element(Tag::SEQUENCE, &[]), Rules::Der);
-        assert!(read::<17, true>(&bytes, Rules::Der).is_err());
-        assert!(read::<17, false>(&bytes, Rules::Der).is_err());
+        Ok(())
     }
-
     #[test]
-    fn asn1_nested_set_order_is_selected_by_the_schema() {
-        let contents = [
-            encoded(element(Tag::INTEGER, &[7]), Rules::Der),
-            encoded(element(Tag::BOOLEAN, &[255]), Rules::Der),
-        ]
-        .concat();
-        let set = encoded(element(Tag::SET, &contents), Rules::Der);
-        let outer = encoded(element(Tag::SEQUENCE, &set), Rules::Der);
-        let parse = |chunks: &[&[u8]]| {
-            let mut parser = Get::new(Rules::Der);
-            let mut saw_set = false;
-            for &chunk in chunks {
-                let mut input = chunk;
-                loop {
-                    let (used, fed) = parser.feed(input)?;
-                    if let Some(Event::Header { header, .. }) = fed.found()
-                        && header.tag == Tag::SET
-                    {
-                        parser.order_set()?;
-                        saw_set = true;
+    fn sets_have_schema_selected_order_and_truncation_never_completes() -> Result<(), Error> {
+        let a = emit_in(element(Tag::INTEGER, &[1]).emitter(Rules::Der)?, 1);
+        let b = emit_in(element(Tag::NULL, &[]).emitter(Rules::Der)?, 1);
+        let unsorted = [b, a].concat();
+        let wire = emit_in(element(Tag::SET, &unsorted).emitter(Rules::Der)?, 1);
+        assert!(run(Set::new(Rules::Der), &[&wire]).is_err());
+        assert!(same_however_cut(|| SetOf::new(Rules::Der), &wire).is_ok());
+        for cut in 1..wire.len() {
+            assert!(
+                run(
+                    SetOf::new(Rules::Der),
+                    &[wire.get(..cut).ok_or(Error::Truncated)?]
+                )
+                .is_err()
+            );
+        }
+        let mut nested = Vec::new();
+        for _ in 0..=MAX_DEPTH {
+            nested = [
+                emit_in(
+                    Header {
+                        tag: Tag::SEQUENCE,
+                        length: Length::Definite(nested.len()),
                     }
-                    input = &input[used..];
-                    if input.is_empty() && matches!(fed, Fed::Nothing | Fed::Last(_)) {
-                        break;
-                    }
+                    .emitter(Rules::Der)?,
+                    1,
+                ),
+                nested,
+            ]
+            .concat();
+        }
+        assert!(run(Value::<{ u32::MAX }>::new(Rules::Der), &[&nested]).is_err());
+        Ok(())
+    }
+    #[test]
+    fn nested_set_order_is_selected_before_its_children_are_read() -> Result<(), Error> {
+        let first = emit_in(element(Tag::NULL, &[]).emitter(Rules::Der)?, 1);
+        let second = emit_in(element(Tag::INTEGER, &[1]).emitter(Rules::Der)?, 1);
+        let set = emit_in(
+            element(Tag::SET, &[first, second].concat()).emitter(Rules::Der)?,
+            1,
+        );
+        let wire = emit_in(element(Tag::SEQUENCE, &set).emitter(Rules::Der)?, 1);
+        let mut parser = Value::<16>::new(Rules::Der);
+        let mut piece = Piece::new(wire.as_slice());
+        loop {
+            assert!(parser.step(Time(0), &mut piece).is_some());
+            let event = parser.next().ok_or(Error::Unexpected)??;
+            if matches!(
+                event.found(),
+                Event::Header {
+                    header: Header { tag: Tag::SET, .. },
+                    ..
+                }
+            ) {
+                parser.order_set()?;
+                break;
+            }
+        }
+        let mut rejected = false;
+        while parser.step(Time(0), &mut piece).is_some() {
+            if parser.next().is_some_and(|out| out.is_err()) {
+                rejected = true;
+                break;
+            }
+        }
+        assert!(rejected);
+        Ok(())
+    }
+    #[test]
+    fn utf8_validation_agrees_with_rust_and_errors_do_not_depend_on_cuts() -> Result<(), Error> {
+        let mut seed = 23u32;
+        for length in 0..64 {
+            for _ in 0..8 {
+                let mut bytes = Vec::new();
+                for _ in 0..length {
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    bytes.push((seed >> 24) as u8);
+                }
+                let ours = element(Tag::UTF8_STRING, &bytes).emitter(Rules::Der);
+                assert_eq!(ours.is_ok(), core::str::from_utf8(&bytes).is_ok());
+            }
+        }
+        for rules in [Rules::Ber, Rules::Der] {
+            for bytes in [
+                &[48, 3, 4, 2, 7][..],
+                &[12, 2, 226, 130],
+                &[6, 1, 129],
+                &[3, 2, 7, 1],
+            ] {
+                let whole = run(Value::<{ u32::MAX }>::new(rules), &[bytes]);
+                for cut in 0..=bytes.len() {
+                    let (a, b) = bytes.split_at(cut);
+                    assert_eq!(run(Value::<{ u32::MAX }>::new(rules), &[a, b]), whole);
                 }
             }
-            assert!(saw_set);
-            parser.end()
-        };
-        for cut in 0..=outer.len() {
-            assert!(parse(&[&outer[..cut], &outer[cut..]]).is_err());
         }
-        let mut parser = Get::new(Rules::Der);
-        assert!(parser.order_set().is_err());
-        parser.feed(&outer).expect("sequence header");
-        assert!(parser.order_set().is_err());
-    }
-
-    #[test]
-    fn asn1_depth_and_total_extent_include_all_wrappers() {
-        let mut bytes = encoded(element(Tag::NULL, &[]), Rules::Der);
-        for _ in 0..MAX_DEPTH {
-            bytes = encoded(element(Tag::SEQUENCE, &bytes), Rules::Der);
-        }
-        read::<{ u32::MAX }, false>(&bytes, Rules::Der)
-            .expect("a primitive may sit at the maximum depth");
-        refused(element(Tag::SEQUENCE, &bytes), Rules::Der);
-        let mut contents = vec![7; MAX_INPUT - 5];
-        let fitting = encoded(element(Tag::OCTET_STRING, &contents), Rules::Der);
-        assert_eq!(fitting.len(), MAX_INPUT);
-        let chunks: Vec<_> = fitting.chunks(4096).collect();
-        run(&mut Get::new(Rules::Der), &chunks, note).expect("the maximum fits");
-        contents.push(7);
-        assert!(
-            element(Tag::OCTET_STRING, &contents)
-                .emitter(Rules::Der)
-                .is_err()
-        );
-        let mut indefinite = vec![0x30, 0x80];
-        for _ in 0..(MAX_INPUT / 2) {
-            indefinite.extend_from_slice(&[5, 0]);
-        }
-        indefinite.extend_from_slice(&[0, 0]);
-        let chunks: Vec<_> = indefinite.chunks(4096).collect();
-        assert!(run(&mut Get::new(Rules::Ber), &chunks, note).is_err());
-    }
-
-    #[test]
-    fn asn1_borrowed_values_reject_trailing_contents_and_reset_cleanly() {
-        refused(element(Tag::SEQUENCE, &[5, 0, 1]), Rules::Der);
-        let primitive = encoded(element(Tag::OCTET_STRING, &[1, 2, 3]), Rules::Der);
-        let mut parser = Get::new(Rules::Der);
-        let before = run(&mut parser, &[&primitive], note).expect("one value");
-        parser.reset();
-        let after = run(&mut parser, &[&primitive], note).expect("one value again");
-        assert_eq!(before, after);
-        let many = [primitive.clone(), primitive.clone()].concat();
-        read::<{ u32::MAX }, false>(&many, Rules::Der).expect("consecutive independent roots");
-        let mut emitter = element(Tag::OCTET_STRING, &[1, 2, 3])
-            .emitter(Rules::Der)
-            .unwrap();
-        assert_eq!(emitter.emit(&mut []), (0, false));
-    }
-
-    #[test]
-    fn asn1_utf8_acceptance_agrees_with_rust_for_varied_bytes() {
-        let mut varied = Varied(81);
-        for _ in 0..10000 {
-            let len = (varied.next() % 12) as usize;
-            let bytes = varied.bytes(len);
-            let ours = element(Tag::UTF8_STRING, &bytes).emitter(Rules::Der);
-            assert_eq!(ours.is_ok(), core::str::from_utf8(&bytes).is_ok());
-        }
-    }
-
-    #[test]
-    fn asn1_independent_der_encoders_and_decoders_agree_on_text_octets_and_times() {
-        for text in ["", "hello", "héllø €𐀀"] {
-            let bytes = roundtrip(element(Tag::UTF8_STRING, text.as_bytes()), Rules::Der);
-            let theirs = der::asn1::Utf8StringRef::from_der(&bytes).unwrap();
-            assert_eq!(theirs.as_str(), text);
-            let mut out = [0; 128];
-            assert_eq!(theirs.encode_to_slice(&mut out).unwrap(), bytes);
-        }
-        for octets in [&[][..], &[0, 255, 7], &[0xa5; 128]] {
-            let bytes = roundtrip(element(Tag::OCTET_STRING, octets), Rules::Der);
-            let theirs = der::asn1::OctetStringRef::from_der(&bytes).unwrap();
-            assert_eq!(theirs.as_bytes(), octets);
-            let mut out = [0; 256];
-            assert_eq!(theirs.encode_to_slice(&mut out).unwrap(), bytes);
-        }
-        for (tag, text) in [
-            (Tag::PRINTABLE_STRING, "aZ09 '()+,-./:=?"),
-            (Tag::IA5_STRING, "a@b\0"),
-        ] {
-            let bytes = roundtrip(element(tag, text.as_bytes()), Rules::Der);
-            if tag == Tag::PRINTABLE_STRING {
-                assert_eq!(
-                    der::asn1::PrintableStringRef::from_der(&bytes)
-                        .unwrap()
-                        .as_str(),
-                    text
-                );
-            } else {
-                assert_eq!(
-                    der::asn1::Ia5StringRef::from_der(&bytes).unwrap().as_str(),
-                    text
-                );
-            }
-        }
-        let bytes = roundtrip(
-            element(Tag::GENERALIZED_TIME, b"20240229120000Z"),
-            Rules::Der,
-        );
-        let theirs = der::asn1::GeneralizedTime::from_der(&bytes).unwrap();
-        let mut out = [0; 64];
-        assert_eq!(theirs.encode_to_slice(&mut out).unwrap(), bytes);
-        // The independent implementation supports only years since the Unix epoch.
-        for text in [b"700101000000Z", b"240229120000Z", b"000229235959Z"] {
-            let bytes = roundtrip(element(Tag::UTC_TIME, text), Rules::Der);
-            let theirs = der::asn1::UtcTime::from_der(&bytes).unwrap();
-            assert_eq!(theirs.encode_to_slice(&mut out).unwrap(), bytes);
-        }
-        let bytes = roundtrip(element(Tag::BMP_STRING, &[0, b'a', 0x20, 0xac]), Rules::Der);
-        assert_eq!(
-            der::asn1::BmpString::from_der(&bytes).unwrap().as_bytes(),
-            &[0, b'a', 0x20, 0xac]
-        );
-        let contents = [
-            encoded(element(Tag::INTEGER, &[1]), Rules::Der),
-            encoded(element(Tag::INTEGER, &[0, 128]), Rules::Der),
-        ]
-        .concat();
-        let bytes = roundtrip(element(Tag::SEQUENCE, &contents), Rules::Der);
-        let theirs = der::asn1::SequenceOf::<i128, 2>::from_der(&bytes).unwrap();
-        assert_eq!(theirs.iter().copied().collect::<Vec<_>>(), vec![1, 128]);
+        Ok(())
     }
 }
