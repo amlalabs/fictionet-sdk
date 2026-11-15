@@ -14,6 +14,7 @@
 
 use fictionet_codec::Emit;
 use fictionet_codec::parse::{Fed, Parse};
+use fictionet_codec::view::{Name, Place, Show, Value, View};
 
 /// Why bytes are not a Huffman-coded string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,6 +218,18 @@ impl Parse for Decode {
 
     fn reset(&mut self) {
         *self = Decode::new();
+    }
+}
+
+/// The text a run of coded bytes completed, on those bytes. A code may
+/// start in the bytes before, so the bytes are not the text's alone. The
+/// empty output that ends a string shows nothing.
+impl Show for Decode {
+    fn show<V: View>(&self, found: &Decoded, place: Place<'_>, view: &mut V) {
+        let text = found.as_slice();
+        if !text.is_empty() {
+            view.field(Name::Is("text"), place.at, Value::Text(text));
+        }
     }
 }
 

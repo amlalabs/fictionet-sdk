@@ -86,10 +86,9 @@ fn a_fork_and_its_original_agree() {
         "the fork is taken with a waiter in the line"
     );
 
-    let mut on_heap = original.fork();
-    let mut bytes = vec![0u8; 1 << 16];
+    let mut on_heap = original.clone();
     let mut on_fixed = original
-        .fork_onto(&mut bytes)
+        .fork_onto(vec![0u8; 1 << 16].into_boxed_slice())
         .expect("the memory is large enough");
 
     let mut all = first;

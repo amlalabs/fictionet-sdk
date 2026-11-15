@@ -7,7 +7,7 @@
 //! and where bytes wait for a pipe with room the `Each` has said it wants
 //! another turn. The turns then come to an end.
 
-use fictionet_core::{Cx, In, Machine, Mem, Out, Over, TURN};
+use fictionet_core::{Backing, Cx, In, Machine, Mem, Out, Over, TURN};
 
 use crate::kit::{Bent, Broke, LentByKey, Limits, Look, Pipe, Twist, TwoLines};
 use crate::{Make, Stack, breaks, holds, table};
@@ -84,7 +84,13 @@ fn each_counts_the_work_a_child_does_inside_itself() {
 struct NoTurns(u64);
 
 impl<R: Machine> Twist<R> for NoTurns {
-    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
+    fn step<B: Backing>(
+        &mut self,
+        root: &mut R,
+        mem: &mut Mem<B>,
+        cx: &mut Cx,
+        input: In<R>,
+    ) -> Out<R> {
         let turn = cx.turn;
         self.0 += 1;
         cx.turn = u64::MAX - self.0;
@@ -108,7 +114,13 @@ fn control_an_each_that_never_ends_a_childs_turn_is_caught() {
 struct NoMore;
 
 impl<R: Machine> Twist<R> for NoMore {
-    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
+    fn step<B: Backing>(
+        &mut self,
+        root: &mut R,
+        mem: &mut Mem<B>,
+        cx: &mut Cx,
+        input: In<R>,
+    ) -> Out<R> {
         let mut out = root.step(mem, cx, input);
         out.next.more = false;
         out
