@@ -24,6 +24,8 @@ unsafe_code = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)"] }
 
 [dependencies]
+# The parsers and encoders every module is written on.
+fictionet-codec = { path = "../codec" }
 # The seeded random stream keys are made from.
 fictionet-buf = { path = "../buf", features = ["entropy"] }
 hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
@@ -45,5 +47,10 @@ sntrup761 = { version = "0.4", default-features = false, features = ["ecap"] }
 miniz_oxide = "0.9"
 
 [dev-dependencies]
+# Independent implementations of Modbus, of HTTP/1 heads and of QPACK
+# field sections, for the tests to agree with.
+rmodbus = "0.13"
+httparse = "1"
+quiche = "0.30.1"
 # Clients of the SSH transport's hybrid key exchange, in tests.
 sntrup761 = { version = "0.4", default-features = false, features = ["kgen", "ecap"] }

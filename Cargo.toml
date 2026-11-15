@@ -2,6 +2,7 @@
 members = [
     "buf",
     "core",
+    "codec",
     "protocols",
     "crypto",
     "derive",
