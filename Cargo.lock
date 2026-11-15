@@ -819,7 +819,10 @@ dependencies = [
  "fictionet-core",
  "fictionet-crypto",
  "fictionet-protocols",
+ "fictionet-quic",
+ "hickory-proto",
  "rcgen",
+ "rmodbus",
  "rustls",
  "smoltcp",
 ]
