@@ -17,6 +17,8 @@
 #[path = "../../codec/tests/drive/mod.rs"]
 mod drive;
 
+#[path = "dns/framing.rs"]
+pub mod dns_framing;
 pub mod http1;
 pub mod huffman;
 pub mod modbus;
