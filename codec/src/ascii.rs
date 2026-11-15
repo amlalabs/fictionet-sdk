@@ -40,7 +40,24 @@ pub fn hex_upper(value: u8) -> u8 {
 /// Whether a byte is an HTTP token character (RFC 9110 section 5.6.2).
 #[inline]
 pub fn is_tchar(c: u8) -> bool {
-    c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&c)
+    c.is_ascii_alphanumeric()
+        || matches!(
+            c,
+            b'!' | b'#'
+                | b'$'
+                | b'%'
+                | b'&'
+                | b'\''
+                | b'*'
+                | b'+'
+                | b'-'
+                | b'.'
+                | b'^'
+                | b'_'
+                | b'`'
+                | b'|'
+                | b'~'
+        )
 }
 
 /// Whether a byte is a SIP token character (RFC 3261 section 25.1). A
@@ -119,7 +136,24 @@ pub fn is_percent_encoded(bytes: &[u8], allowed: impl Fn(u8) -> bool) -> bool {
 /// Whether a byte is an unreserved character or a sub-delimiter of
 /// RFC 3986, the bytes a registered name is made of.
 pub fn is_uri_reg_name_char(c: u8) -> bool {
-    c.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=".contains(&c)
+    c.is_ascii_alphanumeric()
+        || matches!(
+            c,
+            b'-' | b'.'
+                | b'_'
+                | b'~'
+                | b'!'
+                | b'$'
+                | b'&'
+                | b'\''
+                | b'('
+                | b')'
+                | b'*'
+                | b'+'
+                | b','
+                | b';'
+                | b'='
+        )
 }
 
 /// Whether the bytes are an RFC 3986 component: unreserved characters,
