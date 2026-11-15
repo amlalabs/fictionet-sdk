@@ -17,12 +17,6 @@
 //! ranges, recovery and TLS allocations still need budgeting. Configured
 //! stream and flow-control limits do not constitute a heap bound.
 
-mod layer;
-
-pub use layer::{
-    Accepted, AddressValidation, ConnectionProc, Control, ControlCommand, ControlEvent, Error,
-    Listener, ListenerConfig, Listening, MakeRunState, Quic, QuicLayer, QuicWorld, Stream,
-};
 pub use quinn_proto::version::{QUIC_V1, QUIC_V2, VersionList};
 pub use quinn_proto::{ClientConfig, Dir, EndpointConfig, ServerConfig, StreamId, VarInt};
 
