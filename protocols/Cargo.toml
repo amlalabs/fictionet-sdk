@@ -1,5 +1,4 @@
 [package]
-autotests = false
 name = "fictionet-protocols"
 version.workspace = true
 edition = "2024"
