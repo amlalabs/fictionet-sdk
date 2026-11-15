@@ -97,14 +97,6 @@ def
   | none => ok none
   | some _ => fail panic
 
-/-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs', lines 709:4-712:28
-    Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
-    Visibility: public -/
-@[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
-axiom core.result.Result.ok
-  {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
-
 /-- [alloc::collections::TryReserveError]
     Source: '/rustc/library/alloc/src/collections/mod.rs', lines 71:0-71:26
     Name pattern: [alloc::collections::TryReserveError]
@@ -1191,26 +1183,27 @@ def
 }
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}]
-    Source: 'protocols/src/qpack.rs', lines 1374:22-1374:63 -/
+    Source: 'protocols/src/qpack.rs', lines 1372:49-1372:73 -/
 @[reducible]
 def qpack.Slot.new.closure := Unit
 
-/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}}::call_once]:
-    Source: 'protocols/src/qpack.rs', lines 1374:22-1374:63 -/
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}}::call_once]:
+    Source: 'protocols/src/qpack.rs', lines 1372:49-1372:73 -/
 def
-  qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
-  (c : qpack.Slot.new.closure) (tupled_args : Std.U64) :
-  Result (Option Std.U64)
+  qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
+  (c : qpack.Slot.new.closure) (tupled_args : core.num.error.TryFromIntError) :
+  Result qpack.Error
   := do
-  ok (U64.checked_add tupled_args qpack.ENTRY_OVERHEAD)
+  ok qpack.Error.EntryTooLarge
 
-/-- Trait implementation: [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}}]
-    Source: 'protocols/src/qpack.rs', lines 1374:22-1374:63 -/
+/-- Trait implementation: [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}}]
+    Source: 'protocols/src/qpack.rs', lines 1372:49-1372:73 -/
 @[reducible]
-def qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 :
-  core.ops.function.FnOnce qpack.Slot.new.closure Std.U64 (Option Std.U64) := {
+def qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+  : core.ops.function.FnOnce qpack.Slot.new.closure
+  core.num.error.TryFromIntError qpack.Error := {
   call_once :=
-    qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+    qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
 }
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new]:
@@ -1227,54 +1220,60 @@ def qpack.Slot.new
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let r1 ← U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from val
-    let o1 ← core.result.Result.ok r1
-    let o2 ←
-      core.option.Option.and_then
-        qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 o1
-        ()
-    let r2 ← core.option.Option.ok_or o2 qpack.Error.EntryTooLarge
+    let r2 ←
+      core.result.Result.map_err
+        qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+        r1 ()
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      if val1 > capacity
-      then ok (core.result.Result.Err qpack.Error.EntryTooLarge)
-      else
-        let i2 := Slice.len «name»
-        let (r3, owned_name) ←
-          alloc.vec.Vec.try_reserve_exact alloc.alloc.Global (alloc.vec.Vec.new
-            Std.U8) i2
-        let r4 ←
-          core.result.Result.map_err
-            qpack.Slot.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
-            r3 ()
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r4
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let i3 := Slice.len value
-          let (r5, owned_value) ←
+      let o1 ← lift (U64.checked_add val1 qpack.ENTRY_OVERHEAD)
+      let r3 ← core.option.Option.ok_or o1 qpack.Error.EntryTooLarge
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        if val2 > capacity
+        then ok (core.result.Result.Err qpack.Error.EntryTooLarge)
+        else
+          let i2 := Slice.len «name»
+          let (r4, owned_name) ←
             alloc.vec.Vec.try_reserve_exact alloc.alloc.Global
-              (alloc.vec.Vec.new Std.U8) i3
-          let r6 ←
+              (alloc.vec.Vec.new Std.U8) i2
+          let r5 ←
             core.result.Result.map_err
-              qpack.Slot.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
-              r5 ()
-          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r6
+              qpack.Slot.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
+              r4 ()
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r5
           match cf3 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            let owned_name1 ←
-              alloc.vec.Vec.extend_from_slice core.clone.CloneU8 owned_name
-                «name»
-            let owned_value1 ←
-              alloc.vec.Vec.extend_from_slice core.clone.CloneU8 owned_value
-                value
-            ok (core.result.Result.Ok
-              { «name» := owned_name1, value := owned_value1 })
+            let i3 := Slice.len value
+            let (r6, owned_value) ←
+              alloc.vec.Vec.try_reserve_exact alloc.alloc.Global
+                (alloc.vec.Vec.new Std.U8) i3
+            let r7 ←
+              core.result.Result.map_err
+                qpack.Slot.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
+                r6 ()
+            let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r7
+            match cf4 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let owned_name1 ←
+                alloc.vec.Vec.extend_from_slice core.clone.CloneU8 owned_name
+                  «name»
+              let owned_value1 ←
+                alloc.vec.Vec.extend_from_slice core.clone.CloneU8 owned_value
+                  value
+              ok (core.result.Result.Ok
+                { «name» := owned_name1, value := owned_value1 })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                qpack.Slot (core.convert.FromSame qpack.Error) residual
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               qpack.Slot (core.convert.FromSame qpack.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            qpack.Slot (core.convert.FromSame qpack.Error) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          qpack.Slot (core.convert.FromSame qpack.Error) residual
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         qpack.Slot (core.convert.FromSame qpack.Error) residual
@@ -1303,7 +1302,7 @@ structure qpack.Table where
   inserted : Std.U64
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::slot]:
-    Source: 'protocols/src/qpack.rs', lines 1471:4-1475:5 -/
+    Source: 'protocols/src/qpack.rs', lines 1471:4-1478:5 -/
 def qpack.Table.slot
   (self : qpack.Table) (absolute : Std.U64) : Result (Option qpack.Slot) := do
   let i ← alloc.collections.vec_deque.VecDeque.len self.slots
@@ -1317,14 +1316,10 @@ def qpack.Table.slot
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let r ← Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from val1
-      let o2 ← core.result.Result.ok r
-      let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        alloc.collections.vec_deque.VecDeque.get self.slots val2
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          qpack.Slot residual
+      match r with
+      | core.result.Result.Ok offset =>
+        alloc.collections.vec_deque.VecDeque.get self.slots offset
+      | core.result.Result.Err _ => ok none
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
         qpack.Slot residual
@@ -1365,7 +1360,7 @@ def qpack.Table.back
       Std.U64 residual
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::evict_to]: loop body 0:
-    Source: 'protocols/src/qpack.rs', lines 1488:8-1495:5 -/
+    Source: 'protocols/src/qpack.rs', lines 1491:8-1498:5 -/
 @[rust_loop_body]
 def qpack.Table.evict_to_loop.body
   (room : Std.U64) (self : qpack.Table) :
@@ -1387,7 +1382,7 @@ def qpack.Table.evict_to_loop.body
       self.inserted))
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::evict_to]: loop 0:
-    Source: 'protocols/src/qpack.rs', lines 1488:8-1495:5 -/
+    Source: 'protocols/src/qpack.rs', lines 1491:8-1498:5 -/
 @[rust_loop]
 def qpack.Table.evict_to_loop
   (self : qpack.Table) (room : Std.U64) :
@@ -1399,14 +1394,14 @@ def qpack.Table.evict_to_loop
     self
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::evict_to]:
-    Source: 'protocols/src/qpack.rs', lines 1487:4-1495:5 -/
+    Source: 'protocols/src/qpack.rs', lines 1490:4-1498:5 -/
 def qpack.Table.evict_to
   (self : qpack.Table) (room : Std.U64) : Result qpack.Table := do
   let (vd, i, i1, i2, i3) ← qpack.Table.evict_to_loop self room
   ok { slots := vd, size := i, capacity := i1, maximum := i2, inserted := i3 }
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::set_capacity]:
-    Source: 'protocols/src/qpack.rs', lines 1478:4-1485:5
+    Source: 'protocols/src/qpack.rs', lines 1481:4-1488:5
     Visibility: public -/
 def qpack.Table.set_capacity
   (self : qpack.Table) (capacity : Std.U64) :
@@ -1419,12 +1414,12 @@ def qpack.Table.set_capacity
     ok (core.result.Result.Ok (), self1)
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{closure}]
-    Source: 'protocols/src/qpack.rs', lines 1523:42-1523:59 -/
+    Source: 'protocols/src/qpack.rs', lines 1526:42-1526:59 -/
 @[reducible]
 def qpack.Table.place.closure := Unit
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{closure}}::call_once]:
-    Source: 'protocols/src/qpack.rs', lines 1523:42-1523:59 -/
+    Source: 'protocols/src/qpack.rs', lines 1526:42-1526:59 -/
 def
   qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
   (c : qpack.Table.place.closure)
@@ -1434,7 +1429,7 @@ def
   ok qpack.Error.Memory
 
 /-- Trait implementation: [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{closure}}]
-    Source: 'protocols/src/qpack.rs', lines 1523:42-1523:59 -/
+    Source: 'protocols/src/qpack.rs', lines 1526:42-1526:59 -/
 @[reducible]
 def
   qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
@@ -1445,13 +1440,13 @@ def
 }
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place]:
-    Source: 'protocols/src/qpack.rs', lines 1520:4-1530:5 -/
+    Source: 'protocols/src/qpack.rs', lines 1523:4-1533:5 -/
 def qpack.Table.place
   (self : qpack.Table) (slot : qpack.Slot) :
   Result ((core.result.Result Std.U64 qpack.Error) × qpack.Table)
   := do
   let o ← lift (U64.checked_add self.inserted 1#u64)
-  let r ← core.option.Option.ok_or o qpack.Error.EntryTooLarge
+  let r ← core.option.Option.ok_or o qpack.Error.TooLong
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
@@ -1484,7 +1479,7 @@ def qpack.Table.place
     ok (r1, self)
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::insert]:
-    Source: 'protocols/src/qpack.rs', lines 1498:4-1501:5
+    Source: 'protocols/src/qpack.rs', lines 1501:4-1504:5
     Visibility: public -/
 def qpack.Table.insert
   (self : qpack.Table) («name» : Slice Std.U8) (value : Slice Std.U8) :
