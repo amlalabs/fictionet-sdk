@@ -196,10 +196,14 @@ theorem server_table_bound (before after : Spec.ServerState) (e : Spec.ServerEve
     (step : Spec.ServerTransition before e after) : after.slots.length ≤ after.limit := by
   cases step with
   | receive => simp_all
+  | invalidPdu => simp_all
   | offer => simpa using bound
   | answer => simpa using bound
   | transmit => exact (List.length_filter_le _ _).trans bound
   | tick => simpa using bound
+  | invalidHeader => simp
+  | close => simp
+  | blocked => exact bound
 
 theorem server_name_monotone (before after : Spec.ServerState) (e : Spec.ServerEvent)
     (step : Spec.ServerTransition before e after) : before.nextName ≤ after.nextName := by
@@ -216,4 +220,3 @@ theorem spec_timeout_preserves_name (slot : Spec.Slot) (now : Nat) :
   cases h : slot.phase <;> simp [Spec.expire, h] <;> split <;> rfl
 
 end Proofs
-
