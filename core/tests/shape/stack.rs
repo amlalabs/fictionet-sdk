@@ -1,0 +1,582 @@
+//! The machines that change the kind of a side. Each names the kind it
+//! needs below and the kind it gives above, so they stack in more than one
+//! order.
+//!
+//! | Machine | Needs below | Gives above |
+//! |---|---|---|
+//! | `Wire` | Frames | Datagrams |
+//! | `Reorder` | Datagrams | Stream |
+//! | `Tunnel` | Stream | Datagrams |
+//! | `Framer` | Stream | Messages |
+//! | `Reply` | Messages | nothing |
+//!
+//! Every one of them hands on the buffer it was handed. A header is taken
+//! off by trimming the buffer and put on by writing into the room in
+//! front of it. The one copy is in `Lengths`, for a body that arrives in
+//! more than one buffer of the stream.
+
+use std::collections::VecDeque;
+
+use fictionet_core::{
+    Buffer, Bytes, Cx, Datagram, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next, NextOf,
+    Out, Output, Rise, Side, Size, Takes, datagrams, frames, messages, stream,
+};
+
+/// How many things a machine keeps before it says it takes nothing.
+pub const CAP: usize = 8;
+/// The room a machine leaves in front of a buffer it makes, for the
+/// headers of the machines below.
+pub const FRONT: usize = 16;
+
+/// The facts of these worlds: the first byte of a stream.
+pub type Note = u8;
+
+pub fn gives(has: bool) -> Gives {
+    if has { Gives::Item } else { Gives::Nothing }
+}
+
+pub fn takes<K>(does: bool) -> Takes<K> {
+    if does { Takes::Next } else { Takes::Nothing }
+}
+
+/// Frames to datagrams and back. A frame is one address byte and the
+/// datagram. It keeps one datagram for the machine above, and gives a
+/// frame that arrives while that one is not yet pulled back to the memory.
+#[derive(Default, Fork)]
+pub struct Wire {
+    #[fork]
+    up: Option<Datagram<u8>>,
+    #[fork]
+    down: VecDeque<Buffer>,
+    /// Frames and datagrams given back to the memory.
+    pub dropped: u64,
+}
+
+impl Machine for Wire {
+    type FromBelow = frames::Up<Note>;
+    type ToBelow = frames::Down;
+    type FromAbove = datagrams::Down<u8>;
+    type ToAbove = datagrams::Up<u8, Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Below(Rise::Item(mut frame)) => match mem.bytes(&frame).first().copied() {
+                Some(addr) if self.up.is_none() => {
+                    frame.skip(1);
+                    self.up = Some(Datagram { addr, data: frame });
+                }
+                _ => {
+                    self.dropped += 1;
+                    mem.free(frame);
+                }
+            },
+            Input::Above(mut datagram) => {
+                if mem.prepend(&mut datagram.data, &[datagram.addr]) {
+                    self.down.push_back(datagram.data);
+                } else {
+                    self.dropped += 1;
+                    mem.free(datagram.data);
+                }
+            }
+            Input::PullUp(_) => {
+                if let Some(datagram) = self.up.take() {
+                    gave = Gave::Up(Rise::Item(datagram));
+                }
+            }
+            Input::PullDown(_) => {
+                if let Some(frame) = self.down.pop_front() {
+                    gave = Gave::Down(frame);
+                }
+            }
+            _ => {}
+        }
+        Output {
+            gave,
+            next: Next {
+                below: Side {
+                    takes: Takes::Next,
+                    gives: gives(!self.down.is_empty()),
+                },
+                above: Side {
+                    takes: takes(self.down.len() < CAP),
+                    gives: gives(self.up.is_some()),
+                },
+                ..Next::IDLE
+            },
+        }
+    }
+}
+
+/// Datagrams to a stream and back. Going up, each datagram is a number and
+/// some bytes: it puts them back in order and hands each buffer on once,
+/// whatever order the datagrams came in and however often. Going down, it
+/// numbers each buffer of the stream and sends it as one datagram.
+#[derive(Default, Fork)]
+pub struct Reorder {
+    want: u32,
+    #[fork]
+    early: VecDeque<(u32, Buffer)>,
+    #[fork]
+    ready: VecDeque<Buffer>,
+    sent: u32,
+    #[fork]
+    out: VecDeque<Datagram<u8>>,
+    peer: u8,
+    /// Datagrams it had seen before.
+    pub repeats: u64,
+    /// Datagrams it had no room for or could not read, and stream buffers
+    /// with no room in front for a number.
+    pub dropped: u64,
+}
+
+impl Reorder {
+    fn accept(&mut self, mem: &mut Mem, mut data: Buffer) {
+        data.skip(4);
+        self.want = self.want.wrapping_add(1);
+        if data.is_empty() {
+            mem.free(data);
+        } else {
+            self.ready.push_back(data);
+        }
+    }
+
+    fn next(&self) -> NextOf<Self> {
+        Next {
+            below: Side {
+                takes: takes(self.ready.len() < CAP),
+                gives: gives(!self.out.is_empty()),
+            },
+            above: Side {
+                takes: takes(self.out.len() < CAP),
+                gives: gives(!self.ready.is_empty()),
+            },
+            ..Next::IDLE
+        }
+    }
+}
+
+impl Machine for Reorder {
+    type FromBelow = datagrams::Up<u8, Note>;
+    type ToBelow = datagrams::Down<u8>;
+    type FromAbove = stream::Down;
+    type ToAbove = stream::Up<Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Below(Rise::Item(Datagram { addr, data })) => {
+                self.peer = addr;
+                let number = mem
+                    .bytes(&data)
+                    .first_chunk::<4>()
+                    .map(|bytes| u32::from_be_bytes(*bytes));
+                match number {
+                    Some(number) if number == self.want => {
+                        self.accept(mem, data);
+                        while self
+                            .early
+                            .front()
+                            .is_some_and(|(early, _)| *early == self.want)
+                        {
+                            if let Some((_, data)) = self.early.pop_front() {
+                                self.accept(mem, data);
+                            }
+                        }
+                    }
+                    Some(number)
+                        if number < self.want
+                            || self.early.iter().any(|(early, _)| *early == number) =>
+                    {
+                        self.repeats += 1;
+                        mem.free(data);
+                    }
+                    Some(number) if self.early.len() < CAP => {
+                        let at = self.early.partition_point(|(early, _)| *early < number);
+                        self.early.insert(at, (number, data));
+                    }
+                    _ => {
+                        self.dropped += 1;
+                        mem.free(data);
+                    }
+                }
+            }
+            Input::PullUp(_) => {
+                if let Some(data) = self.ready.pop_front() {
+                    gave = Gave::Up(Rise::Item(Bytes::Data(data)));
+                }
+            }
+            Input::Above(Bytes::Data(mut data)) => {
+                if mem.prepend(&mut data, &self.sent.to_be_bytes()) {
+                    self.sent = self.sent.wrapping_add(1);
+                    self.out.push_back(Datagram {
+                        addr: self.peer,
+                        data,
+                    });
+                } else {
+                    self.dropped += 1;
+                    mem.free(data);
+                }
+            }
+            Input::PullDown(_) => {
+                if let Some(datagram) = self.out.pop_front() {
+                    gave = Gave::Down(datagram);
+                }
+            }
+            _ => {}
+        }
+        Output {
+            gave,
+            next: self.next(),
+        }
+    }
+}
+
+/// Moves up to `most` bytes from the front of `from` to the back of `to`.
+/// Returns how many it moved.
+fn pour(mem: &mut Mem, to: &mut Buffer, from: &mut Buffer, most: usize) -> usize {
+    let mut moved = 0;
+    while moved < most {
+        let mut chunk = [0u8; 64];
+        let bytes = mem.bytes(from);
+        let count = bytes.len().min(most - moved).min(chunk.len());
+        chunk[..count].copy_from_slice(&bytes[..count]);
+        let wrote = mem.append(to, &chunk[..count]);
+        from.skip(wrote);
+        moved += wrote;
+        if wrote == 0 {
+            break;
+        }
+    }
+    moved
+}
+
+/// The work `Framer` and `Tunnel` share: a stream of things that each
+/// start with a header of `H` bytes whose first two are the length of what
+/// follows.
+///
+/// Going up it owns the stream buffer it was handed until it has read all
+/// of it, and takes no other meanwhile. A body that lies whole in that
+/// buffer is cut out of it and handed on, with no copy. A body that
+/// arrives in more than one buffer is joined in a buffer of its own: a
+/// message is handed up as one buffer, so those bytes are copied once.
+///
+/// Going down it writes the header into the room in front of the buffer
+/// and hands the buffer on.
+#[derive(Fork)]
+pub struct Lengths<const H: usize> {
+    head: [u8; H],
+    have: usize,
+    /// What it was handed and has not read yet.
+    #[fork]
+    rest: Option<Buffer>,
+    /// A body that is being joined.
+    #[fork]
+    body: Option<Buffer>,
+    need: Option<Size>,
+    #[fork]
+    ready: VecDeque<(u8, Buffer)>,
+    #[fork]
+    down: VecDeque<Buffer>,
+    broken: bool,
+    /// The bodies it had to join.
+    pub joined: u64,
+}
+
+impl<const H: usize> Default for Lengths<H> {
+    fn default() -> Self {
+        Lengths {
+            head: [0; H],
+            have: 0,
+            rest: None,
+            body: None,
+            need: None,
+            ready: VecDeque::new(),
+            down: VecDeque::new(),
+            broken: false,
+            joined: 0,
+        }
+    }
+}
+
+impl<const H: usize> Lengths<H> {
+    fn done(&mut self, body: Buffer) {
+        self.ready.push_back((self.head[H - 1], body));
+        self.have = 0;
+    }
+
+    /// Reads on in the buffer it owns, as far as it has room.
+    fn read(&mut self, mem: &mut Mem, cx: &mut Cx) {
+        while !self.broken && self.need.is_none() && self.ready.len() < CAP {
+            let Some(mut data) = self.rest.take() else {
+                return;
+            };
+            if self.have < H {
+                if data.is_empty() {
+                    mem.free(data);
+                    return;
+                }
+                let bytes = mem.bytes(&data);
+                let count = bytes.len().min(H - self.have);
+                self.head[self.have..self.have + count].copy_from_slice(&bytes[..count]);
+                self.have += count;
+                data.skip(count);
+                self.rest = Some(data);
+                continue;
+            }
+            let length = usize::from(u16::from_be_bytes([self.head[0], self.head[1]]));
+            if self.body.is_none() && data.len() >= length {
+                self.rest = if data.len() > length {
+                    let Some(rest) = mem.split(&mut data, length) else {
+                        self.broken = true;
+                        mem.free(data);
+                        return;
+                    };
+                    Some(rest)
+                } else {
+                    None
+                };
+                self.done(data);
+                continue;
+            }
+            if self.body.is_none() {
+                let Some(size) = Size::fitting(FRONT + length) else {
+                    self.broken = true;
+                    mem.free(data);
+                    return;
+                };
+                self.rest = Some(data);
+                self.join(mem, cx, size);
+                continue;
+            }
+            if data.is_empty() {
+                mem.free(data);
+                return;
+            }
+            if let Some(mut body) = self.body.take() {
+                let missing = length - body.len();
+                pour(mem, &mut body, &mut data, missing);
+                if body.len() == length {
+                    self.done(body);
+                } else {
+                    self.body = Some(body);
+                }
+            }
+            self.rest = Some(data);
+        }
+    }
+
+    /// Takes the buffer a body is joined in, or waits for it.
+    fn join(&mut self, mem: &mut Mem, cx: &mut Cx, size: Size) {
+        match cx.alloc(mem, size) {
+            Ok(mut body) => {
+                mem.leave_front(&mut body, FRONT);
+                self.body = Some(body);
+                self.need = None;
+                self.joined += 1;
+            }
+            Err(_) => self.need = Some(size),
+        }
+    }
+
+    fn feed(&mut self, mem: &mut Mem, cx: &mut Cx, data: Buffer) {
+        match self.rest {
+            Some(_) => mem.free(data),
+            None => self.rest = Some(data),
+        }
+        self.read(mem, cx);
+    }
+
+    fn retry(&mut self, mem: &mut Mem, cx: &mut Cx) {
+        if let Some(size) = self.need {
+            self.join(mem, cx, size);
+            self.read(mem, cx);
+        }
+    }
+
+    fn pop(&mut self, mem: &mut Mem, cx: &mut Cx) -> Option<(u8, Buffer)> {
+        let first = self.ready.pop_front();
+        self.read(mem, cx);
+        first
+    }
+
+    fn send(&mut self, mem: &mut Mem, mut buffer: Buffer, header: [u8; H]) {
+        if mem.prepend(&mut buffer, &header) {
+            self.down.push_back(buffer);
+        } else {
+            mem.free(buffer);
+        }
+    }
+
+    fn below(&self) -> Side<Never> {
+        Side {
+            takes: takes(
+                !self.broken
+                    && self.need.is_none()
+                    && self.rest.is_none()
+                    && self.ready.len() < CAP,
+            ),
+            gives: gives(!self.down.is_empty()),
+        }
+    }
+
+    fn above(&self) -> Side<Never> {
+        Side {
+            takes: takes(self.down.len() < CAP),
+            gives: gives(!self.ready.is_empty()),
+        }
+    }
+}
+
+/// A length-prefixed framer: a stream to whole messages and back. A
+/// message on the stream is two bytes of length and then its bytes.
+#[derive(Default, Fork)]
+pub struct Framer {
+    #[fork]
+    pub lengths: Lengths<2>,
+}
+
+impl Machine for Framer {
+    type FromBelow = stream::Up<Note>;
+    type ToBelow = stream::Down;
+    type FromAbove = messages::Down<Buffer>;
+    type ToAbove = messages::Up<Buffer, Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Below(Rise::Item(Bytes::Data(data))) => self.lengths.feed(mem, cx, data),
+            Input::Retry => self.lengths.retry(mem, cx),
+            Input::PullUp(_) => {
+                if let Some((_, message)) = self.lengths.pop(mem, cx) {
+                    gave = Gave::Up(Rise::Item(message));
+                }
+            }
+            Input::Above(message) => {
+                let length = u16::try_from(message.len()).unwrap_or(u16::MAX);
+                self.lengths.send(mem, message, length.to_be_bytes());
+            }
+            Input::PullDown(_) => {
+                if let Some(data) = self.lengths.down.pop_front() {
+                    gave = Gave::Down(Bytes::Data(data));
+                }
+            }
+            _ => {}
+        }
+        Output {
+            gave,
+            next: Next {
+                below: self.lengths.below(),
+                above: self.lengths.above(),
+                ..Next::IDLE
+            },
+        }
+    }
+}
+
+/// A length-prefixed tunnel: a stream to datagrams and back. A datagram on
+/// the stream is two bytes of length, one address byte, and its bytes.
+#[derive(Default, Fork)]
+pub struct Tunnel {
+    #[fork]
+    pub lengths: Lengths<3>,
+}
+
+impl Machine for Tunnel {
+    type FromBelow = stream::Up<Note>;
+    type ToBelow = stream::Down;
+    type FromAbove = datagrams::Down<u8>;
+    type ToAbove = datagrams::Up<u8, Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Below(Rise::Item(Bytes::Data(data))) => self.lengths.feed(mem, cx, data),
+            Input::Retry => self.lengths.retry(mem, cx),
+            Input::PullUp(_) => {
+                if let Some((addr, data)) = self.lengths.pop(mem, cx) {
+                    gave = Gave::Up(Rise::Item(Datagram { addr, data }));
+                }
+            }
+            Input::Above(datagram) => {
+                let [high, low] = u16::try_from(datagram.data.len())
+                    .unwrap_or(u16::MAX)
+                    .to_be_bytes();
+                self.lengths
+                    .send(mem, datagram.data, [high, low, datagram.addr]);
+            }
+            Input::PullDown(_) => {
+                if let Some(data) = self.lengths.down.pop_front() {
+                    gave = Gave::Down(Bytes::Data(data));
+                }
+            }
+            _ => {}
+        }
+        Output {
+            gave,
+            next: Next {
+                below: self.lengths.below(),
+                above: self.lengths.above(),
+                ..Next::IDLE
+            },
+        }
+    }
+}
+
+/// An echo of whole messages: every message it is given, it sends back.
+#[derive(Default, Fork)]
+pub struct Reply {
+    #[fork]
+    out: VecDeque<Buffer>,
+    /// The messages it was given.
+    pub seen: u64,
+}
+
+impl Machine for Reply {
+    type FromBelow = messages::Up<Buffer, Note>;
+    type ToBelow = messages::Down<Buffer>;
+    type FromAbove = messages::Down<Never>;
+    type ToAbove = messages::Up<Never, Note>;
+    type LowerKey = Never;
+    type UpperKey = Never;
+    type Fact = Note;
+
+    fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        let mut gave = Gave::Nothing;
+        match input {
+            Input::Below(Rise::Item(message)) => {
+                self.seen += 1;
+                self.out.push_back(message);
+            }
+            Input::Above(never) => match never {},
+            Input::PullDown(_) => {
+                if let Some(message) = self.out.pop_front() {
+                    gave = Gave::Down(message);
+                }
+            }
+            _ => {}
+        }
+        Output {
+            gave,
+            next: Next {
+                below: Side {
+                    takes: takes(self.out.len() < CAP),
+                    gives: gives(!self.out.is_empty()),
+                },
+                ..Next::IDLE
+            },
+        }
+    }
+}
