@@ -30,6 +30,7 @@ extern crate self as fictionet_core;
 mod driver;
 mod each;
 mod either;
+mod entropy;
 mod fork;
 mod kind;
 mod machine;
@@ -40,6 +41,7 @@ mod then;
 pub use driver::{Driver, lab};
 pub use each::{Among, By, Each, Keys, Maker, Route};
 pub use either::{Arm, Choose, Chosen, Either, Open};
+pub use entropy::{Label, Stream};
 pub use fictionet_derive::Fork;
 pub use fork::{Fork, Forking};
 pub use kind::{

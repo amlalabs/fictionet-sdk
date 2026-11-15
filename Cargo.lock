@@ -767,14 +767,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
-name = "fictionet-buf"
-version = "0.1.0"
-dependencies = [
- "rand_chacha 0.10.0",
- "sha2 0.11.1",
-]
-
-[[package]]
 name = "fictionet-codec"
 version = "0.1.0"
 
@@ -784,6 +776,8 @@ version = "0.1.0"
 dependencies = [
  "divan",
  "fictionet-derive",
+ "rand_chacha 0.10.0",
+ "sha2 0.11.1",
 ]
 
 [[package]]
@@ -845,7 +839,6 @@ dependencies = [
 name = "fictionet-quic"
 version = "0.1.0"
 dependencies = [
- "fictionet-buf",
  "fictionet-core",
 ]
 
@@ -2317,7 +2310,6 @@ name = "smoltcp"
 version = "0.14.0"
 dependencies = [
  "byteorder",
- "fictionet-buf",
  "fictionet-core",
  "rand 0.8.8",
 ]
