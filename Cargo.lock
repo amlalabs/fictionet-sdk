@@ -1373,10 +1373,8 @@ dependencies = [
  "fictionet-derive",
  "fictionet-extras",
  "fictionet-host",
- "fictionet-layer",
  "fictionet-quinn-proto",
  "fictionet-rustls",
- "fictionet-world",
  "getrandom 0.4.3",
  "h2",
  "hickory-proto",
@@ -1461,6 +1459,14 @@ version = "0.0.0"
 dependencies = [
  "fictionet",
  "fictionet-codegen",
+]
+
+[[package]]
+name = "fictionet-core"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-buf",
 ]
 
 [[package]]
@@ -1624,14 +1630,6 @@ name = "fictionet-http2-rules"
 version = "0.1.0"
 
 [[package]]
-name = "fictionet-layer"
-version = "0.1.0"
-dependencies = [
- "fictionet-buf",
- "fictionet-world",
-]
-
-[[package]]
 name = "fictionet-protocols"
 version = "0.1.0"
 dependencies = [
@@ -1639,8 +1637,6 @@ dependencies = [
  "crypto-bigint",
  "ctr",
  "fictionet-buf",
- "fictionet-layer",
- "fictionet-world",
  "hickory-proto",
  "miniz_oxide",
  "p256",
@@ -1710,17 +1706,6 @@ dependencies = [
 [[package]]
 name = "fictionet-tls-rules"
 version = "0.1.0"
-
-[[package]]
-name = "fictionet-world"
-version = "0.1.0"
-dependencies = [
- "fictionet-buf",
- "fictionet-derive",
- "getrandom 0.4.3",
- "libc",
- "web-time",
-]
 
 [[package]]
 name = "filetime"
