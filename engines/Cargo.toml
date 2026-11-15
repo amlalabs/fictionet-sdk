@@ -16,3 +16,6 @@ fictionet-codec = { path = "../codec" }
 fictionet-protocols = { path = "../protocols" }
 fictionet-crypto = { path = "../crypto" }
 smoltcp = { path = "../smoltcp" }
+
+[dev-dependencies]
+rmodbus = "0.13"
