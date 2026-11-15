@@ -46,9 +46,10 @@ impl Id {
             bytes: [0; 20],
             length,
         };
-        for (to, from) in id.bytes.iter_mut().zip(bytes) {
-            *to = *from;
-        }
+        let Some(target) = id.bytes.get_mut(..bytes.len()) else {
+            return Err(Error::Encoding);
+        };
+        target.copy_from_slice(bytes);
         Ok(id)
     }
 
@@ -187,8 +188,10 @@ fn reserve(next: u64) -> Result<(Conn, u64), Error> {
 
 fn equal_token(left: &[u8; 16], right: &[u8; 16]) -> bool {
     let mut difference = 0;
-    for (a, b) in left.iter().zip(right) {
-        difference |= a ^ b;
+    let mut at = 0usize;
+    while at < 16 {
+        difference |= left[at] ^ right[at];
+        at = at.saturating_add(1);
     }
     difference == 0
 }
@@ -286,7 +289,9 @@ pub struct Endpoint<B, A: Aead, H: Hash, R: Random, T: Timers<usize>> {
     received: Vec<Option<Datagram<B>>>,
     send: Vec<Option<Datagram<B>>>,
     next: u64,
-    cursor: usize,
+    event_cursor: usize,
+    connection_cursor: usize,
+    network_cursor: usize,
     now: Time,
     secret: [u8; 32],
     random: R,
@@ -306,11 +311,17 @@ fn decode(bytes: &[u8]) -> Result<Route, Error> {
 
 fn put(out: &mut [u8], at: &mut usize, bytes: &[u8]) -> Result<(), Error> {
     let end = at.checked_add(bytes.len()).ok_or(Error::Encoding)?;
-    out.get_mut(*at..end)
-        .ok_or(Error::Encoding)?
-        .copy_from_slice(bytes);
+    let Some(target) = out.get_mut(*at..end) else {
+        return Err(Error::Encoding);
+    };
+    target.copy_from_slice(bytes);
     *at = end;
     Ok(())
+}
+
+fn next_index(cursor: usize, length: usize) -> (usize, usize) {
+    let at = if cursor < length { cursor } else { 0 };
+    (at, at.saturating_add(1))
 }
 
 fn reset_route(slots: &[Slot], peer: Peer, suffix: [u8; 16]) -> Option<usize> {
@@ -318,7 +329,9 @@ fn reset_route(slots: &[Slot], peer: Peer, suffix: [u8; 16]) -> Option<usize> {
     let mut at = 0usize;
     while at < slots.len() {
         let slot = slots[at];
-        if slot.matches_reset(peer, suffix) { found = Some(at); }
+        if slot.matches_reset(peer, suffix) {
+            found = Some(at);
+        }
         at = at.saturating_add(1);
     }
     found
@@ -331,8 +344,12 @@ fn connection_route(slots: &[Slot], dcid: Id, scid: Id, peer: Peer, long: bool) 
     while at < slots.len() {
         let slot = slots[at];
         let (local, alias) = slot.matches_route(dcid, scid, peer, long);
-        if local { local_match = Some(at); }
-        if alias { alias_match = Some(at); }
+        if local {
+            local_match = Some(at);
+        }
+        if alias {
+            alias_match = Some(at);
+        }
         at = at.saturating_add(1);
     }
     local_match.or(alias_match)
@@ -378,8 +395,11 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         slots
             .try_reserve_exact(settings.capacity)
             .or(Err(Error::Capacity))?;
-        received.try_reserve_exact(settings.capacity).or(Err(Error::Capacity))?;
-        send.try_reserve_exact(settings.capacity).or(Err(Error::Capacity))?;
+        received
+            .try_reserve_exact(settings.capacity)
+            .or(Err(Error::Capacity))?;
+        send.try_reserve_exact(settings.capacity)
+            .or(Err(Error::Capacity))?;
         let mut count = 0usize;
         while count < settings.capacity {
             slots.push(Slot::new());
@@ -395,7 +415,9 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             received,
             send,
             next: 1,
-            cursor: 0,
+            event_cursor: 0,
+            connection_cursor: 0,
+            network_cursor: 0,
             now: Time(0),
             secret,
             random,
@@ -413,8 +435,12 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         if let Some(slot) = self.slots.get_mut(at) {
             slot.advance(signal);
             if matches!(slot.state, State::Vacant | State::Draining) {
-                if let Some(received) = self.received.get_mut(at) { *received = None; }
-                if let Some(send) = self.send.get_mut(at) { *send = None; }
+                if let Some(received) = self.received.get_mut(at) {
+                    *received = None;
+                }
+                if let Some(send) = self.send.get_mut(at) {
+                    *send = None;
+                }
             }
         }
     }
@@ -487,7 +513,9 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
 
     fn reset_match(&self, datagram: &Datagram<B>) -> Option<usize> {
         let bytes = datagram.bytes.as_ref();
-        if bytes.len() < 21 { return None; }
+        if bytes.len() < 21 {
+            return None;
+        }
         let start = bytes.len().checked_sub(16)?;
         let suffix: [u8; 16] = bytes.get(start..)?.try_into().ok()?;
         reset_route(&self.slots, datagram.peer, suffix)
@@ -508,7 +536,13 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         let scid = route.source.of(datagram.bytes.as_ref())?;
         let dcid = Id::new(dcid).ok()?;
         let scid = Id::new(scid).ok()?;
-        connection_route(&self.slots, dcid, scid, datagram.peer, route.first & 128 != 0)
+        connection_route(
+            &self.slots,
+            dcid,
+            scid,
+            datagram.peer,
+            route.first & 128 != 0,
+        )
     }
 
     fn receive_known(
@@ -517,7 +551,9 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         route: Route,
         datagram: Datagram<B>,
     ) -> Result<(), Error> {
-        let slot = self.slots.get_mut(at).ok_or(Error::Encoding)?;
+        let Some(slot) = self.slots.get_mut(at) else {
+            return Err(Error::Encoding);
+        };
         let identity = slot.identity;
         if route.first & 128 != 0 && route.version != identity.version {
             return Err(Error::Encoding);
@@ -554,7 +590,10 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
                     return Err(Error::Encoding);
                 }
                 slot.advance(Signal::Validated);
-                *self.received.get_mut(at).ok_or(Error::Capacity)? = Some(datagram);
+                let Some(place) = self.received.get_mut(at) else {
+                    return Err(Error::Capacity);
+                };
+                *place = Some(datagram);
                 self.timers.set(
                     at,
                     Time(self.now.0.saturating_add(self.settings.request_timeout)),
@@ -564,7 +603,10 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
                 if self.received.get(at).ok_or(Error::Capacity)?.is_some() {
                     return Err(Error::Capacity);
                 }
-                *self.received.get_mut(at).ok_or(Error::Capacity)? = Some(datagram);
+                let Some(place) = self.received.get_mut(at) else {
+                    return Err(Error::Capacity);
+                };
+                *place = Some(datagram);
             }
             _ => return Err(Error::Encoding),
         }
@@ -613,18 +655,31 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             if !initial || bytes.len() < 1200 || dcid.len() < 8 || !route.token.is_empty() {
                 return Err(Error::Encoding);
             }
+            if let Ok(local) = <[u8; 8]>::try_from(dcid) {
+                let issued = u64::from_be_bytes(local);
+                if issued > 0 && issued < self.next {
+                    return Err(Error::Encoding);
+                }
+            }
             State::Pending
         };
         // Negotiation echoes even the maximum invariant identifier lengths.
         if matches!(state, State::Negotiation) {
-            let slot = self.slots.get_mut(at).ok_or(Error::Capacity)?;
+            let Some(slot) = self.slots.get_mut(at) else {
+                return Err(Error::Capacity);
+            };
             slot.state = state;
-            *self.received.get_mut(at).ok_or(Error::Capacity)? = Some(datagram);
+            let Some(place) = self.received.get_mut(at) else {
+                return Err(Error::Capacity);
+            };
+            *place = Some(datagram);
             return Ok(());
         }
         if matches!(state, State::Reset) {
             let original_id = Id::new(dcid)?;
-            let slot = self.slots.get_mut(at).ok_or(Error::Capacity)?;
+            let Some(slot) = self.slots.get_mut(at) else {
+                return Err(Error::Capacity);
+            };
             slot.state = state;
             slot.identity.original_id = original_id;
             slot.identity.peer = datagram.peer;
@@ -646,7 +701,9 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         } else {
             original_id
         };
-        let slot = self.slots.get_mut(at).ok_or(Error::Capacity)?;
+        let Some(slot) = self.slots.get_mut(at) else {
+            return Err(Error::Capacity);
+        };
         *slot = Slot::new();
         slot.state = State::Pending;
         slot.identity = Identity {
@@ -662,7 +719,10 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             self.random.fill(&mut slot.token);
             slot.advance(Signal::Challenge);
         } else {
-            *self.received.get_mut(at).ok_or(Error::Capacity)? = Some(datagram);
+            let Some(place) = self.received.get_mut(at) else {
+                return Err(Error::Capacity);
+            };
+            *place = Some(datagram);
         }
         self.timers.set(
             at,
@@ -676,13 +736,15 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             Command::Accept { conn } => (conn, Signal::Accept),
             Command::Reject { conn } => (conn, Signal::Reject),
         };
-        if let Some(at) = self.find(conn) {
-            if let Some(slot) = self.slots.get(at).copied() {
-                if slot.state == State::Pending && slot.reported {
-                    self.advance(at, signal);
-                    self.timers.cancel(&at);
-                }
-            }
+        let Some(at) = self.find(conn) else {
+            return;
+        };
+        let Some(slot) = self.slots.get(at).copied() else {
+            return;
+        };
+        if slot.state == State::Pending && slot.reported {
+            self.advance(at, signal);
+            self.timers.cancel(&at);
         }
     }
 
@@ -702,14 +764,19 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             }
             return Ok(());
         }
-        let slot = self.slots.get_mut(at).ok_or(Error::Encoding)?;
+        let Some(slot) = self.slots.get_mut(at) else {
+            return Err(Error::Encoding);
+        };
         match input {
             ConnectionInput::Send { datagram, .. } => {
                 if slot.state == State::Active {
                     if self.send.get(at).ok_or(Error::Capacity)?.is_some() {
                         return Err(Error::Capacity);
                     }
-                    *self.send.get_mut(at).ok_or(Error::Capacity)? = Some(datagram);
+                    let Some(place) = self.send.get_mut(at) else {
+                        return Err(Error::Capacity);
+                    };
+                    *place = Some(datagram);
                 }
             }
             ConnectionInput::ResetToken { peer, token, .. } => {
@@ -774,7 +841,12 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
                 put(&mut bytes, &mut length, &tag)?;
             }
             State::Negotiation => {
-                let datagram = self.received.get(at).ok_or(Error::Capacity)?.as_ref().ok_or(Error::Encoding)?;
+                let datagram = self
+                    .received
+                    .get(at)
+                    .ok_or(Error::Capacity)?
+                    .as_ref()
+                    .ok_or(Error::Encoding)?;
                 peer = datagram.peer;
                 let wire = datagram.bytes.as_ref();
                 let route = decode(wire)?;
@@ -804,9 +876,13 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
                 let id = identity.original_id;
                 let token = self.reset_token(id.bytes())?;
                 let prefix = length.checked_sub(16).ok_or(Error::Encoding)?;
-                self.random
-                    .fill(bytes.get_mut(..prefix).ok_or(Error::Encoding)?);
-                let first = bytes.first_mut().ok_or(Error::Encoding)?;
+                let Some(prefix_bytes) = bytes.get_mut(..prefix) else {
+                    return Err(Error::Encoding);
+                };
+                self.random.fill(prefix_bytes);
+                let Some(first) = bytes.first_mut() else {
+                    return Err(Error::Encoding);
+                };
                 *first = (*first & 63) | 64;
                 let mut position = prefix;
                 put(&mut bytes, &mut position, &token)?;
@@ -819,15 +895,6 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             bytes,
             length,
         }))
-    }
-
-    fn next_index(&mut self) -> usize {
-        if self.cursor >= self.slots.len() {
-            self.cursor = 0;
-        }
-        let at = self.cursor;
-        self.cursor = self.cursor.saturating_add(1);
-        at
     }
 }
 
@@ -902,7 +969,8 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<Event
         let mut output = None;
         let mut visited = 0usize;
         while visited < self.slots.len() && output.is_none() {
-            let at = self.next_index();
+            let (at, next) = next_index(self.event_cursor, self.slots.len());
+            self.event_cursor = next;
             let candidate = match self.slots.get(at).copied() {
                 Some(slot) => {
                     let state = slot.state;
@@ -950,21 +1018,24 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<Conne
         let mut output = None;
         let mut visited = 0usize;
         while visited < self.slots.len() && output.is_none() {
-            let at = self.next_index();
+            let (at, next) = next_index(self.connection_cursor, self.slots.len());
+            self.connection_cursor = next;
             if let Some(slot) = self.slots.get(at).copied() {
                 let state = slot.state;
                 let reset_reported = slot.reset_reported;
                 if state == State::Active {
-                    if let Some(received) = self.received.get_mut(at) {
-                    if let Some(datagram) = received.take() {
+                    if let Some(received) = self.received.get_mut(at)
+                        && let Some(datagram) = received.take()
+                    {
                         output = Some(ConnectionOutput::Datagram {
                             conn: slot.identity.conn,
                             datagram,
                         });
                     }
-                    }
                 } else if state == State::Draining && !reset_reported {
-                    if let Some(slot) = self.slots.get_mut(at) { slot.reset_reported = true; }
+                    if let Some(slot) = self.slots.get_mut(at) {
+                        slot.reset_reported = true;
+                    }
                     output = Some(ConnectionOutput::Reset {
                         conn: slot.identity.conn,
                     });
@@ -983,14 +1054,15 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<Netwo
         let mut output = None;
         let mut visited = 0usize;
         while visited < self.slots.len() && output.is_none() {
-            let at = self.next_index();
+            let (at, next) = next_index(self.network_cursor, self.slots.len());
+            self.network_cursor = next;
             let slot = self.slots[at];
             let state = slot.state;
             if state == State::Active {
-                if let Some(send) = self.send.get_mut(at) {
-                    if let Some(datagram) = send.take() {
-                        output = Some(NetworkOutput::Datagram(datagram));
-                    }
+                if let Some(send) = self.send.get_mut(at)
+                    && let Some(datagram) = send.take()
+                {
+                    output = Some(NetworkOutput::Datagram(datagram));
                 }
             } else {
                 match self.control(at) {

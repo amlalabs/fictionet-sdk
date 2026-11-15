@@ -185,6 +185,29 @@ fn identifier_reuse_control_routes_a_late_packet_to_the_wrong_lifetime() -> Resu
 }
 
 #[test]
+fn a_retired_local_identifier_cannot_become_a_new_initial_alias() -> Result<(), Error> {
+    let mut machine = machine(false, 1)?;
+    let (old, id, _) = accept(&mut machine, 1, VERSION_1)?;
+    machine.step(
+        Time(0),
+        &mut FromIter([ConnectionInput::Closed { conn: old }].into_iter()),
+    );
+    for version in [VERSION_1, VERSION_2] {
+        receive(
+            &mut machine,
+            0,
+            peer(2),
+            packet(version, &id, &[81; 8], &[])?,
+        );
+        assert!(Source::<Event>::next(&mut machine).is_none());
+        assert!(Source::<ConnectionOutput<_>>::next(&mut machine).is_none());
+    }
+    let (new, _, _) = accept(&mut machine, 2, VERSION_2)?;
+    assert!(new != old);
+    Ok(())
+}
+
+#[test]
 fn an_initial_alias_cannot_steal_an_issued_identifier() -> Result<(), Error> {
     let mut machine = machine(false, 2)?;
     let future = 2u64.to_be_bytes();
@@ -429,6 +452,75 @@ fn peer_reset_drains_only_its_connection_and_suppresses_queued_sends() -> Result
         matches!(Source::<ConnectionOutput<_>>::next(&mut machine), Some(ConnectionOutput::Datagram { conn, .. }) if conn == second)
     );
     assert!(Source::<ConnectionOutput<_>>::next(&mut machine).is_none());
+    Ok(())
+}
+
+#[test]
+fn each_neighbor_makes_progress_when_both_connections_stay_ready() -> Result<(), Error> {
+    let mut machine = machine(false, 2)?;
+    let (first, first_id, _) = accept(&mut machine, 1, VERSION_1)?;
+    let (second, second_id, _) = accept(&mut machine, 2, VERSION_1)?;
+    for (conn, id, port) in [(first, first_id, 1), (second, second_id, 2)] {
+        receive(&mut machine, 0, peer(port), short(&id, 64)?);
+        machine.step(
+            Time(0),
+            &mut FromIter(
+                [ConnectionInput::Send {
+                    conn,
+                    datagram: Datagram {
+                        peer: peer(port),
+                        bytes: Piece::new(short(&id, 64)?),
+                    },
+                }]
+                .into_iter(),
+            ),
+        );
+    }
+    let mut receive_first = false;
+    let mut receive_second = false;
+    let mut send_first = false;
+    let mut send_second = false;
+    for _ in 0..4 {
+        let Some(ConnectionOutput::Datagram { conn, .. }) =
+            Source::<ConnectionOutput<_>>::next(&mut machine)
+        else {
+            return Err(Error::Encoding);
+        };
+        receive_first |= conn == first;
+        receive_second |= conn == second;
+        let (port, id) = if conn == first {
+            (1, first_id)
+        } else {
+            (2, second_id)
+        };
+        receive(&mut machine, 0, peer(port), short(&id, 64)?);
+        let Some(NetworkOutput::Datagram(datagram)) =
+            Source::<NetworkOutput<_>>::next(&mut machine)
+        else {
+            return Err(Error::Encoding);
+        };
+        send_first |= datagram.peer == peer(1);
+        send_second |= datagram.peer == peer(2);
+        let (conn, id) = if datagram.peer == peer(1) {
+            (first, first_id)
+        } else {
+            (second, second_id)
+        };
+        machine.step(
+            Time(0),
+            &mut FromIter(
+                [ConnectionInput::Send {
+                    conn,
+                    datagram: Datagram {
+                        peer: datagram.peer,
+                        bytes: Piece::new(short(&id, 64)?),
+                    },
+                }]
+                .into_iter(),
+            ),
+        );
+    }
+    assert!(receive_first && receive_second && send_first && send_second);
     Ok(())
 }
 
