@@ -931,46 +931,42 @@ def dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.end
   if self.done
   then ok (core.result.Result.Ok (), self)
   else
-    if self.have = 0#u8
-    then ok (core.result.Result.Ok (), self)
+    if self.have < 2#u8
+    then
+      let e ←
+        core.convert.IntoFrom.into dns_options.Error.Insts.CoreConvertFromFlaw
+          fictionet_codec.error.Flaw.Cut
+      ok (core.result.Result.Err e, { self with done := true })
     else
-      if self.have < 2#u8
+      if self.left != 0#u8
       then
-        let e ←
-          core.convert.IntoFrom.into
-            dns_options.Error.Insts.CoreConvertFromFlaw
-            fictionet_codec.error.Flaw.Cut
-        ok (core.result.Result.Err e, { self with done := true })
+        ok (core.result.Result.Err dns_options.Error.Text,
+          { self with done := true })
       else
-        if self.left != 0#u8
-        then
-          ok (core.result.Result.Err dns_options.Error.Text,
-            { self with done := true })
-        else
-          let o ← lift (Usize.checked_add self.text 2#usize)
-          let r ← core.option.Option.ok_or o dns_options.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  done := true,
-                  out :=
-                    (some
-                      (core.result.Result.Ok
-                      (fictionet_codec.parse.Fed.Last
-                      {
-                        code := self.code,
-                        text := { start := 2#usize, «end» := val }
-                      })))
-              })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame dns_options.Error) residual
-            ok (r1, { self with done := true })
+        let o ← lift (Usize.checked_add self.text 2#usize)
+        let r ← core.option.Option.ok_or o dns_options.Error.Length
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                done := true,
+                out :=
+                  (some
+                    (core.result.Result.Ok
+                    (fictionet_codec.parse.Fed.Last
+                    {
+                      code := self.code,
+                      text := { start := 2#usize, «end» := val }
+                    })))
+            })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r1 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame dns_options.Error) residual
+          ok (r1, { self with done := true })
 
 /-- Trait implementation: [fictionet_dns_dhcp::dns_options::{impl fictionet_codec::parse::Parse<fictionet_dns_dhcp::dns_options::Ede, fictionet_dns_dhcp::dns_options::Error> for fictionet_dns_dhcp::dns_options::ReadEde}]
     Source: 'protocols/src/dns/options.rs', lines 166:0-207:1 -/
