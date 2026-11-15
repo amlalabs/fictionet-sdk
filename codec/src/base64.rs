@@ -36,9 +36,18 @@ pub enum Padding {
 }
 
 fn body(text: &[u8]) -> &[u8] {
-    match text {
-        [body @ .., b'=', b'='] | [body @ .., b'='] => body,
-        _ => text,
+    if text.last() == Some(&b'=') {
+        let padding = if text.len() >= 2 && text.get(text.len().saturating_sub(2)) == Some(&b'=') {
+            2
+        } else {
+            1
+        };
+        match text.get(..text.len().saturating_sub(padding)) {
+            Some(body) => body,
+            None => &[],
+        }
+    } else {
+        text
     }
 }
 
@@ -75,7 +84,11 @@ pub struct Encode<'a> {
 
 impl<'a> Encode<'a> {
     pub const fn new(data: &'a [u8]) -> Self {
-        Self { rest: data, group: [0; 4], at: 4 }
+        Self {
+            rest: data,
+            group: [0; 4],
+            at: 4,
+        }
     }
 
     pub const fn encoded_len(len: usize) -> Option<usize> {
@@ -88,19 +101,29 @@ impl Emit for Encode<'_> {
         let mut written = 0usize;
         for slot in out {
             if self.at >= 4 {
-                let (a, b, c, digits, rest) = match self.rest {
-                    &[a, b, c, ref rest @ ..] => (a, b, c, 4, rest),
-                    &[a, b] => (a, b, 0, 3, &[][..]),
-                    &[a] => (a, 0, 0, 2, &[][..]),
-                    &[] => break,
+                let Some(&a) = self.rest.first() else {
+                    break;
                 };
+                let b = match self.rest.get(1) {
+                    Some(&b) => b,
+                    None => 0,
+                };
+                let c = match self.rest.get(2) {
+                    Some(&c) => c,
+                    None => 0,
+                };
+                let digits = self.rest.len().min(3).saturating_add(1);
                 self.group = [
                     symbol(a >> 2),
                     symbol((a << 4) | (b >> 4)),
-                    if digits > 2 { symbol((b << 2) | (c >> 6)) } else { b'=' },
+                    if digits > 2 {
+                        symbol((b << 2) | (c >> 6))
+                    } else {
+                        b'='
+                    },
                     if digits > 3 { symbol(c) } else { b'=' },
                 ];
-                self.rest = rest;
+                self.rest = crate::parse::rest(self.rest, self.rest.len().min(3));
                 self.at = 0;
             }
             if let Some(&digit) = self.group.get(usize::from(self.at)) {
@@ -127,17 +150,28 @@ impl<'a> Decode<'a> {
             return Err(NotBase64);
         }
         let digits = body(text).len();
-        let left = (digits / 4).saturating_mul(3).saturating_add(match digits % 4 {
-            2 => 1,
-            3 => 2,
-            _ => 0,
-        });
-        Ok(Self { rest: text, bits: 0, have: 0, left })
+        let left = (digits / 4)
+            .saturating_mul(3)
+            .saturating_add(match digits % 4 {
+                2 => 1,
+                3 => 2,
+                _ => 0,
+            });
+        Ok(Self {
+            rest: text,
+            bits: 0,
+            have: 0,
+            left,
+        })
     }
 
-    pub const fn len(&self) -> usize { self.left }
+    pub const fn len(&self) -> usize {
+        self.left
+    }
 
-    pub const fn is_empty(&self) -> bool { self.left == 0 }
+    pub const fn is_empty(&self) -> bool {
+        self.left == 0
+    }
 }
 
 impl Emit for Decode<'_> {
