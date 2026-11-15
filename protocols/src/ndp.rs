@@ -152,12 +152,10 @@ impl Checksum {
             sum: 58,
             high: None,
         };
-        for byte in envelope
-            .source
-            .octets()
-            .into_iter()
-            .chain(envelope.destination.octets())
-        {
+        for byte in envelope.source.octets() {
+            sum.push(byte);
+        }
+        for byte in envelope.destination.octets() {
             sum.push(byte);
         }
         sum
@@ -363,15 +361,19 @@ impl Message {
                 };
             }
             1 => {
-                let valid = match self.option {
+                match self.option {
                     NdOption::SourceLinkLayer(_)
                     | NdOption::TargetLinkLayer(_)
-                    | NdOption::Mtu(_) => byte == 1,
-                    NdOption::PrefixInformation(_) => byte == 4,
-                    _ => byte != 0,
-                };
-                if !valid {
-                    return Err(Error::OptionLength);
+                    | NdOption::Mtu(_)
+                        if byte != 1 =>
+                    {
+                        return Err(Error::OptionLength);
+                    }
+                    NdOption::PrefixInformation(_) if byte != 4 => return Err(Error::OptionLength),
+                    NdOption::RedirectedHeader(_) | NdOption::Unknown { .. } if byte == 0 => {
+                        return Err(Error::OptionLength);
+                    }
+                    _ => {}
                 }
                 self.option_size = usize::from(byte).checked_mul(8).ok_or(Error::Length)?;
                 let end = self
@@ -397,7 +399,10 @@ impl Message {
             at => match &mut self.option {
                 NdOption::SourceLinkLayer(address) | NdOption::TargetLinkLayer(address) => {
                     let index = at.checked_sub(2).ok_or(Error::Length)?;
-                    *address.get_mut(index).ok_or(Error::Length)? = byte;
+                    let Some(slot) = address.get_mut(index) else {
+                        return Err(Error::Length);
+                    };
+                    *slot = byte;
                 }
                 NdOption::PrefixInformation(prefix) => match at {
                     2 => prefix.prefix_len = byte,
@@ -826,6 +831,34 @@ impl Emit for PutOption<'_> {
     }
 }
 
+fn check_reserved(
+    option: NdOption,
+    options: &[u8],
+    at: usize,
+    size: usize,
+    header_length: usize,
+) -> Result<(), Error> {
+    let start = at.checked_sub(header_length).ok_or(Error::Length)?;
+    let end = start.checked_add(size).ok_or(Error::Length)?;
+    let encoded = options.get(start..end).ok_or(Error::Length)?;
+    let reserved = match option {
+        NdOption::PrefixInformation(_) => {
+            if encoded.get(3).ok_or(Error::Cut)? & 0x3f != 0 {
+                return Err(Error::Reserved);
+            }
+            encoded.get(12..16).ok_or(Error::Cut)?
+        }
+        NdOption::RedirectedHeader(_) => encoded.get(2..8).ok_or(Error::Cut)?,
+        NdOption::Mtu(_) => encoded.get(2..4).ok_or(Error::Cut)?,
+        _ => &[],
+    };
+    if reserved.iter().any(|byte| *byte != 0) {
+        Err(Error::Reserved)
+    } else {
+        Ok(())
+    }
+}
+
 /// A whole message encoder, borrowing its encoded options. Options may be
 /// assembled with `PutOption`. The constructor checks every option and
 /// the envelope, and calculates the checksum before writing any bytes.
@@ -894,41 +927,35 @@ impl<'a> PutMessage<'a> {
             .filter(|n| *n <= MAX_MESSAGE)
             .ok_or(Error::Length)?;
         let mut sum = Checksum::new(envelope);
-        for &byte in b.get(..length).ok_or(Error::Length)?.iter().chain(options) {
+        for &byte in b.get(..length).ok_or(Error::Length)? {
+            sum.push(byte);
+        }
+        for &byte in options {
             sum.push(byte);
         }
         b[2..4].copy_from_slice(&sum.finish(total)?.to_be_bytes());
         let mut parser = Message::new(envelope)?;
+        let mut result = Ok(());
         for part in [b.get(..length).ok_or(Error::Length)?, options] {
             let mut piece = Piece::new(part);
-            while !piece.is_empty() {
+            while !piece.is_empty() && result.is_ok() {
                 parser.step(Time(0), &mut piece);
                 if let Some(fed) = parser.next() {
-                    if let Fed::More(Event::Option(option)) = fed? {
-                        let start = parser
-                            .option_start
-                            .checked_sub(length)
-                            .ok_or(Error::Length)?;
-                        let end = start.checked_add(parser.option_size).ok_or(Error::Length)?;
-                        let encoded = options.get(start..end).ok_or(Error::Length)?;
-                        let reserved = match option {
-                            NdOption::PrefixInformation(_) => {
-                                if encoded.get(3).ok_or(Error::Cut)? & 0x3f != 0 {
-                                    return Err(Error::Reserved);
-                                }
-                                encoded.get(12..16).ok_or(Error::Cut)?
-                            }
-                            NdOption::RedirectedHeader(_) => encoded.get(2..8).ok_or(Error::Cut)?,
-                            NdOption::Mtu(_) => encoded.get(2..4).ok_or(Error::Cut)?,
-                            _ => &[],
-                        };
-                        if reserved.iter().any(|byte| *byte != 0) {
-                            return Err(Error::Reserved);
-                        }
-                    }
+                    result = match fed {
+                        Ok(Fed::More(Event::Option(option))) => check_reserved(
+                            option,
+                            options,
+                            parser.option_start,
+                            parser.option_size,
+                            length,
+                        ),
+                        Ok(_) => Ok(()),
+                        Err(error) => Err(error),
+                    };
                 }
             }
         }
+        result?;
         parser.end()?;
         Ok(Self {
             header: b,

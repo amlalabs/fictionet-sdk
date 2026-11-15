@@ -51,14 +51,13 @@ pub struct ReadHeader {
 }
 impl ReadHeader {
     fn byte(&mut self, byte: u8) -> Result<(), Error> {
-        let field = match self.at {
-            0..=1 => &mut self.value.source,
-            2..=3 => &mut self.value.destination,
-            4..=5 => &mut self.value.payload_length,
-            6..=7 => &mut self.value.checksum,
+        match self.at {
+            0..=1 => self.value.source = (self.value.source << 8) | u16::from(byte),
+            2..=3 => self.value.destination = (self.value.destination << 8) | u16::from(byte),
+            4..=5 => self.value.payload_length = (self.value.payload_length << 8) | u16::from(byte),
+            6..=7 => self.value.checksum = (self.value.checksum << 8) | u16::from(byte),
             _ => return Err(Error::Length),
-        };
-        *field = (*field << 8) | u16::from(byte);
+        }
         self.at = self.at.checked_add(1).ok_or(Error::Length)?;
         if usize::from(self.at) == HEADER_LEN {
             self.value.payload_length = self
