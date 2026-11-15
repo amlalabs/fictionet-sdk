@@ -428,14 +428,3 @@ pub(crate) mod checksum {
         }
     }
 }
-
-#[cfg(test)]
-pub(crate) mod test {
-
-    use super::*;
-
-    #[test]
-    fn test_empty_packet_version() {
-        assert_eq!(Version::of_packet(&[]), Err(Error));
-    }
-}

@@ -1,9 +1,11 @@
+# Fictionet's TCP stack over whole IPv4 and IPv6 packets.
+# Forked from smoltcp 0.14.0 under 0BSD; see LICENSE-0BSD.txt.
 [package]
 name = "smoltcp"
 version = "0.14.0"
 edition = "2024"
 rust-version.workspace = true
-description = "Fictionet's TCP sockets over whole IP packets."
+description = "Fictionet's fork of smoltcp, the TCP/IP stack used by Fictionet."
 license = "0BSD"
 publish = false
 autoexamples = false
@@ -12,10 +14,6 @@ autoexamples = false
 unsafe_code = "forbid"
 
 [dependencies]
+managed = { version = "0.8", default-features = false, features = ["alloc"] }
 byteorder = { version = "1.0", default-features = false }
-fictionet-core = { path = "../core" }
 
-[dev-dependencies]
-rand = "0.8"
-fictionet-codec = { path = "../codec" }
-fictionet-protocols = { path = "../protocols" }

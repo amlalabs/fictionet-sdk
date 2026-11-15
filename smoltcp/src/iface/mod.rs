@@ -1,6 +1,7 @@
-//! Explicit TCP context and socket scheduling.
+//! Explicit TCP context and deterministic socket scheduling.
 
 mod context;
 mod socket_set;
-pub use context::{Config, Context, InitialSeq};
-pub use socket_set::{SocketHandle, SocketSet};
+
+pub use self::context::{Config, Context};
+pub use self::socket_set::{SocketHandle, SocketSet};
