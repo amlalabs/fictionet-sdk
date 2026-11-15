@@ -23,7 +23,7 @@ mod new_reno;
 mod rtt;
 mod sent;
 
-use fictionet_core::{AccountId, Backing, Fork, Mem, Time};
+use fictionet_core::{AccountId, Fork, Mem, Time};
 
 pub use bbr::{Bbr, BbrMark, BbrState};
 pub use control::{Controller, Flight, Flown};
@@ -196,10 +196,13 @@ pub enum Error {
 }
 
 /// One value for each packet number space.
-#[derive(Clone, Debug, Fork)]
+#[derive(Debug, Fork)]
 struct Spaces<T> {
+    #[fork]
     initial: T,
+    #[fork]
     handshake: T,
+    #[fork]
     application: T,
 }
 
@@ -222,9 +225,10 @@ impl<T> Spaces<T> {
 }
 
 /// The loss detection state of one space.
-#[derive(Clone, Debug, Fork)]
+#[derive(Debug, Fork)]
 struct Numbers<M> {
     /// sent_packets.
+    #[fork]
     sent: Sent<M>,
     /// The highest packet number sent.
     largest_sent: Option<u64>,
@@ -277,11 +281,12 @@ struct Open {
 ///
 /// Its sent packets are charged to its account. Drop the machine when
 /// that account is closed; closing returns its storage charges.
-#[derive(Clone, Debug, Fork)]
+#[derive(Debug, Fork)]
 pub struct Recovery<C: Controller> {
     role: Role,
     #[fork]
     controller: C,
+    #[fork]
     spaces: Spaces<Numbers<C::Mark>>,
     rtt: Rtt,
     /// loss_detection_timer.
@@ -347,12 +352,7 @@ impl<C: Controller> Recovery<C> {
 
     /// Takes one input at the time `now`, charging sent storage to the
     /// account given at construction. A refused send changes nothing.
-    pub fn step<B: Backing>(
-        &mut self,
-        mem: &mut Mem<B>,
-        now: Time,
-        input: Input,
-    ) -> Result<Output, Error> {
+    pub fn step(&mut self, mem: &mut Mem, now: Time, input: Input) -> Result<Output, Error> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Sent(packet) => self.sent(mem, now, packet)?,
@@ -398,12 +398,7 @@ impl<C: Controller> Recovery<C> {
     }
 
     /// `OnPacketSent`.
-    fn sent<B: Backing>(
-        &mut self,
-        mem: &mut Mem<B>,
-        now: Time,
-        packet: Packet,
-    ) -> Result<(), Error> {
+    fn sent(&mut self, mem: &mut Mem, now: Time, packet: Packet) -> Result<(), Error> {
         let flight = self.flight(None);
         let numbers = self.spaces.get_mut(packet.space);
         if numbers.discarded {
@@ -792,12 +787,7 @@ impl<C: Controller> Recovery<C> {
 
     /// `OnPacketNumberSpaceDiscarded`. What became of the space's packets
     /// and was not yet pulled is forgotten with them.
-    fn discard<B: Backing>(
-        &mut self,
-        mem: &mut Mem<B>,
-        now: Time,
-        space: Space,
-    ) -> Result<(), Error> {
+    fn discard(&mut self, mem: &mut Mem, now: Time, space: Space) -> Result<(), Error> {
         if space == Space::Application {
             return Err(Error::Space);
         }

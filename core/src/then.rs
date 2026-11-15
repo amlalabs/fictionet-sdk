@@ -1,43 +1,56 @@
-//! One machine, then another on the same lower side.
+//! One machine, then another on the same sides.
 
 use fictionet_derive::Fork;
 
-use crate::machine::{Cx, In, Input, Machine, Out, Output};
-use crate::mem::{Backing, Mem};
+use crate::machine::{Cx, In, Input, Machine, Next, Out, Output};
+use crate::mem::Mem;
 
-/// `first` until it says it is finished, then `second` on the same sides.
+/// The first machine until it says it is finished, then a second machine
+/// on the same sides.
 ///
-/// Nothing is replayed at the handover. On a stream, the bytes `first` did
-/// not use were never taken from the machine below, so `second` is lent
-/// exactly the byte after the last one `first` used.
+/// The second machine does not exist until the handover. A function
+/// builds it from the finished first machine, which it is given whole. So
+/// nothing is replayed, and what the first machine was handed and did not
+/// use has one owner at every moment: the first machine until the
+/// handover, and from then on whatever the function did with it. On a
+/// stream, the function moves the unused rest of the first machine's
+/// last buffer into the second machine, which reads it before anything
+/// new from below.
+///
+/// The second machine is started with [`Input::Time`] in the step in
+/// which the first finished.
 #[derive(Debug, Fork)]
-pub struct Then<A, B> {
-    /// The machine that runs first.
+pub struct Then<A, B, F> {
     #[fork]
-    pub first: A,
-    /// The machine that runs after it.
+    first: Option<A>,
     #[fork]
-    pub second: B,
-    handed: bool,
+    second: Option<B>,
+    /// Code, which a fork gets a clone of.
+    make: F,
 }
 
-impl<A, B> Then<A, B> {
-    /// `first`, then `second`.
-    pub fn new(first: A, second: B) -> Self {
+impl<A, B, F> Then<A, B, F> {
+    /// `first`, then the machine `make` builds from it once it finished.
+    pub fn new(first: A, make: F) -> Self {
         Then {
-            first,
-            second,
-            handed: false,
+            first: Some(first),
+            second: None,
+            make,
         }
     }
 
-    /// True once `first` has finished and `second` runs.
-    pub fn handed(&self) -> bool {
-        self.handed
+    /// The first machine, until it has finished.
+    pub fn first(&self) -> Option<&A> {
+        self.first.as_ref()
+    }
+
+    /// The second machine, once the first has finished.
+    pub fn second(&self) -> Option<&B> {
+        self.second.as_ref()
     }
 }
 
-impl<A, B> Machine for Then<A, B>
+impl<A, B, F> Machine for Then<A, B, F>
 where
     A: Machine,
     B: Machine<
@@ -48,6 +61,7 @@ where
             LowerKey = A::LowerKey,
             UpperKey = A::UpperKey,
         >,
+    F: FnMut(A, &Cx) -> B,
 {
     type FromBelow = A::FromBelow;
     type ToBelow = A::ToBelow;
@@ -57,19 +71,24 @@ where
     type UpperKey = A::UpperKey;
     type Fact = A::Fact;
 
-    fn step<Bk: Backing>(&mut self, mem: &mut Mem<Bk>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
-        if self.handed {
-            return self.second.step(mem, cx, input);
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+        if let Some(second) = self.second.as_mut() {
+            return second.step(mem, cx, input);
         }
-        let last = self.first.step(mem, cx, input);
+        let Some(first) = self.first.as_mut() else {
+            return Output::of(Next::IDLE);
+        };
+        let last = first.step(mem, cx, input);
         if !last.next.done {
             return last;
         }
-        self.handed = true;
-        let start = self.second.step(mem, cx, Input::Time);
+        let Some(first) = self.first.take() else {
+            return last;
+        };
+        let second = self.second.insert((self.make)(first, cx));
+        let start = second.step(mem, cx, Input::Time);
         Output {
             gave: last.gave,
-            used: last.used,
             next: start.next,
         }
     }

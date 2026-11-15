@@ -1,5 +1,4 @@
 #![no_std]
-
 //! State machines, the four ways to compose them, and the memory they share.
 //!
 //! A [`Machine`] is a struct and one function, [`Machine::step`]. It has a
@@ -18,6 +17,13 @@
 //! nothing, the machine feeding it keeps its output, and the stop travels
 //! one machine at a time to something that can act on it.
 //!
+//! What crosses a side is handed over. The taker owns it, and a taker that
+//! uses part of a buffer keeps the rest.
+//!
+//! One step is a bounded amount of work. A machine with more to do at the
+//! same time says so and is stepped again, and the [`Driver`] steps the
+//! world until nothing at that time is left to do. Nothing is counted.
+//!
 //! Memory comes from one allocator, [`Mem`], passed into every step. A
 //! [`Driver`] holds the outermost machine and the memory and steps them.
 //!
@@ -27,6 +33,7 @@
 //! the same bytes calls [`Buffer::copy`].
 
 extern crate alloc;
+// The allocator's own tests, inside the crate, use the standard library.
 #[cfg(test)]
 extern crate std;
 
@@ -45,20 +52,15 @@ mod over;
 mod then;
 
 pub use driver::{Driver, lab};
-pub use each::{Among, By, Each, Keys, Maker, Route};
-pub use either::{Arm, Choose, Chosen, Either, Open};
+pub use each::Each;
+pub use either::{Choose, Chosen, Either};
 pub use entropy::{Label, Stream};
 pub use fictionet_derive::Fork;
 pub use fork::{Fork, Forking};
-pub use kind::{
-    Bytes, Datagram, Held, Lossy, Rise, Tells, Told, datagrams, frames, keyed, messages, stream,
-};
+pub use kind::{Bytes, Datagram, Lossy, Rise, Told, datagrams, frames, keyed, messages, stream};
 pub use machine::{
-    Cx, Gave, Gives, In, Input, Machine, Never, Next, NextOf, Out, Output, Side, TURN, Takes, Time,
-    pull,
+    Cx, Gave, Gives, In, Input, Machine, Never, Next, NextOf, Out, Output, Side, Takes, Time, pull,
 };
-pub use mem::{
-    AccountId, Backing, Buffer, Fault, Fixed, Heap, Mem, Packet, Path, Size, Table, View,
-};
+pub use mem::{AccountId, Buffer, Fault, Mem, Packet, Path, Refused, Size, Table, View};
 pub use over::Over;
 pub use then::Then;

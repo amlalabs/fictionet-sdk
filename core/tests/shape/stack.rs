@@ -9,32 +9,33 @@
 //! | `Tunnel` | Stream | Datagrams |
 //! | `Framer` | Stream | Messages |
 //! | `Reply` | Messages | nothing |
+//!
+//! Every one of them hands on the buffer it was handed. A header is taken
+//! off by trimming the buffer and put on by writing into the room in
+//! front of it. The one copy is in `Lengths`, for a body that arrives in
+//! more than one buffer of the stream.
 
 use std::collections::VecDeque;
 
 use fictionet_core::{
-    Backing, Buffer, Bytes, Cx, Datagram, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next,
-    NextOf, Out, Output, Rise, Side, Size, Takes, View, datagrams, frames, messages, stream,
+    Buffer, Bytes, Cx, Datagram, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next, NextOf,
+    Out, Output, Rise, Side, Size, Takes, datagrams, frames, messages, stream,
 };
 
 /// How many things a machine keeps before it says it takes nothing.
 pub const CAP: usize = 8;
 /// The room a machine leaves in front of a buffer it makes, for the
 /// headers of the machines below.
-pub const FRONT: usize = 8;
+pub const FRONT: usize = 16;
 
-/// The facts of these worlds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Note {
-    /// The first byte of a stream.
-    First(u8),
-}
+/// The facts of these worlds: the first byte of a stream.
+pub type Note = u8;
 
-fn gives(has: bool) -> Gives {
+pub fn gives(has: bool) -> Gives {
     if has { Gives::Item } else { Gives::Nothing }
 }
 
-fn takes<K>(does: bool) -> Takes<K> {
+pub fn takes<K>(does: bool) -> Takes<K> {
     if does { Takes::Next } else { Takes::Nothing }
 }
 
@@ -60,7 +61,7 @@ impl Machine for Wire {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(mut frame)) => match mem.bytes(&frame).first().copied() {
@@ -93,9 +94,9 @@ impl Machine for Wire {
             }
             _ => {}
         }
-        Output::gave(
+        Output {
             gave,
-            Next {
+            next: Next {
                 below: Side {
                     takes: Takes::Next,
                     gives: gives(!self.down.is_empty()),
@@ -106,14 +107,14 @@ impl Machine for Wire {
                 },
                 ..Next::IDLE
             },
-        )
+        }
     }
 }
 
 /// Datagrams to a stream and back. Going up, each datagram is a number and
-/// some bytes: it puts them back in order and gives each byte once,
+/// some bytes: it puts them back in order and hands each buffer on once,
 /// whatever order the datagrams came in and however often. Going down, it
-/// cuts the stream into numbered datagrams.
+/// numbers each buffer of the stream and sends it as one datagram.
 #[derive(Default, Fork)]
 pub struct Reorder {
     want: u32,
@@ -125,22 +126,15 @@ pub struct Reorder {
     #[fork]
     out: VecDeque<Datagram<u8>>,
     peer: u8,
-    #[fork]
-    spare: Option<Buffer>,
-    need: Option<Size>,
     /// Datagrams it had seen before.
     pub repeats: u64,
-    /// Datagrams it had no room for or could not read.
+    /// Datagrams it had no room for or could not read, and stream buffers
+    /// with no room in front for a number.
     pub dropped: u64,
 }
 
 impl Reorder {
-    /// The buffers in order and not yet used by the machine above.
-    pub fn ready(&self) -> usize {
-        self.ready.len()
-    }
-
-    fn accept<B: Backing>(&mut self, mem: &mut Mem<B>, mut data: Buffer) {
+    fn accept(&mut self, mem: &mut Mem, mut data: Buffer) {
         data.skip(4);
         self.want = self.want.wrapping_add(1);
         if data.is_empty() {
@@ -157,7 +151,7 @@ impl Reorder {
                 gives: gives(!self.out.is_empty()),
             },
             above: Side {
-                takes: takes(self.out.len() < CAP && self.need.is_none()),
+                takes: takes(self.out.len() < CAP),
                 gives: gives(!self.ready.is_empty()),
             },
             ..Next::IDLE
@@ -174,9 +168,8 @@ impl Machine for Reorder {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
-        let mut used = 0;
         match input {
             Input::Below(Rise::Item(Datagram { addr, data })) => {
                 self.peer = addr;
@@ -215,42 +208,20 @@ impl Machine for Reorder {
                 }
             }
             Input::PullUp(_) => {
-                if let Some(front) = self.ready.front() {
-                    gave = Gave::Up(Rise::Item(Bytes::Lent(front.view())));
+                if let Some(data) = self.ready.pop_front() {
+                    gave = Gave::Up(Rise::Item(Bytes::Data(data)));
                 }
             }
-            Input::UsedAbove(count) => {
-                if let Some(front) = self.ready.front_mut() {
-                    front.skip(count);
-                    if front.is_empty()
-                        && let Some(done) = self.ready.pop_front()
-                    {
-                        mem.free(done);
-                    }
-                }
-            }
-            Input::Above(Bytes::Lent(view)) => {
-                let size = Size::fitting(FRONT + 4 + view.len()).unwrap_or(Size::Large);
-                match self.spare.take().or_else(|| cx.alloc(mem, size)) {
-                    Some(mut data) => {
-                        mem.leave_front(&mut data, FRONT);
-                        mem.append(&mut data, &self.sent.to_be_bytes());
-                        used = mem.append_view(&mut data, view);
-                        self.sent = self.sent.wrapping_add(1);
-                        self.out.push_back(Datagram {
-                            addr: self.peer,
-                            data,
-                        });
-                    }
-                    None => self.need = Some(size),
-                }
-            }
-            Input::Retry => {
-                if let Some(size) = self.need.take() {
-                    self.spare = cx.alloc(mem, size);
-                    if self.spare.is_none() {
-                        self.need = Some(size);
-                    }
+            Input::Above(Bytes::Data(mut data)) => {
+                if mem.prepend(&mut data, &self.sent.to_be_bytes()) {
+                    self.sent = self.sent.wrapping_add(1);
+                    self.out.push_back(Datagram {
+                        addr: self.peer,
+                        data,
+                    });
+                } else {
+                    self.dropped += 1;
+                    mem.free(data);
                 }
             }
             Input::PullDown(_) => {
@@ -262,21 +233,50 @@ impl Machine for Reorder {
         }
         Output {
             gave,
-            used,
             next: self.next(),
         }
     }
 }
 
+/// Moves up to `most` bytes from the front of `from` to the back of `to`.
+/// Returns how many it moved.
+fn pour(mem: &mut Mem, to: &mut Buffer, from: &mut Buffer, most: usize) -> usize {
+    let mut moved = 0;
+    while moved < most {
+        let mut chunk = [0u8; 64];
+        let bytes = mem.bytes(from);
+        let count = bytes.len().min(most - moved).min(chunk.len());
+        chunk[..count].copy_from_slice(&bytes[..count]);
+        let wrote = mem.append(to, &chunk[..count]);
+        from.skip(wrote);
+        moved += wrote;
+        if wrote == 0 {
+            break;
+        }
+    }
+    moved
+}
+
 /// The work `Framer` and `Tunnel` share: a stream of things that each
 /// start with a header of `H` bytes whose first two are the length of what
-/// follows. Going up it reads them out of whatever pieces the stream is
-/// lent in. Going down it writes the header into the room in front of the
-/// buffer and lends the whole.
+/// follows.
+///
+/// Going up it owns the stream buffer it was handed until it has read all
+/// of it, and takes no other meanwhile. A body that lies whole in that
+/// buffer is cut out of it and handed on, with no copy. A body that
+/// arrives in more than one buffer is joined in a buffer of its own: a
+/// message is handed up as one buffer, so those bytes are copied once.
+///
+/// Going down it writes the header into the room in front of the buffer
+/// and hands the buffer on.
 #[derive(Fork)]
 pub struct Lengths<const H: usize> {
     head: [u8; H],
     have: usize,
+    /// What it was handed and has not read yet.
+    #[fork]
+    rest: Option<Buffer>,
+    /// A body that is being joined.
     #[fork]
     body: Option<Buffer>,
     need: Option<Size>,
@@ -285,6 +285,8 @@ pub struct Lengths<const H: usize> {
     #[fork]
     down: VecDeque<Buffer>,
     broken: bool,
+    /// The bodies it had to join.
+    pub joined: u64,
 }
 
 impl<const H: usize> Default for Lengths<H> {
@@ -292,84 +294,119 @@ impl<const H: usize> Default for Lengths<H> {
         Lengths {
             head: [0; H],
             have: 0,
+            rest: None,
             body: None,
             need: None,
             ready: VecDeque::new(),
             down: VecDeque::new(),
             broken: false,
+            joined: 0,
         }
     }
 }
 
 impl<const H: usize> Lengths<H> {
-    fn body<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, size: Size) {
+    fn done(&mut self, body: Buffer) {
+        self.ready.push_back((self.head[H - 1], body));
+        self.have = 0;
+    }
+
+    /// Reads on in the buffer it owns, as far as it has room.
+    fn read(&mut self, mem: &mut Mem, cx: &mut Cx) {
+        while !self.broken && self.need.is_none() && self.ready.len() < CAP {
+            let Some(mut data) = self.rest.take() else {
+                return;
+            };
+            if self.have < H {
+                if data.is_empty() {
+                    mem.free(data);
+                    return;
+                }
+                let bytes = mem.bytes(&data);
+                let count = bytes.len().min(H - self.have);
+                self.head[self.have..self.have + count].copy_from_slice(&bytes[..count]);
+                self.have += count;
+                data.skip(count);
+                self.rest = Some(data);
+                continue;
+            }
+            let length = usize::from(u16::from_be_bytes([self.head[0], self.head[1]]));
+            if self.body.is_none() && data.len() >= length {
+                self.rest = if data.len() > length {
+                    let Some(rest) = mem.split(&mut data, length) else {
+                        self.broken = true;
+                        mem.free(data);
+                        return;
+                    };
+                    Some(rest)
+                } else {
+                    None
+                };
+                self.done(data);
+                continue;
+            }
+            if self.body.is_none() {
+                let Some(size) = Size::fitting(FRONT + length) else {
+                    self.broken = true;
+                    mem.free(data);
+                    return;
+                };
+                self.rest = Some(data);
+                self.join(mem, cx, size);
+                continue;
+            }
+            if data.is_empty() {
+                mem.free(data);
+                return;
+            }
+            if let Some(mut body) = self.body.take() {
+                let missing = length - body.len();
+                pour(mem, &mut body, &mut data, missing);
+                if body.len() == length {
+                    self.done(body);
+                } else {
+                    self.body = Some(body);
+                }
+            }
+            self.rest = Some(data);
+        }
+    }
+
+    /// Takes the buffer a body is joined in, or waits for it.
+    fn join(&mut self, mem: &mut Mem, cx: &mut Cx, size: Size) {
         match cx.alloc(mem, size) {
-            Some(mut body) => {
+            Ok(mut body) => {
                 mem.leave_front(&mut body, FRONT);
                 self.body = Some(body);
                 self.need = None;
+                self.joined += 1;
             }
-            None => self.need = Some(size),
+            Err(_) => self.need = Some(size),
         }
     }
 
-    /// Reads as much of the lent bytes as it has room for. Returns how
-    /// many it used.
-    fn feed<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, mut view: View) -> usize {
-        let mut used = 0;
-        while !self.broken && self.need.is_none() && self.ready.len() < CAP {
-            if self.have < H {
-                let lent = mem.look(view);
-                let count = lent.len().min(H - self.have);
-                let (Some(to), Some(from)) = (
-                    self.head.get_mut(self.have..self.have + count),
-                    lent.get(..count),
-                ) else {
-                    break;
-                };
-                to.copy_from_slice(from);
-                self.have += count;
-                used += count;
-                view = view.skip(count);
-                if self.have < H {
-                    break;
-                }
-            }
-            let Some(length) = self.head.first_chunk::<2>() else {
-                break;
-            };
-            let length = usize::from(u16::from_be_bytes(*length));
-            if self.body.is_none() {
-                match Size::fitting(FRONT + length) {
-                    Some(size) => self.body(mem, cx, size),
-                    None => self.broken = true,
-                }
-            }
-            let Some(body) = self.body.as_mut() else {
-                break;
-            };
-            let count = mem.append_view(body, view.first(length.saturating_sub(body.len())));
-            used += count;
-            view = view.skip(count);
-            if body.len() < length {
-                break;
-            }
-            if let Some(body) = self.body.take() {
-                let last = self.head.last().copied().unwrap_or(0);
-                self.ready.push_back((last, body));
-            }
-            self.have = 0;
+    fn feed(&mut self, mem: &mut Mem, cx: &mut Cx, data: Buffer) {
+        match self.rest {
+            Some(_) => mem.free(data),
+            None => self.rest = Some(data),
         }
-        used
+        self.read(mem, cx);
     }
 
-    fn retry<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
+    fn retry(&mut self, mem: &mut Mem, cx: &mut Cx) {
         if let Some(size) = self.need {
-            self.body(mem, cx, size);
+            self.join(mem, cx, size);
+            self.read(mem, cx);
         }
     }
 
-    fn send<B: Backing>(&mut self, mem: &mut Mem<B>, mut buffer: Buffer, header: [u8; H]) {
+    fn pop(&mut self, mem: &mut Mem, cx: &mut Cx) -> Option<(u8, Buffer)> {
+        let first = self.ready.pop_front();
+        self.read(mem, cx);
+        first
+    }
+
+    fn send(&mut self, mem: &mut Mem, mut buffer: Buffer, header: [u8; H]) {
         if mem.prepend(&mut buffer, &header) {
             self.down.push_back(buffer);
         } else {
@@ -377,24 +414,14 @@ impl<const H: usize> Lengths<H> {
         }
     }
 
-    fn lend(&self) -> Option<Bytes> {
-        self.down.front().map(|front| Bytes::Lent(front.view()))
-    }
-
-    fn lent<B: Backing>(&mut self, mem: &mut Mem<B>, count: usize) {
-        if let Some(front) = self.down.front_mut() {
-            front.skip(count);
-            if front.is_empty()
-                && let Some(done) = self.down.pop_front()
-            {
-                mem.free(done);
-            }
-        }
-    }
-
     fn below(&self) -> Side<Never> {
         Side {
-            takes: takes(!self.broken && self.need.is_none() && self.ready.len() < CAP),
+            takes: takes(
+                !self.broken
+                    && self.need.is_none()
+                    && self.rest.is_none()
+                    && self.ready.len() < CAP,
+            ),
             gives: gives(!self.down.is_empty()),
         }
     }
@@ -412,7 +439,7 @@ impl<const H: usize> Lengths<H> {
 #[derive(Default, Fork)]
 pub struct Framer {
     #[fork]
-    lengths: Lengths<2>,
+    pub lengths: Lengths<2>,
 }
 
 impl Machine for Framer {
@@ -424,14 +451,13 @@ impl Machine for Framer {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
-        let mut used = 0;
         match input {
-            Input::Below(Rise::Item(Bytes::Lent(view))) => used = self.lengths.feed(mem, cx, view),
+            Input::Below(Rise::Item(Bytes::Data(data))) => self.lengths.feed(mem, cx, data),
             Input::Retry => self.lengths.retry(mem, cx),
             Input::PullUp(_) => {
-                if let Some((_, message)) = self.lengths.ready.pop_front() {
+                if let Some((_, message)) = self.lengths.pop(mem, cx) {
                     gave = Gave::Up(Rise::Item(message));
                 }
             }
@@ -440,16 +466,14 @@ impl Machine for Framer {
                 self.lengths.send(mem, message, length.to_be_bytes());
             }
             Input::PullDown(_) => {
-                if let Some(bytes) = self.lengths.lend() {
-                    gave = Gave::Down(bytes);
+                if let Some(data) = self.lengths.down.pop_front() {
+                    gave = Gave::Down(Bytes::Data(data));
                 }
             }
-            Input::UsedBelow(count) => self.lengths.lent(mem, count),
             _ => {}
         }
         Output {
             gave,
-            used,
             next: Next {
                 below: self.lengths.below(),
                 above: self.lengths.above(),
@@ -464,7 +488,7 @@ impl Machine for Framer {
 #[derive(Default, Fork)]
 pub struct Tunnel {
     #[fork]
-    lengths: Lengths<3>,
+    pub lengths: Lengths<3>,
 }
 
 impl Machine for Tunnel {
@@ -476,14 +500,13 @@ impl Machine for Tunnel {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
-        let mut used = 0;
         match input {
-            Input::Below(Rise::Item(Bytes::Lent(view))) => used = self.lengths.feed(mem, cx, view),
+            Input::Below(Rise::Item(Bytes::Data(data))) => self.lengths.feed(mem, cx, data),
             Input::Retry => self.lengths.retry(mem, cx),
             Input::PullUp(_) => {
-                if let Some((addr, data)) = self.lengths.ready.pop_front() {
+                if let Some((addr, data)) = self.lengths.pop(mem, cx) {
                     gave = Gave::Up(Rise::Item(Datagram { addr, data }));
                 }
             }
@@ -495,16 +518,14 @@ impl Machine for Tunnel {
                     .send(mem, datagram.data, [high, low, datagram.addr]);
             }
             Input::PullDown(_) => {
-                if let Some(bytes) = self.lengths.lend() {
-                    gave = Gave::Down(bytes);
+                if let Some(data) = self.lengths.down.pop_front() {
+                    gave = Gave::Down(Bytes::Data(data));
                 }
             }
-            Input::UsedBelow(count) => self.lengths.lent(mem, count),
             _ => {}
         }
         Output {
             gave,
-            used,
             next: Next {
                 below: self.lengths.below(),
                 above: self.lengths.above(),
@@ -532,7 +553,7 @@ impl Machine for Reply {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step<B: Backing>(&mut self, _mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, _mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(message)) => {
@@ -547,15 +568,15 @@ impl Machine for Reply {
             }
             _ => {}
         }
-        Output::gave(
+        Output {
             gave,
-            Next {
+            next: Next {
                 below: Side {
                     takes: takes(self.out.len() < CAP),
                     gives: gives(!self.out.is_empty()),
                 },
                 ..Next::IDLE
             },
-        )
+        }
     }
 }

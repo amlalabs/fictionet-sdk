@@ -1,18 +1,31 @@
 //! Packets through the allocator, measured: through an `Each` to one of
-//! its children and back, and up and down an `Over` of two machines, on
-//! the heap and on fixed memory.
+//! its children and back, and up and down an `Over` of two machines.
 //!
 //! Each world is made and warmed once, outside the measurement, so every
 //! sample is the steady state. Divan reports the packets per second, and
 //! with its allocation profiler the heap allocations of each sample: a
 //! sample is [`PACKETS`] packets, and the steady state makes none.
 
+// The benches use one of the machines of the shape tests, and not the
+// rest.
+#[allow(dead_code)]
+#[path = "../tests/shape/machines.rs"]
+mod machines;
+#[allow(dead_code)]
+#[path = "../tests/shape/stack.rs"]
+mod stack;
+
+use core::marker::PhantomData;
+
 use divan::counter::ItemsCount;
 use divan::{AllocProfiler, Bencher};
 use fictionet_core::{
-    Backing, Buffer, By, Cx, Driver, Each, Gave, Gives, In, Input, Machine, Mem, Never, Next, Out,
-    Output, Over, Rise, Route, Side, Takes, Time, frames, messages,
+    Buffer, Cx, Driver, Each, Gave, Gives, In, Input, Machine, Mem, Never, Next, Out, Output, Over,
+    Rise, Side, Takes, Time, frames, messages,
 };
+
+use machines::Tag;
+use stack::Note;
 
 #[global_allocator]
 static ALLOCATIONS: AllocProfiler = AllocProfiler::system();
@@ -40,23 +53,34 @@ fn side<K>(takes: bool, gives: bool) -> Side<K> {
 }
 
 /// Sends back every frame it is given. It holds one frame at a time and
-/// takes no other until that one is pulled.
-#[derive(Default)]
-struct Turn {
+/// takes no other until that one is pulled. `F` is the facts of the
+/// world it is in, of which it hears none.
+struct Turn<F> {
     held: Option<Buffer>,
     seen: u64,
+    facts: PhantomData<F>,
 }
 
-impl Machine for Turn {
-    type FromBelow = frames::Up<Never>;
+impl<F> Default for Turn<F> {
+    fn default() -> Self {
+        Turn {
+            held: None,
+            seen: 0,
+            facts: PhantomData,
+        }
+    }
+}
+
+impl<F> Machine for Turn<F> {
+    type FromBelow = frames::Up<F>;
     type ToBelow = frames::Down;
     type FromAbove = messages::Down<Never>;
-    type ToAbove = messages::Up<Never, Never>;
+    type ToAbove = messages::Up<Never, F>;
     type LowerKey = Never;
     type UpperKey = Never;
-    type Fact = Never;
+    type Fact = F;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(frame)) => {
@@ -65,7 +89,7 @@ impl Machine for Turn {
                     mem.free(untaken);
                 }
             }
-            Input::Below(Rise::Fact(never)) | Input::Above(never) => match never {},
+            Input::Above(never) => match never {},
             Input::PullDown(_) => {
                 if let Some(frame) = self.held.take() {
                     gave = Gave::Down(frame);
@@ -73,13 +97,13 @@ impl Machine for Turn {
             }
             _ => {}
         }
-        Output::gave(
+        Output {
             gave,
-            Next {
+            next: Next {
                 below: side(self.held.is_none(), self.held.is_some()),
                 ..Next::IDLE
             },
-        )
+        }
     }
 }
 
@@ -102,7 +126,7 @@ impl Machine for Shim {
     type UpperKey = Never;
     type Fact = Never;
 
-    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step(&mut self, mem: &mut Mem, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(mut frame)) => {
@@ -135,43 +159,30 @@ impl Machine for Shim {
             }
             _ => {}
         }
-        Output::gave(
+        Output {
             gave,
-            Next {
+            next: Next {
                 below: side(self.up.is_none(), self.down.is_some()),
                 above: side(self.down.is_none(), self.up.is_some()),
                 ..Next::IDLE
             },
-        )
-    }
-}
-
-type Make = fn(&u8, &Cx) -> Option<Turn>;
-type Children = Each<u8, By<AfterHeader, Make>, Turn>;
-type Stack = Over<Turn, Shim>;
-
-/// The key of a frame: its fifth byte, the first after the header.
-#[derive(Clone, Copy)]
-struct AfterHeader;
-
-impl Route<u8, Rise<Buffer, Never>> for AfterHeader {
-    fn route<B: Backing>(&self, mem: &Mem<B>, up: &Rise<Buffer, Never>) -> Option<u8> {
-        match up {
-            Rise::Item(frame) => mem.bytes(frame).get(HEADER.len()).copied(),
-            Rise::Fact(never) => match *never {},
         }
     }
 }
 
-fn make(_key: &u8, _cx: &Cx) -> Option<Turn> {
+type Make = fn(&u8, &Cx) -> Option<Turn<Note>>;
+/// An echo for each key, over the machine that names a frame's key: its
+/// fifth byte, the first after the header.
+type Children = Over<Each<u8, Turn<Note>, Make>, Tag>;
+/// An echo over the machine that takes the header off and puts it on.
+type Stack = Over<Turn<Never>, Shim>;
+
+fn make(_key: &u8, _cx: &Cx) -> Option<Turn<Note>> {
     Some(Turn::default())
 }
 
 fn children() -> Children {
-    Each::new(By {
-        route: AfterHeader,
-        make: make as Make,
-    })
+    Over::new(Each::new(make as Make).lossy(), Tag::at(HEADER.len()))
 }
 
 fn stack() -> Stack {
@@ -179,7 +190,7 @@ fn stack() -> Stack {
 }
 
 /// One sample of frames: the header, the key of a child, and a payload.
-fn frames() -> Vec<Vec<u8>> {
+fn packets() -> Vec<Vec<u8>> {
     (0..PACKETS)
         .map(|n| {
             let mut frame = HEADER.to_vec();
@@ -192,13 +203,12 @@ fn frames() -> Vec<Vec<u8>> {
 
 /// Sends every frame into the world, one driver step for each, and counts
 /// the bytes that come back.
-fn send<
+fn send<R>(driver: &mut Driver<R>, frames: &[Vec<u8>]) -> usize
+where
     R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
-    B: Backing,
->(
-    driver: &mut Driver<R, B>,
-    frames: &[Vec<u8>],
-) -> usize {
+    R::LowerKey: Copy,
+    R::UpperKey: Copy,
+{
     let mut back = 0usize;
     for frame in frames {
         driver.step(Time(0), [frame.as_slice()], |sent| back += sent.len());
@@ -209,14 +219,13 @@ fn send<
 /// Measures the world in its steady state: one sample's frames go through
 /// it before the first measured sample, so every slab, record and table
 /// row the samples use exists already.
-fn measure<
+fn measure<R>(bencher: Bencher, mut driver: Driver<R>)
+where
     R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
-    B: Backing,
->(
-    bencher: Bencher,
-    mut driver: Driver<R, B>,
-) {
-    let frames = frames();
+    R::LowerKey: Copy,
+    R::UpperKey: Copy,
+{
+    let frames = packets();
     send(&mut driver, &frames);
     bencher
         .counter(ItemsCount::new(PACKETS))
@@ -229,35 +238,18 @@ fn through_an_each_on_the_heap(bencher: Bencher) {
 }
 
 #[divan::bench]
-fn through_an_each_on_fixed_memory(bencher: Bencher) {
-    measure(
-        bencher,
-        Driver::new(children(), Mem::fixed(vec![0u8; MEMORY].into_boxed_slice())),
-    );
-}
-
-#[divan::bench]
 fn up_and_down_an_over_on_the_heap(bencher: Bencher) {
     measure(bencher, Driver::new(stack(), Mem::heap(MEMORY)));
 }
 
-#[divan::bench]
-fn up_and_down_an_over_on_fixed_memory(bencher: Bencher) {
-    measure(
-        bencher,
-        Driver::new(stack(), Mem::fixed(vec![0u8; MEMORY].into_boxed_slice())),
-    );
-}
-
-/// Every frame sent comes back once, unchanged and in order, and the
-/// world then holds nothing.
-fn comes_back<
+/// Every frame sent comes back once, unchanged and in order.
+fn comes_back<R>(driver: &mut Driver<R>)
+where
     R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
-    B: Backing,
->(
-    driver: &mut Driver<R, B>,
-) {
-    let frames = frames();
+    R::LowerKey: Copy,
+    R::UpperKey: Copy,
+{
+    let frames = packets();
     let mut back = Vec::new();
     for frame in &frames {
         driver.step(Time(0), [frame.as_slice()], |sent| back.push(sent.to_vec()));
@@ -270,17 +262,20 @@ fn comes_back<
 /// The measured runs do what they are meant to.
 #[divan::bench(sample_count = 1, sample_size = 1)]
 fn the_measured_runs_are_echoes() {
-    let mut each = Driver::new(children(), Mem::fixed(vec![0u8; MEMORY].into_boxed_slice()));
+    let mut each = Driver::new(children(), Mem::heap(MEMORY));
     comes_back(&mut each);
-    assert_eq!(each.root.len(), CHILDREN as usize);
-    assert_eq!(each.root.dropped + each.root.refused, 0);
+    assert_eq!(each.root.upper.len(), CHILDREN as usize);
+    assert_eq!(each.root.upper.dropped + each.root.upper.refused, 0);
+    assert_eq!(each.root.lower.dropped, 0);
     let seen: u64 = (0..CHILDREN)
-        .filter_map(|key| each.root.get(&key))
+        .filter_map(|key| each.root.upper.get(&key))
         .map(|child| child.seen)
         .sum();
     assert_eq!(seen as usize, PACKETS);
-    let held = each.root.account().map(|account| each.mem.held(account));
-    assert_eq!(held, Some(0), "no child kept a buffer");
+    for key in 0..CHILDREN {
+        let child = each.root.upper.account_of(&key).expect("a child");
+        assert_eq!(each.mem.used(child), 0, "no child kept a buffer");
+    }
 
     let mut over = Driver::new(stack(), Mem::heap(MEMORY));
     comes_back(&mut over);

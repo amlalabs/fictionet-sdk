@@ -25,61 +25,51 @@
 //! Each promise is stated over two sequences. `sent` is what the giving
 //! end was handed, in the order it was handed. `got` is what the taking
 //! end took, in the order it took it.
+//!
+//! Everything that crosses a side is handed over, never lent. The taker
+//! owns what it was given: it keeps it, passes it on, cuts it with
+//! [`Mem::split`] or gives it back to the memory. No byte is copied to be
+//! kept.
+//!
+//! Handing a buffer over does not move its charge. A buffer stays charged
+//! to the account it was taken for until a machine moves it with
+//! [`Mem::adopt`].
 
 use fictionet_derive::Fork;
 
 use crate::machine::Never;
-use crate::mem::{AccountId, Backing, Buffer, Mem, View};
+use crate::mem::{Buffer, Mem, Packet};
 
-/// Something that crosses a side.
-///
-/// It may hold buffers. When it crosses from one account to another, which
-/// happens only at the edge of an `Each` child, its buffers are charged to
-/// the account that now holds them. A machine never does this itself.
-pub trait Held {
-    /// True when the thing is lent, not handed over: the giver keeps the
-    /// bytes, the taker says how many it used, and the rest stays in the
-    /// giver.
-    const LENT: bool = false;
-
-    /// Moves the charge of every buffer this holds to `to`. False, with
-    /// nothing changed, when that account has no room.
-    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool;
-}
-
-/// Something going up that may be a fact of type `F`.
-pub trait Tells<F> {
-    /// The fact, when this is one.
-    fn fact(&self) -> Option<&F>;
-}
-
-/// Something going up a side whose promise allows loss. When it is not
-/// taken it is given back to the memory, and the machine that did so
-/// counts it.
-pub trait Lossy: Held {
+/// Something that can be given back to the memory instead of delivered.
+/// The machine that does so counts it.
+pub trait Lossy {
     /// Gives back the memory this holds. It will not be delivered.
-    fn discard<B: Backing>(self, mem: &mut Mem<B>);
+    fn discard(self, mem: &mut Mem);
 }
 
-impl Held for Buffer {
-    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
-        mem.adopt(self, to)
+impl Lossy for Buffer {
+    fn discard(self, mem: &mut Mem) {
+        mem.free(self);
     }
 }
 
-impl Held for Never {
-    fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
-        match *self {}
+impl<M> Lossy for Packet<M> {
+    fn discard(self, mem: &mut Mem) {
+        self.free(mem);
+    }
+}
+
+impl Lossy for Never {
+    fn discard(self, _mem: &mut Mem) {
+        match self {}
     }
 }
 
 /// Values that hold no buffer.
 macro_rules! holds_nothing {
     ($($plain:ty),*) => {$(
-        impl Held for $plain {
-            fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
-                true
-            }
+        impl Lossy for $plain {
+            fn discard(self, _mem: &mut Mem) {}
         }
     )*};
 }
@@ -111,37 +101,11 @@ pub enum Rise<T, F> {
     Fact(F),
 }
 
-impl<T: Held, F> Held for Rise<T, F> {
-    const LENT: bool = T::LENT;
-
-    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
-        match self {
-            Rise::Item(item) => item.hand(mem, to),
-            Rise::Fact(_) => true,
-        }
-    }
-}
-
-impl<T, F> Tells<F> for Rise<T, F> {
-    fn fact(&self) -> Option<&F> {
-        match self {
-            Rise::Fact(fact) => Some(fact),
-            Rise::Item(_) => None,
-        }
-    }
-}
-
 impl<T: Lossy, F> Lossy for Rise<T, F> {
-    fn discard<B: Backing>(self, mem: &mut Mem<B>) {
+    fn discard(self, mem: &mut Mem) {
         if let Rise::Item(item) = self {
             item.discard(mem);
         }
-    }
-}
-
-impl Lossy for Buffer {
-    fn discard<B: Backing>(self, mem: &mut Mem<B>) {
-        mem.free(self);
     }
 }
 
@@ -155,50 +119,49 @@ pub struct Datagram<Addr> {
     pub data: Buffer,
 }
 
-impl<Addr> Held for Datagram<Addr> {
-    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
-        self.data.hand(mem, to)
-    }
-}
-
 impl<Addr> Lossy for Datagram<Addr> {
-    fn discard<B: Backing>(self, mem: &mut Mem<B>) {
+    fn discard(self, mem: &mut Mem) {
         mem.free(self.data);
     }
 }
 
-/// What a stream lends: some bytes, or one of its two ends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+/// What a stream hands over: some bytes, or one of its two ends.
+#[derive(Debug, PartialEq, Eq, Fork)]
 pub enum Bytes {
-    /// The next bytes of the stream, still held by the giver. The taker
-    /// reads them through the memory and says how many it used. The view
-    /// stays good until the giver hears that count.
-    Lent(View),
+    /// The next bytes of the stream, in a buffer the taker now owns. The
+    /// giver cut it from its own buffers with [`Mem::split`], or handed a
+    /// whole buffer over. A taker that uses only the first of the bytes
+    /// keeps the rest: it is the one owner of what it has not used.
+    Data(#[fork] Buffer),
     /// The stream ended in order. Nothing follows.
     End,
     /// The stream was cut. Nothing follows, and bytes may be missing.
     Reset,
 }
 
-/// Lent bytes stay with the giver, so nothing is charged to the taker.
-impl Held for Bytes {
-    const LENT: bool = true;
-
-    fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
-        true
+impl Lossy for Bytes {
+    fn discard(self, mem: &mut Mem) {
+        if let Bytes::Data(data) = self {
+            mem.free(data);
+        }
     }
 }
 
 /// One thing crossing a keyed side.
 ///
-/// The giver keeps a line per key. It says once, with `Ready`, that a key's
-/// line has something. The taker then pulls that key by name whenever the
-/// machine it keeps for the key takes, and gets `Item` until the line is
-/// empty and it gets `Dry`. After `Dry` the giver says `Ready` again when
-/// the line next has something.
+/// The giver keeps a line per key. It says once, with `Ready`, that a
+/// key's line has something. A taker that takes by key
+/// ([`Takes::Key`](crate::Takes::Key)) then pulls that key by name
+/// whenever it can take for it, and gets `Item` until the line is empty
+/// and it gets `Dry`. After `Dry` the giver says `Ready` again when the
+/// line next has something. A taker told `Ready` owes the giver those
+/// pulls: until it has heard `Dry` it is not told again.
 ///
-/// `Ready`, and a fact at the head of a key's line, are pulled without a
-/// name and are always taken.
+/// A taker that takes the next thing of any key
+/// ([`Takes::Next`](crate::Takes::Next)) is given `Item` with the key the
+/// giver chose, and needs no `Ready`.
+///
+/// `Ready`, and a fact at the head of a key's line, are always taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
 pub enum Told<K, T> {
     /// The key's line has something. A key not seen before is opened.
@@ -209,22 +172,10 @@ pub enum Told<K, T> {
     Dry(K),
 }
 
-impl<K, T: Held> Held for Told<K, T> {
-    const LENT: bool = T::LENT;
-
-    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
-        match self {
-            Told::Item(_, item) => item.hand(mem, to),
-            Told::Ready(_) | Told::Dry(_) => true,
-        }
-    }
-}
-
-impl<K, T: Tells<F>, F> Tells<F> for Told<K, T> {
-    fn fact(&self) -> Option<&F> {
-        match self {
-            Told::Item(_, item) => item.fact(),
-            Told::Ready(_) | Told::Dry(_) => None,
+impl<K, T: Lossy> Lossy for Told<K, T> {
+    fn discard(self, mem: &mut Mem) {
+        if let Told::Item(_, item) = self {
+            item.discard(mem);
         }
     }
 }
@@ -259,19 +210,19 @@ pub mod datagrams {
 
 /// Bytes in order.
 ///
-/// Promise: the bytes used by the taker, joined in the order they were
-/// used, are a prefix of the bytes the far end wrote, each byte once.
+/// Promise: the bytes handed to the taker, joined in the order they were
+/// handed, are a prefix of the bytes the far end wrote, each byte once.
 /// After [`Bytes::End`](super::Bytes::End) the two are equal. After `End`
 /// or [`Bytes::Reset`](super::Bytes::Reset) nothing more is given.
 ///
-/// The side is lent: a taker that uses only part of what it was lent
-/// leaves the rest in the giver.
+/// The bytes are handed over in buffers the taker owns. What the taker
+/// has not used yet stays in the taker.
 pub mod stream {
     use super::{Bytes, Rise};
 
-    /// Lent bytes or an end going up, or a fact of type `F`.
+    /// Bytes or an end going up, or a fact of type `F`.
     pub type Up<F> = Rise<Bytes, F>;
-    /// Lent bytes or an end going down.
+    /// Bytes or an end going down.
     pub type Down = Bytes;
 }
 
@@ -296,7 +247,7 @@ pub mod messages {
 /// upward half of a stream for each key `K`.
 ///
 /// Promise: for each key, the `Item`s given for it keep the promise of the
-/// kind inside. Keys do not wait for each other: a key that is not pulled
+/// kind inside. One key does not wait for another: a key that is not pulled
 /// keeps its line in the giver and the other keys carry on.
 pub mod keyed {
     use super::Told;

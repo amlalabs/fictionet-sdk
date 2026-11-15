@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use core::mem::size_of;
 use core::ops::Range;
 
-use fictionet_core::{AccountId, Backing, Fork, Mem};
+use fictionet_core::{AccountId, Fork, Mem};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum RangeError {
@@ -39,12 +39,12 @@ impl Assembler {
         self.room.saturating_mul(size_of::<Range<usize>>())
     }
 
-    pub(crate) fn clear<B: Backing>(&mut self, mem: &mut Mem<B>) {
+    pub(crate) fn clear(&mut self, mem: &mut Mem) {
         let old = core::mem::replace(self, Self::new(self.account));
         mem.release(old.account, old.charged());
     }
 
-    fn reserve_slot<B: Backing>(&mut self, mem: &mut Mem<B>) -> Result<(), RangeError> {
+    fn reserve_slot(&mut self, mem: &mut Mem) -> Result<(), RangeError> {
         if self.ranges.len() < self.room {
             return self
                 .ranges
@@ -74,11 +74,11 @@ impl Assembler {
     /// Reserve before receiving payload, without changing any ranges.
     /// A following add and front removal needs no further allocation.
     /// Bytes arriving at the front never need a new range.
-    pub(crate) fn reserve<B: Backing>(
+    pub(crate) fn reserve(
         &mut self,
         offset: usize,
         size: usize,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
     ) -> Result<(), RangeError> {
         let end = offset.checked_add(size).ok_or(RangeError::Overflow)?;
         if offset == 0 || size == 0 {
@@ -91,12 +91,7 @@ impl Assembler {
         Ok(())
     }
 
-    fn add<B: Backing>(
-        &mut self,
-        offset: usize,
-        size: usize,
-        mem: &mut Mem<B>,
-    ) -> Result<(), RangeError> {
+    fn add(&mut self, offset: usize, size: usize, mem: &mut Mem) -> Result<(), RangeError> {
         let end = offset.checked_add(size).ok_or(RangeError::Overflow)?;
         if size == 0 {
             return Ok(());
@@ -137,11 +132,11 @@ impl Assembler {
 
     /// Add bytes and consume the resulting contiguous prefix.
     /// A valid range at offset zero succeeds even when the account is full.
-    pub(crate) fn add_then_remove_front<B: Backing>(
+    pub(crate) fn add_then_remove_front(
         &mut self,
         offset: usize,
         size: usize,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
     ) -> Result<usize, RangeError> {
         offset.checked_add(size).ok_or(RangeError::Overflow)?;
         if offset != 0 {

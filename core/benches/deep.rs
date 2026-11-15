@@ -1,22 +1,22 @@
-//! The deepest stack of scenario (h), measured: an echo of messages over a
-//! framer, over a stream made of datagrams, tunnelled inside another
-//! stream made of datagrams, over frames. Six machines up and six down for
-//! every message.
+//! The deepest stack of the shape tests, measured: an echo of messages
+//! over a framer, over a stream made of datagrams, tunnelled inside
+//! another stream made of datagrams, over frames. Six machines up and six
+//! down for every message.
 
 #[path = "../tests/shape/far.rs"]
 mod far;
-// The bench never opens a stream, so the note of a stream's first byte
-// is never made here.
-#[allow(dead_code)]
 #[path = "../tests/shape/stack.rs"]
 mod stack;
 
-use divan::Bencher;
 use divan::counter::{BytesCount, ItemsCount};
-use fictionet_core::{Driver, Heap, Mem, Over, Time};
+use divan::{AllocProfiler, Bencher};
+use fictionet_core::{Driver, Mem, Over, Time};
 
 use far::Far;
 use stack::{Framer, Reorder, Reply, Tunnel, Wire};
+
+#[global_allocator]
+static ALLOCATIONS: AllocProfiler = AllocProfiler::system();
 
 type Deep = Over<Reply, Over<Framer, Over<Reorder, Over<Tunnel, Over<Reorder, Wire>>>>>;
 
@@ -28,7 +28,7 @@ fn main() {
     divan::main();
 }
 
-fn world() -> Driver<Deep, Heap> {
+fn world() -> Driver<Deep> {
     let root = Over::new(
         Reply::default(),
         Over::new(
@@ -73,7 +73,8 @@ fn echo_through_six_machines(bencher: Bencher) {
 }
 
 /// The measured run does what it is meant to: every message is answered
-/// once, in order, by one frame, and no machine dropped anything.
+/// once, in order, by one frame, no machine dropped or copied anything,
+/// and the world then holds nothing.
 #[divan::bench(sample_count = 1, sample_size = 1)]
 fn the_measured_run_is_an_echo() {
     let (mut driver, frames) = (world(), frames());
@@ -90,16 +91,17 @@ fn the_measured_run_is_an_echo() {
     assert_eq!(back, expected);
     assert_eq!(sent, MESSAGES, "one frame out for each message");
     assert_eq!(driver.root.upper.seen as usize, MESSAGES);
+    let framer = &driver.root.lower.upper;
+    let tunnel = &driver.root.lower.lower.lower.upper;
+    assert_eq!((framer.lengths.joined, tunnel.lengths.joined), (0, 0));
     for reorder in [
         &driver.root.lower.lower.upper,
         &driver.root.lower.lower.lower.lower.upper,
     ] {
-        assert_eq!(
-            (reorder.ready(), reorder.repeats, reorder.dropped),
-            (0, 0, 0)
-        );
+        assert_eq!((reorder.repeats, reorder.dropped), (0, 0));
     }
-    let wire = &driver.root.lower.lower.lower.lower.lower;
-    assert_eq!(wire.dropped, 0);
+    assert_eq!(driver.root.lower.lower.lower.lower.lower.dropped, 0);
     assert_eq!(driver.dropped, 0);
+    assert_eq!(driver.mem.used(driver.mem.root()), 0);
+    assert_eq!(driver.mem.audit(), Ok(()));
 }
