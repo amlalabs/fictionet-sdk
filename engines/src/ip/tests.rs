@@ -11,6 +11,7 @@ fn header() -> Header {
         flow_label: 0,
         options: [0; 40],
         options_len: 0,
+        extension_length: 0,
     }
 }
 
@@ -160,7 +161,10 @@ fn accepting_an_overlapping_fragment_breaks_the_reassembly_property() -> Result<
     // The accepting control applies both payloads at their advertised offsets.
     let mut accepted = [0; 24];
     for ((bytes, length), offset) in [(&first, 0usize), (&overlap, 8)] {
-        let payload = bytes.get(34..*length).ok_or(Error::Length)?;
+        let mut piece = Piece::new(bytes.get(..*length).ok_or(Error::Length)?);
+        read(ethernet::Header::parser(), &mut piece)?;
+        read(wire::ReadIpv4::new(), &mut piece)?;
+        let payload = piece.as_ref();
         let end = offset.checked_add(payload.len()).ok_or(Error::Length)?;
         accepted
             .get_mut(offset..end)
@@ -470,6 +474,44 @@ fn every_truncation_is_rejected_without_a_partial_datagram() -> Result<(), Error
         );
         let result: Result<Event<_, 2>, Error> = engine.next().ok_or(Error::Header)?;
         assert!(result.is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn arp_transmission_preserves_the_request_or_reply_and_addresses_the_link() -> Result<(), Error> {
+    for operation in [1, 2] {
+        let packet = arp::Packet {
+            hardware: arp::HARDWARE_ETHERNET,
+            protocol: arp::PROTOCOL_IPV4,
+            hardware_len: 6,
+            protocol_len: 4,
+            operation,
+            sender_mac: [2; 6],
+            sender_ip: [192, 0, 2, 1],
+            target_mac: [4; 6],
+            target_ip: [192, 0, 2, 2],
+        };
+        let mut engine = Ip::<&[u8], _, 1, 2>::new(TimerList::default(), 60, 64)?;
+        engine.step(Time(0), &mut FromIter(core::iter::once(packet)));
+        let result: Result<Frame<_>, Error> = engine.next().ok_or(Error::Header)?;
+        let mut frame = result?;
+        let link = read_source(ethernet::Header::parser(), &mut frame)?;
+        let decoded = read_source(arp::Packet::parser(), &mut frame)?;
+        assert!(decoded == packet, "ARP fields survive Ethernet framing");
+        assert!(link.source == packet.sender_mac);
+        assert!(
+            link.destination
+                == if operation == 1 {
+                    [255; 6]
+                } else {
+                    packet.target_mac
+                }
+        );
+        assert!(
+            frame.next().is_none(),
+            "the frame ends at the end of its ARP message"
+        );
     }
     Ok(())
 }

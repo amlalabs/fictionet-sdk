@@ -42,6 +42,7 @@ pub struct Header {
     pub flow_label: u32,
     pub options: [u8; 40],
     pub options_len: usize,
+    pub extension_length: usize,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -130,7 +131,7 @@ pub struct Frame<B> {
     header: [u8; 74],
     length: usize,
     at: usize,
-    payload: Piece<B>,
+    payload: Option<Piece<B>>,
 }
 
 impl<B: AsRef<[u8]>> Source<u8> for Frame<B> {
@@ -140,7 +141,7 @@ impl<B: AsRef<[u8]>> Source<u8> for Frame<B> {
             self.at = self.at.checked_add(1)?;
             Some(byte)
         } else {
-            self.payload.next()
+            self.payload.as_mut()?.next()
         }
     }
 }
@@ -263,6 +264,7 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
             flow_label: 0,
             options: [0; 40],
             options_len: 0,
+            extension_length: 0,
         };
         let identification;
         let mut offset = 0;
@@ -326,6 +328,7 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
                     _ => None,
                 };
                 if let Some(extension_kind) = extension_kind {
+                    let beginning = bytes.start();
                     match extension(extension_kind, &mut bytes) {
                         Ok(wire::Extension::Fragment {
                             next_header,
@@ -344,7 +347,13 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
                         Ok(
                             wire::Extension::HopByHop { next_header, .. }
                             | wire::Extension::DestinationOptions { next_header, .. },
-                        ) => header.protocol = next_header,
+                        ) => {
+                            header.protocol = next_header;
+                            header.extension_length = bytes
+                                .start()
+                                .saturating_sub(beginning)
+                                .saturating_add(header.extension_length);
+                        }
                         Ok(_) => extensions = false,
                         Err(error) => failure = Some(error),
                     }
@@ -450,14 +459,14 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
             self.timers.cancel(&index);
             match core::mem::replace(state, State::Empty) {
                 State::Gathering { datagram, .. } => {
-                    if matches!(datagram.header.source, Address::V4(_))
-                        && datagram
-                            .len()
-                            .checked_add(20)
-                            .and_then(|n| n.checked_add(datagram.header.options_len))
+                    let overhead = if matches!(datagram.header.source, Address::V4(_)) {
+                        20usize
+                            .checked_add(datagram.header.options_len)
                             .ok_or(Error::Length)?
-                            > 65535
-                    {
+                    } else {
+                        datagram.header.extension_length
+                    };
+                    if datagram.len().checked_add(overhead).ok_or(Error::Length)? > 65535 {
                         Err(Error::Length)
                     } else {
                         self.deliver(datagram, true).map(Some)
@@ -655,7 +664,56 @@ impl<B, T, const D: usize, const F: usize> Source<Result<Frame<B>, Error>> for I
     }
 }
 
+impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> SM<arp::Packet>
+    for Ip<B, T, D, F>
+{
+    fn step<I: Source<arp::Packet>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.frame.is_some() {
+            return None;
+        }
+        if let Some(packet) = inputs.next() {
+            self.frame = Some(self.send_arp(packet));
+            Some(now)
+        } else {
+            None
+        }
+    }
+}
+
 impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, D, F> {
+    fn send_arp(&self, packet: arp::Packet) -> Result<Frame<B>, Error> {
+        let mut header = [0; 74];
+        let destination = if packet.operation == 1 {
+            [255; 6]
+        } else {
+            packet.target_mac
+        };
+        let mut link = ethernet::Header::emitter(
+            &ethernet::Header {
+                source: packet.sender_mac,
+                destination,
+                length_type: 0x0806,
+            },
+            &[],
+        )
+        .map_err(|_| Error::Header)?;
+        let (used, done) = link.emit(&mut header);
+        if !done {
+            return Err(Error::Capacity);
+        }
+        let mut message = arp::Packet::emitter(&packet, &[]).map_err(|_| Error::Header)?;
+        let (count, done) = message.emit(header.get_mut(used..).ok_or(Error::Capacity)?);
+        if !done {
+            return Err(Error::Capacity);
+        }
+        Ok(Frame {
+            header,
+            length: used.checked_add(count).ok_or(Error::Length)?,
+            at: 0,
+            payload: None,
+        })
+    }
+
     fn send(&self, send: Send<B>) -> Result<Frame<B>, Error> {
         let mut header = [0; 74];
         let length_type = match send.header.source {
@@ -702,7 +760,7 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
                 ip.emit(output)
             }
             (Address::V6(source), Address::V6(destination)) => {
-                if send.header.options_len != 0 {
+                if send.header.options_len != 0 || send.header.extension_length != 0 {
                     return Err(Error::Unsupported);
                 }
                 let mut ip = wire::Ipv6::emitter(
@@ -732,7 +790,7 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
             header,
             length: used.checked_add(count).ok_or(Error::Length)?,
             at: 0,
-            payload: send.payload,
+            payload: Some(send.payload),
         })
     }
 }
