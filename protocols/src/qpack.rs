@@ -174,7 +174,7 @@ pub enum Error {
     /// An integer does not fit 64 bits.
     Integer,
     /// The strings of one instruction or field line are longer than the
-    /// position range.
+    /// position range, or the absolute insert count exceeds 64 bits.
     TooLong,
     /// A Huffman-coded string has a bad code or bad padding.
     Huffman,
@@ -220,7 +220,7 @@ impl core::fmt::Display for Error {
         match self {
             Error::Cut => f.write_str("the input ended inside a QPACK value"),
             Error::Integer => f.write_str("an integer too large"),
-            Error::TooLong => f.write_str("string positions exceed their range"),
+            Error::TooLong => f.write_str("a QPACK position or insert count exceeds its range"),
             Error::Huffman => f.write_str("a bad Huffman code"),
             Error::StaticIndex(index) => write!(f, "no static entry {index}"),
             Error::DynamicIndex(index) => write!(f, "no dynamic entry at index {index}"),
@@ -1369,9 +1369,9 @@ impl Slot {
             .len()
             .checked_add(value.len())
             .ok_or(Error::EntryTooLarge)?;
-        let size = u64::try_from(bytes)
-            .ok()
-            .and_then(|bytes| bytes.checked_add(ENTRY_OVERHEAD))
+        let bytes = u64::try_from(bytes).map_err(|_| Error::EntryTooLarge)?;
+        let size = bytes
+            .checked_add(ENTRY_OVERHEAD)
             .ok_or(Error::EntryTooLarge)?;
         if size > capacity {
             return Err(Error::EntryTooLarge);
@@ -1470,8 +1470,11 @@ impl Table {
 
     fn slot(&self, absolute: u64) -> Option<&Slot> {
         let first = self.inserted.checked_sub(self.slots.len() as u64)?;
-        let offset = usize::try_from(absolute.checked_sub(first)?).ok()?;
-        self.slots.get(offset)
+        let relative = absolute.checked_sub(first)?;
+        match usize::try_from(relative) {
+            Ok(offset) => self.slots.get(offset),
+            Err(_) => None,
+        }
     }
 
     /// Sets the capacity and evicts the oldest entries as needed.
@@ -1519,7 +1522,7 @@ impl Table {
 
     fn place(&mut self, slot: Slot) -> Result<u64, Error> {
         let absolute = self.inserted;
-        let inserted = absolute.checked_add(1).ok_or(Error::EntryTooLarge)?;
+        let inserted = absolute.checked_add(1).ok_or(Error::TooLong)?;
         self.slots.try_reserve(1).map_err(|_| Error::Memory)?;
         let size = slot.size();
         self.evict_to(self.capacity.saturating_sub(size));
@@ -2521,6 +2524,24 @@ mod tests {
         for leaf in tree.leaves {
             assert!(leaf.span.end <= wire.len());
         }
+        Ok(())
+    }
+    #[test]
+    fn exhausted_insert_count_preserves_the_table() -> Result<(), Error> {
+        let mut table = Table::new(128);
+        table.set_capacity(128)?;
+        let name = b"name";
+        let value = b"value";
+        table.insert(name, value)?;
+        table.inserted = u64::MAX;
+        let before = (table.len(), table.size(), table.insert_count());
+        assert!(matches!(
+            table.insert(b"other", b"field"),
+            Err(Error::TooLong)
+        ));
+        assert!((table.len(), table.size(), table.insert_count()) == before);
+        let field = table.get(u64::MAX.saturating_sub(1)).ok_or(Error::Text)?;
+        assert!(field.0 == name && field.1 == value);
         Ok(())
     }
 }

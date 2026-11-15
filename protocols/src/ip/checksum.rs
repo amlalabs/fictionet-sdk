@@ -1,61 +1,57 @@
-//! Internet checksums across arbitrary input cuts.
+//! Internet checksums for IP, ICMP and UDP encoders, after RFC 1071.
+//! An odd octet is paired across input cuts and padded only at the end.
 
+/// A one's complement sum and an optional high octet.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Checksum {
     sum: u16,
-    high: Option<u8>,
+    high: u8,
+    odd: bool,
 }
 
 impl Checksum {
     pub const fn new() -> Self {
-        Self { sum: 0, high: None }
+        Self {
+            sum: 0,
+            high: 0,
+            odd: false,
+        }
     }
 
-    /// Include consecutive octets, keeping a final odd octet for the next call.
-    pub fn add(&mut self, mut bytes: &[u8]) {
-        let mut sum = u64::from(self.sum);
-        if let Some(high) = self.high {
-            if let Some((&low, rest)) = bytes.split_first() {
-                sum = sum.saturating_add(u64::from(u16::from_be_bytes([high, low])));
-                bytes = rest;
-                self.high = None;
-            } else {
-                return;
+    /// Include consecutive octets without padding at input cuts.
+    pub fn add(&mut self, bytes: &[u8]) {
+        let mut at = 0usize;
+        while at < bytes.len() {
+            if let Some(byte) = bytes.get(at).copied() {
+                if self.odd {
+                    self.sum = add_word(self.sum, u16::from_be_bytes([self.high, byte]));
+                    self.odd = false;
+                } else {
+                    self.high = byte;
+                    self.odd = true;
+                }
             }
+            at = at.saturating_add(1);
         }
-        let mut words = 0usize;
-        while bytes.len() >= 2 {
-            if let (Some(&high), Some(&low)) = (bytes.first(), bytes.get(1)) {
-                sum = sum.saturating_add(u64::from(u16::from_be_bytes([high, low])));
-            }
-            bytes = fictionet_codec::parse::rest(bytes, 2);
-            words = words.saturating_add(1);
-            if words == 2048 {
-                sum = u64::from(fold(sum));
-                words = 0;
-            }
-        }
-        self.sum = fold(sum);
-        self.high = bytes.first().copied();
     }
 
-    /// Complement the sum after padding an odd final octet with zero.
+    /// Complement the sum after padding a final odd octet with zero.
     pub fn finish(self) -> u16 {
-        let high = match self.high {
-            Some(byte) => u64::from(byte) << 8,
-            None => 0,
+        let sum = if self.odd {
+            add_word(self.sum, u16::from(self.high) << 8)
+        } else {
+            self.sum
         };
-        !fold(u64::from(self.sum).saturating_add(high))
+        !sum
     }
 }
 
-fn fold(mut sum: u64) -> u16 {
-    while sum >> 16 != 0 {
-        sum = (sum & 0xffff).saturating_add(sum >> 16);
-    }
-    sum as u16
+fn add_word(sum: u16, word: u16) -> u16 {
+    let (sum, carry) = sum.overflowing_add(word);
+    sum.wrapping_add(u16::from(carry))
 }
 
+/// Compute the Internet checksum; a correctly checksummed message yields zero.
 pub fn checksum(bytes: &[u8]) -> u16 {
     let mut sum = Checksum::new();
     sum.add(bytes);

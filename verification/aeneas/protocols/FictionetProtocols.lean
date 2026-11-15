@@ -97,14 +97,6 @@ def
   | none => ok none
   | some _ => fail panic
 
-/-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs', lines 709:4-712:28
-    Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
-    Visibility: public -/
-@[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
-axiom core.result.Result.ok
-  {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
-
 /-- [alloc::collections::TryReserveError]
     Source: '/rustc/library/alloc/src/collections/mod.rs', lines 71:0-71:26
     Name pattern: [alloc::collections::TryReserveError]
@@ -207,31 +199,6 @@ inductive fictionet_codec.parse.Fed (T : Type _) where
 | More : T → fictionet_codec.parse.Fed T
 | Last : T → fictionet_codec.parse.Fed T
 
-/-- [fictionet_codec::parse::Span]
-    Source: 'codec/src/parse.rs', lines 44:0-44:15
-    Name pattern: [fictionet_codec::parse::Span]
-    Visibility: public -/
-@[rust_type "fictionet_codec::parse::Span"]
-structure fictionet_codec.parse.Span where
-  start : Std.Usize
-  «end» : Std.Usize
-
-/-- [fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY]
-    Source: 'codec/src/parse.rs', lines 50:4-50:25
-    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY]
-    Visibility: public -/
-@[global_simps, irreducible, rust_const
-  "fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY"]
-def fictionet_codec.parse.Span.EMPTY : fictionet_codec.parse.Span :=
-  { start := 0#usize, «end» := 0#usize }
-
-/-- [fictionet_core::Time]
-    Source: 'core/src/lib.rs', lines 16:0-16:15
-    Name pattern: [fictionet_core::Time]
-    Visibility: public -/
-@[reducible, rust_type "fictionet_core::Time"]
-def fictionet_core.Time := Std.U64
-
 /-- Trait declaration: [fictionet_core::Source]
     Source: 'core/src/lib.rs', lines 19:0-19:19
     Name pattern: [fictionet_core::Source]
@@ -239,6 +206,13 @@ def fictionet_core.Time := Std.U64
 @[rust_trait "fictionet_core::Source"]
 structure fictionet_core.Source (Self : Type _) (T : Type _) where
   next : Self → Result ((Option T) × Self)
+
+/-- [fictionet_core::Time]
+    Source: 'core/src/lib.rs', lines 16:0-16:15
+    Name pattern: [fictionet_core::Time]
+    Visibility: public -/
+@[reducible, rust_type "fictionet_core::Time"]
+def fictionet_core.Time := Std.U64
 
 /-- Trait declaration: [fictionet_core::SM]
     Source: 'core/src/lib.rs', lines 24:0-24:15
@@ -249,6 +223,85 @@ structure fictionet_core.SM (Self : Type _) (T : Type _) where
   step : forall {I : Type} (SourceInst : fictionet_core.Source I T), Self →
     fictionet_core.Time → I → Result ((Option fictionet_core.Time) × Self
     × I)
+
+/-- [fictionet_codec::parse::Span]
+    Source: 'codec/src/parse.rs', lines 44:0-44:15
+    Name pattern: [fictionet_codec::parse::Span]
+    Visibility: public -/
+@[rust_type "fictionet_codec::parse::Span"]
+structure fictionet_codec.parse.Span where
+  start : Std.Usize
+  «end» : Std.Usize
+
+/-- [fictionet_codec::view::Place]
+    Source: 'codec/src/view.rs', lines 96:0-96:20
+    Name pattern: [fictionet_codec::view::Place]
+    Visibility: public -/
+@[rust_type "fictionet_codec::view::Place"]
+structure fictionet_codec.view.Place where
+  input : Slice Std.U8
+  fed : Std.Usize
+  «at» : fictionet_codec.parse.Span
+
+/-- [fictionet_codec::view::Value]
+    Source: 'codec/src/view.rs', lines 18:0-18:18
+    Name pattern: [fictionet_codec::view::Value]
+    Visibility: public -/
+@[discriminant isize, rust_type "fictionet_codec::view::Value"]
+inductive fictionet_codec.view.Value where
+| Number : Std.U128 → fictionet_codec.view.Value
+| Bits : Std.U64 → Std.U32 → Std.U32 → fictionet_codec.view.Value
+| Flag : Bool → fictionet_codec.view.Value
+| Word : Str → fictionet_codec.view.Value
+| Bytes : Slice Std.U8 → fictionet_codec.view.Value
+| Text : Slice Std.U8 → fictionet_codec.view.Value
+| Missing : fictionet_codec.view.Value
+
+/-- [fictionet_codec::view::Name]
+    Source: 'codec/src/view.rs', lines 9:0-9:13
+    Name pattern: [fictionet_codec::view::Name]
+    Visibility: public -/
+@[discriminant isize, rust_type "fictionet_codec::view::Name"]
+inductive fictionet_codec.view.Name where
+| Is : Str → fictionet_codec.view.Name
+| Nth : Std.Usize → fictionet_codec.view.Name
+
+/-- Trait declaration: [fictionet_codec::view::View]
+    Source: 'codec/src/view.rs', lines 45:0-45:14
+    Name pattern: [fictionet_codec::view::View]
+    Visibility: public -/
+@[rust_trait "fictionet_codec::view::View"]
+structure fictionet_codec.view.View (Self : Type _) where
+  «open» : Self → fictionet_codec.view.Name → fictionet_codec.parse.Span
+    → Result Self
+  field : Self → fictionet_codec.view.Name → fictionet_codec.parse.Span →
+    fictionet_codec.view.Value → Result Self
+  close : Self → Result Self
+
+/-- Trait declaration: [fictionet_codec::parse::Parse]
+    Source: 'codec/src/parse.rs', lines 33:0-33:69
+    Name pattern: [fictionet_codec::parse::Parse]
+    Visibility: public -/
+@[rust_trait "fictionet_codec::parse::Parse"
+  (parentClauses := ["fictionet_coreSMSelfU8Inst", "fictionet_coreSourceSelfResultFedSelf_ErrorInst"])]
+structure fictionet_codec.parse.Parse (Self : Type _) (Self_Out : Type _)
+  (Self_Error : Type _) where
+  fictionet_coreSMSelfU8Inst : fictionet_core.SM Self Std.U8
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst : fictionet_core.Source Self
+    (core.result.Result (fictionet_codec.parse.Fed Self_Out) Self_Error)
+  «end» : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  reset : Self → Result Self
+  «show» : forall {V : Type} (viewViewInst : fictionet_codec.view.View V),
+    Self → Self_Out → fictionet_codec.view.Place → V → Result V
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY]
+    Source: 'codec/src/parse.rs', lines 50:4-50:25
+    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY]
+    Visibility: public -/
+@[global_simps, irreducible, rust_const
+  "fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY"]
+def fictionet_codec.parse.Span.EMPTY : fictionet_codec.parse.Span :=
+  { start := 0#usize, «end» := 0#usize }
 
 /-- [fictionet_protocols::hpack::Literal]
     Source: 'protocols/src/hpack.rs', lines 117:0-120:1
@@ -1130,26 +1183,27 @@ def
 }
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}]
-    Source: 'protocols/src/qpack.rs', lines 1374:22-1374:63 -/
+    Source: 'protocols/src/qpack.rs', lines 1372:49-1372:73 -/
 @[reducible]
 def qpack.Slot.new.closure := Unit
 
-/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}}::call_once]:
-    Source: 'protocols/src/qpack.rs', lines 1374:22-1374:63 -/
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}}::call_once]:
+    Source: 'protocols/src/qpack.rs', lines 1372:49-1372:73 -/
 def
-  qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
-  (c : qpack.Slot.new.closure) (tupled_args : Std.U64) :
-  Result (Option Std.U64)
+  qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
+  (c : qpack.Slot.new.closure) (tupled_args : core.num.error.TryFromIntError) :
+  Result qpack.Error
   := do
-  ok (U64.checked_add tupled_args qpack.ENTRY_OVERHEAD)
+  ok qpack.Error.EntryTooLarge
 
-/-- Trait implementation: [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}}]
-    Source: 'protocols/src/qpack.rs', lines 1374:22-1374:63 -/
+/-- Trait implementation: [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}}]
+    Source: 'protocols/src/qpack.rs', lines 1372:49-1372:73 -/
 @[reducible]
-def qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 :
-  core.ops.function.FnOnce qpack.Slot.new.closure Std.U64 (Option Std.U64) := {
+def qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+  : core.ops.function.FnOnce qpack.Slot.new.closure
+  core.num.error.TryFromIntError qpack.Error := {
   call_once :=
-    qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+    qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
 }
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new]:
@@ -1166,54 +1220,60 @@ def qpack.Slot.new
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let r1 ← U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from val
-    let o1 ← core.result.Result.ok r1
-    let o2 ←
-      core.option.Option.and_then
-        qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 o1
-        ()
-    let r2 ← core.option.Option.ok_or o2 qpack.Error.EntryTooLarge
+    let r2 ←
+      core.result.Result.map_err
+        qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+        r1 ()
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      if val1 > capacity
-      then ok (core.result.Result.Err qpack.Error.EntryTooLarge)
-      else
-        let i2 := Slice.len «name»
-        let (r3, owned_name) ←
-          alloc.vec.Vec.try_reserve_exact alloc.alloc.Global (alloc.vec.Vec.new
-            Std.U8) i2
-        let r4 ←
-          core.result.Result.map_err
-            qpack.Slot.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
-            r3 ()
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r4
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let i3 := Slice.len value
-          let (r5, owned_value) ←
+      let o1 ← lift (U64.checked_add val1 qpack.ENTRY_OVERHEAD)
+      let r3 ← core.option.Option.ok_or o1 qpack.Error.EntryTooLarge
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        if val2 > capacity
+        then ok (core.result.Result.Err qpack.Error.EntryTooLarge)
+        else
+          let i2 := Slice.len «name»
+          let (r4, owned_name) ←
             alloc.vec.Vec.try_reserve_exact alloc.alloc.Global
-              (alloc.vec.Vec.new Std.U8) i3
-          let r6 ←
+              (alloc.vec.Vec.new Std.U8) i2
+          let r5 ←
             core.result.Result.map_err
-              qpack.Slot.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
-              r5 ()
-          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r6
+              qpack.Slot.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
+              r4 ()
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r5
           match cf3 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            let owned_name1 ←
-              alloc.vec.Vec.extend_from_slice core.clone.CloneU8 owned_name
-                «name»
-            let owned_value1 ←
-              alloc.vec.Vec.extend_from_slice core.clone.CloneU8 owned_value
-                value
-            ok (core.result.Result.Ok
-              { «name» := owned_name1, value := owned_value1 })
+            let i3 := Slice.len value
+            let (r6, owned_value) ←
+              alloc.vec.Vec.try_reserve_exact alloc.alloc.Global
+                (alloc.vec.Vec.new Std.U8) i3
+            let r7 ←
+              core.result.Result.map_err
+                qpack.Slot.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
+                r6 ()
+            let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r7
+            match cf4 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let owned_name1 ←
+                alloc.vec.Vec.extend_from_slice core.clone.CloneU8 owned_name
+                  «name»
+              let owned_value1 ←
+                alloc.vec.Vec.extend_from_slice core.clone.CloneU8 owned_value
+                  value
+              ok (core.result.Result.Ok
+                { «name» := owned_name1, value := owned_value1 })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                qpack.Slot (core.convert.FromSame qpack.Error) residual
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               qpack.Slot (core.convert.FromSame qpack.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            qpack.Slot (core.convert.FromSame qpack.Error) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          qpack.Slot (core.convert.FromSame qpack.Error) residual
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         qpack.Slot (core.convert.FromSame qpack.Error) residual
@@ -1242,7 +1302,7 @@ structure qpack.Table where
   inserted : Std.U64
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::slot]:
-    Source: 'protocols/src/qpack.rs', lines 1471:4-1475:5 -/
+    Source: 'protocols/src/qpack.rs', lines 1471:4-1478:5 -/
 def qpack.Table.slot
   (self : qpack.Table) (absolute : Std.U64) : Result (Option qpack.Slot) := do
   let i ← alloc.collections.vec_deque.VecDeque.len self.slots
@@ -1256,14 +1316,10 @@ def qpack.Table.slot
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let r ← Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from val1
-      let o2 ← core.result.Result.ok r
-      let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        alloc.collections.vec_deque.VecDeque.get self.slots val2
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          qpack.Slot residual
+      match r with
+      | core.result.Result.Ok offset =>
+        alloc.collections.vec_deque.VecDeque.get self.slots offset
+      | core.result.Result.Err _ => ok none
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
         qpack.Slot residual
@@ -1304,7 +1360,7 @@ def qpack.Table.back
       Std.U64 residual
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::evict_to]: loop body 0:
-    Source: 'protocols/src/qpack.rs', lines 1488:8-1495:5 -/
+    Source: 'protocols/src/qpack.rs', lines 1491:8-1498:5 -/
 @[rust_loop_body]
 def qpack.Table.evict_to_loop.body
   (room : Std.U64) (self : qpack.Table) :
@@ -1326,7 +1382,7 @@ def qpack.Table.evict_to_loop.body
       self.inserted))
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::evict_to]: loop 0:
-    Source: 'protocols/src/qpack.rs', lines 1488:8-1495:5 -/
+    Source: 'protocols/src/qpack.rs', lines 1491:8-1498:5 -/
 @[rust_loop]
 def qpack.Table.evict_to_loop
   (self : qpack.Table) (room : Std.U64) :
@@ -1338,14 +1394,14 @@ def qpack.Table.evict_to_loop
     self
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::evict_to]:
-    Source: 'protocols/src/qpack.rs', lines 1487:4-1495:5 -/
+    Source: 'protocols/src/qpack.rs', lines 1490:4-1498:5 -/
 def qpack.Table.evict_to
   (self : qpack.Table) (room : Std.U64) : Result qpack.Table := do
   let (vd, i, i1, i2, i3) ← qpack.Table.evict_to_loop self room
   ok { slots := vd, size := i, capacity := i1, maximum := i2, inserted := i3 }
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::set_capacity]:
-    Source: 'protocols/src/qpack.rs', lines 1478:4-1485:5
+    Source: 'protocols/src/qpack.rs', lines 1481:4-1488:5
     Visibility: public -/
 def qpack.Table.set_capacity
   (self : qpack.Table) (capacity : Std.U64) :
@@ -1358,12 +1414,12 @@ def qpack.Table.set_capacity
     ok (core.result.Result.Ok (), self1)
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{closure}]
-    Source: 'protocols/src/qpack.rs', lines 1523:42-1523:59 -/
+    Source: 'protocols/src/qpack.rs', lines 1526:42-1526:59 -/
 @[reducible]
 def qpack.Table.place.closure := Unit
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{closure}}::call_once]:
-    Source: 'protocols/src/qpack.rs', lines 1523:42-1523:59 -/
+    Source: 'protocols/src/qpack.rs', lines 1526:42-1526:59 -/
 def
   qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
   (c : qpack.Table.place.closure)
@@ -1373,7 +1429,7 @@ def
   ok qpack.Error.Memory
 
 /-- Trait implementation: [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{closure}}]
-    Source: 'protocols/src/qpack.rs', lines 1523:42-1523:59 -/
+    Source: 'protocols/src/qpack.rs', lines 1526:42-1526:59 -/
 @[reducible]
 def
   qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
@@ -1384,13 +1440,13 @@ def
 }
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place]:
-    Source: 'protocols/src/qpack.rs', lines 1520:4-1530:5 -/
+    Source: 'protocols/src/qpack.rs', lines 1523:4-1533:5 -/
 def qpack.Table.place
   (self : qpack.Table) (slot : qpack.Slot) :
   Result ((core.result.Result Std.U64 qpack.Error) × qpack.Table)
   := do
   let o ← lift (U64.checked_add self.inserted 1#u64)
-  let r ← core.option.Option.ok_or o qpack.Error.EntryTooLarge
+  let r ← core.option.Option.ok_or o qpack.Error.TooLong
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
@@ -1423,7 +1479,7 @@ def qpack.Table.place
     ok (r1, self)
 
 /-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::insert]:
-    Source: 'protocols/src/qpack.rs', lines 1498:4-1501:5
+    Source: 'protocols/src/qpack.rs', lines 1501:4-1504:5
     Visibility: public -/
 def qpack.Table.insert
   (self : qpack.Table) («name» : Slice Std.U8) (value : Slice Std.U8) :
@@ -1991,6 +2047,21 @@ inductive quic.Error where
 | Length : quic.Error
 | Parameter : quic.Error
 
+/-- [fictionet_protocols::quic::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_protocols::quic::Error}::from]:
+    Source: 'protocols/src/quic.rs', lines 487:4-489:5
+    Visibility: public -/
+def quic.Error.Insts.CoreConvertFromFlaw.from
+  (error : fictionet_codec.error.Flaw) : Result quic.Error := do
+  ok (quic.Error.Shape error)
+
+/-- Trait implementation: [fictionet_protocols::quic::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_protocols::quic::Error}]
+    Source: 'protocols/src/quic.rs', lines 486:0-490:1 -/
+@[reducible]
+def quic.Error.Insts.CoreConvertFromFlaw : core.convert.From quic.Error
+  fictionet_codec.error.Flaw := {
+  «from» := quic.Error.Insts.CoreConvertFromFlaw.from
+}
+
 /-- [fictionet_protocols::quic::AckRange]
     Source: 'codec/src/layout.rs', lines 926:8-928:9; this code is generated from a macro invocation at: 'protocols/src/quic.rs', lines 492:0-492:61
     Visibility: public -/
@@ -2077,6 +2148,22 @@ structure quic.ReadPacketNumber where
   len : Std.U8
   out : Option (core.result.Result (fictionet_codec.parse.Fed
     quic.PacketNumber) quic.Error)
+
+/-- [fictionet_protocols::quic::{fictionet_protocols::quic::PacketNumber}::parser]:
+    Source: 'protocols/src/quic.rs', lines 782:4-792:5
+    Visibility: public -/
+def quic.PacketNumber.parser
+  (len : Std.U8) :
+  Result (core.result.Result quic.ReadPacketNumber quic.Error)
+  := do
+  if len = 0#u8
+  then ok (core.result.Result.Err quic.Error.PacketNumber)
+  else
+    if len > 4#u8
+    then ok (core.result.Result.Err quic.Error.PacketNumber)
+    else
+      ok (core.result.Result.Ok
+        { value := 0#u32, «have» := 0#u8, len, out := none })
 
 /-- [fictionet_protocols::quic::{fictionet_protocols::quic::ReadPacketNumber}::byte]:
     Source: 'protocols/src/quic.rs', lines 808:4-819:5 -/
@@ -2177,6 +2264,83 @@ def quic.ReadPacketNumber.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
     Std.U8) => quic.ReadPacketNumber.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourcePU8Inst
+}
+
+/-- [fictionet_protocols::quic::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_protocols::quic::PacketNumber>, fictionet_protocols::quic::Error>> for fictionet_protocols::quic::ReadPacketNumber}::next]:
+    Source: 'protocols/src/quic.rs', lines 848:4-850:5
+    Visibility: public -/
+def
+  quic.ReadPacketNumber.Insts.Fictionet_coreSourceResultFedPacketNumberError.next
+  (self : quic.ReadPacketNumber) :
+  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
+    quic.PacketNumber) quic.Error)) × quic.ReadPacketNumber)
+  := do
+  let (o, o1) := core.option.Option.take self.out
+  ok (o, { self with out := o1 })
+
+/-- Trait implementation: [fictionet_protocols::quic::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_protocols::quic::PacketNumber>, fictionet_protocols::quic::Error>> for fictionet_protocols::quic::ReadPacketNumber}]
+    Source: 'protocols/src/quic.rs', lines 847:0-851:1 -/
+@[reducible]
+def quic.ReadPacketNumber.Insts.Fictionet_coreSourceResultFedPacketNumberError
+  : fictionet_core.Source quic.ReadPacketNumber (core.result.Result
+  (fictionet_codec.parse.Fed quic.PacketNumber) quic.Error) := {
+  next :=
+    quic.ReadPacketNumber.Insts.Fictionet_coreSourceResultFedPacketNumberError.next
+}
+
+/-- [fictionet_protocols::quic::{impl fictionet_codec::parse::Parse<fictionet_protocols::quic::PacketNumber, fictionet_protocols::quic::Error> for fictionet_protocols::quic::ReadPacketNumber}::show]:
+    Source: 'protocols/src/quic.rs', lines 867:4-873:5
+    Visibility: public -/
+def quic.ReadPacketNumber.Insts.Fictionet_codecParseParsePacketNumberError.show
+  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
+  (self : quic.ReadPacketNumber) (found : quic.PacketNumber)
+  (place : fictionet_codec.view.Place) (view : V) :
+  Result V
+  := do
+  let i ← lift (core.convert.num.FromU128U32.from found.value)
+  fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
+    "packet number")) place.at (fictionet_codec.view.Value.Number i)
+
+/-- [fictionet_protocols::quic::{impl fictionet_codec::parse::Parse<fictionet_protocols::quic::PacketNumber, fictionet_protocols::quic::Error> for fictionet_protocols::quic::ReadPacketNumber}::reset]:
+    Source: 'protocols/src/quic.rs', lines 862:4-866:5
+    Visibility: public -/
+def
+  quic.ReadPacketNumber.Insts.Fictionet_codecParseParsePacketNumberError.reset
+  (self : quic.ReadPacketNumber) : Result quic.ReadPacketNumber := do
+  ok { self with value := 0#u32, «have» := 0#u8, out := none }
+
+/-- [fictionet_protocols::quic::{impl fictionet_codec::parse::Parse<fictionet_protocols::quic::PacketNumber, fictionet_protocols::quic::Error> for fictionet_protocols::quic::ReadPacketNumber}::end]:
+    Source: 'protocols/src/quic.rs', lines 855:4-861:5
+    Visibility: public -/
+def quic.ReadPacketNumber.Insts.Fictionet_codecParseParsePacketNumberError.end
+  (self : quic.ReadPacketNumber) :
+  Result ((core.result.Result Unit quic.Error) × quic.ReadPacketNumber)
+  := do
+  if self.have = self.len
+  then ok (core.result.Result.Ok (), self)
+  else
+    let e ←
+      core.convert.IntoFrom.into quic.Error.Insts.CoreConvertFromFlaw
+        fictionet_codec.error.Flaw.Cut
+    ok (core.result.Result.Err e, self)
+
+/-- Trait implementation: [fictionet_protocols::quic::{impl fictionet_codec::parse::Parse<fictionet_protocols::quic::PacketNumber, fictionet_protocols::quic::Error> for fictionet_protocols::quic::ReadPacketNumber}]
+    Source: 'protocols/src/quic.rs', lines 852:0-874:1 -/
+@[reducible]
+def quic.ReadPacketNumber.Insts.Fictionet_codecParseParsePacketNumberError :
+  fictionet_codec.parse.Parse quic.ReadPacketNumber quic.PacketNumber
+  quic.Error := {
+  fictionet_coreSMSelfU8Inst := quic.ReadPacketNumber.Insts.Fictionet_coreSMU8
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
+    quic.ReadPacketNumber.Insts.Fictionet_coreSourceResultFedPacketNumberError
+  «end» :=
+    quic.ReadPacketNumber.Insts.Fictionet_codecParseParsePacketNumberError.end
+  reset :=
+    quic.ReadPacketNumber.Insts.Fictionet_codecParseParsePacketNumberError.reset
+  «show» := fun {V : Type} (fictionet_codecviewViewInst :
+    fictionet_codec.view.View V) =>
+    quic.ReadPacketNumber.Insts.Fictionet_codecParseParsePacketNumberError.show
+    fictionet_codecviewViewInst
 }
 
 end fictionet_protocols

@@ -208,7 +208,7 @@ fn extension<B: AsRef<[u8]>>(
     bytes: &mut Piece<B>,
 ) -> Result<wire::Extension, Error> {
     let beginning = bytes.start();
-    let value = read(wire::ReadExtension::new(kind), bytes)?;
+    let value = read(wire::ReadExtension::new(kind, icmp::Family::V6), bytes)?;
     if let wire::Extension::HopByHop { options: span, .. }
     | wire::Extension::DestinationOptions { options: span, .. } = value
     {

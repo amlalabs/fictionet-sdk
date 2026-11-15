@@ -156,4 +156,28 @@ def decrease
   then ok none
   else ok (U32.checked_sub window bytes)
 
+/-- [ssh_engine::name]:
+    Source: 'engines/src/ssh/state.rs', lines 62:0-67:1 -/
+def «name» (next : Std.U64) : Result (Option (Std.U64 × Std.U64)) := do
+  let o ← lift (U64.checked_add next 1#u64)
+  match o with
+  | none => ok none
+  | some after => ok (some (next, after))
+
+/-- [ssh_engine::grant]:
+    Source: 'engines/src/ssh/state.rs', lines 69:0-77:1 -/
+def grant
+  (window : Std.U32) (buffered : Std.U32) (credit : Std.U32)
+  (capacity : Std.U32) :
+  Result (Option Std.U32)
+  := do
+  let o ← lift (U32.checked_sub capacity buffered)
+  match o with
+  | none => ok none
+  | some room =>
+    let available ← if window < room
+                      then ok window
+                      else ok room
+    ok (U32.checked_sub available credit)
+
 end ssh_engine
