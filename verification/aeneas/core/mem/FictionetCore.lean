@@ -162,15 +162,6 @@ axiom core.option.Option.as_ref {T : Type _} : Option T → Result (Option T)
 axiom core.option.Option.as_mut
   {T : Type _} : Option T → Result ((Option T) × (Option T → Option T))
 
-/-- [core::option::{core::option::Option<T>}::unwrap_or_default]:
-    Source: '/rustc/library/core/src/option.rs', lines 1093:4-1095:27
-    Name pattern: [core::option::{core::option::Option<@T>}::unwrap_or_default]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<@T>}::unwrap_or_default"]
-axiom core.option.Option.unwrap_or_default
-  {T : Type _} (defaultDefaultInst : core.default.Default T) :
-  Option T → Result T
-
 /-- [core::option::{core::option::Option<T>}::map_or]:
     Source: '/rustc/library/core/src/option.rs', lines 1224:4-1227:28
     Name pattern: [core::option::{core::option::Option<@T>}::map_or]
@@ -526,13 +517,16 @@ axiom alloc.vec.Vec.pop
   {T : Type _} (A : Type _) :
   alloc.vec.Vec T → Result ((Option T) × (alloc.vec.Vec T))
 
-/-- [alloc::vec::{alloc::vec::Vec<T>}::clear]:
-    Source: '/rustc/library/alloc/src/vec/mod.rs', lines 3103:4-3103:27
-    Name pattern: [alloc::vec::{alloc::vec::Vec<@T>}::clear]
+/-- [alloc::vec::{impl core::iter::traits::collect::IntoIterator<&'a mut T, core::slice::iter::IterMut<'a, T>> for &'a mut alloc::vec::Vec<T>}::into_iter]:
+    Source: '/rustc/library/alloc/src/vec/mod.rs', lines 4098:4-4098:40
+    Name pattern: [alloc::vec::{core::iter::traits::collect::IntoIterator<&'a mut alloc::vec::Vec<@T>, &'a mut @T, core::slice::iter::IterMut<'a, @T>>}::into_iter]
     Visibility: public -/
-@[rust_fun "alloc::vec::{alloc::vec::Vec<@T>}::clear"]
-axiom alloc.vec.Vec.clear
-  {T : Type _} (A : Type _) : alloc.vec.Vec T → Result (alloc.vec.Vec T)
+@[rust_fun
+  "alloc::vec::{core::iter::traits::collect::IntoIterator<&'a mut alloc::vec::Vec<@T>, &'a mut @T, core::slice::iter::IterMut<'a, @T>>}::into_iter"]
+axiom MutAVec.Insts.CoreIterTraitsCollectIntoIteratorMutATIterMut.into_iter
+  {T : Type _} (A : Type _) :
+  alloc.vec.Vec T → Result ((core.slice.iter.IterMut T) ×
+    (core.slice.iter.IterMut T → alloc.vec.Vec T))
 
 /-- [alloc::vec::{impl core::default::Default for alloc::vec::Vec<T>}::default]:
     Source: '/rustc/library/alloc/src/vec/mod.rs', lines 4417:4-4417:26
@@ -1155,16 +1149,15 @@ inductive mem.Size where
 | Large : mem.Size
 
 /-- [fictionet_core::mem::Waiter]
-    Source: 'core/src/mem.rs', lines 510:0-518:1 -/
+    Source: 'core/src/mem.rs', lines 459:0-466:1 -/
 structure mem.Waiter where
-  path : alloc.vec.Vec Std.U32
   account : mem.AccountId
   size : mem.Size
   held : Option mem.Buffer
   told : Bool
 
 /-- [fictionet_core::mem::Account]
-    Source: 'core/src/mem.rs', lines 479:0-497:1 -/
+    Source: 'core/src/mem.rs', lines 428:0-446:1 -/
 structure mem.Account where
   parent : Std.U32
   limit : Std.Usize
@@ -1179,7 +1172,7 @@ structure mem.Account where
   «open» : Bool
 
 /-- [fictionet_core::mem::Record]
-    Source: 'core/src/mem.rs', lines 451:0-468:1 -/
+    Source: 'core/src/mem.rs', lines 400:0-417:1 -/
 structure mem.Record where
   slab : Std.U32
   life : Std.U32
@@ -1192,7 +1185,7 @@ structure mem.Record where
   kin_next : Std.U32
 
 /-- [fictionet_core::mem::Slab]
-    Source: 'core/src/mem.rs', lines 438:0-447:1 -/
+    Source: 'core/src/mem.rs', lines 387:0-396:1 -/
 structure mem.Slab where
   bytes : alloc.vec.Vec Std.U8
   size : mem.Size
@@ -1207,7 +1200,7 @@ structure mem.PerSize (T : Type _) where
   large : T
 
 /-- [fictionet_core::mem::Mem]
-    Source: 'core/src/mem.rs', lines 535:0-555:1
+    Source: 'core/src/mem.rs', lines 482:0-500:1
     Visibility: public -/
 structure mem.Mem where
   slabs : alloc.vec.Vec mem.Slab
@@ -1221,10 +1214,9 @@ structure mem.Mem where
   line : alloc.vec.Vec mem.Waiter
   unready : Std.Usize
   untold : Std.Usize
-  paths : alloc.vec.Vec (alloc.vec.Vec Std.U32)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::record::{closure}]
-    Source: 'core/src/mem.rs', lines 1283:20-1283:74 -/
+    Source: 'core/src/mem.rs', lines 1237:20-1237:74 -/
 @[reducible]
 def mem.Mem.record.closure := Std.U32
 
@@ -1233,7 +1225,7 @@ def mem.Mem.record.closure := Std.U32
 @[global_simps, irreducible] def mem.NONE : Std.U32 := core.num.U32.MAX
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::record::{impl core::ops::function::FnOnce<(&'_2 &'_0 fictionet_core::mem::Record,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::record::{closure}<'_0, '_1>}::call_once]:
-    Source: 'core/src/mem.rs', lines 1283:20-1283:74 -/
+    Source: 'core/src/mem.rs', lines 1237:20-1237:74 -/
 def
   mem.Mem.record.closure.Insts.CoreOpsFunctionFnOnceTupleShared2Shared0RecordBool.call_once
   (c : mem.Mem.record.closure) (tupled_args : mem.Record) : Result Bool := do
@@ -1242,7 +1234,7 @@ def
   else ok false
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::record::{impl core::ops::function::FnOnce<(&'_2 &'_0 fictionet_core::mem::Record,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::record::{closure}<'_0, '_1>}]
-    Source: 'core/src/mem.rs', lines 1283:20-1283:74 -/
+    Source: 'core/src/mem.rs', lines 1237:20-1237:74 -/
 @[reducible]
 def
   mem.Mem.record.closure.Insts.CoreOpsFunctionFnOnceTupleShared2Shared0RecordBool
@@ -1252,7 +1244,7 @@ def
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::record]:
-    Source: 'core/src/mem.rs', lines 1280:4-1284:5 -/
+    Source: 'core/src/mem.rs', lines 1234:4-1238:5 -/
 def mem.Mem.record
   (self : mem.Mem) (index : Std.U32) (life : Std.U32) :
   Result (Option mem.Record)
@@ -1266,7 +1258,7 @@ def mem.Mem.record
     o life
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::holder_of]:
-    Source: 'core/src/mem.rs', lines 1295:4-1299:5 -/
+    Source: 'core/src/mem.rs', lines 1249:4-1253:5 -/
 def mem.Mem.holder_of
   (self : mem.Mem) (index : Std.U32) (life : Std.U32) :
   Result (Option mem.AccountId)
@@ -1292,19 +1284,19 @@ def mem.Mem.holder_of
       mem.AccountId residual
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::holder]:
-    Source: 'core/src/mem.rs', lines 1303:4-1305:5
+    Source: 'core/src/mem.rs', lines 1257:4-1259:5
     Visibility: public -/
 def mem.Mem.holder
   (self : mem.Mem) (buffer : mem.Buffer) : Result (Option mem.AccountId) := do
   mem.Mem.holder_of self buffer.record buffer.life
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::store_less::{closure}]
-    Source: 'core/src/mem.rs', lines 1873:22-1873:56 -/
+    Source: 'core/src/mem.rs', lines 1831:22-1831:56 -/
 @[reducible]
 def mem.Mem.store_less.closure := mem.Record
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::store_less::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_core::mem::{fictionet_core::mem::Mem}::store_less::{closure}<'_0>}::call_once]:
-    Source: 'core/src/mem.rs', lines 1873:22-1873:56 -/
+    Source: 'core/src/mem.rs', lines 1831:22-1831:56 -/
 def
   mem.Mem.store_less.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32.call_once
   (c : mem.Mem.store_less.closure) (tupled_args : Std.U32) :
@@ -1313,7 +1305,7 @@ def
   ok (U32.checked_sub c.hi tupled_args)
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::store_less::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_core::mem::{fictionet_core::mem::Mem}::store_less::{closure}<'_0>}]
-    Source: 'core/src/mem.rs', lines 1873:22-1873:56 -/
+    Source: 'core/src/mem.rs', lines 1831:22-1831:56 -/
 @[reducible]
 def mem.Mem.store_less.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32 :
   core.ops.function.FnOnce mem.Mem.store_less.closure Std.U32 (Option Std.U32)
@@ -1323,7 +1315,7 @@ def mem.Mem.store_less.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32 :
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::fill]:
-    Source: 'core/src/mem.rs', lines 952:4-966:5 -/
+    Source: 'core/src/mem.rs', lines 913:4-927:5 -/
 def mem.Mem.fill
   (self : mem.Mem) (index : Std.U32) (record : mem.Record) :
   Result mem.Mem
@@ -1380,7 +1372,7 @@ def mem.Mem.fill
     ok { self with slabs := v3, records := v1, accounts := v2 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::hold]:
-    Source: 'core/src/mem.rs', lines 929:4-947:5 -/
+    Source: 'core/src/mem.rs', lines 890:4-908:5 -/
 def mem.Mem.hold
   (self : mem.Mem) (index : Std.U32) (slab : Std.U32) (account : Std.U32)
   (span : (Std.U32 × Std.U32)) :
@@ -1430,19 +1422,19 @@ def mem.Mem.hold
     ok (o1, self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::take_record::{closure}]
-    Source: 'core/src/mem.rs', lines 908:20-908:42 -/
+    Source: 'core/src/mem.rs', lines 869:20-869:42 -/
 @[reducible]
 def mem.Mem.take_record.closure := Unit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::take_record::{impl core::ops::function::FnOnce<(&'_0 u32,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::take_record::{closure}}::call_once]:
-    Source: 'core/src/mem.rs', lines 908:20-908:42 -/
+    Source: 'core/src/mem.rs', lines 869:20-869:42 -/
 def
   mem.Mem.take_record.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U32Bool.call_once
   (c : mem.Mem.take_record.closure) (tupled_args : Std.U32) : Result Bool := do
   ok (tupled_args != mem.NONE)
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::take_record::{impl core::ops::function::FnOnce<(&'_0 u32,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::take_record::{closure}}]
-    Source: 'core/src/mem.rs', lines 908:20-908:42 -/
+    Source: 'core/src/mem.rs', lines 869:20-869:42 -/
 @[reducible]
 def mem.Mem.take_record.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U32Bool
   : core.ops.function.FnOnce mem.Mem.take_record.closure Std.U32 Bool := {
@@ -1451,7 +1443,7 @@ def mem.Mem.take_record.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U32Bool
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::take_record]:
-    Source: 'core/src/mem.rs', lines 900:4-922:5 -/
+    Source: 'core/src/mem.rs', lines 861:4-883:5 -/
 def mem.Mem.take_record
   (self : mem.Mem) : Result ((Option Std.U32) × mem.Mem) := do
   let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.records)
@@ -1509,7 +1501,7 @@ def mem.Mem.take_record
       { self with records := v, free_record := record.next })
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::limit]:
-    Source: 'core/src/mem.rs', lines 826:4-831:5 -/
+    Source: 'core/src/mem.rs', lines 787:4-792:5 -/
 def mem.Mem.limit (self : mem.Mem) : Result Std.Usize := do
   let s := alloc.vec.Vec.deref self.accounts
   let o ← core.slice.Slice.first s
@@ -1518,7 +1510,7 @@ def mem.Mem.limit (self : mem.Mem) : Result Std.Usize := do
   | some root => ok root.limit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::vacate]:
-    Source: 'core/src/mem.rs', lines 806:4-813:5 -/
+    Source: 'core/src/mem.rs', lines 767:4-774:5 -/
 def mem.Mem.vacate (self : mem.Mem) (index : Std.U32) : Result mem.Mem := do
   let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.slabs)
   let i ← lift (UScalar.cast .Usize index)
@@ -1564,7 +1556,7 @@ def mem.PerSize.of
   | mem.Size.Large => ok self.large
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::spare_slab]:
-    Source: 'core/src/mem.rs', lines 889:4-896:5 -/
+    Source: 'core/src/mem.rs', lines 850:4-857:5 -/
 def mem.Mem.spare_slab
   (self : mem.Mem) (index : Std.U32) : Result mem.Mem := do
   let i ← mem.Mem.limit self
@@ -1589,19 +1581,19 @@ def mem.Mem.spare_slab
       ok { self with slabs := v, spare := ps }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::take_slab::{closure}]
-    Source: 'core/src/mem.rs', lines 876:24-876:46 -/
+    Source: 'core/src/mem.rs', lines 837:24-837:46 -/
 @[reducible]
 def mem.Mem.take_slab.closure := Unit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::take_slab::{impl core::ops::function::FnOnce<(&'_0 u32,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::take_slab::{closure}}::call_once]:
-    Source: 'core/src/mem.rs', lines 876:24-876:46 -/
+    Source: 'core/src/mem.rs', lines 837:24-837:46 -/
 def
   mem.Mem.take_slab.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U32Bool.call_once
   (c : mem.Mem.take_slab.closure) (tupled_args : Std.U32) : Result Bool := do
   ok (tupled_args != mem.NONE)
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::take_slab::{impl core::ops::function::FnOnce<(&'_0 u32,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::take_slab::{closure}}]
-    Source: 'core/src/mem.rs', lines 876:24-876:46 -/
+    Source: 'core/src/mem.rs', lines 837:24-837:46 -/
 @[reducible]
 def mem.Mem.take_slab.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U32Bool :
   core.ops.function.FnOnce mem.Mem.take_slab.closure Std.U32 Bool := {
@@ -1625,14 +1617,14 @@ def mem.Size.bytes (self : mem.Size) : Result Std.Usize := do
   ok (UScalar.cast .Usize i)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::shed]: loop body 0:
-    Source: 'core/src/mem.rs', lines 838:8-846:5 -/
+    Source: 'core/src/mem.rs', lines 799:8-807:5 -/
 @[rust_loop_body]
 def mem.Mem.shed_loop.body
   (other : mem.Size) (size : mem.Size) (limit : Std.Usize) (self : mem.Mem) :
   Result (ControlFlow mem.Mem ((alloc.vec.Vec mem.Slab) × (mem.PerSize
     Std.U32) × Std.U32 × Std.Usize × (alloc.vec.Vec mem.Record) × Std.U32
     × (alloc.vec.Vec mem.Account) × Std.U32 × (alloc.vec.Vec mem.Waiter) ×
-    Std.Usize × Std.Usize × (alloc.vec.Vec (alloc.vec.Vec Std.U32))))
+    Std.Usize × Std.Usize))
   := do
   let i ← mem.Size.bytes size
   let i1 ← lift (core.num.Usize.saturating_add self.kept i)
@@ -1648,7 +1640,7 @@ def mem.Mem.shed_loop.body
     | none =>
       ok (done (self.slabs, self.spare, self.vacant, self.kept, self.records,
         self.free_record, self.accounts, self.free_account, self.line,
-        self.unready, self.untold, self.paths))
+        self.unready, self.untold))
     | some slab =>
       let ps ← mem.PerSize.set core.marker.CopyU32 self.spare other slab.next
       let self1 ← mem.Mem.vacate { self with spare := ps } head
@@ -1656,28 +1648,28 @@ def mem.Mem.shed_loop.body
   else
     ok (done (self.slabs, self.spare, self.vacant, self.kept, self.records,
       self.free_record, self.accounts, self.free_account, self.line,
-      self.unready, self.untold, self.paths))
+      self.unready, self.untold))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::shed]: loop 0:
-    Source: 'core/src/mem.rs', lines 838:8-846:5 -/
+    Source: 'core/src/mem.rs', lines 799:8-807:5 -/
 @[rust_loop]
 def mem.Mem.shed_loop
   (self : mem.Mem) (other : mem.Size) (size : mem.Size) (limit : Std.Usize) :
   Result ((alloc.vec.Vec mem.Slab) × (mem.PerSize Std.U32) × Std.U32 ×
     Std.Usize × (alloc.vec.Vec mem.Record) × Std.U32 × (alloc.vec.Vec
     mem.Account) × Std.U32 × (alloc.vec.Vec mem.Waiter) × Std.Usize ×
-    Std.Usize × (alloc.vec.Vec (alloc.vec.Vec Std.U32)))
+    Std.Usize)
   := do
   loop
     (fun self1 => mem.Mem.shed_loop.body other size limit self1)
     self
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::shed]:
-    Source: 'core/src/mem.rs', lines 836:4-846:5 -/
+    Source: 'core/src/mem.rs', lines 797:4-807:5 -/
 def mem.Mem.shed
   (self : mem.Mem) (other : mem.Size) (size : mem.Size) : Result mem.Mem := do
   let limit ← mem.Mem.limit self
-  let (v, ps, i, i1, v1, i2, v2, i3, v3, i4, i5, v4) ←
+  let (v, ps, i, i1, v1, i2, v2, i3, v3, i4, i5) ←
     mem.Mem.shed_loop self other size limit
   ok
     {
@@ -1691,19 +1683,18 @@ def mem.Mem.shed
       free_account := i3,
       line := v3,
       unready := i4,
-      untold := i5,
-      paths := v4
+      untold := i5
     }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::make_way]:
-    Source: 'core/src/mem.rs', lines 818:4-822:5 -/
+    Source: 'core/src/mem.rs', lines 779:4-783:5 -/
 def mem.Mem.make_way (self : mem.Mem) (size : mem.Size) : Result mem.Mem := do
   let self1 ← mem.Mem.shed self mem.Size.Small size
   let self2 ← mem.Mem.shed self1 mem.Size.Medium size
   mem.Mem.shed self2 mem.Size.Large size
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::take_slab]:
-    Source: 'core/src/mem.rs', lines 851:4-883:5 -/
+    Source: 'core/src/mem.rs', lines 812:4-844:5 -/
 def mem.Mem.take_slab
   (self : mem.Mem) (size : mem.Size) :
   Result ((Option Std.U32) × mem.Mem)
@@ -1790,12 +1781,12 @@ def mem.Mem.take_slab
     ok (some head, { self with slabs := v, spare := ps })
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Account}::due]:
-    Source: 'core/src/mem.rs', lines 503:4-505:5 -/
+    Source: 'core/src/mem.rs', lines 452:4-454:5 -/
 def mem.Account.due (self : mem.Account) : Result Std.Usize := do
   ok (core.cmp.impls.OrdUsize.max self.used self.aside)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::add]: loop body 0:
-    Source: 'core/src/mem.rs', lines 740:8-747:9 -/
+    Source: 'core/src/mem.rs', lines 701:8-708:9 -/
 @[rust_loop_body]
 def mem.Mem.add_loop.body
   (self : mem.Mem) («at» : Std.U32) (more : Std.Usize) :
@@ -1824,7 +1815,7 @@ def mem.Mem.add_loop.body
   else ok (done self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::add]: loop 0:
-    Source: 'core/src/mem.rs', lines 740:8-747:9 -/
+    Source: 'core/src/mem.rs', lines 701:8-708:9 -/
 @[rust_loop]
 def mem.Mem.add_loop
   (self : mem.Mem) («at» : Std.U32) (more : Std.Usize) : Result mem.Mem := do
@@ -1833,14 +1824,14 @@ def mem.Mem.add_loop
     (self, «at», more)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::add]:
-    Source: 'core/src/mem.rs', lines 738:4-748:5 -/
+    Source: 'core/src/mem.rs', lines 699:4-709:5 -/
 @[reducible]
 def mem.Mem.add
   (self : mem.Mem) (index : Std.U32) (bytes : Std.Usize) : Result mem.Mem := do
   mem.Mem.add_loop self index bytes
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::fits]: loop body 0:
-    Source: 'core/src/mem.rs', lines 720:8-733:5 -/
+    Source: 'core/src/mem.rs', lines 681:8-694:5 -/
 @[rust_loop_body]
 def mem.Mem.fits_loop.body
   (self : mem.Mem) («at» : Std.U32) (more : Std.Usize) :
@@ -1870,7 +1861,7 @@ def mem.Mem.fits_loop.body
   else ok (done true)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::fits]: loop 0:
-    Source: 'core/src/mem.rs', lines 720:8-733:5 -/
+    Source: 'core/src/mem.rs', lines 681:8-694:5 -/
 @[rust_loop]
 def mem.Mem.fits_loop
   (self : mem.Mem) («at» : Std.U32) (more : Std.Usize) : Result Bool := do
@@ -1879,19 +1870,19 @@ def mem.Mem.fits_loop
     («at», more)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::fits]:
-    Source: 'core/src/mem.rs', lines 718:4-733:5 -/
+    Source: 'core/src/mem.rs', lines 679:4-694:5 -/
 @[reducible]
 def mem.Mem.fits
   (self : mem.Mem) (index : Std.U32) (bytes : Std.Usize) : Result Bool := do
   mem.Mem.fits_loop self index bytes
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::account::{closure}]
-    Source: 'core/src/mem.rs', lines 600:20-600:69 -/
+    Source: 'core/src/mem.rs', lines 544:20-544:69 -/
 @[reducible]
 def mem.Mem.account.closure := Std.U32
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::account::{impl core::ops::function::FnOnce<(&'_2 &'_0 fictionet_core::mem::Account,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::account::{closure}<'_0, '_1>}::call_once]:
-    Source: 'core/src/mem.rs', lines 600:20-600:69 -/
+    Source: 'core/src/mem.rs', lines 544:20-544:69 -/
 def
   mem.Mem.account.closure.Insts.CoreOpsFunctionFnOnceTupleShared2Shared0AccountBool.call_once
   (c : mem.Mem.account.closure) (tupled_args : mem.Account) : Result Bool := do
@@ -1900,7 +1891,7 @@ def
   else ok false
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::account::{impl core::ops::function::FnOnce<(&'_2 &'_0 fictionet_core::mem::Account,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::account::{closure}<'_0, '_1>}]
-    Source: 'core/src/mem.rs', lines 600:20-600:69 -/
+    Source: 'core/src/mem.rs', lines 544:20-544:69 -/
 @[reducible]
 def
   mem.Mem.account.closure.Insts.CoreOpsFunctionFnOnceTupleShared2Shared0AccountBool
@@ -1910,7 +1901,7 @@ def
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::account]:
-    Source: 'core/src/mem.rs', lines 597:4-601:5 -/
+    Source: 'core/src/mem.rs', lines 541:4-545:5 -/
 def mem.Mem.account
   (self : mem.Mem) (id : mem.AccountId) : Result (Option mem.Account) := do
   let s := alloc.vec.Vec.deref self.accounts
@@ -1923,7 +1914,7 @@ def mem.Mem.account
     o id.life
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::grant]:
-    Source: 'core/src/mem.rs', lines 1128:4-1146:5
+    Source: 'core/src/mem.rs', lines 1095:4-1113:5
     Visibility: public -/
 def mem.Mem.grant
   (self : mem.Mem) (id : mem.AccountId) (size : mem.Size) :
@@ -1973,15 +1964,14 @@ def mem.Mem.grant
     ok (o1, self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::serve]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1264:8-1275:9 -/
+    Source: 'core/src/mem.rs', lines 1218:8-1229:9 -/
 @[rust_loop_body]
 def mem.Mem.serve_loop.body
   (self : mem.Mem) («at» : Std.Usize) :
   Result (ControlFlow (mem.Mem × Std.Usize) ((alloc.vec.Vec mem.Slab) ×
     (mem.PerSize Std.U32) × Std.U32 × Std.Usize × (alloc.vec.Vec mem.Record)
     × Std.U32 × (alloc.vec.Vec mem.Account) × Std.U32 × (alloc.vec.Vec
-    mem.Waiter) × Std.Usize × Std.Usize × (alloc.vec.Vec (alloc.vec.Vec
-    Std.U32))))
+    mem.Waiter) × Std.Usize × Std.Usize))
   := do
   let s := alloc.vec.Vec.deref self.line
   let o ←
@@ -1991,7 +1981,7 @@ def mem.Mem.serve_loop.body
   | none =>
     ok (done (self.slabs, self.spare, self.vacant, self.kept, self.records,
       self.free_record, self.accounts, self.free_account, self.line,
-      self.unready, self.untold, self.paths))
+      self.unready, self.untold))
   | some waiter =>
     let waits := core.option.Option.is_none waiter.held
     let self1 ←
@@ -2028,26 +2018,26 @@ def mem.Mem.serve_loop.body
     ok (cont (self1, at1))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::serve]: loop 0:
-    Source: 'core/src/mem.rs', lines 1264:8-1275:9 -/
+    Source: 'core/src/mem.rs', lines 1218:8-1229:9 -/
 @[rust_loop]
 def mem.Mem.serve_loop
   (self : mem.Mem) («at» : Std.Usize) :
   Result ((alloc.vec.Vec mem.Slab) × (mem.PerSize Std.U32) × Std.U32 ×
     Std.Usize × (alloc.vec.Vec mem.Record) × Std.U32 × (alloc.vec.Vec
     mem.Account) × Std.U32 × (alloc.vec.Vec mem.Waiter) × Std.Usize ×
-    Std.Usize × (alloc.vec.Vec (alloc.vec.Vec Std.U32)))
+    Std.Usize)
   := do
   loop
     (fun (self1, at1) => mem.Mem.serve_loop.body self1 at1)
     (self, «at»)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::serve]:
-    Source: 'core/src/mem.rs', lines 1259:4-1276:5 -/
+    Source: 'core/src/mem.rs', lines 1213:4-1230:5 -/
 def mem.Mem.serve (self : mem.Mem) : Result mem.Mem := do
   if self.unready = 0#usize
   then ok self
   else
-    let (v, ps, i, i1, v1, i2, v2, i3, v3, i4, i5, v4) ←
+    let (v, ps, i, i1, v1, i2, v2, i3, v3, i4, i5) ←
       mem.Mem.serve_loop self 0#usize
     ok
       {
@@ -2061,12 +2051,11 @@ def mem.Mem.serve (self : mem.Mem) : Result mem.Mem := do
         free_account := i3,
         line := v3,
         unready := i4,
-        untold := i5,
-        paths := v4
+        untold := i5
       }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::sub]: loop body 0:
-    Source: 'core/src/mem.rs', lines 755:8-762:9 -/
+    Source: 'core/src/mem.rs', lines 716:8-723:9 -/
 @[rust_loop_body]
 def mem.Mem.sub_loop.body
   (self : mem.Mem) («at» : Std.U32) (less : Std.Usize) :
@@ -2095,7 +2084,7 @@ def mem.Mem.sub_loop.body
   else ok (done self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::sub]: loop 0:
-    Source: 'core/src/mem.rs', lines 755:8-762:9 -/
+    Source: 'core/src/mem.rs', lines 716:8-723:9 -/
 @[rust_loop]
 def mem.Mem.sub_loop
   (self : mem.Mem) («at» : Std.U32) (less : Std.Usize) : Result mem.Mem := do
@@ -2104,14 +2093,14 @@ def mem.Mem.sub_loop
     (self, «at», less)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::sub]:
-    Source: 'core/src/mem.rs', lines 753:4-763:5 -/
+    Source: 'core/src/mem.rs', lines 714:4-724:5 -/
 @[reducible]
 def mem.Mem.sub
   (self : mem.Mem) (index : Std.U32) (bytes : Std.Usize) : Result mem.Mem := do
   mem.Mem.sub_loop self index bytes
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::store_less]:
-    Source: 'core/src/mem.rs', lines 1866:4-1882:5 -/
+    Source: 'core/src/mem.rs', lines 1824:4-1840:5 -/
 def mem.Mem.store_less
   (self : mem.Mem) (store : mem.Store) (less : Std.Usize) :
   Result mem.Mem
@@ -2145,12 +2134,12 @@ def mem.Mem.store_less
       mem.Mem.serve self1
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::store_more::{closure}]
-    Source: 'core/src/mem.rs', lines 1849:22-1849:56 -/
+    Source: 'core/src/mem.rs', lines 1807:22-1807:56 -/
 @[reducible]
 def mem.Mem.store_more.closure := mem.Record
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::store_more::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_core::mem::{fictionet_core::mem::Mem}::store_more::{closure}<'_0>}::call_once]:
-    Source: 'core/src/mem.rs', lines 1849:22-1849:56 -/
+    Source: 'core/src/mem.rs', lines 1807:22-1807:56 -/
 def
   mem.Mem.store_more.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32.call_once
   (c : mem.Mem.store_more.closure) (tupled_args : Std.U32) :
@@ -2159,7 +2148,7 @@ def
   ok (U32.checked_add c.hi tupled_args)
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::store_more::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_core::mem::{fictionet_core::mem::Mem}::store_more::{closure}<'_0>}]
-    Source: 'core/src/mem.rs', lines 1849:22-1849:56 -/
+    Source: 'core/src/mem.rs', lines 1807:22-1807:56 -/
 @[reducible]
 def mem.Mem.store_more.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32 :
   core.ops.function.FnOnce mem.Mem.store_more.closure Std.U32 (Option Std.U32)
@@ -2169,7 +2158,7 @@ def mem.Mem.store_more.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32 :
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::store_more]:
-    Source: 'core/src/mem.rs', lines 1842:4-1861:5 -/
+    Source: 'core/src/mem.rs', lines 1800:4-1819:5 -/
 def mem.Mem.store_more
   (self : mem.Mem) (store : mem.Store) (more : Std.Usize) :
   Result (Bool × mem.Mem)
@@ -2208,7 +2197,7 @@ def mem.Mem.store_more
       else ok (false, self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::store]:
-    Source: 'core/src/mem.rs', lines 1827:4-1837:5 -/
+    Source: 'core/src/mem.rs', lines 1785:4-1795:5 -/
 def mem.Mem.store
   (self : mem.Mem) (id : mem.AccountId) (bytes : Std.Usize) :
   Result ((Option mem.Store) × mem.Mem)
@@ -2475,12 +2464,12 @@ def mem.packet.Packet.pop_back
     ok (o1, { self with parts := o3 })
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::end::{closure}]
-    Source: 'core/src/mem.rs', lines 1116:65-1119:9 -/
+    Source: 'core/src/mem.rs', lines 1083:65-1086:9 -/
 @[reducible]
 def mem.Mem.end.closure := Unit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::end::{impl core::ops::function::FnOnce<(&'_0 mut fictionet_core::mem::Slab,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::end::{closure}<'_0>}::call_once]:
-    Source: 'core/src/mem.rs', lines 1116:65-1119:9 -/
+    Source: 'core/src/mem.rs', lines 1083:65-1086:9 -/
 def mem.Mem.end.closure.Insts.CoreOpsFunctionFnOnceTupleMut0SlabBool.call_once
   (c : mem.Mem.end.closure) (tupled_args : mem.Slab) :
   Result (Bool × mem.Slab)
@@ -2489,7 +2478,7 @@ def mem.Mem.end.closure.Insts.CoreOpsFunctionFnOnceTupleMut0SlabBool.call_once
   ok (i = 0#u32, { tupled_args with refs := i })
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::end::{impl core::ops::function::FnOnce<(&'_0 mut fictionet_core::mem::Slab,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::end::{closure}<'_0>}]
-    Source: 'core/src/mem.rs', lines 1116:65-1119:9 -/
+    Source: 'core/src/mem.rs', lines 1083:65-1086:9 -/
 @[reducible]
 def mem.Mem.end.closure.Insts.CoreOpsFunctionFnOnceTupleMut0SlabBool :
   core.ops.function.FnOnce mem.Mem.end.closure mem.Slab Bool := {
@@ -2498,7 +2487,7 @@ def mem.Mem.end.closure.Insts.CoreOpsFunctionFnOnceTupleMut0SlabBool :
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::leave]:
-    Source: 'core/src/mem.rs', lines 1039:4-1054:5 -/
+    Source: 'core/src/mem.rs', lines 1000:4-1015:5 -/
 def mem.Mem.leave (self : mem.Mem) (index : Std.U32) : Result mem.Mem := do
   let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.records)
   let i ← lift (UScalar.cast .Usize index)
@@ -2553,7 +2542,7 @@ def mem.Mem.leave (self : mem.Mem) (index : Std.U32) : Result mem.Mem := do
         ok { self with records := v2 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::unlist]:
-    Source: 'core/src/mem.rs', lines 971:4-984:5 -/
+    Source: 'core/src/mem.rs', lines 932:4-945:5 -/
 def mem.Mem.unlist (self : mem.Mem) (index : Std.U32) : Result mem.Mem := do
   let s := alloc.vec.Vec.deref self.records
   let i ← lift (UScalar.cast .Usize index)
@@ -2610,13 +2599,13 @@ def mem.Mem.unlist (self : mem.Mem) (index : Std.U32) : Result mem.Mem := do
       ok { self with records := v2, accounts := v1 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Record}::span]:
-    Source: 'core/src/mem.rs', lines 473:4-475:5 -/
+    Source: 'core/src/mem.rs', lines 422:4-424:5 -/
 def mem.Record.span (self : mem.Record) : Result Std.Usize := do
   let i ← lift (core.num.U32.saturating_sub self.hi self.lo)
   ok (UScalar.cast .Usize i)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::end]:
-    Source: 'core/src/mem.rs', lines 1104:4-1124:5 -/
+    Source: 'core/src/mem.rs', lines 1065:4-1091:5 -/
 def mem.Mem.end
   (self : mem.Mem) (index : Std.U32) :
   Result ((Option (Std.U32 × Std.Usize)) × mem.Mem)
@@ -2633,53 +2622,51 @@ def mem.Mem.end
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let bytes ← mem.Record.span val
-    let i1 ← lift (core.num.U32.wrapping_add val.life 1#u32)
+    let o1 ← lift (U32.checked_add val.life 1#u32)
+    let (i1, i2, i3) ←
+      match o1 with
+      | none => ok (self2.free_record, val.life, mem.NONE)
+      | some life => ok (index, life, self2.free_record)
     let (s1, deref_mut_back1) ← lift (alloc.vec.Vec.deref_mut self2.slabs)
-    let i2 ← lift (UScalar.cast .Usize val.slab)
-    let (o1, get_mut_back1) ←
+    let i4 ← lift (UScalar.cast .Usize val.slab)
+    let (o2, get_mut_back1) ←
       core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice mem.Slab)
-        s1 i2
-    let (last, o2) ←
+        s1 i4
+    let (last, o3) ←
       core.option.Option.is_some_and
-        mem.Mem.end.closure.Insts.CoreOpsFunctionFnOnceTupleMut0SlabBool o1 ()
+        mem.Mem.end.closure.Insts.CoreOpsFunctionFnOnceTupleMut0SlabBool o2 ()
     if last
     then
-      let s2 := get_mut_back1 o2
+      let s2 := get_mut_back1 o3
       let v := deref_mut_back1 s2
-      let o3 :=
+      let o4 :=
         branch_back (core.ops.control_flow.ControlFlow.Continue
           {
             val
               with
-              life := i1,
-              account := mem.NONE,
-              prev := mem.NONE,
-              next := self2.free_record
+              life := i2, account := mem.NONE, prev := mem.NONE, next := i3
           })
-      let s3 := get_mut_back o3
+      let s3 := get_mut_back o4
       let v1 := deref_mut_back s3
       let self3 ←
         mem.Mem.spare_slab
-          { self2 with slabs := v, records := v1, free_record := index }
+          { self2 with slabs := v, records := v1, free_record := i1 } 
           val.slab
       ok (some (val.account, bytes), self3)
     else
-      let s2 := get_mut_back1 o2
+      let s2 := get_mut_back1 o3
       let v := deref_mut_back1 s2
-      let o3 :=
+      let o4 :=
         branch_back (core.ops.control_flow.ControlFlow.Continue
           {
             val
               with
-              life := i1,
-              account := mem.NONE,
-              prev := mem.NONE,
-              next := self2.free_record
+              life := i2, account := mem.NONE, prev := mem.NONE, next := i3
           })
-      let s3 := get_mut_back o3
+      let s3 := get_mut_back o4
       let v1 := deref_mut_back s3
       ok (some (val.account, bytes),
-        { self2 with slabs := v, records := v1, free_record := index })
+        { self2 with slabs := v, records := v1, free_record := i1 })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let o1 ←
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
@@ -2690,7 +2677,7 @@ def mem.Mem.end
     ok (o1, { self2 with records := v })
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::give_back]:
-    Source: 'core/src/mem.rs', lines 1324:4-1332:5 -/
+    Source: 'core/src/mem.rs', lines 1278:4-1286:5 -/
 def mem.Mem.give_back
   (self : mem.Mem) (index : Std.U32) (life : Std.U32) : Result mem.Mem := do
   let o ← mem.Mem.record self index life
@@ -2707,13 +2694,13 @@ def mem.Mem.give_back
       mem.Mem.serve self2
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::free]:
-    Source: 'core/src/mem.rs', lines 1318:4-1320:5
+    Source: 'core/src/mem.rs', lines 1272:4-1274:5
     Visibility: public -/
 def mem.Mem.free (self : mem.Mem) (buffer : mem.Buffer) : Result mem.Mem := do
   mem.Mem.give_back self buffer.record buffer.life
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::store_free]:
-    Source: 'core/src/mem.rs', lines 1885:4-1887:5 -/
+    Source: 'core/src/mem.rs', lines 1843:4-1845:5 -/
 def mem.Mem.store_free
   (self : mem.Mem) (store : mem.Store) : Result mem.Mem := do
   mem.Mem.give_back self store.record store.life
@@ -2777,7 +2764,7 @@ structure mem.Adopted (Self : Type _) where
   adopted : Self → mem.Mem → mem.AccountId → Result (Bool × mem.Mem)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::settle_one]:
-    Source: 'core/src/mem.rs', lines 1423:4-1433:5 -/
+    Source: 'core/src/mem.rs', lines 1377:4-1387:5 -/
 def mem.Mem.settle_one
   (self : mem.Mem) (index : Std.U32) (back : Bool) : Result mem.Mem := do
   let s := alloc.vec.Vec.deref self.records
@@ -2793,7 +2780,7 @@ def mem.Mem.settle_one
     else mem.Mem.sub self record.account bytes
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::settle]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1414:8-1417:9 -/
+    Source: 'core/src/mem.rs', lines 1368:8-1371:9 -/
 @[rust_loop_body]
 def mem.Mem.settle_loop.body
   (buffers : Slice mem.Buffer) (back : Bool) («at» : Std.Usize)
@@ -2811,7 +2798,7 @@ def mem.Mem.settle_loop.body
     ok (cont (at1, self1))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::settle]: loop 0:
-    Source: 'core/src/mem.rs', lines 1414:8-1417:9 -/
+    Source: 'core/src/mem.rs', lines 1368:8-1371:9 -/
 @[rust_loop]
 def mem.Mem.settle_loop
   («at» : Std.Usize) (self : mem.Mem) (buffers : Slice mem.Buffer)
@@ -2823,7 +2810,7 @@ def mem.Mem.settle_loop
     («at», self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::settle]:
-    Source: 'core/src/mem.rs', lines 1412:4-1421:5 -/
+    Source: 'core/src/mem.rs', lines 1366:4-1375:5 -/
 def mem.Mem.settle
   (self : mem.Mem) (buffers : Slice mem.Buffer) (store : Option mem.Store)
   (back : Bool) :
@@ -2835,7 +2822,7 @@ def mem.Mem.settle
   | some store1 => mem.Mem.settle_one self1 store1.record back
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::span_of]:
-    Source: 'core/src/mem.rs', lines 1288:4-1291:5 -/
+    Source: 'core/src/mem.rs', lines 1242:4-1245:5 -/
 def mem.Mem.span_of
   (self : mem.Mem) (index : Std.U32) (life : Std.U32) :
   Result (Option Std.Usize)
@@ -2851,12 +2838,12 @@ def mem.Mem.span_of
       Std.Usize residual
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::relist::{closure}]
-    Source: 'core/src/mem.rs', lines 994:26-994:51 -/
+    Source: 'core/src/mem.rs', lines 955:26-955:51 -/
 @[reducible]
 def mem.Mem.relist.closure := Unit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::relist::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Account,), u32> for fictionet_core::mem::{fictionet_core::mem::Mem}::relist::{closure}<'_0>}::call_once]:
-    Source: 'core/src/mem.rs', lines 994:26-994:51 -/
+    Source: 'core/src/mem.rs', lines 955:26-955:51 -/
 def
   mem.Mem.relist.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountU32.call_once
   (c : mem.Mem.relist.closure) (tupled_args : mem.Account) :
@@ -2865,7 +2852,7 @@ def
   ok tupled_args.records
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::relist::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Account,), u32> for fictionet_core::mem::{fictionet_core::mem::Mem}::relist::{closure}<'_0>}]
-    Source: 'core/src/mem.rs', lines 994:26-994:51 -/
+    Source: 'core/src/mem.rs', lines 955:26-955:51 -/
 @[reducible]
 def mem.Mem.relist.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountU32 :
   core.ops.function.FnOnce mem.Mem.relist.closure mem.Account Std.U32 := {
@@ -2874,7 +2861,7 @@ def mem.Mem.relist.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountU32 :
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::relist]:
-    Source: 'core/src/mem.rs', lines 989:4-1006:5 -/
+    Source: 'core/src/mem.rs', lines 950:4-967:5 -/
 def mem.Mem.relist
   (self : mem.Mem) (index : Std.U32) («to» : Std.U32) : Result mem.Mem := do
   let self1 ← mem.Mem.unlist self index
@@ -2929,7 +2916,7 @@ def mem.Mem.relist
     ok { self1 with records := v1, accounts := v2 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::hand_all]: loop body 1:
-    Source: 'core/src/mem.rs', lines 1399:8-1402:9 -/
+    Source: 'core/src/mem.rs', lines 1353:8-1356:9 -/
 @[rust_loop_body]
 def mem.Mem.hand_all_loop0_loop0.body
   (buffers : Slice mem.Buffer) (i : Std.U32) («at» : Std.Usize)
@@ -2947,7 +2934,7 @@ def mem.Mem.hand_all_loop0_loop0.body
     ok (cont (at1, self1))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::hand_all]: loop 1:
-    Source: 'core/src/mem.rs', lines 1399:8-1402:9 -/
+    Source: 'core/src/mem.rs', lines 1353:8-1356:9 -/
 @[rust_loop]
 def mem.Mem.hand_all_loop0_loop0
   («at» : Std.Usize) (self : mem.Mem) (buffers : Slice mem.Buffer)
@@ -2959,7 +2946,7 @@ def mem.Mem.hand_all_loop0_loop0
     («at», self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::hand_all]: loop body 2:
-    Source: 'core/src/mem.rs', lines 1399:8-1402:9 -/
+    Source: 'core/src/mem.rs', lines 1353:8-1356:9 -/
 @[rust_loop_body]
 def mem.Mem.hand_all_loop0_loop1.body
   (buffers : Slice mem.Buffer) (i : Std.U32) («at» : Std.Usize)
@@ -2977,7 +2964,7 @@ def mem.Mem.hand_all_loop0_loop1.body
     ok (cont (at1, self1))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::hand_all]: loop 2:
-    Source: 'core/src/mem.rs', lines 1399:8-1402:9 -/
+    Source: 'core/src/mem.rs', lines 1353:8-1356:9 -/
 @[rust_loop]
 def mem.Mem.hand_all_loop0_loop1
   («at» : Std.Usize) (self : mem.Mem) (buffers : Slice mem.Buffer)
@@ -2989,7 +2976,7 @@ def mem.Mem.hand_all_loop0_loop1
     («at», self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::hand_all]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1377:8-1408:5 -/
+    Source: 'core/src/mem.rs', lines 1331:8-1362:5 -/
 @[rust_loop_body]
 def mem.Mem.hand_all_loop0.body
   (self : mem.Mem) (buffers : Slice mem.Buffer) (store : Option mem.Store)
@@ -3044,7 +3031,7 @@ def mem.Mem.hand_all_loop0.body
       ok (cont (at1, bytes1))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::hand_all]: loop 0:
-    Source: 'core/src/mem.rs', lines 1377:8-1408:5 -/
+    Source: 'core/src/mem.rs', lines 1331:8-1362:5 -/
 @[rust_loop]
 def mem.Mem.hand_all_loop0
   («at» : Std.Usize) (self : mem.Mem) (buffers : Slice mem.Buffer)
@@ -3057,7 +3044,7 @@ def mem.Mem.hand_all_loop0
     («at», bytes)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::hand_all]:
-    Source: 'core/src/mem.rs', lines 1372:4-1408:5 -/
+    Source: 'core/src/mem.rs', lines 1326:4-1362:5 -/
 def mem.Mem.hand_all
   (self : mem.Mem) (buffers : Slice mem.Buffer) (store : Option mem.Store)
   («to» : mem.AccountId) :
@@ -3630,7 +3617,7 @@ def mem.Buffer.view (self : mem.Buffer) : Result mem.View := do
     }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::range]:
-    Source: 'core/src/mem.rs', lines 1610:4-1617:5 -/
+    Source: 'core/src/mem.rs', lines 1568:4-1575:5 -/
 def mem.Mem.range
   (self : mem.Mem) (index : Std.U32) (life : Std.U32) (off : Std.U32)
   (len : Std.U32) :
@@ -3661,7 +3648,7 @@ def mem.Mem.range
       (Std.U32 × Std.Usize × Std.Usize) residual
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::slice_mut]:
-    Source: 'core/src/mem.rs', lines 1627:4-1629:5 -/
+    Source: 'core/src/mem.rs', lines 1585:4-1587:5 -/
 def mem.Mem.slice_mut
   (self : mem.Mem) (t : (Std.U32 × Std.Usize × Std.Usize)) :
   Result ((Option (Slice Std.U8)) × (Option (Slice Std.U8) → mem.Mem))
@@ -3704,7 +3691,7 @@ def mem.Mem.slice_mut
     ok (o1, back)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::write]:
-    Source: 'core/src/mem.rs', lines 1668:4-1677:5 -/
+    Source: 'core/src/mem.rs', lines 1626:4-1635:5 -/
 def mem.Mem.write
   (self : mem.Mem) (bytes : Option (Slice Std.U8))
   («to» : (Std.U32 × Std.Usize × Std.Usize)) :
@@ -3731,7 +3718,7 @@ def mem.Mem.write
         ok (true, self1)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::carry]:
-    Source: 'core/src/mem.rs', lines 1635:4-1663:5 -/
+    Source: 'core/src/mem.rs', lines 1593:4-1621:5 -/
 def mem.Mem.carry
   (self : mem.Mem) («from» : (Std.U32 × Std.Usize × Std.Usize))
   («to» : (Std.U32 × Std.Usize)) :
@@ -3827,11 +3814,11 @@ def mem.Mem.carry
           ok (done1, { self1 with slabs := v2 })
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::copy::{closure}]
-    Source: 'core/src/mem.rs', lines 1513:27-1513:62 -/
+    Source: 'core/src/mem.rs', lines 1467:27-1467:62 -/
 def mem.Mem.copy.closure := mem.Mem × (Std.U32 × Std.Usize × Std.Usize)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::copy::{impl core::ops::function::FnOnce<((u32, usize, usize),), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::copy::{closure}<'_0, '_1>}::call_once]:
-    Source: 'core/src/mem.rs', lines 1513:27-1513:62 -/
+    Source: 'core/src/mem.rs', lines 1467:27-1467:62 -/
 def
   mem.Mem.copy.closure.Insts.CoreOpsFunctionFnOnceTupleTupleU32UsizeUsizeBool.call_once
   (c : mem.Mem.copy.closure)
@@ -3844,7 +3831,7 @@ def
   ok (b, (m1, t))
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::copy::{impl core::ops::function::FnOnce<((u32, usize, usize),), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::copy::{closure}<'_0, '_1>}]
-    Source: 'core/src/mem.rs', lines 1513:27-1513:62 -/
+    Source: 'core/src/mem.rs', lines 1467:27-1467:62 -/
 @[reducible]
 def mem.Mem.copy.closure.Insts.CoreOpsFunctionFnOnceTupleTupleU32UsizeUsizeBool
   : core.ops.function.FnOnce mem.Mem.copy.closure (Std.U32 × Std.Usize ×
@@ -3854,7 +3841,7 @@ def mem.Mem.copy.closure.Insts.CoreOpsFunctionFnOnceTupleTupleU32UsizeUsizeBool
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::copy]:
-    Source: 'core/src/mem.rs', lines 1507:4-1519:5 -/
+    Source: 'core/src/mem.rs', lines 1461:4-1473:5 -/
 def mem.Mem.copy
   (self : mem.Mem) (buffer : mem.Buffer) :
   Result ((Option mem.Buffer) × mem.Mem)
@@ -3926,7 +3913,7 @@ def mem.Buffer.copy
   mem.Mem.copy mem self
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::shift]:
-    Source: 'core/src/mem.rs', lines 1338:4-1357:5 -/
+    Source: 'core/src/mem.rs', lines 1292:4-1311:5 -/
 def mem.Mem.shift
   (self : mem.Mem) (index : Std.U32) (life : Std.U32) («to» : mem.AccountId)
   :
@@ -4143,154 +4130,8 @@ def mem.Store.Insts.Fictionet_coreForkFork : fork.Fork mem.Store := {
   fork := mem.Store.Insts.Fictionet_coreForkFork.fork
 }
 
-/-- [fictionet_core::mem::Path]
-    Source: 'core/src/mem.rs', lines 361:0-363:1
-    Visibility: public -/
-structure mem.Path where
-  keys : alloc.vec.Vec Std.U32
-
-/-- [fictionet_core::mem::{impl core::clone::Clone for fictionet_core::mem::Path}::clone]:
-    Source: 'core/src/mem.rs', lines 360:9-360:14
-    Visibility: public -/
-def mem.Path.Insts.CoreCloneClone.clone
-  (self : mem.Path) : Result mem.Path := do
-  let v ← alloc.vec.CloneVec.clone core.clone.CloneU32 self.keys
-  ok { keys := v }
-
-/-- Trait implementation: [fictionet_core::mem::{impl core::clone::Clone for fictionet_core::mem::Path}]
-    Source: 'core/src/mem.rs', lines 360:9-360:14 -/
-@[reducible]
-def mem.Path.Insts.CoreCloneClone : core.clone.Clone mem.Path := {
-  clone := mem.Path.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Path}::fmt]:
-    Source: 'core/src/mem.rs', lines 360:16-360:21
-    Visibility: public -/
-def mem.Path.Insts.CoreFmtDebug.fmt
-  (self : mem.Path) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (core.fmt.DebugVec core.fmt.DebugU32))
-      self.keys
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Path") (toStr "keys")
-    dyn
-
-/-- Trait implementation: [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Path}]
-    Source: 'core/src/mem.rs', lines 360:16-360:21 -/
-@[reducible]
-def mem.Path.Insts.CoreFmtDebug : core.fmt.Debug mem.Path := {
-  fmt := mem.Path.Insts.CoreFmtDebug.fmt
-}
-
-/-- [fictionet_core::mem::{impl core::default::Default for fictionet_core::mem::Path}::default]:
-    Source: 'core/src/mem.rs', lines 360:23-360:30
-    Visibility: public -/
-def mem.Path.Insts.CoreDefaultDefault.default : Result mem.Path := do
-  let v ← alloc.vec.Vec.Insts.CoreDefaultDefault.default Std.U32
-  ok { keys := v }
-
-/-- Trait implementation: [fictionet_core::mem::{impl core::default::Default for fictionet_core::mem::Path}]
-    Source: 'core/src/mem.rs', lines 360:23-360:30 -/
-@[reducible]
-def mem.Path.Insts.CoreDefaultDefault : core.default.Default mem.Path := {
-  default := mem.Path.Insts.CoreDefaultDefault.default
-}
-
-/-- Trait implementation: [fictionet_core::mem::{impl core::marker::StructuralPartialEq for fictionet_core::mem::Path}]
-    Source: 'core/src/mem.rs', lines 360:32-360:41 -/
-@[reducible]
-def mem.Path.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq mem.Path := {
-}
-
-/-- [fictionet_core::mem::{impl core::cmp::PartialEq<fictionet_core::mem::Path> for fictionet_core::mem::Path}::eq]:
-    Source: 'core/src/mem.rs', lines 360:32-360:41
-    Visibility: public -/
-def mem.Path.Insts.CoreCmpPartialEqPath.eq
-  (self : mem.Path) (other : mem.Path) : Result Bool := do
-  alloc.vec.partial_eq.PartialEqVec.eq core.cmp.PartialEqU32 self.keys
-    other.keys
-
-/-- Trait implementation: [fictionet_core::mem::{impl core::cmp::PartialEq<fictionet_core::mem::Path> for fictionet_core::mem::Path}]
-    Source: 'core/src/mem.rs', lines 360:32-360:41 -/
-@[reducible]
-impl_def mem.Path.Insts.CoreCmpPartialEqPath : core.cmp.PartialEq mem.Path
-  mem.Path := {
-  eq := mem.Path.Insts.CoreCmpPartialEqPath.eq
-  ne := core.cmp.PartialEq.ne.trait_default mem.Path.Insts.CoreCmpPartialEqPath
-}
-
-/-- [fictionet_core::mem::{impl core::cmp::Eq for fictionet_core::mem::Path}::assert_fields_are_eq]:
-    Source: 'core/src/mem.rs', lines 360:43-360:45
-    Visibility: public -/
-def mem.Path.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : mem.Path) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_core::mem::{impl core::cmp::Eq for fictionet_core::mem::Path}]
-    Source: 'core/src/mem.rs', lines 360:43-360:45 -/
-@[reducible]
-def mem.Path.Insts.CoreCmpEq : core.cmp.Eq mem.Path := {
-  partialEqInst := mem.Path.Insts.CoreCmpPartialEqPath
-  assert_fields_are_eq := mem.Path.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_core::mem::{fictionet_core::mem::Path}::new]:
-    Source: 'core/src/mem.rs', lines 367:4-369:5
-    Visibility: public -/
-def mem.Path.new : Result mem.Path := do
-  ok { keys := (alloc.vec.Vec.new Std.U32) }
-
-/-- [fictionet_core::mem::{fictionet_core::mem::Path}::push]:
-    Source: 'core/src/mem.rs', lines 373:4-379:5
-    Visibility: public -/
-def mem.Path.push
-  (self : mem.Path) (place : Std.U32) : Result (Bool × mem.Path) := do
-  let (r, v) ← alloc.vec.Vec.try_reserve alloc.alloc.Global self.keys 1#usize
-  let b ← core.result.Result.is_err r
-  if b
-  then ok (false, { keys := v })
-  else let v1 ← alloc.vec.Vec.push v place
-       ok (true, { keys := v1 })
-
-/-- [fictionet_core::mem::{fictionet_core::mem::Path}::pop]:
-    Source: 'core/src/mem.rs', lines 383:4-385:5
-    Visibility: public -/
-def mem.Path.pop (self : mem.Path) : Result mem.Path := do
-  let (_, v) ← alloc.vec.Vec.pop alloc.alloc.Global self.keys
-  ok { keys := v }
-
-/-- [fictionet_core::mem::{fictionet_core::mem::Path}::clear]:
-    Source: 'core/src/mem.rs', lines 389:4-391:5
-    Visibility: public -/
-def mem.Path.clear (self : mem.Path) : Result mem.Path := do
-  let v ← alloc.vec.Vec.clear alloc.alloc.Global self.keys
-  ok { keys := v }
-
-/-- [fictionet_core::mem::{fictionet_core::mem::Path}::keys]:
-    Source: 'core/src/mem.rs', lines 395:4-397:5
-    Visibility: public -/
-def mem.Path.impl.keys (self : mem.Path) : Result (Slice Std.U32) := do
-  ok (alloc.vec.Vec.deref self.keys)
-
-/-- [fictionet_core::mem::{fictionet_core::mem::Path}::set]:
-    Source: 'core/src/mem.rs', lines 399:4-406:5 -/
-def mem.Path.set
-  (self : mem.Path) (keys : Slice Std.U32) : Result (Bool × mem.Path) := do
-  let v ← alloc.vec.Vec.clear alloc.alloc.Global self.keys
-  let i := Slice.len keys
-  let (r, v1) ← alloc.vec.Vec.try_reserve alloc.alloc.Global v i
-  let b ← core.result.Result.is_err r
-  if b
-  then ok (false, { keys := v1 })
-  else
-    let v2 ← alloc.vec.Vec.extend_from_slice core.clone.CloneU32 v1 keys
-    ok (true, { keys := v2 })
-
 /-- [fictionet_core::mem::Fault]
-    Source: 'core/src/mem.rs', lines 411:0-434:1
+    Source: 'core/src/mem.rs', lines 360:0-383:1
     Visibility: public -/
 @[discriminant isize]
 inductive mem.Fault where
@@ -4304,28 +4145,28 @@ inductive mem.Fault where
 | Waiting : mem.Fault
 
 /-- [fictionet_core::mem::{impl core::clone::Clone for fictionet_core::mem::Fault}::clone]:
-    Source: 'core/src/mem.rs', lines 410:9-410:14
+    Source: 'core/src/mem.rs', lines 359:9-359:14
     Visibility: public -/
 def mem.Fault.Insts.CoreCloneClone.clone
   (self : mem.Fault) : Result mem.Fault := do
   ok self
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::clone::Clone for fictionet_core::mem::Fault}]
-    Source: 'core/src/mem.rs', lines 410:9-410:14 -/
+    Source: 'core/src/mem.rs', lines 359:9-359:14 -/
 @[reducible]
 def mem.Fault.Insts.CoreCloneClone : core.clone.Clone mem.Fault := {
   clone := mem.Fault.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::marker::Copy for fictionet_core::mem::Fault}]
-    Source: 'core/src/mem.rs', lines 410:16-410:20 -/
+    Source: 'core/src/mem.rs', lines 359:16-359:20 -/
 @[reducible]
 def mem.Fault.Insts.CoreMarkerCopy : core.marker.Copy mem.Fault := {
   cloneInst := mem.Fault.Insts.CoreCloneClone
 }
 
 /-- [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Fault}::fmt]:
-    Source: 'core/src/mem.rs', lines 410:22-410:27
+    Source: 'core/src/mem.rs', lines 359:22-359:27
     Visibility: public -/
 def mem.Fault.Insts.CoreFmtDebug.fmt
   (self : mem.Fault) (f : core.fmt.Formatter) :
@@ -4342,21 +4183,21 @@ def mem.Fault.Insts.CoreFmtDebug.fmt
   | mem.Fault.Waiting => core.fmt.Formatter.write_str f (toStr "Waiting")
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Fault}]
-    Source: 'core/src/mem.rs', lines 410:22-410:27 -/
+    Source: 'core/src/mem.rs', lines 359:22-359:27 -/
 @[reducible]
 def mem.Fault.Insts.CoreFmtDebug : core.fmt.Debug mem.Fault := {
   fmt := mem.Fault.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::marker::StructuralPartialEq for fictionet_core::mem::Fault}]
-    Source: 'core/src/mem.rs', lines 410:29-410:38 -/
+    Source: 'core/src/mem.rs', lines 359:29-359:38 -/
 @[reducible]
 def mem.Fault.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mem.Fault := {
 }
 
 /-- [fictionet_core::mem::{impl core::cmp::PartialEq<fictionet_core::mem::Fault> for fictionet_core::mem::Fault}::eq]:
-    Source: 'core/src/mem.rs', lines 410:29-410:38
+    Source: 'core/src/mem.rs', lines 359:29-359:38
     Visibility: public -/
 def mem.Fault.Insts.CoreCmpPartialEqFault.eq
   (self : mem.Fault) (other : mem.Fault) : Result Bool := do
@@ -4365,7 +4206,7 @@ def mem.Fault.Insts.CoreCmpPartialEqFault.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::cmp::PartialEq<fictionet_core::mem::Fault> for fictionet_core::mem::Fault}]
-    Source: 'core/src/mem.rs', lines 410:29-410:38 -/
+    Source: 'core/src/mem.rs', lines 359:29-359:38 -/
 @[reducible]
 impl_def mem.Fault.Insts.CoreCmpPartialEqFault : core.cmp.PartialEq mem.Fault
   mem.Fault := {
@@ -4375,7 +4216,7 @@ impl_def mem.Fault.Insts.CoreCmpPartialEqFault : core.cmp.PartialEq mem.Fault
 }
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::cmp::Eq for fictionet_core::mem::Fault}]
-    Source: 'core/src/mem.rs', lines 410:40-410:42 -/
+    Source: 'core/src/mem.rs', lines 359:40-359:42 -/
 @[reducible]
 impl_def mem.Fault.Insts.CoreCmpEq : core.cmp.Eq mem.Fault := {
   partialEqInst := mem.Fault.Insts.CoreCmpPartialEqFault
@@ -4384,7 +4225,7 @@ impl_def mem.Fault.Insts.CoreCmpEq : core.cmp.Eq mem.Fault := {
 }
 
 /-- [fictionet_core::mem::{impl core::clone::Clone for fictionet_core::mem::Slab}::clone]:
-    Source: 'core/src/mem.rs', lines 437:9-437:14
+    Source: 'core/src/mem.rs', lines 386:9-386:14
     Visibility: public -/
 def mem.Slab.Insts.CoreCloneClone.clone
   (self : mem.Slab) : Result mem.Slab := do
@@ -4395,14 +4236,14 @@ def mem.Slab.Insts.CoreCloneClone.clone
   ok { bytes := v, size := s, refs := i, next := i1 }
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::clone::Clone for fictionet_core::mem::Slab}]
-    Source: 'core/src/mem.rs', lines 437:9-437:14 -/
+    Source: 'core/src/mem.rs', lines 386:9-386:14 -/
 @[reducible]
 def mem.Slab.Insts.CoreCloneClone : core.clone.Clone mem.Slab := {
   clone := mem.Slab.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Slab}::fmt]:
-    Source: 'core/src/mem.rs', lines 437:16-437:21
+    Source: 'core/src/mem.rs', lines 386:16-386:21
     Visibility: public -/
 def mem.Slab.Insts.CoreFmtDebug.fmt
   (self : mem.Slab) (f : core.fmt.Formatter) :
@@ -4416,14 +4257,14 @@ def mem.Slab.Insts.CoreFmtDebug.fmt
     "bytes") dyn (toStr "size") dyn1 (toStr "refs") dyn2 (toStr "next") dyn3
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Slab}]
-    Source: 'core/src/mem.rs', lines 437:16-437:21 -/
+    Source: 'core/src/mem.rs', lines 386:16-386:21 -/
 @[reducible]
 def mem.Slab.Insts.CoreFmtDebug : core.fmt.Debug mem.Slab := {
   fmt := mem.Slab.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_core::mem::{impl core::clone::Clone for fictionet_core::mem::Record}::clone]:
-    Source: 'core/src/mem.rs', lines 450:9-450:14
+    Source: 'core/src/mem.rs', lines 399:9-399:14
     Visibility: public -/
 def mem.Record.Insts.CoreCloneClone.clone
   (self : mem.Record) : Result mem.Record := do
@@ -4450,14 +4291,14 @@ def mem.Record.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::clone::Clone for fictionet_core::mem::Record}]
-    Source: 'core/src/mem.rs', lines 450:9-450:14 -/
+    Source: 'core/src/mem.rs', lines 399:9-399:14 -/
 @[reducible]
 def mem.Record.Insts.CoreCloneClone : core.clone.Clone mem.Record := {
   clone := mem.Record.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Record}::fmt]:
-    Source: 'core/src/mem.rs', lines 450:16-450:21
+    Source: 'core/src/mem.rs', lines 399:16-399:21
     Visibility: public -/
 def mem.Record.Insts.CoreFmtDebug.fmt
   (self : mem.Record) (f : core.fmt.Formatter) :
@@ -4486,14 +4327,14 @@ def mem.Record.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Record") s values
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Record}]
-    Source: 'core/src/mem.rs', lines 450:16-450:21 -/
+    Source: 'core/src/mem.rs', lines 399:16-399:21 -/
 @[reducible]
 def mem.Record.Insts.CoreFmtDebug : core.fmt.Debug mem.Record := {
   fmt := mem.Record.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_core::mem::{impl core::clone::Clone for fictionet_core::mem::Account}::clone]:
-    Source: 'core/src/mem.rs', lines 478:9-478:14
+    Source: 'core/src/mem.rs', lines 427:9-427:14
     Visibility: public -/
 def mem.Account.Insts.CoreCloneClone.clone
   (self : mem.Account) : Result mem.Account := do
@@ -4524,14 +4365,14 @@ def mem.Account.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::clone::Clone for fictionet_core::mem::Account}]
-    Source: 'core/src/mem.rs', lines 478:9-478:14 -/
+    Source: 'core/src/mem.rs', lines 427:9-427:14 -/
 @[reducible]
 def mem.Account.Insts.CoreCloneClone : core.clone.Clone mem.Account := {
   clone := mem.Account.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Account}::fmt]:
-    Source: 'core/src/mem.rs', lines 478:16-478:21
+    Source: 'core/src/mem.rs', lines 427:16-427:21
     Visibility: public -/
 def mem.Account.Insts.CoreFmtDebug.fmt
   (self : mem.Account) (f : core.fmt.Formatter) :
@@ -4563,44 +4404,42 @@ def mem.Account.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Account") s values
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Account}]
-    Source: 'core/src/mem.rs', lines 478:16-478:21 -/
+    Source: 'core/src/mem.rs', lines 427:16-427:21 -/
 @[reducible]
 def mem.Account.Insts.CoreFmtDebug : core.fmt.Debug mem.Account := {
   fmt := mem.Account.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Waiter}::fmt]:
-    Source: 'core/src/mem.rs', lines 509:9-509:14
+    Source: 'core/src/mem.rs', lines 458:9-458:14
     Visibility: public -/
 def mem.Waiter.Insts.CoreFmtDebug.fmt
   (self : mem.Waiter) (f : core.fmt.Formatter) :
   Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
   := do
-  let dyn := Dyn.mk _ (core.fmt.DebugVec core.fmt.DebugU32) self.path
-  let dyn1 := Dyn.mk _ mem.AccountId.Insts.CoreFmtDebug self.account
-  let dyn2 := Dyn.mk _ mem.Size.Insts.CoreFmtDebug self.size
-  let dyn3 :=
+  let dyn := Dyn.mk _ mem.AccountId.Insts.CoreFmtDebug self.account
+  let dyn1 := Dyn.mk _ mem.Size.Insts.CoreFmtDebug self.size
+  let dyn2 :=
     Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
       mem.Buffer.Insts.CoreFmtDebug) self.held
-  let dyn4 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.told
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Waiter") (toStr
-    "path") dyn (toStr "account") dyn1 (toStr "size") dyn2 (toStr "held") dyn3
-    (toStr "told") dyn4
+  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.told
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Waiter") (toStr
+    "account") dyn (toStr "size") dyn1 (toStr "held") dyn2 (toStr "told") dyn3
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Waiter}]
-    Source: 'core/src/mem.rs', lines 509:9-509:14 -/
+    Source: 'core/src/mem.rs', lines 458:9-458:14 -/
 @[reducible]
 def mem.Waiter.Insts.CoreFmtDebug : core.fmt.Debug mem.Waiter := {
   fmt := mem.Waiter.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Waiter}::twin::{closure}]
-    Source: 'core/src/mem.rs', lines 526:41-526:63 -/
+    Source: 'core/src/mem.rs', lines 473:41-473:63 -/
 @[reducible]
 def mem.Waiter.twin.closure := Unit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Waiter}::twin::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Buffer,), fictionet_core::mem::Buffer> for fictionet_core::mem::{fictionet_core::mem::Waiter}::twin::{closure}<'_0>}::call_once]:
-    Source: 'core/src/mem.rs', lines 526:41-526:63 -/
+    Source: 'core/src/mem.rs', lines 473:41-473:63 -/
 def
   mem.Waiter.twin.closure.Insts.CoreOpsFunctionFnOnceTupleShared0BufferBuffer.call_once
   (c : mem.Waiter.twin.closure) (tupled_args : mem.Buffer) :
@@ -4609,7 +4448,7 @@ def
   mem.Buffer.twin tupled_args
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Waiter}::twin::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Buffer,), fictionet_core::mem::Buffer> for fictionet_core::mem::{fictionet_core::mem::Waiter}::twin::{closure}<'_0>}]
-    Source: 'core/src/mem.rs', lines 526:41-526:63 -/
+    Source: 'core/src/mem.rs', lines 473:41-473:63 -/
 @[reducible]
 def mem.Waiter.twin.closure.Insts.CoreOpsFunctionFnOnceTupleShared0BufferBuffer
   : core.ops.function.FnOnce mem.Waiter.twin.closure mem.Buffer mem.Buffer := {
@@ -4618,18 +4457,17 @@ def mem.Waiter.twin.closure.Insts.CoreOpsFunctionFnOnceTupleShared0BufferBuffer
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Waiter}::twin]:
-    Source: 'core/src/mem.rs', lines 521:4-529:5 -/
+    Source: 'core/src/mem.rs', lines 469:4-476:5 -/
 def mem.Waiter.twin (self : mem.Waiter) : Result mem.Waiter := do
-  let v ← alloc.vec.CloneVec.clone core.clone.CloneU32 self.path
   let o ← core.option.Option.as_ref self.held
   let o1 ←
     core.option.Option.map
       mem.Waiter.twin.closure.Insts.CoreOpsFunctionFnOnceTupleShared0BufferBuffer
       o ()
-  ok { self with path := v, held := o1 }
+  ok { self with held := o1 }
 
 /-- [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Mem}::fmt]:
-    Source: 'core/src/mem.rs', lines 534:9-534:14
+    Source: 'core/src/mem.rs', lines 481:9-481:14
     Visibility: public -/
 def mem.Mem.Insts.CoreFmtDebug.fmt
   (self : mem.Mem) (f : core.fmt.Formatter) :
@@ -4650,33 +4488,30 @@ def mem.Mem.Insts.CoreFmtDebug.fmt
   let dyn8 :=
     Dyn.mk _ (core.fmt.DebugVec mem.Waiter.Insts.CoreFmtDebug) self.line
   let dyn9 := Dyn.mk _ core.fmt.DebugUsize self.unready
-  let dyn10 := Dyn.mk _ core.fmt.DebugUsize self.untold
-  let dyn11 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.fmt.DebugVec (core.fmt.DebugVec
-      core.fmt.DebugU32))) self.paths
+  let dyn10 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.untold
   let values :=
     Array.to_slice
-      (Array.make 12#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9, dyn10, dyn11
+      (Array.make 11#usize [
+        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9, dyn10
         ])
   let s ←
     lift (Array.to_slice
-      (Array.make 12#usize [
+      (Array.make 11#usize [
         toStr "slabs", toStr "spare", toStr "vacant", toStr "kept", toStr
         "records", toStr "free_record", toStr "accounts", toStr "free_account",
-        toStr "line", toStr "unready", toStr "untold", toStr "paths"
+        toStr "line", toStr "unready", toStr "untold"
         ]))
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Mem") s values
 
 /-- Trait implementation: [fictionet_core::mem::{impl core::fmt::Debug for fictionet_core::mem::Mem}]
-    Source: 'core/src/mem.rs', lines 534:9-534:14 -/
+    Source: 'core/src/mem.rs', lines 481:9-481:14 -/
 @[reducible]
 def mem.Mem.Insts.CoreFmtDebug : core.fmt.Debug mem.Mem := {
   fmt := mem.Mem.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::heap]:
-    Source: 'core/src/mem.rs', lines 560:4-588:5
+    Source: 'core/src/mem.rs', lines 505:4-532:5
     Visibility: public -/
 def mem.Mem.heap (limit : Std.Usize) : Result mem.Mem := do
   let ps ← mem.PerSize.all core.marker.CopyU32 mem.NONE
@@ -4710,30 +4545,76 @@ def mem.Mem.heap (limit : Std.Usize) : Result mem.Mem := do
       free_account := mem.NONE,
       line := (alloc.vec.Vec.new mem.Waiter),
       unready := 0#usize,
-      untold := 0#usize,
-      paths := (alloc.vec.Vec.new (alloc.vec.Vec Std.U32))
+      untold := 0#usize
     }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::root]:
-    Source: 'core/src/mem.rs', lines 592:4-594:5
+    Source: 'core/src/mem.rs', lines 536:4-538:5
     Visibility: public -/
 def mem.Mem.root (self : mem.Mem) : Result mem.AccountId := do
   ok { index := 0#u32, life := 0#u32 }
 
+/-- [fictionet_core::mem::{fictionet_core::mem::Mem}::contains]: loop body 0:
+    Source: 'core/src/mem.rs', lines 555:8-562:5 -/
+@[rust_loop_body]
+def mem.Mem.contains_loop.body
+  (self : mem.Mem) (parent : mem.AccountId) («at» : Std.U32) :
+  Result (ControlFlow Std.U32 Bool)
+  := do
+  let s := alloc.vec.Vec.deref self.accounts
+  let i ← lift (UScalar.cast .Usize «at»)
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice mem.Account) s
+      i
+  match o with
+  | none => ok (done false)
+  | some account =>
+    if «at» = parent.index
+    then ok (done true)
+    else ok (cont account.parent)
+
+/-- [fictionet_core::mem::{fictionet_core::mem::Mem}::contains]: loop 0:
+    Source: 'core/src/mem.rs', lines 555:8-562:5 -/
+@[rust_loop]
+def mem.Mem.contains_loop
+  (self : mem.Mem) (parent : mem.AccountId) («at» : Std.U32) :
+  Result Bool
+  := do
+  loop
+    (fun at1 => mem.Mem.contains_loop.body self parent at1)
+    «at»
+
+/-- [fictionet_core::mem::{fictionet_core::mem::Mem}::contains]:
+    Source: 'core/src/mem.rs', lines 550:4-562:5 -/
+def mem.Mem.contains
+  (self : mem.Mem) (parent : mem.AccountId) (target : mem.AccountId) :
+  Result Bool
+  := do
+  let o ← mem.Mem.account self parent
+  let b := core.option.Option.is_none o
+  if b
+  then ok false
+  else
+    let o1 ← mem.Mem.account self target
+    let b1 := core.option.Option.is_none o1
+    if b1
+    then ok false
+    else mem.Mem.contains_loop self parent target.index
+
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::open::{closure}]
-    Source: 'core/src/mem.rs', lines 641:24-641:46 -/
+    Source: 'core/src/mem.rs', lines 602:24-602:46 -/
 @[reducible]
 def mem.Mem.open.closure := Unit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::open::{impl core::ops::function::FnOnce<(&'_0 u32,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::open::{closure}}::call_once]:
-    Source: 'core/src/mem.rs', lines 641:24-641:46 -/
+    Source: 'core/src/mem.rs', lines 602:24-602:46 -/
 def
   mem.Mem.open.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U32Bool.call_once
   (c : mem.Mem.open.closure) (tupled_args : Std.U32) : Result Bool := do
   ok (tupled_args != mem.NONE)
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::open::{impl core::ops::function::FnOnce<(&'_0 u32,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::open::{closure}}]
-    Source: 'core/src/mem.rs', lines 641:24-641:46 -/
+    Source: 'core/src/mem.rs', lines 602:24-602:46 -/
 @[reducible]
 def mem.Mem.open.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U32Bool :
   core.ops.function.FnOnce mem.Mem.open.closure Std.U32 Bool := {
@@ -4742,7 +4623,7 @@ def mem.Mem.open.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U32Bool :
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::open]:
-    Source: 'core/src/mem.rs', lines 612:4-655:5
+    Source: 'core/src/mem.rs', lines 573:4-616:5
     Visibility: public -/
 def mem.Mem.open
   (self : mem.Mem) (parent : mem.AccountId) (aside : Std.Usize)
@@ -4921,12 +4802,12 @@ def mem.Mem.open
     ok (o1, self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::used::{closure}]
-    Source: 'core/src/mem.rs', lines 661:35-661:57 -/
+    Source: 'core/src/mem.rs', lines 622:35-622:57 -/
 @[reducible]
 def mem.Mem.used.closure := Unit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::used::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Account,), usize> for fictionet_core::mem::{fictionet_core::mem::Mem}::used::{closure}<'_0>}::call_once]:
-    Source: 'core/src/mem.rs', lines 661:35-661:57 -/
+    Source: 'core/src/mem.rs', lines 622:35-622:57 -/
 def
   mem.Mem.used.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountUsize.call_once
   (c : mem.Mem.used.closure) (tupled_args : mem.Account) :
@@ -4935,7 +4816,7 @@ def
   ok tupled_args.used
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::used::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Account,), usize> for fictionet_core::mem::{fictionet_core::mem::Mem}::used::{closure}<'_0>}]
-    Source: 'core/src/mem.rs', lines 661:35-661:57 -/
+    Source: 'core/src/mem.rs', lines 622:35-622:57 -/
 @[reducible]
 def mem.Mem.used.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountUsize :
   core.ops.function.FnOnce mem.Mem.used.closure mem.Account Std.Usize := {
@@ -4944,7 +4825,7 @@ def mem.Mem.used.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountUsize :
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::used]:
-    Source: 'core/src/mem.rs', lines 660:4-662:5
+    Source: 'core/src/mem.rs', lines 621:4-623:5
     Visibility: public -/
 def mem.Mem.used (self : mem.Mem) (id : mem.AccountId) : Result Std.Usize := do
   let o ← mem.Mem.account self id
@@ -4953,12 +4834,12 @@ def mem.Mem.used (self : mem.Mem) (id : mem.AccountId) : Result Std.Usize := do
     0#usize ()
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::aside::{closure}]
-    Source: 'core/src/mem.rs', lines 667:35-667:58 -/
+    Source: 'core/src/mem.rs', lines 628:35-628:58 -/
 @[reducible]
 def mem.Mem.aside.closure := Unit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::aside::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Account,), usize> for fictionet_core::mem::{fictionet_core::mem::Mem}::aside::{closure}<'_0>}::call_once]:
-    Source: 'core/src/mem.rs', lines 667:35-667:58 -/
+    Source: 'core/src/mem.rs', lines 628:35-628:58 -/
 def
   mem.Mem.aside.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountUsize.call_once
   (c : mem.Mem.aside.closure) (tupled_args : mem.Account) :
@@ -4967,7 +4848,7 @@ def
   ok tupled_args.aside
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::aside::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Account,), usize> for fictionet_core::mem::{fictionet_core::mem::Mem}::aside::{closure}<'_0>}]
-    Source: 'core/src/mem.rs', lines 667:35-667:58 -/
+    Source: 'core/src/mem.rs', lines 628:35-628:58 -/
 @[reducible]
 def mem.Mem.aside.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountUsize :
   core.ops.function.FnOnce mem.Mem.aside.closure mem.Account Std.Usize := {
@@ -4976,7 +4857,7 @@ def mem.Mem.aside.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountUsize :
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::aside]:
-    Source: 'core/src/mem.rs', lines 666:4-668:5
+    Source: 'core/src/mem.rs', lines 627:4-629:5
     Visibility: public -/
 def mem.Mem.aside
   (self : mem.Mem) (id : mem.AccountId) : Result Std.Usize := do
@@ -4986,19 +4867,19 @@ def mem.Mem.aside
     0#usize ()
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::held::{closure}]
-    Source: 'core/src/mem.rs', lines 673:51-673:76 -/
+    Source: 'core/src/mem.rs', lines 634:51-634:76 -/
 @[reducible]
 def mem.Mem.held.closure := Unit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::held::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Account,), u32> for fictionet_core::mem::{fictionet_core::mem::Mem}::held::{closure}<'_0>}::call_once]:
-    Source: 'core/src/mem.rs', lines 673:51-673:76 -/
+    Source: 'core/src/mem.rs', lines 634:51-634:76 -/
 def
   mem.Mem.held.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountU32.call_once
   (c : mem.Mem.held.closure) (tupled_args : mem.Account) : Result Std.U32 := do
   ok tupled_args.records
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::held::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Account,), u32> for fictionet_core::mem::{fictionet_core::mem::Mem}::held::{closure}<'_0>}]
-    Source: 'core/src/mem.rs', lines 673:51-673:76 -/
+    Source: 'core/src/mem.rs', lines 634:51-634:76 -/
 @[reducible]
 def mem.Mem.held.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountU32 :
   core.ops.function.FnOnce mem.Mem.held.closure mem.Account Std.U32 := {
@@ -5007,7 +4888,7 @@ def mem.Mem.held.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AccountU32 :
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::held]: loop body 0:
-    Source: 'core/src/mem.rs', lines 674:8-677:9
+    Source: 'core/src/mem.rs', lines 635:8-638:9
     Visibility: public -/
 @[rust_loop_body]
 def mem.Mem.held_loop.body
@@ -5026,7 +4907,7 @@ def mem.Mem.held_loop.body
     ok (cont (sum1, record.next))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::held]: loop 0:
-    Source: 'core/src/mem.rs', lines 674:8-677:9
+    Source: 'core/src/mem.rs', lines 635:8-638:9
     Visibility: public -/
 @[rust_loop]
 def mem.Mem.held_loop
@@ -5038,7 +4919,7 @@ def mem.Mem.held_loop
     (sum, «at»)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::held]:
-    Source: 'core/src/mem.rs', lines 671:4-679:5
+    Source: 'core/src/mem.rs', lines 632:4-640:5
     Visibility: public -/
 def mem.Mem.held (self : mem.Mem) (id : mem.AccountId) : Result Std.Usize := do
   let o ← mem.Mem.account self id
@@ -5049,7 +4930,7 @@ def mem.Mem.held (self : mem.Mem) (id : mem.AccountId) : Result Std.Usize := do
   mem.Mem.held_loop self 0#usize «at»
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::room]: loop body 0:
-    Source: 'core/src/mem.rs', lines 691:8-699:9
+    Source: 'core/src/mem.rs', lines 652:8-660:9
     Visibility: public -/
 @[rust_loop_body]
 def mem.Mem.room_loop.body
@@ -5073,7 +4954,7 @@ def mem.Mem.room_loop.body
     ok (cont (room1, slack1, account.parent))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::room]: loop 0:
-    Source: 'core/src/mem.rs', lines 691:8-699:9
+    Source: 'core/src/mem.rs', lines 652:8-660:9
     Visibility: public -/
 @[rust_loop]
 def mem.Mem.room_loop
@@ -5085,7 +4966,7 @@ def mem.Mem.room_loop
     (room, slack, «at»)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::room]:
-    Source: 'core/src/mem.rs', lines 684:4-700:5
+    Source: 'core/src/mem.rs', lines 645:4-661:5
     Visibility: public -/
 def mem.Mem.room (self : mem.Mem) (id : mem.AccountId) : Result Std.Usize := do
   let o ← mem.Mem.account self id
@@ -5095,19 +4976,19 @@ def mem.Mem.room (self : mem.Mem) (id : mem.AccountId) : Result Std.Usize := do
   else mem.Mem.room_loop self core.num.Usize.MAX 0#usize id.index
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::waiting]:
-    Source: 'core/src/mem.rs', lines 704:4-706:5
+    Source: 'core/src/mem.rs', lines 665:4-667:5
     Visibility: public -/
 def mem.Mem.waiting (self : mem.Mem) : Result Std.Usize := do
   ok self.unready
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::ready]:
-    Source: 'core/src/mem.rs', lines 711:4-713:5
+    Source: 'core/src/mem.rs', lines 672:4-674:5
     Visibility: public -/
 def mem.Mem.ready (self : mem.Mem) : Result Std.Usize := do
   ok self.untold
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::charge]:
-    Source: 'core/src/mem.rs', lines 769:4-782:5
+    Source: 'core/src/mem.rs', lines 730:4-743:5
     Visibility: public -/
 def mem.Mem.charge
   (self : mem.Mem) (id : mem.AccountId) (bytes : Std.Usize) :
@@ -5146,7 +5027,7 @@ def mem.Mem.charge
     else ok (false, self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::release]:
-    Source: 'core/src/mem.rs', lines 787:4-801:5
+    Source: 'core/src/mem.rs', lines 748:4-762:5
     Visibility: public -/
 def mem.Mem.release
   (self : mem.Mem) (id : mem.AccountId) (bytes : Std.Usize) :
@@ -5182,19 +5063,19 @@ def mem.Mem.release
         ok (true, self2)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::alone::{closure}]
-    Source: 'core/src/mem.rs', lines 1013:24-1013:57 -/
+    Source: 'core/src/mem.rs', lines 974:24-974:57 -/
 @[reducible]
 def mem.Mem.alone.closure := Std.U32
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::alone::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Record,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::alone::{closure}<'_0, '_1>}::call_once]:
-    Source: 'core/src/mem.rs', lines 1013:24-1013:57 -/
+    Source: 'core/src/mem.rs', lines 974:24-974:57 -/
 def
   mem.Mem.alone.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RecordBool.call_once
   (c : mem.Mem.alone.closure) (tupled_args : mem.Record) : Result Bool := do
   ok (tupled_args.kin_next = c)
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::alone::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Record,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::alone::{closure}<'_0, '_1>}]
-    Source: 'core/src/mem.rs', lines 1013:24-1013:57 -/
+    Source: 'core/src/mem.rs', lines 974:24-974:57 -/
 @[reducible]
 def mem.Mem.alone.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RecordBool :
   core.ops.function.FnOnce mem.Mem.alone.closure mem.Record Bool := {
@@ -5203,7 +5084,7 @@ def mem.Mem.alone.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RecordBool :
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::alone]:
-    Source: 'core/src/mem.rs', lines 1010:4-1014:5 -/
+    Source: 'core/src/mem.rs', lines 971:4-975:5 -/
 def mem.Mem.alone (self : mem.Mem) (index : Std.U32) : Result Bool := do
   let s := alloc.vec.Vec.deref self.records
   let i ← lift (UScalar.cast .Usize index)
@@ -5214,19 +5095,19 @@ def mem.Mem.alone (self : mem.Mem) (index : Std.U32) : Result Bool := do
     index
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::join::{closure}]
-    Source: 'core/src/mem.rs', lines 1022:17-1022:41 -/
+    Source: 'core/src/mem.rs', lines 983:17-983:41 -/
 @[reducible]
 def mem.Mem.join.closure := Unit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::join::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Record,), u32> for fictionet_core::mem::{fictionet_core::mem::Mem}::join::{closure}<'_0>}::call_once]:
-    Source: 'core/src/mem.rs', lines 1022:17-1022:41 -/
+    Source: 'core/src/mem.rs', lines 983:17-983:41 -/
 def
   mem.Mem.join.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RecordU32.call_once
   (c : mem.Mem.join.closure) (tupled_args : mem.Record) : Result Std.U32 := do
   ok tupled_args.kin_next
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::join::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Record,), u32> for fictionet_core::mem::{fictionet_core::mem::Mem}::join::{closure}<'_0>}]
-    Source: 'core/src/mem.rs', lines 1022:17-1022:41 -/
+    Source: 'core/src/mem.rs', lines 983:17-983:41 -/
 @[reducible]
 def mem.Mem.join.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RecordU32 :
   core.ops.function.FnOnce mem.Mem.join.closure mem.Record Std.U32 := {
@@ -5235,7 +5116,7 @@ def mem.Mem.join.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RecordU32 :
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::join]:
-    Source: 'core/src/mem.rs', lines 1018:4-1035:5 -/
+    Source: 'core/src/mem.rs', lines 979:4-996:5 -/
 def mem.Mem.join
   (self : mem.Mem) (index : Std.U32) («with» : Std.U32) :
   Result mem.Mem
@@ -5293,7 +5174,7 @@ def mem.Mem.join
       ok { self with records := v2 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::floor]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1064:8-1073:9 -/
+    Source: 'core/src/mem.rs', lines 1025:8-1034:9 -/
 @[rust_loop_body]
 def mem.Mem.floor_loop.body
   (v : alloc.vec.Vec mem.Record) (index : Std.U32) (off : Std.U32)
@@ -5326,7 +5207,7 @@ def mem.Mem.floor_loop.body
   else ok (done floor)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::floor]: loop 0:
-    Source: 'core/src/mem.rs', lines 1064:8-1073:9 -/
+    Source: 'core/src/mem.rs', lines 1025:8-1034:9 -/
 @[rust_loop]
 def mem.Mem.floor_loop
   (v : alloc.vec.Vec mem.Record) (index : Std.U32) (off : Std.U32)
@@ -5339,7 +5220,7 @@ def mem.Mem.floor_loop
     (floor, «at», steps)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::floor]:
-    Source: 'core/src/mem.rs', lines 1059:4-1075:5 -/
+    Source: 'core/src/mem.rs', lines 1020:4-1036:5 -/
 def mem.Mem.floor
   (self : mem.Mem) (index : Std.U32) (off : Std.U32) : Result Std.U32 := do
   let s := alloc.vec.Vec.deref self.records
@@ -5353,7 +5234,7 @@ def mem.Mem.floor
     mem.Mem.floor_loop self.records index off floor record.kin_next 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::roof]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1086:8-1095:9 -/
+    Source: 'core/src/mem.rs', lines 1047:8-1056:9 -/
 @[rust_loop_body]
 def mem.Mem.roof_loop.body
   (v : alloc.vec.Vec mem.Record) (index : Std.U32) («end» : Std.U32)
@@ -5386,7 +5267,7 @@ def mem.Mem.roof_loop.body
   else ok (done roof)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::roof]: loop 0:
-    Source: 'core/src/mem.rs', lines 1086:8-1095:9 -/
+    Source: 'core/src/mem.rs', lines 1047:8-1056:9 -/
 @[rust_loop]
 def mem.Mem.roof_loop
   (v : alloc.vec.Vec mem.Record) (index : Std.U32) («end» : Std.U32)
@@ -5399,7 +5280,7 @@ def mem.Mem.roof_loop
     (roof, «at», steps)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::roof]:
-    Source: 'core/src/mem.rs', lines 1081:4-1097:5 -/
+    Source: 'core/src/mem.rs', lines 1042:4-1058:5 -/
 def mem.Mem.roof
   (self : mem.Mem) (index : Std.U32) («end» : Std.U32) : Result Std.U32 := do
   let s := alloc.vec.Vec.deref self.records
@@ -5413,7 +5294,7 @@ def mem.Mem.roof
     mem.Mem.roof_loop self.records index «end» roof record.kin_next 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::possible]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1157:8-1165:9 -/
+    Source: 'core/src/mem.rs', lines 1124:8-1132:9 -/
 @[rust_loop_body]
 def mem.Mem.possible_loop.body
   (self : mem.Mem) (size : mem.Size) («at» : Std.U32) :
@@ -5433,7 +5314,7 @@ def mem.Mem.possible_loop.body
     else ok (cont account.parent)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::possible]: loop 0:
-    Source: 'core/src/mem.rs', lines 1157:8-1165:9 -/
+    Source: 'core/src/mem.rs', lines 1124:8-1132:9 -/
 @[rust_loop]
 def mem.Mem.possible_loop
   (self : mem.Mem) (size : mem.Size) («at» : Std.U32) : Result Bool := do
@@ -5442,7 +5323,7 @@ def mem.Mem.possible_loop
     «at»
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::possible]:
-    Source: 'core/src/mem.rs', lines 1152:4-1166:5 -/
+    Source: 'core/src/mem.rs', lines 1119:4-1133:5 -/
 def mem.Mem.possible
   (self : mem.Mem) (id : mem.AccountId) (size : mem.Size) : Result Bool := do
   let o ← mem.Mem.account self id
@@ -5451,71 +5332,12 @@ def mem.Mem.possible
   then ok false
   else mem.Mem.possible_loop self size id.index
 
-/-- [fictionet_core::mem::{fictionet_core::mem::Mem}::keep]:
-    Source: 'core/src/mem.rs', lines 1230:4-1234:5 -/
-def mem.Mem.keep
-  (self : mem.Mem) (path : alloc.vec.Vec Std.U32) : Result mem.Mem := do
-  let (r, v) ←
-    alloc.vec.Vec.try_reserve alloc.alloc.Global self.paths 1#usize
-  let b ← core.result.Result.is_ok r
-  if b
-  then let v1 ← alloc.vec.Vec.push v path
-       ok { self with paths := v1 }
-  else ok { self with paths := v }
-
-/-- [fictionet_core::mem::same]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2303:4-2310:1 -/
-@[rust_loop_body]
-def mem.same_loop.body
-  (one : Slice Std.U32) (other : Slice Std.U32) («at» : Std.Usize) :
-  Result (ControlFlow Std.Usize Bool)
-  := do
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U32) one
-      «at»
-  let o1 ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U32) other
-      «at»
-  match o with
-  | none => ok (done true)
-  | some left =>
-    match o1 with
-    | none => ok (done true)
-    | some right =>
-      let b ←
-        core.cmp.impls.PartialEqShared.ne core.cmp.PartialEqU32 left right
-      if b
-      then ok (done false)
-      else
-        let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
-        ok (cont at1)
-
-/-- [fictionet_core::mem::same]: loop 0:
-    Source: 'core/src/mem.rs', lines 2303:4-2310:1 -/
-@[rust_loop]
-def mem.same_loop
-  (one : Slice Std.U32) (other : Slice Std.U32) («at» : Std.Usize) :
-  Result Bool
-  := do
-  loop
-    (fun at1 => mem.same_loop.body one other at1)
-    «at»
-
-/-- [fictionet_core::mem::same]:
-    Source: 'core/src/mem.rs', lines 2298:0-2310:1 -/
-def mem.same (one : Slice Std.U32) (other : Slice Std.U32) : Result Bool := do
-  let i := Slice.len one
-  let i1 := Slice.len other
-  if i != i1
-  then ok false
-  else mem.same_loop one other 0#usize
-
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::waiter_at]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1219:8-1226:5 -/
+    Source: 'core/src/mem.rs', lines 1183:8-1190:5 -/
 @[rust_loop_body]
 def mem.Mem.waiter_at_loop.body
-  (self : mem.Mem) (id : mem.AccountId) (size : mem.Size) (who : mem.Path)
-  («at» : Std.Usize) :
+  (self : mem.Mem) (id : mem.AccountId) (size : mem.Size) («at» : Std.Usize)
+  :
   Result (ControlFlow Std.Usize (Option (Std.Usize × Bool)))
   := do
   let s := alloc.vec.Vec.deref self.line
@@ -5532,16 +5354,8 @@ def mem.Mem.waiter_at_loop.body
       let b1 ← mem.Size.Insts.CoreCmpPartialEqSize.eq waiter.size size
       if b1
       then
-        let s1 := alloc.vec.Vec.deref waiter.path
-        let s2 := alloc.vec.Vec.deref who.keys
-        let b2 ← mem.same s1 s2
-        if b2
-        then
-          let b3 := core.option.Option.is_some waiter.held
-          ok (done (some («at», b3)))
-        else
-          let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
-          ok (cont at1)
+        let b2 := core.option.Option.is_some waiter.held
+        ok (done (some («at», b2)))
       else
         let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
         ok (cont at1)
@@ -5550,34 +5364,34 @@ def mem.Mem.waiter_at_loop.body
       ok (cont at1)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::waiter_at]: loop 0:
-    Source: 'core/src/mem.rs', lines 1219:8-1226:5 -/
+    Source: 'core/src/mem.rs', lines 1183:8-1190:5 -/
 @[rust_loop]
 def mem.Mem.waiter_at_loop
-  (self : mem.Mem) (id : mem.AccountId) (size : mem.Size) (who : mem.Path)
-  («at» : Std.Usize) :
+  (self : mem.Mem) (id : mem.AccountId) (size : mem.Size) («at» : Std.Usize)
+  :
   Result (Option (Std.Usize × Bool))
   := do
   loop
-    (fun at1 => mem.Mem.waiter_at_loop.body self id size who at1)
+    (fun at1 => mem.Mem.waiter_at_loop.body self id size at1)
     «at»
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::waiter_at]:
-    Source: 'core/src/mem.rs', lines 1217:4-1226:5 -/
+    Source: 'core/src/mem.rs', lines 1181:4-1190:5 -/
 @[reducible]
 def mem.Mem.waiter_at
-  (self : mem.Mem) (id : mem.AccountId) (size : mem.Size) (who : mem.Path) :
+  (self : mem.Mem) (id : mem.AccountId) (size : mem.Size) :
   Result (Option (Std.Usize × Bool))
   := do
-  mem.Mem.waiter_at_loop self id size who 0#usize
+  mem.Mem.waiter_at_loop self id size 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::alloc]:
-    Source: 'core/src/mem.rs', lines 1179:4-1212:5
+    Source: 'core/src/mem.rs', lines 1149:4-1177:5
     Visibility: public -/
 def mem.Mem.alloc
-  (self : mem.Mem) (id : mem.AccountId) (size : mem.Size) (who : mem.Path) :
+  (self : mem.Mem) (id : mem.AccountId) (size : mem.Size) :
   Result ((core.result.Result mem.Buffer mem.Refused) × mem.Mem)
   := do
-  let o ← mem.Mem.waiter_at self id size who
+  let o ← mem.Mem.waiter_at self id size
   match o with
   | none =>
     let (o1, self1) ← mem.Mem.grant self id size
@@ -5586,43 +5400,21 @@ def mem.Mem.alloc
       let b ← mem.Mem.possible self1 id size
       if b
       then
-        let (o2, v) ← alloc.vec.Vec.pop alloc.alloc.Global self1.paths
-        let path ←
-          core.option.Option.unwrap_or_default
-            (alloc.vec.Vec.Insts.CoreDefaultDefault Std.U32) o2
-        let path1 ← alloc.vec.Vec.clear alloc.alloc.Global path
-        let i := alloc.vec.Vec.len who.keys
-        let (r, path2) ← alloc.vec.Vec.try_reserve alloc.alloc.Global path1 i
+        let (r, v) ←
+          alloc.vec.Vec.try_reserve alloc.alloc.Global self1.line 1#usize
         let b1 ← core.result.Result.is_err r
         if b1
         then
           ok (core.result.Result.Err mem.Refused.Never,
-            { self1 with paths := v })
+            { self1 with line := v })
         else
-          let (r1, v1) ←
-            alloc.vec.Vec.try_reserve alloc.alloc.Global self1.line 1#usize
-          let b2 ← core.result.Result.is_err r1
-          if b2
-          then
-            ok (core.result.Result.Err mem.Refused.Never,
-              { self1 with line := v1, paths := v })
-          else
-            let s := alloc.vec.Vec.deref who.keys
-            let path3 ←
-              alloc.vec.Vec.extend_from_slice core.clone.CloneU32 path2 s
-            let v2 ←
-              alloc.vec.Vec.push v1
-                ({
-                   path := path3,
-                   account := id,
-                   size,
-                   held := none,
-                   told := false
-                 } : mem.Waiter)
-            let i1 ←
-              lift (core.num.Usize.saturating_add self1.unready 1#usize)
-            ok (core.result.Result.Err mem.Refused.Wait,
-              { self1 with line := v2, unready := i1, paths := v })
+          let v1 ←
+            alloc.vec.Vec.push v
+              ({ account := id, size, held := none, told := false } :
+              mem.Waiter)
+          let i ← lift (core.num.Usize.saturating_add self1.unready 1#usize)
+          ok (core.result.Result.Err mem.Refused.Wait,
+            { self1 with line := v1, unready := i })
       else ok (core.result.Result.Err mem.Refused.Never, self1)
     | some buffer => ok (core.result.Result.Ok buffer, self1)
   | some p =>
@@ -5635,88 +5427,80 @@ def mem.Mem.alloc
         if waiter.told
         then ok self.untold
         else ok (core.num.Usize.saturating_sub self.untold 1#usize)
-      let self1 ←
-        mem.Mem.keep { self with line := v, untold := i } waiter.path
       let r ← core.option.Option.ok_or waiter.held mem.Refused.Wait
-      ok (r, self1)
+      ok (r, { self with line := v, untold := i })
     else ok (core.result.Result.Err mem.Refused.Wait, self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::next_ready]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1244:8-1253:5
+    Source: 'core/src/mem.rs', lines 1199:8-1207:5
     Visibility: public -/
 @[rust_loop_body]
 def mem.Mem.next_ready_loop.body
-  (i : Std.Usize) (into : mem.Path) (v : alloc.vec.Vec mem.Waiter)
-  («at» : Std.Usize) :
-  Result (ControlFlow ((alloc.vec.Vec mem.Waiter) × Std.Usize) (Bool ×
-    (alloc.vec.Vec mem.Waiter) × Std.Usize × mem.Path))
+  (i : Std.Usize) (iter : core.slice.iter.IterMut mem.Waiter)
+  (back : core.slice.iter.IterMut mem.Waiter → core.slice.iter.IterMut
+  mem.Waiter) :
+  Result (ControlFlow ((core.slice.iter.IterMut mem.Waiter) ×
+    (core.slice.iter.IterMut mem.Waiter → core.slice.iter.IterMut
+    mem.Waiter)) ((Option mem.AccountId) × Std.Usize ×
+    (core.slice.iter.IterMut mem.Waiter)))
   := do
-  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut v)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice mem.Waiter)
-      s «at»
+  let (o, iter1, next_back) ← core.slice.iter.IteratorIterMut.next iter
   match o with
-  | none =>
-    let s1 := get_mut_back none
-    let v1 := deref_mut_back s1
-    ok (done (false, v1, i, into))
+  | none => ok (done (none, i, let im := next_back iter1 none
+                               back im))
   | some waiter =>
     let b := core.option.Option.is_some waiter.held
     if b
     then
       if waiter.told
-      then
-        let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
-        let s1 := get_mut_back o
-        let v1 := deref_mut_back s1
-        ok (cont (v1, at1))
+      then ok (cont (iter1, fun im => let im1 := next_back im o
+                                      back im1))
       else
         let i1 ← lift (core.num.Usize.saturating_sub i 1#usize)
-        let s1 := alloc.vec.Vec.deref waiter.path
-        let (b1, into1) ← mem.Path.set into s1
-        let s2 := get_mut_back (some { waiter with told := true })
-        let v1 := deref_mut_back s2
-        ok (done (b1, v1, i1, into1))
-    else
-      let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
-      let s1 := get_mut_back o
-      let v1 := deref_mut_back s1
-      ok (cont (v1, at1))
+        ok (done (some waiter.account, i1,
+          let im := next_back iter1 (some { waiter with told := true })
+          back im))
+    else ok (cont (iter1, fun im => let im1 := next_back im o
+                                    back im1))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::next_ready]: loop 0:
-    Source: 'core/src/mem.rs', lines 1244:8-1253:5
+    Source: 'core/src/mem.rs', lines 1199:8-1207:5
     Visibility: public -/
 @[rust_loop]
 def mem.Mem.next_ready_loop
-  (v : alloc.vec.Vec mem.Waiter) (i : Std.Usize) (into : mem.Path)
-  («at» : Std.Usize) :
-  Result (Bool × (alloc.vec.Vec mem.Waiter) × Std.Usize × mem.Path)
+  (iter : core.slice.iter.IterMut mem.Waiter)
+  (back : core.slice.iter.IterMut mem.Waiter → core.slice.iter.IterMut
+  mem.Waiter) (i : Std.Usize) :
+  Result ((Option mem.AccountId) × Std.Usize × (core.slice.iter.IterMut
+    mem.Waiter))
   := do
   loop
-    (fun (v1, at1) => mem.Mem.next_ready_loop.body i into v1 at1)
-    (v, «at»)
+    (fun (iter1, back1) => mem.Mem.next_ready_loop.body i iter1 back1)
+    (iter, back)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::next_ready]:
-    Source: 'core/src/mem.rs', lines 1239:4-1253:5
+    Source: 'core/src/mem.rs', lines 1195:4-1207:5
     Visibility: public -/
 def mem.Mem.next_ready
-  (self : mem.Mem) (into : mem.Path) :
-  Result (Bool × mem.Mem × mem.Path)
-  := do
+  (self : mem.Mem) : Result ((Option mem.AccountId) × mem.Mem) := do
   if self.untold = 0#usize
-  then ok (false, self, into)
+  then ok (none, self)
   else
-    let (b, v, i, into1) ←
-      mem.Mem.next_ready_loop self.line self.untold into 0#usize
-    ok (b, { self with line := v, untold := i }, into1)
+    let (iter, into_iter_back) ←
+      MutAVec.Insts.CoreIterTraitsCollectIntoIteratorMutATIterMut.into_iter
+        alloc.alloc.Global self.line
+    let (o, i, back) ←
+      mem.Mem.next_ready_loop iter (fun im => im) self.untold
+    let v := into_iter_back back
+    ok (o, { self with line := v, untold := i })
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::charged::{closure}]
-    Source: 'core/src/mem.rs', lines 1311:23-1311:45 -/
+    Source: 'core/src/mem.rs', lines 1265:23-1265:45 -/
 @[reducible]
 def mem.Mem.charged.closure := Unit
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::charged::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Record,), usize> for fictionet_core::mem::{fictionet_core::mem::Mem}::charged::{closure}<'_0>}::call_once]:
-    Source: 'core/src/mem.rs', lines 1311:23-1311:45 -/
+    Source: 'core/src/mem.rs', lines 1265:23-1265:45 -/
 def
   mem.Mem.charged.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RecordUsize.call_once
   (c : mem.Mem.charged.closure) (tupled_args : mem.Record) :
@@ -5725,7 +5509,7 @@ def
   mem.Record.span tupled_args
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::charged::{impl core::ops::function::FnOnce<(&'_0 fictionet_core::mem::Record,), usize> for fictionet_core::mem::{fictionet_core::mem::Mem}::charged::{closure}<'_0>}]
-    Source: 'core/src/mem.rs', lines 1311:23-1311:45 -/
+    Source: 'core/src/mem.rs', lines 1265:23-1265:45 -/
 @[reducible]
 def mem.Mem.charged.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RecordUsize
   : core.ops.function.FnOnce mem.Mem.charged.closure mem.Record Std.Usize := {
@@ -5734,7 +5518,7 @@ def mem.Mem.charged.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RecordUsize
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::charged]:
-    Source: 'core/src/mem.rs', lines 1309:4-1312:5
+    Source: 'core/src/mem.rs', lines 1263:4-1266:5
     Visibility: public -/
 def mem.Mem.charged
   (self : mem.Mem) (buffer : mem.Buffer) : Result Std.Usize := do
@@ -5744,7 +5528,7 @@ def mem.Mem.charged
     o 0#usize ()
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::adopt]:
-    Source: 'core/src/mem.rs', lines 1364:4-1366:5
+    Source: 'core/src/mem.rs', lines 1318:4-1320:5
     Visibility: public -/
 def mem.Mem.adopt
   {H : Type _} (AdoptedInst : mem.Adopted H) (self : mem.Mem) (held : H)
@@ -5754,19 +5538,19 @@ def mem.Mem.adopt
   AdoptedInst.adopted held self «to»
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::split::{closure}]
-    Source: 'core/src/mem.rs', lines 1442:47-1442:69 -/
+    Source: 'core/src/mem.rs', lines 1396:47-1396:69 -/
 @[reducible]
 def mem.Mem.split.closure := Std.U32
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::split::{impl core::ops::function::FnOnce<(&'_1 u32,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::split::{closure}<'_0>}::call_once]:
-    Source: 'core/src/mem.rs', lines 1442:47-1442:69 -/
+    Source: 'core/src/mem.rs', lines 1396:47-1396:69 -/
 def
   mem.Mem.split.closure.Insts.CoreOpsFunctionFnOnceTupleShared1U32Bool.call_once
   (c : mem.Mem.split.closure) (tupled_args : Std.U32) : Result Bool := do
   ok (tupled_args <= c)
 
 /-- Trait implementation: [fictionet_core::mem::{fictionet_core::mem::Mem}::split::{impl core::ops::function::FnOnce<(&'_1 u32,), bool> for fictionet_core::mem::{fictionet_core::mem::Mem}::split::{closure}<'_0>}]
-    Source: 'core/src/mem.rs', lines 1442:47-1442:69 -/
+    Source: 'core/src/mem.rs', lines 1396:47-1396:69 -/
 @[reducible]
 def mem.Mem.split.closure.Insts.CoreOpsFunctionFnOnceTupleShared1U32Bool :
   core.ops.function.FnOnce mem.Mem.split.closure Std.U32 Bool := {
@@ -5775,7 +5559,7 @@ def mem.Mem.split.closure.Insts.CoreOpsFunctionFnOnceTupleShared1U32Bool :
 }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::split]:
-    Source: 'core/src/mem.rs', lines 1441:4-1468:5
+    Source: 'core/src/mem.rs', lines 1395:4-1422:5
     Visibility: public -/
 def mem.Mem.split
   (self : mem.Mem) (buffer : mem.Buffer) («at» : Std.Usize) :
@@ -5894,7 +5678,7 @@ def mem.Mem.split
     ok (o2, self, buffer)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::share]:
-    Source: 'core/src/mem.rs', lines 1479:4-1504:5
+    Source: 'core/src/mem.rs', lines 1433:4-1458:5
     Visibility: public -/
 def mem.Mem.share
   (self : mem.Mem) (buffer : mem.Buffer) («to» : mem.AccountId) :
@@ -5984,15 +5768,14 @@ def mem.Mem.share
     ok (o1, self)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::forget]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1591:8-1603:9 -/
+    Source: 'core/src/mem.rs', lines 1550:8-1561:9 -/
 @[rust_loop_body]
 def mem.Mem.forget_loop.body
   (closed : mem.AccountId) (self : mem.Mem) («at» : Std.Usize) :
   Result (ControlFlow (mem.Mem × Std.Usize) ((alloc.vec.Vec mem.Slab) ×
     (mem.PerSize Std.U32) × Std.U32 × Std.Usize × (alloc.vec.Vec mem.Record)
     × Std.U32 × (alloc.vec.Vec mem.Account) × Std.U32 × (alloc.vec.Vec
-    mem.Waiter) × Std.Usize × Std.Usize × (alloc.vec.Vec (alloc.vec.Vec
-    Std.U32))))
+    mem.Waiter) × Std.Usize × Std.Usize))
   := do
   let s := alloc.vec.Vec.deref self.line
   let o ←
@@ -6002,7 +5785,7 @@ def mem.Mem.forget_loop.body
   | none =>
     ok (done (self.slabs, self.spare, self.vacant, self.kept, self.records,
       self.free_record, self.accounts, self.free_account, self.line,
-      self.unready, self.untold, self.paths))
+      self.unready, self.untold))
   | some waiter =>
     let b ←
       core.cmp.PartialEq.ne.trait_default
@@ -6015,43 +5798,36 @@ def mem.Mem.forget_loop.body
       let (waiter1, v) ←
         alloc.vec.Vec.remove alloc.alloc.Global self.line «at»
       let b1 := core.option.Option.is_none waiter1.held
-      let (v1, i, i1) ←
-        if b1
-        then
-          do
-          let i2 ← lift (core.num.Usize.saturating_sub self.unready 1#usize)
-          ok (v, i2, self.untold)
+      if b1
+      then
+        let i ← lift (core.num.Usize.saturating_sub self.unready 1#usize)
+        ok (cont ({ self with line := v, unready := i }, «at»))
+      else
+        if waiter1.told
+        then ok (cont ({ self with line := v }, «at»))
         else
-          do
-          let i2 ←
-            if waiter1.told
-            then ok self.untold
-            else ok (core.num.Usize.saturating_sub self.untold 1#usize)
-          ok (v, self.unready, i2)
-      let self1 ←
-        mem.Mem.keep { self with line := v1, unready := i, untold := i1 }
-          waiter1.path
-      ok (cont (self1, «at»))
+          let i ← lift (core.num.Usize.saturating_sub self.untold 1#usize)
+          ok (cont ({ self with line := v, untold := i }, «at»))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::forget]: loop 0:
-    Source: 'core/src/mem.rs', lines 1591:8-1603:9 -/
+    Source: 'core/src/mem.rs', lines 1550:8-1561:9 -/
 @[rust_loop]
 def mem.Mem.forget_loop
   (self : mem.Mem) (closed : mem.AccountId) («at» : Std.Usize) :
   Result ((alloc.vec.Vec mem.Slab) × (mem.PerSize Std.U32) × Std.U32 ×
     Std.Usize × (alloc.vec.Vec mem.Record) × Std.U32 × (alloc.vec.Vec
     mem.Account) × Std.U32 × (alloc.vec.Vec mem.Waiter) × Std.Usize ×
-    Std.Usize × (alloc.vec.Vec (alloc.vec.Vec Std.U32)))
+    Std.Usize)
   := do
   loop
     (fun (self1, at1) => mem.Mem.forget_loop.body closed self1 at1)
     (self, «at»)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::forget]:
-    Source: 'core/src/mem.rs', lines 1589:4-1604:5 -/
+    Source: 'core/src/mem.rs', lines 1548:4-1562:5 -/
 def mem.Mem.forget
   (self : mem.Mem) (closed : mem.AccountId) : Result mem.Mem := do
-  let (v, ps, i, i1, v1, i2, v2, i3, v3, i4, i5, v4) ←
+  let (v, ps, i, i1, v1, i2, v2, i3, v3, i4, i5) ←
     mem.Mem.forget_loop self closed 0#usize
   ok
     {
@@ -6065,12 +5841,11 @@ def mem.Mem.forget
       free_account := i3,
       line := v3,
       unready := i4,
-      untold := i5,
-      paths := v4
+      untold := i5
     }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::close_leaf]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1558:8-1563:9 -/
+    Source: 'core/src/mem.rs', lines 1512:8-1517:9 -/
 @[rust_loop_body]
 def mem.Mem.close_leaf_loop.body
   (index : Std.U32) (self : mem.Mem) :
@@ -6094,7 +5869,7 @@ def mem.Mem.close_leaf_loop.body
       else ok (cont self1)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::close_leaf]: loop 0:
-    Source: 'core/src/mem.rs', lines 1558:8-1563:9 -/
+    Source: 'core/src/mem.rs', lines 1512:8-1517:9 -/
 @[rust_loop]
 def mem.Mem.close_leaf_loop
   (self : mem.Mem) (index : Std.U32) : Result mem.Mem := do
@@ -6103,7 +5878,7 @@ def mem.Mem.close_leaf_loop
     self
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::close_leaf]:
-    Source: 'core/src/mem.rs', lines 1557:4-1586:5 -/
+    Source: 'core/src/mem.rs', lines 1511:4-1545:5 -/
 def mem.Mem.close_leaf
   (self : mem.Mem) (index : Std.U32) : Result mem.Mem := do
   let self1 ← mem.Mem.close_leaf_loop self index
@@ -6118,7 +5893,11 @@ def mem.Mem.close_leaf
     let v := deref_mut_back s1
     ok { self1 with accounts := v }
   | some account =>
-    let i1 ← lift (core.num.U32.wrapping_add account.life 1#u32)
+    let o1 ← lift (U32.checked_add account.life 1#u32)
+    let (i1, i2, i3) ←
+      match o1 with
+      | none => ok (self1.free_account, mem.NONE, account.life)
+      | some life => ok (index, self1.free_account, life)
     let s1 :=
       get_mut_back (some
         {
@@ -6128,28 +5907,28 @@ def mem.Mem.close_leaf
             used := 0#usize,
             plain := 0#usize,
             records := mem.NONE,
-            next := self1.free_account,
-            life := i1,
+            next := i2,
+            life := i3,
             «open» := false
         })
     let v := deref_mut_back s1
     let (s2, deref_mut_back1) ← lift (alloc.vec.Vec.deref_mut v)
-    let i2 ← lift (UScalar.cast .Usize account.prev)
-    let (o1, get_mut_back1) ←
+    let i4 ← lift (UScalar.cast .Usize account.prev)
+    let (o2, get_mut_back1) ←
       core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-        mem.Account) s2 i2
+        mem.Account) s2 i4
     let v1 ←
-      match o1 with
+      match o2 with
       | none =>
         do
         let s3 := get_mut_back1 none
         let v2 := deref_mut_back1 s3
         let (s4, deref_mut_back2) ← lift (alloc.vec.Vec.deref_mut v2)
-        let i3 ← lift (UScalar.cast .Usize account.parent)
-        let (o2, get_mut_back2) ←
+        let i5 ← lift (UScalar.cast .Usize account.parent)
+        let (o3, get_mut_back2) ←
           core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-            mem.Account) s4 i3
-        match o2 with
+            mem.Account) s4 i5
+        match o3 with
         | none => let s5 := get_mut_back2 none
                   ok (deref_mut_back2 s5)
         | some above =>
@@ -6159,22 +5938,22 @@ def mem.Mem.close_leaf
         let s3 := get_mut_back1 (some { before with next := account.next })
         ok (deref_mut_back1 s3)
     let (s3, deref_mut_back2) ← lift (alloc.vec.Vec.deref_mut v1)
-    let i3 ← lift (UScalar.cast .Usize account.next)
-    let (o2, get_mut_back2) ←
+    let i5 ← lift (UScalar.cast .Usize account.next)
+    let (o3, get_mut_back2) ←
       core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-        mem.Account) s3 i3
+        mem.Account) s3 i5
     let v2 ←
-      match o2 with
+      match o3 with
       | none => let s4 := get_mut_back2 none
                 ok (deref_mut_back2 s4)
       | some after =>
         let s4 := get_mut_back2 (some { after with prev := account.prev })
         ok (deref_mut_back2 s4)
-    mem.Mem.forget { self1 with accounts := v2, free_account := index }
+    mem.Mem.forget { self1 with accounts := v2, free_account := i1 }
       { index, life := account.life }
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::deepest]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1548:8-1553:9 -/
+    Source: 'core/src/mem.rs', lines 1502:8-1507:9 -/
 @[rust_loop_body]
 def mem.Mem.deepest_loop.body
   (self : mem.Mem) (leaf : Std.U32) :
@@ -6193,7 +5972,7 @@ def mem.Mem.deepest_loop.body
     else ok (cont account.child)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::deepest]: loop 0:
-    Source: 'core/src/mem.rs', lines 1548:8-1553:9 -/
+    Source: 'core/src/mem.rs', lines 1502:8-1507:9 -/
 @[rust_loop]
 def mem.Mem.deepest_loop
   (self : mem.Mem) (leaf : Std.U32) : Result Std.U32 := do
@@ -6202,13 +5981,13 @@ def mem.Mem.deepest_loop
     leaf
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::deepest]:
-    Source: 'core/src/mem.rs', lines 1546:4-1555:5 -/
+    Source: 'core/src/mem.rs', lines 1500:4-1509:5 -/
 @[reducible]
 def mem.Mem.deepest (self : mem.Mem) (index : Std.U32) : Result Std.U32 := do
   mem.Mem.deepest_loop self index
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::close]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1534:8-1540:9
+    Source: 'core/src/mem.rs', lines 1488:8-1494:9
     Visibility: public -/
 @[rust_loop_body]
 def mem.Mem.close_loop.body
@@ -6220,7 +5999,7 @@ def mem.Mem.close_loop.body
   else ok (cont self1)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::close]: loop 0:
-    Source: 'core/src/mem.rs', lines 1534:8-1540:9
+    Source: 'core/src/mem.rs', lines 1488:8-1494:9
     Visibility: public -/
 @[rust_loop]
 def mem.Mem.close_loop (self : mem.Mem) (i : Std.U32) : Result mem.Mem := do
@@ -6229,7 +6008,7 @@ def mem.Mem.close_loop (self : mem.Mem) (i : Std.U32) : Result mem.Mem := do
     self
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::close]:
-    Source: 'core/src/mem.rs', lines 1525:4-1543:5
+    Source: 'core/src/mem.rs', lines 1479:4-1497:5
     Visibility: public -/
 def mem.Mem.close
   (self : mem.Mem) (id : mem.AccountId) : Result (Std.Usize × mem.Mem) := do
@@ -6247,7 +6026,7 @@ def mem.Mem.close
       ok (account.used, self3)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::slice]:
-    Source: 'core/src/mem.rs', lines 1621:4-1623:5 -/
+    Source: 'core/src/mem.rs', lines 1579:4-1581:5 -/
 def mem.Mem.slice
   (self : mem.Mem) (t : (Std.U32 × Std.Usize × Std.Usize)) :
   Result (Option (Slice Std.U8))
@@ -6268,7 +6047,7 @@ def mem.Mem.slice
       (Slice Std.U8) residual
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::read]:
-    Source: 'core/src/mem.rs', lines 1687:4-1695:5 -/
+    Source: 'core/src/mem.rs', lines 1645:4-1653:5 -/
 def mem.Mem.read
   (self : mem.Mem) (index : Std.U32) (life : Std.U32) (off : Std.U32)
   (len : Std.U32) :
@@ -6284,14 +6063,14 @@ def mem.Mem.read
     | some bytes => ok bytes
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::bytes]:
-    Source: 'core/src/mem.rs', lines 1681:4-1683:5
+    Source: 'core/src/mem.rs', lines 1639:4-1641:5
     Visibility: public -/
 def mem.Mem.bytes
   (self : mem.Mem) (buffer : mem.Buffer) : Result (Slice Std.U8) := do
   mem.Mem.read self buffer.record buffer.life buffer.off buffer.len
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::bytes_mut]:
-    Source: 'core/src/mem.rs', lines 1700:4-1707:5
+    Source: 'core/src/mem.rs', lines 1658:4-1665:5
     Visibility: public -/
 def mem.Mem.bytes_mut
   (self : mem.Mem) (buffer : mem.Buffer) :
@@ -6315,14 +6094,14 @@ def mem.Mem.bytes_mut
     ok (o1, back)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::look]:
-    Source: 'core/src/mem.rs', lines 1711:4-1713:5
+    Source: 'core/src/mem.rs', lines 1669:4-1671:5
     Visibility: public -/
 def mem.Mem.look
   (self : mem.Mem) (view : mem.View) : Result (Slice Std.U8) := do
   mem.Mem.read self view.record view.life view.off view.len
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::headroom]:
-    Source: 'core/src/mem.rs', lines 1718:4-1724:5
+    Source: 'core/src/mem.rs', lines 1676:4-1682:5
     Visibility: public -/
 def mem.Mem.headroom
   (self : mem.Mem) (buffer : mem.Buffer) : Result Std.Usize := do
@@ -6336,7 +6115,7 @@ def mem.Mem.headroom
     ok (UScalar.cast .Usize i)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::tailroom]:
-    Source: 'core/src/mem.rs', lines 1728:4-1735:5
+    Source: 'core/src/mem.rs', lines 1686:4-1693:5
     Visibility: public -/
 def mem.Mem.tailroom
   (self : mem.Mem) (buffer : mem.Buffer) : Result Std.Usize := do
@@ -6351,7 +6130,7 @@ def mem.Mem.tailroom
     ok (UScalar.cast .Usize i)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::append]:
-    Source: 'core/src/mem.rs', lines 1740:4-1757:5
+    Source: 'core/src/mem.rs', lines 1698:4-1715:5
     Visibility: public -/
 def mem.Mem.append
   (self : mem.Mem) (buffer : mem.Buffer) (bytes : Slice Std.U8) :
@@ -6385,7 +6164,7 @@ def mem.Mem.append
   | core.result.Result.Err _ => ok (0#usize, self, buffer)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::leave_front]:
-    Source: 'core/src/mem.rs', lines 1764:4-1772:5
+    Source: 'core/src/mem.rs', lines 1722:4-1730:5
     Visibility: public -/
 def mem.Mem.leave_front
   (self : mem.Mem) (buffer : mem.Buffer) (count : Std.Usize) :
@@ -6406,7 +6185,7 @@ def mem.Mem.leave_front
   | core.result.Result.Err _ => ok (false, buffer)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::prepend]:
-    Source: 'core/src/mem.rs', lines 1777:4-1797:5
+    Source: 'core/src/mem.rs', lines 1735:4-1755:5
     Visibility: public -/
 def mem.Mem.prepend
   (self : mem.Mem) (buffer : mem.Buffer) (bytes : Slice Std.U8) :
@@ -6443,7 +6222,7 @@ def mem.Mem.prepend
   | core.result.Result.Err _ => ok (false, self, buffer)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::append_view]:
-    Source: 'core/src/mem.rs', lines 1803:4-1822:5
+    Source: 'core/src/mem.rs', lines 1761:4-1780:5
     Visibility: public -/
 def mem.Mem.append_view
   (self : mem.Mem) (buffer : mem.Buffer) (view : mem.View) :
@@ -6480,7 +6259,7 @@ def mem.Mem.append_view
   | core.result.Result.Err _ => ok (0#usize, self, buffer)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::fork]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1895:8-1898:9
+    Source: 'core/src/mem.rs', lines 1853:8-1856:9
     Visibility: public -/
 @[rust_loop_body]
 def mem.Mem.fork_loop.body
@@ -6506,7 +6285,7 @@ def mem.Mem.fork_loop.body
     ok (cont (line1, at1))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::fork]: loop 0:
-    Source: 'core/src/mem.rs', lines 1895:8-1898:9
+    Source: 'core/src/mem.rs', lines 1853:8-1856:9
     Visibility: public -/
 @[rust_loop]
 def mem.Mem.fork_loop
@@ -6521,7 +6300,7 @@ def mem.Mem.fork_loop
     (line, «at»)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::fork]:
-    Source: 'core/src/mem.rs', lines 1892:4-1914:5
+    Source: 'core/src/mem.rs', lines 1850:4-1871:5
     Visibility: public -/
 def mem.Mem.fork
   {R : Type _} (forkForkInst : fork.Fork R) (self : mem.Mem) (root : R) :
@@ -6546,12 +6325,11 @@ def mem.Mem.fork
        free_account := i3,
        line,
        unready := i4,
-       untold := i5,
-       paths := (alloc.vec.Vec.new (alloc.vec.Vec Std.U32))
+       untold := i5
      }, t)
 
 /-- [fictionet_core::mem::Tally]
-    Source: 'core/src/mem.rs', lines 2282:0-2295:1 -/
+    Source: 'core/src/mem.rs', lines 2239:0-2252:1 -/
 structure mem.Tally where
   own : alloc.vec.Vec Std.Usize
   named : alloc.vec.Vec Std.Usize
@@ -6561,7 +6339,7 @@ structure mem.Tally where
   spans : alloc.vec.Vec (Std.U32 × Std.U32 × Std.U32 × Std.U32)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::held_whole]:
-    Source: 'core/src/mem.rs', lines 2233:4-2245:5 -/
+    Source: 'core/src/mem.rs', lines 2190:4-2202:5 -/
 def mem.Mem.held_whole
   (self : mem.Mem) (buffer : mem.Buffer) (account : mem.AccountId)
   (size : mem.Size) :
@@ -6594,7 +6372,7 @@ def mem.Mem.held_whole
       else ok false
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_line]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2249:8-2278:5 -/
+    Source: 'core/src/mem.rs', lines 2206:8-2235:5 -/
 @[rust_loop_body]
 def mem.Mem.audit_line_loop.body
   (self : mem.Mem) (unready : Std.Usize) (untold : Std.Usize)
@@ -6647,7 +6425,7 @@ def mem.Mem.audit_line_loop.body
         else ok (done (core.result.Result.Err mem.Fault.Waiting))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_line]: loop 0:
-    Source: 'core/src/mem.rs', lines 2249:8-2278:5 -/
+    Source: 'core/src/mem.rs', lines 2206:8-2235:5 -/
 @[rust_loop]
 def mem.Mem.audit_line_loop
   (self : mem.Mem) (unready : Std.Usize) (untold : Std.Usize)
@@ -6660,14 +6438,14 @@ def mem.Mem.audit_line_loop
     (unready, untold, «at»)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_line]:
-    Source: 'core/src/mem.rs', lines 2247:4-2278:5 -/
+    Source: 'core/src/mem.rs', lines 2204:4-2235:5 -/
 @[reducible]
 def mem.Mem.audit_line
   (self : mem.Mem) : Result (core.result.Result Unit mem.Fault) := do
   mem.Mem.audit_line_loop self 0#usize 0#usize 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::vacant_run]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2218:8-2229:5 -/
+    Source: 'core/src/mem.rs', lines 2175:8-2186:5 -/
 @[rust_loop_body]
 def mem.Mem.vacant_run_loop.body
   (v : alloc.vec.Vec mem.Slab) («at» : Std.U32) (count : Std.Usize) :
@@ -6699,7 +6477,7 @@ def mem.Mem.vacant_run_loop.body
   else ok (done (core.result.Result.Ok count))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::vacant_run]: loop 0:
-    Source: 'core/src/mem.rs', lines 2218:8-2229:5 -/
+    Source: 'core/src/mem.rs', lines 2175:8-2186:5 -/
 @[rust_loop]
 def mem.Mem.vacant_run_loop
   (v : alloc.vec.Vec mem.Slab) («at» : Std.U32) (count : Std.Usize) :
@@ -6710,14 +6488,14 @@ def mem.Mem.vacant_run_loop
     («at», count)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::vacant_run]:
-    Source: 'core/src/mem.rs', lines 2216:4-2229:5 -/
+    Source: 'core/src/mem.rs', lines 2173:4-2186:5 -/
 @[reducible]
 def mem.Mem.vacant_run
   (self : mem.Mem) : Result (core.result.Result Std.Usize mem.Fault) := do
   mem.Mem.vacant_run_loop self.slabs self.vacant 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::spare_run]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2197:8-2212:5 -/
+    Source: 'core/src/mem.rs', lines 2154:8-2169:5 -/
 @[rust_loop_body]
 def mem.Mem.spare_run_loop.body
   (v : alloc.vec.Vec mem.Slab) (size : mem.Size) («at» : Std.U32)
@@ -6756,7 +6534,7 @@ def mem.Mem.spare_run_loop.body
   else ok (done (core.result.Result.Ok count))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::spare_run]: loop 0:
-    Source: 'core/src/mem.rs', lines 2197:8-2212:5 -/
+    Source: 'core/src/mem.rs', lines 2154:8-2169:5 -/
 @[rust_loop]
 def mem.Mem.spare_run_loop
   (v : alloc.vec.Vec mem.Slab) (size : mem.Size) («at» : Std.U32)
@@ -6768,7 +6546,7 @@ def mem.Mem.spare_run_loop
     («at», count)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::spare_run]:
-    Source: 'core/src/mem.rs', lines 2195:4-2212:5 -/
+    Source: 'core/src/mem.rs', lines 2152:4-2169:5 -/
 def mem.Mem.spare_run
   (self : mem.Mem) (size : mem.Size) :
   Result (core.result.Result Std.Usize mem.Fault)
@@ -6777,7 +6555,7 @@ def mem.Mem.spare_run
   mem.Mem.spare_run_loop self.slabs size «at» 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_slabs]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2162:8-2191:5 -/
+    Source: 'core/src/mem.rs', lines 2119:8-2148:5 -/
 @[rust_loop_body]
 def mem.Mem.audit_slabs_loop.body
   (self : mem.Mem) (refs : Slice Std.U32) (kept : Std.Usize)
@@ -6893,7 +6671,7 @@ def mem.Mem.audit_slabs_loop.body
             ok (cont (kept1, unused1, at1))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_slabs]: loop 0:
-    Source: 'core/src/mem.rs', lines 2162:8-2191:5 -/
+    Source: 'core/src/mem.rs', lines 2119:8-2148:5 -/
 @[rust_loop]
 def mem.Mem.audit_slabs_loop
   (self : mem.Mem) (refs : Slice Std.U32) (kept : Std.Usize)
@@ -6906,7 +6684,7 @@ def mem.Mem.audit_slabs_loop
     (kept, unused, «at»)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_slabs]:
-    Source: 'core/src/mem.rs', lines 2160:4-2191:5 -/
+    Source: 'core/src/mem.rs', lines 2117:4-2148:5 -/
 @[reducible]
 def mem.Mem.audit_slabs
   (self : mem.Mem) (refs : Slice Std.U32) :
@@ -6915,7 +6693,7 @@ def mem.Mem.audit_slabs
   mem.Mem.audit_slabs_loop self refs 0#usize 0#usize 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::kin]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2109:8-2122:5 -/
+    Source: 'core/src/mem.rs', lines 2066:8-2079:5 -/
 @[rust_loop_body]
 def mem.Mem.kin_loop.body
   (self : mem.Mem) (one : Std.U32) (other : Std.U32) («at» : Std.U32)
@@ -6942,7 +6720,7 @@ def mem.Mem.kin_loop.body
         else ok (cont (record.kin_next, steps1))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::kin]: loop 0:
-    Source: 'core/src/mem.rs', lines 2109:8-2122:5 -/
+    Source: 'core/src/mem.rs', lines 2066:8-2079:5 -/
 @[rust_loop]
 def mem.Mem.kin_loop
   (self : mem.Mem) (one : Std.U32) (other : Std.U32) («at» : Std.U32)
@@ -6954,14 +6732,14 @@ def mem.Mem.kin_loop
     («at», steps)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::kin]:
-    Source: 'core/src/mem.rs', lines 2107:4-2122:5 -/
+    Source: 'core/src/mem.rs', lines 2064:4-2079:5 -/
 @[reducible]
 def mem.Mem.kin
   (self : mem.Mem) (one : Std.U32) (other : Std.U32) : Result Bool := do
   mem.Mem.kin_loop self one other one 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_overlap]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2093:8-2104:5 -/
+    Source: 'core/src/mem.rs', lines 2050:8-2061:5 -/
 @[rust_loop_body]
 def mem.Mem.audit_overlap_loop.body
   (self : mem.Mem) (spans : Slice (Std.U32 × Std.U32 × Std.U32 × Std.U32))
@@ -6994,7 +6772,7 @@ def mem.Mem.audit_overlap_loop.body
         ok (cont next1)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_overlap]: loop 0:
-    Source: 'core/src/mem.rs', lines 2093:8-2104:5 -/
+    Source: 'core/src/mem.rs', lines 2050:8-2061:5 -/
 @[rust_loop]
 def mem.Mem.audit_overlap_loop
   (next : Std.Usize) (self : mem.Mem)
@@ -7007,7 +6785,7 @@ def mem.Mem.audit_overlap_loop
     next
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_overlap]:
-    Source: 'core/src/mem.rs', lines 2088:4-2104:5 -/
+    Source: 'core/src/mem.rs', lines 2045:4-2061:5 -/
 def mem.Mem.audit_overlap
   (self : mem.Mem) (spans : Slice (Std.U32 × Std.U32 × Std.U32 × Std.U32))
   («at» : Std.Usize) :
@@ -7023,7 +6801,7 @@ def mem.Mem.audit_overlap
     mem.Mem.audit_overlap_loop next self spans one
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_overlaps]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2080:8-2085:5 -/
+    Source: 'core/src/mem.rs', lines 2037:8-2042:5 -/
 @[rust_loop_body]
 def mem.Mem.audit_overlaps_loop.body
   (self : mem.Mem) (spans : Slice (Std.U32 × Std.U32 × Std.U32 × Std.U32))
@@ -7047,7 +6825,7 @@ def mem.Mem.audit_overlaps_loop.body
   else ok (done (core.result.Result.Ok ()))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_overlaps]: loop 0:
-    Source: 'core/src/mem.rs', lines 2080:8-2085:5 -/
+    Source: 'core/src/mem.rs', lines 2037:8-2042:5 -/
 @[rust_loop]
 def mem.Mem.audit_overlaps_loop
   (self : mem.Mem) (spans : Slice (Std.U32 × Std.U32 × Std.U32 × Std.U32))
@@ -7059,7 +6837,7 @@ def mem.Mem.audit_overlaps_loop
     «at»
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_overlaps]:
-    Source: 'core/src/mem.rs', lines 2078:4-2085:5 -/
+    Source: 'core/src/mem.rs', lines 2035:4-2042:5 -/
 @[reducible]
 def mem.Mem.audit_overlaps
   (self : mem.Mem) (spans : Slice (Std.U32 × Std.U32 × Std.U32 × Std.U32)) :
@@ -7068,7 +6846,7 @@ def mem.Mem.audit_overlaps
   mem.Mem.audit_overlaps_loop self spans 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::nested]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2143:8-2156:5 -/
+    Source: 'core/src/mem.rs', lines 2100:8-2113:5 -/
 @[rust_loop_body]
 def mem.Mem.nested_loop.body
   (self : mem.Mem) (parent : Std.U32) («at» : Std.U32) (prev : Std.U32)
@@ -7108,7 +6886,7 @@ def mem.Mem.nested_loop.body
   else ok (done (some count))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::nested]: loop 0:
-    Source: 'core/src/mem.rs', lines 2143:8-2156:5 -/
+    Source: 'core/src/mem.rs', lines 2100:8-2113:5 -/
 @[rust_loop]
 def mem.Mem.nested_loop
   (self : mem.Mem) (parent : Std.U32) («at» : Std.U32) (prev : Std.U32)
@@ -7121,7 +6899,7 @@ def mem.Mem.nested_loop
     («at», prev, count)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::nested]:
-    Source: 'core/src/mem.rs', lines 2141:4-2156:5 -/
+    Source: 'core/src/mem.rs', lines 2098:4-2113:5 -/
 @[reducible]
 def mem.Mem.nested
   (self : mem.Mem) (parent : Std.U32) (first : Std.U32) :
@@ -7130,7 +6908,7 @@ def mem.Mem.nested
   mem.Mem.nested_loop self parent first mem.NONE 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::listed]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2128:8-2137:5 -/
+    Source: 'core/src/mem.rs', lines 2085:8-2094:5 -/
 @[rust_loop_body]
 def mem.Mem.listed_loop.body
   (self : mem.Mem) (account : Std.U32) («at» : Std.U32) (prev : Std.U32)
@@ -7167,7 +6945,7 @@ def mem.Mem.listed_loop.body
   else ok (done (some count))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::listed]: loop 0:
-    Source: 'core/src/mem.rs', lines 2128:8-2137:5 -/
+    Source: 'core/src/mem.rs', lines 2085:8-2094:5 -/
 @[rust_loop]
 def mem.Mem.listed_loop
   (self : mem.Mem) (account : Std.U32) («at» : Std.U32) (prev : Std.U32)
@@ -7180,7 +6958,7 @@ def mem.Mem.listed_loop
     («at», prev, count)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::listed]:
-    Source: 'core/src/mem.rs', lines 2126:4-2137:5 -/
+    Source: 'core/src/mem.rs', lines 2083:4-2094:5 -/
 @[reducible]
 def mem.Mem.listed
   (self : mem.Mem) (account : Std.U32) (first : Std.U32) :
@@ -7189,7 +6967,7 @@ def mem.Mem.listed
   mem.Mem.listed_loop self account first mem.NONE 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_accounts]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2041:8-2073:5 -/
+    Source: 'core/src/mem.rs', lines 1998:8-2030:5 -/
 @[rust_loop_body]
 def mem.Mem.audit_accounts_loop.body
   (self : mem.Mem) (tally : mem.Tally) («at» : Std.Usize) :
@@ -7270,7 +7048,7 @@ def mem.Mem.audit_accounts_loop.body
       ok (done (core.result.Result.Err mem.Fault.Links))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_accounts]: loop 0:
-    Source: 'core/src/mem.rs', lines 2041:8-2073:5 -/
+    Source: 'core/src/mem.rs', lines 1998:8-2030:5 -/
 @[rust_loop]
 def mem.Mem.audit_accounts_loop
   (self : mem.Mem) (tally : mem.Tally) («at» : Std.Usize) :
@@ -7281,7 +7059,7 @@ def mem.Mem.audit_accounts_loop
     «at»
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_accounts]:
-    Source: 'core/src/mem.rs', lines 2039:4-2073:5 -/
+    Source: 'core/src/mem.rs', lines 1996:4-2030:5 -/
 @[reducible]
 def mem.Mem.audit_accounts
   (self : mem.Mem) (tally : mem.Tally) :
@@ -7290,7 +7068,7 @@ def mem.Mem.audit_accounts
   mem.Mem.audit_accounts_loop self tally 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_nesting]: loop body 0:
-    Source: 'core/src/mem.rs', lines 2013:8-2035:5 -/
+    Source: 'core/src/mem.rs', lines 1970:8-1992:5 -/
 @[rust_loop_body]
 def mem.Mem.audit_nesting_loop.body
   (self : mem.Mem) (tally : mem.Tally) («at» : Std.Usize) :
@@ -7368,7 +7146,7 @@ def mem.Mem.audit_nesting_loop.body
     else ok (cont (tally, at1))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_nesting]: loop 0:
-    Source: 'core/src/mem.rs', lines 2013:8-2035:5 -/
+    Source: 'core/src/mem.rs', lines 1970:8-1992:5 -/
 @[rust_loop]
 def mem.Mem.audit_nesting_loop
   (self : mem.Mem) (tally : mem.Tally) («at» : Std.Usize) :
@@ -7379,7 +7157,7 @@ def mem.Mem.audit_nesting_loop
     (tally, «at»)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_nesting]:
-    Source: 'core/src/mem.rs', lines 2011:4-2035:5 -/
+    Source: 'core/src/mem.rs', lines 1968:4-1992:5 -/
 @[reducible]
 def mem.Mem.audit_nesting
   (self : mem.Mem) (tally : mem.Tally) :
@@ -7388,7 +7166,7 @@ def mem.Mem.audit_nesting
   mem.Mem.audit_nesting_loop self tally 1#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_ring]:
-    Source: 'core/src/mem.rs', lines 1989:4-2007:5 -/
+    Source: 'core/src/mem.rs', lines 1946:4-1964:5 -/
 def mem.Mem.audit_ring
   (self : mem.Mem) (index : Std.U32) (record : mem.Record) :
   Result (core.result.Result Unit mem.Fault)
@@ -7438,7 +7216,7 @@ def mem.Mem.audit_ring
       else ok (core.result.Result.Err mem.Fault.Links)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_record]:
-    Source: 'core/src/mem.rs', lines 1971:4-1985:5 -/
+    Source: 'core/src/mem.rs', lines 1928:4-1942:5 -/
 def mem.Mem.audit_record
   (self : mem.Mem) (index : Std.U32) (record : mem.Record) :
   Result (core.result.Result Unit mem.Fault)
@@ -7483,7 +7261,7 @@ def mem.Mem.audit_record
     else ok (core.result.Result.Err mem.Fault.Stale)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_records]: loop body 0:
-    Source: 'core/src/mem.rs', lines 1941:8-1967:5 -/
+    Source: 'core/src/mem.rs', lines 1898:8-1924:5 -/
 @[rust_loop_body]
 def mem.Mem.audit_records_loop.body
   (self : mem.Mem) (tally : mem.Tally) («at» : Std.Usize) :
@@ -7592,7 +7370,7 @@ def mem.Mem.audit_records_loop.body
       ok (done (core.result.Result.Err mem.Fault.Links, tally))
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_records]: loop 0:
-    Source: 'core/src/mem.rs', lines 1941:8-1967:5 -/
+    Source: 'core/src/mem.rs', lines 1898:8-1924:5 -/
 @[rust_loop]
 def mem.Mem.audit_records_loop
   (self : mem.Mem) (tally : mem.Tally) («at» : Std.Usize) :
@@ -7603,7 +7381,7 @@ def mem.Mem.audit_records_loop
     (tally, «at»)
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit_records]:
-    Source: 'core/src/mem.rs', lines 1939:4-1967:5 -/
+    Source: 'core/src/mem.rs', lines 1896:4-1924:5 -/
 @[reducible]
 def mem.Mem.audit_records
   (self : mem.Mem) (tally : mem.Tally) :
@@ -7612,7 +7390,7 @@ def mem.Mem.audit_records
   mem.Mem.audit_records_loop self tally 0#usize
 
 /-- [fictionet_core::mem::{fictionet_core::mem::Mem}::audit]:
-    Source: 'core/src/mem.rs', lines 1919:4-1935:5
+    Source: 'core/src/mem.rs', lines 1876:4-1892:5
     Visibility: public -/
 def mem.Mem.audit
   (self : mem.Mem) : Result (core.result.Result Unit mem.Fault) := do
