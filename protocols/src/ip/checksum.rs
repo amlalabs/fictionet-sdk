@@ -7,7 +7,9 @@ pub struct Checksum {
 }
 
 impl Checksum {
-    pub const fn new() -> Self { Self { sum: 0, high: None } }
+    pub const fn new() -> Self {
+        Self { sum: 0, high: None }
+    }
 
     /// Include consecutive octets, keeping a final odd octet for the next call.
     pub fn add(&mut self, mut bytes: &[u8]) {
@@ -22,9 +24,11 @@ impl Checksum {
             }
         }
         let mut words = 0usize;
-        while let &[high, low, ref rest @ ..] = bytes {
-            sum = sum.saturating_add(u64::from(u16::from_be_bytes([high, low])));
-            bytes = rest;
+        while bytes.len() >= 2 {
+            if let (Some(&high), Some(&low)) = (bytes.first(), bytes.get(1)) {
+                sum = sum.saturating_add(u64::from(u16::from_be_bytes([high, low])));
+            }
+            bytes = fictionet_codec::parse::rest(bytes, 2);
             words = words.saturating_add(1);
             if words == 2048 {
                 sum = u64::from(fold(sum));
