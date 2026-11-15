@@ -2651,7 +2651,7 @@ def base64.Encode.encoded_len
   ok (Usize.checked_mul i 4#usize)
 
 /-- [fictionet_codec::base64::padded_byte]:
-    Source: 'codec/src/base64.rs', lines 140:0-145:1 -/
+    Source: 'codec/src/base64.rs', lines 135:0-140:1 -/
 def base64.padded_byte
   (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U8 := do
   let o ←
@@ -2662,7 +2662,7 @@ def base64.padded_byte
   | some byte => ok byte
 
 /-- [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Encode<'_0>}::emit]: loop 0:
-    Source: 'codec/src/base64.rs', lines 101:8-135:9
+    Source: 'codec/src/base64.rs', lines 101:8-130:9
     Visibility: public -/
 @[rust_loop]
 def base64.Encode.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -2750,7 +2750,7 @@ def base64.Encode.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Encode<'_0>}::emit]:
-    Source: 'codec/src/base64.rs', lines 98:4-137:5
+    Source: 'codec/src/base64.rs', lines 98:4-132:5
     Visibility: public -/
 def base64.Encode.Insts.Fictionet_codecEmitEmit.emit
   (self : base64.Encode) (out : Slice Std.U8) :
@@ -2766,14 +2766,14 @@ def base64.Encode.Insts.Fictionet_codecEmitEmit.emit
   else ok ((written, false), { rest := s, group := a, «at» := i }, out1)
 
 /-- Trait implementation: [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Encode<'_0>}]
-    Source: 'codec/src/base64.rs', lines 97:0-138:1 -/
+    Source: 'codec/src/base64.rs', lines 97:0-133:1 -/
 @[reducible]
 def base64.Encode.Insts.Fictionet_codecEmitEmit : emit.Emit base64.Encode := {
   emit := base64.Encode.Insts.Fictionet_codecEmitEmit.emit
 }
 
 /-- [fictionet_codec::base64::Decode]
-    Source: 'codec/src/base64.rs', lines 148:0-153:1
+    Source: 'codec/src/base64.rs', lines 143:0-148:1
     Visibility: public -/
 structure base64.Decode where
   rest : Slice Std.U8
@@ -2782,28 +2782,28 @@ structure base64.Decode where
   left : Std.Usize
 
 /-- [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Decode<'a>}::clone]:
-    Source: 'codec/src/base64.rs', lines 147:9-147:14
+    Source: 'codec/src/base64.rs', lines 142:9-142:14
     Visibility: public -/
 def base64.Decode.Insts.CoreCloneClone.clone
   (self : base64.Decode) : Result base64.Decode := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Decode<'a>}]
-    Source: 'codec/src/base64.rs', lines 147:9-147:14 -/
+    Source: 'codec/src/base64.rs', lines 142:9-142:14 -/
 @[reducible]
 def base64.Decode.Insts.CoreCloneClone : core.clone.Clone base64.Decode := {
   clone := base64.Decode.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::marker::Copy for fictionet_codec::base64::Decode<'a>}]
-    Source: 'codec/src/base64.rs', lines 147:16-147:20 -/
+    Source: 'codec/src/base64.rs', lines 142:16-142:20 -/
 @[reducible]
 def base64.Decode.Insts.CoreMarkerCopy : core.marker.Copy base64.Decode := {
   cloneInst := base64.Decode.Insts.CoreCloneClone
 }
 
 /-- [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Decode<'a>}::fmt]:
-    Source: 'codec/src/base64.rs', lines 147:22-147:27
+    Source: 'codec/src/base64.rs', lines 142:22-142:27
     Visibility: public -/
 def base64.Decode.Insts.CoreFmtDebug.fmt
   (self : base64.Decode) (f : core.fmt.Formatter) :
@@ -2819,14 +2819,14 @@ def base64.Decode.Insts.CoreFmtDebug.fmt
     "rest") dyn (toStr "bits") dyn1 (toStr "have") dyn2 (toStr "left") dyn3
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Decode<'a>}]
-    Source: 'codec/src/base64.rs', lines 147:22-147:27 -/
+    Source: 'codec/src/base64.rs', lines 142:22-142:27 -/
 @[reducible]
 def base64.Decode.Insts.CoreFmtDebug : core.fmt.Debug base64.Decode := {
   fmt := base64.Decode.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_codec::base64::{fictionet_codec::base64::Decode<'a>}::new]:
-    Source: 'codec/src/base64.rs', lines 156:4-174:5
+    Source: 'codec/src/base64.rs', lines 151:4-169:5
     Visibility: public -/
 def base64.Decode.new
   (text : Slice Std.U8) (padding : base64.Padding) :
@@ -2851,19 +2851,19 @@ def base64.Decode.new
   else ok (core.result.Result.Err ())
 
 /-- [fictionet_codec::base64::{fictionet_codec::base64::Decode<'a>}::len]:
-    Source: 'codec/src/base64.rs', lines 176:4-178:5
+    Source: 'codec/src/base64.rs', lines 171:4-173:5
     Visibility: public -/
 def base64.Decode.len (self : base64.Decode) : Result Std.Usize := do
   ok self.left
 
 /-- [fictionet_codec::base64::{fictionet_codec::base64::Decode<'a>}::is_empty]:
-    Source: 'codec/src/base64.rs', lines 180:4-182:5
+    Source: 'codec/src/base64.rs', lines 175:4-177:5
     Visibility: public -/
 def base64.Decode.is_empty (self : base64.Decode) : Result Bool := do
   ok (self.left = 0#usize)
 
 /-- [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Decode<'_0>}::emit]: loop 0:
-    Source: 'codec/src/base64.rs', lines 189:8-209:9
+    Source: 'codec/src/base64.rs', lines 184:8-204:9
     Visibility: public -/
 @[rust_loop]
 def base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -2927,7 +2927,7 @@ def base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Decode<'_0>}::emit]:
-    Source: 'codec/src/base64.rs', lines 186:4-211:5
+    Source: 'codec/src/base64.rs', lines 181:4-206:5
     Visibility: public -/
 def base64.Decode.Insts.Fictionet_codecEmitEmit.emit
   (self : base64.Decode) (out : Slice Std.U8) :
@@ -2945,7 +2945,7 @@ def base64.Decode.Insts.Fictionet_codecEmitEmit.emit
       { rest := s, bits := i, «have» := i1, left := i2 }, out1)
 
 /-- Trait implementation: [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Decode<'_0>}]
-    Source: 'codec/src/base64.rs', lines 185:0-212:1 -/
+    Source: 'codec/src/base64.rs', lines 180:0-207:1 -/
 @[reducible]
 def base64.Decode.Insts.Fictionet_codecEmitEmit : emit.Emit base64.Decode := {
   emit := base64.Decode.Insts.Fictionet_codecEmitEmit.emit
@@ -3550,7 +3550,7 @@ structure parse.Span where
   «end» : Std.Usize
 
 /-- Trait declaration: [fictionet_codec::view::View]
-    Source: 'codec/src/view.rs', lines 117:0-121:1
+    Source: 'codec/src/view.rs', lines 142:0-146:1
     Visibility: public -/
 structure view.View (Self : Type _) where
   «open» : Self → view.Name → parse.Span → Result Self
@@ -3558,7 +3558,7 @@ structure view.View (Self : Type _) where
   close : Self → Result Self
 
 /-- [fictionet_codec::view::Place]
-    Source: 'codec/src/view.rs', lines 159:0-163:1
+    Source: 'codec/src/view.rs', lines 184:0-188:1
     Visibility: public -/
 structure view.Place where
   input : Slice Std.U8
@@ -4090,7 +4090,7 @@ def ber.PutBase128.new
     ok (core.result.Result.Ok { value, left })
 
 /-- [fictionet_codec::ber::{impl fictionet_codec::emit::Emit for fictionet_codec::ber::PutBase128}::emit]: loop 0:
-    Source: 'codec/src/ber.rs', lines 235:8-245:9
+    Source: 'codec/src/ber.rs', lines 235:8-248:9
     Visibility: public -/
 @[rust_loop]
 def ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -4136,7 +4136,7 @@ def ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_codec::ber::{impl fictionet_codec::emit::Emit for fictionet_codec::ber::PutBase128}::emit]:
-    Source: 'codec/src/ber.rs', lines 233:4-247:5
+    Source: 'codec/src/ber.rs', lines 233:4-250:5
     Visibility: public -/
 def ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit
   (self : ber.PutBase128) (out : Slice Std.U8) :
@@ -4147,7 +4147,7 @@ def ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit
   ok ((written, self1.left = 0#u8), self1, out1)
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_codec::emit::Emit for fictionet_codec::ber::PutBase128}]
-    Source: 'codec/src/ber.rs', lines 232:0-248:1 -/
+    Source: 'codec/src/ber.rs', lines 232:0-251:1 -/
 @[reducible]
 def ber.PutBase128.Insts.Fictionet_codecEmitEmit : emit.Emit ber.PutBase128
   := {
@@ -4218,7 +4218,7 @@ def checksum.Internet.new : Result checksum.Internet := do
   ok { sum := 0#u64, odd := none }
 
 /-- [fictionet_codec::checksum::byte_at]:
-    Source: 'codec/src/checksum.rs', lines 215:0-220:1 -/
+    Source: 'codec/src/checksum.rs', lines 216:0-221:1 -/
 def checksum.byte_at
   (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U8 := do
   let o ←
@@ -4229,14 +4229,14 @@ def checksum.byte_at
   | some byte => ok byte
 
 /-- [fictionet_codec::checksum::fold_to_33]:
-    Source: 'codec/src/checksum.rs', lines 97:0-99:1 -/
+    Source: 'codec/src/checksum.rs', lines 98:0-100:1 -/
 def checksum.fold_to_33 (sum : Std.U64) : Result Std.U64 := do
   let i ← lift (sum &&& 4294967295#u64)
   let i1 ← sum >>> 32#i32
   ok (core.num.U64.saturating_add i i1)
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::feed]: loop 0:
-    Source: 'codec/src/checksum.rs', lines 38:8-52:9
+    Source: 'codec/src/checksum.rs', lines 39:8-53:9
     Visibility: public -/
 @[rust_loop]
 def checksum.Internet.feed_loop0
@@ -4271,7 +4271,7 @@ def checksum.Internet.feed_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::feed]: loop 1:
-    Source: 'codec/src/checksum.rs', lines 38:8-52:9
+    Source: 'codec/src/checksum.rs', lines 39:8-53:9
     Visibility: public -/
 @[rust_loop]
 def checksum.Internet.feed_loop1
@@ -4306,7 +4306,7 @@ def checksum.Internet.feed_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::feed]:
-    Source: 'codec/src/checksum.rs', lines 26:4-62:5
+    Source: 'codec/src/checksum.rs', lines 26:4-63:5
     Visibility: public -/
 def checksum.Internet.feed
   (self : checksum.Internet) (data : Slice Std.U8) :
@@ -4374,7 +4374,7 @@ def checksum.Internet.feed
       ok { sum := sum2, odd := o2 }
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::value]: loop 0:
-    Source: 'codec/src/checksum.rs', lines 73:8-75:9
+    Source: 'codec/src/checksum.rs', lines 74:8-76:9
     Visibility: public -/
 @[rust_loop]
 def checksum.Internet.value_loop (sum : Std.U64) : Result Std.U64 := do
@@ -4388,7 +4388,7 @@ def checksum.Internet.value_loop (sum : Std.U64) : Result Std.U64 := do
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::value]:
-    Source: 'codec/src/checksum.rs', lines 68:4-77:5
+    Source: 'codec/src/checksum.rs', lines 69:4-78:5
     Visibility: public -/
 def checksum.Internet.value (self : checksum.Internet) : Result Std.U16 := do
   let sum ← checksum.fold_to_33 self.sum
@@ -4405,14 +4405,14 @@ def checksum.Internet.value (self : checksum.Internet) : Result Std.U16 := do
   ok (~~~ i)
 
 /-- [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}::default]:
-    Source: 'codec/src/checksum.rs', lines 81:4-83:5
+    Source: 'codec/src/checksum.rs', lines 82:4-84:5
     Visibility: public -/
 def checksum.Internet.Insts.CoreDefaultDefault.default
   : Result checksum.Internet := do
   checksum.Internet.new
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}]
-    Source: 'codec/src/checksum.rs', lines 80:0-84:1 -/
+    Source: 'codec/src/checksum.rs', lines 81:0-85:1 -/
 @[reducible]
 def checksum.Internet.Insts.CoreDefaultDefault : core.default.Default
   checksum.Internet := {
@@ -4420,7 +4420,7 @@ def checksum.Internet.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- [fictionet_codec::checksum::internet]:
-    Source: 'codec/src/checksum.rs', lines 88:0-92:1
+    Source: 'codec/src/checksum.rs', lines 89:0-93:1
     Visibility: public -/
 def checksum.internet (data : Slice Std.U8) : Result Std.U16 := do
   let state ← checksum.Internet.new
@@ -4428,13 +4428,13 @@ def checksum.internet (data : Slice Std.U8) : Result Std.U16 := do
   checksum.Internet.value state1
 
 /-- [fictionet_codec::checksum::Crc]
-    Source: 'codec/src/checksum.rs', lines 104:0-106:1
+    Source: 'codec/src/checksum.rs', lines 105:0-107:1
     Visibility: public -/
 structure checksum.Crc (POLY : Std.U32) where
   state : Std.U32
 
 /-- [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Crc<POLY>}::clone]:
-    Source: 'codec/src/checksum.rs', lines 103:9-103:14
+    Source: 'codec/src/checksum.rs', lines 104:9-104:14
     Visibility: public -/
 def checksum.Crc.Insts.CoreCloneClone.clone
   {POLY : Std.U32} (self : checksum.Crc POLY) :
@@ -4443,7 +4443,7 @@ def checksum.Crc.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'codec/src/checksum.rs', lines 103:9-103:14 -/
+    Source: 'codec/src/checksum.rs', lines 104:9-104:14 -/
 @[reducible]
 def checksum.Crc.Insts.CoreCloneClone (POLY : Std.U32) : core.clone.Clone
   (checksum.Crc POLY) := {
@@ -4451,7 +4451,7 @@ def checksum.Crc.Insts.CoreCloneClone (POLY : Std.U32) : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::marker::Copy for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'codec/src/checksum.rs', lines 103:16-103:20 -/
+    Source: 'codec/src/checksum.rs', lines 104:16-104:20 -/
 @[reducible]
 def checksum.Crc.Insts.CoreMarkerCopy (POLY : Std.U32) : core.marker.Copy
   (checksum.Crc POLY) := {
@@ -4459,7 +4459,7 @@ def checksum.Crc.Insts.CoreMarkerCopy (POLY : Std.U32) : core.marker.Copy
 }
 
 /-- [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Crc<POLY>}::fmt]:
-    Source: 'codec/src/checksum.rs', lines 103:22-103:27
+    Source: 'codec/src/checksum.rs', lines 104:22-104:27
     Visibility: public -/
 def checksum.Crc.Insts.CoreFmtDebug.fmt
   {POLY : Std.U32} (self : checksum.Crc POLY) (f : core.fmt.Formatter) :
@@ -4470,7 +4470,7 @@ def checksum.Crc.Insts.CoreFmtDebug.fmt
     dyn
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'codec/src/checksum.rs', lines 103:22-103:27 -/
+    Source: 'codec/src/checksum.rs', lines 104:22-104:27 -/
 @[reducible]
 def checksum.Crc.Insts.CoreFmtDebug (POLY : Std.U32) : core.fmt.Debug
   (checksum.Crc POLY) := {
@@ -4478,7 +4478,7 @@ def checksum.Crc.Insts.CoreFmtDebug (POLY : Std.U32) : core.fmt.Debug
 }
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 1:
-    Source: 'codec/src/checksum.rs', lines 124:12-131:13 -/
+    Source: 'codec/src/checksum.rs', lines 125:12-132:13 -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop0_loop0
   (POLY : Std.U32) (check : Std.U32) (bit : Std.I32) : Result Std.U32 := do
@@ -4497,7 +4497,7 @@ def checksum.Crc.TABLES_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 0:
-    Source: 'codec/src/checksum.rs', lines 121:8-134:9 -/
+    Source: 'codec/src/checksum.rs', lines 122:8-135:9 -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop0
   (POLY : Std.U32) (tables : Array (Array Std.U32 256#usize) 8#usize)
@@ -4517,7 +4517,7 @@ def checksum.Crc.TABLES_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 3:
-    Source: 'codec/src/checksum.rs', lines 138:12-142:13 -/
+    Source: 'codec/src/checksum.rs', lines 139:12-143:13 -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop1_loop0
   (tables : Array (Array Std.U32 256#usize) 8#usize) (table : Std.Usize)
@@ -4544,7 +4544,7 @@ def checksum.Crc.TABLES_loop1_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 2:
-    Source: 'codec/src/checksum.rs', lines 136:8-144:9 -/
+    Source: 'codec/src/checksum.rs', lines 137:8-145:9 -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop1
   (tables : Array (Array Std.U32 256#usize) 8#usize) (table : Std.Usize) :
@@ -4559,7 +4559,7 @@ def checksum.Crc.TABLES_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]
-    Source: 'codec/src/checksum.rs', lines 118:4-146:6 -/
+    Source: 'codec/src/checksum.rs', lines 119:4-147:6 -/
 @[global_simps, irreducible]
 def checksum.Crc.TABLES (POLY : Std.U32)
   : Result (Array (Array Std.U32 256#usize) 8#usize) :=
@@ -4570,14 +4570,14 @@ def checksum.Crc.TABLES (POLY : Std.U32)
   checksum.Crc.TABLES_loop1 tables1 1#usize
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::new]:
-    Source: 'codec/src/checksum.rs', lines 149:4-151:5
+    Source: 'codec/src/checksum.rs', lines 150:4-152:5
     Visibility: public -/
 def checksum.Crc.new (POLY : Std.U32) : Result (checksum.Crc POLY) := do
   let i ← lift (~~~ 0#u32)
   ok { state := i }
 
 /-- [fictionet_codec::checksum::entry]:
-    Source: 'codec/src/checksum.rs', lines 192:0-197:1 -/
+    Source: 'codec/src/checksum.rs', lines 193:0-198:1 -/
 def checksum.entry
   (table : Array Std.U32 256#usize) (index : Std.U32) : Result Std.U32 := do
   let s ← lift (Array.to_slice table)
@@ -4590,7 +4590,7 @@ def checksum.entry
   | some entry => ok entry
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::feed]: loop 0:
-    Source: 'codec/src/checksum.rs', lines 159:8-170:9
+    Source: 'codec/src/checksum.rs', lines 160:8-171:9
     Visibility: public -/
 @[rust_loop]
 def checksum.Crc.feed_loop0
@@ -4644,7 +4644,7 @@ def checksum.Crc.feed_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::feed]: loop 1:
-    Source: 'codec/src/checksum.rs', lines 171:8-173:9
+    Source: 'codec/src/checksum.rs', lines 172:8-174:9
     Visibility: public -/
 @[rust_loop]
 def checksum.Crc.feed_loop1
@@ -4665,7 +4665,7 @@ def checksum.Crc.feed_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::feed]:
-    Source: 'codec/src/checksum.rs', lines 155:4-175:5
+    Source: 'codec/src/checksum.rs', lines 156:4-176:5
     Visibility: public -/
 def checksum.Crc.feed
   {POLY : Std.U32} (self : checksum.Crc POLY) (data : Slice Std.U8) :
@@ -4692,21 +4692,21 @@ def checksum.Crc.feed
   ok { state := state1 }
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::value]:
-    Source: 'codec/src/checksum.rs', lines 179:4-181:5
+    Source: 'codec/src/checksum.rs', lines 180:4-182:5
     Visibility: public -/
 def checksum.Crc.value
   {POLY : Std.U32} (self : checksum.Crc POLY) : Result Std.U32 := do
   ok (~~~ self.state)
 
 /-- [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Crc<POLY>}::default]:
-    Source: 'codec/src/checksum.rs', lines 185:4-187:5
+    Source: 'codec/src/checksum.rs', lines 186:4-188:5
     Visibility: public -/
 def checksum.Crc.Insts.CoreDefaultDefault.default
   (POLY : Std.U32) : Result (checksum.Crc POLY) := do
   checksum.Crc.new POLY
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'codec/src/checksum.rs', lines 184:0-188:1 -/
+    Source: 'codec/src/checksum.rs', lines 185:0-189:1 -/
 @[reducible]
 def checksum.Crc.Insts.CoreDefaultDefault (POLY : Std.U32) :
   core.default.Default (checksum.Crc POLY) := {
@@ -4714,7 +4714,7 @@ def checksum.Crc.Insts.CoreDefaultDefault (POLY : Std.U32) :
 }
 
 /-- [fictionet_codec::checksum::crc32]:
-    Source: 'codec/src/checksum.rs', lines 201:0-205:1
+    Source: 'codec/src/checksum.rs', lines 202:0-206:1
     Visibility: public -/
 def checksum.crc32 (data : Slice Std.U8) : Result Std.U32 := do
   let state ← checksum.Crc.new 3988292384#u32
@@ -4722,7 +4722,7 @@ def checksum.crc32 (data : Slice Std.U8) : Result Std.U32 := do
   checksum.Crc.value state1
 
 /-- [fictionet_codec::checksum::crc32c]:
-    Source: 'codec/src/checksum.rs', lines 209:0-213:1
+    Source: 'codec/src/checksum.rs', lines 210:0-214:1
     Visibility: public -/
 def checksum.crc32c (data : Slice Std.U8) : Result Std.U32 := do
   let state ← checksum.Crc.new 2197175160#u32
@@ -11002,7 +11002,7 @@ def parse.Until.Insts.Fictionet_coreSourceResultFedSpanLineError (DELIM :
 }
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Place<'a>}::span]:
-    Source: 'codec/src/view.rs', lines 166:4-171:5
+    Source: 'codec/src/view.rs', lines 191:4-196:5
     Visibility: public -/
 def view.Place.span
   (self : view.Place) (span : parse.Span) : Result parse.Span := do
@@ -12211,14 +12211,14 @@ def parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.reset
     }
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{closure}]
-    Source: 'codec/src/parse.rs', lines 597:36-597:68 -/
+    Source: 'codec/src/parse.rs', lines 597:32-597:64 -/
 @[reducible]
 def parse.ParseRepeatItemRepeatError.end.closure (P : Type _) (Clause0_Out :
   Type _) (Clause0_Error : Type _) :=
 Unit
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{impl core::ops::function::FnOnce<(Clause0_Error,), fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{closure}<P, Clause0_Out, Clause0_Error>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 597:36-597:68 -/
+    Source: 'codec/src/parse.rs', lines 597:32-597:64 -/
 def
   parse.ParseRepeatItemRepeatError.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorRepeatError.call_once
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
@@ -12230,7 +12230,7 @@ def
   ok (parse.RepeatError.Item tupled_args)
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{impl core::ops::function::FnOnce<(Clause0_Error,), fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{closure}<P, Clause0_Out, Clause0_Error>}]
-    Source: 'codec/src/parse.rs', lines 597:36-597:68 -/
+    Source: 'codec/src/parse.rs', lines 597:32-597:64 -/
 @[reducible]
 def
   parse.ParseRepeatItemRepeatError.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorRepeatError
@@ -12380,7 +12380,7 @@ def view.Value.Insts.CoreMarkerCopy : core.marker.Copy view.Value := {
 }
 
 /-- [fictionet_codec::view::{impl core::cmp::PartialEq<fictionet_codec::view::Value<'_0>> for fictionet_codec::view::Value<'_0>}::eq]:
-    Source: 'codec/src/view.rs', lines 36:4-49:5
+    Source: 'codec/src/view.rs', lines 36:4-59:5
     Visibility: public -/
 def view.Value.Insts.CoreCmpPartialEqValue.eq
   (self : view.Value) (other : view.Value) : Result Bool := do
@@ -12457,7 +12457,7 @@ def view.Value.Insts.CoreCmpPartialEqValue.eq
     | view.Value.Missing => ok true
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::cmp::PartialEq<fictionet_codec::view::Value<'_0>> for fictionet_codec::view::Value<'_0>}]
-    Source: 'codec/src/view.rs', lines 35:0-50:1 -/
+    Source: 'codec/src/view.rs', lines 35:0-60:1 -/
 @[reducible]
 impl_def view.Value.Insts.CoreCmpPartialEqValue : core.cmp.PartialEq view.Value
   view.Value := {
@@ -12482,7 +12482,7 @@ def view.Value.Insts.CoreCmpEq : core.cmp.Eq view.Value := {
 }
 
 /-- [fictionet_codec::view::debug_name]:
-    Source: 'codec/src/view.rs', lines 58:0-71:1 -/
+    Source: 'codec/src/view.rs', lines 68:0-81:1 -/
 def view.debug_name
   («name» : view.Name) (f : core.fmt.Formatter) :
   Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
@@ -12530,7 +12530,7 @@ def view.debug_name
       ok (r1, f1)
 
 /-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Name}::fmt]:
-    Source: 'codec/src/view.rs', lines 53:4-55:5
+    Source: 'codec/src/view.rs', lines 63:4-65:5
     Visibility: public -/
 def view.Name.Insts.CoreFmtDebug.fmt
   (self : view.Name) (f : core.fmt.Formatter) :
@@ -12539,21 +12539,21 @@ def view.Name.Insts.CoreFmtDebug.fmt
   view.debug_name self f
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Name}]
-    Source: 'codec/src/view.rs', lines 52:0-56:1 -/
+    Source: 'codec/src/view.rs', lines 62:0-66:1 -/
 @[reducible]
 def view.Name.Insts.CoreFmtDebug : core.fmt.Debug view.Name := {
   fmt := view.Name.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_codec::view::debug_value::Bits]
-    Source: 'codec/src/view.rs', lines 89:16-89:66 -/
+    Source: 'codec/src/view.rs', lines 103:12-107:13 -/
 structure view.debug_value.Bits where
   value : Std.U64
   below : Std.U32
   width : Std.U32
 
 /-- [fictionet_codec::view::debug_value::{impl core::fmt::Debug for fictionet_codec::view::debug_value::Bits}::fmt]:
-    Source: 'codec/src/view.rs', lines 87:25-87:30
+    Source: 'codec/src/view.rs', lines 101:21-101:26
     Visibility: public -/
 def view.debug_value.Bits.Insts.CoreFmtDebug.fmt
   (self : view.debug_value.Bits) (f : core.fmt.Formatter) :
@@ -12566,7 +12566,7 @@ def view.debug_value.Bits.Insts.CoreFmtDebug.fmt
     "value") dyn (toStr "below") dyn1 (toStr "width") dyn2
 
 /-- [fictionet_codec::view::debug_value]:
-    Source: 'codec/src/view.rs', lines 79:0-114:1 -/
+    Source: 'codec/src/view.rs', lines 89:0-139:1 -/
 def view.debug_value
   (value : view.Value) (f : core.fmt.Formatter) :
   Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
@@ -12678,7 +12678,7 @@ def view.debug_value
   | view.Value.Missing => core.fmt.Formatter.write_str f (toStr "Missing")
 
 /-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Value<'_0>}::fmt]:
-    Source: 'codec/src/view.rs', lines 74:4-76:5
+    Source: 'codec/src/view.rs', lines 84:4-86:5
     Visibility: public -/
 def view.Value.Insts.CoreFmtDebug.fmt
   (self : view.Value) (f : core.fmt.Formatter) :
@@ -12687,14 +12687,14 @@ def view.Value.Insts.CoreFmtDebug.fmt
   view.debug_value self f
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Value<'_0>}]
-    Source: 'codec/src/view.rs', lines 73:0-77:1 -/
+    Source: 'codec/src/view.rs', lines 83:0-87:1 -/
 @[reducible]
 def view.Value.Insts.CoreFmtDebug : core.fmt.Debug view.Value := {
   fmt := view.Value.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_codec::view::debug_value::{impl core::fmt::Debug for fictionet_codec::view::debug_value::Bits}]
-    Source: 'codec/src/view.rs', lines 87:25-87:30 -/
+    Source: 'codec/src/view.rs', lines 101:21-101:26 -/
 @[reducible]
 def view.debug_value.Bits.Insts.CoreFmtDebug : core.fmt.Debug
   view.debug_value.Bits := {
@@ -12702,14 +12702,14 @@ def view.debug_value.Bits.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- [fictionet_codec::view::Moved]
-    Source: 'codec/src/view.rs', lines 124:0-127:1
+    Source: 'codec/src/view.rs', lines 149:0-152:1
     Visibility: public -/
 structure view.Moved (V : Type _) where
   output : V
   «by» : Std.Usize
 
 /-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Moved<V>}::fmt]:
-    Source: 'codec/src/view.rs', lines 123:9-123:14
+    Source: 'codec/src/view.rs', lines 148:9-148:14
     Visibility: public -/
 def view.Moved.Insts.CoreFmtDebug.fmt
   {V : Type _} (corefmtDebugInst : core.fmt.Debug V) (self : view.Moved V)
@@ -12722,7 +12722,7 @@ def view.Moved.Insts.CoreFmtDebug.fmt
     "output") dyn (toStr "by") dyn1
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Moved<V>}]
-    Source: 'codec/src/view.rs', lines 123:9-123:14 -/
+    Source: 'codec/src/view.rs', lines 148:9-148:14 -/
 @[reducible]
 def view.Moved.Insts.CoreFmtDebug {V : Type _} (corefmtDebugInst :
   core.fmt.Debug V) : core.fmt.Debug (view.Moved V) := {
@@ -12730,7 +12730,7 @@ def view.Moved.Insts.CoreFmtDebug {V : Type _} (corefmtDebugInst :
 }
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Moved<V>}::new]:
-    Source: 'codec/src/view.rs', lines 130:4-132:5
+    Source: 'codec/src/view.rs', lines 155:4-157:5
     Visibility: public -/
 def view.Moved.new
   {V : Type _} (ViewInst : view.View V) (output : V) («by» : Std.Usize) :
@@ -12739,14 +12739,14 @@ def view.Moved.new
   ok { output, «by» }
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Moved<V>}::finish]:
-    Source: 'codec/src/view.rs', lines 134:4-136:5
+    Source: 'codec/src/view.rs', lines 159:4-161:5
     Visibility: public -/
 def view.Moved.finish
   {V : Type _} (ViewInst : view.View V) (self : view.Moved V) : Result V := do
   ok self.output
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Moved<V>}::moved]:
-    Source: 'codec/src/view.rs', lines 138:4-143:5 -/
+    Source: 'codec/src/view.rs', lines 163:4-168:5 -/
 def view.Moved.moved
   {V : Type _} (ViewInst : view.View V) (self : view.Moved V)
   (span : parse.Span) :
@@ -12757,7 +12757,7 @@ def view.Moved.moved
   ok { start := i, «end» := i1 }
 
 /-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Moved<V>}::close]:
-    Source: 'codec/src/view.rs', lines 153:4-155:5
+    Source: 'codec/src/view.rs', lines 178:4-180:5
     Visibility: public -/
 def view.Moved.Insts.Fictionet_codecViewView.close
   {V : Type _} (ViewInst : view.View V) (self : view.Moved V) :
@@ -12767,7 +12767,7 @@ def view.Moved.Insts.Fictionet_codecViewView.close
   ok { self with output := t }
 
 /-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Moved<V>}::field]:
-    Source: 'codec/src/view.rs', lines 150:4-152:5
+    Source: 'codec/src/view.rs', lines 175:4-177:5
     Visibility: public -/
 def view.Moved.Insts.Fictionet_codecViewView.field
   {V : Type _} (ViewInst : view.View V) (self : view.Moved V)
@@ -12779,7 +12779,7 @@ def view.Moved.Insts.Fictionet_codecViewView.field
   ok { self with output := t }
 
 /-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Moved<V>}::open]:
-    Source: 'codec/src/view.rs', lines 147:4-149:5
+    Source: 'codec/src/view.rs', lines 172:4-174:5
     Visibility: public -/
 def view.Moved.Insts.Fictionet_codecViewView.open
   {V : Type _} (ViewInst : view.View V) (self : view.Moved V)
@@ -12791,7 +12791,7 @@ def view.Moved.Insts.Fictionet_codecViewView.open
   ok { self with output := t }
 
 /-- Trait implementation: [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Moved<V>}]
-    Source: 'codec/src/view.rs', lines 146:0-156:1 -/
+    Source: 'codec/src/view.rs', lines 171:0-181:1 -/
 @[reducible]
 def view.Moved.Insts.Fictionet_codecViewView {V : Type _} (ViewInst : view.View
   V) : view.View (view.Moved V) := {
@@ -12801,28 +12801,28 @@ def view.Moved.Insts.Fictionet_codecViewView {V : Type _} (ViewInst : view.View
 }
 
 /-- [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Place<'a>}::clone]:
-    Source: 'codec/src/view.rs', lines 158:9-158:14
+    Source: 'codec/src/view.rs', lines 183:9-183:14
     Visibility: public -/
 def view.Place.Insts.CoreCloneClone.clone
   (self : view.Place) : Result view.Place := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Place<'a>}]
-    Source: 'codec/src/view.rs', lines 158:9-158:14 -/
+    Source: 'codec/src/view.rs', lines 183:9-183:14 -/
 @[reducible]
 def view.Place.Insts.CoreCloneClone : core.clone.Clone view.Place := {
   clone := view.Place.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::marker::Copy for fictionet_codec::view::Place<'a>}]
-    Source: 'codec/src/view.rs', lines 158:16-158:20 -/
+    Source: 'codec/src/view.rs', lines 183:16-183:20 -/
 @[reducible]
 def view.Place.Insts.CoreMarkerCopy : core.marker.Copy view.Place := {
   cloneInst := view.Place.Insts.CoreCloneClone
 }
 
 /-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Place<'a>}::fmt]:
-    Source: 'codec/src/view.rs', lines 158:22-158:27
+    Source: 'codec/src/view.rs', lines 183:22-183:27
     Visibility: public -/
 def view.Place.Insts.CoreFmtDebug.fmt
   (self : view.Place) (f : core.fmt.Formatter) :
@@ -12838,14 +12838,14 @@ def view.Place.Insts.CoreFmtDebug.fmt
     "input") dyn (toStr "fed") dyn1 (toStr "at") dyn2
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Place<'a>}]
-    Source: 'codec/src/view.rs', lines 158:22-158:27 -/
+    Source: 'codec/src/view.rs', lines 183:22-183:27 -/
 @[reducible]
 def view.Place.Insts.CoreFmtDebug : core.fmt.Debug view.Place := {
   fmt := view.Place.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Place<'a>}::bytes]:
-    Source: 'codec/src/view.rs', lines 172:4-177:5
+    Source: 'codec/src/view.rs', lines 197:4-202:5
     Visibility: public -/
 def view.Place.bytes
   (self : view.Place) (span : parse.Span) : Result view.Value := do
@@ -12855,7 +12855,7 @@ def view.Place.bytes
   | some bytes => ok (view.Value.Bytes bytes)
 
 /-- [fictionet_codec::view::read]: loop 0:
-    Source: 'codec/src/view.rs', lines 192:4-235:5
+    Source: 'codec/src/view.rs', lines 217:4-260:5
     Visibility: public -/
 @[rust_loop]
 def view.read_loop
@@ -12947,7 +12947,7 @@ def view.read_loop
 partial_fixpoint
 
 /-- [fictionet_codec::view::read]:
-    Source: 'codec/src/view.rs', lines 181:0-237:1
+    Source: 'codec/src/view.rs', lines 206:0-262:1
     Visibility: public -/
 def view.read
   {P : Type _} {V : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
@@ -12965,7 +12965,7 @@ def view.read
     (core.result.Result.Ok «from»)
 
 /-- [fictionet_codec::view::laid_out]:
-    Source: 'codec/src/view.rs', lines 239:0-252:1
+    Source: 'codec/src/view.rs', lines 264:0-271:1
     Visibility: public -/
 def view.laid_out
   {L : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
@@ -12980,7 +12980,7 @@ def view.laid_out
   layoutLayoutInst.«show» ViewInst value «name» place.fed s output
 
 /-- [fictionet_codec::view::Print]
-    Source: 'codec/src/view.rs', lines 256:0-260:1
+    Source: 'codec/src/view.rs', lines 275:0-279:1
     Visibility: public -/
 structure view.Print (W : Type _) where
   out : W
@@ -12988,7 +12988,7 @@ structure view.Print (W : Type _) where
   sound : core.result.Result Unit core.fmt.Error
 
 /-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Print<W>}::fmt]:
-    Source: 'codec/src/view.rs', lines 255:9-255:14
+    Source: 'codec/src/view.rs', lines 274:9-274:14
     Visibility: public -/
 def view.Print.Insts.CoreFmtDebug.fmt
   {W : Type _} (corefmtDebugInst : core.fmt.Debug W) (self : view.Print W)
@@ -13004,7 +13004,7 @@ def view.Print.Insts.CoreFmtDebug.fmt
     dyn (toStr "depth") dyn1 (toStr "sound") dyn2
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Print<W>}]
-    Source: 'codec/src/view.rs', lines 255:9-255:14 -/
+    Source: 'codec/src/view.rs', lines 274:9-274:14 -/
 @[reducible]
 def view.Print.Insts.CoreFmtDebug {W : Type _} (corefmtDebugInst :
   core.fmt.Debug W) : core.fmt.Debug (view.Print W) := {
@@ -13012,7 +13012,7 @@ def view.Print.Insts.CoreFmtDebug {W : Type _} (corefmtDebugInst :
 }
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::new]:
-    Source: 'codec/src/view.rs', lines 263:4-269:5
+    Source: 'codec/src/view.rs', lines 282:4-288:5
     Visibility: public -/
 def view.Print.new
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (out : W) :
@@ -13021,7 +13021,7 @@ def view.Print.new
   ok { out, depth := 0#usize, sound := (core.result.Result.Ok ()) }
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::finish]:
-    Source: 'codec/src/view.rs', lines 270:4-275:5
+    Source: 'codec/src/view.rs', lines 289:4-294:5
     Visibility: public -/
 def view.Print.finish
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W) :
@@ -13032,7 +13032,7 @@ def view.Print.finish
   | core.result.Result.Err error => ok (core.result.Result.Err error)
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::text]:
-    Source: 'codec/src/view.rs', lines 277:4-281:5 -/
+    Source: 'codec/src/view.rs', lines 296:4-300:5 -/
 def view.Print.text
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
   (text : Str) :
@@ -13046,7 +13046,7 @@ def view.Print.text
   else ok self
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::character]:
-    Source: 'codec/src/view.rs', lines 283:4-287:5 -/
+    Source: 'codec/src/view.rs', lines 302:4-306:5 -/
 def view.Print.character
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
   (character : Char) :
@@ -13060,7 +13060,7 @@ def view.Print.character
   else ok self
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::number]: loop 0:
-    Source: 'codec/src/view.rs', lines 293:8-302:9 -/
+    Source: 'codec/src/view.rs', lines 312:8-321:9 -/
 @[rust_loop]
 def view.Print.number_loop0
   (number : Std.U128) (radix : Std.U128) (digits : Array Std.U8 39#usize)
@@ -13089,7 +13089,7 @@ def view.Print.number_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::number]: loop 1:
-    Source: 'codec/src/view.rs', lines 303:8-308:9 -/
+    Source: 'codec/src/view.rs', lines 322:8-327:9 -/
 @[rust_loop]
 def view.Print.number_loop1
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
@@ -13114,7 +13114,7 @@ def view.Print.number_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::number]:
-    Source: 'codec/src/view.rs', lines 289:4-309:5 -/
+    Source: 'codec/src/view.rs', lines 308:4-328:5 -/
 def view.Print.number
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
   (number : Std.U128) (hex : Bool) :
@@ -13128,7 +13128,7 @@ def view.Print.number
   view.Print.number_loop1 corefmtWriteInst self digits1 count
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::octet]:
-    Source: 'codec/src/view.rs', lines 311:4-314:5 -/
+    Source: 'codec/src/view.rs', lines 330:4-333:5 -/
 def view.Print.octet
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
   (byte : Std.U8) :
@@ -13143,7 +13143,7 @@ def view.Print.octet
   view.Print.character corefmtWriteInst self1 c1
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::value]: loop 0:
-    Source: 'codec/src/view.rs', lines 369:16-377:17 -/
+    Source: 'codec/src/view.rs', lines 388:16-396:17 -/
 @[rust_loop]
 def view.Print.value_loop0
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
@@ -13177,7 +13177,7 @@ def view.Print.value_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::value]: loop 1:
-    Source: 'codec/src/view.rs', lines 382:16-397:17 -/
+    Source: 'codec/src/view.rs', lines 401:16-416:17 -/
 @[rust_loop]
 def view.Print.value_loop1
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
@@ -13235,7 +13235,7 @@ def view.Print.value_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::value]:
-    Source: 'codec/src/view.rs', lines 344:4-402:5 -/
+    Source: 'codec/src/view.rs', lines 363:4-421:5 -/
 def view.Print.value
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
   (value : view.Value) :
@@ -13277,7 +13277,7 @@ def view.Print.value
     view.Print.text corefmtWriteInst self (toStr "(not in these bytes)")
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::line]: loop 0:
-    Source: 'codec/src/view.rs', lines 318:8-321:9 -/
+    Source: 'codec/src/view.rs', lines 337:8-340:9 -/
 @[rust_loop]
 def view.Print.line_loop
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
@@ -13297,7 +13297,7 @@ def view.Print.line_loop
 partial_fixpoint
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::line]:
-    Source: 'codec/src/view.rs', lines 316:4-342:5 -/
+    Source: 'codec/src/view.rs', lines 335:4-361:5 -/
 def view.Print.line
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
   («name» : view.Name) (span : parse.Span) (value : Option view.Value) :
@@ -13331,7 +13331,7 @@ def view.Print.line
     view.Print.text corefmtWriteInst self8 (toStr "\n")
 
 /-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}::close]:
-    Source: 'codec/src/view.rs', lines 417:4-419:5
+    Source: 'codec/src/view.rs', lines 436:4-438:5
     Visibility: public -/
 def view.Print.Insts.Fictionet_codecViewView.close
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W) :
@@ -13341,7 +13341,7 @@ def view.Print.Insts.Fictionet_codecViewView.close
   ok { self with depth := i }
 
 /-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}::field]:
-    Source: 'codec/src/view.rs', lines 412:4-416:5
+    Source: 'codec/src/view.rs', lines 431:4-435:5
     Visibility: public -/
 def view.Print.Insts.Fictionet_codecViewView.field
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
@@ -13354,7 +13354,7 @@ def view.Print.Insts.Fictionet_codecViewView.field
   else ok self
 
 /-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}::open]:
-    Source: 'codec/src/view.rs', lines 406:4-411:5
+    Source: 'codec/src/view.rs', lines 425:4-430:5
     Visibility: public -/
 def view.Print.Insts.Fictionet_codecViewView.open
   {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
@@ -13370,7 +13370,7 @@ def view.Print.Insts.Fictionet_codecViewView.open
   ok { self1 with depth := i }
 
 /-- Trait implementation: [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}]
-    Source: 'codec/src/view.rs', lines 405:0-420:1 -/
+    Source: 'codec/src/view.rs', lines 424:0-439:1 -/
 @[reducible]
 def view.Print.Insts.Fictionet_codecViewView {W : Type _} (corefmtWriteInst :
   core.fmt.Write W) : view.View (view.Print W) := {
