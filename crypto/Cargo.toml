@@ -1,0 +1,34 @@
+[package]
+name = "fictionet-crypto"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[dependencies]
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes"] }
+chacha20poly1305 = { version = "0.11.0", default-features = false }
+aes = { version = "0.9", default-features = false }
+chacha20 = { version = "0.10.2", default-features = false }
+sha2 = { version = "0.11.1", default-features = false }
+hmac = { version = "0.13.0", default-features = false }
+hkdf = { version = "0.13.0", default-features = false }
+p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa"] }
+x25519-dalek = { version = "3.0.0", default-features = false, features = ["static_secrets"] }
+ed25519-dalek = { version = "3.0.0", default-features = false }
+rsa = { version = "0.9.10", default-features = false, features = ["sha2"] }
+libcrux-ml-kem = { version = "0.0.11", default-features = false, features = ["mlkem768"] }
+
+[dev-dependencies]
+ring = "0.17"
+divan = "0.1"
+
+[[bench]]
+name = "against_ring"
+harness = false
