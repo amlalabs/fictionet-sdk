@@ -193,9 +193,11 @@ theorem expired_question_cannot_be_answered (id questionName : U64) (q : Query) 
         Slot.answer s id a ttl) = ok .Empty := by
   simp [Slot.expire, expired, Slot.answer]
 
-theorem authority_pending_is_bounded (slots : List AuthorityState) :
-    occupied slots ≤ slots.length := by
-  exact List.length_filter_le _ _
+theorem authority_pending_is_bounded (capacity : Usize) (engine : dns.Authority capacity) :
+    occupied (engine.slots.val.map observeSlot) ≤ capacity.val := by
+  calc
+    _ ≤ (engine.slots.val.map observeSlot).length := List.length_filter_le _ _
+    _ = capacity.val := by simp
 
 #print axioms receive_refines_spec
 #print axioms expiration_refines_spec

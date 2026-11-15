@@ -319,4 +319,14 @@ def dns.state.Slot.answer
     else ok self
   | dns.state.Slot.Answer _ _ _ _ => ok self
 
+/-- [fictionet_dns::dns::Authority]
+    Source: 'engines/src/dns.rs', lines 228:0-234:1
+    Visibility: public -/
+structure dns.Authority (N : Std.Usize) where
+  «local» : dns.state.Endpoint
+  timeout : Std.U64
+  serial : Option Std.U64
+  slots : Array dns.state.Slot N
+  dropped : Std.U64
+
 end fictionet_dns
