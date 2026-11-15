@@ -1,6 +1,8 @@
 # Fictionet
 
-Fictionet is a Rust library of state machines and protocol codecs.
+Fictionet is a network simulation framework. Think of it like a sandbox, but for the internet.
+
+This repository holds its crates:
 
 - `buf` provides seeded random streams.
 - `core` provides machines, `Over`, `Each`, `Either`, `Then`, the allocator,
