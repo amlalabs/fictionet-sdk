@@ -6,6 +6,8 @@ open modbus_engine
 
 namespace Proofs
 
+deriving instance DecidableEq for modbus.SlotPhase
+
 def phase : modbus.Phase → Spec.Phase
   | .Idle => .idle
   | .Sending => .sending
@@ -111,5 +113,110 @@ theorem framing_preserves_suffix {input packet rest : List Nat}
     (h : Spec.Framing input packet rest) : input = packet ++ rest := by
   cases h
   rfl
+
+theorem answerable_exact (s : modbus.SlotPhase) (key id deadline now : U64) :
+    modbus.answerable s key id deadline now =
+      ok (decide (s = .Waiting ∧ key = id ∧ now < deadline)) := by
+  cases s <;> simp [modbus.answerable,
+    modbus.SlotPhase.Insts.CoreCmpPartialEqSlotPhase.eq, modbus.SlotPhase.read_discriminant];
+    split_ifs <;> simp_all
+
+theorem expired_exact (s : modbus.SlotPhase) (deadline now : U64) :
+    modbus.expired s deadline now =
+      ok (decide ((s = .Offered ∨ s = .Waiting) ∧ deadline ≤ now)) := by
+  cases s <;> simp [modbus.expired]
+
+theorem late_answer_rejected (s : modbus.SlotPhase) (key id deadline now : U64)
+    (late : deadline ≤ now) : modbus.answerable s key id deadline now = ok false := by
+  simp [answerable_exact, not_lt_of_ge late]
+
+theorem duplicate_answer_rejected (key id deadline now : U64) :
+    modbus.answerable .Answer key id deadline now = ok false := by
+  simp [answerable_exact]
+
+theorem dead_name_rejected (s : modbus.SlotPhase) (key id deadline now : U64)
+    (dead : key ≠ id) : modbus.answerable s key id deadline now = ok false := by
+  simp [answerable_exact, dead]
+
+theorem answer_guards_total (s : modbus.SlotPhase) (key id deadline now : U64) :
+    (∃ b, modbus.answerable s key id deadline now = ok b) ∧
+    (∃ b, modbus.expired s deadline now = ok b) ∧
+    (∃ next, modbus.fresh key = ok next) := by
+  simp [answerable_exact, expired_exact, modbus.fresh]
+
+theorem fresh_strict (key next : U64) (h : modbus.fresh key = ok (some next)) :
+    key.val < next.val := by
+  have spec := U64.checked_add_bv_spec key 1#u64
+  have eq : U64.checked_add key 1#u64 = some next := by simpa [modbus.fresh] using h
+  rw [eq] at spec
+  have sum := spec.2.1
+  simp at sum
+  omega
+
+theorem fresh_exhausted (key : U64) (last : key.val = U64.max) :
+    modbus.fresh key = ok none := by
+  have spec := U64.checked_add_bv_spec key 1#u64
+  cases eq : U64.checked_add key 1#u64 with
+  | none => simp [modbus.fresh, eq]
+  | some next =>
+      rw [eq] at spec
+      have bound := spec.1
+      simp at bound
+      omega
+
+theorem spec_duplicate_answer_rejected (slot : Spec.Slot) (first second : Spec.Response)
+    (key now later : Nat)
+    (accepted : Spec.answerable slot key now ∧ Spec.responseMatches slot.question first) :
+    Spec.answer key later second (Spec.answer key now first slot) =
+      Spec.answer key now first slot := by
+  classical
+  have firstAnswer : Spec.answer key now first slot =
+      { slot with phase := .answered first } := by simp [Spec.answer, accepted]
+  rw [firstAnswer]
+  simp [Spec.answer, Spec.answerable]
+
+theorem spec_late_answer_rejected (slot : Spec.Slot) (r : Spec.Response) (key now : Nat)
+    (late : slot.deadline ≤ now) : Spec.answer key now r slot = slot := by
+  classical
+  have noTime : ¬now < slot.deadline := by omega
+  simp [Spec.answer, Spec.answerable, noTime]
+
+theorem spec_dead_name_rejected (slot : Spec.Slot) (r : Spec.Response) (key now : Nat)
+    (dead : slot.key ≠ key) : Spec.answer key now r slot = slot := by
+  classical
+  simp [Spec.answer, Spec.answerable, dead]
+
+theorem spec_timeout_retires (slot : Spec.Slot) (now : Nat)
+    (late : slot.deadline ≤ now) :
+    ∃ r, (Spec.expire now slot).phase = .answered r := by
+  cases h : slot.phase <;> simp [Spec.expire, h, late]
+
+theorem server_table_bound (before after : Spec.ServerState) (e : Spec.ServerEvent)
+    (bound : before.slots.length ≤ before.limit)
+    (step : Spec.ServerTransition before e after) : after.slots.length ≤ after.limit := by
+  cases step with
+  | receive => simp_all
+  | invalidPdu => simp_all
+  | offer => simpa using bound
+  | answer => simpa using bound
+  | transmit => exact (List.length_filter_le _ _).trans bound
+  | tick => simpa using bound
+  | invalidHeader => simp
+  | close => simp
+  | blocked => exact bound
+
+theorem server_name_monotone (before after : Spec.ServerState) (e : Spec.ServerEvent)
+    (step : Spec.ServerTransition before e after) : before.nextName ≤ after.nextName := by
+  cases step <;> simp
+
+theorem spec_answer_preserves_name (slot : Spec.Slot) (r : Spec.Response) (key now : Nat) :
+    (Spec.answer key now r slot).key = slot.key := by
+  classical
+  unfold Spec.answer
+  split <;> rfl
+
+theorem spec_timeout_preserves_name (slot : Spec.Slot) (now : Nat) :
+    (Spec.expire now slot).key = slot.key := by
+  cases h : slot.phase <;> simp [Spec.expire, h] <;> split <;> rfl
 
 end Proofs

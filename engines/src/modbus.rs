@@ -1,8 +1,7 @@
-//! Bounded Modbus/TCP client and server, one connection per machine.
+//! Bounded Modbus/TCP machines, each owning one established byte flow.
 //!
-//! The world supplies ordered TCP payload pieces and closes the connection
-//! after a framing error. Functions 1 through 6, 15 and 16 are supported.
-//! Other functions receive Illegal Function. No storage or step allocates.
+//! Wire and application neighbors are pulled separately. Server requests wait
+//! in a fixed table for one application answer. No step or storage allocates.
 
 use fictionet_codec::{Fed, Flaw, Layout, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
@@ -11,12 +10,12 @@ use fictionet_protocols::modbus::{self as wire, Exception, Frame, Request, Respo
 /// A complete ADU, bounded by the Modbus/TCP maximum.
 pub type Packet = Piece<[u8; wire::MAX_FRAME]>;
 
-/// A local failure. An invalid MBAP header makes the connection unusable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     Protocol(wire::Error),
-    Busy,
     Closed,
+    Timeout,
+    Exhausted,
 }
 
 impl From<wire::Error> for Error {
@@ -25,26 +24,42 @@ impl From<wire::Error> for Error {
     }
 }
 
-/// Client commands and ordered bytes from its one TCP connection.
-pub enum ClientInput<B> {
-    /// Exactly one complete request ADU. A busy client rejects the command.
-    Request(Piece<B>),
+/// Ordered bytes and end of the machine's one connection.
+pub enum WireInput<B> {
     Bytes(Piece<B>),
     Close,
 }
 
-/// The world sends ADUs, delivers confirmations, and closes failed connections.
-pub enum ClientOutput {
+/// Pulled by the connection. A close is terminal.
+pub enum WireOutput {
     Send(Packet),
+    Closed(Error),
+}
+
+pub enum ClientCommand<B> {
+    Request(Piece<B>),
+    Close,
+}
+
+pub enum ClientEvent {
     Reply(Packet),
     Rejected(Error),
     Closed(Error),
 }
 
-/// Ordered TCP payload or a connection close.
-pub enum ServerInput<B> {
-    Bytes(Piece<B>),
+pub enum ServerCommand<B> {
+    /// One matching response ADU for a previously delivered request.
+    /// Invalid responses leave the request pending; late answers do nothing.
+    Answer {
+        id: u64,
+        bytes: Piece<B>,
+    },
     Close,
+}
+
+pub enum ServerEvent {
+    Request { id: u64, packet: Packet },
+    Closed(Error),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -104,7 +119,9 @@ where
 {
     let mut piece = Piece::new(bytes);
     parser.step(Time(0), &mut piece);
-    parser.end().map_err(Into::into)?;
+    if let Err(error) = parser.end() {
+        return Err(error.into());
+    }
     if !piece.is_empty() {
         return Err(Flaw::Spare.into());
     }
@@ -212,12 +229,8 @@ fn accepts(pending: Pending, frame: Frame, pdu: &[u8]) -> Result<bool, wire::Err
         Response::ReadCoils(r) | Response::ReadDiscreteInputs(r) => {
             let count = pending.quantity.div_ceil(8);
             let padding = pending.quantity % 8;
-            let last = r
-                .status
-                .of(pdu)
-                .and_then(|values| values.last())
-                .copied()
-                .ok_or(Flaw::Cut)?;
+            let values = r.status.of(pdu).ok_or(Flaw::Span)?;
+            let last = *values.last().ok_or(Flaw::Cut)?;
             r.status.len() == usize::from(count)
                 && (padding == 0 || u16::from(last) >> padding == 0)
         }
@@ -233,35 +246,50 @@ fn accepts(pending: Pending, frame: Frame, pdu: &[u8]) -> Result<bool, wire::Err
     Ok(accepted)
 }
 
-/// One outstanding transaction. Drain outputs before stepping again.
-/// The world manages connection lifetime and request deadlines.
+fn packet(bytes: [u8; wire::MAX_FRAME], len: usize) -> Packet {
+    let mut packet = Piece::new(bytes);
+    packet.truncate(len);
+    packet
+}
+
+fn copy_packet(bytes: &[u8]) -> Result<Packet, wire::Error> {
+    let mut buffer = [0; wire::MAX_FRAME];
+    buffer
+        .get_mut(..bytes.len())
+        .ok_or(wire::Error::Length)?
+        .copy_from_slice(bytes);
+    Ok(packet(buffer, bytes.len()))
+}
+
+/// One outstanding client transaction. While occupied, the application
+/// command source keeps ownership of its next request.
 pub struct Client<B> {
     phase: Phase,
     receiver: Receiver<B>,
     pending: Pending,
-    output: Option<ClientOutput>,
-}
-
-impl<B: AsRef<[u8]>> Default for Client<B> {
-    fn default() -> Self {
-        Self::new()
-    }
+    packet: Packet,
+    rejected: Option<Error>,
+    closed: Option<Error>,
+    wire_notified: bool,
+    app_notified: bool,
+    timeout: u64,
+    deadline: Time,
 }
 
 impl<B: AsRef<[u8]>> Client<B> {
-    pub fn new() -> Self {
+    /// Timeout uses the world's clock units and starts at submission.
+    pub fn new(timeout: u64) -> Self {
         Self {
             phase: Phase::Idle,
             receiver: Receiver::new(),
-            pending: Pending {
-                transaction: 0,
-                unit: 0,
-                function: 0,
-                address: 0,
-                quantity: 0,
-                value: 0,
-            },
-            output: None,
+            pending: Pending::empty(),
+            packet: packet([0; wire::MAX_FRAME], 0),
+            rejected: None,
+            closed: None,
+            wire_notified: false,
+            app_notified: false,
+            timeout,
+            deadline: Time(0),
         }
     }
 
@@ -271,7 +299,35 @@ impl<B: AsRef<[u8]>> Client<B> {
         }
     }
 
-    fn submit(&mut self, piece: Piece<B>) -> Result<Packet, wire::Error> {
+    fn close(&mut self, error: Error) {
+        self.transition(Event::Close);
+        if self.closed.is_none() {
+            self.closed = Some(error);
+        }
+        self.receiver.held = Held::Empty;
+        self.rejected = None;
+    }
+
+    fn tick(&mut self, now: Time) -> bool {
+        if matches!(self.phase, Phase::Sending | Phase::Waiting) && now >= self.deadline {
+            self.close(Error::Timeout);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn schedule(&self, now: Time, did: bool) -> Option<Time> {
+        if did {
+            Some(now)
+        } else if matches!(self.phase, Phase::Sending | Phase::Waiting) {
+            Some(self.deadline)
+        } else {
+            None
+        }
+    }
+
+    fn submit(&mut self, piece: Piece<B>, now: Time) -> Result<(), wire::Error> {
         let bytes = piece.as_ref();
         let frame = parse(Frame::parser(), bytes)?;
         let pdu = frame.pdu.of(bytes).ok_or(Flaw::Span)?;
@@ -280,328 +336,399 @@ impl<B: AsRef<[u8]>> Client<B> {
             *pdu.first().ok_or(Flaw::Cut)?,
             parse(Request::parser(), pdu)?,
         )?;
-        let mut buffer = [0; wire::MAX_FRAME];
-        buffer
-            .get_mut(..bytes.len())
-            .ok_or(wire::Error::Length)?
-            .copy_from_slice(bytes);
-        let mut packet = Piece::new(buffer);
-        packet.truncate(bytes.len());
+        self.packet = copy_packet(bytes)?;
         self.pending = pending;
+        self.deadline = Time(now.0.saturating_add(self.timeout));
         self.transition(Event::Submit);
-        Ok(packet)
+        Ok(())
     }
 }
 
-impl<B: AsRef<[u8]>> SM<ClientInput<B>> for Client<B> {
-    fn step<I: Source<ClientInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.output.is_some() || self.phase == Phase::Closed {
-            return None;
+impl Pending {
+    const fn empty() -> Self {
+        Self {
+            transaction: 0,
+            unit: 0,
+            function: 0,
+            address: 0,
+            quantity: 0,
+            value: 0,
         }
-        let mut did = false;
+    }
+}
+
+impl<B: AsRef<[u8]>> SM<ClientCommand<B>> for Client<B> {
+    fn step<I: Source<ClientCommand<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = self.tick(now);
+        if self.phase == Phase::Idle
+            && self.rejected.is_none()
+            && let Some(input) = inputs.next()
+        {
+            did = true;
+            match input {
+                ClientCommand::Request(piece) => {
+                    if let Err(error) = self.submit(piece, now) {
+                        self.rejected = Some(error.into());
+                    }
+                }
+                ClientCommand::Close => self.close(Error::Closed),
+            }
+        }
+        self.schedule(now, did)
+    }
+}
+
+impl<B: AsRef<[u8]>> SM<WireInput<B>> for Client<B> {
+    fn step<I: Source<WireInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = self.tick(now);
+        if self.phase == Phase::Closed || self.phase == Phase::Reply {
+            return self.schedule(now, did);
+        }
         if matches!(self.receiver.held, Held::Empty)
             && let Some(input) = inputs.next()
         {
             did = true;
             match input {
-                ClientInput::Request(piece) => {
-                    if self.phase == Phase::Idle {
-                        self.output = Some(match self.submit(piece) {
-                            Ok(packet) => ClientOutput::Send(packet),
-                            Err(error) => ClientOutput::Rejected(error.into()),
-                        });
-                    } else {
-                        self.output = Some(ClientOutput::Rejected(Error::Busy));
-                    }
-                }
-                ClientInput::Bytes(piece) => self.receiver.held = Held::Bytes(piece),
-                ClientInput::Close => {
-                    self.transition(Event::Close);
-                    self.output = Some(ClientOutput::Closed(Error::Closed));
-                }
+                WireInput::Bytes(piece) => self.receiver.held = Held::Bytes(piece),
+                WireInput::Close => self.close(Error::Closed),
             }
         }
-        if self.output.is_none() && matches!(self.receiver.held, Held::Bytes(_)) {
+        if matches!(self.receiver.held, Held::Bytes(_)) {
             did = true;
             match self.receiver.read(now) {
                 Ok(Some((frame, packet))) => {
-                    let accepted = frame.pdu.of(packet.as_ref()).is_some_and(|pdu| {
-                        self.phase == Phase::Waiting
-                            && accepts(self.pending, frame, pdu) == Ok(true)
-                    });
-                    if accepted {
+                    if self.phase == Phase::Waiting
+                        && let Some(pdu) = frame.pdu.of(packet.as_ref())
+                        && accepts(self.pending, frame, pdu) == Ok(true)
+                    {
+                        self.packet = packet;
                         self.transition(Event::Accept);
-                        self.output = Some(ClientOutput::Reply(packet));
                     }
                 }
-                Err(error) => {
-                    self.transition(Event::Close);
-                    self.output = Some(ClientOutput::Closed(error.into()));
-                }
+                Err(error) => self.close(error.into()),
                 Ok(None) => {}
             }
         }
-        if did { Some(now) } else { None }
+        self.schedule(now, did)
     }
 }
 
-impl<B: AsRef<[u8]>> Source<ClientOutput> for Client<B> {
-    fn next(&mut self) -> Option<ClientOutput> {
-        let output = self.output.take();
-        match &output {
-            Some(ClientOutput::Send(_)) => self.transition(Event::Sent),
-            Some(ClientOutput::Reply(_)) => self.transition(Event::Deliver),
-            _ => {}
+impl<B: AsRef<[u8]>> Source<WireOutput> for Client<B> {
+    fn next(&mut self) -> Option<WireOutput> {
+        if let Some(error) = self.closed {
+            if self.wire_notified {
+                return None;
+            }
+            self.wire_notified = true;
+            return Some(WireOutput::Closed(error));
         }
-        output
+        if self.phase != Phase::Sending {
+            return None;
+        }
+        self.transition(Event::Sent);
+        Some(WireOutput::Send(self.packet.clone()))
     }
 }
 
-// A bounded output cursor. All offsets are checked before access.
-struct Writer {
+impl<B: AsRef<[u8]>> Source<ClientEvent> for Client<B> {
+    fn next(&mut self) -> Option<ClientEvent> {
+        if let Some(error) = self.closed {
+            if self.app_notified {
+                return None;
+            }
+            self.app_notified = true;
+            return Some(ClientEvent::Closed(error));
+        }
+        if let Some(error) = self.rejected.take() {
+            return Some(ClientEvent::Rejected(error));
+        }
+        if self.phase != Phase::Reply {
+            return None;
+        }
+        self.transition(Event::Deliver);
+        Some(ClientEvent::Reply(self.packet.clone()))
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SlotPhase {
+    Empty,
+    Offered,
+    Waiting,
+    Answer,
+}
+
+#[derive(Clone, Copy)]
+struct Slot {
+    phase: SlotPhase,
+    id: u64,
+    deadline: Time,
+    pending: Pending,
     bytes: [u8; wire::MAX_FRAME],
-    used: usize,
+    len: usize,
 }
 
-impl Writer {
-    fn new() -> Self {
+impl Slot {
+    const fn empty() -> Self {
         Self {
+            phase: SlotPhase::Empty,
+            id: 0,
+            deadline: Time(0),
+            pending: Pending::empty(),
             bytes: [0; wire::MAX_FRAME],
-            used: 0,
+            len: 0,
         }
     }
 
-    fn byte(&mut self, byte: u8) -> Result<(), wire::Error> {
-        *self.bytes.get_mut(self.used).ok_or(wire::Error::Length)? = byte;
-        self.used = self.used.checked_add(1).ok_or(wire::Error::Length)?;
-        Ok(())
-    }
-
-    fn word(&mut self, word: u16) -> Result<(), wire::Error> {
-        self.byte((word >> 8) as u8)?;
-        self.byte(word as u8)
-    }
-
-    fn header(&mut self, frame: Frame, function: u8) -> Result<(), wire::Error> {
-        self.word(frame.transaction)?;
-        self.word(0)?;
-        self.word(0)?;
-        self.byte(frame.unit)?;
-        self.byte(function)
-    }
-
-    fn finish(mut self) -> Result<Packet, wire::Error> {
-        let length = u16::try_from(self.used.saturating_sub(6)).map_err(|_| wire::Error::Length)?;
-        let slot = self.bytes.get_mut(4..6).ok_or(wire::Error::Length)?;
-        slot.copy_from_slice(&length.to_be_bytes());
-        let mut packet = Piece::new(self.bytes);
-        packet.truncate(self.used);
-        Ok(packet)
+    fn exception(&mut self, exception: Exception) {
+        let [high, low] = self.pending.transaction.to_be_bytes();
+        self.bytes = [0; wire::MAX_FRAME];
+        if let Some(header) = self.bytes.get_mut(..9) {
+            header.copy_from_slice(&[
+                high,
+                low,
+                0,
+                0,
+                0,
+                3,
+                self.pending.unit,
+                self.pending.function | 0x80,
+                exception.code(),
+            ]);
+        }
+        self.len = 9;
+        self.phase = SlotPhase::Answer;
     }
 }
 
-/// Four independent address spaces, each containing `N` zero-based cells.
-/// The world may read or update the process image between steps.
-/// Outputs are response packets; an error asks the world to close the connection.
+fn answerable(phase: SlotPhase, name: u64, id: u64, deadline: u64, now: u64) -> bool {
+    phase == SlotPhase::Waiting && name == id && now < deadline
+}
+
+fn expired(phase: SlotPhase, deadline: u64, now: u64) -> bool {
+    matches!(phase, SlotPhase::Offered | SlotPhase::Waiting) && now >= deadline
+}
+
+fn fresh(name: u64) -> Option<u64> {
+    name.checked_add(1)
+}
+
+/// A bounded table of requests on one connection. Names are never reused.
+/// Full tables stop pulling bytes; application commands always drain.
 pub struct Server<B, const N: usize> {
-    pub coils: [bool; N],
-    pub discrete_inputs: [bool; N],
-    pub holding_registers: [u16; N],
-    pub input_registers: [u16; N],
     receiver: Receiver<B>,
-    output: Option<Result<Packet, Error>>,
-    closed: bool,
-}
-
-impl<B: AsRef<[u8]>, const N: usize> Default for Server<B, N> {
-    fn default() -> Self {
-        Self::new()
-    }
+    slots: [Slot; N],
+    next_id: Option<u64>,
+    timeout: u64,
+    closed: Option<Error>,
+    wire_notified: bool,
+    app_notified: bool,
 }
 
 impl<B: AsRef<[u8]>, const N: usize> Server<B, N> {
-    pub fn new() -> Self {
+    pub fn new(timeout: u64) -> Self {
         Self {
-            coils: [false; N],
-            discrete_inputs: [false; N],
-            holding_registers: [0; N],
-            input_registers: [0; N],
             receiver: Receiver::new(),
-            output: None,
-            closed: false,
+            slots: [Slot::empty(); N],
+            next_id: Some(0),
+            timeout,
+            closed: None,
+            wire_notified: false,
+            app_notified: false,
         }
     }
 
-    fn execute(&mut self, frame: Frame, pdu: &[u8]) -> Result<Packet, wire::Error> {
-        let function = *pdu.first().ok_or(Flaw::Cut)?;
-        let mut writer = Writer::new();
-        let parsed = parse(Request::parser(), pdu);
-        let exception = match parsed {
-            Err(error) => error.exception(),
-            Ok(Request::Other(_, _) | Request::Encapsulated(_)) => Some(Exception::IllegalFunction),
-            Ok(parsed) => {
-                let pending = request(frame, function, parsed)?;
-                let end = usize::from(pending.address).checked_add(usize::from(pending.quantity));
-                if end.is_none_or(|end| end > N) {
-                    Some(Exception::IllegalDataAddress)
-                } else {
-                    None
-                }
-            }
-        };
-        if let Some(exception) = exception {
-            writer.header(frame, function | 0x80)?;
-            writer.byte(exception.code())?;
-        } else {
-            writer.header(frame, function)?;
-            match parsed? {
-                Request::ReadCoils(r) | Request::ReadDiscreteInputs(r) => {
-                    writer.byte(r.quantity.div_ceil(8) as u8)?;
-                    let cells = if function == 1 {
-                        &self.coils
-                    } else {
-                        &self.discrete_inputs
-                    };
-                    let mut offset = 0u16;
-                    let mut byte = 0u8;
-                    let mut result = Ok(());
-                    while offset < r.quantity && result.is_ok() {
-                        let at = usize::from(r.address).saturating_add(usize::from(offset));
-                        match cells.get(at) {
-                            Some(true) => byte |= 1u8 << (offset % 8),
-                            Some(false) => {}
-                            None => result = Err(wire::Error::Address),
-                        }
-                        offset = offset.saturating_add(1);
-                        if result.is_ok() && (offset.is_multiple_of(8) || offset == r.quantity) {
-                            result = writer.byte(byte);
-                            byte = 0;
-                        }
-                    }
-                    result?;
-                }
-                Request::ReadHoldingRegisters(r) | Request::ReadInputRegisters(r) => {
-                    writer.byte(r.quantity.saturating_mul(2) as u8)?;
-                    let cells = if function == 3 {
-                        &self.holding_registers
-                    } else {
-                        &self.input_registers
-                    };
-                    let mut offset = 0u16;
-                    let mut result = Ok(());
-                    while offset < r.quantity && result.is_ok() {
-                        let at = usize::from(r.address).saturating_add(usize::from(offset));
-                        result = match cells.get(at) {
-                            Some(value) => writer.word(*value),
-                            None => Err(wire::Error::Address),
-                        };
-                        offset = offset.saturating_add(1);
-                    }
-                    result?;
-                }
-                Request::WriteSingleCoil(r) => {
-                    *self
-                        .coils
-                        .get_mut(usize::from(r.address))
-                        .ok_or(wire::Error::Address)? = r.value == wire::COIL_ON;
-                    writer.word(r.address)?;
-                    writer.word(r.value)?;
-                }
-                Request::WriteSingleRegister(r) => {
-                    *self
-                        .holding_registers
-                        .get_mut(usize::from(r.address))
-                        .ok_or(wire::Error::Address)? = r.value;
-                    writer.word(r.address)?;
-                    writer.word(r.value)?;
-                }
-                Request::WriteMultipleCoils(r) => {
-                    let values = r.values.of(pdu).ok_or(Flaw::Span)?;
-                    let mut offset = 0u16;
-                    let mut valid = true;
-                    while offset < r.quantity && valid {
-                        let at = usize::from(r.address).saturating_add(usize::from(offset));
-                        match (self.coils.get_mut(at), values.get(usize::from(offset / 8))) {
-                            (Some(cell), Some(byte)) => *cell = byte & (1u8 << (offset % 8)) != 0,
-                            _ => valid = false,
-                        }
-                        offset = offset.saturating_add(1);
-                    }
-                    if !valid {
-                        return Err(Flaw::Span.into());
-                    }
-                    writer.word(r.address)?;
-                    writer.word(r.quantity)?;
-                }
-                Request::WriteMultipleRegisters(r) => {
-                    let mut values = r.values.items(pdu);
-                    let mut offset = 0u16;
-                    let mut valid = true;
-                    while offset < r.quantity && valid {
-                        let at = usize::from(r.address).saturating_add(usize::from(offset));
-                        match (self.holding_registers.get_mut(at), values.next()) {
-                            (Some(cell), Some(value)) => *cell = value,
-                            _ => valid = false,
-                        }
-                        offset = offset.saturating_add(1);
-                    }
-                    if !valid {
-                        return Err(Flaw::Span.into());
-                    }
-                    writer.word(r.address)?;
-                    writer.word(r.quantity)?;
-                }
-                _ => return Err(Flaw::Tag.into()),
+    fn close(&mut self, error: Error) {
+        if self.closed.is_none() {
+            self.closed = Some(error);
+        }
+        self.slots = [Slot::empty(); N];
+        self.receiver.held = Held::Empty;
+    }
+
+    fn tick(&mut self, now: Time) -> bool {
+        let mut did = false;
+        for entry in &mut self.slots {
+            let slot = *entry;
+            if expired(slot.phase, slot.deadline.0, now.0) {
+                entry.exception(Exception::ServerDeviceFailure);
+                did = true;
             }
         }
-        writer.finish()
+        did
+    }
+
+    fn schedule(&self, now: Time, did: bool) -> Option<Time> {
+        if did {
+            return Some(now);
+        }
+        let mut next = None;
+        for entry in &self.slots {
+            let slot = *entry;
+            if matches!(slot.phase, SlotPhase::Offered | SlotPhase::Waiting) {
+                next = match next {
+                    Some(time) if time <= slot.deadline => Some(time),
+                    _ => Some(slot.deadline),
+                };
+            }
+        }
+        next
+    }
+
+    fn receive(&mut self, frame: Frame, packet: Packet, now: Time) -> Result<(), wire::Error> {
+        let Some(id) = self.next_id else {
+            self.close(Error::Exhausted);
+            return Ok(());
+        };
+        let pdu = frame.pdu.of(packet.as_ref()).ok_or(Flaw::Span)?;
+        let function = *pdu.first().ok_or(Flaw::Cut)?;
+        let mut slot = Slot {
+            phase: SlotPhase::Offered,
+            id,
+            deadline: Time(now.0.saturating_add(self.timeout)),
+            pending: Pending {
+                transaction: frame.transaction,
+                unit: frame.unit,
+                function,
+                ..Pending::empty()
+            },
+            bytes: *packet.buffer(),
+            len: packet.len(),
+        };
+        match parse(Request::parser(), pdu) {
+            Ok(parsed) => match request(frame, function, parsed) {
+                Ok(pending) => slot.pending = pending,
+                Err(_) => slot.exception(Exception::IllegalFunction),
+            },
+            Err(error) => slot.exception(error.exception().ok_or(error)?),
+        }
+        for entry in &mut self.slots {
+            let current = *entry;
+            if current.phase == SlotPhase::Empty {
+                *entry = slot;
+                self.next_id = fresh(id);
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
+    fn answer(&mut self, id: u64, bytes: Piece<B>, now: Time) {
+        for entry in &mut self.slots {
+            let slot = *entry;
+            if answerable(slot.phase, slot.id, id, slot.deadline.0, now.0) {
+                let data = bytes.as_ref();
+                if let Ok(frame) = parse(Frame::parser(), data)
+                    && let Some(pdu) = frame.pdu.of(data)
+                    && accepts(slot.pending, frame, pdu) == Ok(true)
+                    && let Ok(packet) = copy_packet(data)
+                {
+                    entry.bytes = *packet.buffer();
+                    entry.len = packet.len();
+                    entry.phase = SlotPhase::Answer;
+                }
+                return;
+            }
+        }
     }
 }
 
-impl<B: AsRef<[u8]>, const N: usize> SM<ServerInput<B>> for Server<B, N> {
-    fn step<I: Source<ServerInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.output.is_some() || self.closed {
-            return None;
+impl<B: AsRef<[u8]>, const N: usize> SM<WireInput<B>> for Server<B, N> {
+    fn step<I: Source<WireInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = self.tick(now);
+        if self.closed.is_some() {
+            return self.schedule(now, did);
         }
-        let mut did = false;
+        let mut room = false;
+        for entry in &self.slots {
+            let slot = *entry;
+            if slot.phase == SlotPhase::Empty {
+                room = true;
+                break;
+            }
+        }
+        if !room {
+            return self.schedule(now, did);
+        }
         if matches!(self.receiver.held, Held::Empty)
             && let Some(input) = inputs.next()
         {
             did = true;
             match input {
-                ServerInput::Bytes(piece) => self.receiver.held = Held::Bytes(piece),
-                ServerInput::Close => {
-                    self.closed = true;
-                    self.output = Some(Err(Error::Closed));
-                }
+                WireInput::Bytes(piece) => self.receiver.held = Held::Bytes(piece),
+                WireInput::Close => self.close(Error::Closed),
             }
         }
-        if self.output.is_none() && matches!(self.receiver.held, Held::Bytes(_)) {
+        if matches!(self.receiver.held, Held::Bytes(_)) {
             did = true;
-            let result = match self.receiver.read(now) {
-                Ok(Some((frame, packet))) => match frame.pdu.of(packet.as_ref()) {
-                    Some(pdu) => self.execute(frame, pdu).map(Some),
-                    None => Err(Flaw::Span.into()),
-                },
-                Ok(None) => Ok(None),
-                Err(error) => Err(error),
-            };
-            match result {
-                Ok(Some(packet)) => self.output = Some(Ok(packet)),
-                Err(error) => {
-                    self.closed = true;
-                    self.output = Some(Err(error.into()));
+            match self.receiver.read(now) {
+                Ok(Some((frame, packet))) => {
+                    if let Err(error) = self.receive(frame, packet, now) {
+                        self.close(error.into());
+                    }
                 }
+                Err(error) => self.close(error.into()),
                 Ok(None) => {}
             }
         }
-        if did { Some(now) } else { None }
+        self.schedule(now, did)
     }
 }
 
-impl<B, const N: usize> Source<Result<Packet, Error>> for Server<B, N> {
-    fn next(&mut self) -> Option<Result<Packet, Error>> {
-        self.output.take()
+impl<B: AsRef<[u8]>, const N: usize> SM<ServerCommand<B>> for Server<B, N> {
+    fn step<I: Source<ServerCommand<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = self.tick(now);
+        while let Some(input) = inputs.next() {
+            did = true;
+            match input {
+                ServerCommand::Answer { id, bytes } => self.answer(id, bytes, now),
+                ServerCommand::Close => self.close(Error::Closed),
+            }
+        }
+        self.schedule(now, did)
+    }
+}
+
+impl<B: AsRef<[u8]>, const N: usize> Source<ServerEvent> for Server<B, N> {
+    fn next(&mut self) -> Option<ServerEvent> {
+        if let Some(error) = self.closed {
+            if self.app_notified {
+                return None;
+            }
+            self.app_notified = true;
+            return Some(ServerEvent::Closed(error));
+        }
+        for entry in &mut self.slots {
+            let slot = *entry;
+            if slot.phase == SlotPhase::Offered {
+                entry.phase = SlotPhase::Waiting;
+                return Some(ServerEvent::Request {
+                    id: slot.id,
+                    packet: packet(slot.bytes, slot.len),
+                });
+            }
+        }
+        None
+    }
+}
+
+impl<B: AsRef<[u8]>, const N: usize> Source<WireOutput> for Server<B, N> {
+    fn next(&mut self) -> Option<WireOutput> {
+        if let Some(error) = self.closed {
+            if self.wire_notified {
+                return None;
+            }
+            self.wire_notified = true;
+            return Some(WireOutput::Closed(error));
+        }
+        for entry in &mut self.slots {
+            let slot = *entry;
+            if slot.phase == SlotPhase::Answer {
+                *entry = Slot::empty();
+                return Some(WireOutput::Send(packet(slot.bytes, slot.len)));
+            }
+        }
+        None
     }
 }
 

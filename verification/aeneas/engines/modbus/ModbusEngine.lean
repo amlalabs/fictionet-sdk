@@ -21,7 +21,7 @@ set_option maxRecDepth 2048
 namespace modbus_engine
 
 /-- [modbus_engine::modbus::Phase]
-    Source: 'engines/src/modbus.rs', lines 51:0-57:1 -/
+    Source: 'engines/src/modbus.rs', lines 66:0-72:1 -/
 @[discriminant isize]
 inductive modbus.Phase where
 | Idle : modbus.Phase
@@ -31,7 +31,7 @@ inductive modbus.Phase where
 | Closed : modbus.Phase
 
 /-- [modbus_engine::modbus::Event]
-    Source: 'engines/src/modbus.rs', lines 60:0-66:1 -/
+    Source: 'engines/src/modbus.rs', lines 75:0-81:1 -/
 @[discriminant isize]
 inductive modbus.Event where
 | Submit : modbus.Event
@@ -41,7 +41,7 @@ inductive modbus.Event where
 | Close : modbus.Event
 
 /-- [modbus_engine::modbus::advance]:
-    Source: 'engines/src/modbus.rs', lines 70:0-79:1 -/
+    Source: 'engines/src/modbus.rs', lines 85:0-94:1 -/
 def modbus.advance
   (phase : modbus.Phase) (event : modbus.Event) :
   Result (Option modbus.Phase)
@@ -78,7 +78,7 @@ def modbus.advance
   | modbus.Event.Close => ok (some modbus.Phase.Closed)
 
 /-- [modbus_engine::modbus::Pending]
-    Source: 'engines/src/modbus.rs', lines 82:0-89:1 -/
+    Source: 'engines/src/modbus.rs', lines 97:0-104:1 -/
 structure modbus.Pending where
   transaction : Std.U16
   unit : Std.U8
@@ -88,7 +88,7 @@ structure modbus.Pending where
   value : Std.U16
 
 /-- [modbus_engine::modbus::matches_header]:
-    Source: 'engines/src/modbus.rs', lines 91:0-95:1 -/
+    Source: 'engines/src/modbus.rs', lines 106:0-110:1 -/
 def modbus.matches_header
   (pending : modbus.Pending) (transaction : Std.U16) (unit : Std.U8)
   (function : Std.U8) :
@@ -106,7 +106,7 @@ def modbus.matches_header
   else ok false
 
 /-- [modbus_engine::modbus::matches_write]:
-    Source: 'engines/src/modbus.rs', lines 97:0-99:1 -/
+    Source: 'engines/src/modbus.rs', lines 112:0-114:1 -/
 def modbus.matches_write
   (pending : modbus.Pending) (address : Std.U16) (value : Std.U16) :
   Result Bool
@@ -114,5 +114,60 @@ def modbus.matches_write
   if pending.address = address
   then ok (pending.value = value)
   else ok false
+
+/-- [modbus_engine::modbus::SlotPhase]
+    Source: 'engines/src/modbus.rs', lines 454:0-459:1 -/
+@[discriminant isize]
+inductive modbus.SlotPhase where
+| Empty : modbus.SlotPhase
+| Offered : modbus.SlotPhase
+| Waiting : modbus.SlotPhase
+| Answer : modbus.SlotPhase
+
+/-- [modbus_engine::modbus::{impl core::cmp::PartialEq<modbus_engine::modbus::SlotPhase> for modbus_engine::modbus::SlotPhase}::eq]:
+    Source: 'engines/src/modbus.rs', lines 453:22-453:31
+    Visibility: public -/
+def modbus.SlotPhase.Insts.CoreCmpPartialEqSlotPhase.eq
+  (self : modbus.SlotPhase) (other : modbus.SlotPhase) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- [modbus_engine::modbus::answerable]:
+    Source: 'engines/src/modbus.rs', lines 504:0-506:1 -/
+def modbus.answerable
+  (phase : modbus.SlotPhase) («name» : Std.U64) (id : Std.U64)
+  (deadline : Std.U64) (now : Std.U64) :
+  Result Bool
+  := do
+  let b ←
+    modbus.SlotPhase.Insts.CoreCmpPartialEqSlotPhase.eq phase
+      modbus.SlotPhase.Waiting
+  if b
+  then if «name» = id
+       then ok (now < deadline)
+       else ok false
+  else ok false
+
+/-- [modbus_engine::modbus::expired]:
+    Source: 'engines/src/modbus.rs', lines 508:0-510:1 -/
+def modbus.expired
+  (phase : modbus.SlotPhase) (deadline : Std.U64) (now : Std.U64) :
+  Result Bool
+  := do
+  let b ←
+    match phase with
+    | modbus.SlotPhase.Empty => ok false
+    | modbus.SlotPhase.Offered => ok true
+    | modbus.SlotPhase.Waiting => ok true
+    | modbus.SlotPhase.Answer => ok false
+  if b
+  then ok (now >= deadline)
+  else ok false
+
+/-- [modbus_engine::modbus::fresh]:
+    Source: 'engines/src/modbus.rs', lines 512:0-514:1 -/
+def modbus.fresh («name» : Std.U64) : Result (Option Std.U64) := do
+  ok (U64.checked_add «name» 1#u64)
 
 end modbus_engine

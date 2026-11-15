@@ -3,11 +3,336 @@ use fictionet_core::FromIter;
 use rmodbus::{
     ModbusProto,
     client::ModbusRequest,
-    server::{ModbusFrame, storage::ModbusStorageSmall},
+    server::{
+        ModbusFrame,
+        storage::{ModbusStorage, ModbusStorageSmall},
+    },
 };
 
 extern crate std;
 use std::vec::Vec;
+
+#[test]
+fn questions_allow_one_valid_answer_and_drain_dead_commands() -> TestResult {
+    let (_, first) = make(6, 7, 1, 91, 17, 3)?;
+    let (_, second) = make(6, 8, 1, 92, 18, 3)?;
+    let mut server = Server::<Vec<u8>, 2>::new(20);
+    let mut ids = Vec::new();
+    for request in [&first, &second] {
+        server.step(
+            Time(0),
+            &mut FromIter([WireInput::Bytes(Piece::new(request.clone()))].into_iter()),
+        );
+        let Some(ServerEvent::Request { id, packet }) = Source::<ServerEvent>::next(&mut server)
+        else {
+            return Err(Flaw::Cut.into());
+        };
+        assert!(packet.as_ref() == request.as_slice());
+        ids.push(id);
+        assert!(Source::<WireOutput>::next(&mut server).is_none());
+    }
+    let first_id = *ids.first().ok_or(Flaw::Cut)?;
+    let second_id = *ids.last().ok_or(Flaw::Cut)?;
+    assert!(first_id < second_id);
+    assert!(Source::<ServerEvent>::next(&mut server).is_none());
+    let mut wrong = second.clone();
+    *wrong.get_mut(6).ok_or(Flaw::Span)? ^= 1;
+    let mut commands = FromIter(
+        [
+            ServerCommand::Answer {
+                id: second_id,
+                bytes: Piece::new(wrong),
+            },
+            ServerCommand::Answer {
+                id: second_id,
+                bytes: Piece::new(second.clone()),
+            },
+            ServerCommand::Answer {
+                id: second_id,
+                bytes: Piece::new(second.clone()),
+            },
+        ]
+        .into_iter(),
+    );
+    server.step(Time(1), &mut commands);
+    assert!(commands.0.len() == 0);
+    let Some(WireOutput::Send(packet)) = Source::<WireOutput>::next(&mut server) else {
+        return Err(Flaw::Cut.into());
+    };
+    let (reference, _) = make(6, 8, 1, 92, 18, 3)?;
+    reference.parse_ok(packet.as_ref())?;
+    assert!(Source::<WireOutput>::next(&mut server).is_none());
+    assert!(
+        server
+            .slots
+            .iter()
+            .any(|slot| slot.id == first_id && slot.phase == SlotPhase::Waiting)
+    );
+    server.step(
+        Time(2),
+        &mut FromIter(
+            [ServerCommand::Answer {
+                id: first_id,
+                bytes: Piece::new(first.clone()),
+            }]
+            .into_iter(),
+        ),
+    );
+    let Some(WireOutput::Send(packet)) = Source::<WireOutput>::next(&mut server) else {
+        return Err(Flaw::Cut.into());
+    };
+    let (reference, _) = make(6, 7, 1, 91, 17, 3)?;
+    reference.parse_ok(packet.as_ref())?;
+    server.step(
+        Time(3),
+        &mut FromIter(
+            [
+                ServerCommand::Answer {
+                    id: first_id,
+                    bytes: Piece::new(first),
+                },
+                ServerCommand::Answer {
+                    id: second_id,
+                    bytes: Piece::new(second),
+                },
+            ]
+            .into_iter(),
+        ),
+    );
+    assert!(Source::<WireOutput>::next(&mut server).is_none());
+    assert!(
+        server
+            .slots
+            .iter()
+            .all(|slot| slot.phase == SlotPhase::Empty)
+    );
+    Ok(())
+}
+
+#[test]
+fn deadlines_retire_offered_and_delivered_questions_without_reusing_names() -> TestResult {
+    for deliver in [false, true] {
+        let (_, request) = make(6, 2, 1, 41, 9, 3)?;
+        let mut server = Server::<Vec<u8>, 1>::new(10);
+        server.step(
+            Time(5),
+            &mut FromIter([WireInput::Bytes(Piece::new(request.clone()))].into_iter()),
+        );
+        let old = if deliver {
+            match Source::<ServerEvent>::next(&mut server) {
+                Some(ServerEvent::Request { id, .. }) => id,
+                _ => return Err(Flaw::Cut.into()),
+            }
+        } else {
+            server.slots.first().ok_or(Flaw::Span)?.id
+        };
+        let next = server.step(
+            Time(6),
+            &mut FromIter(core::iter::empty::<ServerCommand<Vec<u8>>>()),
+        );
+        assert!(next.is_some_and(|deadline| deadline > Time(6) && deadline <= Time(15)));
+        server.step(
+            Time(15),
+            &mut FromIter(
+                [ServerCommand::Answer {
+                    id: old,
+                    bytes: Piece::new(request.clone()),
+                }]
+                .into_iter(),
+            ),
+        );
+        assert!(Source::<ServerEvent>::next(&mut server).is_none());
+        let Some(WireOutput::Send(packet)) = Source::<WireOutput>::next(&mut server) else {
+            return Err(Flaw::Cut.into());
+        };
+        let frame = parse(Frame::parser(), packet.as_ref())?;
+        assert!(matches!(
+            parse(Response::parser(), frame.pdu.of(packet.as_ref()).ok_or(Flaw::Span)?)?,
+            Response::Exception(_, error) if error == Exception::ServerDeviceFailure.code()
+        ));
+        server.step(
+            Time(16),
+            &mut FromIter([WireInput::Bytes(Piece::new(request.clone()))].into_iter()),
+        );
+        let Some(ServerEvent::Request { id, .. }) = Source::<ServerEvent>::next(&mut server) else {
+            return Err(Flaw::Cut.into());
+        };
+        assert!(id > old);
+        server.step(
+            Time(17),
+            &mut FromIter(
+                [ServerCommand::Answer {
+                    id: old,
+                    bytes: Piece::new(request.clone()),
+                }]
+                .into_iter(),
+            ),
+        );
+        assert!(Source::<WireOutput>::next(&mut server).is_none());
+        server.step(
+            Time(17),
+            &mut FromIter(
+                [ServerCommand::Answer {
+                    id,
+                    bytes: Piece::new(request),
+                }]
+                .into_iter(),
+            ),
+        );
+        assert!(matches!(
+            Source::<WireOutput>::next(&mut server),
+            Some(WireOutput::Send(_))
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn full_tables_hold_bytes_while_answers_for_other_questions_progress() -> TestResult {
+    let (_, request) = make(6, 0, 1, 91, 13, 3)?;
+    let mut server = Server::<Vec<u8>, 2>::new(10);
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        server.step(
+            Time(0),
+            &mut FromIter([WireInput::Bytes(Piece::new(request.clone()))].into_iter()),
+        );
+        let Some(ServerEvent::Request { id, .. }) = Source::<ServerEvent>::next(&mut server) else {
+            return Err(Flaw::Cut.into());
+        };
+        ids.push(id);
+    }
+    let mut incoming = FromIter([WireInput::Bytes(Piece::new(request.clone()))].into_iter());
+    server.step(Time(1), &mut incoming);
+    assert!(incoming.0.len() != 0);
+    let live = *ids.last().ok_or(Flaw::Cut)?;
+    server.step(
+        Time(1),
+        &mut FromIter(
+            [ServerCommand::Answer {
+                id: live,
+                bytes: Piece::new(request.clone()),
+            }]
+            .into_iter(),
+        ),
+    );
+    assert!(matches!(
+        Source::<WireOutput>::next(&mut server),
+        Some(WireOutput::Send(_))
+    ));
+    server.step(Time(2), &mut incoming);
+    assert!(incoming.0.len() == 0);
+    let Some(ServerEvent::Request { id, .. }) = Source::<ServerEvent>::next(&mut server) else {
+        return Err(Flaw::Cut.into());
+    };
+    assert!(id > live);
+    let mut commands = FromIter(
+        [
+            ServerCommand::Close,
+            ServerCommand::Answer {
+                id,
+                bytes: Piece::new(request),
+            },
+        ]
+        .into_iter(),
+    );
+    server.step(Time(3), &mut commands);
+    assert!(commands.0.len() == 0);
+    assert!(matches!(
+        Source::<WireOutput>::next(&mut server),
+        Some(WireOutput::Closed(Error::Closed))
+    ));
+    assert!(matches!(
+        Source::<ServerEvent>::next(&mut server),
+        Some(ServerEvent::Closed(Error::Closed))
+    ));
+    assert!(Source::<WireOutput>::next(&mut server).is_none());
+    assert!(Source::<ServerEvent>::next(&mut server).is_none());
+    Ok(())
+}
+
+#[test]
+fn client_deadlines_cover_unsent_and_unanswered_requests() -> TestResult {
+    let (_, request) = make(6, 0, 1, 91, 13, 3)?;
+    for transmit in [false, true] {
+        let mut client = Client::new(10);
+        client.step(
+            Time(5),
+            &mut FromIter([ClientCommand::Request(Piece::new(request.as_slice()))].into_iter()),
+        );
+        if transmit {
+            assert!(matches!(
+                Source::<WireOutput>::next(&mut client),
+                Some(WireOutput::Send(_))
+            ));
+        }
+        client.step(
+            Time(15),
+            &mut FromIter(core::iter::empty::<WireInput<&[u8]>>()),
+        );
+        assert!(matches!(
+            Source::<WireOutput>::next(&mut client),
+            Some(WireOutput::Closed(Error::Timeout))
+        ));
+        assert!(matches!(
+            Source::<ClientEvent>::next(&mut client),
+            Some(ClientEvent::Closed(Error::Timeout))
+        ));
+        assert!(receive(&mut client, &request).is_none());
+        assert!(Source::<WireOutput>::next(&mut client).is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn exhausted_names_and_clock_boundaries_never_wrap() -> TestResult {
+    let (_, request) = make(6, 0, 1, 91, 13, 3)?;
+    let mut server = Server::<Vec<u8>, 1>::new(u64::MAX);
+    server.next_id = Some(u64::MAX);
+    server.step(
+        Time(1),
+        &mut FromIter([WireInput::Bytes(Piece::new(request.clone()))].into_iter()),
+    );
+    let Some(ServerEvent::Request { id, .. }) = Source::<ServerEvent>::next(&mut server) else {
+        return Err(Flaw::Cut.into());
+    };
+    assert!(server.next_id.is_none());
+    let deadline = server.step(
+        Time(2),
+        &mut FromIter(core::iter::empty::<ServerCommand<Vec<u8>>>()),
+    );
+    assert!(deadline.is_some_and(|time| time > Time(2)));
+    server.step(
+        Time(u64::MAX),
+        &mut FromIter(
+            [ServerCommand::Answer {
+                id,
+                bytes: Piece::new(request.clone()),
+            }]
+            .into_iter(),
+        ),
+    );
+    let Some(WireOutput::Send(packet)) = Source::<WireOutput>::next(&mut server) else {
+        return Err(Flaw::Cut.into());
+    };
+    let frame = parse(Frame::parser(), packet.as_ref())?;
+    assert!(matches!(
+        parse(
+            Response::parser(),
+            frame.pdu.of(packet.as_ref()).ok_or(Flaw::Span)?
+        )?,
+        Response::Exception(_, _)
+    ));
+    server.step(
+        Time(u64::MAX),
+        &mut FromIter([WireInput::Bytes(Piece::new(request))].into_iter()),
+    );
+    assert!(matches!(
+        Source::<WireOutput>::next(&mut server),
+        Some(WireOutput::Closed(Error::Exhausted))
+    ));
+    Ok(())
+}
 
 enum TestError {
     Wire(wire::Error),
@@ -43,16 +368,41 @@ impl From<rmodbus::ErrorKind> for TestError {
 
 type TestResult = Result<(), TestError>;
 
-fn drive_server<'a, const N: usize>(
-    server: &mut Server<&'a [u8], N>,
-    bytes: &'a [u8],
-) -> Result<Packet, wire::Error> {
+fn answer_next<const P: usize, const N: usize>(
+    server: &mut Server<Vec<u8>, P>,
+    storage: &mut ModbusStorage<N, N, N, N>,
+    unit: u8,
+) -> TestResult {
+    if let Some(ServerEvent::Request { id, packet }) = Source::<ServerEvent>::next(server) {
+        assert!(Source::<WireOutput>::next(server).is_none());
+        let response = independent_server(packet.as_ref(), unit, storage)?;
+        server.step(
+            Time(0),
+            &mut FromIter(
+                [ServerCommand::Answer {
+                    id,
+                    bytes: Piece::new(response),
+                }]
+                .into_iter(),
+            ),
+        );
+    }
+    Ok(())
+}
+
+fn drive_server<const P: usize, const N: usize>(
+    server: &mut Server<Vec<u8>, P>,
+    storage: &mut ModbusStorage<N, N, N, N>,
+    bytes: &[u8],
+) -> Result<Packet, TestError> {
     server.step(
         Time(0),
-        &mut FromIter([ServerInput::Bytes(Piece::new(bytes))].into_iter()),
+        &mut FromIter([WireInput::Bytes(Piece::new(bytes.to_vec()))].into_iter()),
     );
-    match server.next() {
-        Some(Ok(packet)) => Ok(packet),
+    let unit = *bytes.get(6).ok_or(Flaw::Cut)?;
+    answer_next(server, storage, unit)?;
+    match Source::<WireOutput>::next(server) {
+        Some(WireOutput::Send(packet)) => Ok(packet),
         _ => Err(Flaw::Cut.into()),
     }
 }
@@ -84,12 +434,12 @@ fn make(
     Ok((request, bytes))
 }
 
-fn independent_server(
+fn independent_server<const N: usize>(
     request: &[u8],
     unit: u8,
-    storage: &mut ModbusStorageSmall,
+    storage: &mut ModbusStorage<N, N, N, N>,
 ) -> Result<Vec<u8>, rmodbus::ErrorKind> {
-    let mut buffer = [0; 256];
+    let mut buffer = [0; wire::MAX_FRAME];
     let Some(to) = buffer.get_mut(..request.len()) else {
         return Err(rmodbus::ErrorKind::FrameBroken);
     };
@@ -111,20 +461,20 @@ fn independent_server(
 fn submit<'a>(client: &mut Client<&'a [u8]>, request: &'a [u8]) -> Result<Packet, wire::Error> {
     client.step(
         Time(0),
-        &mut FromIter([ClientInput::Request(Piece::new(request))].into_iter()),
+        &mut FromIter([ClientCommand::Request(Piece::new(request))].into_iter()),
     );
-    match client.next() {
-        Some(ClientOutput::Send(packet)) => Ok(packet),
+    match Source::<WireOutput>::next(client) {
+        Some(WireOutput::Send(packet)) => Ok(packet),
         _ => Err(Flaw::Cut.into()),
     }
 }
 
-fn receive<'a>(client: &mut Client<&'a [u8]>, response: &'a [u8]) -> Option<ClientOutput> {
+fn receive<'a>(client: &mut Client<&'a [u8]>, response: &'a [u8]) -> Option<ClientEvent> {
     client.step(
         Time(0),
-        &mut FromIter([ClientInput::Bytes(Piece::new(response))].into_iter()),
+        &mut FromIter([WireInput::Bytes(Piece::new(response))].into_iter()),
     );
-    client.next()
+    Source::<ClientEvent>::next(client)
 }
 
 #[test]
@@ -134,14 +484,15 @@ fn independent_client_and_server_preserve_the_process_image() -> TestResult {
             let address = 7u16;
             let quantity = 3u16;
             let (reference, request) = make(function, address, quantity, value, value, 9)?;
-            let mut server = Server::<&[u8], 32>::new();
-            for (i, cell) in server.holding_registers.iter_mut().enumerate() {
+            let mut server = Server::<Vec<u8>, 2>::new(100);
+            let mut image = ModbusStorage::<32, 32, 32, 32>::new();
+            for (i, cell) in image.holdings.iter_mut().enumerate() {
                 *cell = (i as u16).wrapping_mul(value);
             }
-            server.input_registers = server.holding_registers;
-            let before = server.holding_registers;
-            let before_coils = server.coils;
-            let response = drive_server(&mut server, &request)?;
+            image.inputs = image.holdings;
+            let before = image.holdings;
+            let before_coils = image.coils;
+            let response = drive_server(&mut server, &mut image, &request)?;
             if function <= 4 {
                 if function <= 2 {
                     let mut bits = Vec::new();
@@ -156,16 +507,21 @@ fn independent_client_and_server_preserve_the_process_image() -> TestResult {
                     }));
                     assert!(values.len() == usize::from(quantity));
                 }
-                assert!(server.holding_registers == before && server.coils == before_coils);
+                assert!(image.holdings == before && image.coils == before_coils);
             } else {
                 reference.parse_ok(response.as_ref())?;
-                assert!(server.holding_registers.iter().zip(before).enumerate().all(
-                    |(i, (after, old))| {
-                        (i >= usize::from(address)
-                            && i < usize::from(address).saturating_add(usize::from(quantity)))
-                            || *after == old
-                    }
-                ));
+                assert!(
+                    image
+                        .holdings
+                        .iter()
+                        .zip(before)
+                        .enumerate()
+                        .all(|(i, (after, old))| {
+                            (i >= usize::from(address)
+                                && i < usize::from(address).saturating_add(usize::from(quantity)))
+                                || *after == old
+                        })
+                );
                 let (_, read) = make(
                     if function == 5 || function == 15 {
                         1
@@ -185,19 +541,19 @@ fn independent_client_and_server_preserve_the_process_image() -> TestResult {
                 let mut storage = ModbusStorageSmall::new();
                 independent_server(&request, 9, &mut storage)?;
                 let expected = independent_server(&read, 9, &mut storage)?;
-                let actual = drive_server(&mut server, &read)?;
+                let actual = drive_server(&mut server, &mut image, &read)?;
                 let frame = parse(Frame::parser(), actual.as_ref())?;
                 let reference_frame = parse(Frame::parser(), &expected)?;
                 assert!(frame.pdu.of(actual.as_ref()) == reference_frame.pdu.of(&expected));
             }
             let mut storage = ModbusStorageSmall::new();
             let independent = independent_server(&request, 9, &mut storage)?;
-            let mut client = Client::new();
+            let mut client = Client::new(100);
             let outbound = submit(&mut client, &request)?;
             assert!(outbound.as_ref() == request.as_slice());
             assert!(matches!(
                 receive(&mut client, &independent),
-                Some(ClientOutput::Reply(_))
+                Some(ClientEvent::Reply(_))
             ));
         }
     }
@@ -220,13 +576,13 @@ fn same_transaction_does_not_authorize_an_unrelated_write_response() -> TestResu
                         "the id-only control accepts an unrelated response"
                     );
                 }
-                let mut client = Client::new();
+                let mut client = Client::new(100);
                 submit(&mut client, &request)?;
                 assert!(receive(&mut client, &response).is_none());
                 assert!(client.phase == Phase::Waiting);
                 assert!(matches!(
                     receive(&mut client, &request),
-                    Some(ClientOutput::Reply(_))
+                    Some(ClientEvent::Reply(_))
                 ));
                 assert!(client.phase == Phase::Idle);
             }
@@ -244,21 +600,29 @@ fn tcp_cuts_and_coalescing_preserve_transactions_and_backpressure() -> TestResul
     stream.extend_from_slice(&second);
     for cut in 0..=stream.len() {
         let (front, back) = stream.split_at(cut);
-        let mut server = Server::<&[u8], 4>::new();
+        let mut server = Server::<Vec<u8>, 1>::new(100);
+        let mut image = ModbusStorage::<4, 4, 4, 4>::new();
         let mut inputs = FromIter(
             [
-                ServerInput::Bytes(Piece::new(front)),
-                ServerInput::Bytes(Piece::new(back)),
+                WireInput::Bytes(Piece::new(front.to_vec())),
+                WireInput::Bytes(Piece::new(back.to_vec())),
             ]
             .into_iter(),
         );
         let mut ids = Vec::new();
         for _ in 0..6 {
             server.step(Time(0), &mut inputs);
-            if server.output.is_some() {
-                assert!(server.step(Time(1), &mut inputs).is_none());
+            if server
+                .slots
+                .iter()
+                .all(|slot| slot.phase != SlotPhase::Empty)
+            {
+                let before = inputs.0.len();
+                server.step(Time(0), &mut inputs);
+                assert!(inputs.0.len() == before);
             }
-            if let Some(Ok(packet)) = server.next() {
+            answer_next(&mut server, &mut image, 3)?;
+            if let Some(WireOutput::Send(packet)) = Source::<WireOutput>::next(&mut server) {
                 ids.push(parse(Frame::parser(), packet.as_ref())?.transaction);
             }
         }
@@ -267,7 +631,7 @@ fn tcp_cuts_and_coalescing_preserve_transactions_and_backpressure() -> TestResul
             parse(Frame::parser(), &second)?.transaction,
         ];
         assert!(ids.iter().eq(requested.iter()));
-        assert!(server.holding_registers.first() == Some(&written));
+        assert!(image.holdings.first() == Some(&written));
     }
     Ok(())
 }
@@ -276,8 +640,9 @@ fn tcp_cuts_and_coalescing_preserve_transactions_and_backpressure() -> TestResul
 fn invalid_requests_do_not_mutate_storage_and_bad_headers_close() -> TestResult {
     for function in [1, 2, 3, 4, 5, 6, 15, 16] {
         let (_, request) = make(function, 3, 3, 7, 13, 6)?;
-        let mut server = Server::<&[u8], 0>::new();
-        let response = drive_server(&mut server, &request)?;
+        let mut server = Server::<Vec<u8>, 1>::new(100);
+        let mut image = ModbusStorage::<0, 0, 0, 0>::new();
+        let response = drive_server(&mut server, &mut image, &request)?;
         let frame = parse(Frame::parser(), response.as_ref())?;
         assert!(
             matches!(parse(Response::parser(), frame.pdu.of(response.as_ref()).ok_or(Flaw::Span)?)?, Response::Exception(code, error) if code == function && error == Exception::IllegalDataAddress.code())
@@ -287,27 +652,36 @@ fn invalid_requests_do_not_mutate_storage_and_bad_headers_close() -> TestResult 
     for offset in [2usize, 5, 12] {
         let mut malformed = valid.clone();
         *malformed.get_mut(offset).ok_or(Flaw::Span)? = 0xff;
-        let mut server = Server::<&[u8], 8>::new();
-        let before = server.holding_registers;
+        let mut server = Server::<Vec<u8>, 1>::new(100);
+        let image = ModbusStorage::<8, 8, 8, 8>::new();
+        let before = image.holdings;
         server.step(
             Time(0),
-            &mut FromIter([ServerInput::Bytes(Piece::new(malformed.as_slice()))].into_iter()),
+            &mut FromIter([WireInput::Bytes(Piece::new(malformed.clone()))].into_iter()),
         );
-        assert!(server.holding_registers == before);
+        assert!(!matches!(
+            Source::<ServerEvent>::next(&mut server),
+            Some(ServerEvent::Request { .. })
+        ));
+        assert!(image.holdings == before);
         if offset < 6 {
-            assert!(matches!(server.next(), Some(Err(_))));
+            assert!(matches!(
+                Source::<WireOutput>::next(&mut server),
+                Some(WireOutput::Closed(_))
+            ));
             assert!(
                 server
                     .step(
                         Time(1),
-                        &mut FromIter(
-                            [ServerInput::Bytes(Piece::new(valid.as_slice()))].into_iter()
-                        )
+                        &mut FromIter([WireInput::Bytes(Piece::new(valid.clone()))].into_iter())
                     )
                     .is_none()
             );
         } else {
-            assert!(matches!(server.next(), Some(Ok(_))));
+            assert!(matches!(
+                Source::<WireOutput>::next(&mut server),
+                Some(WireOutput::Send(_))
+            ));
         }
     }
     Ok(())
@@ -320,24 +694,30 @@ fn client_confirmation_is_independent_of_tcp_piece_boundaries() -> TestResult {
         let response = independent_server(&request, 9, &mut ModbusStorageSmall::new())?;
         for cut in 0..=response.len() {
             let (front, back) = response.split_at(cut);
-            let mut client = Client::new();
+            let mut client = Client::new(100);
             submit(&mut client, &request)?;
             let first = receive(&mut client, front);
             let second = receive(&mut client, back);
             let replies = [first, second]
                 .into_iter()
-                .filter(|out| matches!(out, Some(ClientOutput::Reply(_))))
+                .filter(|out| matches!(out, Some(ClientEvent::Reply(_))))
                 .count();
             assert!(replies == 1 && client.phase == Phase::Idle);
         }
         let mut unrelated = response.clone();
         *unrelated.get_mut(6).ok_or(Flaw::Span)? ^= 1;
         unrelated.extend_from_slice(&response);
-        let mut client = Client::new();
+        let mut client = Client::new(100);
         submit(&mut client, &request)?;
         assert!(receive(&mut client, &unrelated).is_none());
-        client.step(Time(0), &mut FromIter(core::iter::empty()));
-        assert!(matches!(client.next(), Some(ClientOutput::Reply(_))));
+        client.step(
+            Time(0),
+            &mut FromIter(core::iter::empty::<WireInput<&[u8]>>()),
+        );
+        assert!(matches!(
+            Source::<ClientEvent>::next(&mut client),
+            Some(ClientEvent::Reply(_))
+        ));
     }
     Ok(())
 }
@@ -348,7 +728,7 @@ fn read_confirmations_require_the_requested_count_and_zero_padding() -> TestResu
         let (_, request) = make(function, 0, 3, 0, 71, 9)?;
         let (_, other) = make(function, 0, 9, 0, 71, 9)?;
         let response = independent_server(&other, 9, &mut ModbusStorageSmall::new())?;
-        let mut client = Client::new();
+        let mut client = Client::new(100);
         submit(&mut client, &request)?;
         assert!(receive(&mut client, &response).is_none());
         assert!(client.phase == Phase::Waiting);
@@ -373,42 +753,40 @@ fn read_limits_preserve_bit_order_register_order_and_padding() -> TestResult {
         for quantity in [1, 7, 8, 9, maximum] {
             let address = 17;
             let (reference, request) = make(function, address, quantity, 0, 71, 9)?;
-            let mut server = Server::<&[u8], 2048>::new();
-            for (offset, cell) in server.coils.iter_mut().enumerate() {
+            let mut server = Server::<Vec<u8>, 1>::new(100);
+            let mut image = ModbusStorage::<2048, 2048, 2048, 2048>::new();
+            for (offset, cell) in image.coils.iter_mut().enumerate() {
                 *cell = offset % 3 == 0;
             }
-            server.discrete_inputs = server.coils;
-            for (offset, cell) in server.holding_registers.iter_mut().enumerate() {
+            image.discretes = image.coils;
+            for (offset, cell) in image.holdings.iter_mut().enumerate() {
                 *cell = (offset as u16).rotate_left(3);
             }
-            server.input_registers = server.holding_registers;
-            let response = drive_server(&mut server, &request)?;
+            image.inputs = image.holdings;
+            let response = drive_server(&mut server, &mut image, &request)?;
             if function <= 2 {
                 let mut values = Vec::new();
                 reference.parse_bool(response.as_ref(), &mut values)?;
                 assert!(values.len() == usize::from(quantity));
                 assert!(values.iter().enumerate().all(|(offset, bit)| {
-                    server
-                        .coils
-                        .get(usize::from(address).saturating_add(offset))
-                        == Some(bit)
+                    image.coils.get(usize::from(address).saturating_add(offset)) == Some(bit)
                 }));
             } else {
                 let mut values = Vec::new();
                 reference.parse_u16(response.as_ref(), &mut values)?;
                 assert!(values.len() == usize::from(quantity));
                 assert!(values.iter().enumerate().all(|(offset, word)| {
-                    server
-                        .holding_registers
+                    image
+                        .holdings
                         .get(usize::from(address).saturating_add(offset))
                         == Some(word)
                 }));
             }
-            let mut client = Client::new();
+            let mut client = Client::new(100);
             submit(&mut client, &request)?;
             assert!(matches!(
                 receive(&mut client, response.as_ref()),
-                Some(ClientOutput::Reply(_))
+                Some(ClientEvent::Reply(_))
             ));
         }
     }

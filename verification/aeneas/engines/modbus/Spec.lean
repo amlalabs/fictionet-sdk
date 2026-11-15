@@ -7,8 +7,9 @@ https://www.modbus.org/file/secure/modbusprotocolspecification.pdf
 https://www.modbus.org/file/secure/messagingimplementationguide.pdf
 
 The connection is already established. Requests below are decoded PDUs;
-byte framing is specified separately. Each connection has one pending
-client transaction and one undelivered server response. -/
+byte framing is specified separately. The client has one transaction. The server owns a bounded, timed table
+of questions for application code. Image operations below specify the
+application's register behavior, independently of the engine. -/
 
 namespace Spec
 
@@ -182,76 +183,143 @@ def execute (capacity : Nat) (image : Image) (q : Request) : Image × Response :
 
 inductive ClientState where
   | idle
-  | sending (q : Request)
-  | waiting (q : Request)
+  | sending (q : Request) (deadline : Nat)
+  | waiting (q : Request) (deadline : Nat)
   | reply (q : Request) (r : Response)
+  | rejected
   | closed
 
 inductive ClientEvent where
-  | submit (q : Request)
+  | submit (q : Request) (now timeout : Nat)
   | transmit
   | receive (r : Response)
   | deliver
   | invalidHeader
   | invalidPdu
+  | tick (now : Nat)
   | close
   | blocked
 
+def deadline (now timeout : Nat) : Nat := min (now + timeout) 18446744073709551615
+
 inductive ClientTransition : ClientState → ClientEvent → ClientState → Prop where
-  | submit (q) (valid : requestError 65536 q = none) :
-      ClientTransition .idle (.submit q) (.sending q)
-  | reject (q) (invalid : requestError 65536 q ≠ none) :
-      ClientTransition .idle (.submit q) .idle
-  | busy (q other) : ClientTransition (.waiting q) (.submit other) (.waiting q)
-  | transmit (q) : ClientTransition (.sending q) .transmit (.waiting q)
-  | accept (q r) (matched : responseMatches q r) :
-      ClientTransition (.waiting q) (.receive r) (.reply q r)
-  | discard (q r) (unmatched : ¬responseMatches q r) :
-      ClientTransition (.waiting q) (.receive r) (.waiting q)
+  | submit (q now timeout) (valid : requestError 65536 q = none) :
+      ClientTransition .idle (.submit q now timeout) (.sending q (deadline now timeout))
+  | reject (q now timeout) (invalid : requestError 65536 q ≠ none) :
+      ClientTransition .idle (.submit q now timeout) .rejected
+  | transmit (q deadline) : ClientTransition (.sending q deadline) .transmit (.waiting q deadline)
+  | accept (q r deadline) (matched : responseMatches q r) :
+      ClientTransition (.waiting q deadline) (.receive r) (.reply q r)
+  | discard (q r deadline) (unmatched : ¬responseMatches q r) :
+      ClientTransition (.waiting q deadline) (.receive r) (.waiting q deadline)
   | unsolicited (r) : ClientTransition .idle (.receive r) .idle
-  | invalidPduWaiting (q) : ClientTransition (.waiting q) .invalidPdu (.waiting q)
+  | invalidPduWaiting (q deadline) :
+      ClientTransition (.waiting q deadline) .invalidPdu (.waiting q deadline)
   | invalidPduIdle : ClientTransition .idle .invalidPdu .idle
   | deliver (q r) : ClientTransition (.reply q r) .deliver .idle
+  | deliverRejected : ClientTransition .rejected .deliver .idle
+  | expireSending (q deadline now) (expired : deadline ≤ now) :
+      ClientTransition (.sending q deadline) (.tick now) .closed
+  | expireWaiting (q deadline now) (expired : deadline ≤ now) :
+      ClientTransition (.waiting q deadline) (.tick now) .closed
   | invalidHeader (s) : ClientTransition s .invalidHeader .closed
   | close (s) : ClientTransition s .close .closed
   | blocked (s) : ClientTransition s .blocked s
 
-inductive ServerState where
-  | ready (image : Image)
-  | reply (image : Image) (r : Response)
-  | closed
+inductive SlotPhase where
+  | offered
+  | waiting
+  | answered (response : Response)
+
+structure Slot where
+  key : Nat
+  question : Request
+  deadline : Nat
+  phase : SlotPhase
+
+def answerable (slot : Slot) (key now : Nat) : Prop :=
+  (match slot.phase with | .waiting => True | _ => False) ∧ slot.key = key ∧ now < slot.deadline
+
+def timeoutResponse (q : Request) : Response :=
+  ⟨q.transaction, q.unit, exceptionFunction q.function, .exception 4⟩
+
+def expire (now : Nat) (slot : Slot) : Slot :=
+  match slot.phase with
+  | .answered _ => slot
+  | _ => if slot.deadline ≤ now then
+      { slot with phase := .answered (timeoutResponse slot.question) }
+    else slot
+
+noncomputable def answer (key now : Nat) (response : Response) (slot : Slot) : Slot := by
+  classical
+  exact if answerable slot key now ∧ responseMatches slot.question response then
+    { slot with phase := .answered response }
+  else slot
+
+structure ServerState where
+  slots : List Slot
+  nextName : Nat
+  limit : Nat
+  timeout : Nat
+  closed : Bool
 
 inductive ServerEvent where
-  | receive (q : Request)
-  | transmit
-  | invalidPdu (transaction unit function exception : Nat)
+  | receive (now : Nat) (q : Request)
+  | offer (key : Nat)
+  | answer (key now : Nat) (r : Response)
+  | transmit (key : Nat)
+  | tick (now : Nat)
+  | invalidPdu (now transaction unit function exception : Nat)
   | invalidHeader
   | close
   | blocked
 
-inductive ServerTransition (capacity : Nat) : ServerState → ServerEvent → ServerState → Prop where
-  | receive (image q) :
-      ServerTransition capacity (.ready image) (.receive q)
-        (.reply (execute capacity image q).1 (execute capacity image q).2)
-  | invalidPdu (image transaction unit function exception)
-      (allowed : exception = 2 ∨ exception = 3) :
-      ServerTransition capacity (.ready image) (.invalidPdu transaction unit function exception)
-        (.reply image ⟨transaction, unit, exceptionFunction function, .exception exception⟩)
-  | transmit (image r) : ServerTransition capacity (.reply image r) .transmit (.ready image)
-  | invalidHeader (s) : ServerTransition capacity s .invalidHeader .closed
-  | close (s) : ServerTransition capacity s .close .closed
-  | blocked (s) : ServerTransition capacity s .blocked s
+inductive ServerTransition : ServerState → ServerEvent → ServerState → Prop where
+  | receive (s now q) (live : s.closed = false) (room : s.slots.length < s.limit)
+      (fresh : s.nextName < 18446744073709551616)
+      (valid : requestError 65536 q = none) :
+      ServerTransition s (.receive now q)
+        { s with slots := s.slots ++ [⟨s.nextName, q, deadline now s.timeout, .offered⟩],
+                 nextName := s.nextName + 1 }
+  | invalidPdu (s now transaction unit function exception)
+      (live : s.closed = false) (room : s.slots.length < s.limit)
+      (fresh : s.nextName < 18446744073709551616)
+      (allowed : exception = 1 ∨ exception = 2 ∨ exception = 3) :
+      ServerTransition s (.invalidPdu now transaction unit function exception)
+        { s with slots := s.slots ++ [⟨s.nextName,
+            ⟨transaction, unit, function, 0, 0, []⟩, deadline now s.timeout,
+            .answered ⟨transaction, unit, exceptionFunction function, .exception exception⟩⟩],
+                 nextName := s.nextName + 1 }
+  | offer (s key) (live : s.closed = false) :
+      ServerTransition s (.offer key) { s with slots := s.slots.map fun slot =>
+        match slot.phase with
+        | .offered => if slot.key = key then { slot with phase := .waiting } else slot
+        | _ => slot }
+  | answer (s key now r) :
+      ServerTransition s (.answer key now r)
+        { s with slots := s.slots.map (answer key now r) }
+  | transmit (s key) (live : s.closed = false) :
+      ServerTransition s (.transmit key) { s with slots := s.slots.filter fun slot =>
+        match slot.phase with
+        | .answered _ => slot.key != key
+        | _ => true }
+  | tick (s now) :
+      ServerTransition s (.tick now) { s with slots := s.slots.map (expire now) }
+  | invalidHeader (s) :
+      ServerTransition s .invalidHeader { s with slots := [], closed := true }
+  | close (s) :
+      ServerTransition s .close { s with slots := [], closed := true }
+  | blocked (s) : ServerTransition s .blocked s
 
--- These obligations have no proof yet. The full parser-dependent Rust
--- translation must supply the implementation states, events and relations.
+-- Parser-dependent implementation refinement remains an explicit obligation.
 def ClientRefinement {Implementation : Type} (rep : Implementation → ClientState)
     (step : Implementation → ClientEvent → Implementation → Prop) : Prop :=
   ∀ before event after, step before event after → ClientTransition (rep before) event (rep after)
 
-def ServerRefinement {Implementation : Type} (capacity : Nat) (rep : Implementation → ServerState)
+def ServerRefinement {Implementation : Type} (rep : Implementation → ServerState)
     (step : Implementation → ServerEvent → Implementation → Prop) : Prop :=
   ∀ before event after, step before event after →
-    ServerTransition capacity (rep before) event (rep after)
+    ServerTransition (rep before) event (rep after)
 
 def FramingRefinement {Implementation : Type} (rep : Implementation → ReceiveState)
     (step : Implementation → ReceiveEvent → Implementation → Prop) : Prop :=
