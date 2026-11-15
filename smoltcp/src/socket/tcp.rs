@@ -1221,6 +1221,12 @@ impl<'a> Socket<'a> {
         self.rx_buffer.len()
     }
 
+    /// Whether received data is waiting for a gap to fill before it can be read.
+    /// These bytes are not included in [`Self::recv_queue`].
+    pub fn has_pending_recv(&self) -> bool {
+        !self.assembler.is_empty()
+    }
+
     fn set_state(&mut self, state: State) {
         self.state = state;
 
@@ -1790,6 +1796,7 @@ impl<'a> Socket<'a> {
             (repr.window_len as usize) << (scale as usize)
         };
         let is_duplicate_ack = self.is_duplicate_ack(repr, new_remote_win_len);
+        let window_reopened = self.remote_win_len == 0 && new_remote_win_len != 0;
         self.remote_win_len = new_remote_win_len;
 
         self.congestion_controller
@@ -1824,6 +1831,15 @@ impl<'a> Socket<'a> {
             // Skip retransmissions of bytes already acknowledged.
             if self.remote_last_seq < self.local_seq_no {
                 self.remote_last_seq = self.local_seq_no
+            }
+
+            // Retry data the peer may have refused when its window closed.
+            // Keep the running retransmission timer and congestion window.
+            if window_reopened
+                && !self.tx_buffer.is_empty()
+                && self.local_seq_no < self.remote_last_seq
+            {
+                self.pending_fast_retransmit = true;
             }
         }
 
