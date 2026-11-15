@@ -780,7 +780,7 @@ impl PacketNumber {
         (1..=4).contains(&self.len) && u64::from(self.value) < (1u64 << (u32::from(self.len) * 8))
     }
     pub fn parser(len: u8) -> Result<ReadPacketNumber, Error> {
-        if !(1..=4).contains(&len) {
+        if len == 0 || len > 4 {
             return Err(Error::PacketNumber);
         }
         Ok(ReadPacketNumber {
@@ -853,7 +853,7 @@ impl Parse for ReadPacketNumber {
     type Out = PacketNumber;
     type Error = Error;
     fn end(&mut self) -> Result<(), Error> {
-        if self.have == 0 || self.have == self.len {
+        if self.have == self.len {
             Ok(())
         } else {
             Err(Flaw::Cut.into())
@@ -2845,6 +2845,26 @@ mod tests {
         assert!(read(TransportParameter::parser(), &[3, 0], 1).is_err());
         assert!(read(TransportParameter::parser(), &[3, 2, 0, 0], 1).is_err());
         assert!(read(TransportParameter::parser(), &[2, 1, 0], 1).is_err());
+        Ok(())
+    }
+    #[test]
+    fn selected_packet_number_width_requires_every_octet() -> Result<(), Error> {
+        let bytes = [0x12, 0x34, 0x56, 0x78];
+        for width in 1..=4u8 {
+            for length in 0..usize::from(width) {
+                let prefix = bytes.get(..length).ok_or(Error::Length)?;
+                for cut in 0..=length {
+                    let mut parser = PacketNumber::parser(width)?;
+                    let left = prefix.get(..cut).ok_or(Error::Length)?;
+                    let right = prefix.get(cut..).ok_or(Error::Length)?;
+                    parser.step(Time(0), &mut FromIter(left.iter().copied()));
+                    assert!(parser.next().is_none());
+                    parser.step(Time(0), &mut FromIter(right.iter().copied()));
+                    assert!(parser.next().is_none());
+                    assert!(parser.end().is_err());
+                }
+            }
+        }
         Ok(())
     }
 }

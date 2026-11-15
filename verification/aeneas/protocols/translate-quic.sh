@@ -1,7 +1,7 @@
 #!/bin/bash
-# Translate the QUIC, HTTP and QPACK source modules and build their proofs.
+# Translate the QUIC lane and build its proofs sequentially.
 set -eu
-export CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/merge-quic-proofs-target
+export CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/spec-quic-target
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here/../../.."
 charon=${CHARON:-/home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon}
@@ -21,18 +21,14 @@ for crate in fictionet_core fictionet_codec; do
   done
 done
 mkdir -p "$proof/.lake"
-# Keep the existing prefix integer entry for the shared integer proofs.
 # Layout emitters have generic associated types that do not translate.
-# The byte helpers generate an invalid function item namespace in Lean.
-# Huffman string loops have unsupported early returns.
-# Priority parsing generates an invalid equation theorem.
-# Preferred address parsing generates an invalid mutable array continuation.
-# The packet number emitter fails when translating its mutable slice loop.
 "$charon" rustc --preset=aeneas --error-on-warnings \
   --start-from crate::quic::varint --start-from crate::quic::range_low \
   --start-from crate::prefix_int \
   --start-from crate::quic::ReadPacketNumber::byte \
+  --start-from crate::quic::PacketNumber::parser \
   --start-from '{impl fictionet_core::SM for crate::quic::ReadPacketNumber}' \
+  --start-from '{impl fictionet_codec::parse::Parse for crate::quic::ReadPacketNumber}' \
   --start-from crate::http3::is_reserved --start-from crate::http3::allowed_kind \
   --start-from crate::qpack::Table::insert \
   --start-from crate::qpack::Table::get --start-from crate::qpack::Table::set_capacity \
@@ -43,6 +39,7 @@ mkdir -p "$proof/.lake"
   --include 'core::option::_::and_then' --include 'core::option::_::transpose' \
   --include 'core::option::_::branch' --include 'core::option::_::from_residual' \
   --include core::convert::num::ptr_try_from_impls \
+  --include 'crate::quic::{impl fictionet_codec::parse::Parse for crate::quic::ReadPacketNumber}' \
   --exclude 'crate::prefix_int::_::write' \
   --exclude '{impl fictionet_codec::parse::Parse for _}' \
   --exclude '{impl fictionet_codec::emit::Emit for _}' \
@@ -53,6 +50,10 @@ mkdir -p "$proof/.lake"
   -L "dependency=$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/debug/deps" "${deps[@]}"
 "$aeneas" -backend lean -no-progress-bar -warnings-as-errors -abort-on-error -filter-trait-methods \
   -dest "$proof" "$proof/.lake/fictionet_protocols.llbc"
-(cd "$proof" && export PATH=$HOME/.elan/bin:$PATH &&
-  lake build PrefixInt && lake build QuicVarint && lake build PacketNumber &&
-  lake build QpackTable && lake build)
+cd "$proof"
+export PATH=$HOME/.elan/bin:$PATH
+lake build PrefixInt
+lake build QuicVarint
+lake build PacketNumber
+lake build QpackTable
+lake build
