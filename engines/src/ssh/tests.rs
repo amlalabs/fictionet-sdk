@@ -2,7 +2,7 @@ use super::*;
 use fictionet_core::{FromIter, Stream};
 use fictionet_crypto::{Aes128Gcm, Ed25519, Sha256, Signature, X25519};
 
-type TestServer<R, const N: usize> = Server<[u8; WIRE], X25519, Ed25519, Sha256, Aes128Gcm, R, N>;
+type TestServer<R, const N: usize> = Server<X25519, Ed25519, Sha256, Aes128Gcm, R, N>;
 
 // An Ed25519 key pair from RFC 8032 section 7.1.
 const SEED: [u8; 32] = [
@@ -14,13 +14,25 @@ const PUBLIC: [u8; 32] = [
     0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25, 0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
 ];
 
+struct Rng(Stream);
+impl Random for Rng {
+    fn fill(&mut self, out: &mut [u8]) {
+        self.0.fill(out);
+    }
+}
 fn random(seed: u8) -> impl Random {
-    let mut stream = Stream::new([seed; 32]);
-    move |out: &mut [u8]| stream.fill(out)
+    Rng(Stream::new([seed; 32]))
 }
 
 fn server<const N: usize>() -> Result<TestServer<impl Random, N>, Error> {
-    TestServer::new(random(7), Ed25519::private(&SEED)?, PUBLIC, 65536, 32755)
+    TestServer::new(
+        random(7),
+        Ed25519::private(&SEED)?,
+        PUBLIC,
+        65536,
+        32755,
+        100,
+    )
 }
 
 fn drain<S: Source<u8>>(source: &mut S) -> Result<([u8; WIRE], usize), Error> {
@@ -55,9 +67,8 @@ fn feed<R: Random, const N: usize>(
     let end = put(&mut buffer, 0, bytes)?;
     let mut piece = Piece::new(buffer);
     piece.truncate(end);
-    let mut source = FromIter(core::iter::once(piece));
-    server.step(Time(0), &mut source);
-    if source.0.next().is_some() {
+    server.step(Time(0), &mut piece);
+    if !piece.is_empty() && server.state() != State::Closed {
         Err(Error::State)
     } else {
         Ok(())
@@ -103,9 +114,10 @@ fn frame<L: Layout<Error = wire::Error>>(
         (8usize, 5usize)
     };
     let unpadded = payload.checked_add(overhead).ok_or(Error::Limit)?;
-    let padding = (4usize..20)
-        .find(|pad| unpadded.saturating_add(*pad).is_multiple_of(block))
-        .ok_or(Error::Limit)?;
+    let mut padding = 4usize;
+    while !unpadded.saturating_add(padding).is_multiple_of(block) {
+        padding = padding.checked_add(1).ok_or(Error::Limit)?;
+    }
     let length = payload.saturating_add(padding).saturating_add(1);
     let end = length.saturating_add(4);
     put(
@@ -159,7 +171,26 @@ impl Peer {
         &mut self,
         server: &mut TestServer<R, N>,
     ) -> Result<([u8; WIRE], Span), Error> {
-        let (mut bytes, end) = drain(server)?;
+        let mut bytes = [0; WIRE];
+        for at in 0..4 {
+            *bytes.get_mut(at).ok_or(Error::Limit)? =
+                Source::<u8>::next(server).ok_or(Error::State)?;
+        }
+        let length = u32::from_be_bytes(
+            bytes
+                .get(..4)
+                .ok_or(Error::Limit)?
+                .try_into()
+                .map_err(limit)?,
+        );
+        let end = usize::try_from(length)
+            .map_err(limit)?
+            .checked_add(20)
+            .ok_or(Error::Limit)?;
+        for at in 4..end {
+            *bytes.get_mut(at).ok_or(Error::Limit)? =
+                Source::<u8>::next(server).ok_or(Error::State)?;
+        }
         let body_end = end.checked_sub(16).ok_or(Error::Limit)?;
         let tag: [u8; 16] = bytes
             .get(body_end..end)
@@ -187,7 +218,7 @@ impl Peer {
     }
 }
 
-fn connected() -> Result<(TestServer<impl Random, 2>, Peer), Error> {
+fn awaiting_password() -> Result<(TestServer<impl Random, 2>, Peer, u64), Error> {
     let mut server = server()?;
     let (server_version, version_len) = drain(&mut server)?;
     let client_version = b"SSH-2.0-independent_client";
@@ -333,13 +364,29 @@ fn connected() -> Result<(TestServer<impl Random, 2>, Peer), Error> {
         }),
         &credentials,
     )?;
-    let Event::Password { user, password } = event(&mut server)? else {
+    let Event::Password {
+        pending,
+        user,
+        password,
+    } = event(&mut server)?
+    else {
         return Err(Error::State);
     };
     assert!(core::str::from_utf8(server.bytes(user)?).is_ok());
     assert!(!server.bytes(password)?.is_empty());
     assert!(matches!(server.state(), State::Authentication));
-    command(&mut server, Command::Authenticate(true))?;
+    Ok((server, peer, pending))
+}
+
+fn connected() -> Result<(TestServer<impl Random, 2>, Peer), Error> {
+    let (mut server, mut peer, pending) = awaiting_password()?;
+    command(
+        &mut server,
+        Command::Authenticate {
+            pending,
+            accepted: true,
+        },
+    )?;
     let (reply, payload) = peer.receive(&mut server)?;
     assert!(matches!(
         read::<auth::Message>(payload.of(&reply).ok_or(Error::Limit)?)?,
@@ -440,10 +487,20 @@ fn key_exchange_authentication_and_channels_preserve_credit() -> Result<(), Erro
         return Err(Error::State);
     };
     assert!(open.sender == id && open.max_packet > 0);
-    command(&mut server, Command::Release)?;
+    let Event::Writable { channel, more } = event(&mut server)? else {
+        return Err(Error::State);
+    };
+    assert!(channel == id && more > 0);
+    command(
+        &mut server,
+        Command::Read {
+            channel: id,
+            more: usize::MAX,
+        },
+    )?;
     let original = *server
         .channels
-        .get(usize::try_from(id).map_err(|_| Error::Limit)?)
+        .get(server.channel(id).ok_or(Error::Channel)?)
         .ok_or(Error::Channel)?;
     let data = b"input split across the channel";
     peer.send::<channel::Message, _, 2>(
@@ -468,11 +525,10 @@ fn key_exchange_authentication_and_channels_preserve_credit() -> Result<(), Erro
     assert!(channel == id && server.bytes(received)? == data);
     let remaining = server
         .channels
-        .get(usize::try_from(id).map_err(|_| Error::Limit)?)
+        .get(server.channel(id).ok_or(Error::Channel)?)
         .ok_or(Error::Channel)?
         .receive;
     assert!(u64::from(remaining).saturating_add(data.len() as u64) == u64::from(original.receive));
-    command(&mut server, Command::Release)?;
     let (reply, payload) = peer.receive(&mut server)?;
     let channel::Message::WindowAdjust(adjust) =
         read::<channel::Message>(payload.of(&reply).ok_or(Error::Limit)?)?
@@ -482,7 +538,7 @@ fn key_exchange_authentication_and_channels_preserve_credit() -> Result<(), Erro
     assert!(u64::from(adjust.bytes) == data.len() as u64);
     let replenished = server
         .channels
-        .get(usize::try_from(id).map_err(|_| Error::Limit)?)
+        .get(server.channel(id).ok_or(Error::Channel)?)
         .ok_or(Error::Channel)?
         .receive;
     assert!(u64::from(replenished) == u64::from(remaining).saturating_add(u64::from(adjust.bytes)));
@@ -490,7 +546,7 @@ fn key_exchange_authentication_and_channels_preserve_credit() -> Result<(), Erro
     let end = put(&mut outgoing, 0, data)?;
     let mut outgoing = Piece::new(outgoing);
     outgoing.truncate(end);
-    assert!(server.send_capacity(id)? >= u32::try_from(end).map_err(|_| Error::Limit)?);
+    assert!(more >= end);
     command(
         &mut server,
         Command::Data {
@@ -506,7 +562,7 @@ fn key_exchange_authentication_and_channels_preserve_credit() -> Result<(), Erro
     assert!(sent.recipient == original.peer && sent.data.of(payload) == Some(&data[..]));
     let credit = server
         .channels
-        .get(usize::try_from(id).map_err(|_| Error::Limit)?)
+        .get(server.channel(id).ok_or(Error::Channel)?)
         .ok_or(Error::Channel)?
         .send;
     assert!(u64::from(credit).saturating_add(data.len() as u64) == u64::from(original.send));
@@ -648,4 +704,410 @@ fn passwords_have_the_utf8_encoding_required_by_the_authentication_protocol() {
             parsed == core::str::from_utf8(password).is_ok()
         }));
     }
+}
+
+fn open<R: Random>(
+    server: &mut TestServer<R, 2>,
+    peer: &mut Peer,
+    sender: u32,
+    window: u32,
+) -> Result<(u32, usize), Error> {
+    peer.send::<channel::Message, _, 2>(
+        server,
+        &channel::Message::ChannelOpen(channel::ChannelOpen {
+            head: channel::OpenHead {
+                sender,
+                window,
+                max_packet: 512,
+            },
+            request: channel::OpenKind::Session([]),
+        }),
+        &[],
+    )?;
+    let (bytes, payload) = peer.receive(server)?;
+    let channel::Message::ChannelOpenConfirmation(open) =
+        read::<channel::Message>(payload.of(&bytes).ok_or(Error::Limit)?)?
+    else {
+        return Err(Error::State);
+    };
+    let Event::Opened { channel } = event(server)? else {
+        return Err(Error::State);
+    };
+    assert!(channel == open.sender && open.recipient == sender);
+    let more = if window == 0 {
+        0
+    } else {
+        let Event::Writable { channel: id, more } = event(server)? else {
+            return Err(Error::State);
+        };
+        assert!(id == channel && more <= usize::try_from(window).map_err(limit)?);
+        more
+    };
+    Ok((channel, more))
+}
+
+fn request<R: Random>(
+    server: &mut TestServer<R, 2>,
+    peer: &mut Peer,
+    id: u32,
+) -> Result<u64, Error> {
+    peer.send::<channel::Message, _, 2>(
+        server,
+        &channel::Message::ChannelRequest(channel::ChannelRequest {
+            recipient: id,
+            request: channel::Request {
+                head: channel::RequestHead {
+                    want_reply: wire::Boolean { value: 1 },
+                },
+                request: channel::SessionRequest::Shell([]),
+            },
+        }),
+        &[],
+    )?;
+    let Event::Request {
+        pending, channel, ..
+    } = event(server)?
+    else {
+        return Err(Error::State);
+    };
+    assert!(channel == id);
+    Ok(pending)
+}
+
+fn data_command(id: u32, bytes: &[u8]) -> Result<Command<[u8; WIRE]>, Error> {
+    let mut buffer = [0; WIRE];
+    let end = put(&mut buffer, 0, bytes)?;
+    let mut data = Piece::new(buffer);
+    data.truncate(end);
+    Ok(Command::Data { channel: id, data })
+}
+
+#[test]
+fn decisions_are_named_answered_once_and_replied_in_channel_order() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (id, _) = open(&mut server, &mut peer, 71, 64)?;
+    let first = request(&mut server, &mut peer, id)?;
+    let second = request(&mut server, &mut peer, id)?;
+    assert!(second > first);
+    command(
+        &mut server,
+        Command::Authenticate {
+            pending: first,
+            accepted: true,
+        },
+    )?;
+    command(
+        &mut server,
+        Command::RequestResult {
+            pending: second,
+            accepted: false,
+        },
+    )?;
+    assert!(Source::<u8>::next(&mut server).is_none());
+    command(
+        &mut server,
+        Command::RequestResult {
+            pending: first,
+            accepted: true,
+        },
+    )?;
+    command(
+        &mut server,
+        Command::RequestResult {
+            pending: first,
+            accepted: false,
+        },
+    )?;
+    let (bytes, payload) = peer.receive(&mut server)?;
+    assert!(matches!(
+        read::<channel::Message>(payload.of(&bytes).ok_or(Error::Limit)?)?,
+        channel::Message::ChannelSuccess(_)
+    ));
+    let (bytes, payload) = peer.receive(&mut server)?;
+    assert!(matches!(
+        read::<channel::Message>(payload.of(&bytes).ok_or(Error::Limit)?)?,
+        channel::Message::ChannelFailure(_)
+    ));
+    assert!(Source::<u8>::next(&mut server).is_none());
+    assert!(
+        server
+            .channels
+            .get(server.channel(id).ok_or(Error::Channel)?)
+            .ok_or(Error::Channel)?
+            .started
+    );
+    Ok(())
+}
+
+#[test]
+fn authentication_requires_the_pending_name_and_timeout_defeats_late_answers() -> Result<(), Error>
+{
+    let (mut server, mut peer, pending) = awaiting_password()?;
+    command(
+        &mut server,
+        Command::Authenticate {
+            pending: pending.checked_add(1).ok_or(Error::Limit)?,
+            accepted: true,
+        },
+    )?;
+    assert!(matches!(server.state(), State::Authentication));
+    assert!(Source::<u8>::next(&mut server).is_none());
+    let mut empty = FromIter(core::iter::empty::<Command<[u8; WIRE]>>());
+    let deadline = server.step(Time(1), &mut empty).ok_or(Error::State)?;
+    assert!(deadline > Time(1));
+    server.step(deadline, &mut empty);
+    command(
+        &mut server,
+        Command::Authenticate {
+            pending,
+            accepted: true,
+        },
+    )?;
+    assert!(matches!(event(&mut server), Err(Error::Timeout)));
+    assert!(matches!(server.state(), State::Closed));
+    assert!(Source::<u8>::next(&mut server).is_none());
+    // The peer's cipher has no success packet to accept.
+    assert!(peer.receive(&mut server).is_err());
+    Ok(())
+}
+
+#[test]
+fn expired_requests_free_their_table_and_channel_names_never_return() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (old, _) = open(&mut server, &mut peer, 17, 64)?;
+    let pending = request(&mut server, &mut peer, old)?;
+    let mut empty = FromIter(core::iter::empty::<Command<[u8; WIRE]>>());
+    let deadline = server.step(Time(1), &mut empty).ok_or(Error::State)?;
+    server.step(deadline, &mut empty);
+    let (bytes, payload) = peer.receive(&mut server)?;
+    assert!(matches!(
+        read::<channel::Message>(payload.of(&bytes).ok_or(Error::Limit)?)?,
+        channel::Message::Close(_)
+    ));
+    assert!(matches!(event(&mut server)?, Event::Closed { channel } if channel == old));
+    let (fresh, more) = open(&mut server, &mut peer, 17, 64)?;
+    assert!(fresh > old && more > 0);
+    command(
+        &mut server,
+        Command::RequestResult {
+            pending,
+            accepted: true,
+        },
+    )?;
+    command(&mut server, data_command(old, b"stale")?)?;
+    command(&mut server, Command::Close { channel: old })?;
+    assert!(Source::<u8>::next(&mut server).is_none());
+    assert!(server.channel(old).is_none() && server.channel(fresh).is_some());
+    assert!(matches!(server.state(), State::Connection));
+    Ok(())
+}
+
+#[test]
+fn a_full_decision_table_closes_only_the_requesting_channel() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (held, _) = open(&mut server, &mut peer, 1, 64)?;
+    let (other, _) = open(&mut server, &mut peer, 2, 64)?;
+    let first = request(&mut server, &mut peer, held)?;
+    let second = request(&mut server, &mut peer, held)?;
+    peer.send::<channel::Message, _, 2>(
+        &mut server,
+        &channel::Message::ChannelRequest(channel::ChannelRequest {
+            recipient: other,
+            request: channel::Request {
+                head: channel::RequestHead {
+                    want_reply: wire::Boolean { value: 1 },
+                },
+                request: channel::SessionRequest::Shell([]),
+            },
+        }),
+        &[],
+    )?;
+    let (bytes, payload) = peer.receive(&mut server)?;
+    assert!(matches!(
+        read::<channel::Message>(payload.of(&bytes).ok_or(Error::Limit)?)?,
+        channel::Message::Close(_)
+    ));
+    assert!(matches!(event(&mut server)?, Event::Closed { channel } if channel == other));
+    assert!(server.channel(held).is_some());
+    for pending in [first, second] {
+        command(
+            &mut server,
+            Command::RequestResult {
+                pending,
+                accepted: false,
+            },
+        )?;
+        peer.receive(&mut server)?;
+    }
+    assert!(matches!(server.state(), State::Connection));
+    Ok(())
+}
+
+#[test]
+fn stalled_writes_and_unread_data_do_not_block_other_channels_or_commands() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (stalled, _) = open(&mut server, &mut peer, 1, 0)?;
+    let (live, credit) = open(&mut server, &mut peer, 2, 64)?;
+    let input = b"channel bytes";
+    for id in [stalled, live] {
+        peer.send::<channel::Message, _, 2>(
+            &mut server,
+            &channel::Message::Data(channel::Data {
+                recipient: id,
+                data: Span {
+                    start: 0,
+                    end: input.len(),
+                },
+            }),
+            input,
+        )?;
+    }
+    assert!(Source::<Result<Event, Error>>::next(&mut server).is_none());
+    assert!(credit >= input.len());
+    let commands = [
+        Command::Read {
+            channel: live,
+            more: input.len(),
+        },
+        data_command(stalled, b"over credit")?,
+        data_command(live, input)?,
+        Command::Eof { channel: live },
+    ];
+    let mut commands = FromIter(commands.into_iter());
+    server.step(Time(0), &mut commands);
+    assert!(commands.0.next().is_none());
+    let mut delivered = 0usize;
+    let mut closed = false;
+    for _ in 0..4 {
+        match Source::<Result<Event, Error>>::next(&mut server) {
+            Some(Ok(Event::Data { channel, data, .. })) => {
+                assert!(channel == live && data.len() <= input.len());
+                assert!(server.bytes(data)? == input);
+                delivered = delivered.checked_add(data.len()).ok_or(Error::Limit)?;
+            }
+            Some(Ok(Event::Closed { channel })) => {
+                assert!(channel == stalled);
+                closed = true;
+            }
+            None => break,
+            _ => return Err(Error::State),
+        }
+    }
+    assert!(delivered == input.len());
+    for _ in 0..4 {
+        peer.receive(&mut server)?;
+    }
+    if !closed {
+        assert!(matches!(event(&mut server)?, Event::Closed { channel } if channel == stalled));
+    }
+    assert!(matches!(server.state(), State::Connection));
+    Ok(())
+}
+
+#[test]
+fn read_credit_preserves_extended_kinds_and_partial_consumption() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (id, _) = open(&mut server, &mut peer, 1, 64)?;
+    let input = b"ordinary";
+    let extra = b"extended";
+    peer.send::<channel::Message, _, 2>(
+        &mut server,
+        &channel::Message::Data(channel::Data {
+            recipient: id,
+            data: Span {
+                start: 0,
+                end: input.len(),
+            },
+        }),
+        input,
+    )?;
+    peer.send::<channel::Message, _, 2>(
+        &mut server,
+        &channel::Message::ExtendedData(channel::ExtendedData {
+            recipient: id,
+            kind: u32::MAX,
+            data: Span {
+                start: 0,
+                end: extra.len(),
+            },
+        }),
+        extra,
+    )?;
+    assert!(Source::<Result<Event, Error>>::next(&mut server).is_none());
+    command(
+        &mut server,
+        Command::Read {
+            channel: id,
+            more: 1,
+        },
+    )?;
+    let Event::Data { data, extended, .. } = event(&mut server)? else {
+        return Err(Error::State);
+    };
+    assert!(extended.is_none() && data.len() <= 1 && input.starts_with(server.bytes(data)?));
+    let mut ordinary = data.len();
+    assert!(Source::<Result<Event, Error>>::next(&mut server).is_none());
+    command(
+        &mut server,
+        Command::Read {
+            channel: id,
+            more: usize::MAX,
+        },
+    )?;
+    command(
+        &mut server,
+        Command::Read {
+            channel: id,
+            more: usize::MAX,
+        },
+    )?;
+    let Event::Data { data, extended, .. } = event(&mut server)? else {
+        return Err(Error::State);
+    };
+    assert!(extended.is_none() && input.ends_with(server.bytes(data)?));
+    ordinary = ordinary.checked_add(data.len()).ok_or(Error::Limit)?;
+    let Event::Data { data, extended, .. } = event(&mut server)? else {
+        return Err(Error::State);
+    };
+    assert!(extended == Some(u32::MAX) && server.bytes(data)? == extra);
+    assert!(ordinary == input.len());
+    let (bytes, payload) = peer.receive(&mut server)?;
+    let channel::Message::WindowAdjust(adjust) =
+        read::<channel::Message>(payload.of(&bytes).ok_or(Error::Limit)?)?
+    else {
+        return Err(Error::State);
+    };
+    assert!(
+        usize::try_from(adjust.bytes).map_err(limit)?
+            == input.len().checked_add(extra.len()).ok_or(Error::Limit)?
+    );
+    Ok(())
+}
+
+#[test]
+fn exhausted_channel_names_fail_without_wrapping() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    server.next_channel = u64::from(u32::MAX);
+    let (last, _) = open(&mut server, &mut peer, 1, 64)?;
+    assert!(u64::from(last) < server.next_channel);
+    peer.send::<channel::Message, _, 2>(
+        &mut server,
+        &channel::Message::ChannelOpen(channel::ChannelOpen {
+            head: channel::OpenHead {
+                sender: 2,
+                window: 64,
+                max_packet: 512,
+            },
+            request: channel::OpenKind::Session([]),
+        }),
+        &[],
+    )?;
+    let (bytes, payload) = peer.receive(&mut server)?;
+    assert!(matches!(
+        read::<channel::Message>(payload.of(&bytes).ok_or(Error::Limit)?)?,
+        channel::Message::ChannelOpenFailure(_)
+    ));
+    assert!(server.channel(last).is_some());
+    assert!(matches!(server.state(), State::Connection));
+    Ok(())
 }
