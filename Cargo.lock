@@ -812,6 +812,7 @@ dependencies = [
  "fictionet-core",
  "hickory-proto",
  "httlib-hpack",
+ "httlib-huffman",
  "http2-proto",
  "httparse",
  "mptcp-rs",
