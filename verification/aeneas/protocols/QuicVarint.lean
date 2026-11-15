@@ -22,8 +22,8 @@ theorem take_first (s : Integer) (b : U8) (h : s.have = 0#u8) :
       v0.val = b.val % 64 ∧
       Integer.take s b = ok (
         if w = 1#u8
-        then (some ⟨ v0, w ⟩, ⟨ v0, 1#u8, w, true ⟩)
-        else (none, ⟨ v0, 1#u8, w, s.given ⟩)) := by
+        then (some ⟨ v0, w ⟩, ⟨ v0, 1#u8, w, true, s.out ⟩)
+        else (none, ⟨ v0, 1#u8, w, s.given, s.out ⟩)) := by
   obtain ⟨ top, htop, htopv, htopbv ⟩ :=
     ok_of_spec (U8.ShiftRight_IScalar_spec b 6#i32 (by simp) (by simp))
   have htoplt : top.val < 8 := by
@@ -59,7 +59,7 @@ theorem take_next (s : Integer) (b : U8) (h : s.have ≠ 0#u8) :
         if core.num.U8.saturating_add s.have 1#u8 = s.width
         then (some { value := v, width := s.width },
           { value := v, «have» := core.num.U8.saturating_add s.have 1#u8, width := s.width,
-            given := true })
+            given := true, out := s.out })
         else (none,
           { s with value := v, «have» := core.num.U8.saturating_add s.have 1#u8 })) := by
   obtain ⟨ up, hup, hupv, _ ⟩ :=
@@ -94,62 +94,16 @@ theorem take_total (s : Integer) (b : U8) :
     rw [htake]
     split <;> exact ⟨ _, _, rfl, by simp ⟩
 
-/-- What one call of the reader gives, with the reader after it. -/
-abbrev Read := Usize × Fed VarInt × Integer
-
+/-- A byte-list specification of transitions, including the consumed count. -/
+abbrev Read := Usize × Option VarInt × Integer
 /-- The reading loop, as a walk over the bytes that are left. -/
 def readList : List U8 → Integer → Usize → Result Read
-  | [], s, used => ok (used, .Nothing, s)
+  | [], s, used => ok (used, none, s)
   | byte :: rest, s, used => do
     let (o, s1) ← Integer.take s byte
     match o with
     | none => readList rest s1 (core.num.Usize.saturating_add used 1#usize)
-    | some found => ok (core.num.Usize.saturating_add used 1#usize, .Last found, s1)
-
-theorem read_loop_step (it : core.slice.iter.Iter U8) (s : Integer) (used : Usize) :
-    Integer.read_loop it s used = (do
-      let r ← Integer.read_loop.body it s used
-      match r with
-      | .cont (it1, s1, used1) => Integer.read_loop it1 s1 used1
-      | .done x => ok x) := by
-  conv_lhs => unfold Integer.read_loop; rw [loop]
-  dsimp only
-  congr 1
-  funext r
-  rcases r with ⟨it1, s1, used1⟩ | x <;> simp [Integer.read_loop]
-
-theorem read_loop_eq (slice : Slice U8) (i : Nat) (s : Integer) (used : Usize) :
-    Integer.read_loop ⟨slice, i⟩ s used = readList (slice.val.drop i) s used := by
-  generalize hk : slice.val.length - i = k
-  induction k generalizing i s used with
-  | zero =>
-    have h : slice.val.drop i = [] := by simp; omega
-    have hi : ¬ i < slice.val.length := by omega
-    rw [h, read_loop_step]
-    simp [Integer.read_loop.body, core.slice.iter.IteratorSliceIter.next, readList, hi]
-  | succ k ih =>
-    have hi : i < slice.val.length := by omega
-    rw [List.drop_eq_getElem_cons hi, read_loop_step]
-    simp [Integer.read_loop.body, core.slice.iter.IteratorSliceIter.next, readList, hi, lift]
-    refine bind_ext fun ⟨ o, s1 ⟩ => ?_
-    rcases o with _ | found <;> simp
-    exact ih (i + 1) s1 _ (by omega)
-
-/-- `read` on a reader that has given its integer uses nothing. -/
-theorem read_given (s : Integer) (input : Slice U8) (h : s.given = true) :
-    Integer.read s input = ok ((0#usize, .Nothing), s) := by
-  simp [Integer.read, h]
-
-/-- `read` gives what the loop gives, the reader beside it. -/
-def packed (x : Read) : Result ((Usize × Fed VarInt) × Integer) :=
-  ok ((x.1, x.2.1), x.2.2)
-
-theorem read_eq (s : Integer) (input : Slice U8) (h : s.given = false) :
-    Integer.read s input = Std.bind (readList input.val s 0#usize) packed := by
-  simp only [Integer.read, h, Bool.false_eq_true, ite_false,
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok,
-    read_loop_eq, List.drop_zero]
-  rfl
+    | some found => ok (core.num.Usize.saturating_add used 1#usize, some found, s1)
 
 theorem readList_none {byte : U8} {rest : List U8} {s s1 : Integer} {used : Usize}
     (h : Integer.take s byte = ok (none, s1)) :
@@ -160,7 +114,7 @@ theorem readList_none {byte : U8} {rest : List U8} {s s1 : Integer} {used : Usiz
 theorem readList_some {byte : U8} {rest : List U8} {s s1 : Integer} {used : Usize}
     {found : VarInt} (h : Integer.take s byte = ok (some found, s1)) :
     readList (byte :: rest) s used =
-      ok (core.num.Usize.saturating_add used 1#usize, .Last found, s1) := by
+      ok (core.num.Usize.saturating_add used 1#usize, some found, s1) := by
   simp [readList, h]
 
 /-- No input makes the reader panic, in any state. -/
@@ -178,7 +132,7 @@ theorem readList_total (l : List U8) (s : Integer) (used : Usize) :
 /-- What follows a first input: the second input, if the first ended inside
 the integer. -/
 def andThen (second : List U8) : Read → Result Read
-  | (n, .Nothing, s1) => readList second s1 n
+  | (n, none, s1) => readList second s1 n
   | x => ok x
 
 theorem readList_append (first second : List U8) (s : Integer) (used : Usize) :
@@ -215,9 +169,9 @@ theorem readList_bump (l : List U8) (s : Integer) (used : Usize) :
 
 /-- The count never passes the bytes there were, and a reader still inside
 its integer has used them all and has not given it. -/
-theorem readList_used (l : List U8) (s s1 : Integer) (n : Usize) (found : Fed VarInt)
+theorem readList_used (l : List U8) (s s1 : Integer) (n : Usize) (found : Option VarInt)
     (h : readList l s 0#usize = ok (n, found, s1)) (hl : l.length ≤ Usize.max) :
-    n.val ≤ l.length ∧ (found = .Nothing → n.val = l.length ∧ s1.given = s.given) := by
+    n.val ≤ l.length ∧ (found = none → n.val = l.length ∧ s1.given = s.given) := by
   induction l generalizing s s1 n found with
   | nil =>
     simp only [readList, ok.injEq, Prod.mk.injEq] at h
@@ -256,55 +210,12 @@ theorem readList_used (l : List U8) (s s1 : Integer) (n : Usize) (found : Fed Va
       · intro hnothing
         cases hnothing
 
-/-! ## Reading: the theorems -/
+theorem read_total (l : List U8) (s : Integer) (used : Usize) :
+ ∃ r, readList l s used = ok r := readList_total l s used
 
-/-- **No panic.** In every state and on every input, `read` returns. -/
-theorem read_total (s : Integer) (input : Slice U8) :
-    ∃ r s1, Integer.read s input = ok (r, s1) := by
-  by_cases h : s.given = true
-  · exact ⟨ _, _, read_given s input h ⟩
-  · rw [read_eq s input (by simpa using h)]
-    obtain ⟨ r, hr ⟩ := readList_total input.val s 0#usize
-    rw [hr]
-    exact ⟨ (r.1, r.2.1), r.2.2, by simp [packed] ⟩
-
-/-- **Any split.** Feed a reader, in any state, an input cut in two at any
-place. The integer found in the first part is what the whole input gives.
-Otherwise the first part is used up, and the whole input gives what the
-second part then gives, its count added to the first part's. -/
-theorem read_split (s : Integer) (first second whole : Slice U8)
-    (hwhole : whole.val = first.val ++ second.val) (hs : s.given = false) :
-    ∃ r1 s1, Integer.read s first = ok (r1, s1) ∧
-      match r1 with
-      | (n, .Nothing) =>
-        n.val = first.val.length ∧ s1.given = false ∧
-        ∃ m found s2, Integer.read s1 second = ok ((m, found), s2) ∧
-          ∃ k : Usize, k.val = n.val + m.val ∧
-            Integer.read s whole = ok ((k, found), s2)
-      | (n, found) => Integer.read s whole = ok ((n, found), s1) := by
-  rw [read_eq s first hs, read_eq s whole hs, hwhole, readList_append]
-  obtain ⟨ ⟨ n, found, s1 ⟩, h1 ⟩ := readList_total first.val s 0#usize
-  refine ⟨ (n, found), s1, by rw [h1]; simp [packed], ?_ ⟩
-  rw [h1]
-  have hlen : first.val.length + second.val.length ≤ Usize.max := by
-    have := whole.property
-    rw [hwhole, List.length_append] at this
-    exact this
-  rcases found with _ | value | value
-  · have ⟨ hn, hgiven ⟩ := (readList_used _ _ _ _ _ h1 (by omega)).2 rfl
-    rw [hs] at hgiven
-    refine ⟨ hn, hgiven, ?_ ⟩
-    rw [read_eq s1 second hgiven]
-    obtain ⟨ ⟨ m, found2, s2 ⟩, h2 ⟩ := readList_total second.val s1 0#usize
-    have hm := (readList_used _ _ _ _ _ h2 (by omega)).1
-    refine ⟨ m, found2, s2, by rw [h2]; simp [packed], core.num.Usize.saturating_add n m, ?_, ?_ ⟩
-    · rw [usize_sat_val]
-      omega
-    · simp only [bind_ok, andThen]
-      rw [readList_bump, h2]
-      simp [bumped, packed]
-  · simp [andThen, packed]
-  · simp [andThen, packed]
+theorem read_split (first second : List U8) (s : Integer) (used : Usize) :
+ readList (first ++ second) s used = Std.bind (readList first s used) (andThen second) :=
+ readList_append first second s used
 
 /-! ## Writing -/
 
@@ -577,7 +488,7 @@ theorem read_rest (m : Nat) : ∀ (bytes : BitVec 64) (r : Nat) (s : Integer) (t
     1 ≤ m → m ≤ 7 → bytes.toNat = r * 2 ^ (64 - 8 * m) → r < 2 ^ (8 * m) →
     s.have ≠ 0#u8 → s.have.val + m = s.width.val → s.value.val * 2 ^ (8 * m) + r < 2 ^ 64 →
     ∃ (v : U64) (c : Usize) (s1 : Integer), v.val = s.value.val * 2 ^ (8 * m) + r ∧ c.val = m ∧
-      readList (wire m bytes ++ tail) s 0#usize = ok (c, .Last ⟨ v, s.width ⟩, s1) := by
+      readList (wire m bytes ++ tail) s 0#usize = ok (c, some ⟨ v, s.width ⟩, s1) := by
   induction m with
   | zero =>
     intro _ _ _ _ hpos
@@ -638,7 +549,7 @@ theorem read_rest (m : Nat) : ∀ (bytes : BitVec 64) (r : Nat) (s : Integer) (t
       have hlast : core.num.U8.saturating_add s.have 1#u8 = s.width := u8_eq (by omega)
       rw [ite_pos hlast] at htake
       refine ⟨ v, core.num.Usize.saturating_add 0#usize 1#usize,
-        ⟨ v, core.num.U8.saturating_add s.have 1#u8, s.width, true ⟩, ?_, ?_, ?_ ⟩
+        ⟨ v, core.num.U8.saturating_add s.have 1#u8, s.width, true, s.out ⟩, ?_, ?_, ?_ ⟩
       · rw [hvv, hp1, hp']
         rw [hp'] at hsplit hmod
         omega
@@ -658,7 +569,7 @@ theorem read_rest (m : Nat) : ∀ (bytes : BitVec 64) (r : Nat) (s : Integer) (t
           rw [show p * (256 * q) = 256 * (p * q) by ring, hpq]; norm_num,
           show r * q * 256 = r * (256 * q) by ring, Nat.mul_mod_mul_right]
       obtain ⟨ v2, c2, s2, hv2, hc2, hlist ⟩ :=
-        ih (bytes <<< 8) (r % p) ⟨ v, core.num.U8.saturating_add s.have 1#u8, s.width, s.given ⟩
+        ih (bytes <<< 8) (r % p) ⟨ v, core.num.U8.saturating_add s.have 1#u8, s.width, s.given, s.out ⟩
           tail (by omega) (by omega) hup (by rw [← hp]; exact hmod)
           (by
             intro h
@@ -686,7 +597,7 @@ theorem wire_read (v : VarInt) (p : PutInteger) (hnew : PutInteger.new v = ok (.
       ∀ (s0 : Integer) (tail : List U8) (input : Slice U8), s0.have = 0#u8 →
         s0.given = false → input.val = l ++ tail →
         ∃ (n : Usize) (s1 : Integer), n.val = l.length ∧
-          Integer.read s0 input = ok ((n, .Last v), s1) := by
+          readList input.val s0 0#usize = ok (n, some v, s1) := by
   have hvalid : Valid v := by
     by_contra hnot
     rw [(new_spec v).2 hnot] at hnew
@@ -709,7 +620,7 @@ theorem wire_read (v : VarInt) (p : PutInteger) (hnew : PutInteger.new v = ok (.
   have h8b : (8#u8).val = 8 := by simp
   refine ⟨ wire left.val bytes.bv, wire_spec left.val ⟨ bytes, left ⟩ rfl, wire_length _ _, ?_ ⟩
   intro s0 tail input hhave hgiven hinput
-  rw [read_eq s0 input hgiven, hinput, wire_length]
+  rw [hinput, wire_length]
   obtain ⟨ w, v0, hwv, hv0, htake ⟩ := take_first s0 ⟨ (bytes.bv >>> 56).setWidth 8 ⟩ hhave
   have hb0 := top_val bytes.bv
   have hbv : bytes.bv.toNat = bytes.val := rfl
@@ -736,8 +647,8 @@ theorem wire_read (v : VarInt) (p : PutInteger) (hnew : PutInteger.new v = ok (.
     simp only [h1b]
     rw [show wire 1 bytes.bv = [⟨ (bytes.bv >>> 56).setWidth 8 ⟩] from rfl,
       List.singleton_append, readList_some htake]
-    refine ⟨ core.num.Usize.saturating_add 0#usize 1#usize, ⟨ v0, 1#u8, 1#u8, true ⟩, ?_,
-      by simp [packed] ⟩
+    refine ⟨ core.num.Usize.saturating_add 0#usize 1#usize, ⟨ v0, 1#u8, 1#u8, true, s0.out ⟩, ?_,
+      by simp  ⟩
     rw [usize_sat_val]
     omega
   · -- Two bytes.
@@ -753,7 +664,7 @@ theorem wire_read (v : VarInt) (p : PutInteger) (hnew : PutInteger.new v = ok (.
       ⟨ (bytes.bv >>> 56).setWidth 8 ⟩ :: wire 1 (bytes.bv <<< 8) from rfl,
       List.cons_append, readList_none htake, readList_bump]
     obtain ⟨ v2, c, s1, hv2, hc, hlist ⟩ :=
-      read_rest 1 (bytes.bv <<< 8) (value.val % 2 ^ 8) ⟨ v0, 1#u8, 2#u8, s0.given ⟩ tail
+      read_rest 1 (bytes.bv <<< 8) (value.val % 2 ^ 8) ⟨ v0, 1#u8, 2#u8, s0.given, s0.out ⟩ tail
         (by omega) (by omega) (by rw [hupv]; omega) (by omega)
         (by show (1#u8 : U8) ≠ 0#u8; decide) (by simp only [h1b, h2b])
         (by simp only; omega)
@@ -765,7 +676,7 @@ theorem wire_read (v : VarInt) (p : PutInteger) (hnew : PutInteger.new v = ok (.
     subst hvalue
     rw [hlist]
     refine ⟨ core.num.Usize.saturating_add (core.num.Usize.saturating_add 0#usize 1#usize) c, s1,
-      ?_, by simp [bumped, packed] ⟩
+      ?_, by simp [bumped] ⟩
     rw [usize_sat_val, usize_sat_val]
     omega
   · -- Four bytes.
@@ -781,7 +692,7 @@ theorem wire_read (v : VarInt) (p : PutInteger) (hnew : PutInteger.new v = ok (.
       ⟨ (bytes.bv >>> 56).setWidth 8 ⟩ :: wire 3 (bytes.bv <<< 8) from rfl,
       List.cons_append, readList_none htake, readList_bump]
     obtain ⟨ v2, c, s1, hv2, hc, hlist ⟩ :=
-      read_rest 3 (bytes.bv <<< 8) (value.val % 2 ^ 24) ⟨ v0, 1#u8, 4#u8, s0.given ⟩ tail
+      read_rest 3 (bytes.bv <<< 8) (value.val % 2 ^ 24) ⟨ v0, 1#u8, 4#u8, s0.given, s0.out ⟩ tail
         (by omega) (by omega) (by rw [hupv]; omega) (by omega)
         (by show (1#u8 : U8) ≠ 0#u8; decide) (by simp only [h1b, h4b])
         (by simp only; omega)
@@ -793,7 +704,7 @@ theorem wire_read (v : VarInt) (p : PutInteger) (hnew : PutInteger.new v = ok (.
     subst hvalue
     rw [hlist]
     refine ⟨ core.num.Usize.saturating_add (core.num.Usize.saturating_add 0#usize 1#usize) c, s1,
-      ?_, by simp [bumped, packed] ⟩
+      ?_, by simp [bumped] ⟩
     rw [usize_sat_val, usize_sat_val]
     omega
   · -- Eight bytes.
@@ -809,7 +720,7 @@ theorem wire_read (v : VarInt) (p : PutInteger) (hnew : PutInteger.new v = ok (.
       ⟨ (bytes.bv >>> 56).setWidth 8 ⟩ :: wire 7 (bytes.bv <<< 8) from rfl,
       List.cons_append, readList_none htake, readList_bump]
     obtain ⟨ v2, c, s1, hv2, hc, hlist ⟩ :=
-      read_rest 7 (bytes.bv <<< 8) (value.val % 2 ^ 56) ⟨ v0, 1#u8, 8#u8, s0.given ⟩ tail
+      read_rest 7 (bytes.bv <<< 8) (value.val % 2 ^ 56) ⟨ v0, 1#u8, 8#u8, s0.given, s0.out ⟩ tail
         (by omega) (by omega) (by rw [hupv]; omega) (by omega)
         (by show (1#u8 : U8) ≠ 0#u8; decide) (by simp only [h1b, h8b])
         (by simp only; omega)
@@ -821,7 +732,7 @@ theorem wire_read (v : VarInt) (p : PutInteger) (hnew : PutInteger.new v = ok (.
     subst hvalue
     rw [hlist]
     refine ⟨ core.num.Usize.saturating_add (core.num.Usize.saturating_add 0#usize 1#usize) c, s1,
-      ?_, by simp [bumped, packed] ⟩
+      ?_, by simp [bumped] ⟩
     rw [usize_sat_val, usize_sat_val]
     omega
 
@@ -838,7 +749,7 @@ theorem write_then_read (v : VarInt) (p : PutInteger) (hnew : PutInteger.new v =
       (done = true ↔ v.width.val ≤ out.val.length) ∧
       (done = true → ∀ (s0 : Integer) (input : Slice U8) (tail : List U8),
         s0.have = 0#u8 → s0.given = false → input.val = out1.val.take n.val ++ tail →
-        ∃ s1, Integer.read s0 input = ok ((n, .Last v), s1)) := by
+        ∃ s1, readList input.val s0 0#usize = ok (n, some v, s1)) := by
   obtain ⟨ _, l, hw, hlen, hread ⟩ := wire_read v p hnew
   obtain ⟨ n, p1, out1, hwrite, hn, hout, _ ⟩ := write_spec p out l hw
   refine ⟨ n, _, p1, out1, hwrite, by omega, by simp [hlen], ?_ ⟩
@@ -855,12 +766,9 @@ theorem write_then_read (v : VarInt) (p : PutInteger) (hnew : PutInteger.new v =
   subst this
   exact ⟨ s1, hres ⟩
 
-/-- A new reader is at the start of an integer. -/
+/-- A new reader has no input and no pending output. -/
 theorem default_start :
-    ∃ s0, Integer.Insts.CoreDefaultDefault.default = ok s0 ∧ s0.have = 0#u8 ∧ s0.given = false := by
-  refine ⟨ ⟨ 0#u64, 0#u8, 0#u8, false ⟩, ?_, rfl, rfl ⟩
-  simp [Integer.Insts.CoreDefaultDefault.default, core.default.DefaultBool.default]
-  exact ⟨ rfl, rfl ⟩
+ Integer.Insts.CoreDefaultDefault.default = ok ⟨0#u64,0#u8,0#u8,false,none⟩ := by rfl
 
 /-! ## The shortest width -/
 
@@ -926,5 +834,143 @@ theorem new_shortest (value : U64) :
     simp [VarInt.new, hlen, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from]
+
+
+
+/-- A conforming source exposes a finite byte sequence without changing it. -/
+def SourceLaw {I : Type} (source : fictionet_core.Source I U8)
+    (bytes : I → List U8) : Prop :=
+  ∀ input, ∃ item rest, source.next input = ok (item, rest) ∧
+    match bytes input with
+    | [] => item = none ∧ bytes rest = []
+    | byte :: tail => item = some byte ∧ bytes rest = tail
+
+/-- Completion adds the one output slot to the byte transition's state. -/
+def queued (found : Option VarInt) (s : Integer) : Integer :=
+  match found with
+  | none => s
+  | some value => { s with given := true, out := some (.Ok (.Last value)) }
+
+theorem step_loop_unfold {I : Type} (source : fictionet_core.Source I U8)
+    (input : I) (s : Integer) (did : Bool) :
+    Integer.Insts.Fictionet_coreSMU8.step_loop source input s did = (do
+      let r ← Integer.Insts.Fictionet_coreSMU8.step_loop.body source input s did
+      match r with
+      | .cont (input1, s1, did1) =>
+        Integer.Insts.Fictionet_coreSMU8.step_loop source input1 s1 did1
+      | .done x => ok x) := by
+  conv_lhs => unfold Integer.Insts.Fictionet_coreSMU8.step_loop; rw [loop]
+  dsimp only
+  congr 1
+  funext r
+  rcases r with ⟨input1, s1, did1⟩ | x <;>
+    simp [Integer.Insts.Fictionet_coreSMU8.step_loop]
+
+/-- The translated loop implements the byte-list specification for any
+source satisfying its law. This includes totality and output backpressure. -/
+theorem step_loop_refines {I : Type} (source : fictionet_core.Source I U8)
+    (bytes : I → List U8) (law : SourceLaw source bytes)
+    (wire : List U8) (input : I) (hinput : bytes input = wire)
+    (s : Integer) (did : Bool) :
+    ∃ n found s1 input1,
+      readList wire s 0#usize = ok (n, found, s1) ∧
+      Integer.Insts.Fictionet_coreSMU8.step_loop source input s did =
+        ok (queued found s1, input1, did || !wire.isEmpty) := by
+  induction wire generalizing input s did with
+  | nil =>
+    obtain ⟨item, rest, hn, hp⟩ := law input
+    rw [hinput] at hp
+    obtain ⟨rfl, _⟩ := hp
+    refine ⟨0#usize, none, s, rest, rfl, ?_⟩
+    rw [step_loop_unfold]
+    simp [Integer.Insts.Fictionet_coreSMU8.step_loop.body, hn, queued]
+  | cons byte tail ih =>
+    obtain ⟨item, rest, hn, hp⟩ := law input
+    rw [hinput] at hp
+    obtain ⟨rfl, hrest⟩ := hp
+    obtain ⟨found, s1, ht, _⟩ := take_total s byte
+    rw [step_loop_unfold]
+    cases found with
+    | none =>
+      obtain ⟨n, found1, s2, input1, hr, hl⟩ := ih rest hrest s1 true
+      refine ⟨core.num.Usize.saturating_add (core.num.Usize.saturating_add 0#usize 1#usize) n,
+        found1, s2, input1, ?_, ?_⟩
+      · rw [readList_none ht, readList_bump, hr]
+        simp [bumped]
+      · simpa [Integer.Insts.Fictionet_coreSMU8.step_loop.body, hn, Integer.byte, ht] using hl
+    | some value =>
+      refine ⟨core.num.Usize.saturating_add 0#usize 1#usize, some value, s1, rest,
+        readList_some ht, ?_⟩
+      simp [Integer.Insts.Fictionet_coreSMU8.step_loop.body, hn, Integer.byte, ht, queued]
+
+/-- A pending integer is not overwritten and its input is untouched. -/
+theorem step_given {I : Type} (source : fictionet_core.Source I U8)
+    (s : Integer) (now : fictionet_core.Time) (input : I) (h : s.given = true) :
+    Integer.Insts.Fictionet_coreSMU8.step source s now input = ok (none, s, input) := by
+  simp [Integer.Insts.Fictionet_coreSMU8.step, h]
+
+/-- The actual state machine never panics on a conforming finite source. -/
+theorem step_refines {I : Type} (source : fictionet_core.Source I U8)
+    (bytes : I → List U8) (law : SourceLaw source bytes)
+    (s : Integer) (now : fictionet_core.Time) (input : I) (h : s.given = false) :
+    ∃ n found s1 input1,
+      readList (bytes input) s 0#usize = ok (n, found, s1) ∧
+      Integer.Insts.Fictionet_coreSMU8.step source s now input =
+        ok ((if (bytes input).isEmpty then none else some now), queued found s1, input1) := by
+  obtain ⟨n, found, s1, input1, hr, hl⟩ :=
+    step_loop_refines source bytes law (bytes input) input rfl s false
+  refine ⟨n, found, s1, input1, hr, ?_⟩
+  simp only [Integer.Insts.Fictionet_coreSMU8.step, h, Bool.false_eq_true, ite_false, hl, bind_ok]
+  cases (bytes input).isEmpty <;> rfl
+
+theorem step_total {I : Type} (source : fictionet_core.Source I U8)
+    (bytes : I → List U8) (law : SourceLaw source bytes)
+    (s : Integer) (now : fictionet_core.Time) (input : I) :
+    ∃ progress s1 input1,
+      Integer.Insts.Fictionet_coreSMU8.step source s now input = ok (progress, s1, input1) := by
+  cases hg : s.given with
+  | true => exact ⟨none, s, input, step_given source s now input hg⟩
+  | false =>
+    obtain ⟨_, _, _, _, _, hs⟩ := step_refines source bytes law s now input hg
+    exact ⟨_, _, _, hs⟩
+
+/-- Pulling an output clears exactly the output slot. -/
+theorem next_clears (s : Integer) :
+    Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw.next s =
+      ok (s.out, {s with out := none}) := by rfl
+
+
+/-- Encoding and then stepping the actual parser returns the original value,
+for every source obeying the byte-order law, even with following input. -/
+theorem step_wire_read (v : VarInt) (p : PutInteger)
+    (hnew : PutInteger.new v = ok (.Ok p)) :
+    ∃ wire, Wire p wire ∧ wire.length = v.width.val ∧
+      ∀ {I : Type} (source : fictionet_core.Source I U8) (bytes : I → List U8),
+      SourceLaw source bytes →
+      ∀ (input : I) (whole : Slice U8) (tail : List U8)
+        (s : Integer) (now : fictionet_core.Time),
+      bytes input = whole.val → whole.val = wire ++ tail →
+      s.have = 0#u8 → s.given = false →
+      ∃ s1 input1,
+        Integer.Insts.Fictionet_coreSMU8.step source s now input =
+          ok (some now, queued (some v) s1, input1) := by
+  obtain ⟨hv, wire, hw, hlen, hread⟩ := wire_read v p hnew
+  refine ⟨wire, hw, hlen, ?_⟩
+  intro I source bytes law input whole tail s now hbytes hwhole hhave hgiven
+  obtain ⟨n, s1, _, hr⟩ := hread s tail whole hhave hgiven hwhole
+  obtain ⟨n2, found, s2, input1, hr2, hs⟩ :=
+    step_refines source bytes law s now input hgiven
+  rw [hbytes, hr] at hr2
+  simp only [ok.injEq, Prod.mk.injEq] at hr2
+  obtain ⟨_, rfl, rfl⟩ := hr2
+  have hpos : 0 < v.width.val := by
+    rcases hv with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ <;> rw [h] <;> decide
+  have hnonempty : (bytes input).isEmpty = false := by
+    rw [hbytes, hwhole]
+    cases hw : wire with
+    | nil => simp [hw] at hlen; omega
+    | cons byte rest => simp
+  refine ⟨s1, input1, ?_⟩
+  simpa [hnonempty] using hs
 
 end QuicVarint

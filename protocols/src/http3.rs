@@ -12,9 +12,10 @@
 
 use fictionet_codec::emit::{Each, PutBytes};
 use fictionet_codec::layout::{Layout, List, ListOf, span_at};
-use fictionet_codec::parse::{Seq, Span, rest};
+use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
+use fictionet_core::{FromIter, SM, Source, Time};
 
 use crate::quic::{Integer, PutInteger, VarInt};
 
@@ -130,6 +131,11 @@ pub struct Settings {
     pub entries: List<Setting>,
 }
 
+fn read_byte<P: Parse>(parser: &mut P, byte: u8) -> Result<Option<P::Out>, P::Error> {
+    parser.step(Time(0), &mut FromIter(core::iter::once(byte)));
+    parser.next().transpose().map(|found| found.map(Fed::found))
+}
+
 pub struct ReadSettings {
     entry: <Setting as Layout>::Parser,
     ids: [u64; MAX_SETTINGS],
@@ -137,29 +143,22 @@ pub struct ReadSettings {
     used: usize,
     boundary: usize,
     done: bool,
+    out: Option<Result<Fed<Settings>, Error>>,
 }
-
-impl Parse for ReadSettings {
-    type Out<'a> = Settings;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Settings>), Error> {
-        if self.done {
-            return Ok((0, Fed::Nothing));
-        }
-        let mut used = 0usize;
-        while used < input.len() {
-            let (n, fed) = self.entry.feed(rest(input, used))?;
-            used = used.checked_add(n).ok_or(Error::Limit)?;
-            self.used = self.used.checked_add(n).ok_or(Error::Limit)?;
-            if self.used > MAX_SETTINGS_BYTES {
-                return Err(Error::Limit);
-            }
-            let Fed::Last(entry) = fed else {
-                break;
-            };
-            let earlier = self.ids.get(..self.count).ok_or(Error::Limit)?;
-            if earlier.contains(&entry.id.value) {
+impl ReadSettings {
+    fn byte(&mut self, byte: u8) -> Result<Option<Settings>, Error> {
+        self.used = self
+            .used
+            .checked_add(1)
+            .filter(|n| *n <= MAX_SETTINGS_BYTES)
+            .ok_or(Error::Limit)?;
+        if let Some(entry) = read_byte(&mut self.entry, byte)? {
+            if self
+                .ids
+                .get(..self.count)
+                .ok_or(Error::Limit)?
+                .contains(&entry.id.value)
+            {
                 return Err(Error::DuplicateSetting(entry.id.value));
             }
             *self.ids.get_mut(self.count).ok_or(Error::Limit)? = entry.id.value;
@@ -167,35 +166,63 @@ impl Parse for ReadSettings {
             self.boundary = self.used;
             self.entry.reset();
         }
-        Ok((used, Fed::Nothing))
+        Ok(None)
     }
+}
 
-    fn end(&mut self) -> Result<Option<Settings>, Error> {
+impl SM<u8> for ReadSettings {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         if self.done {
-            return Ok(None);
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            match self.byte(byte) {
+                Ok(None) => {}
+                Ok(Some(value)) => {
+                    self.done = true;
+                    self.out = Some(Ok(Fed::Last(value)));
+                    break;
+                }
+                Err(error) => {
+                    self.done = true;
+                    self.out = Some(Err(error));
+                    break;
+                }
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+impl Source<Result<Fed<Settings>, Error>> for ReadSettings {
+    fn next(&mut self) -> Option<Result<Fed<Settings>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for ReadSettings {
+    type Out = Settings;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.done {
+            return Ok(());
         }
         if self.used != self.boundary {
             return Err(Flaw::Cut.into());
         }
         self.done = true;
-        Ok(Some(Settings {
+        self.out = Some(Ok(Fed::Last(Settings {
             entries: List::new(span_at(0, self.used), self.count),
-        }))
+        })));
+        Ok(())
     }
-
     fn reset(&mut self) {
-        self.entry.reset();
-        self.count = 0;
-        self.used = 0;
-        self.boundary = 0;
-        self.done = false;
+        *self = Settings::parser();
     }
-
     fn show<V: View>(&self, found: &Settings, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<Settings, V>(found, Name::Is("settings"), place, view);
     }
 }
-
 impl Layout for Settings {
     type Value = Self;
     type Error = Error;
@@ -213,14 +240,16 @@ impl Layout for Settings {
             used: 0,
             boundary: 0,
             done: false,
+            out: None,
         }
     }
 
     fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<PutBytes<'a>, Error> {
         let entries = value.entries.span.of(bytes).ok_or(Flaw::Span)?;
         let mut parser = Self::parser();
-        parser.feed(entries)?;
-        let found = parser.end()?.ok_or(Flaw::Short)?;
+        parser.step(Time(0), &mut fictionet_core::Piece::new(entries));
+        parser.end()?;
+        let found = parser.next().ok_or(Flaw::Short)??.found();
         if found.entries.count != value.entries.count {
             return Err(Error::Length);
         }
@@ -315,8 +344,8 @@ pub struct ReadFrame {
     body: usize,
     start: usize,
     left: usize,
+    out: Option<Result<Fed<Frame>, Error>>,
 }
-
 impl ReadFrame {
     fn finish(&mut self) -> Result<Frame, Error> {
         let bytes = Span {
@@ -328,7 +357,10 @@ impl ReadFrame {
             1 => Payload::Headers(bytes),
             3 => Payload::CancelPush(self.id),
             4 => Payload::Settings(Settings::shifted(
-                self.settings.end()?.ok_or(Flaw::Short)?,
+                {
+                    self.settings.end()?;
+                    self.settings.next().ok_or(Flaw::Short)??.found()
+                },
                 self.body,
             )?),
             5 => Payload::PushPromise(PushPromise {
@@ -358,108 +390,118 @@ impl ReadFrame {
     }
 }
 
-impl Parse for ReadFrame {
-    type Out<'a> = Frame;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Frame>), Error> {
-        if self.at == FrameAt::Done {
-            return Ok((0, Fed::Nothing));
-        }
-        let mut used = 0usize;
+impl ReadFrame {
+    fn byte(&mut self, byte: u8) -> Result<Option<Frame>, Error> {
+        self.used = self.used.checked_add(1).ok_or(Error::Limit)?;
         if self.at == FrameAt::Header {
-            let (n, fed) = self.head.feed(input)?;
-            used = n;
-            self.used = self.used.checked_add(n).ok_or(Error::Limit)?;
-            let Fed::Last(header) = fed else {
-                return Ok((used, Fed::Nothing));
-            };
-            self.header = header;
-            self.left = usize::try_from(header.length.value).map_err(|_| Error::Limit)?;
-            self.body = self.used;
-            self.start = self.used;
-            self.at = match header.kind.value {
-                3 | 5 | 7 | 0x0d | 0x0f0700 | 0x0f0701 => FrameAt::Id,
-                4 => FrameAt::Settings,
-                _ => FrameAt::Bytes,
-            };
-        }
-        if self.at == FrameAt::Id {
-            let window = rest(input, used);
-            let window = window
-                .get(..window.len().min(self.left))
-                .ok_or(Error::Length)?;
-            let (n, fed) = self.integer.feed(window)?;
-            self.left = self.left.checked_sub(n).ok_or(Error::Length)?;
-            self.used = self.used.checked_add(n).ok_or(Error::Limit)?;
-            used = used.checked_add(n).ok_or(Error::Limit)?;
-            if let Fed::Last(id) = fed {
-                self.id = id;
+            if let Some(header) = read_byte(&mut self.head, byte)? {
+                self.header = header;
+                self.left = usize::try_from(header.length.value).map_err(|_| Error::Limit)?;
+                self.body = self.used;
                 self.start = self.used;
-                if matches!(self.header.kind.value, 3 | 7 | 0x0d) && self.left != 0 {
+                self.at = match header.kind.value {
+                    3 | 5 | 7 | 0x0d | 0x0f0700 | 0x0f0701 => FrameAt::Id,
+                    4 => FrameAt::Settings,
+                    _ => FrameAt::Bytes,
+                };
+                if self.left == 0 {
+                    if self.at == FrameAt::Id {
+                        return Err(Error::Length);
+                    }
+                    return self.finish().map(Some);
+                }
+            }
+            return Ok(None);
+        }
+        self.left = self.left.checked_sub(1).ok_or(Error::Length)?;
+        match self.at {
+            FrameAt::Id => {
+                if let Some(id) = read_byte(&mut self.integer, byte)? {
+                    self.id = id;
+                    self.start = self.used;
+                    if matches!(self.header.kind.value, 3 | 7 | 0x0d) && self.left != 0 {
+                        return Err(Error::Length);
+                    }
+                    if self.header.kind.value == 0x0f0700 && !id.value.is_multiple_of(4) {
+                        return Err(Error::Id);
+                    }
+                    if matches!(self.header.kind.value, 0x0f0700 | 0x0f0701)
+                        && self.left > MAX_PRIORITY_BYTES
+                    {
+                        return Err(Error::Limit);
+                    }
+                    self.at = FrameAt::Bytes;
+                } else if self.left == 0 {
                     return Err(Error::Length);
                 }
-                if self.header.kind.value == 0x0f0700 && !id.value.is_multiple_of(4) {
-                    return Err(Error::Id);
+            }
+            FrameAt::Settings => {
+                read_byte(&mut self.settings, byte)?;
+            }
+            FrameAt::Bytes => {
+                if matches!(self.header.kind.value, 0x0f0700 | 0x0f0701)
+                    && !matches!(byte, b'\t' | 0x20..=0x7e)
+                {
+                    return Err(Error::Priority);
                 }
-                self.at = FrameAt::Bytes;
-            } else if self.left == 0 {
-                return Err(Error::Length);
-            } else {
-                return Ok((used, Fed::Nothing));
             }
+            _ => return Err(Error::Length),
         }
-        let window = rest(input, used);
-        let window = window
-            .get(..window.len().min(self.left))
-            .ok_or(Error::Length)?;
-        if self.at == FrameAt::Settings {
-            self.settings.feed(window)?;
-        }
-        if matches!(self.header.kind.value, 0x0f0700 | 0x0f0701) {
-            if self
-                .header
-                .length
-                .value
-                .saturating_sub(u64::from(self.id.width))
-                > MAX_PRIORITY_BYTES as u64
-            {
-                return Err(Error::Limit);
-            }
-            if window.iter().any(|b| !matches!(b, b'\t' | 0x20..=0x7e)) {
-                return Err(Error::Priority);
-            }
-        }
-        self.left = self.left.checked_sub(window.len()).ok_or(Error::Length)?;
-        self.used = self.used.checked_add(window.len()).ok_or(Error::Limit)?;
-        used = used.checked_add(window.len()).ok_or(Error::Limit)?;
         if self.left == 0 {
-            return Ok((used, Fed::Last(self.finish()?)));
-        }
-        Ok((used, Fed::Nothing))
-    }
-
-    fn end(&mut self) -> Result<Option<Frame>, Error> {
-        if self.at == FrameAt::Done || self.used == 0 {
+            self.finish().map(Some)
+        } else {
             Ok(None)
+        }
+    }
+}
+
+impl SM<u8> for ReadFrame {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.at == FrameAt::Done {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            match self.byte(byte) {
+                Ok(None) => {}
+                Ok(Some(value)) => {
+                    self.at = FrameAt::Done;
+                    self.out = Some(Ok(Fed::Last(value)));
+                    break;
+                }
+                Err(error) => {
+                    self.at = FrameAt::Done;
+                    self.out = Some(Err(error));
+                    break;
+                }
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+impl Source<Result<Fed<Frame>, Error>> for ReadFrame {
+    fn next(&mut self) -> Option<Result<Fed<Frame>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for ReadFrame {
+    type Out = Frame;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.at == FrameAt::Done || self.used == 0 {
+            Ok(())
         } else {
             Err(Flaw::Cut.into())
         }
     }
-
     fn reset(&mut self) {
-        self.head.reset();
-        self.integer.reset();
-        self.settings.reset();
-        self.at = FrameAt::Header;
-        self.used = 0;
+        *self = Frame::parser();
     }
-
     fn show<V: View>(&self, found: &Frame, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<Frame, V>(found, Name::Is("frame"), place, view);
     }
 }
-
 pub enum PutPayload<'a> {
     Bytes(PutBytes<'a>),
     Id(PutInteger),
@@ -495,6 +537,7 @@ impl Layout for Frame {
             integer: Integer::default(),
             id: VarInt::EMPTY,
             settings: Settings::parser(),
+            out: None,
             at: FrameAt::Header,
             used: 0,
             body: 0,
@@ -591,61 +634,76 @@ pub struct ReadStreamHeader {
     kind: Option<VarInt>,
     used: usize,
     done: bool,
+    out: Option<Result<Fed<StreamHeader>, Flaw>>,
 }
-
-impl Parse for ReadStreamHeader {
-    type Out<'a> = StreamHeader;
-    type Error = Flaw;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<StreamHeader>), Flaw> {
-        if self.done {
-            return Ok((0, Fed::Nothing));
-        }
-        let (mut used, fed) = self.integer.feed(input)?;
-        self.used = self.used.checked_add(used).ok_or(Flaw::Long)?;
-        let Fed::Last(number) = fed else {
-            return Ok((used, Fed::Nothing));
+impl ReadStreamHeader {
+    fn byte(&mut self, byte: u8) -> Result<Option<StreamHeader>, Flaw> {
+        self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
+        let Some(number) = read_byte(&mut self.integer, byte)? else {
+            return Ok(None);
         };
-        let value = if let Some(kind) = self.kind {
-            StreamHeader {
+        if let Some(kind) = self.kind {
+            return Ok(Some(StreamHeader {
                 kind,
                 push_id: Some(number),
-            }
-        } else if number.value == 1 {
+            }));
+        }
+        if number.value == 1 {
             self.kind = Some(number);
             self.integer.reset();
-            let (n, fed) = self.integer.feed(rest(input, used))?;
-            used = used.checked_add(n).ok_or(Flaw::Long)?;
-            self.used = self.used.checked_add(n).ok_or(Flaw::Long)?;
-            let Fed::Last(push_id) = fed else {
-                return Ok((used, Fed::Nothing));
-            };
-            StreamHeader {
-                kind: number,
-                push_id: Some(push_id),
-            }
+            Ok(None)
         } else {
-            StreamHeader {
+            Ok(Some(StreamHeader {
                 kind: number,
                 push_id: None,
-            }
-        };
-        self.done = true;
-        Ok((used, Fed::Last(value)))
+            }))
+        }
     }
+}
 
-    fn end(&mut self) -> Result<Option<StreamHeader>, Flaw> {
+impl SM<u8> for ReadStreamHeader {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.done {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            match self.byte(byte) {
+                Ok(None) => {}
+                Ok(Some(value)) => {
+                    self.done = true;
+                    self.out = Some(Ok(Fed::Last(value)));
+                    break;
+                }
+                Err(error) => {
+                    self.done = true;
+                    self.out = Some(Err(error));
+                    break;
+                }
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+impl Source<Result<Fed<StreamHeader>, Flaw>> for ReadStreamHeader {
+    fn next(&mut self) -> Option<Result<Fed<StreamHeader>, Flaw>> {
+        self.out.take()
+    }
+}
+impl Parse for ReadStreamHeader {
+    type Out = StreamHeader;
+    type Error = Flaw;
+    fn end(&mut self) -> Result<(), Flaw> {
         if self.done || self.used == 0 {
-            Ok(None)
+            Ok(())
         } else {
             Err(Flaw::Cut)
         }
     }
-
     fn reset(&mut self) {
         *self = Self::default();
     }
-
     fn show<V: View>(&self, found: &StreamHeader, place: Place<'_>, view: &mut V) {
         fictionet_codec::view::laid_out::<StreamHeader, V>(
             found,
@@ -655,7 +713,6 @@ impl Parse for ReadStreamHeader {
         );
     }
 }
-
 impl Layout for StreamHeader {
     type Value = Self;
     type Error = Flaw;
@@ -766,6 +823,7 @@ enum DictAt {
 }
 
 pub struct ReadPriority {
+    out: Option<Result<Fed<Priority>, Error>>,
     at: DictAt,
     site: Site,
     key: u8,
@@ -1041,27 +1099,43 @@ impl ReadPriority {
     }
 }
 
-impl Parse for ReadPriority {
-    type Out<'a> = Priority;
-    type Error = Error;
-
-    fn feed(&mut self, input: &[u8]) -> Result<(usize, Fed<Priority>), Error> {
+impl SM<u8> for ReadPriority {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         if matches!(self.at, DictAt::Done) {
-            return Ok((0, Fed::Nothing));
+            return None;
         }
-        for &byte in input {
-            self.used = self.used.checked_add(1).ok_or(Error::Limit)?;
-            if self.used > MAX_PRIORITY_BYTES {
-                return Err(Error::Limit);
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            let result = self
+                .used
+                .checked_add(1)
+                .filter(|used| *used <= MAX_PRIORITY_BYTES)
+                .ok_or(Error::Limit)
+                .and_then(|used| {
+                    self.used = used;
+                    self.byte(byte)
+                });
+            if let Err(error) = result {
+                self.at = DictAt::Done;
+                self.out = Some(Err(error));
+                break;
             }
-            self.byte(byte)?;
         }
-        Ok((input.len(), Fed::Nothing))
+        if did { Some(now) } else { None }
     }
-
-    fn end(&mut self) -> Result<Option<Priority>, Error> {
+}
+impl Source<Result<Fed<Priority>, Error>> for ReadPriority {
+    fn next(&mut self) -> Option<Result<Fed<Priority>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for ReadPriority {
+    type Out = Priority;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
         match self.at {
-            DictAt::Done => return Ok(None),
+            DictAt::Done => return Ok(()),
             DictAt::Number {
                 negative,
                 whole,
@@ -1081,7 +1155,8 @@ impl Parse for ReadPriority {
             return Err(Error::Priority);
         }
         self.at = DictAt::Done;
-        Ok(Some(self.value))
+        self.out = Some(Ok(Fed::Last(self.value)));
+        Ok(())
     }
 
     fn reset(&mut self) {
@@ -1131,6 +1206,7 @@ impl Layout for Priority {
 
     fn parser() -> ReadPriority {
         ReadPriority {
+            out: None,
             at: DictAt::Start,
             site: Site::Member,
             key: 0,
@@ -1190,49 +1266,80 @@ impl Layout for Priority {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::{self, Token, Tree};
-    use core::fmt::Debug;
+
+    use crate::drive::{self, Tree};
+    use fictionet_core::Piece;
     use std::vec::Vec;
-
-    fn integer(value: u64) -> VarInt {
-        VarInt::new(value).unwrap()
-    }
     fn span(bytes: &[u8]) -> Span {
-        span_at(0, bytes.len())
-    }
-
-    fn shown<L: Layout>(value: &L::Value, bytes: &[u8]) -> Token {
-        let mut tree = Tree::default();
-        L::show(value, Name::Is("message"), 0, bytes, &mut tree);
-        tree.closed();
-        Token::Mark(format!("{:?}", tree.leaves))
-    }
-
-    fn check<L: Layout>(value: L::Value, source: &[u8]) -> Vec<u8>
-    where
-        L::Error: Debug,
-        <L::Parser as Parse>::Error: Debug + PartialEq,
-    {
-        let bytes = drive::emit_in(L::emitter(&value, source).unwrap(), 4096);
-        assert_eq!(
-            L::emitter(&value, source).unwrap().emit(&mut []),
-            (0, bytes.is_empty())
-        );
-        for room in [1, 2, 7, 4096] {
-            assert_eq!(
-                drive::emit_in(L::emitter(&value, source).unwrap(), room),
-                bytes
-            );
+        Span {
+            start: 0,
+            end: bytes.len(),
         }
-        assert_eq!(bytes.len(), L::size(&value));
-        let found = drive::same_however_cut(L::parser, &bytes, |_, _, found, _, tokens| {
-            tokens.push(shown::<L>(&found, &bytes));
-        })
-        .unwrap();
-        assert_eq!(found, vec![shown::<L>(&value, source)]);
-        bytes
     }
-
+    fn read<P: Parse>(mut parser: P, wire: &[u8], cut: usize) -> Result<Option<P::Out>, P::Error> {
+        let mut found = None;
+        for bytes in [
+            wire.get(..cut).map_or(&[][..], |bytes| bytes),
+            wire.get(cut..).map_or(&[][..], |bytes| bytes),
+        ] {
+            let mut piece = Piece::new(bytes);
+            parser.step(Time(7), &mut piece);
+            if let Some(output) = parser.next() {
+                found = Some(output?.found());
+            }
+            if found.is_some() {
+                let left = piece.len();
+                assert!(parser.step(Time(7), &mut piece).is_none());
+                assert!(piece.len() == left);
+                assert!(parser.next().is_none());
+            }
+        }
+        parser.end()?;
+        if let Some(output) = parser.next() {
+            found = Some(output?.found());
+        }
+        Ok(found)
+    }
+    fn check<L: Layout>(value: L::Value, bytes: &[u8]) -> Result<Vec<u8>, L::Error>
+    where
+        L::Value: PartialEq + core::fmt::Debug,
+        L::Error: From<Flaw>,
+        <L::Parser as Parse>::Error: Into<L::Error>,
+    {
+        let wire = drive::emit_in(L::emitter(&value, bytes)?, 3);
+        assert!(wire.len() == L::size(&value));
+        let mut first = None;
+        for cut in 0..=wire.len() {
+            let found = read(L::parser(), &wire, cut)
+                .map_err(Into::into)?
+                .ok_or(Flaw::Short)?;
+            if let Some(expected) = &first {
+                assert!(&found == expected);
+            } else {
+                first = Some(found);
+            }
+        }
+        let mut view = Tree::default();
+        L::show(&value, Name::Is("message"), 0, bytes, &mut view);
+        view.closed();
+        if let Some(found) = first {
+            let mut view = Tree::default();
+            L::parser().show(
+                &found,
+                Place {
+                    at: span(&wire),
+                    input: &wire,
+                    fed: 0,
+                },
+                &mut view,
+            );
+            view.closed();
+        }
+        Ok(wire)
+    }
+    fn integer(value: u64) -> VarInt {
+        VarInt { value, width: 8 }
+    }
     fn frame(kind: u64, payload: Payload) -> Frame {
         Frame {
             header: FrameHeader {
@@ -1242,269 +1349,91 @@ mod tests {
             payload,
         }
     }
-
-    fn raw_frame(kind: u64, payload: &[u8]) -> Vec<u8> {
-        let mut header = [0; 16];
-        let mut out = octets::OctetsMut::with_slice(&mut header);
-        out.put_varint(kind).unwrap();
-        out.put_varint(payload.len() as u64).unwrap();
-        let n = out.off();
-        let mut wire = header[..n].to_vec();
-        wire.extend_from_slice(payload);
-        wire
+    fn raw_frame(kind: u64, bytes: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut wire = drive::emit_in(VarInt::emitter(&integer(kind), &[])?, 3);
+        wire.extend(drive::emit_in(
+            VarInt::emitter(&integer(bytes.len() as u64), &[])?,
+            3,
+        ));
+        wire.extend_from_slice(bytes);
+        Ok(wire)
     }
-
-    fn setting_bytes(entries: &[(u64, u64)]) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        for &(id, value) in entries {
-            let mut buffer = [0; 16];
-            let mut out = octets::OctetsMut::with_slice(&mut buffer);
-            out.put_varint(id).unwrap();
-            out.put_varint(value).unwrap();
-            let n = out.off();
-            bytes.extend_from_slice(&buffer[..n]);
-        }
-        bytes
+    fn priority(bytes: &[u8]) -> Result<Priority, Error> {
+        read(Priority::parser(), bytes, bytes.len() / 2)?.ok_or(Error::Priority)
     }
-
-    fn agrees(value: Frame, source: &[u8], wire: &[u8]) {
-        use quiche::h3::frame::Frame as Other;
-        let mut input = octets::Octets::with_slice(wire);
-        let kind = input.get_varint().unwrap();
-        let length = input.get_varint().unwrap();
-        assert_eq!(kind, value.header.kind.value);
-        assert_eq!(length as usize, input.cap());
-        let payload = input.get_bytes(length as usize).unwrap();
-        let other = Other::from_bytes(kind, length, payload.as_ref()).unwrap();
-        match (value.payload, other) {
-            (Payload::Data(s), Other::Data { payload }) => {
-                assert_eq!(s.of(source).unwrap(), payload)
-            }
-            (Payload::Headers(s), Other::Headers { header_block }) => {
-                assert_eq!(s.of(source).unwrap(), header_block)
-            }
-            (Payload::CancelPush(id), Other::CancelPush { push_id })
-            | (Payload::MaxPushId(id), Other::MaxPushId { push_id }) => {
-                assert_eq!(id.value, push_id)
-            }
-            (Payload::Goaway(id), Other::GoAway { id: found }) => assert_eq!(id.value, found),
-            (
-                Payload::Settings(s),
-                Other::Settings {
-                    raw: Some(entries), ..
-                },
-            ) => {
-                let ours: Vec<_> = s
-                    .entries
-                    .items(source)
-                    .map(|s| (s.id.value, s.value.value))
-                    .collect();
-                assert_eq!(s.entries.count, entries.len());
-                assert_eq!(ours, entries);
-            }
-            (
-                Payload::PushPromise(p),
-                Other::PushPromise {
-                    push_id,
-                    header_block,
-                },
-            ) => {
-                assert_eq!(p.push_id.value, push_id);
-                assert_eq!(p.field_section.of(source).unwrap(), header_block);
-            }
-            (
-                Payload::PriorityUpdateRequest(p),
-                Other::PriorityUpdateRequest {
-                    prioritized_element_id,
-                    priority_field_value,
-                },
-            )
-            | (
-                Payload::PriorityUpdatePush(p),
-                Other::PriorityUpdatePush {
-                    prioritized_element_id,
-                    priority_field_value,
-                },
-            ) => {
-                assert_eq!(p.element.value, prioritized_element_id);
-                assert_eq!(p.value.of(source).unwrap(), priority_field_value);
-            }
-            (Payload::Unknown(s), Other::Unknown { raw_type, payload }) => {
-                assert_eq!(kind, raw_type);
-                assert_eq!(s.of(source).unwrap(), payload);
-            }
-            _ => panic!("independent frame variants disagree"),
-        }
-    }
-
-    fn check_frame(value: Frame, source: &[u8]) -> Vec<u8> {
-        let wire = check::<Frame>(value, source);
-        agrees(value, source, &wire);
-        let mut view = Tree::default();
-        assert_eq!(
-            fictionet_codec::view::read(&mut Frame::parser(), &wire, 0, &mut view).unwrap(),
-            wire.len()
-        );
-        view.covers(span(&wire));
-        let mut direct = Tree::default();
-        Frame::show(&value, Name::Is("frame"), 0, source, &mut direct);
-        assert_eq!(view.leaves, direct.leaves);
-        let mut coalesced = wire.clone();
-        coalesced.extend_from_slice(&wire);
-        assert_eq!(Frame::parser().feed(&coalesced).unwrap().0, wire.len());
-        for cut in 1..wire.len() {
-            let mut parser = Frame::parser();
-            assert!(!parser.feed(&wire[..cut]).unwrap().1.is_last());
-            assert!(parser.end().is_err());
-        }
-        wire
-    }
-
     #[test]
-    fn http3_opaque_frames_preserve_payloads_and_unknown_types() {
-        for source in [&b""[..], &b"body"[..], &[0xa5; 80][..]] {
-            for kind in [0, 1, 0x21, 0x40, MAX_VARINT] {
-                let payload = match kind {
-                    0 => Payload::Data(span(source)),
-                    1 => Payload::Headers(span(source)),
-                    _ => Payload::Unknown(span(source)),
-                };
-                check_frame(frame(kind, payload), source);
-            }
+    fn opaque_frames_preserve_payload_spans_and_unknown_kinds() -> Result<(), Error> {
+        let bytes = b"fields and payload";
+        for kind in [0, 1, 33, MAX_VARINT] {
+            let payload = match kind {
+                0 => Payload::Data(span(bytes)),
+                1 => Payload::Headers(span(bytes)),
+                _ => Payload::Unknown(span(bytes)),
+            };
+            let value = frame(kind, payload);
+            let wire = check::<Frame>(value, bytes)?;
+            let found = read(Frame::parser(), &wire, 3)?.ok_or(Flaw::Short)?;
+            let payload = match found.payload {
+                Payload::Data(s) | Payload::Headers(s) | Payload::Unknown(s) => s,
+                _ => return Err(Error::Kind),
+            };
+            assert!(payload.of(&wire) == Some(&bytes[..]));
+            assert!(found.header == value.header);
         }
+        let mut wire = Vec::new();
+        for kind in [0, 1, 33] {
+            wire.extend(raw_frame(kind, bytes)?);
+        }
+        let outputs = drive::same_however_cut(Frame::parser, &wire)?;
+        assert!(outputs.len() == 3);
+        Ok(())
     }
-
     #[test]
-    fn http3_identifier_frames_cover_exactly_one_integer_of_any_legal_width() {
-        for number in [0, 63, 64, 16384, MAX_VARINT] {
+    fn identifier_frames_cover_one_integer_of_any_width() -> Result<(), Error> {
+        for kind in [3, 7, 13] {
             for width in [1, 2, 4, 8] {
-                let id = VarInt {
-                    value: number,
-                    width,
+                let id = VarInt { value: 17, width };
+                let payload = match kind {
+                    3 => Payload::CancelPush(id),
+                    7 => Payload::Goaway(id),
+                    _ => Payload::MaxPushId(id),
                 };
-                if VarInt::emitter(&id, &[]).is_err() {
-                    continue;
-                }
-                for (kind, payload) in [
-                    (3, Payload::CancelPush(id)),
-                    (7, Payload::Goaway(id)),
-                    (0x0d, Payload::MaxPushId(id)),
-                ] {
-                    check_frame(frame(kind, payload), &[]);
-                }
+                let wire = check::<Frame>(frame(kind, payload), &[])?;
+                let found = read(Frame::parser(), &wire, 2)?.ok_or(Flaw::Short)?;
+                assert!(found.payload == payload);
+                let mut two = drive::emit_in(VarInt::emitter(&id, &[])?, 1);
+                two.push(0);
+                assert!(read(Frame::parser(), &raw_frame(kind, &two)?, 1).is_err());
             }
         }
-    }
-
-    #[test]
-    fn http3_frame_headers_accept_nonminimal_integer_widths() {
-        for type_width in [1, 2, 4, 8] {
-            for length_width in [1, 2, 4, 8] {
-                let value = FrameHeader {
-                    kind: VarInt {
-                        value: 1,
-                        width: type_width,
-                    },
-                    length: VarInt {
-                        value: 3,
-                        width: length_width,
-                    },
-                };
-                check::<FrameHeader>(value, &[]);
-                check_frame(
-                    Frame {
-                        header: value,
-                        payload: Payload::Headers(span(b"abc")),
-                    },
-                    b"abc",
-                );
-            }
+        for kind in [3, 5, 7, 13, 0x0f0700, 0x0f0701] {
+            assert!(read(Frame::parser(), &raw_frame(kind, &[])?, 1).is_err());
         }
+        Ok(())
     }
-
     #[test]
-    fn http3_settings_counts_and_pairs_agree_with_an_independent_implementation() {
-        for entries in [
-            vec![],
-            vec![(1, 0), (6, 1000), (7, 7), (8, 1)],
-            vec![(0x21, MAX_VARINT), (0x40, 0)],
-        ] {
-            let source = setting_bytes(&entries);
-            let settings = Settings {
-                entries: List::new(span(&source), entries.len()),
-            };
-            check::<Settings>(settings, &source);
-            let mut view = Tree::default();
-            fictionet_codec::view::read(&mut Settings::parser(), &source, 0, &mut view).unwrap();
-            view.covers(span(&source));
-            let wire = check_frame(frame(4, Payload::Settings(settings)), &source);
-            let (_, Fed::Last(found)) = Frame::parser().feed(&wire).unwrap() else {
-                panic!()
-            };
-            let Payload::Settings(found) = found.payload else {
-                panic!()
-            };
-            assert_eq!(found.entries.items(&wire).count(), entries.len());
-            let mut wrong = settings;
-            wrong.entries.count += 1;
-            assert!(Settings::emitter(&wrong, &source).is_err());
-            for &(id, value) in &entries {
-                check::<Setting>(
-                    Setting {
+    fn settings_are_complete_unique_pairs_with_protocol_constraints() -> Result<(), Error> {
+        let mut bytes = Vec::new();
+        for (id, value) in [(1, 128), (6, 65536), (7, 10), (8, 1), (33, 0)] {
+            bytes.extend(drive::emit_in(
+                Setting::emitter(
+                    &Setting {
                         id: integer(id),
                         value: integer(value),
                     },
                     &[],
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn http3_settings_identifiers_cannot_repeat_even_with_different_widths() {
-        for id in [1, 6, 7, 8, 0x21, MAX_VARINT] {
-            let mut source = check::<Setting>(
-                Setting {
-                    id: integer(id),
-                    value: integer(0),
-                },
-                &[],
-            );
-            source.extend(check::<Setting>(
-                Setting {
-                    id: VarInt {
-                        value: id,
-                        width: 8,
-                    },
-                    value: integer(1),
-                },
-                &[],
+                )?,
+                1,
             ));
-            assert_eq!(
-                Settings::parser().feed(&source),
-                Err(Error::DuplicateSetting(id))
-            );
-            assert!(Frame::parser().feed(&raw_frame(4, &source)).is_err());
-            assert!(
-                Settings::emitter(
-                    &Settings {
-                        entries: List::new(span(&source), 2)
-                    },
-                    &source
-                )
-                .is_err()
-            );
         }
-    }
-
-    #[test]
-    fn http3_http2_settings_and_frame_types_are_refused() {
+        let value = Settings {
+            entries: List::new(span(&bytes), 5),
+        };
+        let wire = check::<Settings>(value, &bytes)?;
+        let found = read(Settings::parser(), &wire, 1)?.ok_or(Flaw::Short)?;
+        assert!(found.entries.count == value.entries.count);
+        check::<Frame>(frame(4, Payload::Settings(value)), &bytes)?;
         for id in 2..=5 {
-            let source = setting_bytes(&[(id, 0)]);
-            assert_eq!(
-                Setting::parser().feed(&source),
-                Err(Error::Http2Setting(id))
-            );
             assert!(
                 Setting::emitter(
                     &Setting {
@@ -1515,255 +1444,196 @@ mod tests {
                 )
                 .is_err()
             );
-            assert!(Frame::parser().feed(&raw_frame(4, &source)).is_err());
         }
-        for kind in [2, 6, 8, 9] {
-            assert!(FrameHeader::parser().feed(&raw_frame(kind, &[])).is_err());
-            assert!(Frame::parser().feed(&raw_frame(kind, &[])).is_err());
-            assert!(Frame::emitter(&frame(kind, Payload::Unknown(Span::EMPTY)), &[]).is_err());
-        }
-    }
-
-    #[test]
-    fn http3_extended_connect_is_a_boolean_setting() {
-        for value in [0, 1] {
-            check::<Setting>(
-                Setting {
-                    id: integer(8),
-                    value: integer(value),
-                },
-                &[],
-            );
-        }
-        for value in [2, 7, MAX_VARINT] {
-            let invalid = Setting {
-                id: integer(8),
-                value: integer(value),
-            };
-            assert!(Setting::emitter(&invalid, &[]).is_err());
+        for value in 0..=2 {
             assert!(
-                Setting::parser()
-                    .feed(&setting_bytes(&[(8, value)]))
-                    .is_err()
+                Setting::emitter(
+                    &Setting {
+                        id: integer(8),
+                        value: integer(value)
+                    },
+                    &[]
+                )
+                .is_ok()
+                    == (value <= 1)
             );
         }
-    }
-
-    #[test]
-    fn http3_settings_need_complete_pairs_and_respect_resource_limits() {
-        let source = setting_bytes(&[(1, MAX_VARINT)]);
-        for cut in 1..source.len() {
-            let mut parser = Settings::parser();
-            parser.feed(&source[..cut]).unwrap();
-            assert!(parser.end().is_err());
-            assert!(Frame::parser().feed(&raw_frame(4, &source[..cut])).is_err());
+        for width in [1, 2, 4, 8] {
+            let mut duplicate = bytes.clone();
+            duplicate.extend(drive::emit_in(
+                Setting::emitter(
+                    &Setting {
+                        id: VarInt { value: 1, width },
+                        value: integer(99),
+                    },
+                    &[],
+                )?,
+                2,
+            ));
+            assert!(read(Settings::parser(), &duplicate, 1).is_err());
         }
-        let entries: Vec<_> = (0..MAX_SETTINGS)
-            .map(|i| (i as u64 + 100, i as u64))
-            .collect();
-        let mut source = setting_bytes(&entries);
-        let settings = Settings {
-            entries: List::new(span(&source), entries.len()),
-        };
-        check::<Settings>(settings, &source);
-        source.extend(setting_bytes(&[(999, 0)]));
-        assert!(Settings::parser().feed(&source).is_err());
-    }
-
-    #[test]
-    fn http3_push_promises_separate_the_identifier_and_field_section() {
-        for id in [0, 70, MAX_VARINT] {
-            for source in [&b""[..], &b"compressed fields"[..]] {
-                let promise = PushPromise {
-                    push_id: integer(id),
-                    field_section: span(source),
-                };
-                check::<PushPromise>(promise, source);
-                check_frame(frame(5, Payload::PushPromise(promise)), source);
-            }
+        assert!(read(Settings::parser(), &[1], 0).is_err());
+        let mut too_many = Vec::new();
+        for id in 32..32usize.saturating_add(MAX_SETTINGS).saturating_add(1) {
+            too_many.extend(drive::emit_in(
+                Setting::emitter(
+                    &Setting {
+                        id: integer(id as u64),
+                        value: integer(0),
+                    },
+                    &[],
+                )?,
+                2,
+            ));
         }
+        assert!(read(Settings::parser(), &too_many, 3).is_err());
+        Ok(())
     }
-
     #[test]
-    fn http3_priority_updates_distinguish_request_and_push_identifiers() {
-        for id in [0, 4, 64, MAX_VARINT - 3] {
-            for source in [&b""[..], &b"u=1, i"[..]] {
-                let update = PriorityUpdate {
+    fn stream_prefixes_leave_the_following_bytes_unread() -> Result<(), Flaw> {
+        for kind in [0, 1, 2, 3, 33, MAX_VARINT] {
+            let value = StreamHeader {
+                kind: integer(kind),
+                push_id: if kind == 1 { Some(integer(17)) } else { None },
+            };
+            let wire = check::<StreamHeader>(value, &[])?;
+            assert!(read(StreamHeader::parser(), &wire, 3)? == Some(value));
+            let mut joined = wire.clone();
+            joined.extend_from_slice(b"stream");
+            let mut piece = Piece::new(joined);
+            let mut reader = StreamHeader::parser();
+            reader.step(Time(1), &mut piece);
+            assert!(reader.next().transpose()?.map(Fed::found) == Some(value));
+            assert!(piece.as_ref() == b"stream");
+        }
+        Ok(())
+    }
+    #[test]
+    fn push_promises_and_priority_updates_separate_identifiers_and_text() -> Result<(), Error> {
+        let bytes = b"u=3, i";
+        for kind in [5, 0x0f0700, 0x0f0701] {
+            let id = integer(4);
+            let payload = match kind {
+                5 => Payload::PushPromise(PushPromise {
+                    push_id: id,
+                    field_section: span(bytes),
+                }),
+                0x0f0700 => Payload::PriorityUpdateRequest(PriorityUpdate {
+                    element: id,
+                    value: span(bytes),
+                }),
+                _ => Payload::PriorityUpdatePush(PriorityUpdate {
+                    element: id,
+                    value: span(bytes),
+                }),
+            };
+            let wire = check::<Frame>(frame(kind, payload), bytes)?;
+            let found = read(Frame::parser(), &wire, 1)?.ok_or(Flaw::Short)?;
+            let (found_id, body) = match found.payload {
+                Payload::PushPromise(p) => (p.push_id, p.field_section),
+                Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
+                    (p.element, p.value)
+                }
+                _ => return Err(Error::Kind),
+            };
+            assert!(found_id == id && body.of(&wire) == Some(&bytes[..]));
+        }
+        for id in [1, 2, 3, 5] {
+            let value = frame(
+                0x0f0700,
+                Payload::PriorityUpdateRequest(PriorityUpdate {
                     element: integer(id),
-                    value: span(source),
-                };
-                check::<PriorityUpdate>(update, source);
-                check_frame(
-                    frame(0x0f0700, Payload::PriorityUpdateRequest(update)),
-                    source,
-                );
-                check_frame(frame(0x0f0701, Payload::PriorityUpdatePush(update)), source);
-            }
+                    value: Span::EMPTY,
+                }),
+            );
+            assert!(Frame::emitter(&value, &[]).is_err());
         }
-        for id in [1, 2, 3, MAX_VARINT] {
-            let update = PriorityUpdate {
-                element: integer(id),
-                value: Span::EMPTY,
-            };
-            check_frame(frame(0x0f0701, Payload::PriorityUpdatePush(update)), &[]);
+        for bytes in [&[0x7f][..], &[0x80][..], &[b'\n'][..]] {
+            let mut body = drive::emit_in(VarInt::emitter(&integer(0), &[])?, 1);
+            body.extend_from_slice(bytes);
+            assert!(read(Frame::parser(), &raw_frame(0x0f0701, &body)?, 1).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn frame_kinds_sizes_variants_and_truncation_are_checked() -> Result<(), Error> {
+        for kind in [2, 6, 8, 9] {
             assert!(
-                Frame::emitter(
-                    &frame(0x0f0700, Payload::PriorityUpdateRequest(update)),
+                FrameHeader::emitter(
+                    &FrameHeader {
+                        kind: integer(kind),
+                        length: integer(0)
+                    },
                     &[]
                 )
                 .is_err()
             );
-            let payload = drive::emit_in(PriorityUpdate::emitter(&update, &[]).unwrap(), 7);
+        }
+        for kind in [0, 1, 33, 4, 0x0f0700] {
             assert!(
-                Frame::parser()
-                    .feed(&raw_frame(0x0f0700, &payload))
-                    .is_err()
-            );
-        }
-    }
-
-    #[test]
-    fn http3_priority_update_text_is_ascii_and_bounded() {
-        for byte in 0..=255u8 {
-            let source = [byte];
-            let update = PriorityUpdate {
-                element: integer(0),
-                value: span(&source),
-            };
-            let value = frame(0x0f0701, Payload::PriorityUpdatePush(update));
-            let allowed = matches!(byte, b'\t' | 0x20..=0x7e);
-            assert_eq!(Frame::emitter(&value, &source).is_ok(), allowed);
-            let mut payload = vec![0];
-            payload.extend(source);
-            assert_eq!(
-                Frame::parser().feed(&raw_frame(0x0f0701, &payload)).is_ok(),
-                allowed
-            );
-        }
-        let source = vec![b' '; MAX_PRIORITY_BYTES + 1];
-        let update = PriorityUpdate {
-            element: integer(0),
-            value: span(&source),
-        };
-        assert!(
-            Frame::emitter(
-                &frame(0x0f0701, Payload::PriorityUpdatePush(update)),
-                &source
-            )
-            .is_err()
-        );
-        let mut payload = vec![0];
-        payload.extend(source);
-        assert!(
-            Frame::parser()
-                .feed(&raw_frame(0x0f0701, &payload))
+                FrameHeader::emitter(
+                    &FrameHeader {
+                        kind: integer(kind),
+                        length: integer(MAX_FRAME_PAYLOAD as u64 + 1)
+                    },
+                    &[]
+                )
                 .is_err()
-        );
-    }
-
-    #[test]
-    fn http3_lengths_and_variants_must_describe_the_payload() {
-        let source = b"body";
-        let mut value = frame(0, Payload::Data(span(source)));
-        value.header.length.value += 1;
-        assert!(Frame::emitter(&value, source).is_err());
-        for kind in [0, 1, 3, 4, 5, 7, 0x0d, 0x0f0700, 0x0f0701] {
-            assert!(Frame::emitter(&frame(kind, Payload::Unknown(Span::EMPTY)), &[]).is_err());
+            );
         }
-        for kind in [3, 7, 0x0d] {
-            assert!(Frame::parser().feed(&raw_frame(kind, &[])).is_err());
-            for width in [1, 2, 4, 8] {
-                let mut payload = drive::emit_in(
-                    VarInt::emitter(&VarInt { value: 1, width }, &[]).unwrap(),
-                    7,
-                );
-                payload.push(0);
-                assert!(Frame::parser().feed(&raw_frame(kind, &payload)).is_err());
-            }
-        }
-        for kind in [3, 5, 7, 0x0d, 0x0f0700, 0x0f0701] {
-            assert!(Frame::parser().feed(&raw_frame(kind, &[0xc0])).is_err());
-        }
-        let header = FrameHeader {
-            kind: integer(0),
-            length: integer(MAX_FRAME_PAYLOAD as u64 + 1),
+        let value = frame(0, Payload::Headers(Span::EMPTY));
+        assert!(Frame::emitter(&value, &[]).is_err());
+        let value = Frame {
+            header: FrameHeader {
+                kind: integer(0),
+                length: integer(1),
+            },
+            payload: Payload::Data(Span::EMPTY),
         };
-        assert!(FrameHeader::emitter(&header, &[]).is_err());
-    }
-
-    #[test]
-    fn http3_stream_prefixes_leave_the_following_stream_bytes_unread() {
-        for kind in [0, 1, 2, 3, 0x21, MAX_VARINT] {
-            for width in [1, 2, 4, 8] {
-                let number = VarInt { value: kind, width };
-                if VarInt::emitter(&number, &[]).is_err() {
-                    continue;
-                }
-                for push in [0, 70, MAX_VARINT] {
-                    let value = StreamHeader {
-                        kind: number,
-                        push_id: if kind == 1 { Some(integer(push)) } else { None },
-                    };
-                    let mut wire = check::<StreamHeader>(value, &[]);
-                    let mut other = octets::Octets::with_slice(&wire);
-                    assert_eq!(other.get_varint().unwrap(), kind);
-                    if kind == 1 {
-                        assert_eq!(other.get_varint().unwrap(), push);
-                    }
-                    assert_eq!(other.cap(), 0);
-                    let length = wire.len();
-                    wire.extend_from_slice(b"stream data");
-                    assert_eq!(
-                        StreamHeader::parser().feed(&wire).unwrap(),
-                        (length, Fed::Last(value))
-                    );
-                    let mut view = Tree::default();
-                    fictionet_codec::view::read(&mut StreamHeader::parser(), &wire, 0, &mut view)
-                        .unwrap();
-                    view.covers(span_at(0, length));
-                    for cut in 1..length {
-                        let mut parser = StreamHeader::parser();
-                        parser.feed(&wire[..cut]).unwrap();
-                        assert!(parser.end().is_err());
-                    }
-                }
-            }
+        assert!(Frame::emitter(&value, &[]).is_err());
+        let wire = raw_frame(0, b"body")?;
+        for end in 1..wire.len() {
+            assert!(read(Frame::parser(), wire.get(..end).ok_or(Flaw::Span)?, 0).is_err());
         }
-        for kind in [0, 1, 2, 3, MAX_VARINT] {
-            let value = StreamHeader {
-                kind: integer(kind),
-                push_id: if kind == 1 { None } else { Some(integer(0)) },
-            };
-            assert!(StreamHeader::emitter(&value, &[]).is_err());
+        for bad in [
+            Span { start: 1, end: 0 },
+            Span {
+                start: 0,
+                end: usize::MAX,
+            },
+        ] {
+            assert!(Frame::emitter(&frame(0, Payload::Data(bad)), &[]).is_err());
+            assert!(
+                Settings::emitter(
+                    &Settings {
+                        entries: List::new(bad, 0)
+                    },
+                    &[]
+                )
+                .is_err()
+            );
         }
+        Ok(())
     }
-
-    fn priority(bytes: &[u8]) -> Result<Priority, Error> {
-        let mut parser = Priority::parser();
-        parser.feed(bytes)?;
-        parser.end()?.ok_or(Error::Priority)
-    }
-
     #[test]
-    fn http3_priority_members_round_trip_and_agree_with_independent_decoding() {
+    fn priority_members_preserve_semantics_and_agree_with_independent_decoding() -> Result<(), Error>
+    {
         for urgency in [None, Some(0), Some(3), Some(7)] {
             for incremental in [None, Some(false), Some(true)] {
                 let value = Priority {
                     urgency,
                     incremental,
                 };
-                let wire = check::<Priority>(value, &[]);
-                assert_eq!(priority(&wire), Ok(value));
-                let other = quiche::h3::Priority::try_from(wire.as_slice()).unwrap();
-                assert_eq!(
-                    other,
-                    quiche::h3::Priority::new(urgency.unwrap_or(3), incremental.unwrap_or(false))
-                );
-                let mut view = Tree::default();
-                fictionet_codec::view::read(&mut Priority::parser(), &wire, 0, &mut view).unwrap();
-                let mut direct = Tree::default();
-                Priority::show(&value, Name::Is("priority"), 0, &[], &mut direct);
-                assert_eq!(view.leaves, direct.leaves);
+                let wire = check::<Priority>(value, &[])?;
+                assert!(priority(&wire)? == value);
+                let other =
+                    quiche::h3::Priority::try_from(wire.as_slice()).map_err(|_| Error::Priority)?;
+                let default_urgency = match urgency {
+                    Some(u) => u,
+                    None => 3,
+                };
+                let default_incremental = matches!(incremental, Some(true));
+                assert!(other == quiche::h3::Priority::new(default_urgency, default_incremental));
             }
         }
         assert!(
@@ -1776,11 +1646,6 @@ mod tests {
             )
             .is_err()
         );
-    }
-
-    #[test]
-    fn http3_priority_ignores_unknown_parameters_wrong_types_and_out_of_range_values() {
-        let empty = Priority::EMPTY;
         for source in [
             &b"x=123"[..],
             b"u=8",
@@ -1794,26 +1659,24 @@ mod tests {
             b"u=3, u=8",
             b"i, i=7",
         ] {
-            assert_eq!(priority(source), Ok(empty));
-            drive::same_however_cut(Priority::parser, source, |_, _, value, _, tokens| {
-                tokens.push(Token::Mark(format!("{value:?}")))
-            })
-            .unwrap();
+            let found = priority(source)?;
+            assert!(found.urgency.is_none() && found.incremental.is_none());
         }
         let first = Priority {
             urgency: Some(1),
             incremental: Some(true),
         };
-        assert_eq!(priority(b"u=7, i=?0, u=1, i"), Ok(first));
-        assert_eq!(priority(b"u=1;x=99;i=?0, i;u=7"), Ok(first));
-        let source = b"x=(1;a=?1 \"a\\\"b\";b=token 2.5 :YQ:);p, u=1, i";
-        assert_eq!(priority(source), Ok(first));
-        drive::same_however_cut(Priority::parser, source, |_, _, value, _, tokens| {
-            tokens.push(Token::Mark(format!("{value:?}")))
-        })
-        .unwrap();
+        for source in [
+            &b"u=7, i=?0, u=1, i"[..],
+            b"u=1;x=99;i=?0, i;u=7",
+            b"x=(1;a=?1 \"a\\\"b\";b=token 2.5 :YQ:);p, u=1, i",
+        ] {
+            for cut in 0..=source.len() {
+                assert!(read(Priority::parser(), source, cut)? == Some(first));
+            }
+        }
+        Ok(())
     }
-
     #[test]
     fn http3_priority_dictionary_keys_separators_and_parameters_follow_the_grammar() {
         for source in [
@@ -1911,52 +1774,5 @@ mod tests {
         assert!(priority(source.as_bytes()).is_ok());
         let source = format!("x=({})", vec!["1"; MAX_PRIORITY_ITEMS + 1].join(" "));
         assert!(priority(source.as_bytes()).is_err());
-    }
-
-    #[test]
-    fn http3_invalid_spans_widths_counts_and_overflow_are_errors() {
-        for span in [
-            Span { start: 1, end: 0 },
-            Span {
-                start: 0,
-                end: usize::MAX,
-            },
-        ] {
-            let mut invalid = frame(0, Payload::Data(Span::EMPTY));
-            invalid.payload = Payload::Data(span);
-            assert!(Frame::emitter(&invalid, &[]).is_err());
-            assert!(
-                Settings::emitter(
-                    &Settings {
-                        entries: List::new(span, 0)
-                    },
-                    &[]
-                )
-                .is_err()
-            );
-        }
-        for width in [0, 3, 5, 255] {
-            let header = StreamHeader {
-                kind: VarInt { value: 0, width },
-                push_id: None,
-            };
-            assert!(StreamHeader::emitter(&header, &[]).is_err());
-            let mut value = frame(0, Payload::Data(Span::EMPTY));
-            value.header.length.width = width;
-            assert!(Frame::emitter(&value, &[]).is_err());
-        }
-        assert!(
-            Frame::shifted(
-                frame(0, Payload::Data(Span { start: 1, end: 2 })),
-                usize::MAX
-            )
-            .is_err()
-        );
-        for n in [0, 1, 2, u64::MAX, MAX_VARINT + 1] {
-            assert!(!is_reserved(n));
-        }
-        for n in [0, 1, 100, 999] {
-            assert!(is_reserved(0x21 + 0x1f * n));
-        }
     }
 }

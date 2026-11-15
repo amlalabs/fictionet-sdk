@@ -36,22 +36,46 @@ inductive fictionet_codec.error.Flaw where
 | Size : fictionet_codec.error.Flaw
 
 /-- [fictionet_codec::parse::Fed]
-    Source: 'codec/src/parse.rs', lines 34:0-34:15
+    Source: 'codec/src/parse.rs', lines 10:0-10:15
     Name pattern: [fictionet_codec::parse::Fed]
     Visibility: public -/
-@[discriminant u8, rust_type "fictionet_codec::parse::Fed"]
+@[discriminant isize, rust_type "fictionet_codec::parse::Fed"]
 inductive fictionet_codec.parse.Fed (T : Type _) where
-| Nothing : fictionet_codec.parse.Fed T
 | More : T → fictionet_codec.parse.Fed T
 | Last : T → fictionet_codec.parse.Fed T
 
+/-- [fictionet_core::Time]
+    Source: 'core/src/lib.rs', lines 16:0-16:15
+    Name pattern: [fictionet_core::Time]
+    Visibility: public -/
+@[reducible, rust_type "fictionet_core::Time"]
+def fictionet_core.Time := Std.U64
+
+/-- Trait declaration: [fictionet_core::Source]
+    Source: 'core/src/lib.rs', lines 19:0-19:19
+    Name pattern: [fictionet_core::Source]
+    Visibility: public -/
+@[rust_trait "fictionet_core::Source"]
+structure fictionet_core.Source (Self : Type _) (T : Type _) where
+  next : Self → Result ((Option T) × Self)
+
+/-- Trait declaration: [fictionet_core::SM]
+    Source: 'core/src/lib.rs', lines 24:0-24:15
+    Name pattern: [fictionet_core::SM]
+    Visibility: public -/
+@[rust_trait "fictionet_core::SM"]
+structure fictionet_core.SM (Self : Type _) (T : Type _) where
+  step : forall {I : Type} (SourceInst : fictionet_core.Source I T), Self →
+    fictionet_core.Time → I → Result ((Option fictionet_core.Time) × Self
+    × I)
+
 /-- [fictionet_protocols::prefix_int::MAX_BYTES]
-    Source: 'protocols/src/prefix_int.rs', lines 19:0-19:32
+    Source: 'protocols/src/prefix_int.rs', lines 9:0-9:32
     Visibility: public -/
 @[global_simps, irreducible] def prefix_int.MAX_BYTES : Std.Usize := 11#usize
 
 /-- [fictionet_protocols::prefix_int::Error]
-    Source: 'protocols/src/prefix_int.rs', lines 23:0-31:1
+    Source: 'protocols/src/prefix_int.rs', lines 12:0-16:1
     Visibility: public -/
 @[discriminant isize]
 inductive prefix_int.Error where
@@ -60,14 +84,14 @@ inductive prefix_int.Error where
 | Flags : prefix_int.Error
 
 /-- [fictionet_protocols::prefix_int::{impl core::clone::Clone for fictionet_protocols::prefix_int::Error}::clone]:
-    Source: 'protocols/src/prefix_int.rs', lines 22:9-22:14
+    Source: 'protocols/src/prefix_int.rs', lines 11:9-11:14
     Visibility: public -/
 def prefix_int.Error.Insts.CoreCloneClone.clone
   (self : prefix_int.Error) : Result prefix_int.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_protocols::prefix_int::{impl core::clone::Clone for fictionet_protocols::prefix_int::Error}]
-    Source: 'protocols/src/prefix_int.rs', lines 22:9-22:14 -/
+    Source: 'protocols/src/prefix_int.rs', lines 11:9-11:14 -/
 @[reducible]
 def prefix_int.Error.Insts.CoreCloneClone : core.clone.Clone prefix_int.Error
   := {
@@ -75,7 +99,7 @@ def prefix_int.Error.Insts.CoreCloneClone : core.clone.Clone prefix_int.Error
 }
 
 /-- Trait implementation: [fictionet_protocols::prefix_int::{impl core::marker::Copy for fictionet_protocols::prefix_int::Error}]
-    Source: 'protocols/src/prefix_int.rs', lines 22:16-22:20 -/
+    Source: 'protocols/src/prefix_int.rs', lines 11:16-11:20 -/
 @[reducible]
 def prefix_int.Error.Insts.CoreMarkerCopy : core.marker.Copy prefix_int.Error
   := {
@@ -83,14 +107,14 @@ def prefix_int.Error.Insts.CoreMarkerCopy : core.marker.Copy prefix_int.Error
 }
 
 /-- Trait implementation: [fictionet_protocols::prefix_int::{impl core::marker::StructuralPartialEq for fictionet_protocols::prefix_int::Error}]
-    Source: 'protocols/src/prefix_int.rs', lines 22:29-22:38 -/
+    Source: 'protocols/src/prefix_int.rs', lines 11:29-11:38 -/
 @[reducible]
 def prefix_int.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq prefix_int.Error := {
 }
 
 /-- [fictionet_protocols::prefix_int::{impl core::cmp::PartialEq<fictionet_protocols::prefix_int::Error> for fictionet_protocols::prefix_int::Error}::eq]:
-    Source: 'protocols/src/prefix_int.rs', lines 22:29-22:38
+    Source: 'protocols/src/prefix_int.rs', lines 11:29-11:38
     Visibility: public -/
 def prefix_int.Error.Insts.CoreCmpPartialEqError.eq
   (self : prefix_int.Error) (other : prefix_int.Error) : Result Bool := do
@@ -99,7 +123,7 @@ def prefix_int.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_protocols::prefix_int::{impl core::cmp::PartialEq<fictionet_protocols::prefix_int::Error> for fictionet_protocols::prefix_int::Error}]
-    Source: 'protocols/src/prefix_int.rs', lines 22:29-22:38 -/
+    Source: 'protocols/src/prefix_int.rs', lines 11:29-11:38 -/
 @[reducible]
 def prefix_int.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   prefix_int.Error prefix_int.Error := {
@@ -107,7 +131,7 @@ def prefix_int.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_protocols::prefix_int::{impl core::cmp::Eq for fictionet_protocols::prefix_int::Error}]
-    Source: 'protocols/src/prefix_int.rs', lines 22:40-22:42 -/
+    Source: 'protocols/src/prefix_int.rs', lines 11:40-11:42 -/
 @[reducible]
 impl_def prefix_int.Error.Insts.CoreCmpEq : core.cmp.Eq prefix_int.Error := {
   partialEqInst := prefix_int.Error.Insts.CoreCmpPartialEqError
@@ -116,7 +140,7 @@ impl_def prefix_int.Error.Insts.CoreCmpEq : core.cmp.Eq prefix_int.Error := {
 }
 
 /-- [fictionet_protocols::prefix_int::mask]:
-    Source: 'protocols/src/prefix_int.rs', lines 35:0-41:1 -/
+    Source: 'protocols/src/prefix_int.rs', lines 18:0-24:1 -/
 def prefix_int.mask («prefix» : Std.U8) : Result Std.U8 := do
   match «prefix» with
   | 0#uscalar => ok 1#u8
@@ -131,23 +155,25 @@ def prefix_int.mask («prefix» : Std.U8) : Result Std.U8 := do
     else ok 255#u8
 
 /-- [fictionet_protocols::prefix_int::Integer]
-    Source: 'protocols/src/prefix_int.rs', lines 45:0-52:1
+    Source: 'protocols/src/prefix_int.rs', lines 28:0-34:1
     Visibility: public -/
 structure prefix_int.Integer where
   «prefix» : Std.U8
   value : Std.U64
   shift : Option Std.U8
   given : Bool
+  out : Option (core.result.Result (fictionet_codec.parse.Fed Std.U64)
+    prefix_int.Error)
 
 /-- [fictionet_protocols::prefix_int::{impl core::clone::Clone for fictionet_protocols::prefix_int::Integer}::clone]:
-    Source: 'protocols/src/prefix_int.rs', lines 44:9-44:14
+    Source: 'protocols/src/prefix_int.rs', lines 27:9-27:14
     Visibility: public -/
 def prefix_int.Integer.Insts.CoreCloneClone.clone
   (self : prefix_int.Integer) : Result prefix_int.Integer := do
   ok self
 
 /-- Trait implementation: [fictionet_protocols::prefix_int::{impl core::clone::Clone for fictionet_protocols::prefix_int::Integer}]
-    Source: 'protocols/src/prefix_int.rs', lines 44:9-44:14 -/
+    Source: 'protocols/src/prefix_int.rs', lines 27:9-27:14 -/
 @[reducible]
 def prefix_int.Integer.Insts.CoreCloneClone : core.clone.Clone
   prefix_int.Integer := {
@@ -155,7 +181,7 @@ def prefix_int.Integer.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_protocols::prefix_int::{impl core::marker::Copy for fictionet_protocols::prefix_int::Integer}]
-    Source: 'protocols/src/prefix_int.rs', lines 44:16-44:20 -/
+    Source: 'protocols/src/prefix_int.rs', lines 27:16-27:20 -/
 @[reducible]
 def prefix_int.Integer.Insts.CoreMarkerCopy : core.marker.Copy
   prefix_int.Integer := {
@@ -163,14 +189,14 @@ def prefix_int.Integer.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::Integer}::new]:
-    Source: 'protocols/src/prefix_int.rs', lines 56:4-63:5
+    Source: 'protocols/src/prefix_int.rs', lines 37:4-45:5
     Visibility: public -/
 def prefix_int.Integer.new
   («prefix» : Std.U8) : Result prefix_int.Integer := do
-  ok { «prefix», value := 0#u64, shift := none, given := false }
+  ok { «prefix», value := 0#u64, shift := none, given := false, out := none }
 
 /-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::Integer}::take]:
-    Source: 'protocols/src/prefix_int.rs', lines 68:4-102:5 -/
+    Source: 'protocols/src/prefix_int.rs', lines 47:4-77:5 -/
 def prefix_int.Integer.take
   (self : prefix_int.Integer) (byte : Std.U8) :
   Result ((core.result.Result (Option Std.U64) prefix_int.Error) ×
@@ -211,86 +237,123 @@ def prefix_int.Integer.take
             ok (core.result.Result.Ok none,
               { self with value, shift := (some i3) })
 
-/-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::Integer}::read]: loop body 0:
-    Source: 'protocols/src/prefix_int.rs', lines 112:8-119:5 -/
+/-- [fictionet_protocols::prefix_int::{impl fictionet_core::SM<u8> for fictionet_protocols::prefix_int::Integer}::step]: loop body 0:
+    Source: 'protocols/src/prefix_int.rs', lines 86:8-100:9
+    Visibility: public -/
 @[rust_loop_body]
-def prefix_int.Integer.read_loop.body
-  (iter : core.slice.iter.Iter Std.U8) (self : prefix_int.Integer)
-  (used : Std.Usize) :
-  Result (ControlFlow ((core.slice.iter.Iter Std.U8) × prefix_int.Integer ×
-    Std.Usize) ((core.result.Result (Std.Usize × (fictionet_codec.parse.Fed
-    Std.U64)) prefix_int.Error) × prefix_int.Integer))
+def prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop.body
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (self : prefix_int.Integer) (did : Bool) :
+  Result (ControlFlow (I × prefix_int.Integer × Bool) (prefix_int.Integer ×
+    I × Bool))
   := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
   match o with
-  | none =>
-    ok (done (core.result.Result.Ok (used, fictionet_codec.parse.Fed.Nothing),
-      self))
+  | none => ok (done (self, inputs1, did))
   | some byte =>
-    let used1 ← lift (core.num.Usize.saturating_add used 1#usize)
     let (r, self1) ← prefix_int.Integer.take self byte
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      match val with
-      | none => ok (cont (iter1, self1, used1))
+    match r with
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none => ok (cont (inputs1, self1, true))
       | some value =>
-        ok (done (core.result.Result.Ok (used1, fictionet_codec.parse.Fed.Last
-          value), self1))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (Std.Usize × (fictionet_codec.parse.Fed Std.U64))
-          (core.convert.FromSame prefix_int.Error) residual
-      ok (done (r1, self1))
+        ok (done
+          ({
+             self1
+               with
+               out :=
+                 (some
+                   (core.result.Result.Ok
+                   (fictionet_codec.parse.Fed.Last
+                   value)))
+           }, inputs1, true))
+    | core.result.Result.Err error =>
+      ok (done
+        ({
+           self1
+             with
+             given := true, out := (some (core.result.Result.Err error))
+         }, inputs1, true))
 
-/-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::Integer}::read]: loop 0:
-    Source: 'protocols/src/prefix_int.rs', lines 112:8-119:5 -/
+/-- [fictionet_protocols::prefix_int::{impl fictionet_core::SM<u8> for fictionet_protocols::prefix_int::Integer}::step]: loop 0:
+    Source: 'protocols/src/prefix_int.rs', lines 86:8-100:9
+    Visibility: public -/
 @[rust_loop]
-def prefix_int.Integer.read_loop
-  (iter : core.slice.iter.Iter Std.U8) (self : prefix_int.Integer)
-  (used : Std.Usize) :
-  Result ((core.result.Result (Std.Usize × (fictionet_codec.parse.Fed
-    Std.U64)) prefix_int.Error) × prefix_int.Integer)
+def prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (self : prefix_int.Integer) (did : Bool) :
+  Result (prefix_int.Integer × I × Bool)
   := do
   loop
-    (fun (iter1, self1, used1) => prefix_int.Integer.read_loop.body iter1 self1
-      used1)
-    (iter, self, used)
+    (fun (inputs1, self1, did1) =>
+      prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop.body
+      fictionet_coreSourceIU8Inst inputs1 self1 did1)
+    (inputs, self, did)
 
-/-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::Integer}::read]:
-    Source: 'protocols/src/prefix_int.rs', lines 107:4-119:5 -/
-def prefix_int.Integer.read
-  (self : prefix_int.Integer) (input : Slice Std.U8) :
-  Result ((core.result.Result (Std.Usize × (fictionet_codec.parse.Fed
-    Std.U64)) prefix_int.Error) × prefix_int.Integer)
+/-- [fictionet_protocols::prefix_int::{impl fictionet_core::SM<u8> for fictionet_protocols::prefix_int::Integer}::step]:
+    Source: 'protocols/src/prefix_int.rs', lines 81:4-102:5
+    Visibility: public -/
+def prefix_int.Integer.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (self : prefix_int.Integer) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × prefix_int.Integer × I)
   := do
   if self.given
-  then
-    ok (core.result.Result.Ok (0#usize, fictionet_codec.parse.Fed.Nothing),
-      self)
+  then ok (none, self, inputs)
   else
-    let iter ←
-      SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-        input
-    prefix_int.Integer.read_loop iter self 0#usize
+    let (self1, inputs1, did) ←
+      prefix_int.Integer.Insts.Fictionet_coreSMU8.step_loop
+        fictionet_coreSourceIU8Inst inputs self false
+    if did
+    then ok (some now, self1, inputs1)
+    else ok (none, self1, inputs1)
+
+/-- Trait implementation: [fictionet_protocols::prefix_int::{impl fictionet_core::SM<u8> for fictionet_protocols::prefix_int::Integer}]
+    Source: 'protocols/src/prefix_int.rs', lines 80:0-103:1 -/
+@[reducible]
+def prefix_int.Integer.Insts.Fictionet_coreSMU8 : fictionet_core.SM
+  prefix_int.Integer Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => prefix_int.Integer.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [fictionet_protocols::prefix_int::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<u64>, fictionet_protocols::prefix_int::Error>> for fictionet_protocols::prefix_int::Integer}::next]:
+    Source: 'protocols/src/prefix_int.rs', lines 106:4-108:5
+    Visibility: public -/
+def prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
+  (self : prefix_int.Integer) :
+  Result ((Option (core.result.Result (fictionet_codec.parse.Fed Std.U64)
+    prefix_int.Error)) × prefix_int.Integer)
+  := do
+  let (o, o1) := core.option.Option.take self.out
+  ok (o, { self with out := o1 })
+
+/-- Trait implementation: [fictionet_protocols::prefix_int::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<u64>, fictionet_protocols::prefix_int::Error>> for fictionet_protocols::prefix_int::Integer}]
+    Source: 'protocols/src/prefix_int.rs', lines 105:0-109:1 -/
+@[reducible]
+def prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error :
+  fictionet_core.Source prefix_int.Integer (core.result.Result
+  (fictionet_codec.parse.Fed Std.U64) prefix_int.Error) := {
+  next := prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
+}
 
 /-- [fictionet_protocols::prefix_int::PutInteger]
-    Source: 'protocols/src/prefix_int.rs', lines 158:0-164:1
+    Source: 'protocols/src/prefix_int.rs', lines 135:0-138:1
     Visibility: public -/
 structure prefix_int.PutInteger where
   first : Option Std.U8
   rest : Option Std.U64
 
 /-- [fictionet_protocols::prefix_int::{impl core::clone::Clone for fictionet_protocols::prefix_int::PutInteger}::clone]:
-    Source: 'protocols/src/prefix_int.rs', lines 157:9-157:14
+    Source: 'protocols/src/prefix_int.rs', lines 134:9-134:14
     Visibility: public -/
 def prefix_int.PutInteger.Insts.CoreCloneClone.clone
   (self : prefix_int.PutInteger) : Result prefix_int.PutInteger := do
   ok self
 
 /-- Trait implementation: [fictionet_protocols::prefix_int::{impl core::clone::Clone for fictionet_protocols::prefix_int::PutInteger}]
-    Source: 'protocols/src/prefix_int.rs', lines 157:9-157:14 -/
+    Source: 'protocols/src/prefix_int.rs', lines 134:9-134:14 -/
 @[reducible]
 def prefix_int.PutInteger.Insts.CoreCloneClone : core.clone.Clone
   prefix_int.PutInteger := {
@@ -298,7 +361,7 @@ def prefix_int.PutInteger.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_protocols::prefix_int::{impl core::marker::Copy for fictionet_protocols::prefix_int::PutInteger}]
-    Source: 'protocols/src/prefix_int.rs', lines 157:16-157:20 -/
+    Source: 'protocols/src/prefix_int.rs', lines 134:16-134:20 -/
 @[reducible]
 def prefix_int.PutInteger.Insts.CoreMarkerCopy : core.marker.Copy
   prefix_int.PutInteger := {
@@ -306,7 +369,7 @@ def prefix_int.PutInteger.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::PutInteger}::new]:
-    Source: 'protocols/src/prefix_int.rs', lines 169:4-185:5
+    Source: 'protocols/src/prefix_int.rs', lines 141:4-157:5
     Visibility: public -/
 def prefix_int.PutInteger.new
   («prefix» : Std.U8) (flags : Std.U8) (value : Std.U64) :
@@ -330,7 +393,7 @@ def prefix_int.PutInteger.new
       ok (core.result.Result.Ok { first := (some i2), rest := (some i4) })
 
 /-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::PutInteger}::size]: loop body 0:
-    Source: 'protocols/src/prefix_int.rs', lines 196:8-199:9
+    Source: 'protocols/src/prefix_int.rs', lines 165:8-168:9
     Visibility: public -/
 @[rust_loop_body]
 def prefix_int.PutInteger.size_loop.body
@@ -345,7 +408,7 @@ def prefix_int.PutInteger.size_loop.body
   else ok (done size)
 
 /-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::PutInteger}::size]: loop 0:
-    Source: 'protocols/src/prefix_int.rs', lines 196:8-199:9
+    Source: 'protocols/src/prefix_int.rs', lines 165:8-168:9
     Visibility: public -/
 @[rust_loop]
 def prefix_int.PutInteger.size_loop
@@ -355,7 +418,7 @@ def prefix_int.PutInteger.size_loop
     (rest, size)
 
 /-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::PutInteger}::size]:
-    Source: 'protocols/src/prefix_int.rs', lines 189:4-201:5
+    Source: 'protocols/src/prefix_int.rs', lines 158:4-170:5
     Visibility: public -/
 def prefix_int.PutInteger.size
   («prefix» : Std.U8) (value : Std.U64) : Result Std.Usize := do
@@ -368,7 +431,7 @@ def prefix_int.PutInteger.size
     prefix_int.PutInteger.size_loop rest 2#usize
 
 /-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::PutInteger}::next]:
-    Source: 'protocols/src/prefix_int.rs', lines 205:4-220:5 -/
+    Source: 'protocols/src/prefix_int.rs', lines 171:4-186:5 -/
 def prefix_int.PutInteger.next
   (self : prefix_int.PutInteger) :
   Result ((Option Std.U8) × prefix_int.PutInteger)
@@ -391,76 +454,29 @@ def prefix_int.PutInteger.next
         ok (some i, { first := o1, rest := none })
   | some _ => ok (o, { self with first := o1 })
 
-/-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::PutInteger}::write]: loop body 0:
-    Source: 'protocols/src/prefix_int.rs', lines 227:8-233:9 -/
-@[rust_loop_body]
-def prefix_int.PutInteger.write_loop.body
-  (self : prefix_int.PutInteger) (out : Slice Std.U8) (written : Std.Usize) :
-  Result (ControlFlow (prefix_int.PutInteger × (Slice Std.U8) × Std.Usize)
-    (prefix_int.PutInteger × (Slice Std.U8) × Std.Usize))
-  := do
-  let i := Slice.len out
-  if written < i
-  then
-    let (o, self1) ← prefix_int.PutInteger.next self
-    match o with
-    | none => ok (done (self1, out, written))
-    | some byte =>
-      let s ← Slice.update out written byte
-      let written1 ← lift (core.num.Usize.saturating_add written 1#usize)
-      ok (cont (self1, s, written1))
-  else ok (done (self, out, written))
-
-/-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::PutInteger}::write]: loop 0:
-    Source: 'protocols/src/prefix_int.rs', lines 227:8-233:9 -/
-@[rust_loop]
-def prefix_int.PutInteger.write_loop
-  (self : prefix_int.PutInteger) (out : Slice Std.U8) (written : Std.Usize) :
-  Result (prefix_int.PutInteger × (Slice Std.U8) × Std.Usize)
-  := do
-  loop
-    (fun (self1, out1, written1) => prefix_int.PutInteger.write_loop.body self1
-      out1 written1)
-    (self, out, written)
-
-/-- [fictionet_protocols::prefix_int::{fictionet_protocols::prefix_int::PutInteger}::write]:
-    Source: 'protocols/src/prefix_int.rs', lines 225:4-235:5 -/
-def prefix_int.PutInteger.write
-  (self : prefix_int.PutInteger) (out : Slice Std.U8) :
-  Result ((Std.Usize × Bool) × prefix_int.PutInteger × (Slice Std.U8))
-  := do
-  let (self1, out1, written) ←
-    prefix_int.PutInteger.write_loop self out 0#usize
-  let b := core.option.Option.is_none self1.first
-  if b
-  then
-    let b1 := core.option.Option.is_none self1.rest
-    ok ((written, b1), self1, out1)
-  else ok ((written, false), self1, out1)
-
 /-- [fictionet_protocols::quic::MAX_VARINT]
-    Source: 'protocols/src/quic.rs', lines 16:0-16:42
+    Source: 'protocols/src/quic.rs', lines 17:0-17:42
     Visibility: public -/
 @[global_simps, irreducible]
 def quic.MAX_VARINT : Result Std.U64 := do let i ← 1#u64 <<< 62#i32
                                            i - 1#u64
 
 /-- [fictionet_protocols::quic::varint::VarInt]
-    Source: 'protocols/src/quic.rs', lines 93:4-96:5
+    Source: 'protocols/src/quic.rs', lines 96:4-99:5
     Visibility: public -/
 structure quic.varint.VarInt where
   value : Std.U64
   width : Std.U8
 
 /-- [fictionet_protocols::quic::varint::{impl core::clone::Clone for fictionet_protocols::quic::varint::VarInt}::clone]:
-    Source: 'protocols/src/quic.rs', lines 92:13-92:18
+    Source: 'protocols/src/quic.rs', lines 95:13-95:18
     Visibility: public -/
 def quic.varint.VarInt.Insts.CoreCloneClone.clone
   (self : quic.varint.VarInt) : Result quic.varint.VarInt := do
   ok self
 
 /-- Trait implementation: [fictionet_protocols::quic::varint::{impl core::clone::Clone for fictionet_protocols::quic::varint::VarInt}]
-    Source: 'protocols/src/quic.rs', lines 92:13-92:18 -/
+    Source: 'protocols/src/quic.rs', lines 95:13-95:18 -/
 @[reducible]
 def quic.varint.VarInt.Insts.CoreCloneClone : core.clone.Clone
   quic.varint.VarInt := {
@@ -468,7 +484,7 @@ def quic.varint.VarInt.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_protocols::quic::varint::{impl core::marker::Copy for fictionet_protocols::quic::varint::VarInt}]
-    Source: 'protocols/src/quic.rs', lines 92:20-92:24 -/
+    Source: 'protocols/src/quic.rs', lines 95:20-95:24 -/
 @[reducible]
 def quic.varint.VarInt.Insts.CoreMarkerCopy : core.marker.Copy
   quic.varint.VarInt := {
@@ -476,14 +492,14 @@ def quic.varint.VarInt.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_protocols::quic::varint::{impl core::marker::StructuralPartialEq for fictionet_protocols::quic::varint::VarInt}]
-    Source: 'protocols/src/quic.rs', lines 92:33-92:42 -/
+    Source: 'protocols/src/quic.rs', lines 95:33-95:42 -/
 @[reducible]
 def quic.varint.VarInt.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.varint.VarInt := {
 }
 
 /-- [fictionet_protocols::quic::varint::{impl core::cmp::PartialEq<fictionet_protocols::quic::varint::VarInt> for fictionet_protocols::quic::varint::VarInt}::eq]:
-    Source: 'protocols/src/quic.rs', lines 92:33-92:42
+    Source: 'protocols/src/quic.rs', lines 95:33-95:42
     Visibility: public -/
 def quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq
   (self : quic.varint.VarInt) (other : quic.varint.VarInt) : Result Bool := do
@@ -492,7 +508,7 @@ def quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq
   else ok false
 
 /-- Trait implementation: [fictionet_protocols::quic::varint::{impl core::cmp::PartialEq<fictionet_protocols::quic::varint::VarInt> for fictionet_protocols::quic::varint::VarInt}]
-    Source: 'protocols/src/quic.rs', lines 92:33-92:42 -/
+    Source: 'protocols/src/quic.rs', lines 95:33-95:42 -/
 @[reducible]
 def quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt : core.cmp.PartialEq
   quic.varint.VarInt quic.varint.VarInt := {
@@ -500,14 +516,14 @@ def quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt : core.cmp.PartialEq
 }
 
 /-- [fictionet_protocols::quic::varint::{impl core::cmp::Eq for fictionet_protocols::quic::varint::VarInt}::assert_fields_are_eq]:
-    Source: 'protocols/src/quic.rs', lines 92:44-92:46
+    Source: 'protocols/src/quic.rs', lines 95:44-95:46
     Visibility: public -/
 def quic.varint.VarInt.Insts.CoreCmpEq.assert_fields_are_eq
   (self : quic.varint.VarInt) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_protocols::quic::varint::{impl core::cmp::Eq for fictionet_protocols::quic::varint::VarInt}]
-    Source: 'protocols/src/quic.rs', lines 92:44-92:46 -/
+    Source: 'protocols/src/quic.rs', lines 95:44-95:46 -/
 @[reducible]
 def quic.varint.VarInt.Insts.CoreCmpEq : core.cmp.Eq quic.varint.VarInt := {
   partialEqInst := quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt
@@ -516,7 +532,7 @@ def quic.varint.VarInt.Insts.CoreCmpEq : core.cmp.Eq quic.varint.VarInt := {
 }
 
 /-- [fictionet_protocols::quic::varint::varint_len]:
-    Source: 'protocols/src/quic.rs', lines 98:4-106:5
+    Source: 'protocols/src/quic.rs', lines 101:4-109:5
     Visibility: public -/
 def quic.varint.varint_len (value : Std.U64) : Result (Option Std.Usize) := do
   if 0#u64 <= value
@@ -611,7 +627,7 @@ def quic.varint.varint_len (value : Std.U64) : Result (Option Std.Usize) := do
         else ok none
 
 /-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::VarInt}::new]:
-    Source: 'protocols/src/quic.rs', lines 110:8-115:9
+    Source: 'protocols/src/quic.rs', lines 113:8-118:9
     Visibility: public -/
 def quic.varint.VarInt.new
   (value : Std.U64) :
@@ -630,7 +646,7 @@ def quic.varint.VarInt.new
       residual
 
 /-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::VarInt}::valid]:
-    Source: 'protocols/src/quic.rs', lines 119:8-127:9 -/
+    Source: 'protocols/src/quic.rs', lines 122:8-130:9 -/
 def quic.varint.VarInt.valid (self : quic.varint.VarInt) : Result Bool := do
   match self.width with
   | 1#uscalar => let i ← 1#u64 <<< 6#i32
@@ -644,23 +660,25 @@ def quic.varint.VarInt.valid (self : quic.varint.VarInt) : Result Bool := do
   | _ => ok false
 
 /-- [fictionet_protocols::quic::varint::Integer]
-    Source: 'protocols/src/quic.rs', lines 140:4-145:5
+    Source: 'protocols/src/quic.rs', lines 143:4-149:5
     Visibility: public -/
 structure quic.varint.Integer where
   value : Std.U64
   «have» : Std.U8
   width : Std.U8
   given : Bool
+  out : Option (core.result.Result (fictionet_codec.parse.Fed
+    quic.varint.VarInt) fictionet_codec.error.Flaw)
 
 /-- [fictionet_protocols::quic::varint::{impl core::clone::Clone for fictionet_protocols::quic::varint::Integer}::clone]:
-    Source: 'protocols/src/quic.rs', lines 139:13-139:18
+    Source: 'protocols/src/quic.rs', lines 142:13-142:18
     Visibility: public -/
 def quic.varint.Integer.Insts.CoreCloneClone.clone
   (self : quic.varint.Integer) : Result quic.varint.Integer := do
   ok self
 
 /-- Trait implementation: [fictionet_protocols::quic::varint::{impl core::clone::Clone for fictionet_protocols::quic::varint::Integer}]
-    Source: 'protocols/src/quic.rs', lines 139:13-139:18 -/
+    Source: 'protocols/src/quic.rs', lines 142:13-142:18 -/
 @[reducible]
 def quic.varint.Integer.Insts.CoreCloneClone : core.clone.Clone
   quic.varint.Integer := {
@@ -668,7 +686,7 @@ def quic.varint.Integer.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_protocols::quic::varint::{impl core::marker::Copy for fictionet_protocols::quic::varint::Integer}]
-    Source: 'protocols/src/quic.rs', lines 139:20-139:24 -/
+    Source: 'protocols/src/quic.rs', lines 142:20-142:24 -/
 @[reducible]
 def quic.varint.Integer.Insts.CoreMarkerCopy : core.marker.Copy
   quic.varint.Integer := {
@@ -676,21 +694,21 @@ def quic.varint.Integer.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_protocols::quic::varint::{impl core::default::Default for fictionet_protocols::quic::varint::Integer}::default]:
-    Source: 'protocols/src/quic.rs', lines 139:33-139:40
+    Source: 'protocols/src/quic.rs', lines 152:8-160:9
     Visibility: public -/
 def quic.varint.Integer.Insts.CoreDefaultDefault.default
   : Result quic.varint.Integer := do
-  let b ← core.default.DefaultBool.default
   ok
     {
-      value := (core.default.DefaultU64.default),
-      «have» := (core.default.DefaultU8.default),
-      width := (core.default.DefaultU8.default),
-      given := b
+      value := 0#u64,
+      «have» := 0#u8,
+      width := 0#u8,
+      given := false,
+      out := none
     }
 
 /-- Trait implementation: [fictionet_protocols::quic::varint::{impl core::default::Default for fictionet_protocols::quic::varint::Integer}]
-    Source: 'protocols/src/quic.rs', lines 139:33-139:40 -/
+    Source: 'protocols/src/quic.rs', lines 151:4-161:5 -/
 @[reducible]
 def quic.varint.Integer.Insts.CoreDefaultDefault : core.default.Default
   quic.varint.Integer := {
@@ -698,7 +716,7 @@ def quic.varint.Integer.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::Integer}::take]:
-    Source: 'protocols/src/quic.rs', lines 151:8-167:9 -/
+    Source: 'protocols/src/quic.rs', lines 167:8-183:9 -/
 def quic.varint.Integer.take
   (self : quic.varint.Integer) (byte : Std.U8) :
   Result ((Option quic.varint.VarInt) × quic.varint.Integer)
@@ -723,68 +741,131 @@ def quic.varint.Integer.take
   then ok (none, { self with value := i, «have» := i2, width := i1 })
   else
     ok (some { value := i, width := i1 },
-      { value := i, «have» := i2, width := i1, given := true })
+      { self with value := i, «have» := i2, width := i1, given := true })
 
-/-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::Integer}::read]: loop body 0:
-    Source: 'protocols/src/quic.rs', lines 177:12-184:9 -/
-@[rust_loop_body]
-def quic.varint.Integer.read_loop.body
-  (iter : core.slice.iter.Iter Std.U8) (self : quic.varint.Integer)
-  (used : Std.Usize) :
-  Result (ControlFlow ((core.slice.iter.Iter Std.U8) × quic.varint.Integer ×
-    Std.Usize) (Std.Usize × (fictionet_codec.parse.Fed quic.varint.VarInt) ×
-    quic.varint.Integer))
+/-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::Integer}::byte]:
+    Source: 'protocols/src/quic.rs', lines 185:8-187:9 -/
+def quic.varint.Integer.byte
+  (self : quic.varint.Integer) (byte : Std.U8) :
+  Result ((core.result.Result (Option quic.varint.VarInt)
+    fictionet_codec.error.Flaw) × quic.varint.Integer)
   := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
-  match o with
-  | none => ok (done (used, fictionet_codec.parse.Fed.Nothing, self))
-  | some byte =>
-    let used1 ← lift (core.num.Usize.saturating_add used 1#usize)
-    let (o1, self1) ← quic.varint.Integer.take self byte
-    match o1 with
-    | none => ok (cont (iter1, self1, used1))
-    | some found =>
-      ok (done (used1, fictionet_codec.parse.Fed.Last found, self1))
+  let (o, self1) ← quic.varint.Integer.take self byte
+  ok (core.result.Result.Ok o, self1)
 
-/-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::Integer}::read]: loop 0:
-    Source: 'protocols/src/quic.rs', lines 177:12-184:9 -/
+/-- [fictionet_protocols::quic::varint::{impl fictionet_core::SM<u8> for fictionet_protocols::quic::varint::Integer}::step]: loop body 0:
+    Source: 'protocols/src/quic.rs', lines 196:12-211:13
+    Visibility: public -/
+@[rust_loop_body]
+def quic.varint.Integer.Insts.Fictionet_coreSMU8.step_loop.body
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (self : quic.varint.Integer) (did : Bool) :
+  Result (ControlFlow (I × quic.varint.Integer × Bool) (quic.varint.Integer
+    × I × Bool))
+  := do
+  let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
+  match o with
+  | none => ok (done (self, inputs1, did))
+  | some byte =>
+    let (r, self1) ← quic.varint.Integer.byte self byte
+    match r with
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none => ok (cont (inputs1, self1, true))
+      | some value =>
+        ok (done
+          ({
+             self1
+               with
+               given := true,
+               out :=
+                 (some
+                   (core.result.Result.Ok
+                   (fictionet_codec.parse.Fed.Last
+                   value)))
+           }, inputs1, true))
+    | core.result.Result.Err error =>
+      ok (done
+        ({
+           self1
+             with
+             given := true, out := (some (core.result.Result.Err error))
+         }, inputs1, true))
+
+/-- [fictionet_protocols::quic::varint::{impl fictionet_core::SM<u8> for fictionet_protocols::quic::varint::Integer}::step]: loop 0:
+    Source: 'protocols/src/quic.rs', lines 196:12-211:13
+    Visibility: public -/
 @[rust_loop]
-def quic.varint.Integer.read_loop
-  (iter : core.slice.iter.Iter Std.U8) (self : quic.varint.Integer)
-  (used : Std.Usize) :
-  Result (Std.Usize × (fictionet_codec.parse.Fed quic.varint.VarInt) ×
-    quic.varint.Integer)
+def quic.varint.Integer.Insts.Fictionet_coreSMU8.step_loop
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (self : quic.varint.Integer) (did : Bool) :
+  Result (quic.varint.Integer × I × Bool)
   := do
   loop
-    (fun (iter1, self1, used1) => quic.varint.Integer.read_loop.body iter1
-      self1 used1)
-    (iter, self, used)
+    (fun (inputs1, self1, did1) =>
+      quic.varint.Integer.Insts.Fictionet_coreSMU8.step_loop.body
+      fictionet_coreSourceIU8Inst inputs1 self1 did1)
+    (inputs, self, did)
 
-/-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::Integer}::read]:
-    Source: 'protocols/src/quic.rs', lines 172:8-184:9 -/
-def quic.varint.Integer.read
-  (self : quic.varint.Integer) (input : Slice Std.U8) :
-  Result ((Std.Usize × (fictionet_codec.parse.Fed quic.varint.VarInt)) ×
-    quic.varint.Integer)
+/-- [fictionet_protocols::quic::varint::{impl fictionet_core::SM<u8> for fictionet_protocols::quic::varint::Integer}::step]:
+    Source: 'protocols/src/quic.rs', lines 191:8-213:9
+    Visibility: public -/
+def quic.varint.Integer.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (self : quic.varint.Integer) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × quic.varint.Integer × I)
   := do
   if self.given
-  then ok ((0#usize, fictionet_codec.parse.Fed.Nothing), self)
+  then ok (none, self, inputs)
   else
-    let iter ←
-      SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-        input
-    let (i, f, self1) ← quic.varint.Integer.read_loop iter self 0#usize
-    ok ((i, f), self1)
+    let (self1, inputs1, did) ←
+      quic.varint.Integer.Insts.Fictionet_coreSMU8.step_loop
+        fictionet_coreSourceIU8Inst inputs self false
+    if did
+    then ok (some now, self1, inputs1)
+    else ok (none, self1, inputs1)
+
+/-- Trait implementation: [fictionet_protocols::quic::varint::{impl fictionet_core::SM<u8> for fictionet_protocols::quic::varint::Integer}]
+    Source: 'protocols/src/quic.rs', lines 190:4-214:5 -/
+@[reducible]
+def quic.varint.Integer.Insts.Fictionet_coreSMU8 : fictionet_core.SM
+  quic.varint.Integer Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => quic.varint.Integer.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
+
+/-- [fictionet_protocols::quic::varint::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_protocols::quic::varint::VarInt>, fictionet_codec::error::Flaw>> for fictionet_protocols::quic::varint::Integer}::next]:
+    Source: 'protocols/src/quic.rs', lines 216:8-218:9
+    Visibility: public -/
+def quic.varint.Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw.next
+  (self : quic.varint.Integer) :
+  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
+    quic.varint.VarInt) fictionet_codec.error.Flaw)) × quic.varint.Integer)
+  := do
+  let (o, o1) := core.option.Option.take self.out
+  ok (o, { self with out := o1 })
+
+/-- Trait implementation: [fictionet_protocols::quic::varint::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_protocols::quic::varint::VarInt>, fictionet_codec::error::Flaw>> for fictionet_protocols::quic::varint::Integer}]
+    Source: 'protocols/src/quic.rs', lines 215:4-219:5 -/
+@[reducible]
+def quic.varint.Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw :
+  fictionet_core.Source quic.varint.Integer (core.result.Result
+  (fictionet_codec.parse.Fed quic.varint.VarInt) fictionet_codec.error.Flaw)
+  := {
+  next :=
+    quic.varint.Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw.next
+}
 
 /-- [fictionet_protocols::quic::varint::PutInteger]
-    Source: 'protocols/src/quic.rs', lines 216:4-221:5
+    Source: 'protocols/src/quic.rs', lines 242:4-247:5
     Visibility: public -/
 structure quic.varint.PutInteger where
   bytes : Std.U64
   left : Std.U8
 
 /-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::PutInteger}::new]:
-    Source: 'protocols/src/quic.rs', lines 226:8-240:9 -/
+    Source: 'protocols/src/quic.rs', lines 252:8-266:9 -/
 def quic.varint.PutInteger.new
   (value : quic.varint.VarInt) :
   Result (core.result.Result quic.varint.PutInteger fictionet_codec.error.Flaw)
@@ -810,7 +891,7 @@ def quic.varint.PutInteger.new
   else ok (core.result.Result.Err fictionet_codec.error.Flaw.Size)
 
 /-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::PutInteger}::next]:
-    Source: 'protocols/src/quic.rs', lines 244:8-252:9 -/
+    Source: 'protocols/src/quic.rs', lines 270:8-278:9 -/
 def quic.varint.PutInteger.next
   (self : quic.varint.PutInteger) :
   Result ((Option Std.U8) × quic.varint.PutInteger)
@@ -825,7 +906,7 @@ def quic.varint.PutInteger.next
     ok (some byte, { bytes := i2, left := i })
 
 /-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::PutInteger}::write]: loop body 0:
-    Source: 'protocols/src/quic.rs', lines 259:12-265:13 -/
+    Source: 'protocols/src/quic.rs', lines 285:12-291:13 -/
 @[rust_loop_body]
 def quic.varint.PutInteger.write_loop.body
   (self : quic.varint.PutInteger) (out : Slice Std.U8) (written : Std.Usize) :
@@ -845,7 +926,7 @@ def quic.varint.PutInteger.write_loop.body
   else ok (done (self, out, written))
 
 /-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::PutInteger}::write]: loop 0:
-    Source: 'protocols/src/quic.rs', lines 259:12-265:13 -/
+    Source: 'protocols/src/quic.rs', lines 285:12-291:13 -/
 @[rust_loop]
 def quic.varint.PutInteger.write_loop
   (self : quic.varint.PutInteger) (out : Slice Std.U8) (written : Std.Usize) :
@@ -857,7 +938,7 @@ def quic.varint.PutInteger.write_loop
     (self, out, written)
 
 /-- [fictionet_protocols::quic::varint::{fictionet_protocols::quic::varint::PutInteger}::write]:
-    Source: 'protocols/src/quic.rs', lines 257:8-267:9 -/
+    Source: 'protocols/src/quic.rs', lines 283:8-293:9 -/
 def quic.varint.PutInteger.write
   (self : quic.varint.PutInteger) (out : Slice Std.U8) :
   Result ((Std.Usize × Bool) × quic.varint.PutInteger × (Slice Std.U8))
