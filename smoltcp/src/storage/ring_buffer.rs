@@ -25,40 +25,35 @@ impl<'a> RingBuffer<'a> {
     }
 
     /// Clear the ring buffer.
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.read_at = 0;
         self.length = 0;
     }
 
     /// Return the maximum number of elements in the ring buffer.
-    pub fn capacity(&self) -> usize {
+    pub(crate) fn capacity(&self) -> usize {
         self.storage.len()
     }
 
     /// Return the current number of elements in the ring buffer.
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.length
     }
 
     /// Return the number of elements that can be added to the ring buffer.
-    pub fn window(&self) -> usize {
+    pub(crate) fn window(&self) -> usize {
         self.capacity() - self.len()
     }
 
     /// Return the largest number of elements that can be added to the buffer
-    /// without wrapping around (i.e. in a single `enqueue_many` call).
-    pub fn contiguous_window(&self) -> usize {
+    /// without wrapping around.
+    pub(crate) fn contiguous_window(&self) -> usize {
         cmp::min(self.window(), self.capacity() - self.get_idx(self.length))
     }
 
     /// Query whether the buffer is empty.
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.len() == 0
-    }
-
-    /// Query whether the buffer is full.
-    pub fn is_full(&self) -> bool {
-        self.window() == 0
     }
 
     /// Shorthand for `(self.read + idx) % self.capacity()` with an
@@ -82,7 +77,7 @@ impl<'a> RingBuffer<'a> {
     /// # Panics
     /// This function panics if the amount of elements returned by `f` is larger
     /// than the size of the slice passed into it.
-    pub fn enqueue_many_with<'b, R, F>(&'b mut self, f: F) -> (usize, R)
+    pub(crate) fn enqueue_many_with<'b, R, F>(&'b mut self, f: F) -> (usize, R)
     where
         F: FnOnce(&'b mut [u8]) -> (usize, R),
     {
@@ -100,24 +95,10 @@ impl<'a> RingBuffer<'a> {
         (size, result)
     }
 
-    /// Enqueue a slice of elements up to the given size into the buffer,
-    /// and return a reference to them.
-    ///
-    /// This function may return a slice smaller than the given size
-    /// if the free space in the buffer is not contiguous.
-    #[must_use]
-    pub fn enqueue_many(&mut self, size: usize) -> &mut [u8] {
-        self.enqueue_many_with(|buf| {
-            let size = cmp::min(size, buf.len());
-            (size, &mut buf[..size])
-        })
-        .1
-    }
-
     /// Enqueue as many elements from the given slice into the buffer as possible,
     /// and return the amount of elements that could fit.
     #[must_use]
-    pub fn enqueue_slice(&mut self, data: &[u8]) -> usize {
+    pub(crate) fn enqueue_slice(&mut self, data: &[u8]) -> usize {
         let (size_1, data) = self.enqueue_many_with(|buf| {
             let size = cmp::min(buf.len(), data.len());
             buf[..size].copy_from_slice(&data[..size]);
@@ -137,7 +118,7 @@ impl<'a> RingBuffer<'a> {
     /// # Panics
     /// This function panics if the amount of elements returned by `f` is larger
     /// than the size of the slice passed into it.
-    pub fn dequeue_many_with<'b, R, F>(&'b mut self, f: F) -> (usize, R)
+    pub(crate) fn dequeue_many_with<'b, R, F>(&'b mut self, f: F) -> (usize, R)
     where
         F: FnOnce(&'b mut [u8]) -> (usize, R),
     {
@@ -154,24 +135,10 @@ impl<'a> RingBuffer<'a> {
         (size, result)
     }
 
-    /// Dequeue a slice of elements up to the given size from the buffer,
-    /// and return a reference to them.
-    ///
-    /// This function may return a slice smaller than the given size
-    /// if the allocated space in the buffer is not contiguous.
-    #[must_use]
-    pub fn dequeue_many(&mut self, size: usize) -> &mut [u8] {
-        self.dequeue_many_with(|buf| {
-            let size = cmp::min(size, buf.len());
-            (size, &mut buf[..size])
-        })
-        .1
-    }
-
     /// Dequeue as many elements from the buffer into the given slice as possible,
     /// and return the amount of elements that could fit.
     #[must_use]
-    pub fn dequeue_slice(&mut self, data: &mut [u8]) -> usize {
+    pub(crate) fn dequeue_slice(&mut self, data: &mut [u8]) -> usize {
         let (size_1, data) = self.dequeue_many_with(|buf| {
             let size = cmp::min(buf.len(), data.len());
             data[..size].copy_from_slice(&buf[..size]);
@@ -192,7 +159,7 @@ impl<'a> RingBuffer<'a> {
     /// Return the largest contiguous slice of unallocated buffer elements starting
     /// at the given offset past the last allocated element, and up to the given size.
     #[must_use]
-    pub fn get_unallocated(&mut self, offset: usize, mut size: usize) -> &mut [u8] {
+    pub(crate) fn get_unallocated(&mut self, offset: usize, mut size: usize) -> &mut [u8] {
         // We can't access past the end of unallocated data.
         if offset > self.window() {
             return &mut [];
@@ -216,7 +183,7 @@ impl<'a> RingBuffer<'a> {
     /// starting at the given offset past the last allocated element, and return
     /// the amount written.
     #[must_use]
-    pub fn write_unallocated(&mut self, offset: usize, data: &[u8]) -> usize {
+    pub(crate) fn write_unallocated(&mut self, offset: usize, data: &[u8]) -> usize {
         let (size_1, offset, data) = {
             let slice = self.get_unallocated(offset, data.len());
             let slice_len = slice.len();
@@ -236,7 +203,7 @@ impl<'a> RingBuffer<'a> {
     ///
     /// # Panics
     /// Panics if the number of elements given exceeds the number of unallocated elements.
-    pub fn enqueue_unallocated(&mut self, count: usize) {
+    pub(crate) fn enqueue_unallocated(&mut self, count: usize) {
         assert!(count <= self.window());
         self.length += count;
     }
@@ -244,7 +211,7 @@ impl<'a> RingBuffer<'a> {
     /// Return the largest contiguous slice of allocated buffer elements starting
     /// at the given offset past the first allocated element, and up to the given size.
     #[must_use]
-    pub fn get_allocated(&self, offset: usize, mut size: usize) -> &[u8] {
+    pub(crate) fn get_allocated(&self, offset: usize, mut size: usize) -> &[u8] {
         // We can't read past the end of the allocated data.
         if offset > self.length {
             return &mut [];
@@ -264,29 +231,11 @@ impl<'a> RingBuffer<'a> {
         &self.storage[start_at..start_at + size]
     }
 
-    /// Read as many elements from allocated buffer elements into the given slice
-    /// starting at the given offset past the first allocated element, and return
-    /// the amount read.
-    #[must_use]
-    pub fn read_allocated(&mut self, offset: usize, data: &mut [u8]) -> usize {
-        let (size_1, offset, data) = {
-            let slice = self.get_allocated(offset, data.len());
-            data[..slice.len()].copy_from_slice(slice);
-            (slice.len(), offset + slice.len(), &mut data[slice.len()..])
-        };
-        let size_2 = {
-            let slice = self.get_allocated(offset, data.len());
-            data[..slice.len()].copy_from_slice(slice);
-            slice.len()
-        };
-        size_1 + size_2
-    }
-
     /// Dequeue the given number of allocated buffer elements.
     ///
     /// # Panics
     /// Panics if the number of elements given exceeds the number of allocated elements.
-    pub fn dequeue_allocated(&mut self, count: usize) {
+    pub(crate) fn dequeue_allocated(&mut self, count: usize) {
         assert!(count <= self.len());
         self.length -= count;
         self.read_at = self.get_idx(count);
