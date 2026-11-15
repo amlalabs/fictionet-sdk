@@ -1,151 +1,19 @@
 [workspace]
 members = [
-    "cli",
-    "extras",
-    "host",
-    "codegen",
-    "codegen/tests/golden",
-    "codegen/tests/layouts",
-    "demos/kit",
-    "examples/custom-ip",
-    "demos/nuclear/world",
-    "demos/honeypot/probe",
     "buf",
     "core",
     "protocols",
     "crypto",
     "derive",
-    "explore",
-    "rfc/http2",
-    "rfc/tls",
     "smoltcp",
-    "rustls",
-    "quinn-proto",
-    "xtask",
 ]
-default-members = [".", "buf", "cli", "explore", "codegen", "codegen/tests/golden", "codegen/tests/layouts", "xtask"]
-# fv/ is its own workspace, on its own toolchain. The explorer's fv example
-# depends on it by path, so it must stay excluded: that is why `members`
-# does not list ".", which would name every path under the root and
-# override `exclude`. The root package is a member without it.
-exclude = ["fuzz", "fv"]
 resolver = "3"
 
-# The SDK and the command share one version, which `fictionet --version`
-# prints and the release tag must match.
 [workspace.package]
 version = "0.1.0"
 # The pinned toolchain in rust-toolchain.toml: the only Rust the SDK is
 # built and tested with.
 rust-version = "1.99"
-
-[package]
-name = "fictionet"
-version.workspace = true
-edition = "2024"
-rust-version.workspace = true
-description = "A simulated internet for AI agent evals and RL environments."
-license = "MIT OR Apache-2.0"
-repository = "https://github.com/amlalabs/fictionet-sdk"
-homepage = "https://fictionet.com"
-readme = "README.md"
-keywords = ["network", "simulation", "sandbox", "agents", "testing"]
-categories = ["network-programming", "simulation", "development-tools::testing"]
-publish = false
-
-[package.metadata.docs.rs]
-all-features = true
-rustdoc-args = ["--cfg", "docsrs"]
-
-[package.metadata.verus]
-verify = true
-
-[features]
-default = ["listen"]
-# `fictionet::listen`: worlds that `fictionet attach` reaches over a Unix
-# socket. Without it no socket system call is linked in.
-listen = []
-explore = ["fictionet-buf/explore", "rustls/explore", "smoltcp/explore"]
-
-[lints.rust]
-unsafe_op_in_unsafe_fn = "deny"
-# `cargo fuzz` builds with `--cfg fuzzing`, which adds `fictionet::fuzzing`;
-# `cargo kani` with `--cfg kani`, which adds the proofs in `verification/`.
-# The Verus runner selects guarded annotations for one trial target.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)", "cfg(verus_keep_ghost)", "cfg(verus_world)", "cfg(verus_budget)"] }
-
-[dependencies]
-bytes = "1"
-slab = "0.4"
-hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
-http = { version = "1.5.0" }
-http-body = { version = "1.1.0" }
-rand_chacha = "0.10.0"
-ring = "0.17"
-x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
-p256 = { version = "0.14", features = ["ecdh", "ecdsa"] }
-p384 = { version = "0.14", features = ["ecdh", "ecdsa"] }
-rsa = { version = "0.9.10", features = ["sha2"] }
-# The one SHA-1 RSA signature OpenSSH still makes: a host key proof for a
-# client that names no SHA-2 RSA signature.
-sha1 = { version = "0.10.7", default-features = false, features = ["oid"] }
-p521 = { version = "0.14", features = ["ecdh", "ecdsa"] }
-# The SSH transport's finite-field Diffie-Hellman, in constant time.
-crypto-bigint = { version = "0.7", default-features = false, features = ["alloc"] }
-aes = "0.9"
-ctr = "0.10"
-sntrup761 = { version = "0.4", default-features = false, features = ["ecap"] }
-miniz_oxide = "0.9"
-rustls-pki-types = "1"
-rustls = { package = "fictionet-rustls", path = "rustls", default-features = false, features = ["std", "ring", "tls12"] }
-smoltcp = { path = "smoltcp", default-features = false }
-fictionet-buf = { path = "buf", features = ["entropy"] }
-fictionet-derive = { path = "derive" }
-quinn-proto = { package = "fictionet-quinn-proto", path = "quinn-proto", default-features = false }
-
-# The host side: real sockets, threads, the relay and the listener.
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-libc = { version = "0.2.189" }
-
-# The browser (wasm32-unknown-unknown): random bytes and the clocks come
-# from JavaScript through wasm-bindgen, and timers from setTimeout. ring's
-# feature turns on getrandom 0.2's browser backend. getrandom 0.4 is the one
-# Fictionet and hickory-proto (through rand) use. rustls-pki-types reads the
-# time of day for certificates from web-time. ring's C code builds with a
-# clang that has the wasm32 target.
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-ring = { version = "0.17", features = ["wasm32_unknown_unknown_js"] }
-rustls-pki-types = { version = "1", features = ["web"] }
-getrandom = { version = "0.4", features = ["wasm_js"] }
-wasm-bindgen = "0.2"
-web-time = "1"
-
-[dev-dependencies]
-tower-service = "0.3.3"
-russh = "0.64"
-serde_json = "1"
-bytes = "1"
-http = "1"
-fictionet-host = { path = "host", default-features = false }
-h2 = "0.4"
-hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
-http-body-util = "0.1"
-fictionet-codegen = { path = "codegen" }
-fictionet-codegen-golden = { path = "codegen/tests/golden" }
-axum = { version = "0.8", default-features = false, features = ["ws"] }
-hyper = { version = "1.11.1", features = ["client", "http1", "http2", "server"] }
-etherparse = "0.21"
-fictionet-extras = { path = "extras" }
-libc = "0.2.189"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "io-util", "net"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
-divan = "0.1.21"
-# Clients of the SSH transport's hybrid key exchange, in tests.
-sntrup761 = { version = "0.4", default-features = false, features = ["kgen", "ecap"] }
-
-[[bench]]
-name = "decoders"
-harness = false
 
 # Keep development and test artifacts compatible, including dependency debug info.
 # Backtraces retain file names and line numbers without full variable metadata.
@@ -159,9 +27,3 @@ opt-level = 2
 # Inherit the development profile. Test assertions and overflow checks stay on.
 [profile.test]
 opt-level = 1
-
-[profile.release.package.nuclear-world]
-debug = 1
-
-[lints.clippy]
-undocumented_unsafe_blocks = "deny"
