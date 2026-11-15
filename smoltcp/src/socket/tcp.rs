@@ -306,7 +306,8 @@ enum Timer {
 }
 
 const ACK_DELAY_DEFAULT: Duration = Duration::from_millis(10);
-const CLOSE_DELAY: Duration = Duration::from_millis(10_000);
+#[cfg(test)]
+const CLOSE_DELAY: Duration = Duration::from_secs(240);
 
 impl Timer {
     fn new() -> Timer {
@@ -399,9 +400,9 @@ impl Timer {
         *self = Timer::FastRetransmit
     }
 
-    fn set_for_close(&mut self, timestamp: Instant) {
+    fn set_for_close(&mut self, timestamp: Instant, delay: Duration) {
         *self = Timer::Close {
-            expires_at: timestamp + CLOSE_DELAY,
+            expires_at: timestamp + delay,
         }
     }
 
@@ -536,6 +537,8 @@ pub struct Socket<'a, O = NoSegments> {
 
     /// tsval generator - if some, tcp timestamp is enabled
     tsval_generator: Option<TcpTimestampGenerator>,
+    timestamp_offset: u32,
+    settings: Settings,
 
     /// 0 if not seen or timestamp not enabled
     last_remote_tsval: u32,
@@ -561,15 +564,50 @@ pub struct Socket<'a, O = NoSegments> {
 
 const DEFAULT_MSS: usize = 536;
 
-/// Minimum MSS we accept from the remote, same value as Linux's `TCP_MIN_SND_MSS`.
-/// Without it, a peer advertising a tiny MSS could force segments to carry little
-/// or no payload once the TCP options length is subtracted from the effective MSS,
-/// stalling the connection in an endless stream of empty segments.
-///
-/// Must exceed the maximum possible length of the TCP options (12 for
-/// timestamps, plus at most [`SEGMENT_OPTIONS_ROOM`] from
-/// [`SegmentOptions`]) so that every segment carries some payload.
-const MIN_REMOTE_MSS: usize = 48;
+/// Transport choices supplied by the world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settings {
+    /// Order and padding of emitted options.
+    pub layout: crate::wire::OptionLayout,
+    /// Initial unscaled receive window, or the available buffer space.
+    pub syn_window: Option<u16>,
+    /// Initial window when timestamps were negotiated.
+    pub syn_window_with_timestamps: Option<u16>,
+    /// Advertised receive scale, or a scale derived from the buffer size.
+    pub window_scale: Option<u8>,
+    /// TIME-WAIT duration, normally twice the maximum segment lifetime.
+    pub time_wait: Duration,
+    /// Send the SYN-ACK again when the original SYN is repeated.
+    pub repeat_syn_ack: bool,
+    /// Lower bound on a peer MSS, with room for options and payload.
+    pub minimum_mss: u16,
+    /// Full segments of new data that trigger an immediate ACK.
+    pub ack_segments: u8,
+    /// ACK at the threshold, rather than only after exceeding it.
+    pub ack_inclusive: bool,
+    /// Window growth ratio that triggers an immediate window update.
+    pub window_update_ratio: u16,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            layout: crate::wire::OptionLayout::default(),
+            syn_window: None,
+            syn_window_with_timestamps: None,
+            window_scale: None,
+            time_wait: Duration::from_secs(240),
+            repeat_syn_ack: false,
+            minimum_mss: MIN_REMOTE_MSS as u16,
+            ack_segments: 2,
+            ack_inclusive: true,
+            window_update_ratio: 2,
+        }
+    }
+}
+
+/// Enough room for the largest option area and at least one payload byte.
+const MIN_REMOTE_MSS: usize = TCP_OPTIONS_MAX_LEN + 1;
 
 /// The most option bytes a [`SegmentOptions`] may add to one segment: what
 /// the 40 bytes of option space leave beside timestamps (10 bytes, padded
@@ -704,6 +742,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             challenge_ack_timer: Instant::from_secs(0),
             nagle: true,
             tsval_generator: None,
+            timestamp_offset: 0,
+            settings: Settings::default(),
             last_remote_tsval: 0,
             congestion_controller: reno::Reno::new(),
             syn_options: Vec::new(),
@@ -719,6 +759,56 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// Enable or disable TCP Timestamp. The generator receives the stack clock.
     pub fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
         self.tsval_generator = generator;
+    }
+
+    /// Sets the transport choices before starting a connection.
+    pub fn set_settings(&mut self, settings: Settings) {
+        self.settings = settings;
+        if let Some(scale) = settings.window_scale {
+            self.remote_win_shift = scale.min(14);
+        }
+    }
+
+    /// Keeps an offset for this connection's timestamp clock.
+    pub fn set_timestamp_offset(&mut self, offset: u32) {
+        self.timestamp_offset = offset;
+    }
+
+    /// Restores options negotiated by a stateless handshake.
+    pub fn restore_cookie_options(
+        &mut self,
+        scale: Option<u8>,
+        sack: bool,
+        timestamp: Option<(TcpTimestampGenerator, u32, u32)>,
+    ) {
+        self.remote_win_scale = scale.map(|s| s.min(14));
+        self.remote_win_shift = if scale.is_some() {
+            self.settings.window_scale.unwrap_or_else(|| {
+                (usize::BITS - self.rx_buffer.capacity().leading_zeros())
+                    .saturating_sub(16)
+                    .min(14) as u8
+            })
+        } else {
+            0
+        };
+        self.remote_has_sack = sack;
+        let window = if timestamp.is_some() {
+            self.settings
+                .syn_window_with_timestamps
+                .or(self.settings.syn_window)
+        } else {
+            self.settings.syn_window
+        };
+        let window =
+            window.unwrap_or_else(|| u16::try_from(self.rx_buffer.window()).unwrap_or(u16::MAX));
+        self.remote_win_end = Some(self.remote_seq_no + usize::from(window));
+        self.remote_last_win = window >> self.remote_win_shift;
+
+        if let Some((generator, offset, remote)) = timestamp {
+            self.tsval_generator = Some(generator);
+            self.timestamp_offset = offset;
+            self.last_remote_tsval = remote;
+        }
     }
 
     /// Return whether TCP Timestamp is enabled.
@@ -861,7 +951,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     ) {
         debug_assert_eq!(self.state, State::Listen);
         let (irs, iss) = (TcpSeqNumber(irs as i32), TcpSeqNumber(iss as i32));
-        self.remote_mss = (remote_mss as usize).max(MIN_REMOTE_MSS);
+        self.remote_mss =
+            (remote_mss as usize).max(usize::from(self.settings.minimum_mss).max(MIN_REMOTE_MSS));
         self.congestion_controller.set_mss(self.remote_mss);
         self.remote_has_sack = false;
         self.remote_win_scale = None;
@@ -1056,7 +1147,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.remote_win_end = None;
         self.remote_win_len = 0;
         self.remote_win_scale = None;
-        self.remote_win_shift = rx_cap_log2.saturating_sub(16).min(14) as u8;
+        self.remote_win_shift = self
+            .settings
+            .window_scale
+            .unwrap_or(rx_cap_log2.saturating_sub(16).min(14) as u8)
+            .min(14);
         self.remote_mss = DEFAULT_MSS;
         self.remote_last_ts = None;
         self.remote_has_sack = false;
@@ -1419,6 +1514,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             sack_permitted: false,
             sack_ranges: [None, None, None],
             extra: &[],
+            layout: crate::wire::OptionLayout {
+                order: crate::wire::OptionOrder::WindowBeforeSack,
+                align: false,
+            },
             timestamp: None,
             payload: &[],
         };
@@ -1456,7 +1555,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         let (mut ip_reply_repr, mut reply_repr) = Self::reply(ip_repr, repr);
         reply_repr.timestamp = repr
             .timestamp
-            .and_then(|tcp_ts| tcp_ts.generate_reply(self.tsval_generator, cx.now()));
+            .and_then(|tcp_ts| tcp_ts.generate_reply(self.tsval_generator, cx.now()))
+            .map(|mut ts| {
+                ts.tsval = ts.tsval.wrapping_add(self.timestamp_offset);
+                ts
+            });
+        reply_repr.layout = self.settings.layout;
 
         // From RFC 793:
         // [...] an empty acknowledgment segment containing the current send-sequence number
@@ -1607,6 +1711,16 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     ) -> Option<(IpRepr, TcpRepr<'static>)> {
         debug_assert!(self.accepts(cx, ip_repr, repr));
 
+        if self.settings.repeat_syn_ack
+            && self.state == State::SynReceived
+            && repr.control == TcpControl::Syn
+            && repr.ack_number.is_none()
+            && repr.seq_number + 1 == self.remote_seq_no
+        {
+            self.remote_last_seq = self.local_seq_no;
+            self.timer.set_for_idle(cx.now(), self.keep_alive);
+            return None;
+        }
         if repr.control == TcpControl::Syn && !matches!(self.state, State::Listen | State::SynSent)
         {
             return self.challenge_ack_reply(cx, ip_repr, repr);
@@ -1729,7 +1843,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                     // If we're in the TIME-WAIT state, restart the TIME-WAIT timeout, since
                     // the remote end may not have realized we've closed the connection.
                     if self.state == State::TimeWait {
-                        self.timer.set_for_close(cx.now());
+                        self.timer.set_for_close(cx.now(), self.settings.time_wait);
                     }
 
                     // ACK data and FIN retransmissions per RFC 9293 sections 3.10.7.4 and
@@ -1886,7 +2000,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 self.rx_fin_received = true;
                 if ack_of_fin {
                     self.set_state(State::TimeWait);
-                    self.timer.set_for_close(cx.now());
+                    self.timer.set_for_close(cx.now(), self.settings.time_wait);
                 } else {
                     self.set_state(State::Closing);
                 }
@@ -1899,14 +2013,14 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 self.remote_seq_no += 1;
                 self.rx_fin_received = true;
                 self.set_state(State::TimeWait);
-                self.timer.set_for_close(cx.now());
+                self.timer.set_for_close(cx.now(), self.settings.time_wait);
             }
 
             // ACK packets in CLOSING state change it to TIME-WAIT.
             (State::Closing, TcpControl::None) => {
                 if ack_of_fin {
                     self.set_state(State::TimeWait);
-                    self.timer.set_for_close(cx.now());
+                    self.timer.set_for_close(cx.now(), self.settings.time_wait);
                 }
             }
 
@@ -2072,7 +2186,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     fn negotiate_options(&mut self, repr: &TcpRepr) {
         // A zero MSS leaves the default in place.
         if let Some(mss) = repr.max_seg_size.filter(|&mss| mss != 0) {
-            self.remote_mss = (mss as usize).max(MIN_REMOTE_MSS);
+            self.remote_mss =
+                (mss as usize).max(usize::from(self.settings.minimum_mss).max(MIN_REMOTE_MSS));
             self.congestion_controller.set_mss(self.remote_mss);
         }
         self.remote_has_sack = repr.sack_permitted;
@@ -2262,13 +2377,13 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// 2*RMSS bytes of new data (where RMSS is the MSS specified by the TCP endpoint receiving the
     /// segments to be acknowledged, or the default value if not specified) (SHLD-19)."
     ///
-    /// Note that the RFC above only says "at least 2*RMSS bytes", which is not a hard requirement.
-    /// In practice, we follow the Linux kernel's empirical value of sending an ACK for every RMSS
-    /// byte of new data. For details, see
-    /// <https://elixir.bootlin.com/linux/v6.11.4/source/net/ipv4/tcp_input.c#L5747>.
     fn immediate_ack_to_transmit(&self) -> bool {
         if let Some(remote_last_ack) = self.remote_last_ack {
-            remote_last_ack + self.remote_mss < self.remote_seq_no + self.rx_buffer.len()
+            let threshold = self
+                .remote_mss
+                .saturating_mul(usize::from(self.settings.ack_segments.max(1)));
+            let threshold = threshold.saturating_sub(usize::from(self.settings.ack_inclusive));
+            remote_last_ack + threshold < self.remote_seq_no + self.rx_buffer.len()
         } else {
             false
         }
@@ -2276,10 +2391,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     /// Return whether we should send ACK immediately due to significant window updates.
     ///
-    /// ACKs with significant window updates should be sent immediately to let the sender know that
-    /// more data can be sent. According to the Linux kernel implementation, "significant" means
-    /// doubling the receive window. The Linux kernel implementation can be found at
-    /// <https://elixir.bootlin.com/linux/v6.9.9/source/net/ipv4/tcp.c#L1472>.
+    /// The world selects the growth ratio that warrants an update.
     fn window_to_update(&self) -> bool {
         match self.state {
             State::SynSent
@@ -2289,7 +2401,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             | State::FinWait2 => {
                 let new_win = self.scaled_window();
                 if let Some(last_win) = self.last_scaled_window() {
-                    new_win > 0 && new_win / 2 >= last_win
+                    new_win > 0 && new_win / self.settings.window_update_ratio.max(1) >= last_win
                 } else {
                     false
                 }
@@ -2330,7 +2442,14 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         repr.control = TcpControl::Syn;
         repr.seq_number = self.local_seq_no;
         // window len must NOT be scaled in SYNs.
-        repr.window_len = u16::try_from(self.rx_buffer.window()).unwrap_or(u16::MAX);
+        repr.window_len = if repr.timestamp.is_some() {
+            self.settings
+                .syn_window_with_timestamps
+                .or(self.settings.syn_window)
+        } else {
+            self.settings.syn_window
+        }
+        .unwrap_or_else(|| u16::try_from(self.rx_buffer.window()).unwrap_or(u16::MAX));
         if self.state == State::SynSent {
             repr.ack_number = None;
             repr.window_scale = Some(self.remote_win_shift);
@@ -2406,6 +2525,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             sack_permitted: false,
             sack_ranges: [None, None, None],
             extra: &[],
+            layout: crate::wire::OptionLayout {
+                order: crate::wire::OptionOrder::WindowBeforeSack,
+                align: false,
+            },
             timestamp: TcpTimestampRepr::generate_reply_with_tsval(
                 self.tsval_generator,
                 self.last_remote_tsval,
@@ -2414,6 +2537,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             payload: &[],
         };
 
+        repr.layout = self.settings.layout;
+        if let Some(ts) = &mut repr.timestamp {
+            ts.tsval = ts.tsval.wrapping_add(self.timestamp_offset);
+        }
         let mut is_zero_window_probe = false;
 
         match self.state {

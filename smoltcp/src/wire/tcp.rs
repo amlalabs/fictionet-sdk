@@ -774,6 +774,25 @@ impl Control {
     }
 }
 
+/// Ordering of the standard TCP options.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OptionOrder {
+    /// MSS, Window Scale, SACK, Timestamps.
+    #[default]
+    WindowBeforeSack,
+    /// MSS, SACK, Timestamps, Window Scale.
+    WindowAfterTimestamp,
+}
+
+/// Placement and padding of TCP options.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OptionLayout {
+    /// Ordering of the standard options.
+    pub order: OptionOrder,
+    /// Align option groups to four bytes with leading No-Operations.
+    pub align: bool,
+}
+
 /// A high-level representation of a Transmission Control Protocol packet.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct Repr<'a> {
@@ -792,6 +811,7 @@ pub struct Repr<'a> {
     /// options, with no End of Option List. [`Repr::parse`] leaves this
     /// empty; [`Packet::options_iter`] reads every option of a segment.
     pub(crate) extra: &'a [u8],
+    pub(crate) layout: OptionLayout,
     pub payload: &'a [u8],
 }
 
@@ -836,6 +856,19 @@ impl<'a> Repr<'a> {
     where
         T: AsRef<[u8]> + ?Sized,
     {
+        Self::parse_with(packet, src_addr, dst_addr, false)
+    }
+
+    /// Parses a segment, optionally keeping the valid prefix of a malformed list.
+    pub fn parse_with<T>(
+        packet: &Packet<&'a T>,
+        src_addr: &IpAddress,
+        dst_addr: &IpAddress,
+        ignore_malformed: bool,
+    ) -> Result<Repr<'a>>
+    where
+        T: AsRef<[u8]> + ?Sized,
+    {
         packet.check_len()?;
 
         // Source and destination ports must be present.
@@ -872,11 +905,10 @@ impl<'a> Repr<'a> {
         let mut sack_ranges = [None, None, None];
         let mut timestamp = None;
         while !options.is_empty() {
-            // An option whose Length is under 2 or runs past the header
-            // ends the list, and the segment is taken with the options
-            // before it, as Linux takes it (tcp_parse_options).
-            let Ok((next_options, option)) = TcpOption::parse(options) else {
-                break;
+            let (next_options, option) = match TcpOption::parse(options) {
+                Ok(parsed) => parsed,
+                Err(_) if ignore_malformed => break,
+                Err(error) => return Err(error),
             };
             match option {
                 TcpOption::EndOfList => break,
@@ -912,6 +944,10 @@ impl<'a> Repr<'a> {
             sack_ranges,
             timestamp,
             extra: &[],
+            layout: crate::wire::OptionLayout {
+                order: crate::wire::OptionOrder::WindowBeforeSack,
+                align: false,
+            },
             payload: packet.payload(),
         })
     }
@@ -930,29 +966,60 @@ impl<'a> Repr<'a> {
     /// This should be used for buffer space calculations.
     /// The TCP header length is a multiple of 4.
     pub(crate) fn header_len(&self) -> usize {
-        // The layout `emit` writes: each option padded to a word with
-        // No-Operations, as Linux writes them.
-        let mut length = field::URGENT.end;
-        if self.max_seg_size.is_some() {
-            length += 4
-        }
-        length += match (self.sack_permitted, self.timestamp.is_some()) {
-            (_, true) => 12,
-            (true, false) => 4,
-            (false, false) => 0,
+        let mut bytes = [0; OPTIONS_MAX_LEN];
+        HEADER_LEN + self.emit_options(&mut bytes)
+    }
+
+    fn emit_options(&self, bytes: &mut [u8; OPTIONS_MAX_LEN]) -> usize {
+        let mut rest = &mut bytes[..];
+        let mut put = |option: TcpOption, align: bool| {
+            if align {
+                for _ in 0..(4 - option.buffer_len() % 4) % 4 {
+                    let tmp = core::mem::take(&mut rest);
+                    rest = TcpOption::NoOperation.emit(tmp);
+                }
+            }
+            let tmp = core::mem::take(&mut rest);
+            rest = option.emit(tmp);
         };
-        if self.window_scale.is_some() {
-            length += 4
+        if let Some(mss) = self.max_seg_size {
+            put(TcpOption::MaxSegmentSize(mss), false);
         }
-        let blocks = self.sack_blocks();
-        if blocks > 0 {
-            length += 4 + 8 * blocks;
+        if self.layout.order == OptionOrder::WindowBeforeSack
+            && let Some(scale) = self.window_scale
+        {
+            put(TcpOption::WindowScale(scale), self.layout.align);
         }
-        length += self.extra.len();
-        if !length.is_multiple_of(4) {
-            length += 4 - length % 4;
+        if self.sack_permitted {
+            put(
+                TcpOption::SackPermitted,
+                self.layout.align && self.timestamp.is_none(),
+            );
         }
-        length
+        if let Some(ts) = self.timestamp {
+            put(
+                TcpOption::TimeStamp {
+                    tsval: ts.tsval,
+                    tsecr: ts.tsecr,
+                },
+                self.layout.align && !self.sack_permitted,
+            );
+        }
+        if self.layout.order == OptionOrder::WindowAfterTimestamp
+            && let Some(scale) = self.window_scale
+        {
+            put(TcpOption::WindowScale(scale), self.layout.align);
+        }
+        if self.sack_blocks() > 0 {
+            let [a, b, c] = self.sack_ranges;
+            put(TcpOption::SackRange([a, b, c, None]), self.layout.align);
+        }
+        let (extra, tail) = rest.split_at_mut(self.extra.len());
+        extra.copy_from_slice(self.extra);
+        let length = OPTIONS_MAX_LEN - tail.len();
+        let padded = (length + 3) & !3;
+        tail[..padded - length].fill(0);
+        padded
     }
 
     /// Return the length of a packet that will be emitted from this high-level representation.
@@ -987,55 +1054,11 @@ impl<'a> Repr<'a> {
         }
         packet.set_ack(self.ack_number.is_some());
         {
-            // Options go in the order and with the padding Linux gives them
-            // (tcp_options_write): MSS; SACK-Permitted and Timestamps
-            // together, or either after two No-Operations; Window Scale
-            // after one; SACK blocks after two; then the extra options.
-            let mut options = packet.options_mut();
-            if let Some(value) = self.max_seg_size {
-                let tmp = options;
-                options = TcpOption::MaxSegmentSize(value).emit(tmp);
-            }
-            match (self.sack_permitted, self.timestamp) {
-                (true, Some(_)) => {
-                    let tmp = options;
-                    options = TcpOption::SackPermitted.emit(tmp);
-                }
-                (true, None) | (false, Some(_)) => {
-                    let tmp = options;
-                    options = TcpOption::NoOperation.emit(TcpOption::NoOperation.emit(tmp));
-                }
-                (false, None) => {}
-            }
-            if let Some(timestamp) = self.timestamp {
-                let tmp = options;
-                options = TcpOption::TimeStamp {
-                    tsval: timestamp.tsval,
-                    tsecr: timestamp.tsecr,
-                }
-                .emit(tmp);
-            } else if self.sack_permitted {
-                let tmp = options;
-                options = TcpOption::SackPermitted.emit(tmp);
-            }
-            if let Some(value) = self.window_scale {
-                let tmp = options;
-                options = TcpOption::WindowScale(value).emit(TcpOption::NoOperation.emit(tmp));
-            }
-            if self.sack_blocks() > 0 {
-                let tmp = options;
-                let [first, second, third] = self.sack_ranges;
-                let tmp = TcpOption::NoOperation.emit(TcpOption::NoOperation.emit(tmp));
-                options = TcpOption::SackRange([first, second, third, None]).emit(tmp);
-            }
-            let (extra, rest) = options.split_at_mut(self.extra.len());
-            extra.copy_from_slice(self.extra);
-            options = rest;
-
-            if !options.is_empty() {
-                TcpOption::EndOfList.emit(options);
-            }
+            let mut bytes = [0; OPTIONS_MAX_LEN];
+            let len = self.emit_options(&mut bytes);
+            packet.options_mut().copy_from_slice(&bytes[..len]);
         }
+
         packet.set_urgent_at(0);
         packet.payload_mut()[..self.payload.len()].copy_from_slice(self.payload);
 
