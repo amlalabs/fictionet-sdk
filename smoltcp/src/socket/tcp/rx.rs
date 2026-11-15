@@ -293,7 +293,7 @@ mod tests {
     fn fragmented_overlaps_keep_first_arrivals_without_copying() -> Result<(), &'static str> {
         for width in [1, 17, 128, 512] {
             let mut mem = Mem::heap(1 << 20);
-            let account = mem.open(mem.root(), 1 << 19).ok_or("account")?;
+            let account = mem.open(mem.root(), 0, 1 << 19).ok_or("account")?;
             let input: Vec<_> = (0..1025).map(|index| (index % 251) as u8).collect();
             let mut conflict = input.clone();
             for byte in conflict.get_mut(128..512).ok_or("overlap")? {
@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn a_chain_refused_partway_keeps_no_partial_payload() -> Result<(), &'static str> {
         let mut mem = Mem::heap(1 << 20);
-        let account = mem.open(mem.root(), 512).ok_or("account")?;
+        let account = mem.open(mem.root(), 0, 512).ok_or("account")?;
         let mut packet = Packet::new(());
         for byte in 0..64 {
             let mut buffer = mem.grant(mem.root(), Size::Small).ok_or("buffer")?;
@@ -378,7 +378,7 @@ mod tests {
     fn out_of_order_overlaps_preserve_the_first_bytes_and_release_charges()
     -> Result<(), &'static str> {
         let mut mem = Mem::heap(1 << 20);
-        let account = mem.open(mem.root(), 1 << 19).ok_or("account")?;
+        let account = mem.open(mem.root(), 0, 1 << 19).ok_or("account")?;
         let input = [31; 512];
         let mut payload = mem.grant(mem.root(), Size::Large).ok_or("payload")?;
         assert_eq!(mem.append(&mut payload, &input), input.len());
@@ -420,7 +420,7 @@ mod tests {
     #[test]
     fn an_exhausted_account_rejects_without_changing_its_buffers() -> Result<(), &'static str> {
         let mut mem = Mem::heap(1 << 20);
-        let account = mem.open(mem.root(), 512).ok_or("account")?;
+        let account = mem.open(mem.root(), 0, 512).ok_or("account")?;
         let mut payload = mem.grant(mem.root(), Size::Small).ok_or("payload")?;
         mem.append(&mut payload, &[1]);
         let mut packet = Packet::new(());

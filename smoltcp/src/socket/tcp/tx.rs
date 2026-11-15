@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn growing_and_acknowledging_preserve_stream_order() -> Result<(), &'static str> {
         let mut mem = Mem::heap(1 << 22);
-        let account = mem.open(mem.root(), 1 << 21).ok_or("account")?;
+        let account = mem.open(mem.root(), 0, 1 << 21).ok_or("account")?;
         let input = [73; 256];
         let mut store = TxStore::new(1 << 20, account);
         for _ in 0..257 {

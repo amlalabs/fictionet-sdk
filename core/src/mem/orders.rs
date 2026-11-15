@@ -213,8 +213,8 @@ fn path(who: usize) -> Path {
 impl World {
     fn start() -> Option<Self> {
         let mut mem = Mem::heap(LIMIT);
-        let a = mem.admit(mem.root(), ASIDE, LIMITS[A])?;
-        let b = mem.open(a, LIMITS[B])?;
+        let a = mem.open(mem.root(), ASIDE, LIMITS[A])?;
+        let b = mem.open(a, 0, LIMITS[B])?;
         Some(World {
             mem,
             ids: [a, b],
@@ -536,7 +536,7 @@ impl World {
         if !self.open[A] {
             let room = self.fits(ROOT, ASIDE);
             let root = self.mem.root();
-            match self.mem.admit(root, ASIDE, LIMITS[A]) {
+            match self.mem.open(root, ASIDE, LIMITS[A]) {
                 Some(id) if room => {
                     if control == Control::AsideUncharged {
                         self.mem.sub(root.index, ASIDE);
@@ -549,7 +549,7 @@ impl World {
                 _ => Some(Broken::Refused),
             }
         } else {
-            match self.mem.open(self.ids[A], LIMITS[B]) {
+            match self.mem.open(self.ids[A], 0, LIMITS[B]) {
                 Some(id) => {
                     self.ids[B] = id;
                     self.open[B] = true;

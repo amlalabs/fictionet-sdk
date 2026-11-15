@@ -94,7 +94,7 @@ fn transfer(
 fn exchange(stream: &mut Stream) -> TestResult<Vec<Emission>> {
     let mut mem = Mem::heap(1 << 20);
     let root = mem.root();
-    let account = mem.open(root, 1 << 19).ok_or("account")?;
+    let account = mem.open(root, 0, 1 << 19).ok_or("account")?;
     let local = IpEndpoint::new(core::net::Ipv4Addr::new(192, 0, 2, 1).into(), 1234);
     let remote = IpEndpoint::new(core::net::Ipv4Addr::new(192, 0, 2, 2).into(), 80);
     let mut cx = context(local.addr)?;
@@ -224,7 +224,7 @@ fn replaying_a_stream_replays_the_exchange() -> TestResult {
 #[test]
 fn shared_and_stale_buffers_refuse_writes() -> TestResult {
     let mut mem = Mem::heap(16384);
-    let account = mem.open(mem.root(), 4096).ok_or("account")?;
+    let account = mem.open(mem.root(), 0, 4096).ok_or("account")?;
     let mut original = buffer(&mut mem, b"shared payload")?;
     assert!(mem.adopt(&original, account));
     assert!(mem.bytes_mut(&original).is_some());
@@ -245,7 +245,7 @@ fn shared_and_stale_buffers_refuse_writes() -> TestResult {
 #[test]
 fn socket_slots_release_their_account() -> TestResult {
     let mut mem = Mem::heap(1 << 20);
-    let account = mem.open(mem.root(), 1 << 19).ok_or("account")?;
+    let account = mem.open(mem.root(), 0, 1 << 19).ok_or("account")?;
     let mut set: SocketSet = SocketSet::new(account);
     let socket = Socket::new(4096, 4096, account, &mut mem).ok_or("socket")?;
     let handle = set.add(socket, &mut mem).map_err(|_| "slot")?;
@@ -267,7 +267,7 @@ fn socket_slots_release_their_account() -> TestResult {
 fn a_full_account_returns_the_uninserted_socket() -> TestResult {
     let mut mem = Mem::heap(1 << 20);
     let charge = core::mem::size_of::<Socket>();
-    let account = mem.open(mem.root(), charge).ok_or("account")?;
+    let account = mem.open(mem.root(), 0, charge).ok_or("account")?;
     let mut set: SocketSet = SocketSet::new(account);
     let socket = Socket::new(4096, 4096, account, &mut mem).ok_or("socket")?;
     let before = mem.used(account);

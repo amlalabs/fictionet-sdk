@@ -4,8 +4,7 @@
 //! would give it back twice. The one copy of a handle that is right is
 //! the one made together with a copy of the memory, where the same id
 //! names the copied bytes. [`Fork`] is that copy, and only the allocator
-//! starts one, in [`Mem::fork`](crate::Mem::fork) and
-//! [`Mem::fork_onto`](crate::Mem::fork_onto).
+//! starts one, in [`Mem::fork`](crate::Mem::fork).
 
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::vec::Vec;
@@ -70,6 +69,13 @@ impl Forking {
 pub trait Fork: Sized {
     /// The copy of this value that the copy of its world holds.
     fn fork(&self, forking: &Forking) -> Self;
+}
+
+/// A place in a table, which a table of places is copied by.
+impl Fork for u32 {
+    fn fork(&self, _: &Forking) -> u32 {
+        *self
+    }
 }
 
 impl<T: Fork> Fork for Option<T> {
