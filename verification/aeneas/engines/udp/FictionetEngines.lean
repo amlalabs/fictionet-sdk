@@ -1569,49 +1569,113 @@ def
   let (o, o1) := core.option.Option.take self.out
   ok (o, { self with out := o1 })
 
-/-- [fictionet_engines::udp::Datagram]
-    Source: 'engines/src/udp.rs', lines 12:0-18:1
+/-- [fictionet_engines::Datagram]
+    Source: 'engines/src/udp.rs', lines 11:0-16:1
     Visibility: public -/
-structure udp.Datagram (B : Type _) where
+structure Datagram (B : Type _) where
   source : Array Std.U8 4#usize
   destination : Array Std.U8 4#usize
   bytes : fictionet_core.piece.Piece B
   reply_allowed : Bool
 
-/-- [fictionet_engines::udp::Output]
-    Source: 'engines/src/udp.rs', lines 20:0-32:1
+/-- [fictionet_engines::IpInput]
+    Source: 'engines/src/udp.rs', lines 18:0-20:1
     Visibility: public -/
 @[discriminant isize]
-inductive udp.Output (B : Type _) where
+inductive IpInput (B : Type _) where
+| Datagram : Datagram B → IpInput B
+
+/-- [fictionet_engines::Command]
+    Source: 'engines/src/udp.rs', lines 22:0-30:1
+    Visibility: public -/
+@[discriminant isize]
+inductive Command (B : Type _) where
+| Send :
+  Array Std.U8 4#usize →
+  Array Std.U8 4#usize →
+  Std.U16 →
+  Std.U16 →
+  fictionet_core.piece.Piece B →
+  Command B
+
+/-- [fictionet_engines::Event]
+    Source: 'engines/src/udp.rs', lines 32:0-39:1
+    Visibility: public -/
+@[discriminant isize]
+inductive Event (B : Type _) where
 | Received :
   Array Std.U8 4#usize →
   Array Std.U8 4#usize →
   fictionet_protocols.udp.Header →
   fictionet_core.piece.Piece B →
-  udp.Output B
-| PortUnreachable : udp.Datagram B → udp.Output B
+  Event B
 
-/-- [fictionet_engines::udp::Udp]
-    Source: 'engines/src/udp.rs', lines 36:0-40:1
+/-- [fictionet_engines::IpOutput]
+    Source: 'engines/src/udp.rs', lines 41:0-51:1
     Visibility: public -/
-structure udp.Udp (B : Type _) (PORTS : Std.Usize) where
+@[discriminant isize]
+inductive IpOutput (B : Type _) where
+| Send :
+  Array Std.U8 4#usize →
+  Array Std.U8 4#usize →
+  Array Std.U8 8#usize →
+  fictionet_core.piece.Piece B →
+  IpOutput B
+| PortUnreachable : Datagram B → IpOutput B
+
+/-- [fictionet_engines::Pending]
+    Source: 'engines/src/udp.rs', lines 53:0-56:1 -/
+@[discriminant isize]
+inductive Pending (B : Type _) where
+| Send : Command B → Std.U16 → Pending B
+| Unreachable : Datagram B → Pending B
+
+/-- [fictionet_engines::Udp]
+    Source: 'engines/src/udp.rs', lines 58:0-64:1
+    Visibility: public -/
+structure Udp (B : Type _) (PORTS : Std.Usize) where
   ports : Array Std.U16 PORTS
   report_unreachable : Bool
-  out : Option (udp.Output B)
+  received : Option (fictionet_protocols.udp.Header × (Datagram B))
+  pending : Option (Pending B)
+  dropped : Std.U64
 
-/-- [fictionet_engines::udp::{fictionet_engines::udp::Udp<B, PORTS>}::new]:
-    Source: 'engines/src/udp.rs', lines 45:4-51:5
+/-- [fictionet_engines::{fictionet_engines::Udp<B, PORTS>}::new]:
+    Source: 'engines/src/udp.rs', lines 68:4-76:5
     Visibility: public -/
-def udp.Udp.new
+def Udp.new
   (B : Type _) {PORTS : Std.Usize} (ports : Array Std.U16 PORTS)
   (report_unreachable : Bool) :
-  Result (udp.Udp B PORTS)
+  Result (Udp B PORTS)
   := do
-  ok { ports, report_unreachable, out := none }
+  ok
+    {
+      ports,
+      report_unreachable,
+      received := none,
+      pending := none,
+      dropped := 0#u64
+    }
 
-/-- [fictionet_engines::udp::decode]:
-    Source: 'engines/src/udp.rs', lines 54:0-75:1 -/
-def udp.decode
+/-- [fictionet_engines::{fictionet_engines::Udp<B, PORTS>}::dropped]:
+    Source: 'engines/src/udp.rs', lines 79:4-81:5
+    Visibility: public -/
+def Udp.impl.dropped
+  {B : Type _} {PORTS : Std.Usize} (self : Udp B PORTS) : Result Std.U64 := do
+  ok self.dropped
+
+/-- [fictionet_engines::{fictionet_engines::Udp<B, PORTS>}::discard]:
+    Source: 'engines/src/udp.rs', lines 83:4-85:5 -/
+def Udp.discard
+  {B : Type _} {PORTS : Std.Usize} (self : Udp B PORTS) :
+  Result (Udp B PORTS)
+  := do
+  let i ← lift (core.num.U64.saturating_add self.dropped 1#u64)
+  ok { self with dropped := i }
+
+/-- [fictionet_engines::decode]:
+    Source: 'engines/src/udp.rs', lines 88:0-109:1 -/
+def decode
   (now : fictionet_core.Time) (source : Array Std.U8 4#usize)
   (destination : Array Std.U8 4#usize) (bytes : Slice Std.U8) :
   Result (Option fictionet_protocols.udp.Header)
@@ -1675,121 +1739,266 @@ def udp.decode
             fictionet_protocols.udp.Header residual
     | core.result.Result.Err _ => ok none
 
-/-- [fictionet_engines::udp::{fictionet_engines::udp::Udp<B, PORTS>}::receive]: loop 0:
-    Source: 'engines/src/udp.rs', lines 87:16-90:17 -/
-@[rust_loop]
-def udp.Udp.receive_loop
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (p : fictionet_core.piece.Piece B) (consumed : Std.Usize) :
-  Result (fictionet_core.piece.Piece B)
-  := do
-  if consumed < fictionet_protocols.udp.HEADER_LEN
-  then
-    let (_, p1) ←
-      fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
-        coreconvertAsRefBSliceU8Inst p
-    let consumed1 ← lift (core.num.Usize.saturating_add consumed 1#usize)
-    udp.Udp.receive_loop coreconvertAsRefBSliceU8Inst p1 consumed1
-  else ok p
-partial_fixpoint
-
-/-- [fictionet_engines::udp::{fictionet_engines::udp::Udp<B, PORTS>}::receive]:
-    Source: 'engines/src/udp.rs', lines 78:4-102:5 -/
-def udp.Udp.receive
+/-- [fictionet_engines::{fictionet_engines::Udp<B, PORTS>}::receive]:
+    Source: 'engines/src/udp.rs', lines 112:4-133:5 -/
+def Udp.receive
   {B : Type _} {PORTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : udp.Udp B PORTS)
-  (now : fictionet_core.Time) (datagram : udp.Datagram B) :
-  Result (udp.Udp B PORTS)
+  core.convert.AsRef B (Slice Std.U8)) (self : Udp B PORTS)
+  (now : fictionet_core.Time) (datagram : Datagram B) :
+  Result (Udp B PORTS)
   := do
   let s ←
     fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
       coreconvertAsRefBSliceU8Inst datagram.bytes
-  let o ← udp.decode now datagram.source datagram.destination s
+  let o ← decode now datagram.source datagram.destination s
   match o with
-  | none => ok self
+  | none => Udp.discard self
   | some header =>
     let s1 ← lift (Array.to_slice self.ports)
     let b ←
       core.slice.Slice.contains core.cmp.PartialEqU16 s1 header.destination
     if b
     then
-      let p ←
-        udp.Udp.receive_loop coreconvertAsRefBSliceU8Inst datagram.bytes
-          0#usize
-      let i ← lift (core.convert.num.FromUsizeU16.from header.payload_length)
-      let p1 ←
-        fictionet_core.piece.Piece.truncate coreconvertAsRefBSliceU8Inst p i
-      ok
-        {
-          self
-            with
-            out :=
-              (some
-                (udp.Output.Received
-                datagram.source
-                datagram.destination
-                header
-                p1))
-        }
+      let b1 := core.option.Option.is_none self.received
+      if b1
+      then ok { self with received := (some (header, datagram)) }
+      else Udp.discard self
     else
       if self.report_unreachable
       then
         if datagram.reply_allowed
         then
-          ok { self with out := (some (udp.Output.PortUnreachable datagram)) }
-        else ok self
-      else ok self
+          let b1 := core.option.Option.is_none self.pending
+          if b1
+          then
+            ok { self with pending := (some (Pending.Unreachable datagram)) }
+          else Udp.discard self
+        else Udp.discard self
+      else Udp.discard self
 
-/-- [fictionet_engines::udp::{impl fictionet_core::SM<fictionet_engines::udp::Datagram<B>> for fictionet_engines::udp::Udp<B, PORTS>}::step]:
-    Source: 'engines/src/udp.rs', lines 106:4-118:5
-    Visibility: public -/
-def udp.Udp.Insts.Fictionet_coreSMDatagram.step
-  {B : Type _} {I : Type _} {PORTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (fictionet_coreSourceIDatagramInst :
-  fictionet_core.Source I (udp.Datagram B)) (self : udp.Udp B PORTS)
-  (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × (udp.Udp B PORTS) × I)
+/-- [fictionet_engines::{fictionet_engines::Udp<B, PORTS>}::send]:
+    Source: 'engines/src/udp.rs', lines 135:4-153:5 -/
+def Udp.send
+  {B : Type _} {PORTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : Udp B PORTS)
+  (command : Command B) :
+  Result (Udp B PORTS)
   := do
-  let b := core.option.Option.is_some self.out
+  let b := core.option.Option.is_some self.pending
   if b
-  then ok (none, self, inputs)
+  then Udp.discard self
   else
-    let (o, inputs1) ← fictionet_coreSourceIDatagramInst.next inputs
+    let ⟨ _, _, _, _, payload ⟩ := command
+    let i ←
+      fictionet_core.piece.Piece.len coreconvertAsRefBSliceU8Inst payload
+    let o ← lift (Usize.checked_add i fictionet_protocols.udp.HEADER_LEN)
     match o with
-    | none => ok (none, self, inputs1)
-    | some datagram =>
-      let self1 ←
-        udp.Udp.receive coreconvertAsRefBSliceU8Inst self now datagram
-      ok (some now, self1, inputs1)
+    | none => Udp.discard self
+    | some length =>
+      let i1 ← lift (core.convert.num.FromUsizeU16.from core.num.U16.MAX)
+      if length > i1
+      then Udp.discard self
+      else
+        let i2 ← lift (UScalar.cast .U16 length)
+        ok { self with pending := (some (Pending.Send command i2)) }
 
-/-- Trait implementation: [fictionet_engines::udp::{impl fictionet_core::SM<fictionet_engines::udp::Datagram<B>> for fictionet_engines::udp::Udp<B, PORTS>}]
-    Source: 'engines/src/udp.rs', lines 105:0-119:1 -/
+/-- [fictionet_engines::{impl fictionet_core::SM<fictionet_engines::IpInput<B>> for fictionet_engines::Udp<B, PORTS>}::step]:
+    Source: 'engines/src/udp.rs', lines 157:4-161:5
+    Visibility: public -/
+def Udp.Insts.Fictionet_coreSMIpInput.step
+  {B : Type _} {I : Type _} {PORTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (fictionet_coreSourceIIpInputInst :
+  fictionet_core.Source I (IpInput B)) (self : Udp B PORTS)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (Udp B PORTS) × I)
+  := do
+  let (o, inputs1) ← fictionet_coreSourceIIpInputInst.next inputs
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let ⟨ datagram ⟩ := val
+    let self1 ← Udp.receive coreconvertAsRefBSliceU8Inst self now datagram
+    ok (some now, self1, inputs1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let o1 ←
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        fictionet_core.Time residual
+    ok (o1, self, inputs1)
+
+/-- Trait implementation: [fictionet_engines::{impl fictionet_core::SM<fictionet_engines::IpInput<B>> for fictionet_engines::Udp<B, PORTS>}]
+    Source: 'engines/src/udp.rs', lines 156:0-162:1 -/
 @[reducible]
-def udp.Udp.Insts.Fictionet_coreSMDatagram {B : Type _} (PORTS : Std.Usize)
+def Udp.Insts.Fictionet_coreSMIpInput {B : Type _} (PORTS : Std.Usize)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :
-  fictionet_core.SM (udp.Udp B PORTS) (udp.Datagram B) := {
-  step := fun {I : Type} (fictionet_coreSourcePDatagramInst :
-    fictionet_core.Source I (udp.Datagram B)) =>
-    udp.Udp.Insts.Fictionet_coreSMDatagram.step coreconvertAsRefBSliceU8Inst
-    fictionet_coreSourcePDatagramInst
+  fictionet_core.SM (Udp B PORTS) (IpInput B) := {
+  step := fun {I : Type} (fictionet_coreSourcePIpInputInst :
+    fictionet_core.Source I (IpInput B)) =>
+    Udp.Insts.Fictionet_coreSMIpInput.step coreconvertAsRefBSliceU8Inst
+    fictionet_coreSourcePIpInputInst
 }
 
-/-- [fictionet_engines::udp::{impl fictionet_core::Source<fictionet_engines::udp::Output<B>> for fictionet_engines::udp::Udp<B, PORTS>}::next]:
-    Source: 'engines/src/udp.rs', lines 122:4-124:5
+/-- [fictionet_engines::{impl fictionet_core::SM<fictionet_engines::Command<B>> for fictionet_engines::Udp<B, PORTS>}::step]:
+    Source: 'engines/src/udp.rs', lines 165:4-168:5
     Visibility: public -/
-def udp.Udp.Insts.Fictionet_coreSourceOutput.next
-  {B : Type _} {PORTS : Std.Usize} (self : udp.Udp B PORTS) :
-  Result ((Option (udp.Output B)) × (udp.Udp B PORTS))
+def Udp.Insts.Fictionet_coreSMCommand.step
+  {B : Type _} {I : Type _} {PORTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (fictionet_coreSourceICommandInst :
+  fictionet_core.Source I (Command B)) (self : Udp B PORTS)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (Udp B PORTS) × I)
   := do
-  let (o, o1) := core.option.Option.take self.out
-  ok (o, { self with out := o1 })
+  let (o, inputs1) ← fictionet_coreSourceICommandInst.next inputs
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let self1 ← Udp.send coreconvertAsRefBSliceU8Inst self val
+    ok (some now, self1, inputs1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let o1 ←
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        fictionet_core.Time residual
+    ok (o1, self, inputs1)
 
-/-- Trait implementation: [fictionet_engines::udp::{impl fictionet_core::Source<fictionet_engines::udp::Output<B>> for fictionet_engines::udp::Udp<B, PORTS>}]
-    Source: 'engines/src/udp.rs', lines 121:0-125:1 -/
+/-- Trait implementation: [fictionet_engines::{impl fictionet_core::SM<fictionet_engines::Command<B>> for fictionet_engines::Udp<B, PORTS>}]
+    Source: 'engines/src/udp.rs', lines 164:0-169:1 -/
 @[reducible]
-def udp.Udp.Insts.Fictionet_coreSourceOutput (B : Type _) (PORTS : Std.Usize) :
-  fictionet_core.Source (udp.Udp B PORTS) (udp.Output B) := {
-  next := udp.Udp.Insts.Fictionet_coreSourceOutput.next
+def Udp.Insts.Fictionet_coreSMCommand {B : Type _} (PORTS : Std.Usize)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :
+  fictionet_core.SM (Udp B PORTS) (Command B) := {
+  step := fun {I : Type} (fictionet_coreSourcePCommandInst :
+    fictionet_core.Source I (Command B)) =>
+    Udp.Insts.Fictionet_coreSMCommand.step coreconvertAsRefBSliceU8Inst
+    fictionet_coreSourcePCommandInst
+}
+
+/-- [fictionet_engines::{impl fictionet_core::Source<fictionet_engines::Event<B>> for fictionet_engines::Udp<B, PORTS>}::next]: loop 0:
+    Source: 'engines/src/udp.rs', lines 175:8-178:9
+    Visibility: public -/
+@[rust_loop]
+def Udp.Insts.Fictionet_coreSourceEvent.next_loop
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (datagram : Datagram B) (consumed : Std.Usize) :
+  Result (Datagram B)
+  := do
+  if consumed < fictionet_protocols.udp.HEADER_LEN
+  then
+    let (_, p) ←
+      fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
+        coreconvertAsRefBSliceU8Inst datagram.bytes
+    let consumed1 ← lift (core.num.Usize.saturating_add consumed 1#usize)
+    Udp.Insts.Fictionet_coreSourceEvent.next_loop coreconvertAsRefBSliceU8Inst
+      { datagram with bytes := p } consumed1
+  else ok datagram
+partial_fixpoint
+
+/-- [fictionet_engines::{impl fictionet_core::Source<fictionet_engines::Event<B>> for fictionet_engines::Udp<B, PORTS>}::next]:
+    Source: 'engines/src/udp.rs', lines 172:4-186:5
+    Visibility: public -/
+def Udp.Insts.Fictionet_coreSourceEvent.next
+  {B : Type _} {PORTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : Udp B PORTS) :
+  Result ((Option (Event B)) × (Udp B PORTS))
+  := do
+  let (o, o1) := core.option.Option.take self.received
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (header, datagram) := val
+    let datagram1 ←
+      Udp.Insts.Fictionet_coreSourceEvent.next_loop
+        coreconvertAsRefBSliceU8Inst datagram 0#usize
+    let i ← lift (core.convert.num.FromUsizeU16.from header.payload_length)
+    let p ←
+      fictionet_core.piece.Piece.truncate coreconvertAsRefBSliceU8Inst
+        datagram1.bytes i
+    ok (some (Event.Received datagram1.source datagram1.destination header p),
+      { self with received := o1 })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let o2 ←
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        (Event B) residual
+    ok (o2, { self with received := o1 })
+
+/-- Trait implementation: [fictionet_engines::{impl fictionet_core::Source<fictionet_engines::Event<B>> for fictionet_engines::Udp<B, PORTS>}]
+    Source: 'engines/src/udp.rs', lines 171:0-187:1 -/
+@[reducible]
+def Udp.Insts.Fictionet_coreSourceEvent {B : Type _} (PORTS : Std.Usize)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :
+  fictionet_core.Source (Udp B PORTS) (Event B) := {
+  next := Udp.Insts.Fictionet_coreSourceEvent.next coreconvertAsRefBSliceU8Inst
+}
+
+/-- [fictionet_engines::{impl fictionet_core::Source<fictionet_engines::IpOutput<B>> for fictionet_engines::Udp<B, PORTS>}::next]:
+    Source: 'engines/src/udp.rs', lines 190:4-224:5
+    Visibility: public -/
+def Udp.Insts.Fictionet_coreSourceIpOutput.next
+  {B : Type _} {PORTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : Udp B PORTS) :
+  Result ((Option (IpOutput B)) × (Udp B PORTS))
+  := do
+  let (o, o1) := core.option.Option.take self.pending
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | Pending.Send c length =>
+      let ⟨ source, destination, source_port, destination_port, payload ⟩
+        :=
+        c
+      let a ← lift (core.num.U16.to_be_bytes source_port)
+      let s0 ← Array.index_usize a 0#usize
+      let s1 ← Array.index_usize a 1#usize
+      let a1 ← lift (core.num.U16.to_be_bytes destination_port)
+      let d0 ← Array.index_usize a1 0#usize
+      let d1 ← Array.index_usize a1 1#usize
+      let a2 ← lift (core.num.U16.to_be_bytes length)
+      let l0 ← Array.index_usize a2 0#usize
+      let l1 ← Array.index_usize a2 1#usize
+      let sum ← fictionet_protocols.ip.checksum.Checksum.new
+      let s ← lift (Array.to_slice source)
+      let sum1 ← fictionet_protocols.ip.checksum.Checksum.add sum s
+      let s2 ← lift (Array.to_slice destination)
+      let sum2 ← fictionet_protocols.ip.checksum.Checksum.add sum1 s2
+      let s3 ← lift (Array.to_slice (Array.make 2#usize [ 0#u8, 17#u8 ]))
+      let sum3 ← fictionet_protocols.ip.checksum.Checksum.add sum2 s3
+      let s4 ← lift (Array.to_slice (Array.make 2#usize [ l0, l1 ]))
+      let sum4 ← fictionet_protocols.ip.checksum.Checksum.add sum3 s4
+      let s5 ←
+        lift (Array.to_slice
+          (Array.make 8#usize [ s0, s1, d0, d1, l0, l1, 0#u8, 0#u8 ]))
+      let sum5 ← fictionet_protocols.ip.checksum.Checksum.add sum4 s5
+      let s6 ←
+        fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
+          coreconvertAsRefBSliceU8Inst payload
+      let sum6 ← fictionet_protocols.ip.checksum.Checksum.add sum5 s6
+      let checksum ← fictionet_protocols.ip.checksum.Checksum.finish sum6
+      let checksum1 ←
+        if checksum = 0#u16
+        then ok core.num.U16.MAX
+        else ok checksum
+      let a3 ← lift (core.num.U16.to_be_bytes checksum1)
+      let c0 ← Array.index_usize a3 0#usize
+      let c1 ← Array.index_usize a3 1#usize
+      ok (some (IpOutput.Send source destination
+        (Array.make 8#usize [ s0, s1, d0, d1, l0, l1, c0, c1 ]) payload),
+        { self with pending := o1 })
+    | Pending.Unreachable datagram =>
+      ok (some (IpOutput.PortUnreachable datagram),
+        { self with pending := o1 })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let o2 ←
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        (IpOutput B) residual
+    ok (o2, { self with pending := o1 })
+
+/-- Trait implementation: [fictionet_engines::{impl fictionet_core::Source<fictionet_engines::IpOutput<B>> for fictionet_engines::Udp<B, PORTS>}]
+    Source: 'engines/src/udp.rs', lines 189:0-225:1 -/
+@[reducible]
+def Udp.Insts.Fictionet_coreSourceIpOutput {B : Type _} (PORTS : Std.Usize)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :
+  fictionet_core.Source (Udp B PORTS) (IpOutput B) := {
+  next := Udp.Insts.Fictionet_coreSourceIpOutput.next
+    coreconvertAsRefBSliceU8Inst
 }
 
 end fictionet_engines

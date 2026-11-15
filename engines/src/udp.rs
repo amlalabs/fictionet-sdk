@@ -1,53 +1,87 @@
-//! Receive-port dispatch for IPv4 UDP, after RFC 768 and RFC 1122 section 4.1.
-//! IP supplies complete, reassembled datagrams addressed to this host. It also
-//! decides whether an ICMP error is permitted, including the broadcast,
-//! multicast and source-address restrictions in RFC 1122 section 3.2.2.
+//! IPv4 UDP dispatch and sending with one pending datagram per neighbor.
+//! IP supplies reassembled packets and decides whether an ICMP reply is allowed.
+//! Full places drop incoming datagrams and count the loss. No timers or allocation.
 
 use fictionet_codec::Fed;
 use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_protocols::ip::checksum::Checksum;
 use fictionet_protocols::udp::{HEADER_LEN, Header};
 
-/// An IP payload beginning at its UDP header. The buffer need not be cloneable.
+/// An IP payload beginning at its UDP header. Buffers move without cloning.
 pub struct Datagram<B> {
     pub source: [u8; 4],
     pub destination: [u8; 4],
     pub bytes: Piece<B>,
-    /// IP permits an error reply for this packet.
     pub reply_allowed: bool,
 }
 
-pub enum Output<B> {
-    /// Data for the bound destination port, with its sender and local address.
+pub enum IpInput<B> {
+    Datagram(Datagram<B>),
+}
+
+pub enum Command<B> {
+    Send {
+        source: [u8; 4],
+        destination: [u8; 4],
+        source_port: u16,
+        destination_port: u16,
+        payload: Piece<B>,
+    },
+}
+
+pub enum Event<B> {
     Received {
         source: [u8; 4],
         destination: [u8; 4],
         header: Header,
         payload: Piece<B>,
     },
-    /// Ask IP for ICMP destination unreachable, port unreachable (type three,
-    /// code three). IP retains its header for the quote; this is the original
-    /// UDP payload, including its header, without copying or truncation.
+}
+
+pub enum IpOutput<B> {
+    /// The UDP header followed by the owned payload, without copying the payload.
+    Send {
+        source: [u8; 4],
+        destination: [u8; 4],
+        header: [u8; HEADER_LEN],
+        payload: Piece<B>,
+    },
+    /// IP supplies its retained IP header for the ICMP quote.
     PortUnreachable(Datagram<B>),
 }
 
-/// Fixed receive ports and one output slot. A full slot prevents input pulls.
-/// Every call handles at most one datagram. There are no timers or allocation.
+enum Pending<B> {
+    Send { command: Command<B>, length: u16 },
+    Unreachable(Datagram<B>),
+}
+
 pub struct Udp<B, const PORTS: usize> {
     ports: [u16; PORTS],
     report_unreachable: bool,
-    out: Option<Output<B>>,
+    received: Option<(Header, Datagram<B>)>,
+    pending: Option<Pending<B>>,
+    dropped: u64,
 }
 
 impl<B, const PORTS: usize> Udp<B, PORTS> {
-    /// Create the receive ports. Repeated entries denote the same port.
-    /// Disable reports to silently discard datagrams for unbound ports.
+    /// Repeated port entries denote the same binding. Both places start empty.
     pub const fn new(ports: [u16; PORTS], report_unreachable: bool) -> Self {
         Self {
             ports,
             report_unreachable,
-            out: None,
+            received: None,
+            pending: None,
+            dropped: 0,
         }
+    }
+
+    /// Invalid, suppressed, oversize and capacity drops, saturating at the limit.
+    pub const fn dropped(&self) -> u64 {
+        self.dropped
+    }
+
+    fn discard(&mut self) {
+        self.dropped = self.dropped.saturating_add(1);
     }
 }
 
@@ -75,52 +109,118 @@ fn decode(now: Time, source: [u8; 4], destination: [u8; 4], bytes: &[u8]) -> Opt
 }
 
 impl<B: AsRef<[u8]>, const PORTS: usize> Udp<B, PORTS> {
-    fn receive(&mut self, now: Time, mut datagram: Datagram<B>) {
-        if let Some(header) = decode(
+    fn receive(&mut self, now: Time, datagram: Datagram<B>) {
+        let Some(header) = decode(
             now,
             datagram.source,
             datagram.destination,
             datagram.bytes.as_ref(),
-        ) {
-            if self.ports.contains(&header.destination) {
-                let mut consumed = 0usize;
-                while consumed < HEADER_LEN {
-                    datagram.bytes.next();
-                    consumed = consumed.saturating_add(1);
-                }
-                datagram.bytes.truncate(usize::from(header.payload_length));
-                self.out = Some(Output::Received {
-                    source: datagram.source,
-                    destination: datagram.destination,
-                    header,
-                    payload: datagram.bytes,
-                });
-            } else if self.report_unreachable && datagram.reply_allowed {
-                self.out = Some(Output::PortUnreachable(datagram));
+        ) else {
+            self.discard();
+            return;
+        };
+        if self.ports.contains(&header.destination) {
+            if self.received.is_none() {
+                self.received = Some((header, datagram));
+            } else {
+                self.discard();
             }
-        }
-    }
-}
-
-impl<B: AsRef<[u8]>, const PORTS: usize> SM<Datagram<B>> for Udp<B, PORTS> {
-    fn step<I: Source<Datagram<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.out.is_some() {
-            None
+        } else if self.report_unreachable && datagram.reply_allowed && self.pending.is_none() {
+            self.pending = Some(Pending::Unreachable(datagram));
         } else {
-            match inputs.next() {
-                Some(datagram) => {
-                    self.receive(now, datagram);
-                    Some(now)
-                }
-                None => None,
-            }
+            self.discard();
         }
+    }
+
+    fn send(&mut self, command: Command<B>) {
+        if self.pending.is_some() {
+            self.discard();
+            return;
+        }
+        let Command::Send { ref payload, .. } = command;
+        let Some(length) = payload.len().checked_add(HEADER_LEN) else {
+            self.discard();
+            return;
+        };
+        if length > usize::from(u16::MAX) {
+            self.discard();
+            return;
+        }
+        self.pending = Some(Pending::Send {
+            command,
+            length: length as u16,
+        });
     }
 }
 
-impl<B, const PORTS: usize> Source<Output<B>> for Udp<B, PORTS> {
-    fn next(&mut self) -> Option<Output<B>> {
-        self.out.take()
+impl<B: AsRef<[u8]>, const PORTS: usize> SM<IpInput<B>> for Udp<B, PORTS> {
+    fn step<I: Source<IpInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let IpInput::Datagram(datagram) = inputs.next()?;
+        self.receive(now, datagram);
+        Some(now)
+    }
+}
+
+impl<B: AsRef<[u8]>, const PORTS: usize> SM<Command<B>> for Udp<B, PORTS> {
+    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        self.send(inputs.next()?);
+        Some(now)
+    }
+}
+
+impl<B: AsRef<[u8]>, const PORTS: usize> Source<Event<B>> for Udp<B, PORTS> {
+    fn next(&mut self) -> Option<Event<B>> {
+        let (header, mut datagram) = self.received.take()?;
+        let mut consumed = 0usize;
+        while consumed < HEADER_LEN {
+            datagram.bytes.next();
+            consumed = consumed.saturating_add(1);
+        }
+        datagram.bytes.truncate(usize::from(header.payload_length));
+        Some(Event::Received {
+            source: datagram.source,
+            destination: datagram.destination,
+            header,
+            payload: datagram.bytes,
+        })
+    }
+}
+
+impl<B: AsRef<[u8]>, const PORTS: usize> Source<IpOutput<B>> for Udp<B, PORTS> {
+    fn next(&mut self) -> Option<IpOutput<B>> {
+        match self.pending.take()? {
+            Pending::Unreachable(datagram) => Some(IpOutput::PortUnreachable(datagram)),
+            Pending::Send {
+                command:
+                    Command::Send {
+                        source,
+                        destination,
+                        source_port,
+                        destination_port,
+                        payload,
+                    },
+                length,
+            } => {
+                let [s0, s1] = source_port.to_be_bytes();
+                let [d0, d1] = destination_port.to_be_bytes();
+                let [l0, l1] = length.to_be_bytes();
+                let mut sum = Checksum::new();
+                sum.add(&source);
+                sum.add(&destination);
+                sum.add(&[0, 17]);
+                sum.add(&[l0, l1]);
+                sum.add(&[s0, s1, d0, d1, l0, l1, 0, 0]);
+                sum.add(payload.as_ref());
+                let checksum = sum.finish();
+                let [c0, c1] = if checksum == 0 { u16::MAX } else { checksum }.to_be_bytes();
+                Some(IpOutput::Send {
+                    source,
+                    destination,
+                    header: [s0, s1, d0, d1, l0, l1, c0, c1],
+                    payload,
+                })
+            }
+        }
     }
 }
 
@@ -141,13 +241,13 @@ mod tests {
         }
     }
 
-    fn datagram(bytes: &[u8], reply_allowed: bool) -> Datagram<Buffer<'_>> {
-        Datagram {
+    fn datagram(bytes: &[u8], reply_allowed: bool) -> IpInput<Buffer<'_>> {
+        IpInput::Datagram(Datagram {
             source: SOURCE,
             destination: DESTINATION,
             bytes: Piece::new(Buffer(bytes)),
             reply_allowed,
-        }
+        })
     }
 
     fn wire(port: u16, payload: &[u8]) -> Result<[u8; 72], &'static str> {
@@ -176,22 +276,30 @@ mod tests {
         for port in 0..=u16::MAX {
             let bytes = wire(port, &payload)?;
             let mut udp = Udp::new(ports, true);
-            let mut inputs = FromIter([datagram(&bytes, true)].into_iter());
-            assert!(udp.step(Time(7), &mut inputs).is_some());
-            match udp.next().ok_or("missing output")? {
-                Output::Received {
-                    source,
-                    destination,
-                    header,
-                    payload: received,
-                } => {
+            assert!(
+                udp.step(Time(7), &mut FromIter([datagram(&bytes, true)].into_iter()))
+                    .is_some()
+            );
+            match (
+                Source::<Event<_>>::next(&mut udp),
+                Source::<IpOutput<_>>::next(&mut udp),
+            ) {
+                (
+                    Some(Event::Received {
+                        source,
+                        destination,
+                        header,
+                        payload: received,
+                    }),
+                    None,
+                ) => {
                     assert!(ports.contains(&port));
                     assert!(source == SOURCE && destination == DESTINATION);
                     assert!(header.destination == port);
                     assert!(received.as_ref() == payload);
                     assert!(core::ptr::eq(received.buffer().0.as_ptr(), bytes.as_ptr()));
                 }
-                Output::PortUnreachable(original) => {
+                (None, Some(IpOutput::PortUnreachable(original))) => {
                     assert!(!ports.contains(&port));
                     assert!(original.bytes.as_ref() == bytes);
                     assert!(core::ptr::eq(
@@ -199,8 +307,11 @@ mod tests {
                         bytes.as_ptr()
                     ));
                 }
+                _ => return Err("incorrect neighbor"),
             }
-            assert!(udp.next().is_none());
+            assert!(Source::<Event<_>>::next(&mut udp).is_none());
+            assert!(Source::<IpOutput<_>>::next(&mut udp).is_none());
+            assert!(udp.dropped() == 0);
         }
         Ok(())
     }
@@ -217,11 +328,10 @@ mod tests {
                         Time(0),
                         &mut FromIter([datagram(&bytes, allowed)].into_iter()),
                     );
-                    match udp.next() {
-                        Some(Output::Received { .. }) => assert!(bound),
-                        Some(Output::PortUnreachable(_)) => assert!(!bound && report && allowed),
-                        None => assert!(!bound && !(report && allowed)),
-                    }
+                    assert!(Source::<Event<_>>::next(&mut udp).is_some() == bound);
+                    let rejected = Source::<IpOutput<_>>::next(&mut udp).is_some();
+                    assert!(rejected == (!bound && report && allowed));
+                    assert!((udp.dropped() > 0) == (!bound && !rejected));
                 }
             }
         }
@@ -229,20 +339,43 @@ mod tests {
     }
 
     #[test]
-    fn a_pending_output_prevents_pulls_and_draining_resumes_in_order() -> Result<(), &'static str> {
-        let bytes = wire(53, &[])?;
+    fn full_places_drop_and_count_without_blocking_either_neighbor() -> Result<(), &'static str> {
+        let first = wire(53, &[1])?;
+        let second = wire(53, &[2])?;
+        let unbound = wire(54, &[3])?;
         let mut udp = Udp::new([53], true);
-        let mut inputs = FromIter([datagram(&bytes, true), datagram(&bytes, true)].into_iter());
-        udp.step(Time(0), &mut inputs);
-        let remaining = inputs.0.len();
-        assert!(udp.step(Time(u64::MAX), &mut inputs).is_none());
-        assert!(inputs.0.len() == remaining && remaining > 0);
-        assert!(udp.next().is_some());
-        assert!(udp.step(Time(u64::MAX), &mut inputs).is_some());
-        assert!(inputs.0.len() < remaining);
-        assert!(udp.next().is_some());
+        let mut inputs = FromIter(
+            [
+                datagram(&first, true),
+                datagram(&second, true),
+                datagram(&unbound, true),
+                datagram(&unbound, true),
+            ]
+            .into_iter(),
+        );
+        for _ in 0..4 {
+            let remaining = inputs.0.len();
+            assert!(udp.step(Time(u64::MAX), &mut inputs).is_some());
+            assert!(inputs.0.len() < remaining);
+        }
+        assert!(inputs.0.len() == 0);
+        assert!(udp.dropped() == 2);
+        let Some(Event::Received { payload, .. }) = Source::<Event<_>>::next(&mut udp) else {
+            return Err("missing original delivery");
+        };
+        assert!(core::ptr::eq(payload.buffer().0.as_ptr(), first.as_ptr()));
+        assert!(matches!(
+            Source::<IpOutput<_>>::next(&mut udp),
+            Some(IpOutput::PortUnreachable(_))
+        ));
+        assert!(Source::<Event<_>>::next(&mut udp).is_none());
+        assert!(Source::<IpOutput<_>>::next(&mut udp).is_none());
         assert!(udp.step(Time(0), &mut inputs).is_none());
-        assert!(udp.next().is_none());
+        udp.step(
+            Time(0),
+            &mut FromIter([datagram(&second, true)].into_iter()),
+        );
+        assert!(Source::<Event<_>>::next(&mut udp).is_some());
         Ok(())
     }
 
@@ -258,7 +391,9 @@ mod tests {
                         Time(0),
                         &mut FromIter([datagram(bytes.get(..cut).ok_or("cut")?, true)].into_iter()),
                     );
-                    assert!(udp.next().is_none());
+                    assert!(Source::<Event<_>>::next(&mut udp).is_none());
+                    assert!(Source::<IpOutput<_>>::next(&mut udp).is_none());
+                    assert!(udp.dropped() > 0);
                 }
                 for length in 0u16..8 {
                     let mut bytes = wire(53, &[])?;
@@ -268,7 +403,9 @@ mod tests {
                         .copy_from_slice(&length.to_be_bytes());
                     let mut udp = Udp::new(ports, report);
                     udp.step(Time(0), &mut FromIter([datagram(&bytes, true)].into_iter()));
-                    assert!(udp.next().is_none());
+                    assert!(Source::<Event<_>>::next(&mut udp).is_none());
+                    assert!(Source::<IpOutput<_>>::next(&mut udp).is_none());
+                    assert!(udp.dropped() > 0);
                 }
                 let mut short = wire(53, &[1, 2, 3])?;
                 short
@@ -277,7 +414,9 @@ mod tests {
                     .copy_from_slice(&u16::MAX.to_be_bytes());
                 let mut udp = Udp::new(ports, report);
                 udp.step(Time(0), &mut FromIter([datagram(&short, true)].into_iter()));
-                assert!(udp.next().is_none());
+                assert!(Source::<Event<_>>::next(&mut udp).is_none());
+                assert!(Source::<IpOutput<_>>::next(&mut udp).is_none());
+                assert!(udp.dropped() > 0);
                 let bytes = wire(53, &[1, 2, 3])?;
                 for at in 0..11 {
                     let mut corrupt = bytes;
@@ -287,7 +426,9 @@ mod tests {
                         Time(0),
                         &mut FromIter([datagram(&corrupt, true)].into_iter()),
                     );
-                    assert!(udp.next().is_none());
+                    assert!(Source::<Event<_>>::next(&mut udp).is_none());
+                    assert!(Source::<IpOutput<_>>::next(&mut udp).is_none());
+                    assert!(udp.dropped() > 0);
                 }
             }
         }
@@ -307,19 +448,173 @@ mod tests {
                 }
                 let mut udp = Udp::new([53, 53], true);
                 udp.step(Time(0), &mut FromIter([datagram(&input, true)].into_iter()));
-                let Output::Received {
+                let Some(Event::Received {
                     payload: received, ..
-                } = udp.next().ok_or("missing delivery")?
+                }) = Source::<Event<_>>::next(&mut udp)
                 else {
-                    return Err("bound port rejected");
+                    return Err("missing delivery");
                 };
                 assert!(received.as_ref() == data);
+                assert!(udp.dropped() == 0);
             }
         }
         let bytes = wire(53, &[])?;
         let mut no_ports = Udp::new([], true);
         no_ports.step(Time(0), &mut FromIter([datagram(&bytes, true)].into_iter()));
-        assert!(matches!(no_ports.next(), Some(Output::PortUnreachable(_))));
+        assert!(matches!(
+            Source::<IpOutput<_>>::next(&mut no_ports),
+            Some(IpOutput::PortUnreachable(_))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn sending_preserves_payload_and_emits_an_independently_validated_header()
+    -> Result<(), &'static str> {
+        let bytes = [37; 65528];
+        for length in [0, 1, 2, 63, 64, 65527, 65528] {
+            let payload = bytes.get(..length).ok_or("payload range")?;
+            let mut udp = Udp::new([], true);
+            udp.step(
+                Time(0),
+                &mut FromIter(
+                    [Command::Send {
+                        source: SOURCE,
+                        destination: DESTINATION,
+                        source_port: 65535,
+                        destination_port: 53,
+                        payload: Piece::new(Buffer(payload)),
+                    }]
+                    .into_iter(),
+                ),
+            );
+            assert!(Source::<Event<_>>::next(&mut udp).is_none());
+            if length > usize::from(fictionet_protocols::udp::MAX_PAYLOAD) {
+                assert!(Source::<IpOutput<_>>::next(&mut udp).is_none());
+                assert!(udp.dropped() > 0);
+                continue;
+            }
+            let Some(IpOutput::Send {
+                source,
+                destination,
+                header,
+                payload: sent,
+            }) = Source::<IpOutput<_>>::next(&mut udp)
+            else {
+                return Err("missing send");
+            };
+            let parsed = etherparse::UdpHeader::from_slice(&header)
+                .map_err(|_| "header")?
+                .0;
+            assert!(source == SOURCE && destination == DESTINATION);
+            assert!(usize::from(parsed.length) == payload.len().saturating_add(HEADER_LEN));
+            assert!(parsed.source_port == 65535 && parsed.destination_port == 53);
+            assert!(parsed.checksum != 0);
+            assert!(
+                parsed
+                    .calc_checksum_ipv4_raw(source, destination, sent.as_ref())
+                    .map_err(|_| "checksum")?
+                    == parsed.checksum
+            );
+            assert!(sent.as_ref() == payload);
+            assert!(core::ptr::eq(sent.buffer().0.as_ptr(), payload.as_ptr()));
+            assert!(Source::<IpOutput<_>>::next(&mut udp).is_none());
+            assert!(udp.dropped() == 0);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn every_payload_word_has_a_valid_nonzero_wire_checksum() -> Result<(), &'static str> {
+        for word in 0..=u16::MAX {
+            let payload = word.to_be_bytes();
+            let mut udp = Udp::new([], false);
+            udp.step(
+                Time(0),
+                &mut FromIter(
+                    [Command::Send {
+                        source: SOURCE,
+                        destination: DESTINATION,
+                        source_port: 0,
+                        destination_port: 0,
+                        payload: Piece::new(Buffer(&payload)),
+                    }]
+                    .into_iter(),
+                ),
+            );
+            let Some(IpOutput::Send {
+                source,
+                destination,
+                header,
+                payload,
+            }) = Source::<IpOutput<_>>::next(&mut udp)
+            else {
+                return Err("missing send");
+            };
+            let parsed = etherparse::UdpHeader::from_slice(&header)
+                .map_err(|_| "header")?
+                .0;
+            assert!(parsed.checksum != 0);
+            assert!(
+                parsed
+                    .calc_checksum_ipv4_raw(source, destination, payload.as_ref())
+                    .map_err(|_| "checksum")?
+                    == parsed.checksum
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn sending_and_rejections_share_capacity_while_deliveries_remain_independent()
+    -> Result<(), &'static str> {
+        let bytes = wire(53, &[])?;
+        let unbound = wire(54, &[])?;
+        for send_first in [false, true] {
+            let mut udp = Udp::new([53], true);
+            let mut commands = FromIter(
+                [Command::Send {
+                    source: SOURCE,
+                    destination: DESTINATION,
+                    source_port: 53,
+                    destination_port: 54,
+                    payload: Piece::new(Buffer(&bytes)),
+                }]
+                .into_iter(),
+            );
+            let mut inputs = FromIter([datagram(&unbound, true)].into_iter());
+            if send_first {
+                udp.step(Time(0), &mut commands);
+                udp.step(Time(0), &mut inputs);
+            } else {
+                udp.step(Time(0), &mut inputs);
+                udp.step(Time(0), &mut commands);
+            }
+            assert!(commands.0.len() == 0 && inputs.0.len() == 0);
+            assert!(udp.dropped() > 0);
+            udp.step(Time(0), &mut FromIter([datagram(&bytes, true)].into_iter()));
+            assert!(Source::<Event<_>>::next(&mut udp).is_some());
+            match Source::<IpOutput<_>>::next(&mut udp) {
+                Some(IpOutput::Send { .. }) => assert!(send_first),
+                Some(IpOutput::PortUnreachable(_)) => assert!(!send_first),
+                None => return Err("pending packet was lost"),
+            }
+            assert!(Source::<IpOutput<_>>::next(&mut udp).is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn drop_count_saturates_without_disturbing_pending_packets() -> Result<(), &'static str> {
+        let bytes = wire(53, &[])?;
+        let mut udp = Udp::new([53], true);
+        udp.dropped = u64::MAX;
+        for _ in 0..3 {
+            udp.step(Time(0), &mut FromIter([datagram(&bytes, true)].into_iter()));
+            assert!(udp.dropped() == u64::MAX);
+        }
+        assert!(Source::<Event<_>>::next(&mut udp).is_some());
+        assert!(Source::<Event<_>>::next(&mut udp).is_none());
         Ok(())
     }
 }
