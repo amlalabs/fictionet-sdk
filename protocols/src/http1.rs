@@ -1057,32 +1057,73 @@ impl<const CAP: usize> Parse for Message<CAP> {
                 target,
                 version,
             } => {
+                let start = target.end.saturating_add(1);
+                view.open(
+                    Name::Is("request line"),
+                    Span {
+                        start: place.span(method).start,
+                        end: place.at.end,
+                    },
+                );
                 text("method", method, view);
                 text("target", target, view);
-                view.field(
-                    Name::Is("version"),
-                    place.at,
-                    Value::Text(version.as_bytes()),
+                text(
+                    "version",
+                    Span {
+                        start,
+                        end: start.saturating_add(version.as_bytes().len()),
+                    },
+                    view,
                 );
+                view.close();
             }
             Event::Status {
                 version,
                 status,
                 reason,
             } => {
-                view.field(
-                    Name::Is("version"),
-                    place.at,
-                    Value::Text(version.as_bytes()),
+                let start = place.at.start.saturating_sub(place.fed);
+                let version_end = start.saturating_add(version.as_bytes().len());
+                let status_start = version_end.saturating_add(1);
+                view.open(Name::Is("status line"), place.at);
+                text(
+                    "version",
+                    Span {
+                        start,
+                        end: version_end,
+                    },
+                    view,
                 );
-                view.field(Name::Is("status"), place.at, Value::Number(status.into()));
+                view.field(
+                    Name::Is("status"),
+                    place.span(Span {
+                        start: status_start,
+                        end: status_start.saturating_add(3),
+                    }),
+                    Value::Number(status.into()),
+                );
                 text("reason", reason, view);
+                view.close();
             }
             Event::Field { name, value } | Event::Trailer { name, value } => {
+                let group = if matches!(found, Event::Trailer { .. }) {
+                    "trailer field"
+                } else {
+                    "field"
+                };
+                view.open(
+                    Name::Is(group),
+                    Span {
+                        start: place.span(name).start,
+                        end: place.at.end,
+                    },
+                );
                 text("name", name, view);
                 text("value", value, view);
+                view.close();
             }
             Event::Head { framing, close } => {
+                view.open(Name::Is("end of head"), place.at);
                 view.field(Name::Is("close"), place.at, Value::Flag(close));
                 let word = match framing {
                     Framing::Empty => "no body",
@@ -1094,6 +1135,7 @@ impl<const CAP: usize> Parse for Message<CAP> {
                 if let Framing::Length(n) = framing {
                     view.field(Name::Is("length"), place.at, Value::Number(n.into()));
                 }
+                view.close();
             }
             Event::Body(span) => {
                 let span = place.span(span);
