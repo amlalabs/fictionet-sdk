@@ -1707,7 +1707,10 @@ fn show_text<V: View>(name: &'static str, literal: Literal, place: Place<'_>, vi
     } else {
         None
     };
-    let displayed = match span { Some(span) => span, None => place.at };
+    let displayed = match span {
+        Some(span) => span,
+        None => place.at,
+    };
     if literal.huffman {
         match decoded.as_deref() {
             Some(bytes) => view.field(Name::Is(name), displayed, Value::Text(bytes)),
