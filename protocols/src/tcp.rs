@@ -1,0 +1,876 @@
+//! Messages: the TCP header, End of Option List, No Operation, Maximum
+//! Segment Size, Window Scale, Timestamps and unknown options, after
+//! RFC 9293 and RFC 7323.
+//!
+//! A header ends at its Data Offset, leaving payload unconsumed. Its
+//! options remain a codec span into the original bytes. Feed that span
+//! to `Options` to inspect options in their original order, including
+//! repetitions and unknown kinds. Unknown data spans count from the
+//! first byte fed to that option list. For a standalone `OptionParser`,
+//! they count from the option's Kind byte.
+//!
+//! Emitters derive lengths and Data Offset, and send reserved bits as
+//! zero. Readers ignore reserved bits. Window Scale retains the received
+//! shift for inspection, even above fourteen; only shifts up to fourteen
+//! may be sent. Applying the shift, SYN negotiation, timestamps, and
+//! checksums over the IP pseudo-header and payload belong to the engine.
+//! The checksum field is carried unchanged, so an engine can sum emitted
+//! bytes with the codec's incremental Internet checksum.
+
+use fictionet_codec::emit::{PutArray, PutBytes};
+use fictionet_codec::parse::{Seq, Span};
+use fictionet_codec::view::{Name, Place, Value, View};
+use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_core::{Piece, SM, Source, Time};
+
+/// The fixed header length.
+pub const HEADER_LEN: usize = 20;
+/// The most option bytes in a header.
+pub const MAX_OPTIONS: usize = 40;
+
+/// TCP control bits in the order specified by the header.
+pub mod flags {
+    #![allow(missing_docs)]
+    pub const FIN: u8 = 0x01;
+    pub const SYN: u8 = 0x02;
+    pub const RST: u8 = 0x04;
+    pub const PSH: u8 = 0x08;
+    pub const ACK: u8 = 0x10;
+    pub const URG: u8 = 0x20;
+    pub const ECE: u8 = 0x40;
+    pub const CWR: u8 = 0x80;
+}
+
+/// Why a header or an option has no encoding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// Input ended inside a header or option.
+    Cut,
+    /// An offset or length is outside the header, misaligned or wrong
+    /// for the option kind.
+    Length,
+    /// Data after End of Option List is not zero padding.
+    Padding,
+    /// A value has no permitted encoding.
+    Value,
+    /// A span is outside the supplied bytes.
+    Span,
+}
+
+/// Header fields, with options at their original positions. `options`
+/// covers the header's bytes after the first twenty, including padding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Header {
+    pub source: u16,
+    pub destination: u16,
+    pub sequence: u32,
+    pub acknowledgment: u32,
+    pub flags: u8,
+    pub window: u16,
+    pub checksum: u16,
+    pub urgent_pointer: u16,
+    pub options: Span,
+}
+
+impl Header {
+    /// A parser at the start of a header.
+    pub const fn parser() -> HeaderParser {
+        HeaderParser {
+            value: Header {
+                source: 0,
+                destination: 0,
+                sequence: 0,
+                acknowledgment: 0,
+                flags: 0,
+                window: 0,
+                checksum: 0,
+                urgent_pointer: 0,
+                options: Span {
+                    start: HEADER_LEN,
+                    end: HEADER_LEN,
+                },
+            },
+            at: 0,
+            length: HEADER_LEN,
+            options: Options::new(),
+            done: false,
+            out: None,
+        }
+    }
+
+    /// Writes this header and its options. Payload is not part of this
+    /// emitter; the checksum is supplied by the caller.
+    pub fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<Seq<PutArray<20>, PutBytes<'a>>, Error> {
+        let options = self.options.of(bytes).ok_or(Error::Span)?;
+        if options.len() > MAX_OPTIONS || !options.len().is_multiple_of(4) {
+            return Err(Error::Length);
+        }
+        let mut parser = Options::new();
+        let mut piece = Piece::new(options);
+        let mut result = Ok(());
+        while !piece.is_empty() && result.is_ok() {
+            parser.step(Time(0), &mut piece);
+            if let Some(fed) = parser.next() {
+                result = match fed {
+                    Err(error) => Err(error),
+                    Ok(Fed::More(OptionEvent::Option(option))) => match option {
+                        TcpOption::MaximumSegmentSize(_) | TcpOption::WindowScale(_)
+                            if self.flags & flags::SYN == 0 =>
+                        {
+                            Err(Error::Value)
+                        }
+                        TcpOption::WindowScale(shift) if shift > 14 => Err(Error::Value),
+                        TcpOption::Timestamp { echo, .. }
+                            if self.flags & flags::ACK == 0 && echo != 0 =>
+                        {
+                            Err(Error::Value)
+                        }
+                        _ => Ok(()),
+                    },
+                    Ok(_) => Ok(()),
+                };
+            }
+        }
+        result?;
+        parser.end()?;
+        let length = HEADER_LEN.checked_add(options.len()).ok_or(Error::Length)?;
+        let offset = u8::try_from(length / 4).map_err(|_| Error::Length)?;
+        let [s0, s1] = self.source.to_be_bytes();
+        let [d0, d1] = self.destination.to_be_bytes();
+        let [q0, q1, q2, q3] = self.sequence.to_be_bytes();
+        let [a0, a1, a2, a3] = self.acknowledgment.to_be_bytes();
+        let [w0, w1] = self.window.to_be_bytes();
+        let [c0, c1] = self.checksum.to_be_bytes();
+        let [u0, u1] = self.urgent_pointer.to_be_bytes();
+        Ok(Seq::new(
+            PutArray::new([
+                s0,
+                s1,
+                d0,
+                d1,
+                q0,
+                q1,
+                q2,
+                q3,
+                a0,
+                a1,
+                a2,
+                a3,
+                offset << 4,
+                self.flags,
+                w0,
+                w1,
+                c0,
+                c1,
+                u0,
+                u1,
+            ]),
+            PutBytes::new(options),
+        ))
+    }
+}
+
+/// Reads a header and validates the option list it describes.
+#[derive(Clone, Copy, Debug)]
+pub struct HeaderParser {
+    value: Header,
+    at: usize,
+    length: usize,
+    options: Options,
+    done: bool,
+    out: Option<Result<Fed<Header>, Error>>,
+}
+
+impl HeaderParser {
+    fn fixed(&mut self, byte: u8) -> Result<(), Error> {
+        match self.at {
+            0..=1 => self.value.source = (self.value.source << 8) | u16::from(byte),
+            2..=3 => self.value.destination = (self.value.destination << 8) | u16::from(byte),
+            4..=7 => self.value.sequence = (self.value.sequence << 8) | u32::from(byte),
+            8..=11 => {
+                self.value.acknowledgment = (self.value.acknowledgment << 8) | u32::from(byte)
+            }
+            12 => {
+                let words = byte >> 4;
+                if words < 5 {
+                    return Err(Error::Length);
+                }
+                self.length = usize::from(words).checked_mul(4).ok_or(Error::Length)?;
+                self.value.options.end = self.length;
+            }
+            13 => self.value.flags = byte,
+            14..=15 => self.value.window = (self.value.window << 8) | u16::from(byte),
+            16..=17 => self.value.checksum = (self.value.checksum << 8) | u16::from(byte),
+            18..=19 => {
+                self.value.urgent_pointer = (self.value.urgent_pointer << 8) | u16::from(byte)
+            }
+            _ => return Err(Error::Length),
+        }
+        Ok(())
+    }
+}
+
+impl HeaderParser {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.at < HEADER_LEN {
+            self.fixed(byte)?;
+        } else {
+            self.options.byte(byte)?;
+            if let Some(output) = self.options.next() {
+                output?;
+            }
+        }
+        self.at = self.at.checked_add(1).ok_or(Error::Length)?;
+        if self.at == self.length {
+            self.options.end()?;
+            self.done = true;
+            self.out = Some(Ok(Fed::Last(self.value)));
+        }
+        Ok(())
+    }
+}
+impl SM<u8> for HeaderParser {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while !self.done {
+            let Some(byte) = inputs.next() else { break };
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.done = true;
+                self.out = Some(Err(error));
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+impl Source<Result<Fed<Header>, Error>> for HeaderParser {
+    fn next(&mut self) -> Option<Result<Fed<Header>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for HeaderParser {
+    type Out = Header;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.done || self.at == 0 {
+            Ok(())
+        } else {
+            Err(Error::Cut)
+        }
+    }
+    fn reset(&mut self) {
+        *self = Header::parser();
+    }
+    fn show<V: View>(&self, found: &Header, place: Place<'_>, view: &mut V) {
+        let start = place.at.start;
+        view.open(Name::Is("header"), place.at);
+        for (name, from, to, value) in [
+            ("source", 0, 2, u128::from(found.source)),
+            ("destination", 2, 4, u128::from(found.destination)),
+            ("sequence", 4, 8, u128::from(found.sequence)),
+            ("acknowledgment", 8, 12, u128::from(found.acknowledgment)),
+        ] {
+            view.field(
+                Name::Is(name),
+                Span {
+                    start: start.saturating_add(from),
+                    end: start.saturating_add(to),
+                },
+                Value::Number(value),
+            );
+        }
+        let offset = Span {
+            start: start.saturating_add(12),
+            end: start.saturating_add(13),
+        };
+        view.field(
+            Name::Is("data_offset"),
+            offset,
+            Value::Bits {
+                value: (HEADER_LEN.saturating_add(found.options.len()) / 4) as u64,
+                below: 4,
+                width: 4,
+            },
+        );
+        let reserved = match offset.of(place.input).and_then(|bytes| bytes.first()) {
+            Some(byte) => Value::Bits {
+                value: u64::from(byte & 15),
+                below: 0,
+                width: 4,
+            },
+            None => Value::Missing,
+        };
+        view.field(Name::Is("reserved"), offset, reserved);
+        for (name, from, to, value) in [
+            ("flags", 13, 14, u128::from(found.flags)),
+            ("window", 14, 16, u128::from(found.window)),
+            ("checksum", 16, 18, u128::from(found.checksum)),
+            ("urgent_pointer", 18, 20, u128::from(found.urgent_pointer)),
+        ] {
+            view.field(
+                Name::Is(name),
+                Span {
+                    start: start.saturating_add(from),
+                    end: start.saturating_add(to),
+                },
+                Value::Number(value),
+            );
+        }
+        let options = Span {
+            start: start.saturating_add(HEADER_LEN),
+            end: place.at.end,
+        };
+        view.field(Name::Is("options"), options, place.bytes(options));
+        view.close();
+    }
+}
+
+/// An option. Unknown data is a codec span; duplicates are kept by the
+/// list parser, rather than being collapsed into one field per kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TcpOption {
+    End,
+    Nop,
+    MaximumSegmentSize(u16),
+    WindowScale(u8),
+    Timestamp { value: u32, echo: u32 },
+    Other { kind: u8, data: Span },
+}
+
+impl TcpOption {
+    /// A parser for one standalone option, including its kind and length.
+    pub const fn parser() -> OptionParser {
+        OptionParser {
+            at: 0,
+            length: 0,
+            value: Self::End,
+            done: false,
+            out: None,
+        }
+    }
+
+    /// Writes one option. Unknown data is borrowed from `bytes`.
+    pub fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<OptionEncoder<'a>, Error> {
+        Ok(match *self {
+            Self::End => OptionEncoder::Single(PutArray::new([0])),
+            Self::Nop => OptionEncoder::Single(PutArray::new([1])),
+            Self::MaximumSegmentSize(value) => {
+                let [a, b] = value.to_be_bytes();
+                OptionEncoder::MaximumSegmentSize(PutArray::new([2, 4, a, b]))
+            }
+            Self::WindowScale(shift) => {
+                if shift > 14 {
+                    return Err(Error::Value);
+                }
+                OptionEncoder::WindowScale(PutArray::new([3, 3, shift]))
+            }
+            Self::Timestamp { value, echo } => {
+                let [a, b, c, d] = value.to_be_bytes();
+                let [e, f, g, h] = echo.to_be_bytes();
+                OptionEncoder::Timestamp(PutArray::new([8, 10, a, b, c, d, e, f, g, h]))
+            }
+            Self::Other { kind, data } => {
+                if matches!(kind, 0..=3 | 8) {
+                    return Err(Error::Value);
+                }
+                let data = data.of(bytes).ok_or(Error::Span)?;
+                let length = data.len().checked_add(2).ok_or(Error::Length)?;
+                if length > MAX_OPTIONS {
+                    return Err(Error::Length);
+                }
+                let length = u8::try_from(length).map_err(|_| Error::Length)?;
+                OptionEncoder::Other(Seq::new(PutArray::new([kind, length]), PutBytes::new(data)))
+            }
+        })
+    }
+}
+
+/// The emitter's alternatives have only fixed fields and borrowed data.
+pub enum OptionEncoder<'a> {
+    Single(PutArray<1>),
+    MaximumSegmentSize(PutArray<4>),
+    WindowScale(PutArray<3>),
+    Timestamp(PutArray<10>),
+    Other(Seq<PutArray<2>, PutBytes<'a>>),
+}
+
+impl Emit for OptionEncoder<'_> {
+    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
+        match self {
+            Self::Single(e) => e.emit(out),
+            Self::MaximumSegmentSize(e) => e.emit(out),
+            Self::WindowScale(e) => e.emit(out),
+            Self::Timestamp(e) => e.emit(out),
+            Self::Other(e) => e.emit(out),
+        }
+    }
+}
+
+/// Reads a single option, retaining unknown data by position.
+#[derive(Clone, Copy, Debug)]
+pub struct OptionParser {
+    at: u8,
+    length: u8,
+    value: TcpOption,
+    done: bool,
+    out: Option<Result<Fed<TcpOption>, Error>>,
+}
+
+impl OptionParser {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        match self.at {
+            0 => {
+                self.value = match byte {
+                    0 => TcpOption::End,
+                    1 => TcpOption::Nop,
+                    2 => TcpOption::MaximumSegmentSize(0),
+                    3 => TcpOption::WindowScale(0),
+                    8 => TcpOption::Timestamp { value: 0, echo: 0 },
+                    kind => TcpOption::Other {
+                        kind,
+                        data: Span { start: 2, end: 2 },
+                    },
+                };
+                if byte <= 1 {
+                    self.length = 1;
+                }
+            }
+            1 => {
+                if !(2..=40).contains(&byte) {
+                    return Err(Error::Length);
+                }
+                let valid = match &mut self.value {
+                    TcpOption::MaximumSegmentSize(_) => byte == 4,
+                    TcpOption::WindowScale(_) => byte == 3,
+                    TcpOption::Timestamp { .. } => byte == 10,
+                    TcpOption::Other { data, .. } => {
+                        data.end = usize::from(byte);
+                        true
+                    }
+                    _ => false,
+                };
+                if !valid {
+                    return Err(Error::Length);
+                }
+                self.length = byte;
+            }
+            _ => match &mut self.value {
+                TcpOption::MaximumSegmentSize(v) => *v = (*v << 8) | u16::from(byte),
+                TcpOption::WindowScale(v) => *v = byte,
+                TcpOption::Timestamp { value, echo } => {
+                    let field = if self.at < 6 { value } else { echo };
+                    *field = (*field << 8) | u32::from(byte);
+                }
+                TcpOption::Other { .. } => {}
+                _ => return Err(Error::Length),
+            },
+        }
+
+        self.at = self.at.checked_add(1).ok_or(Error::Length)?;
+        if self.at == self.length {
+            self.done = true;
+            self.out = Some(Ok(Fed::Last(self.value)));
+        }
+        Ok(())
+    }
+}
+impl SM<u8> for OptionParser {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while !self.done {
+            let Some(byte) = inputs.next() else { break };
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.done = true;
+                self.out = Some(Err(error));
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+impl Source<Result<Fed<TcpOption>, Error>> for OptionParser {
+    fn next(&mut self) -> Option<Result<Fed<TcpOption>, Error>> {
+        self.out.take()
+    }
+}
+impl Parse for OptionParser {
+    type Out = TcpOption;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.done || self.at == 0 {
+            Ok(())
+        } else {
+            Err(Error::Cut)
+        }
+    }
+    fn reset(&mut self) {
+        *self = TcpOption::parser();
+    }
+    fn show<V: View>(&self, found: &TcpOption, place: Place<'_>, view: &mut V) {
+        found.show(place, view);
+    }
+}
+/// What an ordered option list gives its inspector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OptionEvent {
+    Option(TcpOption),
+    End,
+}
+
+/// Reads options to the end of the supplied header's option area.
+/// `end` validates the last option and makes the final event available. After an
+/// End of Option List, all remaining bytes must be zero padding.
+#[derive(Clone, Copy, Debug)]
+pub struct Options {
+    option: OptionParser,
+    at: usize,
+    start: usize,
+    padding: bool,
+    done: bool,
+    ended: bool,
+    out: Option<Result<Fed<OptionEvent>, Error>>,
+}
+
+impl Options {
+    pub const fn new() -> Self {
+        Self {
+            option: TcpOption::parser(),
+            at: 0,
+            start: 0,
+            padding: false,
+            done: false,
+            ended: false,
+            out: None,
+        }
+    }
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Options {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        self.at = self
+            .at
+            .checked_add(1)
+            .filter(|at| *at <= MAX_OPTIONS)
+            .ok_or(Error::Length)?;
+        if self.padding {
+            return if byte == 0 {
+                Ok(())
+            } else {
+                Err(Error::Padding)
+            };
+        }
+        self.option.byte(byte)?;
+        if let Some(found) = self.option.next() {
+            let mut option = found?.found();
+            if let TcpOption::Other { data, .. } = &mut option {
+                *data = data.shifted(self.start).ok_or(Error::Length)?;
+            }
+            self.start = self.at;
+            self.padding = matches!(option, TcpOption::End);
+            self.option.reset();
+            self.out = Some(Ok(Fed::More(OptionEvent::Option(option))));
+        }
+        Ok(())
+    }
+}
+impl SM<u8> for Options {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while !self.done && self.out.is_none() {
+            let Some(byte) = inputs.next() else { break };
+            did = true;
+            if let Err(error) = self.byte(byte) {
+                self.done = true;
+                self.out = Some(Err(error));
+            }
+        }
+        if did { Some(now) } else { None }
+    }
+}
+impl Source<Result<Fed<OptionEvent>, Error>> for Options {
+    fn next(&mut self) -> Option<Result<Fed<OptionEvent>, Error>> {
+        if let Some(out) = self.out.take() {
+            return Some(out);
+        }
+        if self.ended {
+            self.ended = false;
+            Some(Ok(Fed::Last(OptionEvent::End)))
+        } else {
+            None
+        }
+    }
+}
+impl Parse for Options {
+    type Out = OptionEvent;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.done {
+            return Ok(());
+        }
+        self.option.end()?;
+        self.done = true;
+        self.ended = true;
+        Ok(())
+    }
+    fn reset(&mut self) {
+        *self = Self::new();
+    }
+    fn show<V: View>(&self, found: &OptionEvent, place: Place<'_>, view: &mut V) {
+        match found {
+            OptionEvent::Option(option) => option.show(place, view),
+            OptionEvent::End => view.field(Name::Is("padding"), place.at, place.bytes(place.at)),
+        }
+    }
+}
+impl TcpOption {
+    fn show<V: View>(&self, place: Place<'_>, view: &mut V) {
+        let start = place.at.start;
+        let span = |from: usize, to: usize| Span {
+            start: start.saturating_add(from),
+            end: start.saturating_add(to),
+        };
+        let kind = match self {
+            Self::End => 0,
+            Self::Nop => 1,
+            Self::MaximumSegmentSize(_) => 2,
+            Self::WindowScale(_) => 3,
+            Self::Timestamp { .. } => 8,
+            Self::Other { kind, .. } => *kind,
+        };
+        view.open(Name::Is("option"), place.at);
+        view.field(
+            Name::Is("kind"),
+            span(0, 1),
+            Value::Number(u128::from(kind)),
+        );
+        if !matches!(self, Self::End | Self::Nop) {
+            view.field(
+                Name::Is("length"),
+                span(1, 2),
+                Value::Number(place.at.len() as u128),
+            );
+        }
+        match self {
+            Self::MaximumSegmentSize(value) => view.field(
+                Name::Is("maximum_segment_size"),
+                span(2, 4),
+                Value::Number(u128::from(*value)),
+            ),
+            Self::WindowScale(value) => view.field(
+                Name::Is("window_scale"),
+                span(2, 3),
+                Value::Number(u128::from(*value)),
+            ),
+            Self::Timestamp { value, echo } => {
+                view.field(
+                    Name::Is("timestamp"),
+                    span(2, 6),
+                    Value::Number(u128::from(*value)),
+                );
+                view.field(
+                    Name::Is("echo"),
+                    span(6, 10),
+                    Value::Number(u128::from(*echo)),
+                );
+            }
+            Self::Other { .. } => {
+                let data = Span {
+                    start: start.saturating_add(2),
+                    end: place.at.end,
+                };
+                view.field(Name::Is("data"), data, place.bytes(data));
+            }
+            Self::End | Self::Nop => {}
+        }
+        view.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drive::{emit_in, same_however_cut};
+    #[test]
+    fn option_values_and_unknown_spans_are_independent_of_cuts() -> Result<(), Error> {
+        for option in [
+            TcpOption::End,
+            TcpOption::Nop,
+            TcpOption::MaximumSegmentSize(1460),
+            TcpOption::WindowScale(14),
+            TcpOption::Timestamp {
+                value: u32::MAX,
+                echo: 123,
+            },
+            TcpOption::Other {
+                kind: 254,
+                data: Span { start: 2, end: 6 },
+            },
+        ] {
+            let bytes = emit_in(option.emitter(&[0; 8])?, 1);
+            let mut tree = crate::drive::Tree::default();
+            assert!(
+                fictionet_codec::view::read(&mut TcpOption::parser(), &bytes, 0, &mut tree)?
+                    == bytes.len()
+            );
+            tree.closed();
+            assert!(
+                same_however_cut(TcpOption::parser, &bytes)?
+                    .into_iter()
+                    .all(|fed| fed.found() == option)
+            );
+            for cut in 1..bytes.len() {
+                let mut parser = TcpOption::parser();
+                parser.step(
+                    Time(0),
+                    &mut Piece::new(bytes.get(..cut).ok_or(Error::Length)?),
+                );
+                assert!(parser.end().is_err());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn headers_preserve_fields_and_stop_before_payload() -> Result<(), Error> {
+        let options = [1, 2, 4, 5, 180, 3, 3, 14, 0, 0, 0, 0];
+        let value = Header {
+            source: 123,
+            destination: 80,
+            sequence: u32::MAX,
+            acknowledgment: 1234,
+            flags: flags::SYN | flags::ACK,
+            window: 65535,
+            checksum: 777,
+            urgent_pointer: 99,
+            options: Span { start: 20, end: 32 },
+        };
+        let mut backing = [0; 32];
+        backing
+            .get_mut(20..)
+            .ok_or(Error::Length)?
+            .copy_from_slice(&options);
+        let bytes = emit_in(value.emitter(&backing)?, 1);
+        let mut tree = crate::drive::Tree::default();
+        assert!(
+            fictionet_codec::view::read(&mut Header::parser(), &bytes, 0, &mut tree)?
+                == bytes.len()
+        );
+        tree.closed();
+        let theirs = etherparse::TcpHeaderSlice::from_slice(&bytes).map_err(|_| Error::Length)?;
+        assert!(theirs.sequence_number() == value.sequence && theirs.window_size() == value.window);
+        assert!(
+            same_however_cut(Header::parser, &bytes)?
+                .into_iter()
+                .all(|fed| fed.found() == value)
+        );
+        for cut in 1..bytes.len() {
+            let mut parser = Header::parser();
+            parser.step(
+                Time(0),
+                &mut Piece::new(bytes.get(..cut).ok_or(Error::Length)?),
+            );
+            assert!(parser.end().is_err());
+        }
+        let mut repeated = bytes.clone();
+        repeated.extend(&bytes);
+        let mut piece = Piece::new(repeated);
+        let mut parser = Header::parser();
+        parser.step(Time(0), &mut piece);
+        assert!(piece.len() == bytes.len());
+        assert!(parser.next().is_some());
+        assert!(parser.step(Time(0), &mut piece).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn lists_preserve_duplicates_and_pending_outputs_and_validate_padding() -> Result<(), Error> {
+        let bytes = [1, 1, 254, 4, 42, 43, 0, 0];
+        let events = same_however_cut(Options::new, &bytes)?;
+        let nops = events
+            .iter()
+            .filter(|event| matches!(event, Fed::More(OptionEvent::Option(TcpOption::Nop))))
+            .count();
+        assert!(nops == 2);
+        for event in &events {
+            if let Fed::More(OptionEvent::Option(TcpOption::Other { data, .. })) = event {
+                assert!(data.of(&bytes) == bytes.get(4..6));
+            }
+        }
+        let mut parser = Options::new();
+        let mut piece = Piece::new(bytes);
+        parser.step(Time(0), &mut piece);
+        let stopped = piece.start();
+        assert!(parser.step(Time(0), &mut piece).is_none() && piece.start() == stopped);
+        assert!(parser.next().is_some());
+        assert!(same_however_cut(Options::new, &[0, 0, 1]).is_err());
+        assert!(same_however_cut(Options::new, &[2, 4, 0]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn reserved_bits_are_ignored_without_changing_the_header() -> Result<(), Error> {
+        let header = Header {
+            source: 1,
+            destination: 2,
+            sequence: 3,
+            acknowledgment: 4,
+            flags: flags::ACK,
+            window: 5,
+            checksum: 6,
+            urgent_pointer: 7,
+            options: Span::EMPTY,
+        };
+        let mut bytes = emit_in(header.emitter(&[])?, 1);
+        *bytes.get_mut(12).ok_or(Error::Length)? |= 15;
+        let mut expected = header;
+        expected.options = Span {
+            start: HEADER_LEN,
+            end: HEADER_LEN,
+        };
+        assert!(
+            same_however_cut(Header::parser, &bytes)?
+                .into_iter()
+                .all(|fed| fed.found() == expected)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn kind_lengths_data_offset_and_send_constraints_are_enforced() -> Result<(), Error> {
+        for (kind, length) in [(2, 4), (3, 3), (8, 10)] {
+            for invalid in 0..=41 {
+                if invalid == length {
+                    continue;
+                }
+                assert!(same_however_cut(TcpOption::parser, &[kind, invalid]).is_err());
+            }
+        }
+        let mut wire = [0; 20];
+        for offset in 0..5 {
+            *wire.get_mut(12).ok_or(Error::Length)? = offset << 4;
+            assert!(same_however_cut(Header::parser, &wire).is_err());
+        }
+        assert!(TcpOption::WindowScale(15).emitter(&[]).is_err());
+        assert!(same_however_cut(TcpOption::parser, &[3, 3, 255]).is_ok());
+        let header = Header {
+            source: 1,
+            destination: 2,
+            sequence: 0,
+            acknowledgment: 0,
+            flags: 0,
+            window: 0,
+            checksum: 0,
+            urgent_pointer: 0,
+            options: Span { start: 0, end: 4 },
+        };
+        assert!(header.emitter(&[2, 4, 5, 180]).is_err());
+        assert!(header.emitter(&[3, 3, 14, 0]).is_err());
+        Ok(())
+    }
+}
