@@ -33,7 +33,7 @@ mod table;
 #[cfg(test)]
 mod orders;
 
-pub use packet::{CHAIN, Packet};
+pub use packet::Packet;
 pub use table::Table;
 
 const NONE: u32 = u32::MAX;
