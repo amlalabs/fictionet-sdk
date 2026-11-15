@@ -2162,7 +2162,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         {
             self.ack_delay_timer = match self.ack_delay_timer {
                 AckDelayTimer::Idle => AckDelayTimer::Waiting(cx.now() + ack_delay),
-                AckDelayTimer::Waiting(_) if self.immediate_ack_to_transmit() => {
+                AckDelayTimer::Waiting(_)
+                    if self.immediate_ack_to_transmit(
+                        ip_repr.payload_len() - TCP_HEADER_LEN - repr.payload.len(),
+                    ) =>
+                {
                     AckDelayTimer::Immediate
                 }
                 timer @ AckDelayTimer::Waiting(_) => timer,
@@ -2255,7 +2259,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// sent: its SYN or SYN-ACK, data, its FIN, or, with keep-alive on, a
     /// keep-alive. Only then does the timeout run, as
     /// [`set_timeout`](Socket::set_timeout) says. An idle connection
-    /// with neither waits for nothing, as on Linux.
+    /// with neither has no unacknowledged data (RFC 9293 section 3.9.1.2).
     fn waits_for_answer(&self) -> bool {
         match self.state {
             State::SynSent
@@ -2377,10 +2381,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// 2*RMSS bytes of new data (where RMSS is the MSS specified by the TCP endpoint receiving the
     /// segments to be acknowledged, or the default value if not specified) (SHLD-19)."
     ///
-    fn immediate_ack_to_transmit(&self) -> bool {
+    fn immediate_ack_to_transmit(&self, options_len: usize) -> bool {
         if let Some(remote_last_ack) = self.remote_last_ack {
+            // Options reduce a full segment's payload (RFC 6691 section 2).
+            // Waiting for two unadjusted MSS values can stall a sender after
+            // two full segments, contrary to RFC 5681 section 4.2.
             let threshold = self
                 .remote_mss
+                .saturating_sub(options_len)
+                .max(1)
                 .saturating_mul(usize::from(self.settings.ack_segments.max(1)));
             let threshold = threshold.saturating_sub(usize::from(self.settings.ack_inclusive));
             remote_last_ack + threshold < self.remote_seq_no + self.rx_buffer.len()
