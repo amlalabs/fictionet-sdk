@@ -2,7 +2,7 @@
 //! stated as properties. Every order of its calls is walked inside the
 //! crate, in `mem/orders.rs`.
 
-use fictionet_core::{AccountId, Buffer, Fork, Mem, Packet, Path, Refused, Size, Table};
+use fictionet_core::{AccountId, Buffer, Fork, Mem, Packet, Refused, Size, Table};
 
 const SMALL: usize = Size::Small.bytes();
 const LARGE: usize = Size::Large.bytes();
@@ -14,12 +14,6 @@ fn filled(mem: &mut Mem, account: AccountId, front: usize, len: u8) -> Buffer {
     let bytes: Vec<u8> = (0..len).collect();
     assert_eq!(mem.append(&mut buffer, &bytes), bytes.len());
     buffer
-}
-
-fn path(place: u32) -> Path {
-    let mut path = Path::new();
-    assert!(path.push(place));
-    path
 }
 
 #[test]
@@ -253,34 +247,27 @@ fn a_request_no_limit_allows_is_refused_for_good_and_leaves_no_waiter() {
     let outer = mem.open(root, 0, LARGE - 1).expect("an account");
     let inner = mem.open(outer, 0, 4 * LARGE).expect("an account");
     for (account, size) in [(outer, Size::Large), (inner, Size::Large)] {
-        assert_eq!(mem.alloc(account, size, &path(1)), Err(Refused::Never));
+        assert_eq!(mem.alloc(account, size), Err(Refused::Never));
         assert_eq!((mem.waiting(), mem.used(account)), (0, 0));
     }
     let closed = mem.open(root, 0, LARGE).expect("an account");
     mem.close(closed);
-    assert_eq!(
-        mem.alloc(closed, Size::Small, &path(2)),
-        Err(Refused::Never)
-    );
+    assert_eq!(mem.alloc(closed, Size::Small), Err(Refused::Never));
     assert_eq!(mem.waiting(), 0);
 
-    let held = mem
-        .alloc(inner, Size::Medium, &path(3))
-        .expect("512 of 2047");
+    let held = mem.alloc(inner, Size::Medium).expect("512 of 2047");
     for _ in 0..2 {
         assert!(mem.grant(inner, Size::Medium).is_some(), "room for three");
     }
     assert_eq!(
-        mem.alloc(inner, Size::Medium, &path(3)),
+        mem.alloc(inner, Size::Medium),
         Err(Refused::Wait),
         "it fits the limits, only not now"
     );
     assert_eq!(mem.waiting(), 1);
     mem.free(held);
-    let mut ready = Path::new();
-    assert!(mem.next_ready(&mut ready));
-    assert_eq!(ready, path(3));
-    assert!(mem.alloc(inner, Size::Medium, &path(3)).is_ok());
+    assert_eq!(mem.next_ready(), Some(inner));
+    assert!(mem.alloc(inner, Size::Medium).is_ok());
     assert_eq!(mem.waiting(), 0);
     assert_eq!(mem.audit(), Ok(()));
 }
@@ -289,29 +276,60 @@ fn a_request_no_limit_allows_is_refused_for_good_and_leaves_no_waiter() {
 fn memory_is_held_for_the_oldest_waiter_until_it_asks_again() {
     let mem = &mut Mem::heap(SMALL);
     let root = mem.root();
-    let paths: Vec<Path> = (0..3u32).map(path).collect();
+    let accounts: Vec<AccountId> = (0..3)
+        .map(|_| mem.open(root, 0, SMALL).expect("a child account"))
+        .collect();
     let mut held = mem.grant(root, Size::Small).expect("the one slab");
-    for path in &paths {
-        assert_eq!(mem.alloc(root, Size::Small, path), Err(Refused::Wait));
+    for &account in &accounts {
+        assert_eq!(mem.alloc(account, Size::Small), Err(Refused::Wait));
         assert_eq!(
-            mem.alloc(root, Size::Small, path),
+            mem.alloc(account, Size::Small),
             Err(Refused::Wait),
             "asking twice is one wait"
         );
     }
-    assert_eq!(mem.waiting(), paths.len());
-    for path in &paths {
+    assert_eq!(mem.waiting(), accounts.len());
+    for &account in &accounts {
         mem.free(held);
         assert!(
             mem.grant(root, Size::Small).is_none(),
             "the slab is held for a waiter"
         );
-        let mut ready = Path::new();
-        assert!(mem.next_ready(&mut ready));
-        assert_eq!(&ready, path, "oldest first");
-        held = mem.alloc(root, Size::Small, path).expect("the held buffer");
+        assert_eq!(mem.next_ready(), Some(account), "oldest first");
+        held = mem.alloc(account, Size::Small).expect("the held buffer");
     }
     assert_eq!((mem.waiting(), mem.ready()), (0, 0));
+}
+
+#[test]
+fn a_ready_wait_is_copied_with_its_account_and_owned_independently() -> Result<(), &'static str> {
+    let mut mem = Mem::heap(SMALL);
+    let root = mem.root();
+    let account = mem.open(root, 0, SMALL).ok_or("missing account")?;
+    let blocker = mem.grant(root, Size::Small).ok_or("missing buffer")?;
+    assert!(matches!(
+        mem.alloc(account, Size::Small),
+        Err(Refused::Wait)
+    ));
+    mem.free(blocker);
+    let (mut copy, _) = mem.fork(&0u32);
+    assert_eq!(mem.next_ready(), Some(account));
+    assert!(mem.next_ready().is_none());
+    let original = mem
+        .alloc(account, Size::Small)
+        .map_err(|_| "unserved wait")?;
+    mem.close(account);
+    assert!(mem.holder(&original).is_none());
+    assert_eq!(copy.next_ready(), Some(account));
+    let copied = copy
+        .alloc(account, Size::Small)
+        .map_err(|_| "unserved copied wait")?;
+    assert_eq!(copy.holder(&copied), Some(account));
+    assert!(copy.next_ready().is_none());
+    copy.free(copied);
+    assert!(mem.audit().is_ok());
+    assert!(copy.audit().is_ok());
+    Ok(())
 }
 
 #[test]

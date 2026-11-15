@@ -4,7 +4,7 @@
 use crate::fork::Fork;
 use crate::kind::{Rise, frames};
 use crate::machine::{Cx, Gave, Gives, In, Input, Machine, Next, NextOf, Out, Takes, Time};
-use crate::mem::{Mem, Path, Size};
+use crate::mem::{Mem, Size};
 
 /// A world: its outermost machine and its memory. The outermost machine
 /// needs frames below.
@@ -25,8 +25,6 @@ fn outermost(mem: &Mem) -> Cx {
     Cx {
         now: Time(0),
         account: mem.root(),
-        path: Path::new(),
-        to: Path::new(),
     }
 }
 
@@ -93,7 +91,7 @@ where
     R::UpperKey: Copy,
 {
     /// Brings the world to rest at `now`. Each round does three things,
-    /// each when there is cause: sends "try again" down the path of a
+    /// each when there is cause: sends "try again" to the account of a
     /// waiter the allocator holds a buffer for, gives `out` one frame the
     /// root wants sent, and steps the root with the time when it says it
     /// has more to do or its time has come. A round that did none of the
@@ -103,9 +101,8 @@ where
     fn rest<O: FnMut(&[u8])>(&mut self, now: Time, out: &mut O) {
         loop {
             let mut acted = false;
-            if self.mem.next_ready(&mut self.cx.to) {
-                self.run(now, Input::Retry);
-                self.cx.to.clear();
+            if let Some(target) = self.mem.next_ready() {
+                self.run(now, Input::Retry(target));
                 acted = true;
             }
             if self.next.below.gives != Gives::Nothing {

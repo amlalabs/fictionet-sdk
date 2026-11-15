@@ -1,7 +1,7 @@
 //! The driver: one frame in, then what is ready out; the clock; memory
 //! that a machine waits for; and a world copied.
 
-use fictionet_core::{Cx, Driver, Each, Mem, Over, Time, lab};
+use fictionet_core::{Cx, Driver, Each, Machine, Mem, Over, Time, lab};
 
 use crate::machines::{Burst, Echo, Hoard, KEEP, LAST, Tag};
 use crate::{T0, of_key, send, step};
@@ -146,4 +146,204 @@ fn a_copied_world_goes_on_as_its_original_does_and_shares_nothing_with_it() {
     assert_eq!(copy.root.upper.get(&2).map(Hoard::keeps), Some(1));
     assert_eq!(copy.mem.used(copy.mem.root()), used);
     assert_eq!((world.mem.audit(), copy.mem.audit()), (Ok(()), Ok(())));
+}
+
+type NestedHoards = Over<Each<u8, Hoards, Make<Hoards>>, Tag>;
+
+fn nested_hoard(_key: &u8, _cx: &Cx) -> Option<Hoards> {
+    Some(Over::new(
+        Each::new(hoard as Make<Hoard>)
+            .lossy()
+            .child_limit(2048 + 1024),
+        Tag::at(2),
+    ))
+}
+
+fn nested_hoards() -> Driver<NestedHoards> {
+    Driver::new(
+        Over::new(Each::new(nested_hoard as Make<Hoards>).lossy(), Tag::at(0)),
+        Mem::heap(1 << 18),
+    )
+}
+
+#[test]
+fn a_nested_retry_reaches_only_the_waiting_pair_and_keeps_the_parent_context()
+-> Result<(), &'static str> {
+    let mut world = nested_hoards();
+    for outer in 1..=2 {
+        for inner in 1..=2 {
+            send(&mut world, &[vec![outer, KEEP, inner]]);
+        }
+    }
+    send(&mut world, &[vec![1, KEEP, 2]]);
+    assert!(world.mem.waiting() > 0);
+    send(&mut world, &[vec![1, 0, 2, LAST]]);
+    for outer in 1..=2 {
+        let table = world.root.upper.get(&outer).ok_or("missing outer child")?;
+        for inner in 1..=2 {
+            let child = table.upper.get(&inner).ok_or("missing inner child")?;
+            assert!(child.keeps() > 0);
+            assert!(child.wants == 0);
+            assert_eq!(child.retries > 0, outer == 1 && inner == 2);
+        }
+    }
+    assert!(world.mem.waiting() == 0);
+    assert!(world.mem.audit().is_ok());
+
+    let mut cx = Cx {
+        now: T0,
+        account: world.mem.root(),
+    };
+    let account = cx.account;
+    let target = world
+        .root
+        .upper
+        .get(&1)
+        .and_then(|table| table.upper.account_of(&2))
+        .ok_or("missing destination")?;
+    world.root.step(
+        &mut world.mem,
+        &mut cx,
+        fictionet_core::Input::Retry(target),
+    );
+    assert_eq!(cx.account, account);
+    assert_eq!(cx.now, T0);
+    Ok(())
+}
+
+#[test]
+fn nested_waits_are_independent_in_cloned_worlds() -> Result<(), &'static str> {
+    let mut world = nested_hoards();
+    send(
+        &mut world,
+        &[vec![1, KEEP, 2], vec![1, KEEP, 2], vec![2, KEEP, 1]],
+    );
+    let mut copy = world.clone();
+    send(&mut world, &[vec![1, 0, 2, LAST]]);
+    let state = |world: &Driver<NestedHoards>| {
+        world
+            .root
+            .upper
+            .get(&1)
+            .and_then(|table| table.upper.get(&2))
+            .map(|child| (child.wants, child.retries, child.keeps()))
+    };
+    let finished = state(&world).ok_or("missing original child")?;
+    let waiting = state(&copy).ok_or("missing copied child")?;
+    assert!(finished.0 < waiting.0);
+    assert!(finished.1 > waiting.1);
+    assert!(copy.mem.waiting() > world.mem.waiting());
+    send(&mut copy, &[vec![1, 0, 2, LAST]]);
+    assert_eq!(state(&copy), state(&world));
+    assert!(world.mem.audit().is_ok());
+    assert!(copy.mem.audit().is_ok());
+    Ok(())
+}
+
+#[test]
+fn closing_an_outer_child_cancels_descendant_waits_and_rejects_their_old_retries()
+-> Result<(), &'static str> {
+    use fictionet_core::Input;
+
+    let mut world = nested_hoards();
+    send(&mut world, &[vec![1, KEEP, 2], vec![1, KEEP, 2]]);
+    let old = world
+        .root
+        .upper
+        .get(&1)
+        .and_then(|table| table.upper.account_of(&2))
+        .ok_or("missing old destination")?;
+    assert!(world.mem.waiting() > 0);
+    world
+        .root
+        .upper
+        .end(&1, &mut world.mem)
+        .ok_or("missing outer child")?;
+    assert!(world.mem.waiting() == 0);
+    assert!(world.mem.next_ready().is_none());
+    send(&mut world, &[vec![1, KEEP, 2]]);
+    let fresh = world
+        .root
+        .upper
+        .get(&1)
+        .and_then(|table| table.upper.account_of(&2))
+        .ok_or("missing new destination")?;
+    assert_ne!(old, fresh);
+    let mut cx = Cx {
+        now: T0,
+        account: world.mem.root(),
+    };
+    world.root.step(&mut world.mem, &mut cx, Input::Retry(old));
+    let child = world
+        .root
+        .upper
+        .get(&1)
+        .and_then(|table| table.upper.get(&2))
+        .ok_or("missing nested child")?;
+    assert!(child.retries == 0);
+    assert!(world.mem.audit().is_ok());
+    Ok(())
+}
+
+#[test]
+fn teardown_cancels_waits_and_old_retries_cannot_reach_reused_children() -> Result<(), &'static str>
+{
+    use fictionet_core::{Input, Refused, Size};
+
+    for ready in [false, true] {
+        let mut world = hoards();
+        send(&mut world, &[vec![1, 0]]);
+        let old = world.root.upper.account_of(&1).ok_or("missing child")?;
+        let room = world.mem.room(old);
+        assert!(world.mem.charge(old, room));
+        assert!(matches!(
+            world.mem.alloc(old, Size::Small),
+            Err(Refused::Wait)
+        ));
+        if ready {
+            assert!(world.mem.release(old, Size::Small.bytes()));
+            assert_eq!(world.mem.next_ready(), Some(old));
+        }
+        world
+            .root
+            .upper
+            .end(&1, &mut world.mem)
+            .ok_or("missing ended child")?;
+        assert!(world.mem.waiting() == 0);
+        assert!(world.mem.next_ready().is_none());
+        send(&mut world, &[vec![1, 0]]);
+        let fresh = world
+            .root
+            .upper
+            .account_of(&1)
+            .ok_or("missing replacement")?;
+        assert_ne!(old, fresh);
+        let before = world
+            .root
+            .upper
+            .get(&1)
+            .ok_or("missing replacement")?
+            .retries;
+        let mut cx = Cx {
+            now: T0,
+            account: world.mem.root(),
+        };
+        world.root.step(&mut world.mem, &mut cx, Input::Retry(old));
+        assert_eq!(
+            world.root.upper.get(&1).map(|child| child.retries),
+            Some(before)
+        );
+        world
+            .root
+            .step(&mut world.mem, &mut cx, Input::Retry(fresh));
+        assert!(
+            world
+                .root
+                .upper
+                .get(&1)
+                .is_some_and(|child| child.retries > before)
+        );
+        assert!(world.mem.audit().is_ok());
+    }
+    Ok(())
 }

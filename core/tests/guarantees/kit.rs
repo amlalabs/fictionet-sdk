@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 
 use fictionet_core::{
     Cx, Each, Either, Fork, Gave, Gives, In, Input, Machine, Mem, Never, Next, NextOf, Out, Output,
-    Over, Path, Rise, Side, Takes, Then, Time, Told,
+    Over, Rise, Side, Takes, Then, Time, Told,
 };
 
 /// A fact. Its value says which fact it is.
@@ -175,7 +175,7 @@ impl Machine for Pipe {
                 }
             }
             Input::Time => self.shut = false,
-            Input::PullUp(_) | Input::Retry => {}
+            Input::PullUp(_) | Input::Retry(_) => {}
         }
         self.takes_below = self.has_room();
         self.takes_above = self.down.len() < self.room && self.head.is_none();
@@ -370,8 +370,6 @@ fn cx(mem: &Mem) -> Cx {
     Cx {
         now: Time(1),
         account: mem.root(),
-        path: Path::new(),
-        to: Path::new(),
     }
 }
 

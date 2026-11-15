@@ -401,7 +401,7 @@ impl Machine for Hoard {
                 }
             }
             Input::Above(never) => match never {},
-            Input::Retry => {
+            Input::Retry(_) => {
                 self.retries += 1;
                 self.keep(mem, cx);
             }

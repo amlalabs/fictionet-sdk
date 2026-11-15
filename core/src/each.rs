@@ -702,20 +702,19 @@ where
         self.note(slot, mem);
     }
 
-    /// Steps one child once, with its own account and its own place. A
+    /// Steps one child once, with its own account and context. A
     /// child whose time changed is moved to where it now belongs in the
     /// heap.
     fn run(&mut self, slot: u32, input: In<C>, mem: &mut Mem, cx: &mut Cx) -> Out<C> {
         let Some(seat) = self.seat_mut(slot) else {
             return Output::of(Next::IDLE);
         };
-        if !cx.path.push(slot) {
-            return Output::of(Next::IDLE);
-        }
-        let outer = cx.account;
-        cx.account = seat.account;
+        let mut child_cx = Cx {
+            now: cx.now,
+            account: seat.account,
+        };
         let (was, heap_at) = (seat.when(), seat.heap_at);
-        let out = seat.child.step(mem, cx, input);
+        let out = seat.child.step(mem, &mut child_cx, input);
         seat.next = out.next;
         if out.next.due(cx.now) {
             seat.told |= RUNS;
@@ -723,8 +722,6 @@ where
             seat.told &= !RUNS;
         }
         let moved = seat.when() != was;
-        cx.account = outer;
-        cx.path.pop();
         if moved {
             self.sift(heap_at as usize);
         }
@@ -744,11 +741,17 @@ where
         self.run(slot, Input::Time, mem, cx);
     }
 
-    /// Sends "try again" on to the child at the next place of the way to
-    /// the machine that waited.
-    fn retry(&mut self, mem: &mut Mem, cx: &mut Cx) {
-        if let Some(&slot) = cx.to.keys().get(cx.path.keys().len()) {
-            self.run(slot, Input::Retry, mem, cx);
+    /// Sends the retry to the child whose account contains the target.
+    /// Nested collections repeat this search in their own children.
+    fn retry(&mut self, target: AccountId, mem: &mut Mem, cx: &mut Cx) {
+        let slot = self.rows.as_ref().and_then(|rows| {
+            rows.index.as_slice().iter().copied().find(|&slot| {
+                self.seat(slot)
+                    .is_some_and(|seat| mem.contains(seat.account, target))
+            })
+        });
+        if let Some(slot) = slot {
+            self.run(slot, Input::Retry(target), mem, cx);
         }
     }
 
@@ -856,16 +859,11 @@ where
         let made = mem
             .open(rows.slots.account(), self.child_aside, self.child_limit)
             .and_then(|account| {
-                let outer = cx.account;
-                cx.account = account;
-                let child = if cx.path.push(slot) {
-                    let child = (self.make)(&key, cx);
-                    cx.path.pop();
-                    child
-                } else {
-                    None
+                let child_cx = Cx {
+                    now: cx.now,
+                    account,
                 };
-                cx.account = outer;
+                let child = (self.make)(&key, &child_cx);
                 if child.is_none() {
                     mem.close(account);
                 }
@@ -992,7 +990,7 @@ where
                 self.told(told, ABOVE, Line::Above, false, Input::Above, mem, cx);
             }
             Input::Time => self.tick(mem, cx),
-            Input::Retry => self.retry(mem, cx),
+            Input::Retry(target) => self.retry(target, mem, cx),
             Input::PullDown(takes) => {
                 let told =
                     self.pulled(

@@ -455,7 +455,7 @@ impl Machine for Framer {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(Bytes::Data(data))) => self.lengths.feed(mem, cx, data),
-            Input::Retry => self.lengths.retry(mem, cx),
+            Input::Retry(_) => self.lengths.retry(mem, cx),
             Input::PullUp(_) => {
                 if let Some((_, message)) = self.lengths.pop(mem, cx) {
                     gave = Gave::Up(Rise::Item(message));
@@ -504,7 +504,7 @@ impl Machine for Tunnel {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(Bytes::Data(data))) => self.lengths.feed(mem, cx, data),
-            Input::Retry => self.lengths.retry(mem, cx),
+            Input::Retry(_) => self.lengths.retry(mem, cx),
             Input::PullUp(_) => {
                 if let Some((addr, data)) = self.lengths.pop(mem, cx) {
                     gave = Gave::Up(Rise::Item(Datagram { addr, data }));
