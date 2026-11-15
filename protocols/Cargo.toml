@@ -22,6 +22,8 @@ fictionet-core = { path = "../core" }
 [dev-dependencies]
 der = { version = "0.7.10", features = ["alloc", "oid"] }
 httlib-hpack = "0.1.3"
+dhcproto = { version = "0.15", default-features = false }
+pnet_packet = "0.35"
 hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
 http2-proto = "0.0.2"
 rmodbus = "0.13"
