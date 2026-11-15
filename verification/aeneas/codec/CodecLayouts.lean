@@ -315,7 +315,7 @@ structure fictionet_codec.parse.Span where
   «end» : Std.Usize
 
 /-- Trait declaration: [fictionet_codec::view::View]
-    Source: 'codec/src/view.rs', lines 117:0-117:14
+    Source: 'codec/src/view.rs', lines 142:0-142:14
     Name pattern: [fictionet_codec::view::View]
     Visibility: public -/
 @[rust_trait "fictionet_codec::view::View"]
@@ -352,7 +352,7 @@ structure fictionet_core.SM (Self : Type _) (T : Type _) where
     × I)
 
 /-- [fictionet_codec::view::Place]
-    Source: 'codec/src/view.rs', lines 159:0-159:20
+    Source: 'codec/src/view.rs', lines 184:0-184:20
     Name pattern: [fictionet_codec::view::Place]
     Visibility: public -/
 @[rust_type "fictionet_codec::view::Place"]
