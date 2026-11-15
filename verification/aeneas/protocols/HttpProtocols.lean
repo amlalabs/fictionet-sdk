@@ -1279,12 +1279,12 @@ def huffman.Decode.end
           else ok (core.result.Result.Ok (), { self with ended := true })
 
 /-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{closure#1}]
-    Source: 'protocols/src/hpack.rs', lines 214:42-214:60 -/
+    Source: 'protocols/src/hpack.rs', lines 212:42-212:60 -/
 @[reducible]
 def hpack.LiteralParser.byte.closure_1 := Unit
 
 /-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{impl core::ops::function::FnOnce<(http_protocols::huffman::Error,), http_protocols::hpack::Error> for http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{closure#1}}::call_once]:
-    Source: 'protocols/src/hpack.rs', lines 214:42-214:60 -/
+    Source: 'protocols/src/hpack.rs', lines 212:42-212:60 -/
 def
   hpack.LiteralParser.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   (c : hpack.LiteralParser.byte.closure_1) (tupled_args : huffman.Error) :
@@ -1293,7 +1293,7 @@ def
   ok hpack.Error.Huffman
 
 /-- Trait implementation: [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{impl core::ops::function::FnOnce<(http_protocols::huffman::Error,), http_protocols::hpack::Error> for http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte::{closure#1}}]
-    Source: 'protocols/src/hpack.rs', lines 214:42-214:60 -/
+    Source: 'protocols/src/hpack.rs', lines 212:42-212:60 -/
 @[reducible]
 def
   hpack.LiteralParser.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
@@ -1330,7 +1330,7 @@ def
 }
 
 /-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte]: loop body 0:
-    Source: 'protocols/src/hpack.rs', lines 194:20-202:21 -/
+    Source: 'protocols/src/hpack.rs', lines 194:20-200:21 -/
 @[rust_loop_body]
 def hpack.LiteralParser.byte_loop.body
   (d : huffman.Decode)
@@ -1352,19 +1352,26 @@ def hpack.LiteralParser.byte_loop.body
     then
       let (o1, d2) ←
         huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d1
-      match o1 with
-      | none => ok (cont (d2, source1, draining1, result))
-      | some r =>
-        match r with
-        | core.result.Result.Ok _ => ok (cont (d2, source1, draining1, result))
-        | core.result.Result.Err _ =>
-          ok (cont (d2, source1, false, core.result.Result.Err
-            hpack.Error.Huffman))
+      let (d3, source2, b) ←
+        match o1 with
+        | none => ok (d2, source1, false)
+        | some r =>
+          do
+          let b1 ←
+            match r with
+            | core.result.Result.Ok _ => ok false
+            | core.result.Result.Err _ => ok true
+          ok (d2, source1, b1)
+      if b
+      then
+        ok (cont (d3, source2, false, core.result.Result.Err
+          hpack.Error.Huffman))
+      else ok (cont (d3, source2, draining1, result))
     else ok (cont (d1, source1, draining1, result))
   else ok (done (d, result))
 
 /-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte]: loop 0:
-    Source: 'protocols/src/hpack.rs', lines 194:20-202:21 -/
+    Source: 'protocols/src/hpack.rs', lines 194:20-200:21 -/
 @[rust_loop]
 def hpack.LiteralParser.byte_loop
   (d : huffman.Decode)
@@ -1378,7 +1385,7 @@ def hpack.LiteralParser.byte_loop
     (d, source, draining, result)
 
 /-- [http_protocols::hpack::{http_protocols::hpack::LiteralParser}::byte]:
-    Source: 'protocols/src/hpack.rs', lines 166:4-226:5 -/
+    Source: 'protocols/src/hpack.rs', lines 166:4-224:5 -/
 def hpack.LiteralParser.byte
   (self : hpack.LiteralParser) (byte : Std.U8) :
   Result ((core.result.Result Unit hpack.Error) × hpack.LiteralParser)
@@ -2018,7 +2025,7 @@ def hpack.LiteralParser.byte
           { self with state := hpack.TextState.Given, coded := b1, position })
 
 /-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::LiteralParser}::step]: loop body 0:
-    Source: 'protocols/src/hpack.rs', lines 239:8-248:9
+    Source: 'protocols/src/hpack.rs', lines 237:8-246:9
     Visibility: public -/
 @[rust_loop_body]
 def hpack.LiteralParser.Insts.Fictionet_coreSMU8.step_loop.body
@@ -2072,7 +2079,7 @@ def hpack.LiteralParser.Insts.Fictionet_coreSMU8.step_loop.body
         self1.left, self1.position, self1.start, self1.out, true))
 
 /-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::LiteralParser}::step]: loop 0:
-    Source: 'protocols/src/hpack.rs', lines 239:8-248:9
+    Source: 'protocols/src/hpack.rs', lines 237:8-246:9
     Visibility: public -/
 @[rust_loop]
 def hpack.LiteralParser.Insts.Fictionet_coreSMU8.step_loop
@@ -2093,7 +2100,7 @@ def hpack.LiteralParser.Insts.Fictionet_coreSMU8.step_loop
     (inputs, i, d, ts, b, i1, i2, i3, o, did)
 
 /-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::LiteralParser}::step]:
-    Source: 'protocols/src/hpack.rs', lines 234:4-250:5
+    Source: 'protocols/src/hpack.rs', lines 232:4-248:5
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -2137,7 +2144,7 @@ def hpack.LiteralParser.Insts.Fictionet_coreSMU8.step
         }, inputs1)
 
 /-- Trait implementation: [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::LiteralParser}]
-    Source: 'protocols/src/hpack.rs', lines 233:0-251:1 -/
+    Source: 'protocols/src/hpack.rs', lines 231:0-249:1 -/
 @[reducible]
 def hpack.LiteralParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   hpack.LiteralParser Std.U8 := {
@@ -2147,7 +2154,7 @@ def hpack.LiteralParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Literal>, http_protocols::hpack::Error>> for http_protocols::hpack::LiteralParser}::next]:
-    Source: 'protocols/src/hpack.rs', lines 253:4-255:5
+    Source: 'protocols/src/hpack.rs', lines 251:4-253:5
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError.next
   (self : hpack.LiteralParser) :
@@ -2158,7 +2165,7 @@ def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Literal>, http_protocols::hpack::Error>> for http_protocols::hpack::LiteralParser}]
-    Source: 'protocols/src/hpack.rs', lines 252:0-256:1 -/
+    Source: 'protocols/src/hpack.rs', lines 250:0-254:1 -/
 @[reducible]
 def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError :
   fictionet_core.Source hpack.LiteralParser (core.result.Result
@@ -2168,7 +2175,7 @@ def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError :
 }
 
 /-- [http_protocols::hpack::{impl fictionet_codec::parse::Parse<http_protocols::hpack::Literal, http_protocols::hpack::Error> for http_protocols::hpack::LiteralParser}::end]:
-    Source: 'protocols/src/hpack.rs', lines 260:4-265:5
+    Source: 'protocols/src/hpack.rs', lines 258:4-263:5
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.end
   (self : hpack.LiteralParser) :
@@ -2181,14 +2188,14 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.end
   | hpack.TextState.Given => ok (core.result.Result.Ok (), self)
 
 /-- [http_protocols::hpack::{impl fictionet_codec::parse::Parse<http_protocols::hpack::Literal, http_protocols::hpack::Error> for http_protocols::hpack::LiteralParser}::reset]:
-    Source: 'protocols/src/hpack.rs', lines 266:4-268:5
+    Source: 'protocols/src/hpack.rs', lines 264:4-266:5
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
   (self : hpack.LiteralParser) : Result hpack.LiteralParser := do
   hpack.LiteralParser.new
 
 /-- [http_protocols::hpack::Indexing]
-    Source: 'protocols/src/hpack.rs', lines 275:0-279:1
+    Source: 'protocols/src/hpack.rs', lines 273:0-277:1
     Visibility: public -/
 @[discriminant isize]
 inductive hpack.Indexing where
@@ -2197,7 +2204,7 @@ inductive hpack.Indexing where
 | Never : hpack.Indexing
 
 /-- [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::Indexing> for http_protocols::hpack::Indexing}::eq]:
-    Source: 'protocols/src/hpack.rs', lines 274:29-274:38
+    Source: 'protocols/src/hpack.rs', lines 272:29-272:38
     Visibility: public -/
 def hpack.Indexing.Insts.CoreCmpPartialEqIndexing.eq
   (self : hpack.Indexing) (other : hpack.Indexing) : Result Bool := do
@@ -2206,7 +2213,7 @@ def hpack.Indexing.Insts.CoreCmpPartialEqIndexing.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::Indexing> for http_protocols::hpack::Indexing}]
-    Source: 'protocols/src/hpack.rs', lines 274:29-274:38 -/
+    Source: 'protocols/src/hpack.rs', lines 272:29-272:38 -/
 @[reducible]
 impl_def hpack.Indexing.Insts.CoreCmpPartialEqIndexing : core.cmp.PartialEq
   hpack.Indexing hpack.Indexing := {
@@ -2216,7 +2223,7 @@ impl_def hpack.Indexing.Insts.CoreCmpPartialEqIndexing : core.cmp.PartialEq
 }
 
 /-- [http_protocols::hpack::Name]
-    Source: 'protocols/src/hpack.rs', lines 290:0-293:1
+    Source: 'protocols/src/hpack.rs', lines 288:0-291:1
     Visibility: public -/
 @[discriminant isize]
 inductive hpack.Name where
@@ -2224,7 +2231,7 @@ inductive hpack.Name where
 | Literal : hpack.Literal → hpack.Name
 
 /-- [http_protocols::hpack::Representation]
-    Source: 'protocols/src/hpack.rs', lines 295:0-304:1
+    Source: 'protocols/src/hpack.rs', lines 293:0-302:1
     Visibility: public -/
 @[discriminant isize]
 inductive hpack.Representation where
@@ -2238,7 +2245,7 @@ inductive hpack.Representation where
 | End : hpack.Representation
 
 /-- [http_protocols::hpack::State]
-    Source: 'protocols/src/hpack.rs', lines 368:0-374:1 -/
+    Source: 'protocols/src/hpack.rs', lines 366:0-372:1 -/
 @[discriminant isize]
 inductive hpack.State where
 | Start : hpack.State
@@ -2248,7 +2255,7 @@ inductive hpack.State where
 | Given : hpack.State
 
 /-- [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::State> for http_protocols::hpack::State}::eq]:
-    Source: 'protocols/src/hpack.rs', lines 367:29-367:38
+    Source: 'protocols/src/hpack.rs', lines 365:29-365:38
     Visibility: public -/
 def hpack.State.Insts.CoreCmpPartialEqState.eq
   (self : hpack.State) (other : hpack.State) : Result Bool := do
@@ -2257,7 +2264,7 @@ def hpack.State.Insts.CoreCmpPartialEqState.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::State> for http_protocols::hpack::State}]
-    Source: 'protocols/src/hpack.rs', lines 367:29-367:38 -/
+    Source: 'protocols/src/hpack.rs', lines 365:29-365:38 -/
 @[reducible]
 impl_def hpack.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
   hpack.State hpack.State := {
@@ -2267,7 +2274,7 @@ impl_def hpack.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
 }
 
 /-- [http_protocols::hpack::Kind]
-    Source: 'protocols/src/hpack.rs', lines 376:0-380:1 -/
+    Source: 'protocols/src/hpack.rs', lines 374:0-378:1 -/
 @[discriminant isize]
 inductive hpack.Kind where
 | Indexed : hpack.Kind
@@ -2275,7 +2282,7 @@ inductive hpack.Kind where
 | Literal : hpack.Indexing → hpack.Kind
 
 /-- [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::Kind> for http_protocols::hpack::Kind}::eq]:
-    Source: 'protocols/src/hpack.rs', lines 375:29-375:38
+    Source: 'protocols/src/hpack.rs', lines 373:29-373:38
     Visibility: public -/
 def hpack.Kind.Insts.CoreCmpPartialEqKind.eq
   (self : hpack.Kind) (other : hpack.Kind) : Result Bool := do
@@ -2295,7 +2302,7 @@ def hpack.Kind.Insts.CoreCmpPartialEqKind.eq
   else ok false
 
 /-- Trait implementation: [http_protocols::hpack::{impl core::cmp::PartialEq<http_protocols::hpack::Kind> for http_protocols::hpack::Kind}]
-    Source: 'protocols/src/hpack.rs', lines 375:29-375:38 -/
+    Source: 'protocols/src/hpack.rs', lines 373:29-373:38 -/
 @[reducible]
 impl_def hpack.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq hpack.Kind
   hpack.Kind := {
@@ -2305,7 +2312,7 @@ impl_def hpack.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq hpack.Kind
 }
 
 /-- [http_protocols::hpack::Representations]
-    Source: 'protocols/src/hpack.rs', lines 383:0-393:1
+    Source: 'protocols/src/hpack.rs', lines 381:0-391:1
     Visibility: public -/
 structure hpack.Representations where
   strings : hpack.LiteralParser
@@ -2320,7 +2327,7 @@ structure hpack.Representations where
     hpack.Representation) hpack.Error)
 
 /-- [http_protocols::hpack::{http_protocols::hpack::Representations}::new]:
-    Source: 'protocols/src/hpack.rs', lines 395:4-407:5
+    Source: 'protocols/src/hpack.rs', lines 393:4-405:5
     Visibility: public -/
 def hpack.Representations.new : Result hpack.Representations := do
   let lp ← hpack.LiteralParser.new
@@ -2339,7 +2346,7 @@ def hpack.Representations.new : Result hpack.Representations := do
     }
 
 /-- [http_protocols::hpack::{http_protocols::hpack::Representations}::emit]:
-    Source: 'protocols/src/hpack.rs', lines 408:4-411:5 -/
+    Source: 'protocols/src/hpack.rs', lines 406:4-409:5 -/
 def hpack.Representations.emit
   (self : hpack.Representations) (value : hpack.Representation) :
   Result hpack.Representations
@@ -2354,7 +2361,7 @@ def hpack.Representations.emit
     }
 
 /-- [http_protocols::hpack::{http_protocols::hpack::Representations}::byte]:
-    Source: 'protocols/src/hpack.rs', lines 412:4-489:5 -/
+    Source: 'protocols/src/hpack.rs', lines 410:4-487:5 -/
 def hpack.Representations.byte
   (self : hpack.Representations) (byte : Std.U8) :
   Result ((core.result.Result Unit hpack.Error) × hpack.Representations)
@@ -2861,7 +2868,7 @@ def hpack.Representations.byte
         else ok (core.result.Result.Ok (), { self with state := s, position })
 
 /-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::Representations}::step]: loop body 0:
-    Source: 'protocols/src/hpack.rs', lines 502:8-511:9
+    Source: 'protocols/src/hpack.rs', lines 500:8-509:9
     Visibility: public -/
 @[rust_loop_body]
 def hpack.Representations.Insts.Fictionet_coreSMU8.step_loop.body
@@ -2920,7 +2927,7 @@ def hpack.Representations.Insts.Fictionet_coreSMU8.step_loop.body
         self1.out, true))
 
 /-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::Representations}::step]: loop 0:
-    Source: 'protocols/src/hpack.rs', lines 502:8-511:9
+    Source: 'protocols/src/hpack.rs', lines 500:8-509:9
     Visibility: public -/
 @[rust_loop]
 def hpack.Representations.Insts.Fictionet_coreSMU8.step_loop
@@ -2942,7 +2949,7 @@ def hpack.Representations.Insts.Fictionet_coreSMU8.step_loop
     (inputs, lp, i, s, k, b, n, i1, i2, o, did)
 
 /-- [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::Representations}::step]:
-    Source: 'protocols/src/hpack.rs', lines 497:4-513:5
+    Source: 'protocols/src/hpack.rs', lines 495:4-511:5
     Visibility: public -/
 def hpack.Representations.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -2992,7 +2999,7 @@ def hpack.Representations.Insts.Fictionet_coreSMU8.step
           }, inputs1)
 
 /-- Trait implementation: [http_protocols::hpack::{impl fictionet_core::SM<u8> for http_protocols::hpack::Representations}]
-    Source: 'protocols/src/hpack.rs', lines 496:0-514:1 -/
+    Source: 'protocols/src/hpack.rs', lines 494:0-512:1 -/
 @[reducible]
 def hpack.Representations.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   hpack.Representations Std.U8 := {
@@ -3002,7 +3009,7 @@ def hpack.Representations.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Representation>, http_protocols::hpack::Error>> for http_protocols::hpack::Representations}::next]:
-    Source: 'protocols/src/hpack.rs', lines 516:4-518:5
+    Source: 'protocols/src/hpack.rs', lines 514:4-516:5
     Visibility: public -/
 def
   hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError.next
@@ -3014,7 +3021,7 @@ def
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [http_protocols::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<http_protocols::hpack::Representation>, http_protocols::hpack::Error>> for http_protocols::hpack::Representations}]
-    Source: 'protocols/src/hpack.rs', lines 515:0-519:1 -/
+    Source: 'protocols/src/hpack.rs', lines 513:0-517:1 -/
 @[reducible]
 def
   hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError
@@ -3025,7 +3032,7 @@ def
 }
 
 /-- [http_protocols::hpack::{impl fictionet_codec::parse::Parse<http_protocols::hpack::Representation, http_protocols::hpack::Error> for http_protocols::hpack::Representations}::end]:
-    Source: 'protocols/src/hpack.rs', lines 523:4-533:5
+    Source: 'protocols/src/hpack.rs', lines 521:4-531:5
     Visibility: public -/
 def
   hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.end
