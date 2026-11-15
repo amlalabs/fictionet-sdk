@@ -1867,9 +1867,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                     return Some(Self::rst_reply(ip_repr, repr));
                 }
             }
-            // Every acknowledgement must be for transmitted but unacknowledged data.
+            // Every acknowledgement must be for transmitted data. An ACK at or
+            // before SND.NXT is new or old; any other, including one half the
+            // sequence space away that `SeqNumber` leaves unordered, is ahead
+            // of what was sent (RFC 9293 section 3.10.7.4).
             (_, _, Some(ack_number)) => {
-                if ack_number >= self.local_seq_no && ack_number > self.local_seq_max {
+                if !matches!(
+                    ack_number.partial_cmp(&self.local_seq_max),
+                    Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+                ) {
                     return self.challenge_ack_reply(cx, ip_repr, repr);
                 }
             }
@@ -1929,7 +1935,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
                     // ACK data and FIN retransmissions per RFC 9293 sections 3.10.7.4 and
                     // 3.8.6.1; rate-limit other challenges per RFC 5961 sections 4.2 and 7.
-                    if !repr.payload.is_empty()
+                    if repr.segment_len() > 0
                         && matches!(
                             repr.control,
                             TcpControl::None | TcpControl::Psh | TcpControl::Fin
