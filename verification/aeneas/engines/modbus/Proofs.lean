@@ -99,4 +99,17 @@ theorem write_preserves_other_addresses (cells : Nat → α) (q : Spec.Request)
   have outside' : ¬(q.address ≤ address ∧ address < q.address + q.quantity) := by omega
   simp [Spec.updateCells, outside']
 
+theorem framed_size_bound {input packet rest : List Nat}
+    (h : Spec.Framing input packet rest) : 8 ≤ packet.length ∧ packet.length ≤ 260 := by
+  cases h with
+  | complete header headerWire pdu suffix valid headerSize payloadSize payloadBytes headerBytes =>
+    rcases valid with ⟨_, _, lower, upper, _⟩
+    simp only [List.length_append]
+    omega
+
+theorem framing_preserves_suffix {input packet rest : List Nat}
+    (h : Spec.Framing input packet rest) : input = packet ++ rest := by
+  cases h
+  rfl
+
 end Proofs

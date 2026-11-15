@@ -3,7 +3,7 @@ import Aeneas
 /- Modbus Application Protocol V1.1b3, sections 4, 6.1 through 6.6,
 6.11, 6.12 and 7; Messaging on TCP/IP Implementation Guide V1.0b,
 sections 3.1 and 4.4. These are the protocol's normative documents.
-https://www.modbus.org/docs/Modbus_Application_Protocol_V1_1b3.pdf
+https://www.modbus.org/file/secure/modbusprotocolspecification.pdf
 https://www.modbus.org/file/secure/messagingimplementationguide.pdf
 
 The connection is already established. Requests below are decoded PDUs;
@@ -47,6 +47,30 @@ inductive Framing : List Nat → List Nat → List Nat → Prop where
       (headerBytes : headerWire = [h.transaction / 256, h.transaction % 256,
         0, 0, h.length / 256, h.length % 256, h.unit]) :
       Framing (headerWire ++ pdu ++ suffix) (headerWire ++ pdu) suffix
+
+inductive ReceiveState where
+  | collecting (bytes : List Nat)
+  | frame (packet rest : List Nat)
+  | closed
+
+inductive ReceiveEvent where
+  | bytes (chunk : List Nat)
+  | deliver
+  | close
+
+def CanFrame (bytes : List Nat) : Prop :=
+  ∃ continuation packet rest, Framing (bytes ++ continuation) packet rest
+
+inductive ReceiveTransition : ReceiveState → ReceiveEvent → ReceiveState → Prop where
+  | incomplete (held chunk) (possible : CanFrame (held ++ chunk))
+      (incomplete : ¬∃ packet rest, Framing (held ++ chunk) packet rest) :
+      ReceiveTransition (.collecting held) (.bytes chunk) (.collecting (held ++ chunk))
+  | complete (held chunk packet rest) (framed : Framing (held ++ chunk) packet rest) :
+      ReceiveTransition (.collecting held) (.bytes chunk) (.frame packet rest)
+  | invalid (held chunk) (impossible : ¬CanFrame (held ++ chunk)) :
+      ReceiveTransition (.collecting held) (.bytes chunk) .closed
+  | deliver (packet rest) : ReceiveTransition (.frame packet rest) .deliver (.collecting rest)
+  | close (s) : ReceiveTransition s .close .closed
 
 structure Request where
   transaction : Nat
@@ -229,7 +253,8 @@ def ServerRefinement {Implementation : Type} (capacity : Nat) (rep : Implementat
   ∀ before event after, step before event after →
     ServerTransition capacity (rep before) event (rep after)
 
-def FramingRefinement (step : List Nat → List Nat → List Nat → Prop) : Prop :=
-  ∀ input packet rest, step input packet rest → Framing input packet rest
+def FramingRefinement {Implementation : Type} (rep : Implementation → ReceiveState)
+    (step : Implementation → ReceiveEvent → Implementation → Prop) : Prop :=
+  ∀ before event after, step before event after → ReceiveTransition (rep before) event (rep after)
 
 end Spec

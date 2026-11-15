@@ -176,8 +176,7 @@ impl<B: AsRef<[u8]>> Receiver<B> {
     }
 }
 
-fn request(frame: Frame, pdu: &[u8]) -> Result<Pending, wire::Error> {
-    let function = *pdu.first().ok_or(Flaw::Cut)?;
+fn request(frame: Frame, function: u8, parsed: Request) -> Result<Pending, wire::Error> {
     let mut pending = Pending {
         transaction: frame.transaction,
         unit: frame.unit,
@@ -186,7 +185,7 @@ fn request(frame: Frame, pdu: &[u8]) -> Result<Pending, wire::Error> {
         quantity: 0,
         value: 0,
     };
-    let (address, quantity, value) = match parse(Request::parser(), pdu)? {
+    let (address, quantity, value) = match parsed {
         Request::ReadCoils(r) | Request::ReadDiscreteInputs(r) => (r.address, r.quantity, 0),
         Request::ReadHoldingRegisters(r) | Request::ReadInputRegisters(r) => {
             (r.address, r.quantity, 0)
@@ -276,7 +275,11 @@ impl<B: AsRef<[u8]>> Client<B> {
         let bytes = piece.as_ref();
         let frame = parse(Frame::parser(), bytes)?;
         let pdu = frame.pdu.of(bytes).ok_or(Flaw::Span)?;
-        let pending = request(frame, pdu)?;
+        let pending = request(
+            frame,
+            *pdu.first().ok_or(Flaw::Cut)?,
+            parse(Request::parser(), pdu)?,
+        )?;
         let mut buffer = [0; wire::MAX_FRAME];
         buffer
             .get_mut(..bytes.len())
@@ -436,8 +439,8 @@ impl<B: AsRef<[u8]>, const N: usize> Server<B, N> {
         let exception = match parsed {
             Err(error) => error.exception(),
             Ok(Request::Other(_, _) | Request::Encapsulated(_)) => Some(Exception::IllegalFunction),
-            Ok(_) => {
-                let pending = request(frame, pdu)?;
+            Ok(parsed) => {
+                let pending = request(frame, function, parsed)?;
                 let end = usize::from(pending.address).checked_add(usize::from(pending.quantity));
                 if end.is_none_or(|end| end > N) {
                     Some(Exception::IllegalDataAddress)
