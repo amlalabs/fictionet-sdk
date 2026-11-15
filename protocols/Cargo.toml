@@ -22,6 +22,7 @@ fictionet-core = { path = "../core" }
 [dev-dependencies]
 httlib-hpack = "0.1.3"
 hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
+http2-proto = "0.0.2"
 rmodbus = "0.13"
 httparse = "1"
 quiche = "0.30.1"
