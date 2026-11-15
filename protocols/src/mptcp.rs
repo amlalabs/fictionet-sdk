@@ -467,24 +467,38 @@ impl Parser {
                     hmac,
                 })
             }
-            subtype::REMOVE_ADDR if self.length >= 4 => MptcpOption::RemoveAddr {
-                address_ids: Span {
-                    start: 3,
-                    end: usize::from(self.length),
-                },
-            },
-            subtype::MP_PRIO if self.length == 3 => MptcpOption::Prio { backup: low },
-            subtype::MP_FAIL if self.length == 12 => MptcpOption::Fail {
-                data_sequence_number: 0,
-            },
-            subtype::MP_FASTCLOSE if self.length == 12 => {
-                MptcpOption::FastClose { receiver_key: 0 }
+            subtype::REMOVE_ADDR => {
+                if self.length < 4 {
+                    return Err(Error::Length);
+                }
+                MptcpOption::RemoveAddr {
+                    address_ids: Span {
+                        start: 3,
+                        end: usize::from(self.length),
+                    },
+                }
             }
-            subtype::MP_TCPRST if self.length == 4 => MptcpOption::TcpRst {
-                transient: low,
-                reason: flags,
+            subtype::MP_PRIO => match self.length {
+                3 => MptcpOption::Prio { backup: low },
+                _ => return Err(Error::Length),
             },
-            0..=8 => return Err(Error::Length),
+            subtype::MP_FAIL => match self.length {
+                12 => MptcpOption::Fail {
+                    data_sequence_number: 0,
+                },
+                _ => return Err(Error::Length),
+            },
+            subtype::MP_FASTCLOSE => match self.length {
+                12 => MptcpOption::FastClose { receiver_key: 0 },
+                _ => return Err(Error::Length),
+            },
+            subtype::MP_TCPRST => match self.length {
+                4 => MptcpOption::TcpRst {
+                    transient: low,
+                    reason: flags,
+                },
+                _ => return Err(Error::Length),
+            },
             _ => return Err(Error::Subtype),
         };
         Ok(())
