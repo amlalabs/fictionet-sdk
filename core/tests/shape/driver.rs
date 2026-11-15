@@ -171,8 +171,6 @@ impl Machine for Frames<'_> {
     type ToBelow = fictionet_core::Buffer;
     type FromAbove = core::convert::Infallible;
     type ToAbove = core::convert::Infallible;
-    type LowerKey = core::convert::Infallible;
-    type UpperKey = core::convert::Infallible;
     type Fact = core::convert::Infallible;
 
     fn step(
