@@ -1,6 +1,6 @@
 //! The packets sent in one packet number space, in packet number order.
 
-use fictionet_core::{AccountId, Backing, Fork, Mem, Table, Time};
+use fictionet_core::{AccountId, Fork, Mem, Table, Time};
 
 /// What has become of a sent packet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
@@ -42,8 +42,9 @@ pub(crate) struct Slot<M> {
 /// Told packets stay until every packet before them has gone, so a run
 /// of lost packets can still be broken by an acknowledged packet.
 /// Retired slots are reused as a ring within the charged table.
-#[derive(Clone, Debug, Fork)]
+#[derive(Debug, Fork)]
 pub(crate) struct Sent<M> {
+    #[fork]
     slots: Table<Slot<M>>,
     head: usize,
     len: usize,
@@ -75,7 +76,7 @@ impl<M: Copy> Sent<M> {
     }
 
     /// Adds a packet, or hands it back without changing the collection.
-    pub fn push<B: Backing>(&mut self, mem: &mut Mem<B>, slot: Slot<M>) -> Result<(), Slot<M>> {
+    pub fn push(&mut self, mem: &mut Mem, slot: Slot<M>) -> Result<(), Slot<M>> {
         if !mem.charge(self.slots.account(), 0) {
             return Err(slot);
         }
@@ -201,7 +202,7 @@ impl<M: Copy> Sent<M> {
     }
 
     /// Forgets every packet and gives the storage charge back.
-    pub fn clear<B: Backing>(&mut self, mem: &mut Mem<B>) {
+    pub fn clear(&mut self, mem: &mut Mem) {
         let empty = Table::new(self.slots.account());
         core::mem::replace(&mut self.slots, empty).free(mem);
         self.head = 0;
