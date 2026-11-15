@@ -15,7 +15,6 @@
 //! A [`Control`] is the same walk over an allocator that is broken in one
 //! named way. Each must be caught, or the walk proves nothing.
 
-use fictionet_buf::Fork;
 
 use super::{AccountId, Buffer, Fault, Mem, Path, Size};
 
@@ -153,7 +152,7 @@ struct Piece {
 impl Piece {
     fn twin(&self) -> Piece {
         Piece {
-            buffer: self.buffer.fork(),
+            buffer: self.buffer.twin(),
             who: self.who,
             bytes: self.bytes.clone(),
             lo: self.lo,
@@ -200,7 +199,7 @@ impl<'m> World<'m> {
             open: self.open,
             plain: self.plain,
             pieces: self.pieces.iter().map(Piece::twin).collect(),
-            dead: self.dead.iter().map(Fork::fork).collect(),
+            dead: self.dead.iter().map(Buffer::twin).collect(),
             waits: self.waits.clone(),
             tag: self.tag,
         }
@@ -340,7 +339,7 @@ impl<'m> World<'m> {
             Op::Alloc(who) => self.alloc(who, control),
             Op::Free(end) => {
                 let piece = self.pieces.remove(self.pick(end)?);
-                self.mem.free(piece.buffer.fork());
+                self.mem.free(piece.buffer.twin());
                 if control == Control::KeepCharge {
                     self.mem.add(self.id(piece.who).index, piece.hi - piece.lo);
                 }
@@ -442,9 +441,9 @@ impl<'m> World<'m> {
             Op::Stale => {
                 let stale = self.dead.last()?;
                 let root = self.mem.root();
-                self.mem.free(stale.fork());
+                self.mem.free(stale.twin());
                 let moved = self.mem.adopt(stale, root);
-                let cut = self.mem.split(&mut stale.fork(), 0).is_some();
+                let cut = self.mem.split(&mut stale.twin(), 0).is_some();
                 let shared = self.mem.share(stale, root).is_some();
                 (moved || cut || shared).then_some(Broken::Refused)
             }
@@ -641,9 +640,9 @@ fn walk(world: &World<'_>, left: u32, plan: Plan, walked: &mut Walked) -> Option
         }
         let mut bytes = [0u8; BACKING];
         let mem = if plan.fixed {
-            world.mem.fork_onto(&mut bytes)?
+            world.mem.onto(&mut bytes)?
         } else {
-            world.mem.fork()
+            world.mem.on_heap()
         };
         let mut next = world.copy(mem);
         walked.trail.push(op);

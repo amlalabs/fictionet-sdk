@@ -1,13 +1,32 @@
-//! `steps!` for the world core.
+//! `#[derive(Fork)]` for `fictionet-core`, and `steps!` for the world
+//! core.
+//!
+//! `#[derive(Fork)]` writes the copy of a machine that the copy of its
+//! world holds. A field marked `#[fork]` is forked, and every other field
+//! is cloned. The written code names `::fictionet_core`, so a crate that
+//! derives depends on `fictionet-core` by that name.
 //!
 //! `steps!` writes a script of waits as a plain enum that is a step of a
 //! Fictionet world, with one variant for each wait. Its code names
 //! `::fictionet_world::world`, the world core's crate.
 
+mod fork;
 mod steps;
 
 use proc_macro::TokenStream;
-use syn::parse_macro_input;
+use syn::{DeriveInput, parse_macro_input};
+
+/// Writes a `Fork` that forks each field marked `#[fork]` and clones each
+/// other field. A field whose type names one of the type's generic
+/// parameters adds a bound on its type: `Fork` when it is marked, `Clone`
+/// when it is not.
+#[proc_macro_derive(Fork, attributes(fork))]
+pub fn derive_fork(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    fork::expand(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
 
 /// Writes a script of waits as a plain enum: a step of a Fictionet world
 /// with a variant for each wait, which holds the step waited on and the

@@ -5,7 +5,7 @@
 //! its own in front. A layer that keeps bytes to send again shares them
 //! and chains the share behind a header of its own.
 
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
 use super::{AccountId, Buffer, Mem};
 use crate::kind::Held;
@@ -20,6 +20,7 @@ pub struct Packet<M> {
     /// What the layers know about the packet without reading its bytes.
     pub meta: M,
     /// The buffers, with every `Some` before every `None`.
+    #[fork]
     parts: [Option<Buffer>; CHAIN],
 }
 

@@ -8,7 +8,7 @@
 
 use core::mem::size_of;
 
-use fictionet_buf::Fork;
+use fictionet_derive::Fork;
 
 use super::{AccountId, Mem};
 
@@ -21,8 +21,12 @@ const FIRST: usize = 4;
 /// account holds, so a table that goes away with its account is simply
 /// dropped. A table that goes away before its account is given back with
 /// [`Table::free`].
-#[derive(Debug, Fork)]
+///
+/// A table of plain values is `Clone`. A table of values that hold
+/// buffers is copied only with its world, by [`Fork`](crate::Fork).
+#[derive(Clone, Debug, Fork)]
 pub struct Table<T> {
+    #[fork]
     items: Vec<T>,
     account: AccountId,
     /// The values the account has been charged room for.
