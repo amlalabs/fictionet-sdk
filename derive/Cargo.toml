@@ -1,12 +1,11 @@
-# The Fork derive of fictionet-core, and the steps! macro of the world
-# core. Build-time only: the code it writes names fictionet-core, and for
-# steps!, fictionet's world.
+# The Fork derive of fictionet-core. Build-time only: the code it writes
+# names fictionet-core.
 [package]
 name = "fictionet-derive"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
-description = "The Fork derive and the steps! macro."
+description = "The Fork derive of fictionet-core."
 license = "MIT OR Apache-2.0"
 publish = false
 
