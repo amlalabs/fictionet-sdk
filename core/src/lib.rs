@@ -27,7 +27,6 @@ mod each;
 mod either;
 mod kind;
 mod machine;
-mod mem;
 mod over;
 mod then;
 
@@ -42,6 +41,5 @@ pub use machine::{
     Cx, Down, FromAbove, FromBelow, Gave, Gives, In, Input, LowerKey, Machine, Never, Next, NextOf,
     Out, Output, Side, TURN, Takes, Time, Up, UpperKey, pull,
 };
-pub use mem::{AccountId, Buffer, Mem, Path, Size, View};
 pub use over::Over;
 pub use then::Then;
