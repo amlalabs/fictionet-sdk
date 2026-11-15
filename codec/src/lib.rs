@@ -16,12 +16,16 @@
 //! from: a number, fixed bytes, a payload, a line, one part after another,
 //! one of two, and a list. [`held`] holds the scratch a parser keeps cut
 //! bytes in and the handle its outputs point at them with. [`layout!`]
-//! declares a fixed layout as a struct and writes its parser, its emitter
-//! and its proof. A text protocol, or one whose shape depends on what it
+//! declares a fixed layout as a struct and writes its parser and its
+//! emitter. A text protocol, or one whose shape depends on what it
 //! has read, is a machine written by hand from the same parts.
 //!
 //! [`checksum`], [`base64`], [`ber`], [`leb128`] and [`ascii`] hold what
 //! many protocols share.
+//!
+//! [`view`] shows what a codec read or wrote as a tree of named fields
+//! over the bytes, for a packet view. Every parser here can feed one, and
+//! every layout shows its values.
 
 #![no_std]
 
@@ -35,9 +39,7 @@ pub mod held;
 pub mod layout;
 pub mod leb128;
 pub mod parse;
-
-#[cfg(kani)]
-mod proofs;
+pub mod view;
 
 pub use emit::Emit;
 pub use error::{Cut, Flaw};

@@ -1,19 +1,19 @@
 //! The driver: the outermost machine, the memory, and the loop that steps
 //! them.
 
-use fictionet_buf::Fork;
+use crate::fork::Fork;
 
 use crate::kind::{Rise, frames};
 use crate::machine::{Cx, Gave, Gives, In, Input, Machine, Next, NextOf, Out, Takes, Time};
-use crate::mem::{Mem, Path, Size};
+use crate::mem::{Backing, Fixed, Heap, Mem, Path, Size};
 
 /// A world: its outermost machine and its memory. The outermost machine
 /// needs frames below.
-pub struct Driver<'m, R: Machine> {
+pub struct Driver<R: Machine, B> {
     /// The outermost machine.
     pub root: R,
     /// The allocator.
-    pub mem: Mem<'m>,
+    pub mem: Mem<B>,
     next: NextOf<R>,
     cx: Cx,
     /// The frames that arrived and were not taken: the root took nothing,
@@ -22,7 +22,7 @@ pub struct Driver<'m, R: Machine> {
 }
 
 /// The context of the outermost machine before its first turn.
-fn outermost(mem: &Mem<'_>, turn: u64) -> Cx {
+fn outermost<B: Backing>(mem: &Mem<B>, turn: u64) -> Cx {
     Cx {
         now: Time(0),
         account: mem.root(),
@@ -33,9 +33,9 @@ fn outermost(mem: &Mem<'_>, turn: u64) -> Cx {
     }
 }
 
-impl<'m, R: Machine> Driver<'m, R> {
+impl<R: Machine, B: Backing> Driver<R, B> {
     /// A world of `root` over `mem`.
-    pub fn new(root: R, mem: Mem<'m>) -> Self {
+    pub fn new(root: R, mem: Mem<B>) -> Self {
         let cx = outermost(&mem, 0);
         Driver {
             root,
@@ -83,7 +83,7 @@ impl<'m, R: Machine> Driver<'m, R> {
     }
 }
 
-impl<R> Driver<'_, R>
+impl<R, B: Backing> Driver<R, B>
 where
     R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
 {
@@ -134,25 +134,29 @@ where
     }
 }
 
-impl<R: Machine + Fork> Driver<'_, R> {
-    /// A fork: a copy of the root and of the memory, on the heap. The two
-    /// worlds share nothing from here on.
-    pub fn fork(&self) -> Driver<'static, R> {
+/// A fork: a copy of the memory, on the heap, and of the root. The two
+/// worlds share nothing from here on.
+impl<R: Machine + Fork> Clone for Driver<R, Heap> {
+    fn clone(&self) -> Self {
+        let (mem, root) = self.mem.fork(&self.root);
         Driver {
-            root: self.root.fork(),
-            mem: self.mem.fork(),
+            root,
+            mem,
             next: self.next,
             cx: outermost(&self.mem, self.cx.turn),
             dropped: self.dropped,
         }
     }
+}
 
-    /// A fork over other memory the caller owns. Nothing when that memory
-    /// is smaller than this world's.
-    pub fn fork_onto<'b>(&self, bytes: &'b mut [u8]) -> Option<Driver<'b, R>> {
-        Some(Driver {
-            root: self.root.fork(),
-            mem: self.mem.fork_onto(bytes)?,
+impl<R: Machine + Fork, B: Backing> Driver<R, B> {
+    /// A fork over other memory the caller hands over. Hands that memory
+    /// back when it is smaller than this world's.
+    pub fn fork_onto(&self, bytes: Box<[u8]>) -> Result<Driver<R, Fixed>, Box<[u8]>> {
+        let (mem, root) = self.mem.fork_onto(bytes, &self.root)?;
+        Ok(Driver {
+            root,
+            mem,
             next: self.next,
             cx: outermost(&self.mem, self.cx.turn),
             dropped: self.dropped,
@@ -164,8 +168,9 @@ impl<R: Machine + Fork> Driver<'_, R> {
 /// the world asks for, until it asks for nothing or for a time after
 /// `until`. `out` is given each frame the world sends and when. Returns
 /// the time it stopped at.
-pub fn lab<R, O>(driver: &mut Driver<'_, R>, from: Time, until: Time, mut out: O) -> Time
+pub fn lab<R, B, O>(driver: &mut Driver<R, B>, from: Time, until: Time, mut out: O) -> Time
 where
+    B: Backing,
     R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>,
     O: FnMut(Time, &[u8]),
 {

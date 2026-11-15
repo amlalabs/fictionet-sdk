@@ -5,12 +5,15 @@
 
 #[path = "../tests/shape/far.rs"]
 mod far;
+// The bench never opens a stream, so the note of a stream's first byte
+// is never made here.
+#[allow(dead_code)]
 #[path = "../tests/shape/stack.rs"]
 mod stack;
 
 use divan::Bencher;
 use divan::counter::{BytesCount, ItemsCount};
-use fictionet_core::{Driver, Mem, Over, Time};
+use fictionet_core::{Driver, Heap, Mem, Over, Time};
 
 use far::Far;
 use stack::{Framer, Reorder, Reply, Tunnel, Wire};
@@ -25,7 +28,7 @@ fn main() {
     divan::main();
 }
 
-fn world() -> Driver<'static, Deep> {
+fn world() -> Driver<Deep, Heap> {
     let root = Over::new(
         Reply::default(),
         Over::new(

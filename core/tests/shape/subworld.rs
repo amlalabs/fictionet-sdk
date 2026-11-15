@@ -2,7 +2,7 @@
 //! second, the outer `Each` is keyed by a protocol byte, and one arm of
 //! its `Either` is a whole `Each` tree with an account of its own.
 
-use fictionet_core::{Buffer, By, Chosen, Cx, Driver, Each, Either, Mem, Rise};
+use fictionet_core::{Backing, Buffer, By, Chosen, Cx, Driver, Each, Either, Mem, Rise, Route};
 
 use crate::machines::{Echo, Worker};
 use crate::stack::Note;
@@ -21,13 +21,18 @@ fn worker(_key: &u8, _cx: &Cx) -> Option<Worker> {
 }
 
 /// Flat: one table, keyed by protocol and port, each child one of two.
-fn pair(mem: &Mem<'_>, up: &Rise<Buffer, Note>) -> Option<(u8, u8)> {
-    match up {
-        Rise::Item(frame) => match mem.bytes(frame) {
-            [protocol, port, ..] => Some((*protocol, *port)),
-            _ => None,
-        },
-        Rise::Fact(_) => None,
+#[derive(Clone, Copy)]
+struct Pair;
+
+impl Route<(u8, u8), Rise<Buffer, Note>> for Pair {
+    fn route<B: Backing>(&self, mem: &Mem<B>, up: &Rise<Buffer, Note>) -> Option<(u8, u8)> {
+        match up {
+            Rise::Item(frame) => match mem.bytes(frame) {
+                [protocol, port, ..] => Some((*protocol, *port)),
+                _ => None,
+            },
+            Rise::Fact(_) => None,
+        }
     }
 }
 
@@ -76,7 +81,7 @@ fn traffic() -> Vec<Vec<u8>> {
 fn flat_and_nested_agree() {
     let mut flat = Driver::new(
         Each::new(By {
-            route: pair,
+            route: Pair,
             make: flat_child,
         }),
         Mem::heap(1 << 18),

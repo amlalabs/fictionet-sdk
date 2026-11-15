@@ -1,7 +1,3 @@
-# Wire formats: message types, parsers, encoders and framers, as plain
-# functions over bytes and plain state machines. It depends on the
-# world core and the layer framework alone, so a codec cannot name a
-# network, a service or the web.
 [package]
 name = "fictionet-protocols"
 version.workspace = true
@@ -12,46 +8,22 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [features]
-# Keys of decoder state, for the explorer to tell two states apart.
 explore = []
 
 [lints.rust]
-# Denied, not forbidden: the allocator the tests measure with is the one
-# place that allows it.
 unsafe_code = "deny"
-# `cargo fuzz` builds with `--cfg fuzzing`, `cargo kani` with `--cfg kani`,
-# which adds the proofs in `verification/`.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [dependencies]
-# The parsers and encoders every module is written on.
 fictionet-codec = { path = "../codec" }
-# The seeded random stream keys are made from.
-fictionet-buf = { path = "../buf", features = ["entropy"] }
-hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
-rand_chacha = "0.10.0"
-ring = "0.17"
-x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
-p256 = { version = "0.14", features = ["ecdh", "ecdsa"] }
-p384 = { version = "0.14", features = ["ecdh", "ecdsa"] }
-rsa = { version = "0.9.10", features = ["sha2"] }
-# The one SHA-1 RSA signature OpenSSH still makes: a host key proof for a
-# client that names no SHA-2 RSA signature.
-sha1 = { version = "0.10.7", default-features = false, features = ["oid"] }
-p521 = { version = "0.14", features = ["ecdh", "ecdsa"] }
-# The SSH transport's finite-field Diffie-Hellman, in constant time.
-crypto-bigint = { version = "0.7", default-features = false, features = ["alloc"] }
-aes = "0.9"
-ctr = "0.10"
-sntrup761 = { version = "0.4", default-features = false, features = ["ecap"] }
-miniz_oxide = "0.9"
+# The allocator the QPACK table takes its storage from.
+fictionet-core = { path = "../core" }
 
 [dev-dependencies]
 httlib-hpack = "0.1.3"
-# Independent implementations of Modbus, of HTTP/1 heads and of QPACK
-# field sections, for the tests to agree with.
+hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
 rmodbus = "0.13"
 httparse = "1"
 quiche = "0.30.1"
-# Clients of the SSH transport's hybrid key exchange, in tests.
-sntrup761 = { version = "0.4", default-features = false, features = ["kgen", "ecap"] }
+mptcp-rs = "0.2"
+etherparse = "0.21"
