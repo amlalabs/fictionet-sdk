@@ -4,7 +4,7 @@
 //! A [`World`] is the allocator and what its caller believes about it: the
 //! buffers the caller holds, with the bytes it wrote into each and the
 //! span each should be charged, its plain counts, the accounts that are
-//! open, and the requests it has waiting, oldest first. The belief is
+//! open. The belief is
 //! kept by rules written here, apart from the allocator's: what each
 //! account owes, with what is set aside for it, and so which request has
 //! room, which waits, and which is refused for good.
@@ -65,8 +65,6 @@ enum Op {
     Close(usize),
     /// Opens the outermost account that is closed.
     Open,
-    /// Retries waiting requests when memory becomes available.
-    Retry,
     /// Calls with a buffer that was given back.
     Stale,
 }
@@ -77,7 +75,7 @@ enum End {
     Newest,
 }
 
-const OPS: [Op; 17] = [
+const OPS: [Op; 16] = [
     Op::Alloc(A),
     Op::Alloc(B),
     Op::Alloc(ROOT),
@@ -93,7 +91,6 @@ const OPS: [Op; 17] = [
     Op::Close(A),
     Op::Close(B),
     Op::Open,
-    Op::Retry,
     Op::Stale,
 ];
 
@@ -104,14 +101,10 @@ enum Control {
     None,
     /// A free that does not give the charge back.
     KeepCharge,
-    /// The youngest waiter is readied first.
-    YoungestFirst,
     /// Closing an account leaves one of its buffers behind.
     LeaveBehind,
     /// What is set aside for an account is not charged above it.
     AsideUncharged,
-    /// A request no limit allows is put in the line.
-    NeverQueued,
     /// A share is not kept with the buffer it was made from.
     ShareApart,
 }
@@ -135,9 +128,6 @@ enum Broken {
     /// A buffer does not read back the bytes written to it, or is not
     /// held as the caller believes.
     Contents,
-    /// The line is not the caller's requests, oldest first, each with a
-    /// buffer held exactly when there was room for it in that order.
-    Line,
     /// A call that had to succeed did not, or one that had to fail did.
     Refused,
     /// A buffer could write bytes another buffer spans, or could not
@@ -181,14 +171,6 @@ impl Piece {
     }
 }
 
-/// A request the caller has waiting.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Wait {
-    who: usize,
-    /// True once there was room for it, so a buffer is held for it.
-    held: bool,
-}
-
 struct World {
     mem: Mem,
     ids: [AccountId; 2],
@@ -197,8 +179,6 @@ struct World {
     pieces: Vec<Piece>,
     /// Buffers that were given back, by a free or by a close.
     dead: Vec<Buffer>,
-    /// The caller's waiting requests, oldest first.
-    waits: Vec<Wait>,
     /// How many fresh buffers the caller was given.
     fresh: u32,
     tag: u8,
@@ -216,7 +196,6 @@ impl World {
             plain: [0, 0],
             pieces: Vec::new(),
             dead: Vec::new(),
-            waits: Vec::new(),
             fresh: 0,
             tag: 0,
         })
@@ -230,7 +209,6 @@ impl World {
             plain: self.plain,
             pieces: self.pieces.iter().map(Piece::twin).collect(),
             dead: self.dead.iter().map(Buffer::twin).collect(),
-            waits: self.waits.clone(),
             fresh: self.fresh,
             tag: self.tag,
         }
@@ -245,8 +223,8 @@ impl World {
     }
 
     /// What account `who` holds itself, by the caller's rules: its
-    /// buffers' spans, the buffers held for its waiters, and its plain
-    /// count. `extra` is bytes more on one account.
+    /// buffers' spans and its plain count. `extra` is bytes more on one
+    /// account.
     fn own(&self, who: usize, extra: (usize, usize)) -> usize {
         let pieces: usize = self
             .pieces
@@ -254,15 +232,9 @@ impl World {
             .filter(|piece| piece.who == who)
             .map(|piece| piece.hi - piece.lo)
             .sum();
-        let held = self
-            .waits
-            .iter()
-            .filter(|wait| wait.who == who && wait.held)
-            .count()
-            * SLAB;
         let plain = self.plain.get(who).copied().unwrap_or(0);
         let more = if extra.0 == who { extra.1 } else { 0 };
-        pieces + held + plain + more
+        pieces + plain + more
     }
 
     /// What account `who` is charged: what it holds, and for the account
@@ -289,17 +261,6 @@ impl World {
         self.is_open(who) && self.within((who, bytes))
     }
 
-    /// The caller's own rule for the line: oldest first, each waiter has
-    /// a buffer held as soon as there is room for it.
-    fn settle(&mut self) {
-        for at in 0..self.waits.len() {
-            let wait = self.waits[at];
-            if !wait.held && self.fits(wait.who, SLAB) {
-                self.waits[at].held = true;
-            }
-        }
-    }
-
     /// The index of the piece an op works on.
     fn pick(&self, end: End) -> Option<usize> {
         match end {
@@ -315,7 +276,6 @@ impl World {
             Op::Alloc(_) | Op::Big | Op::Close(_) | Op::Charge | Op::Release => true,
             Op::Free(_) | Op::Split | Op::Share | Op::Adopt | Op::Write => !self.pieces.is_empty(),
             Op::Open => self.open != [true, true],
-            Op::Retry => self.mem.ready() > 0,
             Op::Stale => !self.dead.is_empty(),
         }
     }
@@ -343,21 +303,11 @@ impl World {
     }
 
     fn alloc(&mut self, who: usize) -> Option<Broken> {
-        let waiting = self.waits.iter().position(|wait| wait.who == who);
         let room = self.fits(who, SLAB);
-        let got = self.mem.alloc(self.id(who), Size::Small);
-        match (got, waiting) {
-            (Ok(buffer), Some(at)) if self.waits[at].held => {
-                self.waits.remove(at);
-                self.take(who, buffer)
-            }
-            (Ok(buffer), None) if room => self.take(who, buffer),
-            (Err(Refused::Wait), Some(at)) if !self.waits[at].held => None,
-            (Err(Refused::Wait), None) if !room && self.is_open(who) => {
-                self.waits.push(Wait { who, held: false });
-                None
-            }
-            (Err(Refused::Never), None) if !self.is_open(who) => None,
+        match self.mem.alloc(self.id(who), Size::Small) {
+            Ok(buffer) if room => self.take(who, buffer),
+            Err(Refused::Wait) if !room && self.is_open(who) => None,
+            Err(Refused::Never) if !self.is_open(who) => None,
             _ => Some(Broken::Refused),
         }
     }
@@ -516,7 +466,6 @@ impl World {
             .partition(|piece| gone(piece.who));
         self.pieces = kept;
         self.dead.extend(dead.into_iter().map(|piece| piece.buffer));
-        self.waits.retain(|wait| !gone(wait.who));
         for account in [A, B] {
             if gone(account) {
                 self.open[account] = false;
@@ -554,20 +503,6 @@ impl World {
         }
     }
 
-    fn retry(&mut self) -> Option<Broken> {
-        if !self.mem.next_ready() {
-            return Some(Broken::Line);
-        }
-        for who in [A, B, ROOT] {
-            if self.waits.iter().any(|wait| wait.who == who)
-                && let Some(broken) = self.alloc(who)
-            {
-                return Some(broken);
-            }
-        }
-        None
-    }
-
     fn stale(&mut self) -> Option<Broken> {
         let dead = self.dead.first()?;
         let mut twin = dead.twin();
@@ -581,36 +516,12 @@ impl World {
         (!refused).then_some(Broken::Refused)
     }
 
-    /// Makes one call, and says when the call itself went wrong.
-    fn apply(&mut self, op: Op, control: Control) -> Option<Broken> {
-        let reversed = control == Control::YoungestFirst
-            && matches!(op, Op::Free(_) | Op::Adopt | Op::Release | Op::Close(_));
-        if reversed {
-            self.mem.line.reverse();
-        }
-        let broken = self.call(op, control);
-        if reversed {
-            self.mem.line.reverse();
-        }
-        self.settle();
-        broken
-    }
-
     fn call(&mut self, op: Op, control: Control) -> Option<Broken> {
         match op {
             Op::Alloc(who) => self.alloc(who),
             Op::Big => {
                 let id = self.id(B);
                 let got = self.mem.alloc(id, Size::Large);
-                if control == Control::NeverQueued && self.is_open(B) {
-                    self.mem.line.push(super::Waiter {
-                        account: id,
-                        size: Size::Large,
-                        held: None,
-                        told: false,
-                    });
-                    self.mem.unready += 1;
-                }
                 (got != Err(Refused::Never)).then_some(Broken::Refused)
             }
             Op::Free(end) => {
@@ -638,7 +549,6 @@ impl World {
             }
             Op::Close(who) => self.close(who, control),
             Op::Open => self.open(control),
-            Op::Retry => self.retry(),
             Op::Stale => self.stale(),
         }
     }
@@ -689,23 +599,6 @@ impl World {
                 return Some(Broken::Closed);
             }
         }
-        let line: Vec<Wait> = self
-            .mem
-            .line
-            .iter()
-            .map(|waiter| Wait {
-                who: self
-                    .ids
-                    .iter()
-                    .position(|&id| id == waiter.account)
-                    .unwrap_or(ROOT),
-                held: waiter.held.is_some(),
-            })
-            .collect();
-        let unheld = self.waits.iter().filter(|wait| !wait.held).count();
-        if line != self.waits || self.mem.waiting() != unheld {
-            return Some(Broken::Line);
-        }
         None
     }
 }
@@ -724,7 +617,7 @@ fn walk(world: &World, left: u32, plan: &Plan, walked: &mut u64) -> Option<Broke
         }
         let mut next = world.copy();
         let broken = next
-            .apply(op, plan.control)
+            .call(op, plan.control)
             .or_else(|| next.check(plan.checks));
         *walked += 1;
         if broken.is_some() {
@@ -783,18 +676,6 @@ fn memory_set_aside_and_not_charged_is_caught() {
 }
 
 #[test]
-fn a_request_no_limit_allows_left_in_the_line_is_caught() {
-    caught(Control::NeverQueued);
-}
-
-#[test]
 fn a_share_not_kept_with_its_buffer_is_caught() {
     caught(Control::ShareApart);
-}
-
-/// The caller, who knows who asked first, sees a line served out of order.
-#[test]
-fn readying_the_youngest_waiter_first_is_caught() {
-    let (outside, _) = explore(Control::YoungestFirst, Checks::Outside);
-    assert!(outside.is_some(), "the wrong waiter is seen from outside");
 }
