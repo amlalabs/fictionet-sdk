@@ -707,6 +707,15 @@ impl<'a> Socket<'a> {
     }
 
     fn reset(&mut self) {
+        self.rx_buffer.clear();
+        self.rx_fin_received = false;
+        self.forget_connection();
+    }
+
+    /// Closes the socket and forgets its connection, but keeps the bytes
+    /// the application has not read, and the peer's FIN after them. Those
+    /// bytes were acknowledged, so they stay readable until read.
+    fn forget_connection(&mut self) {
         let rx_cap_log2 =
             mem::size_of::<usize>() * 8 - self.rx_buffer.capacity().leading_zeros() as usize;
 
@@ -715,8 +724,6 @@ impl<'a> Socket<'a> {
         self.rtte = RttEstimator::default();
         self.assembler = Assembler::new();
         self.tx_buffer.clear();
-        self.rx_buffer.clear();
-        self.rx_fin_received = false;
         self.listen_endpoint = IpListenEndpoint::default();
         self.tuple = None;
         self.local_seq_no = TcpSeqNumber::default();
@@ -1113,7 +1120,7 @@ impl<'a> Socket<'a> {
         // [...] an empty acknowledgment segment containing the current send-sequence number
         // and an acknowledgment indicating the next sequence number expected
         // to be received.
-        reply_repr.seq_number = self.remote_last_seq;
+        reply_repr.seq_number = self.send_next();
         reply_repr.ack_number = Some(self.remote_seq_no + self.rx_buffer.len());
 
         // From RFC 1323:
@@ -1162,6 +1169,14 @@ impl<'a> Socket<'a> {
         // Since the sACK option may have changed the length of the payload, update that.
         ip_reply_repr.set_payload_len(reply_repr.buffer_len());
         (ip_reply_repr, reply_repr)
+    }
+
+    /// The sequence number of a segment that occupies no sequence space:
+    /// the highest one sent, which the peer may already have. An RTO rewinds
+    /// `remote_last_seq` for retransmission, and a peer that has the
+    /// rewound bytes finds that number behind its window.
+    fn send_next(&self) -> TcpSeqNumber {
+        self.local_seq_max
     }
 
     fn challenge_ack_reply(
@@ -1228,11 +1243,10 @@ impl<'a> Socket<'a> {
                         || (segment_start == window_end
                             && repr.control.quash_psh() == TcpControl::None))
             }
-            (false, true) => {
-                repr.payload.is_empty()
-                    && repr.control == TcpControl::Fin
-                    && segment_start == window_start
-            }
+            // A segment at the start of a closed window, such as a probe, is
+            // acceptable for its ACK and window; its text is dropped. RFC 9293
+            // section 3.10.7.4 asks that valid ACKs be accepted in a zero window.
+            (false, true) => segment_start == window_start,
             (false, false) => {
                 (window_start <= segment_start && segment_start < window_end)
                     || (window_start < segment_end && segment_end <= window_end)
@@ -1337,6 +1351,9 @@ impl<'a> Socket<'a> {
             };
         }
 
+        // Text sent into a closed window, such as a zero-window probe's, is
+        // dropped; the segment counts for its ACK and is answered with one.
+        let mut dropped_probe = false;
         let (payload, payload_offset) = match self.state {
             _ if repr.control == TcpControl::Rst => (&[][..], 0),
             // In LISTEN and SYN-SENT states, we have not yet synchronized with the remote end.
@@ -1350,6 +1367,7 @@ impl<'a> Socket<'a> {
                     debug_assert!(overlap_start <= overlap_end);
 
                     self.local_rx_last_seq = Some(repr.seq_number);
+                    dropped_probe = window_start == window_end && !repr.payload.is_empty();
 
                     if self.rx_fin_received {
                         // RFC 9293 section 3.10.7.4: the remote sends nothing after its
@@ -1483,8 +1501,9 @@ impl<'a> Socket<'a> {
             (State::SynSent, TcpControl::Syn) => {
                 self.negotiate_options(repr);
 
+                // Our SYN may not have gone out yet; if not, the SYN|ACK is
+                // still to send. The ACK below moves past a SYN it acknowledges.
                 self.remote_seq_no = repr.seq_number + 1;
-                self.remote_last_seq = self.local_seq_no + 1;
                 self.remote_last_ack = Some(repr.seq_number);
                 self.remote_win_end = Some(
                     self.remote_seq_no
@@ -1638,7 +1657,7 @@ impl<'a> Socket<'a> {
 
         let payload_len = payload.len();
         if payload_len == 0 {
-            return None;
+            return dropped_probe.then(|| self.ack_reply(ip_repr, repr));
         }
 
         let assembler_was_empty = self.assembler.is_empty();
@@ -1975,7 +1994,7 @@ impl<'a> Socket<'a> {
             || self.timer.should_zero_window_probe(cx.now());
         if !should_send {
             if self.timer.should_close(cx.now()) {
-                self.reset();
+                self.forget_connection();
             }
             return Ok(());
         }
@@ -2118,6 +2137,10 @@ impl<'a> Socket<'a> {
         // sequence space will elicit an ACK, we only need to send an explicit packet if we
         // couldn't fill the sequence space with anything.
 
+        if repr.segment_len() == 0 {
+            repr.seq_number = self.send_next();
+        }
+
         let is_keep_alive = if self.timer.should_keep_alive(cx.now()) && repr.is_empty() {
             repr.seq_number = repr.seq_number - 1;
             repr.payload = b"\x00"; // RFC 1122 says we should do this
@@ -2160,14 +2183,13 @@ impl<'a> Socket<'a> {
         // We've sent a packet successfully, so we can update the internal state now.
         // Use max() so a fast-retransmit segment (whose seq_number is local_seq_no, well
         // behind the current frontier) doesn't rewind the tracked "highest sent" sequence.
-        self.remote_last_seq = self
-            .remote_last_seq
-            .max(repr.seq_number + repr.segment_len());
+        // A segment with no sequence space sits at `send_next()` and moves nothing.
         let segment_len = repr.segment_len();
         let segment_end = repr.seq_number + segment_len;
         self.remember_window(repr.ack_number, repr.window_len);
 
         if segment_len > 0 {
+            self.remote_last_seq = self.remote_last_seq.max(segment_end);
             self.rtte.on_send(cx.now(), segment_end);
         }
 
