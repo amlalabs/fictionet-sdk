@@ -3,10 +3,10 @@
 use crate::view::{Name, Place, Value, View, laid_out};
 
 use core::convert::Infallible;
-#[doc(hidden)]
-pub use fictionet_core::{SM, Source, Time, Piece};
 use core::fmt;
 use core::marker::PhantomData;
+#[doc(hidden)]
+pub use fictionet_core::{Piece, SM, Source, Time};
 
 use crate::emit::{Emit, PutArray, PutBytes, PutUint};
 use crate::error::Flaw;
@@ -195,9 +195,13 @@ pub struct Counted<P: Layout> {
 }
 
 impl<P: Layout<Error = Flaw>> SM<u8> for Counted<P>
-where P::Value: Into<u64> + TryFrom<u64> {
+where
+    P::Value: Into<u64> + TryFrom<u64>,
+{
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given { return None; }
+        if self.given {
+            return None;
+        }
         let mut did = false;
         if self.left.is_none() {
             did = self.length.step(now, inputs).is_some();
@@ -205,24 +209,40 @@ where P::Value: Into<u64> + TryFrom<u64> {
                 Some(Ok(Fed::Last(length))) => {
                     self.head = P::size(&P::EMPTY);
                     match usize::try_from(length.into()) {
-                        Ok(count) => { self.count = count; self.left = Some(count); }
-                        Err(_) => { self.out = Some(Err(Flaw::Long)); self.given = true; return Some(now); }
+                        Ok(count) => {
+                            self.count = count;
+                            self.left = Some(count);
+                        }
+                        Err(_) => {
+                            self.out = Some(Err(Flaw::Long));
+                            self.given = true;
+                            return Some(now);
+                        }
                     }
                 }
-                Some(Err(error)) => { self.out = Some(Err(error.into())); self.given = true; return Some(now); }
+                Some(Err(error)) => {
+                    self.out = Some(Err(error.into()));
+                    self.given = true;
+                    return Some(now);
+                }
                 _ => return if did { Some(now) } else { None },
             }
         }
         while let Some(left) = self.left {
             if left == 0 {
                 self.out = Some(match self.head.checked_add(self.count) {
-                    Some(end) => Ok(Fed::Last(Span { start: self.head, end })),
+                    Some(end) => Ok(Fed::Last(Span {
+                        start: self.head,
+                        end,
+                    })),
                     None => Err(Flaw::Long),
                 });
                 self.given = true;
                 return Some(now);
             }
-            if inputs.next().is_none() { break; }
+            if inputs.next().is_none() {
+                break;
+            }
             self.left = Some(left.saturating_sub(1));
             did = true;
         }
@@ -230,17 +250,32 @@ where P::Value: Into<u64> + TryFrom<u64> {
     }
 }
 impl<P: Layout> Source<Result<Fed<Span>, Flaw>> for Counted<P> {
-    fn next(&mut self) -> Option<Result<Fed<Span>, Flaw>> { self.out.take() }
+    fn next(&mut self) -> Option<Result<Fed<Span>, Flaw>> {
+        self.out.take()
+    }
 }
 impl<P: Layout<Error = Flaw>> Parse for Counted<P>
-where P::Value: Into<u64> + TryFrom<u64> {
+where
+    P::Value: Into<u64> + TryFrom<u64>,
+{
     type Out = Span;
     type Error = Flaw;
     fn end(&mut self) -> Result<(), Flaw> {
-        if self.given { Ok(()) } else if self.left.is_some() { Err(Flaw::Cut) } else { self.length.end().map_err(Into::into) }
+        if self.given {
+            Ok(())
+        } else if self.left.is_some() {
+            Err(Flaw::Cut)
+        } else {
+            self.length.end().map_err(Into::into)
+        }
     }
     fn reset(&mut self) {
-        self.length.reset(); self.head = 0; self.count = 0; self.left = None; self.given = false; self.out = None;
+        self.length.reset();
+        self.head = 0;
+        self.count = 0;
+        self.left = None;
+        self.given = false;
+        self.out = None;
     }
     fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
         laid_out::<Prefixed<P>, V>(found, Name::Is("bytes"), place, view);
@@ -318,29 +353,47 @@ pub struct Tail {
 }
 impl SM<u8> for Tail {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given { return None; }
+        if self.given {
+            return None;
+        }
         let mut did = false;
         while inputs.next().is_some() {
             did = true;
             match self.len.checked_add(1) {
                 Some(len) => self.len = len,
-                None => { self.out = Some(Err(Flaw::Long)); self.given = true; break; }
+                None => {
+                    self.out = Some(Err(Flaw::Long));
+                    self.given = true;
+                    break;
+                }
             }
         }
         if did { Some(now) } else { None }
     }
 }
 impl Source<Result<Fed<Span>, Flaw>> for Tail {
-    fn next(&mut self) -> Option<Result<Fed<Span>, Flaw>> { self.out.take() }
+    fn next(&mut self) -> Option<Result<Fed<Span>, Flaw>> {
+        self.out.take()
+    }
 }
 impl Parse for Tail {
     type Out = Span;
     type Error = Flaw;
     fn end(&mut self) -> Result<(), Flaw> {
-        if !self.given { self.out = Some(Ok(Fed::Last(Span { start: 0, end: self.len }))); self.given = true; }
+        if !self.given {
+            self.out = Some(Ok(Fed::Last(Span {
+                start: 0,
+                end: self.len,
+            })));
+            self.given = true;
+        }
         Ok(())
     }
-    fn reset(&mut self) { self.len = 0; self.given = false; self.out = None; }
+    fn reset(&mut self) {
+        self.len = 0;
+        self.given = false;
+        self.out = None;
+    }
     fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
         laid_out::<ToEnd, V>(found, Name::Is("bytes"), place, view);
     }
@@ -467,9 +520,14 @@ impl<T: Layout> Iterator for Items<'_, T> {
         self.parser.step(Time(0), &mut piece);
         let out = match self.parser.next() {
             Some(out) => out,
-            None => { self.parser.end().ok()?; self.parser.next()? }
+            None => {
+                self.parser.end().ok()?;
+                self.parser.next()?
+            }
         };
-        let Fed::Last(value) = out.ok()? else { return None; };
+        let Fed::Last(value) = out.ok()? else {
+            return None;
+        };
         let used = piece.start();
         let value = T::shifted(value, self.at).ok()?;
         self.rest = rest(self.rest, used);
@@ -489,19 +547,32 @@ pub struct Listed<T: Layout> {
     out: Option<Result<Fed<List<T>>, T::Error>>,
 }
 impl<T: Layout> Listed<T> {
-    pub fn set_count(&mut self, count: usize) { self.count = Some(count); }
+    pub fn set_count(&mut self, count: usize) {
+        self.count = Some(count);
+    }
     fn finish(&mut self) {
         self.given = true;
-        self.out = Some(Ok(Fed::Last(List::new(Span { start: 0, end: self.used }, self.done))));
+        self.out = Some(Ok(Fed::Last(List::new(
+            Span {
+                start: 0,
+                end: self.used,
+            },
+            self.done,
+        ))));
     }
     fn settle(&mut self) -> Result<(), T::Error> {
         loop {
-            if self.count.is_some_and(|count| self.done >= count) { self.finish(); return Ok(()); }
+            if self.count.is_some_and(|count| self.done >= count) {
+                self.finish();
+                return Ok(());
+            }
             let mut empty = Piece::new([]);
             self.part.step(Time(0), &mut empty);
             match self.part.next() {
                 Some(Ok(Fed::Last(_))) => {
-                    if self.inside == 0 { return Err(Flaw::Empty.into()); }
+                    if self.inside == 0 {
+                        return Err(Flaw::Empty.into());
+                    }
                     self.done = self.done.checked_add(1).ok_or(Flaw::Long)?;
                     self.inside = 0;
                     self.part.reset();
@@ -514,35 +585,60 @@ impl<T: Layout> Listed<T> {
 }
 impl<T: Layout> SM<u8> for Listed<T> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given { return None; }
+        if self.given {
+            return None;
+        }
         let mut did = false;
         loop {
-            if let Err(error) = self.settle() { self.out = Some(Err(error)); self.given = true; return Some(now); }
-            if self.given { return Some(now); }
-            let Some(byte) = inputs.next() else { return if did { Some(now) } else { None }; };
+            if let Err(error) = self.settle() {
+                self.out = Some(Err(error));
+                self.given = true;
+                return Some(now);
+            }
+            if self.given {
+                return Some(now);
+            }
+            let Some(byte) = inputs.next() else {
+                return if did { Some(now) } else { None };
+            };
             did = true;
             let mut one = Piece::new([byte]);
             self.part.step(now, &mut one);
             if !one.is_empty() {
-                self.out = Some(Err(Flaw::Empty.into())); self.given = true; return Some(now);
+                self.out = Some(Err(Flaw::Empty.into()));
+                self.given = true;
+                return Some(now);
             }
             match (self.used.checked_add(1), self.inside.checked_add(1)) {
-                (Some(used), Some(inside)) => { self.used = used; self.inside = inside; }
-                _ => { self.out = Some(Err(Flaw::Long.into())); self.given = true; return Some(now); }
+                (Some(used), Some(inside)) => {
+                    self.used = used;
+                    self.inside = inside;
+                }
+                _ => {
+                    self.out = Some(Err(Flaw::Long.into()));
+                    self.given = true;
+                    return Some(now);
+                }
             }
         }
     }
 }
 impl<T: Layout> Source<Result<Fed<List<T>>, T::Error>> for Listed<T> {
-    fn next(&mut self) -> Option<Result<Fed<List<T>>, T::Error>> { self.out.take() }
+    fn next(&mut self) -> Option<Result<Fed<List<T>>, T::Error>> {
+        self.out.take()
+    }
 }
 impl<T: Layout> Parse for Listed<T> {
     type Out = List<T>;
     type Error = T::Error;
     fn end(&mut self) -> Result<(), T::Error> {
-        if self.given { return Ok(()); }
+        if self.given {
+            return Ok(());
+        }
         self.settle()?;
-        if self.given { return Ok(()); }
+        if self.given {
+            return Ok(());
+        }
         if self.inside != 0 {
             self.part.end().map_err(Into::into)?;
             match self.part.next() {
@@ -556,13 +652,26 @@ impl<T: Layout> Parse for Listed<T> {
         }
         match self.count {
             Some(count) if self.done < count => {
-                if self.used == 0 { Ok(()) } else { Err(Flaw::Cut.into()) }
+                if self.used == 0 {
+                    Ok(())
+                } else {
+                    Err(Flaw::Cut.into())
+                }
             }
-            _ => { self.finish(); Ok(()) }
+            _ => {
+                self.finish();
+                Ok(())
+            }
         }
     }
     fn reset(&mut self) {
-        self.part.reset(); self.count = None; self.done = 0; self.used = 0; self.inside = 0; self.given = false; self.out = None;
+        self.part.reset();
+        self.count = None;
+        self.done = 0;
+        self.used = 0;
+        self.inside = 0;
+        self.given = false;
+        self.out = None;
     }
     fn show<V: View>(&self, found: &Self::Out, place: Place<'_>, view: &mut V) {
         laid_out::<ListOf<T>, V>(found, Name::Is("list"), place, view);
@@ -597,7 +706,9 @@ impl<T: Layout> Layout for ListOf<T> {
         parser.step(Time(0), &mut piece);
         parser.end()?;
         match parser.next() {
-            Some(Ok(Fed::Last(list))) if piece.is_empty() && list.count == value.count => Ok(PutBytes::new(items)),
+            Some(Ok(Fed::Last(list))) if piece.is_empty() && list.count == value.count => {
+                Ok(PutBytes::new(items))
+            }
             Some(Err(error)) => Err(error),
             _ => Err(Flaw::Size.into()),
         }
@@ -816,7 +927,8 @@ macro_rules! layout {
             $( $(#[$km])* pub $keep: <$kwire as $crate::layout::Layout>::Value, )+
         }
 
-        const _: () = {
+        #[allow(non_upper_case_globals, non_local_definitions)]
+        const $name: () = {
             use $crate::emit::Emit;
             use $crate::error::Flaw;
             use $crate::layout::Layout;
@@ -1185,7 +1297,8 @@ macro_rules! layout {
             $( $(#[$m])* pub $field: $int, )+
         }
 
-        const _: () = {
+        #[allow(non_upper_case_globals, non_local_definitions)]
+        const $name: () = {
             use $crate::error::Flaw;
             use $crate::layout::Layout;
             use $crate::parse::{Fed, Parse};
@@ -1365,7 +1478,8 @@ macro_rules! layout {
             )?
         }
 
-        const _: () = {
+        #[allow(non_upper_case_globals, non_local_definitions)]
+        const $name: () = {
             use $crate::emit::Emit;
             use $crate::error::Flaw;
             use $crate::layout::Layout;
@@ -1714,4 +1828,3 @@ macro_rules! layout {
         $name::$first(<$wire as $crate::layout::Layout>::EMPTY)
     };
 }
-

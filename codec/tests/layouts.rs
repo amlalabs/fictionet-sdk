@@ -1,10 +1,10 @@
 mod drive;
-use drive::{emit_in, same_however_cut, Tree, Kept, Varied};
-use fictionet_core::{Piece, SM, Source, Time};
-use fictionet_codec::{Fed, Flaw, Parse, layout};
+use drive::{Kept, Tree, Varied, emit_in, same_however_cut};
 use fictionet_codec::layout::{Layout, List};
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, read};
+use fictionet_codec::{Fed, Flaw, Parse, layout};
+use fictionet_core::{Piece, SM, Source, Time};
 
 /// Why the layouts below refuse bytes or a value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,53 +127,89 @@ layout! {
     }
 }
 
-
-
 fn one<L: Layout>(wire: &[u8]) -> Result<L::Value, L::Error> {
     let mut parser = L::parser();
     let mut piece = Piece::new(wire);
     parser.step(Time(0), &mut piece);
     let out = match parser.next() {
         Some(out) => out.map_err(Into::into)?,
-        None => { parser.end().map_err(Into::into)?; parser.next().ok_or(Flaw::Cut)?.map_err(Into::into)? }
+        None => {
+            parser.end().map_err(Into::into)?;
+            parser.next().ok_or(Flaw::Cut)?.map_err(Into::into)?
+        }
     };
     assert!(piece.is_empty());
-    match out { Fed::Last(value) => Ok(value), Fed::More(_) => Err(Flaw::Cut.into()) }
+    match out {
+        Fed::Last(value) => Ok(value),
+        Fed::More(_) => Err(Flaw::Cut.into()),
+    }
 }
 
 fn written<L: Layout>(value: &L::Value, bytes: &[u8]) -> Result<Vec<u8>, L::Error> {
     let wire = emit_in(L::emitter(value, bytes)?, 4096);
     for room in 1..=wire.len().saturating_add(1) {
-        assert_eq!(emit_in(L::emitter(value, bytes)?, room), wire, "room does not alter the encoding");
+        assert_eq!(
+            emit_in(L::emitter(value, bytes)?, room),
+            wire,
+            "room does not alter the encoding"
+        );
     }
     Ok(wire)
 }
 
 fn header(varied: &mut Varied) -> Header {
     Header {
-        kind: varied.next() as u8, flags: varied.next() as u16,
-        serial: varied.next() as u32, stamp: varied.next(),
-        station: [varied.next() as u8, varied.next() as u8, varied.next() as u8,
-            varied.next() as u8, varied.next() as u8, varied.next() as u8],
-        small: varied.next() as u16, wide: varied.next() as u32, last: varied.next(),
+        kind: varied.next() as u8,
+        flags: varied.next() as u16,
+        serial: varied.next() as u32,
+        stamp: varied.next(),
+        station: [
+            varied.next() as u8,
+            varied.next() as u8,
+            varied.next() as u8,
+            varied.next() as u8,
+            varied.next() as u8,
+            varied.next() as u8,
+        ],
+        small: varied.next() as u16,
+        wide: varied.next() as u32,
+        last: varied.next(),
     }
 }
 fn append(wire: &mut Vec<u8>, data: &[u8]) -> Span {
-    let start = wire.len(); wire.extend(data); Span { start, end: wire.len() }
+    let start = wire.len();
+    wire.extend(data);
+    Span {
+        start,
+        end: wire.len(),
+    }
 }
 fn record(varied: &mut Varied, lengths: [usize; 3]) -> (Vec<u8>, Record) {
     let header = header(varied);
     let mut wire = Vec::new();
-    wire.push(header.kind); wire.extend(header.flags.to_be_bytes()); wire.extend(header.serial.to_le_bytes());
-    wire.extend(header.stamp.to_be_bytes()); wire.extend(header.station);
-    wire.extend(header.small.to_le_bytes()); wire.extend(header.wide.to_be_bytes()); wire.extend(header.last.to_le_bytes());
+    wire.push(header.kind);
+    wire.extend(header.flags.to_be_bytes());
+    wire.extend(header.serial.to_le_bytes());
+    wire.extend(header.stamp.to_be_bytes());
+    wire.extend(header.station);
+    wire.extend(header.small.to_le_bytes());
+    wire.extend(header.wide.to_be_bytes());
+    wire.extend(header.last.to_le_bytes());
     wire.push(lengths[0] as u8);
     let name = append(&mut wire, &varied.bytes(lengths[0]));
     wire.extend((lengths[1] as u16).to_be_bytes());
     let body = append(&mut wire, &varied.bytes(lengths[1]));
     wire.extend((lengths[2] as u32).to_le_bytes());
     let tail = append(&mut wire, &varied.bytes(lengths[2]));
-    (wire, Record { header, name, body, tail })
+    (
+        wire,
+        Record {
+            header,
+            name,
+            body,
+            tail,
+        },
+    )
 }
 
 #[test]
@@ -181,7 +217,7 @@ fn nested_records_keep_message_spans_across_every_pair_of_cuts() -> Result<(), F
     let mut varied = Varied(13);
     let mut stream = Vec::new();
     let mut expected = Vec::new();
-    for lengths in [[1,2,3], [0,0,0], [3,1,2]] {
+    for lengths in [[1, 2, 3], [0, 0, 0], [3, 1, 2]] {
         let (wire, value) = record(&mut varied, lengths);
         assert_eq!(one::<Record>(&wire)?, value);
         assert_eq!(written::<Record>(&value, &wire)?, wire);
@@ -198,7 +234,10 @@ fn invalid_spans_and_lengths_are_not_emitted() {
     value.name = Span { start: 1, end: 2 };
     assert!(Record::emitter(&value, &[]).is_err());
     let bytes = vec![0; 256];
-    value.name = Span { start: 0, end: bytes.len() };
+    value.name = Span {
+        start: 0,
+        end: bytes.len(),
+    };
     assert!(Record::emitter(&value, &bytes).is_err());
 }
 
@@ -221,22 +260,40 @@ fn all_strict_prefixes_of_a_fixed_message_are_incomplete() -> Result<(), Flaw> {
 fn bits_round_trip_with_both_byte_orders_and_enforce_rules() -> Result<(), Refused> {
     for urgent in 0..2 {
         for kind in 0..16 {
-            let value = Control { urgent, reserved: 0, kind };
+            let value = Control {
+                urgent,
+                reserved: 0,
+                kind,
+            };
             let wire = written::<Control>(&value, &[])?;
             assert_eq!(one::<Control>(&wire)?, value);
         }
     }
-    let wrong = Control { urgent: 2, reserved: 0, kind: 0 };
+    let wrong = Control {
+        urgent: 2,
+        reserved: 0,
+        kind: 0,
+    };
     assert!(Control::emitter(&wrong, &[]).is_err());
-    let wrong = Control { urgent: 0, reserved: 1, kind: 0 };
+    let wrong = Control {
+        urgent: 0,
+        reserved: 1,
+        kind: 0,
+    };
     assert!(Control::emitter(&wrong, &[]).is_err());
     let mut wire = Vec::new();
     let mut expected = Vec::new();
     for n in [0u16, 1, 0x1234, u16::MAX] {
         wire.extend(n.to_le_bytes());
-        expected.push(Fed::Last(Split { top: n >> 12, low: n & 4095 }));
+        expected.push(Fed::Last(Split {
+            top: n >> 12,
+            low: n & 4095,
+        }));
     }
-    assert_eq!(same_however_cut(Split::parser, &wire).map_err(Refused::from)?, expected);
+    assert_eq!(
+        same_however_cut(Split::parser, &wire).map_err(Refused::from)?,
+        expected
+    );
     Ok(())
 }
 
@@ -244,20 +301,43 @@ fn batch(quantity: u16) -> (Vec<u8>, Batch) {
     let mut body = vec![0x83];
     let mut entries = Vec::new();
     for id in 0..quantity {
-        entries.push(id as u8); entries.push(1); entries.push(id.wrapping_add(1) as u8);
+        entries.push(id as u8);
+        entries.push(1);
+        entries.push(id.wrapping_add(1) as u8);
     }
     body.extend(&entries);
     let extra_start = body.len();
-    for n in [123u16, 456] { body.extend(n.to_be_bytes()); }
+    for n in [123u16, 456] {
+        body.extend(n.to_be_bytes());
+    }
     let mut wire = vec![1];
     wire.extend(quantity.to_be_bytes());
     wire.extend((body.len() as u16).to_be_bytes());
     let start = wire.len();
-    wire.extend(&body); wire.push(9);
+    wire.extend(&body);
+    wire.push(9);
     let value = Batch {
-        kind: 1, quantity, control: Control { urgent: 1, reserved: 0, kind: 3 },
-        entries: List::new(Span { start: start + 1, end: start + extra_start }, usize::from(quantity)),
-        extra: List::new(Span { start: start + extra_start, end: start + body.len() }, 2),
+        kind: 1,
+        quantity,
+        control: Control {
+            urgent: 1,
+            reserved: 0,
+            kind: 3,
+        },
+        entries: List::new(
+            Span {
+                start: start + 1,
+                end: start + extra_start,
+            },
+            usize::from(quantity),
+        ),
+        extra: List::new(
+            Span {
+                start: start + extra_start,
+                end: start + body.len(),
+            },
+            2,
+        ),
         check: 9,
     };
     (wire, value)
@@ -276,10 +356,14 @@ fn covered_lists_read_and_write_their_counts_and_positions() -> Result<(), Refus
         for (nth, entry) in entries.iter().enumerate() {
             assert_eq!(entry.id as usize, nth);
             assert_eq!(entry.value.len(), 1);
-            assert!(entry.value.start >= value.entries.span.start && entry.value.end <= value.entries.span.end);
+            assert!(
+                entry.value.start >= value.entries.span.start
+                    && entry.value.end <= value.entries.span.end
+            );
         }
-        assert_eq!(value.extra.items(&wire).collect::<Vec<_>>(), [123u16,456]);
-        stream.extend(wire); expected.push(Fed::Last(value));
+        assert_eq!(value.extra.items(&wire).collect::<Vec<_>>(), [123u16, 456]);
+        stream.extend(wire);
+        expected.push(Fed::Last(value));
     }
     assert_eq!(same_however_cut(Batch::parser, &stream)?, expected);
     Ok(())
@@ -288,7 +372,9 @@ fn covered_lists_read_and_write_their_counts_and_positions() -> Result<(), Refus
 #[test]
 fn field_rules_refuse_before_the_following_field_is_consumed() {
     let (mut wire, _) = batch(1);
-    if let Some(kind) = wire.first_mut() { *kind = 0; }
+    if let Some(kind) = wire.first_mut() {
+        *kind = 0;
+    }
     let mut piece = Piece::new(&wire[..]);
     let mut parser = Batch::parser();
     parser.step(Time(0), &mut piece);
@@ -320,16 +406,23 @@ fn covering_lengths_cannot_end_early_or_leave_spare_bytes() {
 
 #[test]
 fn tagged_choices_read_the_selected_arm_at_every_cut() -> Result<(), Refused> {
-    let values = [Message::Ping(Ping { token: 901 }), Message::Note(Note { text: Span { start: 4, end: 4 } }), Message::Failed(12, 7)];
+    let values = [
+        Message::Ping(Ping { token: 901 }),
+        Message::Note(Note {
+            text: Span { start: 4, end: 4 },
+        }),
+        Message::Failed(12, 7),
+    ];
     let mut stream = Vec::new();
     let mut expected = Vec::new();
     for value in values {
         let wire = written::<Message>(&value, &[0; 4])?;
         assert_eq!(one::<Message>(&wire)?, value);
-        stream.extend(wire); expected.push(Fed::Last(value));
+        stream.extend(wire);
+        expected.push(Fed::Last(value));
     }
     assert_eq!(same_however_cut(Message::parser, &stream)?, expected);
-    assert!(same_however_cut(Strict::parser, &[0,1,2,3]).is_err());
+    assert!(same_however_cut(Strict::parser, &[0, 1, 2, 3]).is_err());
     assert!(Message::emitter(&Message::Other(1, Span::EMPTY), &[]).is_err());
     assert!(Message::emitter(&Message::Failed(0x8000, 0), &[]).is_err());
     Ok(())
@@ -339,17 +432,23 @@ fn tagged_choices_read_the_selected_arm_at_every_cut() -> Result<(), Refused> {
 fn unbounded_choice_bytes_end_at_the_covering_length() -> Result<(), Refused> {
     let mut stream = Vec::new();
     for data in [&b"abc"[..], &b""[..], &b"a longer body"[..]] {
-        let mut body = 17u16.to_be_bytes().to_vec(); body.extend(data);
-        let mut wire = vec![1]; wire.extend((body.len() as u16).to_be_bytes());
+        let mut body = 17u16.to_be_bytes().to_vec();
+        body.extend(data);
+        let mut wire = vec![1];
+        wire.extend((body.len() as u16).to_be_bytes());
         let start = wire.len() + 2;
-        wire.extend(body); wire.extend(99u16.to_be_bytes());
+        wire.extend(body);
+        wire.extend(99u16.to_be_bytes());
         let value = one::<Envelope>(&wire)?;
-        assert!(matches!(value.message, Message::Other(tag, span) if tag == 17 && span.of(&wire) == Some(data) && span.start == start));
+        assert!(
+            matches!(value.message, Message::Other(tag, span) if tag == 17 && span.of(&wire) == Some(data) && span.start == start)
+        );
         assert_eq!(written::<Envelope>(&value, &wire)?, wire);
         stream.extend(wire);
     }
     assert!(same_however_cut(Envelope::parser, &stream).is_ok());
-    let mut wire = 17u16.to_be_bytes().to_vec(); wire.extend(b"to the end");
+    let mut wire = 17u16.to_be_bytes().to_vec();
+    wire.extend(b"to the end");
     let value = one::<Message>(&wire)?;
     assert!(matches!(value, Message::Other(_, span) if span.end == wire.len()));
     Ok(())
@@ -357,12 +456,21 @@ fn unbounded_choice_bytes_end_at_the_covering_length() -> Result<(), Refused> {
 
 #[test]
 fn layout_views_cover_the_supplied_bytes_and_keep_their_values() -> Result<(), Flaw> {
-    let (wire, value) = record(&mut Varied(19), [2,3,4]);
+    let (wire, value) = record(&mut Varied(19), [2, 3, 4]);
     let mut tree = Tree::default();
-    assert_eq!(read(&mut Record::parser(), &wire, 0, &mut tree)?, wire.len());
-    tree.closed(); tree.covers(Span { start: 0, end: wire.len() });
+    assert_eq!(
+        read(&mut Record::parser(), &wire, 0, &mut tree)?,
+        wire.len()
+    );
+    tree.closed();
+    tree.covers(Span {
+        start: 0,
+        end: wire.len(),
+    });
     for leaf in &tree.leaves {
-        if let Kept::Bytes(bytes) = &leaf.value { assert_eq!(Some(bytes.as_slice()), leaf.span.of(&wire)); }
+        if let Kept::Bytes(bytes) = &leaf.value {
+            assert_eq!(Some(bytes.as_slice()), leaf.span.of(&wire));
+        }
     }
     let mut direct = Tree::default();
     Record::show(&value, Name::Is("Record"), 0, &wire, &mut direct);
@@ -375,11 +483,18 @@ fn list_and_choice_views_cover_the_wire() -> Result<(), Refused> {
     let (wire, _) = batch(2);
     let mut tree = Tree::default();
     read(&mut Batch::parser(), &wire, 0, &mut tree)?;
-    tree.closed(); tree.covers(Span { start: 0, end: wire.len() });
+    tree.closed();
+    tree.covers(Span {
+        start: 0,
+        end: wire.len(),
+    });
     let wire = written::<Message>(&Message::Failed(3, 9), &[])?;
     let mut tree = Tree::default();
     read(&mut Message::parser(), &wire, 0, &mut tree)?;
-    tree.closed(); tree.covers(Span { start: 0, end: wire.len() });
+    tree.closed();
+    tree.covers(Span {
+        start: 0,
+        end: wire.len(),
+    });
     Ok(())
 }
-

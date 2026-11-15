@@ -1,8 +1,8 @@
 //! Packet views borrow the bytes from their owner.
-use core::fmt;
-use fictionet_core::{Piece, Time};
 use crate::layout::Layout;
 use crate::parse::{Parse, Span, rest};
+use core::fmt;
+use fictionet_core::{Piece, Time};
 
 /// What a line of a view is called.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,12 +119,15 @@ impl<'a> Place<'a> {
             None => Value::Missing,
         }
     }
-
-
 }
 
 /// Reads and shows one value. The input belongs to the caller.
-pub fn read<P: Parse, V: View>(parser: &mut P, input: &[u8], from: usize, view: &mut V) -> Result<usize, P::Error> {
+pub fn read<P: Parse, V: View>(
+    parser: &mut P,
+    input: &[u8],
+    from: usize,
+    view: &mut V,
+) -> Result<usize, P::Error> {
     let mut piece = Piece::new(rest(input, from));
     let mut start = from;
     let mut ended = false;
@@ -144,9 +147,19 @@ pub fn read<P: Parse, V: View>(parser: &mut P, input: &[u8], from: usize, view: 
             Some(out) => {
                 let fed = out?;
                 let last = fed.is_last();
-                parser.show(&fed.found(), Place { input, fed: from, at: Span { start, end: used } }, view);
+                parser.show(
+                    &fed.found(),
+                    Place {
+                        input,
+                        fed: from,
+                        at: Span { start, end: used },
+                    },
+                    view,
+                );
                 start = used;
-                if last { return Ok(used); }
+                if last {
+                    return Ok(used);
+                }
             }
             None if ended || progress.is_none() => return Ok(used),
             None => {}
@@ -156,7 +169,13 @@ pub fn read<P: Parse, V: View>(parser: &mut P, input: &[u8], from: usize, view: 
 
 /// Shows a layout whose spans count from the beginning of its value.
 pub fn laid_out<L: Layout, V: View>(value: &L::Value, name: Name, place: Place<'_>, view: &mut V) {
-    L::show(value, name, 0, rest(place.input, place.fed), &mut Moved::new(view, place.fed));
+    L::show(
+        value,
+        name,
+        0,
+        rest(place.input, place.fed),
+        &mut Moved::new(view, place.fed),
+    );
 }
 
 /// A view that writes the tree as text, one line for each group and each
@@ -265,4 +284,3 @@ impl<W: fmt::Write> View for Print<W> {
         self.depth = self.depth.saturating_sub(1);
     }
 }
-
