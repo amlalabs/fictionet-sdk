@@ -8,9 +8,11 @@
 //! facts before the one that chose to its choice function only, and the
 //! first machine of a `Then` uses its bytes itself.
 
-use fictionet_core::{Cx, Either, Keyed, Machine, Over, Then};
+use fictionet_core::{Cx, Either, Machine, Over, Then};
 
-use crate::kit::{Broke, Lend, Limits, Look, Note, OneLine, Pipe, Seen, TwoLines, in_place, owed};
+use crate::kit::{
+    Broke, Lent, LentByKey, Limits, Look, OneLine, Pipe, Seen, TwoLines, in_place, owed,
+};
 use crate::{Fork2, HEAD, Handover, Make, Stack, breaks, fork2, holds, table};
 
 const LIMITS: Limits = Limits {
@@ -40,11 +42,11 @@ fn stack(fault: bool) -> Stack {
     Over::new(Pipe::new().cap(2), lower)
 }
 
-fn good(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Stack> {
+fn good(_key: &u8, _cx: &Cx) -> Option<Stack> {
     Some(stack(false))
 }
 
-fn faulty(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Stack> {
+fn faulty(_key: &u8, _cx: &Cx) -> Option<Stack> {
     Some(stack(true))
 }
 
@@ -52,7 +54,7 @@ fn faulty(_key: &u8, _cx: &mut Cx<'_, '_>) -> Option<Stack> {
 /// all of it.
 fn ordered<R>(world: &OneLine<R>, owes: fn(&[Seen]) -> Vec<Seen>) -> Option<Broke>
 where
-    R: Machine<Lower = Lend, Upper = Lend, Fact = Note> + fictionet_core::Fork + Look,
+    R: Lent + fictionet_core::Fork + Look,
 {
     if let Some(broke) = in_place(&owes(&world.line.sent), &world.line.seen, false) {
         return Some(broke);
@@ -193,9 +195,7 @@ fn control_a_part_of_then_that_lets_facts_overtake_is_caught() {
 
 fn ordered_each<R>(world: &TwoLines<R>) -> Option<Broke>
 where
-    R: Machine<Lower = Keyed<u8, Lend>, Upper = Keyed<u8, Lend>, Fact = Note>
-        + fictionet_core::Fork
-        + Look,
+    R: LentByKey + fictionet_core::Fork + Look,
 {
     for line in &world.lines {
         if let Some(broke) = in_place(&all(&line.sent), &line.seen, false) {

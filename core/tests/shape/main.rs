@@ -20,7 +20,7 @@ mod subworld;
 mod then;
 mod turns;
 
-use fictionet_core::{Buffer, Driver, Frames, Machine, Mem, Rise, Time};
+use fictionet_core::{Buffer, Driver, Machine, Mem, Rise, Time, frames};
 
 use stack::Note;
 
@@ -29,7 +29,7 @@ pub const T0: Time = Time(1_000);
 
 /// One turn: hands the world the frames and returns the frames it sent
 /// and when it wants to be stepped again.
-pub fn step<R: Machine<Lower = Frames>>(
+pub fn step<R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>>(
     driver: &mut Driver<'_, R>,
     now: Time,
     frames: &[Vec<u8>],
@@ -43,7 +43,7 @@ pub fn step<R: Machine<Lower = Frames>>(
 
 /// Hands the world the frames and steps it at `now` until it has no work
 /// left over. Returns the frames it sent.
-pub fn run<R: Machine<Lower = Frames>>(
+pub fn run<R: Machine<FromBelow = frames::Up<<R as Machine>::Fact>, ToBelow = frames::Down>>(
     driver: &mut Driver<'_, R>,
     now: Time,
     frames: &[Vec<u8>],
