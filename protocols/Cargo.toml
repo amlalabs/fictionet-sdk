@@ -1,0 +1,24 @@
+[package]
+name = "fictionet-protocols"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Wire formats for Fictionet: codecs and framers with no I/O."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[features]
+explore = []
+
+[lints.rust]
+unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)"] }
+
+[dependencies]
+fictionet-codec = { path = "../codec" }
+
+[dev-dependencies]
+hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
+rmodbus = "0.13"
+httparse = "1"
+quiche = "0.30.1"
