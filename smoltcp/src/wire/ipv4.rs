@@ -1,4 +1,6 @@
 use alloc::vec::Vec;
+#[cfg(test)]
+use alloc::vec;
 
 use byteorder::{ByteOrder, NetworkEndian};
 
