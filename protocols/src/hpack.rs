@@ -8,7 +8,7 @@
 //! choosing which fields to index belong to the engine.
 
 use fictionet_codec::emit::{PutBytes, room};
-use fictionet_codec::parse::{Arm, Seq, rest};
+use fictionet_codec::parse::{Seq, rest};
 use fictionet_codec::view::{Name as FieldName, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Parse, Scratch, Text};
 
@@ -143,16 +143,19 @@ pub struct Literal {
 }
 
 /// The length prefix followed by raw octets or their Huffman code.
-pub type PutText<'a> = Seq<PutInteger, Arm<PutBytes<'a>, Encode<'a>>>;
+pub type PutText<'a> = Seq<PutInteger, huffman::Body<'a>>;
 
 impl Literal {
     /// Writes this string, deriving the encoded length from its octets.
     pub fn emitter<'a>(&self, held: &'a [u8], input: &'a [u8]) -> Result<PutText<'a>, Error> {
         let bytes = self.value.of(held, input).ok_or(Error::Text)?;
         let (length, body) = if self.huffman {
-            (huffman::encoded_len(bytes), Arm::B(Encode::new(bytes)))
+            (
+                huffman::encoded_len(bytes),
+                huffman::Body::Huffman(Encode::new(bytes)),
+            )
         } else {
-            (bytes.len(), Arm::A(PutBytes::new(bytes)))
+            (bytes.len(), huffman::Body::Plain(PutBytes::new(bytes)))
         };
         let length = u64::try_from(length).map_err(|_| Error::TooLong)?;
         Ok(Seq::new(

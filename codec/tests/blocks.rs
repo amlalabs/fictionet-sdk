@@ -12,8 +12,8 @@ use fictionet_codec::emit::{Each, PutArray, PutBytes, PutLine, PutUint};
 use fictionet_codec::layout::{Layout, Prefixed};
 use fictionet_codec::leb128::{self, Leb128, PutLeb128};
 use fictionet_codec::parse::{
-    Arm, Array, Be, Bytes, Item, Le, LineError, Part, Repeat, RepeatError, Rest, Seq, SeqError,
-    Span, Uint, UintError, Until,
+    Array, Be, Bytes, Item, Le, LineError, Part, Repeat, RepeatError, Rest, Seq, SeqError, Span,
+    Uint, UintError, Until,
 };
 use fictionet_codec::{Cut, Fed, Flaw, Parse, Text};
 
@@ -429,17 +429,6 @@ fn a_list_of_emitters_writes_what_the_list_parser_reads() {
     );
     assert_eq!(found, Ok(values.iter().map(mark).collect::<Vec<_>>()));
     assert!(same_in_any_room(|| Each::new(core::iter::empty::<PutBytes<'_>>())).is_empty());
-}
-
-#[test]
-fn one_of_two_emitters_writes_the_one_it_is() {
-    type Either = Arm<PutUint<2, Be>, PutBytes<'static>>;
-    let number = same_in_any_room(|| Either::A(PutUint::new(0x0102)));
-    let bytes = same_in_any_room(|| Either::B(PutBytes::new(b"abc")));
-    assert_eq!(
-        (number.as_slice(), bytes.as_slice()),
-        (&[1, 2][..], &b"abc"[..])
-    );
 }
 
 #[test]
