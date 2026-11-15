@@ -1,12 +1,11 @@
-# Derives for the traits in fictionet-buf, Audit and Fork, and the steps!
-# macro of the world core. Build-time only: the code it writes uses
-# fictionet-buf, and for steps!, fictionet's world.
+# The Fork derive of fictionet-core. Build-time only: the code it writes
+# names fictionet-core.
 [package]
 name = "fictionet-derive"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
-description = "Derives for Fictionet's buffer traits."
+description = "The Fork derive of fictionet-core."
 license = "MIT OR Apache-2.0"
 publish = false
 

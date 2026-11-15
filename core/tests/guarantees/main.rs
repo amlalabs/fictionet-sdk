@@ -20,7 +20,6 @@ mod then;
 mod time;
 mod turns;
 
-
 use fictionet_core::{Arm, Cx, Each, Either, Keys, Over, Then};
 
 use kit::{Broke, Found, Note, Pipe, World, explore};

@@ -2,18 +2,27 @@
 //! properties and checked on the heap and on fixed memory. Every order of
 //! its calls is walked inside the crate, in `mem/orders.rs`.
 
-use fictionet_core::{AccountId, Buffer, CHAIN, Held, Mem, Packet, Path, Size, Table};
+use fictionet_core::{
+    AccountId, Backing, Buffer, CHAIN, Fork, Held, Mem, Packet, Path, Size, Table,
+};
 
-/// Runs `case` on an allocator of `bytes` bytes on the heap, and on one
+/// Runs a case on an allocator of so many bytes on the heap, and on one
 /// over fixed memory of the same size.
-fn on_both(bytes: usize, case: impl Fn(&mut Mem<'_>)) {
-    case(&mut Mem::heap(bytes));
-    let mut fixed = vec![0u8; bytes];
-    case(&mut Mem::fixed(&mut fixed));
+macro_rules! on_both {
+    ($bytes:expr, |$mem:ident| $case:block) => {{
+        {
+            let $mem = &mut Mem::heap($bytes);
+            $case
+        }
+        {
+            let $mem = &mut Mem::fixed(vec![0u8; $bytes].into_boxed_slice());
+            $case
+        }
+    }};
 }
 
 /// A fresh buffer with `front` bytes of headroom and the bytes `0..len`.
-fn filled(mem: &mut Mem<'_>, account: AccountId, front: usize, len: u8) -> Buffer {
+fn filled<B: Backing>(mem: &mut Mem<B>, account: AccountId, front: usize, len: u8) -> Buffer {
     let mut buffer = mem.grant(account, Size::Small).expect("a slab");
     assert!(mem.leave_front(&mut buffer, front));
     let bytes: Vec<u8> = (0..len).collect();
@@ -23,7 +32,7 @@ fn filled(mem: &mut Mem<'_>, account: AccountId, front: usize, len: u8) -> Buffe
 
 #[test]
 fn a_split_at_any_point_loses_nothing_and_charges_nothing() {
-    on_both(4096, |mem| {
+    on_both!(4096, |mem| {
         let root = mem.root();
         for at in 0..=20usize {
             let mut first = filled(mem, root, 8, 20);
@@ -59,7 +68,7 @@ fn a_split_at_any_point_loses_nothing_and_charges_nothing() {
 
 #[test]
 fn the_parts_of_a_split_do_not_write_into_each_other() {
-    on_both(4096, |mem| {
+    on_both!(4096, |mem| {
         let root = mem.root();
         let mut first = filled(mem, root, 8, 20);
         let mut rest = mem.split(&mut first, 10).expect("a cut");
@@ -79,7 +88,7 @@ fn the_parts_of_a_split_do_not_write_into_each_other() {
 
 #[test]
 fn a_slab_is_free_when_its_last_part_is_given_back() {
-    on_both(Size::Small.bytes(), |mem| {
+    on_both!(Size::Small.bytes(), |mem| {
         let root = mem.root();
         let mut one = filled(mem, root, 0, 30);
         let mut two = mem.split(&mut one, 10).expect("a cut");
@@ -100,7 +109,7 @@ fn a_slab_is_free_when_its_last_part_is_given_back() {
 
 #[test]
 fn shared_bytes_are_never_written_again() {
-    on_both(4096, |mem| {
+    on_both!(4096, |mem| {
         let root = mem.root();
         let reader = mem.open(root, 1024).expect("an account");
         for (front, back) in [(0usize, 0usize), (3, 0), (0, 3), (2, 2), (20, 0), (0, 20)] {
@@ -133,7 +142,7 @@ fn shared_bytes_are_never_written_again() {
 
 #[test]
 fn the_first_buffer_keeps_its_room_around_what_it_shared() {
-    on_both(4096, |mem| {
+    on_both!(4096, |mem| {
         let root = mem.root();
         let mut first = filled(mem, root, 8, 20);
         let second = mem.share(&first, root).expect("room for the share");
@@ -147,7 +156,7 @@ fn the_first_buffer_keeps_its_room_around_what_it_shared() {
 
 #[test]
 fn a_share_that_its_account_has_no_room_for_changes_nothing() {
-    on_both(4096, |mem| {
+    on_both!(4096, |mem| {
         let root = mem.root();
         let tight = mem.open(root, 19).expect("an account");
         let mut first = filled(mem, root, 8, 20);
@@ -163,7 +172,7 @@ fn a_share_that_its_account_has_no_room_for_changes_nothing() {
 
 #[test]
 fn a_waiter_whose_request_cannot_be_met_holds_no_one_back() {
-    on_both(Size::Small.bytes() + Size::Medium.bytes(), |mem| {
+    on_both!(Size::Small.bytes() + Size::Medium.bytes(), |mem| {
         let root = mem.root();
         let (mut big, mut small) = (Path::new(), Path::new());
         assert!(big.push(1) && small.push(2));
@@ -189,7 +198,7 @@ fn a_waiter_whose_request_cannot_be_met_holds_no_one_back() {
 
 #[test]
 fn memory_is_held_for_the_oldest_waiter_until_it_asks_again() {
-    on_both(Size::Small.bytes(), |mem| {
+    on_both!(Size::Small.bytes(), |mem| {
         let root = mem.root();
         let paths: Vec<Path> = (0..3u32)
             .map(|place| {
@@ -219,7 +228,7 @@ fn memory_is_held_for_the_oldest_waiter_until_it_asks_again() {
 
 #[test]
 fn a_packet_is_its_buffers_in_order() {
-    on_both(4096, |mem| {
+    on_both!(4096, |mem| {
         let root = mem.root();
         let mut packet = Packet::new(7u16);
         let mut expected = Vec::new();
@@ -265,7 +274,7 @@ fn a_packet_is_its_buffers_in_order() {
 
 #[test]
 fn a_packet_crosses_to_another_account_whole_or_not_at_all() {
-    on_both(4096, |mem| {
+    on_both!(4096, |mem| {
         let root = mem.root();
         let slab = Size::Small.bytes();
         let from = mem.open(root, 4 * slab).expect("an account");
@@ -293,7 +302,7 @@ fn a_packet_crosses_to_another_account_whole_or_not_at_all() {
 
 #[test]
 fn a_table_grows_while_its_account_has_room_and_no_further() {
-    on_both(4096, |mem| {
+    on_both!(4096, |mem| {
         let root = mem.root();
         for limit in [0usize, 7, 8, 64, 100, 1000] {
             let account = mem.open(root, limit).expect("an account");
@@ -331,7 +340,7 @@ fn a_table_grows_while_its_account_has_room_and_no_further() {
 
 #[test]
 fn a_table_keeps_what_was_pushed_through_removals() {
-    on_both(4096, |mem| {
+    on_both!(4096, |mem| {
         let mut table = Table::new(mem.root());
         for value in 0..40u32 {
             assert!(table.push(mem, value).is_ok());
@@ -342,5 +351,147 @@ fn a_table_keeps_what_was_pushed_through_removals() {
         let mut taken: Vec<u32> = taken.into_iter().flatten().collect();
         taken.sort_unstable();
         assert!(taken.into_iter().eq(0..40));
+    });
+}
+
+#[test]
+fn a_copy_has_the_same_bytes_and_room_and_is_its_own_buffer() {
+    on_both!(4096, |mem| {
+        let root = mem.root();
+        let child = mem.open(root, 2 * Size::Small.bytes()).expect("an account");
+        let mut first = filled(mem, child, 8, 20);
+        let before = mem.used(child);
+        let mut copy = first.copy(mem).expect("room for a second slab");
+        assert_ne!(copy, first, "a new id");
+        assert_eq!(mem.bytes(&copy), mem.bytes(&first));
+        assert_eq!(mem.headroom(&copy), mem.headroom(&first));
+        assert_eq!(mem.holder(&copy), Some(child));
+        assert_eq!(mem.used(child), before + mem.charged(&copy));
+
+        let kept = mem.bytes(&first).to_vec();
+        assert!(mem.prepend(&mut copy, b"head"));
+        assert_eq!(mem.append(&mut copy, b"tail"), 4);
+        assert_eq!(mem.bytes(&first), kept, "the copy writes its own bytes");
+        assert!(mem.prepend(&mut first, b"h"));
+        assert_eq!(mem.bytes(&copy).get(4..24), Some(&kept[..]));
+
+        assert!(first.copy(mem).is_none(), "the account has no room");
+        assert_eq!(mem.audit(), Ok(()));
+        mem.free(first);
+        assert_eq!(mem.bytes(&copy).get(4..24), Some(&kept[..]));
+        mem.free(copy);
+        assert_eq!(mem.used(child), 0);
+        assert_eq!(mem.audit(), Ok(()));
+    });
+}
+
+#[test]
+fn a_copy_of_a_part_has_that_part_alone() {
+    on_both!(4096, |mem| {
+        let root = mem.root();
+        let mut first = filled(mem, root, 8, 20);
+        let rest = mem.split(&mut first, 5).expect("a cut");
+        let copy = rest.copy(mem).expect("a slab");
+        assert_eq!(mem.bytes(&copy), mem.bytes(&rest));
+        mem.free(rest);
+        mem.free(first);
+        assert_eq!(mem.bytes(&copy).len(), 15);
+        let stale = copy.copy(mem).expect("a slab");
+        mem.free(copy);
+        mem.free(stale);
+        assert_eq!(mem.used(root), 0);
+        assert_eq!(mem.audit(), Ok(()));
+    });
+}
+
+/// What a fork is just after it is taken: `forked` in `copy` is what
+/// `keeps` is in `mem`.
+fn a_fork_of<B: Backing, C: Backing>(mem: &Mem<B>, keeps: &Keeps, copy: &Mem<C>, forked: &Keeps) {
+    assert_eq!(
+        (forked.count, forked.packet.meta),
+        (keeps.count, keeps.packet.meta)
+    );
+    assert_eq!(forked.packet, keeps.packet, "the same ids");
+    assert_eq!(forked.spare, keeps.spare);
+    assert_eq!(copy.used(copy.root()), mem.used(mem.root()));
+    for (theirs, ours) in forked.packet.parts().zip(keeps.packet.parts()) {
+        assert_eq!(copy.bytes(theirs), mem.bytes(ours));
+    }
+    assert_eq!(copy.audit(), Ok(()));
+}
+
+/// A machine's state, for the fork below: a plain count, which is cloned,
+/// and what holds buffers, which is forked.
+#[derive(Fork)]
+struct Keeps {
+    count: u32,
+    #[fork]
+    packet: Packet<u8>,
+    #[fork]
+    spare: Option<Buffer>,
+}
+
+#[test]
+fn a_fork_keeps_every_id_and_shares_no_bytes() {
+    on_both!(4096, |mem| {
+        let root = mem.root();
+        let mut keeps = Keeps {
+            count: 3,
+            packet: Packet::of(7, filled(mem, root, 8, 20)),
+            spare: Some(filled(mem, root, 0, 5)),
+        };
+        let (mut heap, mut on_heap) = mem.fork(&keeps);
+        let (fixed, on_fixed) = mem
+            .fork_onto(vec![0u8; 4096].into_boxed_slice(), &keeps)
+            .expect("as much memory");
+        let small = mem.fork_onto(vec![0u8; 64].into_boxed_slice(), &keeps);
+        assert_eq!(
+            small.err().map(|bytes| bytes.len()),
+            Some(64),
+            "handed back"
+        );
+
+        a_fork_of(mem, &keeps, &heap, &on_heap);
+        a_fork_of(mem, &keeps, &fixed, &on_fixed);
+
+        let ours: Vec<u8> = keeps
+            .packet
+            .parts()
+            .flat_map(|part| mem.bytes(part).to_vec())
+            .collect();
+        for part in on_heap.packet.parts_mut() {
+            assert!(heap.prepend(part, b"fork"));
+        }
+        if let Some(spare) = on_heap.spare.take() {
+            heap.free(spare);
+        }
+        let after: Vec<u8> = keeps
+            .packet
+            .parts()
+            .flat_map(|part| mem.bytes(part).to_vec())
+            .collect();
+        assert_eq!(after, ours, "a write in the fork is not seen here");
+        assert_eq!(
+            keeps.spare.as_ref().map(|spare| mem.bytes(spare).len()),
+            Some(5)
+        );
+        assert_eq!(heap.audit(), Ok(()));
+
+        for part in keeps.packet.parts_mut() {
+            part.chop(usize::MAX);
+        }
+        if let Some(spare) = keeps.spare.take() {
+            mem.free(spare);
+        }
+        assert_eq!(
+            fixed.bytes(on_fixed.spare.as_ref().expect("its own")).len(),
+            5
+        );
+        assert_eq!(
+            fixed.into_backing().bytes().len(),
+            4096,
+            "handed back at the end"
+        );
+        assert_eq!(mem.audit(), Ok(()));
     });
 }
