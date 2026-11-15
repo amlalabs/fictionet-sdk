@@ -1,13 +1,13 @@
 #![no_std]
-//! State machines, the four ways to compose them, and the memory they share.
+//! State machines, the three ways to compose them, and the memory they share.
 //!
 //! A [`Machine`] is a struct and one function, [`Machine::step`]. It has a
 //! lower side and an upper side, each of a kind ([`frames`], [`datagrams`],
 //! [`stream`], [`messages`], or one of those [`keyed`]), and it is written
 //! against the kind below it, never against a particular machine.
 //!
-//! Machines compose in four ways, and each composition is a machine again:
-//! [`Over`] puts one on top of another, [`Each`] keeps one per key,
+//! Machines compose in three ways, and each composition is a machine again:
+//! [`Over`] puts one on top of another,
 //! [`Either`] is one of two, and [`Then`] is one and then another.
 //!
 //! Nothing is pushed. A machine keeps what it has not yet handed out in its
@@ -41,7 +41,7 @@ extern crate std;
 extern crate self as fictionet_core;
 
 mod driver;
-mod each;
+
 mod either;
 mod entropy;
 mod fork;
@@ -52,7 +52,6 @@ mod over;
 mod then;
 
 pub use driver::{Driver, lab};
-pub use each::Each;
 pub use either::Either;
 pub use entropy::{Label, Stream};
 pub use fictionet_derive::Fork;

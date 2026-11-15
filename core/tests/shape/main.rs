@@ -10,10 +10,6 @@ mod stack;
 
 mod deep;
 mod driver;
-mod each;
-mod fair;
-mod keyed;
-mod siblings;
 mod streams;
 
 use fictionet_core::{Buffer, Cx, Driver, In, Machine, Mem, Out, Size, Time, frames};

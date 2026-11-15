@@ -1,7 +1,7 @@
 //! A table that draws from the allocator: a row of values whose storage
 //! is a holding of its account.
 //!
-//! An `Each`'s table, a timer heap and a reassembly queue are rows of
+//! A table of connections, a timer heap and a reassembly queue are rows of
 //! values. None of them names a capacity. A table grows while its account
 //! has room, and when it has none the value that did not fit is handed
 //! back.
