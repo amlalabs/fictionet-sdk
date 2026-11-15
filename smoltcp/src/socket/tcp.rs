@@ -619,11 +619,31 @@ impl<O: SegmentOptions> Socket<'_, O> {
     /// Reads the state without external callback identity.
     pub fn explore_state(&self, now: Instant) -> Option<SocketState> {
         if self.tsval_generator.is_some() || self.segment_options.is_some() { return None; }
-        let _ = now;
+        let relative = |at: Instant| at.total_micros().checked_sub(now.total_micros()).map(Instant::from_micros);
+        let deadline = |at: Option<Instant>| -> Option<Option<Instant>> {
+            Some(match at { None => None, Some(at) => Some(relative(at.max(now))?) })
+        };
+        let timer = match self.timer {
+            Timer::Idle { keep_alive_at } => Timer::Idle { keep_alive_at: deadline(keep_alive_at)? },
+            Timer::Retransmit { expires_at } => Timer::Retransmit { expires_at: deadline(expires_at)? },
+            Timer::FastRetransmit => Timer::FastRetransmit,
+            Timer::ZeroWindowProbe { expires_at, delay } => Timer::ZeroWindowProbe { expires_at: deadline(expires_at)?, delay },
+            Timer::Close { expires_at } => Timer::Close { expires_at: deadline(expires_at)? },
+        };
+        let rtte = RttEstimator {
+            timestamp: match self.rtte.timestamp { None => None, Some((at, seq)) => Some((relative(at)?, seq)) },
+            ..self.rtte
+        };
+        let remote_last_ts = match self.remote_last_ts { None => None, Some(at) => Some(relative(at)?) };
+        let ack_delay_timer = match self.ack_delay_timer {
+            AckDelayTimer::Waiting(at) => AckDelayTimer::Waiting(deadline(at)?),
+            other => other,
+        };
+        let challenge_ack_timer = relative(self.challenge_ack_timer.max(now))?;
         Some(SocketState {
             state: self.state,
-            timer: self.timer,
-            rtte: self.rtte,
+            timer,
+            rtte,
             assembler: self.assembler.clone(),
             rx_buffer: self.rx_buffer.state(),
             rx_fin_received: self.rx_fin_received,
@@ -647,15 +667,15 @@ impl<O: SegmentOptions> Socket<'_, O> {
             remote_win_scale: self.remote_win_scale,
             remote_has_sack: self.remote_has_sack,
             remote_mss: self.remote_mss,
-            remote_last_ts: self.remote_last_ts,
+            remote_last_ts,
             local_rx_last_seq: self.local_rx_last_seq,
             local_rx_last_ack: self.local_rx_last_ack,
             local_rx_dup_acks: self.local_rx_dup_acks,
             pending_fast_retransmit: self.pending_fast_retransmit,
             closed_before_syn_ack: self.closed_before_syn_ack,
             ack_delay: self.ack_delay,
-            ack_delay_timer: self.ack_delay_timer,
-            challenge_ack_timer: self.challenge_ack_timer,
+            ack_delay_timer,
+            challenge_ack_timer,
             nagle: self.nagle,
             congestion_controller: self.congestion_controller.clone(),
             timestamps_enabled: self.timestamps_enabled,
@@ -3182,6 +3202,20 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 }
 
 impl<'a, O> Socket<'a, O> {
+    /// Moves every retained instant with the caller's clock.
+    pub fn shift_times(&mut self, mut shift: impl FnMut(Instant) -> Instant) {
+        match &mut self.timer {
+            Timer::Idle { keep_alive_at } => *keep_alive_at = keep_alive_at.map(&mut shift),
+            Timer::Retransmit { expires_at } | Timer::ZeroWindowProbe { expires_at, .. }
+                | Timer::Close { expires_at } => *expires_at = expires_at.map(&mut shift),
+            Timer::FastRetransmit => {}
+        }
+        if let Some((at, _)) = &mut self.rtte.timestamp { *at = shift(*at); }
+        if let AckDelayTimer::Waiting(at) = &mut self.ack_delay_timer { *at = at.map(&mut shift); }
+        self.remote_last_ts = self.remote_last_ts.map(&mut shift);
+        self.challenge_ack_timer = shift(self.challenge_ack_timer);
+    }
+
     /// Changes the option type only while no options are installed.
     pub fn with_options<P>(self, options: Option<P>) -> Result<Socket<'a, P>, ConnectError> {
         if self.segment_options.is_some() {
