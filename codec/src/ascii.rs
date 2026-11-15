@@ -304,13 +304,13 @@ impl<'a> PercentDecode<'a> {
 impl Emit for PercentDecode<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        for slot in out {
-            let Some(&first) = self.rest.first() else {
+        while written < out.len() && !self.rest.is_empty() {
+            let Some(first) = self.rest.first().copied() else {
                 break;
             };
             let (byte, used) = if first == b'%' {
-                let high = self.rest.get(1).and_then(|b| hex_value(*b));
-                let low = self.rest.get(2).and_then(|b| hex_value(*b));
+                let high = self.rest.get(1).copied().and_then(|b| hex_value(b));
+                let low = self.rest.get(2).copied().and_then(|b| hex_value(b));
                 match (high, low) {
                     (Some(high), Some(low)) => ((high << 4) | low, 3),
                     _ => (b'%', 1),
@@ -325,7 +325,9 @@ impl Emit for PercentDecode<'_> {
                     1,
                 )
             };
-            *slot = byte;
+            if let Some(slot) = out.get_mut(written) {
+                *slot = byte;
+            }
             self.rest = crate::parse::rest(self.rest, used);
             written = written.saturating_add(1);
         }

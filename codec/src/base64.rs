@@ -36,18 +36,16 @@ pub enum Padding {
 }
 
 fn body(text: &[u8]) -> &[u8] {
-    if text.last() == Some(&b'=') {
-        let padding = if text.len() >= 2 && text.get(text.len().saturating_sub(2)) == Some(&b'=') {
-            2
-        } else {
-            1
-        };
-        match text.get(..text.len().saturating_sub(padding)) {
-            Some(body) => body,
-            None => &[],
+    let mut end = text.len();
+    if text.last().copied() == Some(b'=') {
+        end = end.saturating_sub(1);
+        if end != 0 && text.get(end.saturating_sub(1)).copied() == Some(b'=') {
+            end = end.saturating_sub(1);
         }
-    } else {
-        text
+    }
+    match text.get(..end) {
+        Some(body) => body,
+        None => &[],
     }
 }
 
