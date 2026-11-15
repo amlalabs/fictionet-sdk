@@ -91,7 +91,7 @@ fn transition(phase: Phase, signal: Signal) -> Option<Phase> {
 }
 
 /// A server or client connection. The byte owner is supplied by the world.
-/// No operation allocates. `B` is cloned only when splitting a held buffer.
+/// The engine uses no allocator. `B` is cloned only when splitting a held buffer.
 pub struct Http1<B, const HEAD: usize> {
     role: Role,
     method: Method,
@@ -213,7 +213,10 @@ impl<B, const HEAD: usize> Http1<B, HEAD> {
         }
     }
 
-    fn finish_read(&mut self) -> Result<(), Error> {
+    fn finish_read(&mut self) -> Result<(), Error>
+    where
+        B: AsRef<[u8]>,
+    {
         self.read = transition(self.read, Signal::End).ok_or(Error::Sequence)?;
         match self.role {
             Role::Client if connected(self.method, self.read_status) => {
@@ -224,6 +227,9 @@ impl<B, const HEAD: usize> Http1<B, HEAD> {
                 self.write = Phase::Tunnel;
             }
             Role::Client if informational(self.read_status) => self.reset_read(),
+            Role::Client if self.held.as_ref().is_some_and(|piece| !piece.is_empty()) => {
+                return Err(Error::Sequence);
+            }
             _ => self.reuse(),
         }
         self.event = Some(Event::End);

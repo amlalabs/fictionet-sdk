@@ -538,6 +538,19 @@ fn clean_end_before_a_final_response_is_an_error() {
 }
 
 #[test]
+fn a_final_response_cannot_preload_the_next_exchange() -> Result<(), Error> {
+    let mut client = Http1::<&[u8], 256>::client();
+    send(&mut client, REQUEST)?;
+    let bytes =
+        b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+    assert!(receive(&mut client, Piece::new(bytes.as_slice())).is_err());
+    assert!(matches!(client.read, Phase::Closed));
+    assert!(matches!(client.write, Phase::Closed));
+    assert!(client.held.is_none());
+    Ok(())
+}
+
+#[test]
 fn invalid_and_oversized_heads_never_reach_the_wire() {
     for bytes in [
         b"GET / HTTP/1.1\r\n\r\n".as_slice(),
