@@ -13,4 +13,6 @@ lean_lib PrefixInt
 lean_lib QuicVarint
 lean_lib FictionetPki
 @[default_target] lean_lib Pki
+lean_lib FictionetDnsDhcp
+@[default_target] lean_lib DnsDhcp
 @[default_target] lean_lib Proofs
