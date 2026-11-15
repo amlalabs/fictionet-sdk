@@ -1,82 +1,142 @@
-# Core proof extraction
+# Core source proofs
 
-Proof work stopped at an unsupported translation of the shipping allocator.
-No Lean theorem was established, no Lean source was generated, and neither
-requested proof is complete. There is no Lean build configuration: an empty
-successful build would not establish either requested result.
+Stopped at a Lean compilation failure in the unedited Aeneas extraction.
+No theorem was established. Neither the Over composition theorem nor the
+allocator theorem is complete. Translation succeeded; verification failed.
 
-Run from the repository root:
+## Reproduction
+
+From the repository root:
 
 ```sh
-bash verification/aeneas/core/extract.sh mem
 bash verification/aeneas/core/extract.sh over
+cd verification/aeneas/core
+/home/souvik/.elan/bin/lake build
 ```
 
-The script translates the shipping crate, without copying or editing Rust.
-It uses the supplied Charon and Aeneas paths, the requested target directory,
-and the requested systemd memory scope. Only the allocator command was run.
-The Over command retains the earlier extraction's opaque allocator boundary;
-it cannot establish the allocator's behavior.
+The existing extractor runs Charon on the shipping crate, starting from
+`crate::over`, with `crate::mem`, `crate::each`, and `crate::driver` opaque.
+It does not copy or modify Rust. The generated Lean is retained verbatim in
+`over/FictionetCore.lean`. The Lake default target compiles that file; it does
+not succeed by building an empty library. The toolchain matches the installed
+Aeneas backend. Lake resolves that backend's pinned dependencies.
 
-## Observed allocator failure
+## Translation output
 
-Charon completed successfully. Aeneas exited with status two before emitting
-Lean. Its diagnostics included:
+`bash verification/aeneas/core/extract.sh over` exited successfully. Relevant
+output, with progress bars omitted:
 
 ```text
-[Error] Returns inside of nested loops are not supported yet
-Source: 'core/src/mem.rs', lines 1506:4-1594:5
-[Error] Ignoring the body of 'fictionet_core::mem::{fictionet_core::mem::Mem<B>}::audit' because of previous error
-[Error] Returns inside of nested loops are not supported yet
-Source: 'core/src/mem.rs', lines 1630:4-1662:5
-[Error] Ignoring the body of 'fictionet_core::mem::{fictionet_core::mem::Mem<B>}::audit_slabs' because of previous error
-[Error] Internal error, please file an issue
-Source: '/rustc/library/core/src/iter/traits/iterator.rs', lines 2496:4-2500:35
-[Error] Unimplemented: found an occurrence of a lifetime constraint relating
-         a higher-ranked lifetime to a free lifetime.
-Source: 'core/src/mem.rs', lines 410:4-418:5
-Fatal error: exception Aeneas.Errors.CFailure(_)
+   Compiling fictionet-core v0.1.0 (/home/souvik/Projects/amlalabs/.fictionet-comp-work/proofs-core/core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.24s
+[Info ] Imported: /home/souvik/Projects/amlalabs/.fictionet-comp-work/proofs-core/verification/aeneas/core/over/fictionet_core.llbc
+[Info ] Generated: /home/souvik/Projects/amlalabs/.fictionet-comp-work/proofs-core/verification/aeneas/core/over/FictionetCore.lean
+[Warn ] The crate contains extracted external, unknown definitions: we advise using the option -split-files to allow manually providing these definitions in separate files.
+[Info ] Total execution time: 1.001977 seconds
 ```
 
-Other diagnostics named the deque iterator and map iterator `try_fold`, and
-function items for `Buffer::twin`, `Buffer::is_empty`, and `Waiter::twin`.
-The failed intermediate extraction was removed. No source function was made
-opaque to bypass these errors. The corrected fact and sharing requirements
-are not the reason for this stop.
+## Lean failure
 
-## Requirements when the source changes
+`/home/souvik/.elan/bin/lake build`, from this directory, exited with status
+one on both attempts. The second attempt's diagnostics begin and end with:
 
-The memory work must resolve translation of the nested loop returns in
-`core/src/mem.rs::audit` and `audit_slabs`, and the iterator and function-item
-paths in `alloc`, `twin`, `Waiter::twin`, and `core/src/mem/packet.rs`.
-Alternatively, Aeneas must support these constructs. Those files and the
-translator are outside this job's write scope. Making allocator transitions
-opaque would not prove the requested source-level preservation theorem.
+```text
+✖ [3591/3593] Building FictionetCore (885ms)
+error: over/FictionetCore.lean:399:2: Field `kindHeldInst` has already been declared
+error: over/FictionetCore.lean:439:44: Unknown identifier `machine.Machine`
+error: over/FictionetCore.lean:442:25: Unknown identifier `machine.Machine`
+error: over/FictionetCore.lean:476:2: Unknown identifier `machine.Machine`
+error: over/FictionetCore.lean:478:64: Unknown identifier `machine.Machine`
+error: over/FictionetCore.lean:499:24: Unknown identifier `machine.Machine`
+error: over/FictionetCore.lean:501:39: Unknown identifier `machine.Machine`
+error: over/FictionetCore.lean:532:56: Unknown identifier `machine.Machine`
+error: over/FictionetCore.lean:535:2: Unknown identifier `machine.Machine`
+error: over/FictionetCore.lean:560:24: Unknown identifier `machine.Machine`
+error: over/FictionetCore.lean:562:39: Unknown identifier `machine.Machine`
+error: over/FictionetCore.lean:608:24: Unknown identifier `machine.Machine`
+error: over/FictionetCore.lean:610:39: Unknown identifier `machine.Machine`
+```
 
-After memory merges, regenerate the allocator extraction and prove an initial
-representation invariant, preservation by every public transition and waiter
-grant, exact account ledger equality, and writable-span disjointness. Include
-sharing, splitting, transfer, closing descendants, and final reclamation.
-The generic backing needs a storage contract relating `all`, `all_mut`,
-`reach`, and `limit`. Handle reasoning must account for world association
-across forks and wrapping generations. These obligations are unproved.
+Further diagnostics report unknown `machine.Machine`, invalid `Mem`
+projections, and expected product types throughout the carry, settle, and
+step definitions. Lean also reports these error-recovery warnings:
 
-After composition merges, regenerate the Over extraction and prove the actual
-carry functions, settlement loop, and outer step under child contracts.
-Changes to their branches or the machine and kind interfaces require new
-proofs over the regenerated definitions. Child contracts must specify outputs
-only on matching pulls, ownership and per-key order, valid consumption counts,
-acceptance of advertised data, and unconditional acceptance of facts.
-Cached advertisements must remain consistent with child state, including
-when callers can mutate public children. A terminating settlement theorem
-also requires terminating children and a decreasing work budget. Its caller
-must respect the outer advertisements and initialization contract.
-These are required proof obligations and assumptions, not established results.
+```text
+warning: over/FictionetCore.lean:726:2: declaration uses `sorry`
+warning: over/FictionetCore.lean:839:2: declaration uses `sorry`
+Some required targets logged failures:
+- FictionetCore
+error: build failed
+```
 
-## Checks performed
+There are no literal unfinished proof terms in the generated text. These
+warnings arise during failed elaboration and do not constitute verification.
 
-The Lean build failed because there is no build configuration after the
-translation failure. Searching Lean files for unfinished proofs returned no
-matches because there are no Lean files, not because verification succeeded.
-The requested package formatting check also failed on existing long lines in
-`core/src/mem.rs` at lines 1323 and 1339; that source was left untouched.
+The generated `machine.Machine` declaration repeats `kindHeldInst` four
+times and repeats `coremarkerCopyInst`, `corecmpOrdInst`, and
+`corefmtDebugInst` twice each. Generated calls and the Over trait dictionary
+also use those ambiguous names. The first duplicate prevents the machine
+structure from being declared, invalidating every function that needs it.
+The Aeneas command's success therefore does not imply valid Lean output.
+
+## Opaque declarations
+
+The requested search, run from the repository root, produced exactly:
+
+```text
+verification/aeneas/core/over/FictionetCore.lean:31:axiom core.option.Option.Insts.CoreFmtDebug.fmt
+verification/aeneas/core/over/FictionetCore.lean:60:axiom mem.Mem (B : Type _) : Type
+verification/aeneas/core/over/FictionetCore.lean:74:axiom mem.AccountId : Type
+verification/aeneas/core/over/FictionetCore.lean:157:axiom mem.Path : Type
+```
+
+All four are generated opaque declarations. They represent optional-value
+debug formatting, the memory type, account identifiers, and memory paths.
+No handwritten assumption or theorem was added. No allocator behavior was
+assumed or proved. The text search passes its stated exception but the Lean
+build fails, so the completion conditions are not met.
+
+## Rust formatting
+
+The following command exited with status one:
+
+```sh
+CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/proofs-core-target systemd-run --user --scope --quiet --slice=fictionet-build.slice -p MemoryMax=16G cargo fmt -p fictionet-core -- --check
+```
+
+Rustfmt requested multiline formatting for the existing `let unique =`
+expressions in `core/src/mem.rs`, in hunks starting at lines 1320 and 1336.
+Check mode preserves the source files owned by the memory job.
+
+## What must change
+
+Aeneas must emit distinct names for the inherited trait dictionaries and
+use the corresponding names in projections and implementations. The
+translator is outside this job's write scope. No generated Lean was patched,
+no replacement machine model was introduced, and no shipping interface was
+changed to bypass the failure. Any remaining Lean errors must then be
+resolved on a fresh extraction before proving anything.
+
+After core-compose merges changes to `core/src/over.rs` or
+`core/src/machine.rs`, rerun the extractor and Lean build. The carry proofs
+must establish immediate delivery of each pulled payload exactly once, in
+pull order, and forwarding of the receiver's consumption count on lent
+sides. The settlement and outer-step proofs must compose those results
+under child contracts: correct pull direction, current advertisements,
+acceptance of advertised data, unconditional fact acceptance, valid lent
+consumption, preservation of ownership, and nonincreasing child work for a
+termination argument. Caller initialization and advertisement obligations
+must be explicit. Public child mutation must not invalidate cached
+advertisements. These are outstanding obligations, not established theorems.
+
+After memory merges `core/src/mem.rs` and its submodules, the Over extraction
+still treats that module as opaque. Regenerate it if the allocator interface
+changes. The allocator theorem requires a separate transparent extraction
+and actual transition proofs for allocation, sharing, splitting, transfer,
+freeing, closing, waiter readiness, and reclamation. Its invariant must count
+shared spans against every holder and prohibit writable overlap, allowing
+shared read-only spans. This run did not attempt that deferred theorem.
+
+No changes are requested in another job's source files to bypass this
+translator failure. The composition and allocator theorems remain to be
+written after valid Lean extraction is available.
