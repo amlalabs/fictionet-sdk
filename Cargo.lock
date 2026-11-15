@@ -809,6 +809,7 @@ dependencies = [
  "fictionet-core",
  "fictionet-crypto",
  "fictionet-protocols",
+ "hickory-proto",
  "smoltcp",
 ]
 
