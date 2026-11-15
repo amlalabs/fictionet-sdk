@@ -87,9 +87,8 @@ fn a_fork_and_its_original_agree() {
     );
 
     let mut on_heap = original.clone();
-    let mut bytes = vec![0u8; 1 << 16];
     let mut on_fixed = original
-        .fork_onto(&mut bytes)
+        .fork_onto(vec![0u8; 1 << 16].into_boxed_slice())
         .expect("the memory is large enough");
 
     let mut all = first;

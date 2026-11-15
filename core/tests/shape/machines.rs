@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use fictionet_core::{
-    AccountId, Buffer, Bytes, Cx, Fork, Gave, Gives, Held, In, Input, Machine, Mem, Never, Next,
-    NextOf, Out, Output, Rise, Side, Size, Takes, Time, Told, View, frames, keyed, messages,
+    AccountId, Backing, Buffer, Bytes, Cx, Fork, Gave, Gives, Held, In, Input, Machine, Mem, Never,
+    Next, NextOf, Out, Output, Rise, Side, Size, Takes, Time, Told, View, frames, keyed, messages,
     stream,
 };
 
@@ -36,7 +36,7 @@ impl Machine for Echo {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, _mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, _mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(frame)) => {
@@ -79,7 +79,13 @@ struct Kept {
 impl Kept {
     /// Copies lent bytes into a new buffer that starts with `head`.
     /// Returns how many it copied.
-    fn copy(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, view: View, head: &[u8]) -> usize {
+    fn copy<B: Backing>(
+        &mut self,
+        mem: &mut Mem<B>,
+        cx: &mut Cx,
+        view: View,
+        head: &[u8],
+    ) -> usize {
         let size = Size::fitting(FRONT + head.len() + view.len()).unwrap_or(Size::Large);
         match self.spare.take().or_else(|| cx.alloc(mem, size)) {
             Some(mut buffer) => {
@@ -96,7 +102,7 @@ impl Kept {
         }
     }
 
-    fn retry(&mut self, mem: &mut Mem<'_>, cx: &mut Cx) {
+    fn retry<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
         if let Some(size) = self.need.take() {
             self.spare = cx.alloc(mem, size);
             if self.spare.is_none() {
@@ -109,7 +115,7 @@ impl Kept {
         self.buffers.front().map(|front| Bytes::Lent(front.view()))
     }
 
-    fn lent(&mut self, mem: &mut Mem<'_>, count: usize) {
+    fn lent<B: Backing>(&mut self, mem: &mut Mem<B>, count: usize) {
         if let Some(front) = self.buffers.front_mut() {
             front.skip(count);
             if front.is_empty()
@@ -160,7 +166,7 @@ impl Machine for Carry {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -232,7 +238,7 @@ impl Machine for Mirror {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -285,7 +291,7 @@ impl Machine for Sniff {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         let mut used = 0;
         match input {
@@ -358,7 +364,7 @@ impl Machine for Greeter {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut used = 0;
         match input {
             Input::Below(Rise::Item(Bytes::Lent(view))) if !self.finished => {
@@ -398,7 +404,7 @@ impl Machine for Stall {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, _mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, _mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         if let Input::Above(never) = input {
             match never {}
         }
@@ -459,7 +465,7 @@ impl Machine for Mux {
     type UpperKey = u8;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(frame)) => match mem.bytes(&frame).get(self.at).copied() {
@@ -549,7 +555,7 @@ impl Worker {
         self.need.is_some()
     }
 
-    fn work(&mut self, mem: &mut Mem<'_>, cx: &mut Cx) {
+    fn work<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx) {
         let Some(frame) = self.held.take() else {
             return;
         };
@@ -580,7 +586,7 @@ impl Machine for Worker {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         self.steps += 1;
         match input {
@@ -616,7 +622,7 @@ impl Machine for Worker {
 pub struct Question(pub u8);
 
 impl Held for Question {
-    fn hand(&self, _mem: &mut Mem<'_>, _to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
         true
     }
 }
@@ -626,7 +632,7 @@ impl Held for Question {
 pub struct Answer(pub u8);
 
 impl Held for Answer {
-    fn hand(&self, _mem: &mut Mem<'_>, _to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, _mem: &mut Mem<B>, _to: AccountId) -> bool {
         true
     }
 }
@@ -673,7 +679,7 @@ impl Machine for Asker {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(frame)) => {
@@ -770,7 +776,7 @@ impl Machine for Node {
     type UpperKey = u8;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, _cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(frame)) => {
@@ -838,7 +844,7 @@ impl Machine for Holder {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         self.steps += 1;
         match input {
@@ -901,7 +907,7 @@ impl Machine for Source {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(frame)) => {
@@ -973,7 +979,7 @@ impl Machine for Counter {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         match input {
             Input::Below(Rise::Item(message)) => {
                 self.order.extend(mem.bytes(&message).first());
@@ -1018,7 +1024,7 @@ impl Machine for Once {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         let mut gave = Gave::Nothing;
         match input {
             Input::Below(Rise::Item(frame)) => {
@@ -1081,7 +1087,7 @@ impl Machine for Alarm {
     type UpperKey = Never;
     type Fact = Note;
 
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self> {
         match input {
             Input::Below(Rise::Item(frame)) => {
                 let delay = mem.bytes(&frame).get(1).copied().unwrap_or(0);

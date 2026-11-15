@@ -1,6 +1,6 @@
 //! (a) Two keys under one `Each`, an echo under each.
 
-use fictionet_core::{By, Cx, Driver, Each, Mem};
+use fictionet_core::{Backing, By, Cx, Driver, Each, Mem};
 
 use crate::machines::Echo;
 use crate::stack::CAP;
@@ -12,7 +12,7 @@ fn echo(_key: &u8, _cx: &Cx) -> Option<Echo> {
 
 /// Bytes sent to one key come back from that key, all of them, in order,
 /// and the other key's echo never sees them.
-fn each_key_answers_its_own(mem: Mem<'_>) {
+fn each_key_answers_its_own<B: Backing>(mem: Mem<B>) {
     let mut driver = Driver::new(
         Each::new(By {
             route: byte(0),
@@ -46,8 +46,7 @@ fn on_the_heap() {
 
 #[test]
 fn on_fixed_memory() {
-    let mut bytes = vec![0u8; 1 << 16];
-    each_key_answers_its_own(Mem::fixed(&mut bytes));
+    each_key_answers_its_own(Mem::fixed(vec![0u8; 1 << 16].into_boxed_slice()));
 }
 
 /// On fixed memory the world's bytes are inside the memory it was given:
@@ -55,13 +54,12 @@ fn on_fixed_memory() {
 /// without a count.
 #[test]
 fn fixed_memory_is_the_limit() {
-    let mut bytes = vec![0u8; 4 * 128];
     let mut driver = Driver::new(
         Each::new(By {
             route: byte(0),
             make: echo,
         }),
-        Mem::fixed(&mut bytes),
+        Mem::fixed(vec![0u8; 4 * 128].into_boxed_slice()),
     );
     let sent: Vec<Vec<u8>> = (0u8..20).map(|n| vec![1, n]).collect();
     let back = run(&mut driver, T0, &sent);

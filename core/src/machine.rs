@@ -3,7 +3,7 @@
 use core::fmt::Debug;
 
 use crate::kind::Held;
-use crate::mem::{AccountId, Buffer, Mem, Path, Size};
+use crate::mem::{AccountId, Backing, Buffer, Mem, Path, Size};
 
 /// The units of work one child of an `Each` gets in one turn. One transfer
 /// between two parts is one unit.
@@ -45,13 +45,13 @@ impl Cx {
     /// the machine is stepped with [`Input::Retry`] once the memory is held
     /// for it. Asking again then gives the buffer.
     #[inline]
-    pub fn alloc(&self, mem: &mut Mem<'_>, size: Size) -> Option<Buffer> {
+    pub fn alloc<B: Backing>(&self, mem: &mut Mem<B>, size: Size) -> Option<Buffer> {
         mem.alloc(self.account, size, &self.path)
     }
 
     /// The bytes this machine's account can still be charged.
     #[inline]
-    pub fn room(&self, mem: &Mem<'_>) -> usize {
+    pub fn room<B: Backing>(&self, mem: &Mem<B>) -> usize {
         mem.room(self.account)
     }
 }
@@ -280,7 +280,7 @@ pub trait Machine: Sized {
     /// Takes one input, changes the machine's fields, and says when it next
     /// wants to run and what each side takes and gives. `mem` is the one
     /// allocator, and `cx` the time and where the machine sits.
-    fn step(&mut self, mem: &mut Mem<'_>, cx: &mut Cx, input: In<Self>) -> Out<Self>;
+    fn step<B: Backing>(&mut self, mem: &mut Mem<B>, cx: &mut Cx, input: In<Self>) -> Out<Self>;
 }
 
 /// The input of machine `M`.

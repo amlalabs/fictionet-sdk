@@ -4,7 +4,7 @@
 //! stream back into datagrams, with the same machines stacked on it
 //! again.
 
-use fictionet_core::{Driver, Machine, Mem, Over, frames};
+use fictionet_core::{Driver, Heap, Machine, Mem, Over, frames};
 
 use crate::far::Far;
 use crate::machines::Carry;
@@ -35,7 +35,7 @@ pub fn echoes_each_message_once_in_order<
     layers: usize,
     piece: usize,
     count: usize,
-) -> Driver<'static, R> {
+) -> Driver<R, Heap> {
     let mut driver = Driver::new(root, Mem::heap(1 << 20));
     let mut far = Far::new(layers, piece);
     let sent = messages(count);

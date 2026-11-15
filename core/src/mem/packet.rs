@@ -7,7 +7,7 @@
 
 use fictionet_derive::Fork;
 
-use super::{AccountId, Buffer, Mem};
+use super::{AccountId, Backing, Buffer, Mem};
 use crate::kind::Held;
 
 /// The most buffers one packet chains.
@@ -113,7 +113,7 @@ impl<M> Packet<M> {
     }
 
     /// Gives every buffer back and returns the metadata.
-    pub fn free(self, mem: &mut Mem<'_>) -> M {
+    pub fn free<B: Backing>(self, mem: &mut Mem<B>) -> M {
         for part in self.parts.into_iter().flatten() {
             mem.free(part);
         }
@@ -124,7 +124,7 @@ impl<M> Packet<M> {
 /// A packet crosses to another account whole: every buffer of its chain is
 /// charged to the new holder, or none is.
 impl<M> Held for Packet<M> {
-    fn hand(&self, mem: &mut Mem<'_>, to: AccountId) -> bool {
+    fn hand<B: Backing>(&self, mem: &mut Mem<B>, to: AccountId) -> bool {
         let mut from = [None; CHAIN];
         let mut moved = true;
         for (part, from) in self.parts().zip(from.iter_mut()) {

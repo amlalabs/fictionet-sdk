@@ -15,7 +15,7 @@
 //! A [`Control`] is the same walk over an allocator that is broken in one
 //! named way. Each must be caught, or the walk proves nothing.
 
-use super::{AccountId, Buffer, Fault, Mem, Path, Size};
+use super::{AccountId, Backing, Buffer, Fault, Fixed, Heap, Mem, Path, Size};
 
 /// Two small slabs: the third buffer has to wait for a slab.
 const BACKING: usize = 2 * SLAB;
@@ -162,8 +162,25 @@ impl Piece {
     }
 }
 
-struct World<'m> {
-    mem: Mem<'m>,
+/// A backing the walk can copy a memory onto again.
+trait Again: Backing + Sized {
+    fn again(mem: &Mem<Self>) -> Option<Mem<Self>>;
+}
+
+impl Again for Heap {
+    fn again(mem: &Mem<Heap>) -> Option<Mem<Heap>> {
+        Some(mem.on_heap())
+    }
+}
+
+impl Again for Fixed {
+    fn again(mem: &Mem<Fixed>) -> Option<Mem<Fixed>> {
+        mem.onto(vec![0u8; BACKING].into_boxed_slice()).ok()
+    }
+}
+
+struct World<B> {
+    mem: Mem<B>,
     ids: [AccountId; 2],
     open: [bool; 2],
     plain: [usize; 2],
@@ -175,8 +192,8 @@ struct World<'m> {
     tag: u8,
 }
 
-impl<'m> World<'m> {
-    fn start(mut mem: Mem<'m>) -> Option<Self> {
+impl<B: Again> World<B> {
+    fn start(mut mem: Mem<B>) -> Option<Self> {
         let a = mem.open(mem.root(), LIMITS[A])?;
         let b = mem.open(a, LIMITS[B])?;
         Some(World {
@@ -191,9 +208,9 @@ impl<'m> World<'m> {
         })
     }
 
-    fn copy<'b>(&self, mem: Mem<'b>) -> World<'b> {
-        World {
-            mem,
+    fn copy(&self) -> Option<World<B>> {
+        Some(World {
+            mem: B::again(&self.mem)?,
             ids: self.ids,
             open: self.open,
             plain: self.plain,
@@ -201,7 +218,7 @@ impl<'m> World<'m> {
             dead: self.dead.iter().map(Buffer::twin).collect(),
             waits: self.waits.clone(),
             tag: self.tag,
-        }
+        })
     }
 
     fn id(&self, who: usize) -> AccountId {
@@ -318,13 +335,13 @@ impl<'m> World<'m> {
             if younger.is_empty() {
                 continue;
             }
-            let short = World::chain(waiter).iter().any(|&account| {
+            let short = Self::chain(waiter).iter().any(|&account| {
                 let back = younger
                     .iter()
-                    .filter(|&&who| World::chain(who).contains(&account))
+                    .filter(|&&who| Self::chain(who).contains(&account))
                     .count()
                     * SLAB;
-                World::limit(account) + back < self.mem.used(self.id(account)) + SLAB
+                Self::limit(account) + back < self.mem.used(self.id(account)) + SLAB
             });
             if !short {
                 return Some(Broken::Order);
@@ -419,7 +436,7 @@ impl<'m> World<'m> {
                 } else {
                     (A, self.mem.root())
                 };
-                let Some(id) = self.mem.open(parent, World::limit(who)) else {
+                let Some(id) = self.mem.open(parent, Self::limit(who)) else {
                     return Some(Broken::Refused);
                 };
                 self.ids[who] = id;
@@ -619,7 +636,6 @@ impl<'m> World<'m> {
 struct Plan {
     control: Control,
     checks: Checks,
-    fixed: bool,
 }
 
 /// What a walk did: the calls on the way to where it stands, and how many
@@ -632,18 +648,12 @@ struct Walked {
 
 /// Tries every op from `world`, `left` deep. Returns the first thing a
 /// check found, with the calls that led to it left in `walked`.
-fn walk(world: &World<'_>, left: u32, plan: Plan, walked: &mut Walked) -> Option<Broken> {
+fn walk<B: Again>(world: &World<B>, left: u32, plan: Plan, walked: &mut Walked) -> Option<Broken> {
     for op in OPS {
         if !world.applies(op) {
             continue;
         }
-        let mut bytes = [0u8; BACKING];
-        let mem = if plan.fixed {
-            world.mem.onto(&mut bytes)?
-        } else {
-            world.mem.on_heap()
-        };
-        let mut next = world.copy(mem);
+        let mut next = world.copy()?;
         walked.trail.push(op);
         walked.calls += 1;
         let broken = next
@@ -662,23 +672,26 @@ fn walk(world: &World<'_>, left: u32, plan: Plan, walked: &mut Walked) -> Option
     None
 }
 
-/// Walks six deep from an empty allocator with accounts A and B open.
-fn explore(control: Control, checks: Checks, fixed: bool) -> (Option<Broken>, Walked) {
-    let mut bytes = [0u8; BACKING];
-    let mem = if fixed {
-        Mem::fixed(&mut bytes)
-    } else {
-        Mem::heap(BACKING)
-    };
-    let mut walked = Walked::default();
-    let plan = Plan {
-        control,
-        checks,
-        fixed,
-    };
-    let broken = match World::start(mem) {
-        Some(world) => walk(&world, 6, plan, &mut walked),
+/// Walks six deep from `mem`, empty, with accounts A and B open.
+fn start<B: Again>(mem: Mem<B>, plan: Plan, walked: &mut Walked) -> Option<Broken> {
+    match World::start(mem) {
+        Some(world) => walk(&world, 6, plan, walked),
         None => Some(Broken::Refused),
+    }
+}
+
+/// Walks an allocator on the heap, or on fixed memory.
+fn explore(control: Control, checks: Checks, fixed: bool) -> (Option<Broken>, Walked) {
+    let mut walked = Walked::default();
+    let plan = Plan { control, checks };
+    let broken = if fixed {
+        start(
+            Mem::fixed(vec![0u8; BACKING].into_boxed_slice()),
+            plan,
+            &mut walked,
+        )
+    } else {
+        start(Mem::heap(BACKING), plan, &mut walked)
     };
     println!(
         "{control:?}, {checks:?}, fixed memory {fixed}: {} calls",

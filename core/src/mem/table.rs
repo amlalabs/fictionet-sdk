@@ -10,7 +10,7 @@ use core::mem::size_of;
 
 use fictionet_derive::Fork;
 
-use super::{AccountId, Mem};
+use super::{AccountId, Backing, Mem};
 
 /// The values a table makes room for the first time it grows.
 const FIRST: usize = 4;
@@ -81,7 +81,7 @@ impl<T> Table<T> {
 
     /// Doubles the room. False, with nothing changed, when the account has
     /// no room for it or the heap has none.
-    fn grow(&mut self, mem: &mut Mem<'_>) -> bool {
+    fn grow<B: Backing>(&mut self, mem: &mut Mem<B>) -> bool {
         let more = self.room.max(FIRST);
         let Some(bytes) = more.checked_mul(size_of::<T>()) else {
             return false;
@@ -104,7 +104,7 @@ impl<T> Table<T> {
     /// Adds a value at the end. Hands it back when the account has no room
     /// for the table to grow.
     #[inline]
-    pub fn push(&mut self, mem: &mut Mem<'_>, value: T) -> Result<(), T> {
+    pub fn push<B: Backing>(&mut self, mem: &mut Mem<B>, value: T) -> Result<(), T> {
         if self.items.len() >= self.room && !self.grow(mem) {
             return Err(value);
         }
@@ -130,7 +130,7 @@ impl<T> Table<T> {
 
     /// Ends the table before its account ends: drops its values and gives
     /// the charge back.
-    pub fn free(self, mem: &mut Mem<'_>) {
+    pub fn free<B: Backing>(self, mem: &mut Mem<B>) {
         mem.release(self.account, self.charged());
     }
 }

@@ -59,11 +59,13 @@ pub fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
     let (impl_generics, type_generics, _) = input.generics.split_for_impl();
     let predicates = bounds.predicates(&input.generics);
     Ok(quote! {
+        #[automatically_derived]
         impl #impl_generics ::fictionet_core::Fork for #name #type_generics
         where #(#predicates,)*
         {
-            // A type with no forked field never reads `__forking`.
-            #[allow(unused_variables)]
+            // A type with no forked field never reads `__forking`, and a
+            // plain field is cloned whether or not it is `Copy`.
+            #[allow(unused_variables, clippy::clone_on_copy)]
             fn fork(&self, __forking: &::fictionet_core::Forking) -> Self {
                 #body
             }

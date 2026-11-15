@@ -5,7 +5,7 @@
 //! the earliest time any pipe running inside it last asked for, and no
 //! time when none asked.
 
-use fictionet_core::{Cx, In, Machine, Mem, Out, Over, Then, Time};
+use fictionet_core::{Backing, Cx, In, Machine, Mem, Out, Over, Then, Time};
 
 use crate::kit::{Bent, Broke, Lent, LentByKey, Limits, Look, OneLine, Pipe, Twist, TwoLines};
 use crate::{Fork2, HEAD, Handover, Make, Stack, breaks, fork2, holds, table};
@@ -124,7 +124,13 @@ fn each_reports_the_earliest_of_its_children() {
 struct Late;
 
 impl<R: Machine> Twist<R> for Late {
-    fn step(&mut self, root: &mut R, mem: &mut Mem<'_>, cx: &mut Cx, input: In<R>) -> Out<R> {
+    fn step<B: Backing>(
+        &mut self,
+        root: &mut R,
+        mem: &mut Mem<B>,
+        cx: &mut Cx,
+        input: In<R>,
+    ) -> Out<R> {
         let mut out = root.step(mem, cx, input);
         out.next.at = out.next.at.map(|at| Time(at.0 + 1));
         out
@@ -136,10 +142,10 @@ impl<R: Machine> Twist<R> for Late {
 struct UpperOnly;
 
 impl Twist<Stack> for UpperOnly {
-    fn step(
+    fn step<B: Backing>(
         &mut self,
         root: &mut Stack,
-        mem: &mut Mem<'_>,
+        mem: &mut Mem<B>,
         cx: &mut Cx,
         input: In<Stack>,
     ) -> Out<Stack> {
