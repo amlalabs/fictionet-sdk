@@ -1718,10 +1718,15 @@ fn show_text<V: View>(name: &'static str, literal: Literal, place: Place<'_>, vi
         None
     };
     let value = if literal.huffman {
-        decoded.as_deref().map_or(Value::Missing, Value::Text)
+        match decoded.as_deref() {
+            Some(bytes) => Value::Text(bytes),
+            None => Value::Missing,
+        }
     } else {
-        span.and_then(|span| span.of(place.input))
-            .map_or(Value::Missing, Value::Text)
+        match span.and_then(|span| span.of(place.input)) {
+            Some(bytes) => Value::Text(bytes),
+            None => Value::Missing,
+        }
     };
     let span = span.unwrap_or(place.at);
     view.field(Name::Is(name), span, value);

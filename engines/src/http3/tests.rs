@@ -112,7 +112,7 @@ fn admission_refuses_without_changing_existing_requests_and_resets_keep_room() -
         for i in 0..100u64 {
             let id = i.saturating_mul(4);
             open(&mut control, id);
-            if control.slots.get(0).ok_or(code::INTERNAL_ERROR)?.pending {
+            if control.slots.first().ok_or(code::INTERNAL_ERROR)?.pending {
                 admitted_by_control = admitted_by_control.saturating_add(1);
             }
             below(
@@ -312,7 +312,7 @@ fn timed_pending_question_allows_one_answer_and_dead_names_have_no_effect() -> R
             fields: response()?,
         },
     );
-    let written = h.slots.get(0).ok_or(code::INTERNAL_ERROR)?.tx.len();
+    let written = h.slots.first().ok_or(code::INTERNAL_ERROR)?.tx.len();
     above(
         &mut h,
         Command::Answer {
@@ -320,7 +320,7 @@ fn timed_pending_question_allows_one_answer_and_dead_names_have_no_effect() -> R
             fields: response()?,
         },
     );
-    assert!(h.slots.get(0).ok_or(code::INTERNAL_ERROR)?.tx.len() == written);
+    assert!(h.slots.first().ok_or(code::INTERNAL_ERROR)?.tx.len() == written);
     open(&mut h, 4);
     h.step(
         Time(100),
@@ -454,6 +454,139 @@ fn static_and_huffman_fields_are_decoded_and_dynamic_references_are_rejected() -
         4096,
     )?;
     assert!(decode(&dynamic, 4096).is_err());
+    Ok(())
+}
+
+#[test]
+fn cancellation_is_terminal_and_cannot_release_a_queued_finish() -> Result<(), u64> {
+    let mut h = machine(2)?;
+    open(&mut h, 0);
+    data(&mut h, 0, headers(&request()?)?);
+    Source::<Event<Vec<u8>>>::next(&mut h);
+    above(
+        &mut h,
+        Command::Answer {
+            stream: 0,
+            fields: response()?,
+        },
+    );
+    above(&mut h, Command::Finish { stream: 0 });
+    below(
+        &mut h,
+        QuicEvent::Reset {
+            stream: 0,
+            sending: false,
+            error: code::REQUEST_CANCELLED,
+        },
+    );
+    assert!(matches!(
+        Source::<Event<Vec<u8>>>::next(&mut h),
+        Some(Event::Reset { .. })
+    ));
+    below(
+        &mut h,
+        QuicEvent::Reset {
+            stream: 0,
+            sending: true,
+            error: code::REQUEST_CANCELLED,
+        },
+    );
+    assert!(Source::<Event<Vec<u8>>>::next(&mut h).is_none());
+    for command in drain(&mut h) {
+        assert!(!matches!(
+            command,
+            QuicCommand::Finish { .. } | QuicCommand::Write { .. }
+        ));
+    }
+    below(&mut h, QuicEvent::Closed { stream: 0 });
+    assert!(Source::<Event<Vec<u8>>>::next(&mut h).is_none());
+    assert!(h.find(0).is_none());
+    Ok(())
+}
+
+#[test]
+fn declared_response_lengths_bound_writes_and_must_be_met_before_finish() -> Result<(), u64> {
+    for oversized in [false, true] {
+        let mut h = machine(1)?;
+        open(&mut h, 0);
+        data(&mut h, 0, headers(&request()?)?);
+        Source::<Event<Vec<u8>>>::next(&mut h);
+        let mut fields = response()?;
+        fields.push(field(b"content-length", b"1")?);
+        above(&mut h, Command::Answer { stream: 0, fields });
+        below(
+            &mut h,
+            QuicEvent::Writable {
+                stream: 0,
+                more: 4096,
+            },
+        );
+        drain(&mut h);
+        assert!(matches!(
+            Source::<Event<Vec<u8>>>::next(&mut h),
+            Some(Event::Writable { .. })
+        ));
+        if oversized {
+            above(
+                &mut h,
+                Command::Write {
+                    stream: 0,
+                    bytes: Piece::new(alloc::vec![1, 2]),
+                },
+            );
+        } else {
+            above(&mut h, Command::Finish { stream: 0 });
+        }
+        assert!(matches!(
+            Source::<Event<Vec<u8>>>::next(&mut h),
+            Some(Event::Reset { .. })
+        ));
+        assert!(h.error.is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn peer_field_limit_refuses_only_the_response_that_exceeds_it() -> Result<(), u64> {
+    let mut h = machine(2)?;
+    open(&mut h, 2);
+    let setting = fictionet_protocols::http3::Setting {
+        id: integer(6)?,
+        value: integer(0)?,
+    };
+    let mut payload = Vec::new();
+    emit(
+        fictionet_protocols::http3::Setting::emitter(&setting, &[])
+            .or(Err(code::INTERNAL_ERROR))?,
+        &mut payload,
+        4096,
+    )?;
+    let mut control = alloc::vec![0];
+    frame(4, &payload, &mut control, 4096)?;
+    data(&mut h, 2, control);
+    open(&mut h, 0);
+    open(&mut h, 4);
+    data(&mut h, 0, headers(&request()?)?);
+    assert!(matches!(
+        Source::<Event<Vec<u8>>>::next(&mut h),
+        Some(Event::Request { .. })
+    ));
+    above(
+        &mut h,
+        Command::Answer {
+            stream: 0,
+            fields: response()?,
+        },
+    );
+    assert!(matches!(
+        Source::<Event<Vec<u8>>>::next(&mut h),
+        Some(Event::Reset { .. })
+    ));
+    let other = h
+        .slots
+        .get(h.find(4).ok_or(code::INTERNAL_ERROR)?)
+        .ok_or(code::INTERNAL_ERROR)?;
+    assert!(other.pending && other.state == State::Headers && h.error.is_none());
     Ok(())
 }
 
