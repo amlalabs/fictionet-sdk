@@ -16,6 +16,7 @@
 
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Span;
+use fictionet_codec::view::{Name as ViewName, Place, Show, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Layout, Parse, Scratch, layout};
 
 /// Why a DNS value cannot be read or written.
@@ -737,6 +738,85 @@ impl Parse for ReadMessage {
     }
 }
 
+impl Show for ReadName<'_> {
+    fn show<V: View>(&self, _found: &Name, place: Place<'_>, view: &mut V) {
+        view.field(ViewName::Is("name"), place.at, place.bytes(place.at));
+    }
+}
+
+impl Show for ReadMessage {
+    fn show<V: View>(&self, found: &Event, place: Place<'_>, view: &mut V) {
+        let (name, kind, class) = match found {
+            Event::Header(header) => {
+                Header::show(
+                    header,
+                    ViewName::Is("header"),
+                    place.at.start,
+                    place.input,
+                    view,
+                );
+                return;
+            }
+            Event::Question(question) => {
+                view.open(ViewName::Is("question"), place.at);
+                (question.name, question.kind, question.class)
+            }
+            Event::Record(section, record) => {
+                let section = match section {
+                    Section::Answer => "answer",
+                    Section::Authority => "authority",
+                    Section::Additional => "additional",
+                };
+                view.open(ViewName::Is(section), place.at);
+                (record.name, record.kind, record.class)
+            }
+        };
+        let name_span = Span {
+            start: place.at.start,
+            end: place.at.start.saturating_add(name.wire.len()),
+        };
+        view.field(ViewName::Is("name"), name_span, place.bytes(name_span));
+        let at = name_span.end;
+        for (name, from, to, value) in [
+            ("kind", 0, 2, u128::from(kind)),
+            ("class", 2, 4, u128::from(class)),
+        ] {
+            view.field(
+                ViewName::Is(name),
+                Span {
+                    start: at.saturating_add(from),
+                    end: at.saturating_add(to),
+                },
+                Value::Number(value),
+            );
+        }
+        if let Event::Record(_, record) = found {
+            view.field(
+                ViewName::Is("ttl"),
+                Span {
+                    start: at.saturating_add(4),
+                    end: at.saturating_add(8),
+                },
+                Value::Number(u128::from(record.ttl)),
+            );
+            view.field(
+                ViewName::Is("length"),
+                Span {
+                    start: at.saturating_add(8),
+                    end: at.saturating_add(10),
+                },
+                Value::Number(record.data.len() as u128),
+            );
+            let data = Span {
+                start: at.saturating_add(10),
+                end: place.at.end,
+            };
+            view.field(ViewName::Is("data"), data, place.bytes(data));
+        }
+        view.close();
+    }
+}
+
 enum Piece<'a> {
     Header([u8; 12]),
     Question([u8; 4]),
@@ -883,6 +963,160 @@ mod tests {
     use hickory_proto::op::{Header as OtherHeader, Message as OtherMessage, Query};
     use hickory_proto::rr::{RData, Record as OtherRecord};
     use hickory_proto::serialize::binary::{BinDecodable, BinDecoder};
+    use std::string::String;
+    use std::vec::Vec;
+
+    #[test]
+    fn packet_views_name_every_message_field_at_the_independent_decoders_boundaries()
+    -> Result<(), Error> {
+        use crate::drive::{Kept, Tree};
+        use fictionet_codec::view::{Print, read};
+        use hickory_proto::op::OpCode;
+        use hickory_proto::rr::{Name as OtherName, RecordType, rdata};
+
+        let name = OtherName::from_ascii("www.example.test.").map_err(|_| Error::Name)?;
+        let mut message = OtherMessage::response(0x1234, OpCode::Query);
+        message
+            .queries
+            .push(Query::query(name.clone(), RecordType::A));
+        let record =
+            OtherRecord::from_rdata(name.clone(), 300, RData::A(rdata::A::new(192, 0, 2, 7)));
+        message.answers.push(record.clone());
+        message.authorities.push(record.clone());
+        message.additionals.push(record);
+        let encoded = message.to_vec().map_err(|_| Error::Rdata)?;
+
+        for base in [0usize, 7] {
+            let mut wire = vec![0; base];
+            wire.extend_from_slice(&encoded);
+            let mut tree = Tree::default();
+            assert_eq!(
+                read(&mut Message::parser(), &wire, base, &mut tree)?,
+                wire.len()
+            );
+            tree.closed();
+            tree.covers(Span {
+                start: base,
+                end: wire.len(),
+            });
+            let mut decoder = BinDecoder::new(&encoded);
+            OtherHeader::read(&mut decoder).map_err(|_| Error::Rdata)?;
+            let mut expected = Vec::new();
+            for (index, field) in [
+                "id",
+                "flags",
+                "questions",
+                "answers",
+                "authorities",
+                "additionals",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                expected.push((
+                    [ViewName::Is("header"), ViewName::Is(field)],
+                    Span {
+                        start: base + index * 2,
+                        end: base + (index + 1) * 2,
+                    },
+                ));
+            }
+            let mut compressed = false;
+            for section in ["question", "answer", "authority", "additional"] {
+                let start = decoder.index();
+                let mut name_decoder =
+                    decoder.clone(u16::try_from(start).map_err(|_| Error::Length)?);
+                let decoded_name = OtherName::read(&mut name_decoder).map_err(|_| Error::Name)?;
+                let name_end = name_decoder.index();
+                if section == "question" {
+                    Query::read(&mut decoder).map_err(|_| Error::Rdata)?;
+                } else {
+                    OtherRecord::read(&mut decoder).map_err(|_| Error::Rdata)?;
+                }
+                let end = decoder.index();
+                compressed |= name_end - start < decoded_name.len();
+                let fields = if section == "question" {
+                    vec![
+                        ("name", start, name_end),
+                        ("kind", name_end, name_end + 2),
+                        ("class", name_end + 2, end),
+                    ]
+                } else {
+                    vec![
+                        ("name", start, name_end),
+                        ("kind", name_end, name_end + 2),
+                        ("class", name_end + 2, name_end + 4),
+                        ("ttl", name_end + 4, name_end + 8),
+                        ("length", name_end + 8, name_end + 10),
+                        ("data", name_end + 10, end),
+                    ]
+                };
+                for (field, from, to) in fields {
+                    expected.push((
+                        [ViewName::Is(section), ViewName::Is(field)],
+                        Span {
+                            start: base + from,
+                            end: base + to,
+                        },
+                    ));
+                }
+
+                let mut name_view = Tree::default();
+                let prefix = encoded.get(..start).ok_or(Flaw::Span)?;
+                assert_eq!(
+                    read(
+                        &mut Name::parser(prefix),
+                        &wire,
+                        base + start,
+                        &mut name_view
+                    )?,
+                    base + name_end
+                );
+                name_view.closed();
+                assert_eq!(name_view.leaves.len(), 1);
+                let leaf = name_view.leaves.first().ok_or(Flaw::Span)?;
+                assert_eq!(leaf.path, [ViewName::Is("name")]);
+                assert_eq!(
+                    leaf.span,
+                    Span {
+                        start: base + start,
+                        end: base + name_end
+                    }
+                );
+                assert_eq!(
+                    leaf.value,
+                    Kept::Bytes(encoded.get(start..name_end).ok_or(Flaw::Span)?.to_vec())
+                );
+                let (used, found) =
+                    Name::parser(prefix).feed(encoded.get(start..).ok_or(Flaw::Span)?)?;
+                let found = found.found().ok_or(Flaw::Cut)?;
+                assert_eq!(used, name_end - start);
+                assert_eq!(
+                    found.labels(&encoded)?.collect::<Vec<_>>(),
+                    decoded_name.iter().collect::<Vec<_>>()
+                );
+            }
+            assert!(compressed);
+            assert!(decoder.is_empty());
+            assert_eq!(tree.leaves.len(), expected.len());
+            for (leaf, (path, span)) in tree.leaves.iter().zip(expected) {
+                assert_eq!(leaf.path, path);
+                assert_eq!(leaf.span, span);
+                let bytes = span.of(&wire).ok_or(Flaw::Span)?;
+                match &leaf.value {
+                    Kept::Number(value) => assert_eq!(
+                        *value,
+                        bytes.iter().fold(0u128, |n, b| n << 8 | u128::from(*b))
+                    ),
+                    value => assert_eq!(*value, Kept::Bytes(bytes.to_vec())),
+                }
+            }
+            let mut print = Print::new(String::new());
+            read(&mut Message::parser(), &wire, base, &mut print)?;
+            println!("{}", print.finish().map_err(|_| Error::Length)?);
+        }
+        Ok(())
+    }
 
     struct Fields {
         bytes: Vec<u8>,

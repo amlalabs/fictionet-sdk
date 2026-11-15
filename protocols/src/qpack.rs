@@ -1895,6 +1895,7 @@ impl<const CAP: usize> Show for FieldSection<CAP> {
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
+    use std::vec::Vec;
 
     use fictionet_codec::parse::Span;
 

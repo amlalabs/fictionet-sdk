@@ -200,6 +200,7 @@ impl Emit for PutChunk<'_> {
 #[cfg(test)]
 pub(super) mod tests {
     use fictionet_codec::emit::PutBytes;
+    use std::vec::Vec;
 
     use super::*;
     use crate::drive::{Varied, emit_in};

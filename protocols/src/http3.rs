@@ -1200,6 +1200,7 @@ mod tests {
     use super::*;
     use crate::drive::{self, Token, Tree};
     use core::fmt::Debug;
+    use std::vec::Vec;
 
     fn integer(value: u64) -> VarInt {
         VarInt::new(value).unwrap()

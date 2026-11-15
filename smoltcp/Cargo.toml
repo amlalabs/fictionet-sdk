@@ -13,7 +13,6 @@ unsafe_code = "forbid"
 
 [dependencies]
 byteorder = { version = "1.0", default-features = false }
-fictionet-buf = { path = "../buf", features = ["entropy"] }
 fictionet-core = { path = "../core" }
 
 [dev-dependencies]
