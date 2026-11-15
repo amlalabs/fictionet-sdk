@@ -14,6 +14,8 @@ use crate::wire::{
 };
 
 mod reno;
+#[cfg(test)]
+mod tests;
 
 /// Error returned by [`Socket::listen`]
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -949,9 +951,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         if self.heed(verdict) {
             return;
         }
+        let after = self.assembler.iter_data().last().map_or(0, |(_, end)| end);
+        let mut later = vec![0; after];
+        self.rx_buffer.read_unallocated(0, &mut later);
         self.rx_buffer.clear();
         let wrote = self.rx_buffer.write_unallocated(0, &data);
-        debug_assert_eq!(wrote, data.len());
+        if wrote != data.len() || self.rx_buffer.write_unallocated(data.len(), &later) != later.len() {
+            self.heed(Verdict::Reset(Vec::new()));
+            return;
+        }
         let verdict = self.arrived(TcpSeqNumber(seq as i32), data.len());
         self.heed(verdict);
     }
@@ -1012,9 +1020,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             let mut later = vec![0; after];
             self.rx_buffer.read_unallocated(contiguous, &mut later);
             let wrote = self.rx_buffer.write_unallocated(0, &kept);
-            debug_assert_eq!(wrote, kept.len());
+            if wrote != kept.len() { return Verdict::Reset(Vec::new()); }
             let wrote = self.rx_buffer.write_unallocated(kept.len(), &later);
-            debug_assert_eq!(wrote, later.len());
+            if wrote != later.len() { return Verdict::Reset(Vec::new()); }
             self.remote_seq_no += contiguous;
             self.remote_seq_no = self.remote_seq_no - kept.len();
         }
@@ -1036,8 +1044,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         if self.heed(verdict) || ready.is_empty() { return; }
         let mut later = vec![0; after];
         self.rx_buffer.read_unallocated(0, &mut later);
-        self.rx_buffer.write_unallocated(ready.len(), &later);
-        self.rx_buffer.write_unallocated(0, &ready);
+        if self.rx_buffer.write_unallocated(ready.len(), &later) != later.len()
+            || self.rx_buffer.write_unallocated(0, &ready) != ready.len() {
+            self.heed(Verdict::Reset(Vec::new()));
+            return;
+        }
         self.rx_buffer.enqueue_unallocated(ready.len());
         self.remote_seq_no = self.remote_seq_no - ready.len();
     }
@@ -1882,7 +1893,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         repr: &TcpRepr,
         options: &[u8],
     ) -> Option<(IpRepr, TcpRepr<'static>)> {
-        debug_assert!(self.accepts(cx, ip_repr, repr));
+        if !self.accepts(cx, ip_repr, repr) { return None; }
 
         if self.settings.repeat_syn_ack
             && self.state == State::SynReceived
@@ -2278,6 +2289,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         }
 
         let assembler_was_empty = self.assembler.is_empty();
+        let retained = self.assembler.clone();
 
         // Try adding payload octets to the assembler.
         let Ok(contig_len) = self
@@ -2294,8 +2306,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         };
 
         // Place payload octets into the buffer.
-        let len_written = self.rx_buffer.write_unallocated(payload_offset, payload);
-        debug_assert!(len_written == payload_len);
+        if !self.retain_payload(payload_offset, payload, &retained) {
+            self.assembler = retained;
+            return Some(self.ack_reply(cx, ip_repr, repr));
+        }
 
         if fin_taken {
             self.receive_fin(cx.now());
@@ -2341,6 +2355,21 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         } else {
             None
         }
+    }
+
+    fn retain_payload(&mut self, offset: usize, payload: &[u8], retained: &Assembler) -> bool {
+        let Some(end) = offset.checked_add(payload.len()) else { return false; };
+        let mut cursor = offset;
+        for (start, next) in retained.iter_data().chain(core::iter::once((end, end))) {
+            let until = start.min(end);
+            if cursor < until {
+                let Some(bytes) = payload.get(cursor - offset..until - offset) else { return false; };
+                if self.rx_buffer.write_unallocated(cursor, bytes) != bytes.len() { return false; }
+            }
+            cursor = cursor.max(next).min(end);
+            if cursor == end { break; }
+        }
+        true
     }
 
     /// Consumes the FIN's sequence number once all preceding text has
