@@ -18,7 +18,170 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 2048
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_protocols
+
+/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u64}::try_from]:
+    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 562:4-562:48
+    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from]
+    Visibility: public -/
+@[rust_fun
+  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from"]
+def U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
+  (value : Std.Usize) :
+  Result (core.result.Result Std.U64 core.num.error.TryFromIntError)
+  := do
+  let i ← lift (UScalar.cast .U64 value)
+  ok (core.result.Result.Ok i)
+
+/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for usize}::try_from]:
+    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 571:4-571:52
+    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from]
+    Visibility: public -/
+@[rust_fun
+  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from"]
+def Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
+  (value : Std.U64) :
+  Result (core.result.Result Std.Usize core.num.error.TryFromIntError)
+  := do
+  let i ← lift (UScalar.cast .Usize value)
+  ok (core.result.Result.Ok i)
+
+/-- [core::option::{core::option::Option<T>}::and_then]:
+    Source: '/rustc/library/core/src/option.rs', lines 1539:4-1541:61
+    Name pattern: [core::option::{core::option::Option<@T>}::and_then]
+    Visibility: public -/
+@[rust_fun "core::option::{core::option::Option<@T>}::and_then"]
+def core.option.Option.and_then
+  {T : Type _} {U : Type _} {F : Type _} (opsfunctionFnOnceFTupleTOptionInst :
+  core.ops.function.FnOnce F T (Option U)) (self : Option T) (f : F) :
+  Result (Option U)
+  := do
+  let (o, b) ←
+    match self with
+    | none => ok (none, true)
+    | some x =>
+      do
+      let o1 ← opsfunctionFnOnceFTupleTOptionInst.call_once f x
+      ok (o1, false)
+  if b
+  then ok o
+  else ok o
+
+/-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
+    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
+    Visibility: public -/
+@[rust_fun
+  "core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch"]
+def core.option.Option.Insts.CoreOpsTry_traitTry.branch
+  {T : Type _} (self : Option T) :
+  Result (core.ops.control_flow.ControlFlow (Option Never) T)
+  := do
+  match self with
+  | none => ok (core.ops.control_flow.ControlFlow.Break none)
+  | some v => ok (core.ops.control_flow.ControlFlow.Continue v)
+
+/-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
+    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
+    Visibility: public -/
+@[rust_fun
+  "core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual"]
+def
+  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+  (T : Type _) (residual : Option Never) : Result (Option T) := do
+  match residual with
+  | none => ok none
+  | some _ => fail panic
+
+/-- [core::result::{core::result::Result<T, E>}::ok]:
+    Source: '/rustc/library/core/src/result.rs', lines 709:4-712:28
+    Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
+    Visibility: public -/
+@[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
+axiom core.result.Result.ok
+  {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
+
+/-- [alloc::collections::TryReserveError]
+    Source: '/rustc/library/alloc/src/collections/mod.rs', lines 71:0-71:26
+    Name pattern: [alloc::collections::TryReserveError]
+    Visibility: public -/
+@[rust_type "alloc::collections::TryReserveError"]
+axiom alloc.collections.TryReserveError : Type
+
+/-- [alloc::collections::vec_deque::VecDeque]
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 104:0-107:1
+    Name pattern: [alloc::collections::vec_deque::VecDeque]
+    Visibility: public -/
+@[rust_type "alloc::collections::vec_deque::VecDeque"]
+axiom alloc.collections.vec_deque.VecDeque (T : Type _) (A : Type _) : Type
+
+/-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::get]:
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 996:4-996:49
+    Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::get]
+    Visibility: public -/
+@[rust_fun
+  "alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::get"]
+axiom alloc.collections.vec_deque.VecDeque.get
+  {T : Type _} {A : Type _} :
+  alloc.collections.vec_deque.VecDeque T A → Std.Usize → Result (Option T)
+
+/-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::try_reserve]:
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 1243:4-1243:83
+    Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::try_reserve]
+    Visibility: public -/
+@[rust_fun
+  "alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::try_reserve"]
+axiom alloc.collections.vec_deque.VecDeque.try_reserve
+  {T : Type _} {A : Type _} :
+  alloc.collections.vec_deque.VecDeque T A → Std.Usize → Result
+    ((core.result.Result Unit alloc.collections.TryReserveError) ×
+    (alloc.collections.vec_deque.VecDeque T A))
+
+/-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::len]:
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 1808:4-1808:30
+    Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::len]
+    Visibility: public -/
+@[rust_fun
+  "alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::len"]
+axiom alloc.collections.vec_deque.VecDeque.len
+  {T : Type _} {A : Type _} :
+  alloc.collections.vec_deque.VecDeque T A → Result Std.Usize
+
+/-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::pop_front]:
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 2242:4-2242:44
+    Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::pop_front]
+    Visibility: public -/
+@[rust_fun
+  "alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::pop_front"]
+axiom alloc.collections.vec_deque.VecDeque.pop_front
+  {T : Type _} {A : Type _} :
+  alloc.collections.vec_deque.VecDeque T A → Result ((Option T) ×
+    (alloc.collections.vec_deque.VecDeque T A))
+
+/-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::push_back]:
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 2385:4-2385:41
+    Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::push_back]
+    Visibility: public -/
+@[rust_fun
+  "alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::push_back"]
+axiom alloc.collections.vec_deque.VecDeque.push_back
+  {T : Type _} {A : Type _} :
+  alloc.collections.vec_deque.VecDeque T A → T → Result
+    (alloc.collections.vec_deque.VecDeque T A)
+
+/-- [alloc::vec::{alloc::vec::Vec<T>}::try_reserve_exact]:
+    Source: '/rustc/library/alloc/src/vec/mod.rs', lines 1578:4-1578:89
+    Name pattern: [alloc::vec::{alloc::vec::Vec<@T>}::try_reserve_exact]
+    Visibility: public -/
+@[rust_fun "alloc::vec::{alloc::vec::Vec<@T>}::try_reserve_exact"]
+axiom alloc.vec.Vec.try_reserve_exact
+  {T : Type _} (A : Type _) :
+  alloc.vec.Vec T → Std.Usize → Result ((core.result.Result Unit
+    alloc.collections.TryReserveError) × (alloc.vec.Vec T))
 
 /-- [fictionet_codec::error::Flaw]
     Source: 'codec/src/error.rs', lines 26:0-26:13
@@ -44,6 +207,24 @@ inductive fictionet_codec.parse.Fed (T : Type _) where
 | More : T → fictionet_codec.parse.Fed T
 | Last : T → fictionet_codec.parse.Fed T
 
+/-- [fictionet_codec::parse::Span]
+    Source: 'codec/src/parse.rs', lines 44:0-44:15
+    Name pattern: [fictionet_codec::parse::Span]
+    Visibility: public -/
+@[rust_type "fictionet_codec::parse::Span"]
+structure fictionet_codec.parse.Span where
+  start : Std.Usize
+  «end» : Std.Usize
+
+/-- [fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY]
+    Source: 'codec/src/parse.rs', lines 50:4-50:25
+    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY]
+    Visibility: public -/
+@[global_simps, irreducible, rust_const
+  "fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY"]
+def fictionet_codec.parse.Span.EMPTY : fictionet_codec.parse.Span :=
+  { start := 0#usize, «end» := 0#usize }
+
 /-- [fictionet_core::Time]
     Source: 'core/src/lib.rs', lines 16:0-16:15
     Name pattern: [fictionet_core::Time]
@@ -68,6 +249,71 @@ structure fictionet_core.SM (Self : Type _) (T : Type _) where
   step : forall {I : Type} (SourceInst : fictionet_core.Source I T), Self →
     fictionet_core.Time → I → Result ((Option fictionet_core.Time) × Self
     × I)
+
+/-- [fictionet_protocols::hpack::Literal]
+    Source: 'protocols/src/hpack.rs', lines 117:0-120:1
+    Visibility: public -/
+structure hpack.Literal where
+  value : fictionet_codec.parse.Span
+  huffman : Bool
+
+/-- [fictionet_protocols::quic::MAX_VARINT]
+    Source: 'protocols/src/quic.rs', lines 17:0-17:42
+    Visibility: public -/
+@[global_simps, irreducible]
+def quic.MAX_VARINT : Result Std.U64 := do let i ← 1#u64 <<< 62#i32
+                                           i - 1#u64
+
+/-- [fictionet_protocols::http3::MAX_VARINT]
+    Source: 'protocols/src/http3.rs', lines 22:0-22:52
+    Visibility: public -/
+@[global_simps, irreducible]
+def http3.MAX_VARINT : Result Std.U64 := quic.MAX_VARINT
+
+/-- [fictionet_protocols::http3::is_reserved]:
+    Source: 'protocols/src/http3.rs', lines 94:0-96:1
+    Visibility: public -/
+def http3.is_reserved (value : Std.U64) : Result Bool := do
+  if value >= 33#u64
+  then
+    let i ← http3.MAX_VARINT
+    if value <= i
+    then let i1 ← value - 33#u64
+         core.num.U64.is_multiple_of i1 31#u64
+    else ok false
+  else ok false
+
+/-- [fictionet_protocols::http3::allowed_kind]:
+    Source: 'protocols/src/http3.rs', lines 98:0-100:1 -/
+def http3.allowed_kind (kind : Std.U64) : Result Bool := do
+  let b ←
+    match kind with
+    | 2#uscalar => ok true
+    | 6#uscalar => ok true
+    | 8#uscalar => ok true
+    | 9#uscalar => ok true
+    | _ => ok false
+  ok (¬ b)
+
+/-- [fictionet_protocols::huffman::Error]
+    Source: 'protocols/src/huffman.rs', lines 8:0-11:1
+    Visibility: public -/
+@[discriminant isize]
+inductive huffman.Error where
+| Code : huffman.Error
+| Padding : huffman.Error
+
+/-- [fictionet_protocols::huffman::Decode]
+    Source: 'protocols/src/huffman.rs', lines 93:0-101:1
+    Visibility: public -/
+structure huffman.Decode where
+  code : Std.U32
+  len : Std.U8
+  bits : Std.U8
+  pending : Std.U8
+  out : Option (core.result.Result Std.U8 huffman.Error)
+  failed : Bool
+  ended : Bool
 
 /-- [fictionet_protocols::prefix_int::MAX_BYTES]
     Source: 'protocols/src/prefix_int.rs', lines 9:0-9:32
@@ -454,12 +700,745 @@ def prefix_int.PutInteger.next
         ok (some i, { first := o1, rest := none })
   | some _ => ok (o, { self with first := o1 })
 
-/-- [fictionet_protocols::quic::MAX_VARINT]
-    Source: 'protocols/src/quic.rs', lines 17:0-17:42
+/-- [fictionet_protocols::qpack::ENTRY_OVERHEAD]
+    Source: 'protocols/src/qpack.rs', lines 16:0-16:35
     Visibility: public -/
-@[global_simps, irreducible]
-def quic.MAX_VARINT : Result Std.U64 := do let i ← 1#u64 <<< 62#i32
-                                           i - 1#u64
+@[global_simps, irreducible] def qpack.ENTRY_OVERHEAD : Std.U64 := 32#u64
+
+/-- [fictionet_protocols::qpack::Error]
+    Source: 'protocols/src/qpack.rs', lines 171:0-201:1
+    Visibility: public -/
+@[discriminant isize]
+inductive qpack.Error where
+| Cut : qpack.Error
+| Integer : qpack.Error
+| TooLong : qpack.Error
+| Huffman : qpack.Error
+| StaticIndex : Std.U64 → qpack.Error
+| DynamicIndex : Std.U64 → qpack.Error
+| InsertCount : qpack.Error
+| Base : qpack.Error
+| Capacity : Std.U64 → qpack.Error
+| EntryTooLarge : qpack.Error
+| ZeroIncrement : qpack.Error
+| Text : qpack.Error
+| Memory : qpack.Error
+
+/-- [fictionet_protocols::qpack::Words]
+    Source: 'protocols/src/qpack.rs', lines 246:0-257:1 -/
+structure qpack.Words where
+  length : prefix_int.Integer
+  decode : huffman.Decode
+  coded : Bool
+  body : Bool
+  left : Std.U64
+  start : Std.Usize
+  used : Std.Usize
+  «prefix» : Std.U8
+  done : Bool
+  out : Option (core.result.Result (fictionet_codec.parse.Fed hpack.Literal)
+    qpack.Error)
+
+/-- [fictionet_protocols::qpack::Prefix]
+    Source: 'protocols/src/qpack.rs', lines 689:0-697:1
+    Visibility: public -/
+structure qpack.Prefix where
+  insert_count : Std.U64
+  sign : Bool
+  delta_base : Std.U64
+
+/-- [fictionet_protocols::qpack::Base]
+    Source: 'protocols/src/qpack.rs', lines 702:0-708:1
+    Visibility: public -/
+structure qpack.Base where
+  required : Std.U64
+  base : Std.U64
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Prefix}::base::{closure}]
+    Source: 'protocols/src/qpack.rs', lines 744:26-744:52 -/
+@[reducible]
+def qpack.Prefix.base.closure := Unit
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Prefix}::base::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Prefix}::base::{closure}}::call_once]:
+    Source: 'protocols/src/qpack.rs', lines 744:26-744:52 -/
+def
+  qpack.Prefix.base.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+  (c : qpack.Prefix.base.closure) (tupled_args : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  ok (U64.checked_sub tupled_args 1#u64)
+
+/-- Trait implementation: [fictionet_protocols::qpack::{fictionet_protocols::qpack::Prefix}::base::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Prefix}::base::{closure}}]
+    Source: 'protocols/src/qpack.rs', lines 744:26-744:52 -/
+@[reducible]
+def qpack.Prefix.base.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 :
+  core.ops.function.FnOnce qpack.Prefix.base.closure Std.U64 (Option Std.U64)
+  := {
+  call_once :=
+    qpack.Prefix.base.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+}
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Prefix}::base]:
+    Source: 'protocols/src/qpack.rs', lines 714:4-752:5
+    Visibility: public -/
+def qpack.Prefix.base
+  (self : qpack.Prefix) (max_entries : Std.U64) (inserted : Std.U64) :
+  Result (core.result.Result qpack.Base qpack.Error)
+  := do
+  if self.insert_count = 0#u64
+  then
+    let base ←
+      if self.sign
+      then
+        do
+        let o ← lift (U64.checked_sub 0#u64 self.delta_base)
+        core.option.Option.and_then
+          qpack.Prefix.base.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64
+          o ()
+      else ok (U64.checked_add 0#u64 self.delta_base)
+    let r ← core.option.Option.ok_or base qpack.Error.Base
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      ok (core.result.Result.Ok { required := 0#u64, base := val })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        qpack.Base (core.convert.FromSame qpack.Error) residual
+  else
+    let o ← lift (U64.checked_mul max_entries 2#u64)
+    let r ← core.option.Option.ok_or o qpack.Error.InsertCount
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      if self.insert_count > val
+      then ok (core.result.Result.Err qpack.Error.InsertCount)
+      else
+        let o1 ← lift (U64.checked_add inserted max_entries)
+        let r1 ← core.option.Option.ok_or o1 qpack.Error.InsertCount
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let o2 ← lift (U64.checked_div val1 val)
+          let r2 ← core.option.Option.ok_or o2 qpack.Error.InsertCount
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue val2 =>
+            let o3 ← lift (U64.checked_mul val2 val)
+            let r3 ← core.option.Option.ok_or o3 qpack.Error.InsertCount
+            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue val3 =>
+              let i ←
+                lift (core.num.U64.saturating_sub self.insert_count 1#u64)
+              let o4 ← lift (U64.checked_add val3 i)
+              let r4 ← core.option.Option.ok_or o4 qpack.Error.InsertCount
+              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue val4 =>
+                if val4 > val1
+                then
+                  if val4 <= val
+                  then ok (core.result.Result.Err qpack.Error.InsertCount)
+                  else
+                    let required ←
+                      lift (core.num.U64.saturating_sub val4 val)
+                    if required = 0#u64
+                    then ok (core.result.Result.Err qpack.Error.InsertCount)
+                    else
+                      let base ←
+                        if self.sign
+                        then
+                          do
+                          let o5 ←
+                            lift (U64.checked_sub required self.delta_base)
+                          core.option.Option.and_then
+                            qpack.Prefix.base.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64
+                            o5 ()
+                        else ok (U64.checked_add required self.delta_base)
+                      let r5 ← core.option.Option.ok_or base qpack.Error.Base
+                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+                      match cf5 with
+                      | core.ops.control_flow.ControlFlow.Continue val5 =>
+                        ok (core.result.Result.Ok { required, base := val5 })
+                      | core.ops.control_flow.ControlFlow.Break residual =>
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                          qpack.Base (core.convert.FromSame qpack.Error)
+                          residual
+                else
+                  if val4 = 0#u64
+                  then ok (core.result.Result.Err qpack.Error.InsertCount)
+                  else
+                    let base ←
+                      if self.sign
+                      then
+                        do
+                        let o5 ← lift (U64.checked_sub val4 self.delta_base)
+                        core.option.Option.and_then
+                          qpack.Prefix.base.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64
+                          o5 ()
+                      else ok (U64.checked_add val4 self.delta_base)
+                    let r5 ← core.option.Option.ok_or base qpack.Error.Base
+                    let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+                    match cf5 with
+                    | core.ops.control_flow.ControlFlow.Continue val5 =>
+                      ok (core.result.Result.Ok
+                        { required := val4, base := val5 })
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        qpack.Base (core.convert.FromSame qpack.Error) residual
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  qpack.Base (core.convert.FromSame qpack.Error) residual
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                qpack.Base (core.convert.FromSame qpack.Error) residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              qpack.Base (core.convert.FromSame qpack.Error) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            qpack.Base (core.convert.FromSame qpack.Error) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        qpack.Base (core.convert.FromSame qpack.Error) residual
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Prefix}::of]:
+    Source: 'protocols/src/qpack.rs', lines 756:4-776:5
+    Visibility: public -/
+def qpack.Prefix.of
+  («at» : qpack.Base) (max_entries : Std.U64) :
+  Result (core.result.Result qpack.Prefix qpack.Error)
+  := do
+  if «at».required = 0#u64
+  then
+    let o ← lift (U64.checked_sub «at».base «at».required)
+    match o with
+    | none =>
+      let i ← lift (core.num.U64.saturating_sub «at».required «at».base)
+      let i1 ← lift (core.num.U64.saturating_sub i 1#u64)
+      ok (core.result.Result.Ok
+        { insert_count := 0#u64, sign := true, delta_base := i1 })
+    | some delta_base =>
+      ok (core.result.Result.Ok
+        { insert_count := 0#u64, sign := false, delta_base })
+  else
+    let o ← lift (U64.checked_mul max_entries 2#u64)
+    let r ← core.option.Option.ok_or o qpack.Error.InsertCount
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let o1 ← lift (U64.checked_rem «at».required val)
+      let r1 ← core.option.Option.ok_or o1 qpack.Error.InsertCount
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let insert_count ← lift (core.num.U64.saturating_add val1 1#u64)
+        let o2 ← lift (U64.checked_sub «at».base «at».required)
+        match o2 with
+        | none =>
+          let i ←
+            lift (core.num.U64.saturating_sub «at».required «at».base)
+          let i1 ← lift (core.num.U64.saturating_sub i 1#u64)
+          ok (core.result.Result.Ok
+            { insert_count, sign := true, delta_base := i1 })
+        | some delta_base =>
+          ok (core.result.Result.Ok
+            { insert_count, sign := false, delta_base })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          qpack.Prefix (core.convert.FromSame qpack.Error) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        qpack.Prefix (core.convert.FromSame qpack.Error) residual
+
+/-- [fictionet_protocols::qpack::Section]
+    Source: 'protocols/src/qpack.rs', lines 783:0-829:1
+    Visibility: public -/
+@[discriminant isize]
+inductive qpack.Section where
+| Prefix : qpack.Prefix → qpack.Section
+| Indexed : Bool → Std.U64 → qpack.Section
+| IndexedPostBase : Std.U64 → qpack.Section
+| LiteralWithNameRef :
+  Bool →
+  Bool →
+  Std.U64 →
+  hpack.Literal →
+  qpack.Section
+| LiteralWithPostBaseName :
+  Bool →
+  Std.U64 →
+  hpack.Literal →
+  qpack.Section
+| LiteralWithLiteralName :
+  Bool →
+  hpack.Literal →
+  hpack.Literal →
+  qpack.Section
+| End : qpack.Section
+
+/-- [fictionet_protocols::qpack::Kind]
+    Source: 'protocols/src/qpack.rs', lines 833:0-848:1 -/
+@[discriminant isize]
+inductive qpack.Kind where
+| Indexed : Bool → qpack.Kind
+| PostBase : qpack.Kind
+| NameRef : Bool → Bool → qpack.Kind
+| PostBaseName : Bool → qpack.Kind
+| LiteralName : Bool → qpack.Kind
+
+/-- [fictionet_protocols::qpack::Reading]
+    Source: 'protocols/src/qpack.rs', lines 852:0-873:1 -/
+@[discriminant isize]
+inductive qpack.Reading where
+| Start : qpack.Reading
+| Count : qpack.Reading
+| Sign : qpack.Reading
+| Delta : qpack.Reading
+| Line : qpack.Reading
+| Index : qpack.Reading
+| Name : qpack.Reading
+| ValueStart : qpack.Reading
+| Value : qpack.Reading
+| Given : qpack.Reading
+
+/-- [fictionet_protocols::qpack::FieldSection]
+    Source: 'protocols/src/qpack.rs', lines 876:0-888:1
+    Visibility: public -/
+structure qpack.FieldSection where
+  words : qpack.Words
+  number : prefix_int.Integer
+  state : qpack.Reading
+  kind : qpack.Kind
+  insert_count : Std.U64
+  sign : Bool
+  index : Std.U64
+  «name» : Option hpack.Literal
+  used : Std.Usize
+  word_start : Std.Usize
+  out : Option (core.result.Result (fictionet_codec.parse.Fed qpack.Section)
+    qpack.Error)
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::FieldSection}::kind]:
+    Source: 'protocols/src/qpack.rs', lines 907:4-930:5 -/
+def qpack.FieldSection.impl.kind
+  (first : Std.U8) : Result (qpack.Kind × Std.U8) := do
+  let i ← lift (first &&& 64#u8)
+  let i1 ← lift (first &&& 128#u8)
+  if i1 != 0#u8
+  then ok (qpack.Kind.Indexed (i != 0#u8), 6#u8)
+  else
+    let i2 ← lift (first &&& 64#u8)
+    if i2 != 0#u8
+    then
+      let i3 ← lift (first &&& 32#u8)
+      let i4 ← lift (first &&& 16#u8)
+      ok (qpack.Kind.NameRef (i3 != 0#u8) (i4 != 0#u8), 4#u8)
+    else
+      let i3 ← lift (first &&& 32#u8)
+      if i3 != 0#u8
+      then
+        let i4 ← lift (first &&& 16#u8)
+        ok (qpack.Kind.LiteralName (i4 != 0#u8), 3#u8)
+      else
+        let i4 ← lift (first &&& 16#u8)
+        if i4 != 0#u8
+        then ok (qpack.Kind.PostBase, 4#u8)
+        else
+          let i5 ← lift (first &&& 8#u8)
+          ok (qpack.Kind.PostBaseName (i5 != 0#u8), 3#u8)
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::FieldSection}::line]:
+    Source: 'protocols/src/qpack.rs', lines 933:4-969:5 -/
+def qpack.FieldSection.line
+  (self : qpack.FieldSection) (value : hpack.Literal) :
+  Result qpack.Section
+  := do
+  match self.kind with
+  | qpack.Kind.Indexed is_static =>
+    ok (qpack.Section.Indexed is_static self.index)
+  | qpack.Kind.PostBase => ok (qpack.Section.IndexedPostBase self.index)
+  | qpack.Kind.NameRef never_indexed is_static =>
+    ok (qpack.Section.LiteralWithNameRef never_indexed is_static self.index
+      value)
+  | qpack.Kind.PostBaseName never_indexed =>
+    ok (qpack.Section.LiteralWithPostBaseName never_indexed self.index value)
+  | qpack.Kind.LiteralName never_indexed =>
+    match self.name with
+    | none =>
+      ok (qpack.Section.LiteralWithLiteralName never_indexed
+        { value := fictionet_codec.parse.Span.EMPTY, huffman := false } value)
+    | some «name» =>
+      ok (qpack.Section.LiteralWithLiteralName never_indexed «name» value)
+
+/-- [fictionet_protocols::qpack::Slot]
+    Source: 'protocols/src/qpack.rs', lines 1361:0-1364:1 -/
+structure qpack.Slot where
+  «name» : alloc.vec.Vec Std.U8
+  value : alloc.vec.Vec Std.U8
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure#2}]
+    Source: 'protocols/src/qpack.rs', lines 1386:21-1386:38 -/
+@[reducible]
+def qpack.Slot.new.closure_2 := Unit
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure#2}}::call_once]:
+    Source: 'protocols/src/qpack.rs', lines 1386:21-1386:38 -/
+def
+  qpack.Slot.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
+  (c : qpack.Slot.new.closure_2)
+  (tupled_args : alloc.collections.TryReserveError) :
+  Result qpack.Error
+  := do
+  ok qpack.Error.Memory
+
+/-- Trait implementation: [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure#2}}]
+    Source: 'protocols/src/qpack.rs', lines 1386:21-1386:38 -/
+@[reducible]
+def
+  qpack.Slot.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
+  : core.ops.function.FnOnce qpack.Slot.new.closure_2
+  alloc.collections.TryReserveError qpack.Error := {
+  call_once :=
+    qpack.Slot.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
+}
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure#1}]
+    Source: 'protocols/src/qpack.rs', lines 1383:21-1383:38 -/
+@[reducible]
+def qpack.Slot.new.closure_1 := Unit
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure#1}}::call_once]:
+    Source: 'protocols/src/qpack.rs', lines 1383:21-1383:38 -/
+def
+  qpack.Slot.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
+  (c : qpack.Slot.new.closure_1)
+  (tupled_args : alloc.collections.TryReserveError) :
+  Result qpack.Error
+  := do
+  ok qpack.Error.Memory
+
+/-- Trait implementation: [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure#1}}]
+    Source: 'protocols/src/qpack.rs', lines 1383:21-1383:38 -/
+@[reducible]
+def
+  qpack.Slot.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
+  : core.ops.function.FnOnce qpack.Slot.new.closure_1
+  alloc.collections.TryReserveError qpack.Error := {
+  call_once :=
+    qpack.Slot.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
+}
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}]
+    Source: 'protocols/src/qpack.rs', lines 1374:22-1374:63 -/
+@[reducible]
+def qpack.Slot.new.closure := Unit
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}}::call_once]:
+    Source: 'protocols/src/qpack.rs', lines 1374:22-1374:63 -/
+def
+  qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+  (c : qpack.Slot.new.closure) (tupled_args : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  ok (U64.checked_add tupled_args qpack.ENTRY_OVERHEAD)
+
+/-- Trait implementation: [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new::{closure}}]
+    Source: 'protocols/src/qpack.rs', lines 1374:22-1374:63 -/
+@[reducible]
+def qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 :
+  core.ops.function.FnOnce qpack.Slot.new.closure Std.U64 (Option Std.U64) := {
+  call_once :=
+    qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+}
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::new]:
+    Source: 'protocols/src/qpack.rs', lines 1367:4-1393:5 -/
+def qpack.Slot.new
+  («name» : Slice Std.U8) (value : Slice Std.U8) (capacity : Std.U64) :
+  Result (core.result.Result qpack.Slot qpack.Error)
+  := do
+  let i := Slice.len «name»
+  let i1 := Slice.len value
+  let o ← lift (Usize.checked_add i i1)
+  let r ← core.option.Option.ok_or o qpack.Error.EntryTooLarge
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let r1 ← U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from val
+    let o1 ← core.result.Result.ok r1
+    let o2 ←
+      core.option.Option.and_then
+        qpack.Slot.new.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 o1
+        ()
+    let r2 ← core.option.Option.ok_or o2 qpack.Error.EntryTooLarge
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      if val1 > capacity
+      then ok (core.result.Result.Err qpack.Error.EntryTooLarge)
+      else
+        let i2 := Slice.len «name»
+        let (r3, owned_name) ←
+          alloc.vec.Vec.try_reserve_exact alloc.alloc.Global (alloc.vec.Vec.new
+            Std.U8) i2
+        let r4 ←
+          core.result.Result.map_err
+            qpack.Slot.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
+            r3 ()
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r4
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let i3 := Slice.len value
+          let (r5, owned_value) ←
+            alloc.vec.Vec.try_reserve_exact alloc.alloc.Global
+              (alloc.vec.Vec.new Std.U8) i3
+          let r6 ←
+            core.result.Result.map_err
+              qpack.Slot.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
+              r5 ()
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r6
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let owned_name1 ←
+              alloc.vec.Vec.extend_from_slice core.clone.CloneU8 owned_name
+                «name»
+            let owned_value1 ←
+              alloc.vec.Vec.extend_from_slice core.clone.CloneU8 owned_value
+                value
+            ok (core.result.Result.Ok
+              { «name» := owned_name1, value := owned_value1 })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              qpack.Slot (core.convert.FromSame qpack.Error) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            qpack.Slot (core.convert.FromSame qpack.Error) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        qpack.Slot (core.convert.FromSame qpack.Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      qpack.Slot (core.convert.FromSame qpack.Error) residual
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Slot}::size]:
+    Source: 'protocols/src/qpack.rs', lines 1395:4-1399:5 -/
+def qpack.Slot.size (self : qpack.Slot) : Result Std.U64 := do
+  let i := alloc.vec.Vec.len self.name
+  let i1 ← lift (UScalar.cast .U64 i)
+  let i2 := alloc.vec.Vec.len self.value
+  let i3 ← lift (UScalar.cast .U64 i2)
+  let i4 ← lift (core.num.U64.saturating_add i1 i3)
+  ok (core.num.U64.saturating_add i4 qpack.ENTRY_OVERHEAD)
+
+/-- [fictionet_protocols::qpack::Table]
+    Source: 'protocols/src/qpack.rs', lines 1405:0-1411:1
+    Visibility: public -/
+structure qpack.Table where
+  slots : alloc.collections.vec_deque.VecDeque qpack.Slot alloc.alloc.Global
+  size : Std.U64
+  capacity : Std.U64
+  maximum : Std.U64
+  inserted : Std.U64
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::slot]:
+    Source: 'protocols/src/qpack.rs', lines 1471:4-1475:5 -/
+def qpack.Table.slot
+  (self : qpack.Table) (absolute : Std.U64) : Result (Option qpack.Slot) := do
+  let i ← alloc.collections.vec_deque.VecDeque.len self.slots
+  let i1 ← lift (UScalar.cast .U64 i)
+  let o ← lift (U64.checked_sub self.inserted i1)
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let o1 ← lift (U64.checked_sub absolute val)
+    let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let r ← Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from val1
+      let o2 ← core.result.Result.ok r
+      let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        alloc.collections.vec_deque.VecDeque.get self.slots val2
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+          qpack.Slot residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        qpack.Slot residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      qpack.Slot residual
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::get]:
+    Source: 'protocols/src/qpack.rs', lines 1461:4-1464:5
+    Visibility: public -/
+def qpack.Table.get
+  (self : qpack.Table) (absolute : Std.U64) :
+  Result (Option ((Slice Std.U8) × (Slice Std.U8)))
+  := do
+  let o ← qpack.Table.slot self absolute
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let s := alloc.vec.Vec.deref val.name
+    let s1 := alloc.vec.Vec.deref val.value
+    ok (some (s, s1))
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      ((Slice Std.U8) × (Slice Std.U8)) residual
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::back]:
+    Source: 'protocols/src/qpack.rs', lines 1467:4-1469:5
+    Visibility: public -/
+def qpack.Table.back
+  (self : qpack.Table) (relative : Std.U64) : Result (Option Std.U64) := do
+  let o ← lift (U64.checked_sub self.inserted 1#u64)
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    ok (U64.checked_sub val relative)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      Std.U64 residual
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::evict_to]: loop body 0:
+    Source: 'protocols/src/qpack.rs', lines 1488:8-1495:5 -/
+@[rust_loop_body]
+def qpack.Table.evict_to_loop.body
+  (room : Std.U64) (self : qpack.Table) :
+  Result (ControlFlow qpack.Table ((alloc.collections.vec_deque.VecDeque
+    qpack.Slot alloc.alloc.Global) × Std.U64 × Std.U64 × Std.U64 ×
+    Std.U64))
+  := do
+  if self.size > room
+  then
+    let (o, vd) ← alloc.collections.vec_deque.VecDeque.pop_front self.slots
+    match o with
+    | none => ok (done (vd, 0#u64, self.capacity, self.maximum, self.inserted))
+    | some slot =>
+      let i ← qpack.Slot.size slot
+      let i1 ← lift (core.num.U64.saturating_sub self.size i)
+      ok (cont { self with slots := vd, size := i1 })
+  else
+    ok (done (self.slots, self.size, self.capacity, self.maximum,
+      self.inserted))
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::evict_to]: loop 0:
+    Source: 'protocols/src/qpack.rs', lines 1488:8-1495:5 -/
+@[rust_loop]
+def qpack.Table.evict_to_loop
+  (self : qpack.Table) (room : Std.U64) :
+  Result ((alloc.collections.vec_deque.VecDeque qpack.Slot alloc.alloc.Global)
+    × Std.U64 × Std.U64 × Std.U64 × Std.U64)
+  := do
+  loop
+    (fun self1 => qpack.Table.evict_to_loop.body room self1)
+    self
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::evict_to]:
+    Source: 'protocols/src/qpack.rs', lines 1487:4-1495:5 -/
+def qpack.Table.evict_to
+  (self : qpack.Table) (room : Std.U64) : Result qpack.Table := do
+  let (vd, i, i1, i2, i3) ← qpack.Table.evict_to_loop self room
+  ok { slots := vd, size := i, capacity := i1, maximum := i2, inserted := i3 }
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::set_capacity]:
+    Source: 'protocols/src/qpack.rs', lines 1478:4-1485:5
+    Visibility: public -/
+def qpack.Table.set_capacity
+  (self : qpack.Table) (capacity : Std.U64) :
+  Result ((core.result.Result Unit qpack.Error) × qpack.Table)
+  := do
+  if capacity > self.maximum
+  then ok (core.result.Result.Err (qpack.Error.Capacity capacity), self)
+  else
+    let self1 ← qpack.Table.evict_to { self with capacity } capacity
+    ok (core.result.Result.Ok (), self1)
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{closure}]
+    Source: 'protocols/src/qpack.rs', lines 1523:42-1523:59 -/
+@[reducible]
+def qpack.Table.place.closure := Unit
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{closure}}::call_once]:
+    Source: 'protocols/src/qpack.rs', lines 1523:42-1523:59 -/
+def
+  qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
+  (c : qpack.Table.place.closure)
+  (tupled_args : alloc.collections.TryReserveError) :
+  Result qpack.Error
+  := do
+  ok qpack.Error.Memory
+
+/-- Trait implementation: [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_protocols::qpack::Error> for fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place::{closure}}]
+    Source: 'protocols/src/qpack.rs', lines 1523:42-1523:59 -/
+@[reducible]
+def
+  qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
+  : core.ops.function.FnOnce qpack.Table.place.closure
+  alloc.collections.TryReserveError qpack.Error := {
+  call_once :=
+    qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
+}
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::place]:
+    Source: 'protocols/src/qpack.rs', lines 1520:4-1530:5 -/
+def qpack.Table.place
+  (self : qpack.Table) (slot : qpack.Slot) :
+  Result ((core.result.Result Std.U64 qpack.Error) × qpack.Table)
+  := do
+  let o ← lift (U64.checked_add self.inserted 1#u64)
+  let r ← core.option.Option.ok_or o qpack.Error.EntryTooLarge
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (r1, vd) ←
+      alloc.collections.vec_deque.VecDeque.try_reserve self.slots 1#usize
+    let r2 ←
+      core.result.Result.map_err
+        qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
+        r1 ()
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let size ← qpack.Slot.size slot
+      let i ← lift (core.num.U64.saturating_sub self.capacity size)
+      let self1 ← qpack.Table.evict_to { self with slots := vd } i
+      let vd1 ←
+        alloc.collections.vec_deque.VecDeque.push_back self1.slots slot
+      let i1 ← lift (core.num.U64.saturating_add self1.size size)
+      ok (core.result.Result.Ok self.inserted,
+        { self1 with slots := vd1, size := i1, inserted := val })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r3 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Std.U64 (core.convert.FromSame qpack.Error) residual
+      ok (r3, { self with slots := vd })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.U64 (core.convert.FromSame qpack.Error) residual
+    ok (r1, self)
+
+/-- [fictionet_protocols::qpack::{fictionet_protocols::qpack::Table}::insert]:
+    Source: 'protocols/src/qpack.rs', lines 1498:4-1501:5
+    Visibility: public -/
+def qpack.Table.insert
+  (self : qpack.Table) («name» : Slice Std.U8) (value : Slice Std.U8) :
+  Result ((core.result.Result Std.U64 qpack.Error) × qpack.Table)
+  := do
+  let r ← qpack.Slot.new «name» value self.capacity
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    qpack.Table.place self val
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.U64 (core.convert.FromSame qpack.Error) residual
+    ok (r1, self)
 
 /-- [fictionet_protocols::quic::varint::VarInt]
     Source: 'protocols/src/quic.rs', lines 96:4-99:5
@@ -658,6 +1637,54 @@ def quic.varint.VarInt.valid (self : quic.varint.VarInt) : Result Bool := do
   | 8#uscalar => let i ← 1#u64 <<< 62#i32
                  ok (self.value < i)
   | _ => ok false
+
+/-- [fictionet_protocols::quic::varint::{impl core::convert::TryFrom<fictionet_protocols::quic::varint::VarInt, fictionet_codec::error::Flaw> for usize}::try_from::{closure}]
+    Source: 'protocols/src/quic.rs', lines 136:49-136:63 -/
+@[reducible]
+def quic.varint.TryFromUsizeVarIntFlaw.try_from.closure := Unit
+
+/-- [fictionet_protocols::quic::varint::{impl core::convert::TryFrom<fictionet_protocols::quic::varint::VarInt, fictionet_codec::error::Flaw> for usize}::try_from::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_codec::error::Flaw> for fictionet_protocols::quic::varint::{impl core::convert::TryFrom<fictionet_protocols::quic::varint::VarInt, fictionet_codec::error::Flaw> for usize}::try_from::{closure}}::call_once]:
+    Source: 'protocols/src/quic.rs', lines 136:49-136:63 -/
+def
+  quic.varint.TryFromUsizeVarIntFlaw.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw.call_once
+  (c : quic.varint.TryFromUsizeVarIntFlaw.try_from.closure)
+  (tupled_args : core.num.error.TryFromIntError) :
+  Result fictionet_codec.error.Flaw
+  := do
+  ok fictionet_codec.error.Flaw.Size
+
+/-- Trait implementation: [fictionet_protocols::quic::varint::{impl core::convert::TryFrom<fictionet_protocols::quic::varint::VarInt, fictionet_codec::error::Flaw> for usize}::try_from::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_codec::error::Flaw> for fictionet_protocols::quic::varint::{impl core::convert::TryFrom<fictionet_protocols::quic::varint::VarInt, fictionet_codec::error::Flaw> for usize}::try_from::{closure}}]
+    Source: 'protocols/src/quic.rs', lines 136:49-136:63 -/
+@[reducible]
+def
+  quic.varint.TryFromUsizeVarIntFlaw.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw
+  : core.ops.function.FnOnce
+  quic.varint.TryFromUsizeVarIntFlaw.try_from.closure
+  core.num.error.TryFromIntError fictionet_codec.error.Flaw := {
+  call_once :=
+    quic.varint.TryFromUsizeVarIntFlaw.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw.call_once
+}
+
+/-- [fictionet_protocols::quic::varint::{impl core::convert::TryFrom<fictionet_protocols::quic::varint::VarInt, fictionet_codec::error::Flaw> for usize}::try_from]:
+    Source: 'protocols/src/quic.rs', lines 135:8-137:9
+    Visibility: public -/
+def Usize.Insts.CoreConvertTryFromVarIntFlaw.try_from
+  (value : quic.varint.VarInt) :
+  Result (core.result.Result Std.Usize fictionet_codec.error.Flaw)
+  := do
+  let r ←
+    Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from value.value
+  core.result.Result.map_err
+    quic.varint.TryFromUsizeVarIntFlaw.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw
+    r ()
+
+/-- Trait implementation: [fictionet_protocols::quic::varint::{impl core::convert::TryFrom<fictionet_protocols::quic::varint::VarInt, fictionet_codec::error::Flaw> for usize}]
+    Source: 'protocols/src/quic.rs', lines 133:4-138:5 -/
+@[reducible]
+def Usize.Insts.CoreConvertTryFromVarIntFlaw : core.convert.TryFrom Std.Usize
+  quic.varint.VarInt fictionet_codec.error.Flaw := {
+  try_from := Usize.Insts.CoreConvertTryFromVarIntFlaw.try_from
+}
 
 /-- [fictionet_protocols::quic::varint::Integer]
     Source: 'protocols/src/quic.rs', lines 143:4-149:5
@@ -946,5 +1973,210 @@ def quic.varint.PutInteger.write
   let (self1, out1, written) ←
     quic.varint.PutInteger.write_loop self out 0#usize
   ok ((written, self1.left = 0#u8), self1, out1)
+
+/-- [fictionet_protocols::quic::Error]
+    Source: 'protocols/src/quic.rs', lines 473:0-485:1
+    Visibility: public -/
+@[discriminant isize]
+inductive quic.Error where
+| Shape : fictionet_codec.error.Flaw → quic.Error
+| Range : quic.Error
+| EmptyToken : quic.Error
+| StreamCount : quic.Error
+| ConnectionId : quic.Error
+| ReservedBits : quic.Error
+| FixedBit : quic.Error
+| Version : quic.Error
+| PacketNumber : quic.Error
+| Length : quic.Error
+| Parameter : quic.Error
+
+/-- [fictionet_protocols::quic::AckRange]
+    Source: 'codec/src/layout.rs', lines 926:8-928:9; this code is generated from a macro invocation at: 'protocols/src/quic.rs', lines 492:0-492:61
+    Visibility: public -/
+structure quic.AckRange where
+  gap : quic.varint.VarInt
+  len : quic.varint.VarInt
+
+/-- [fictionet_protocols::quic::range_low::{closure#1}]
+    Source: 'protocols/src/quic.rs', lines 524:18-524:52 -/
+@[reducible]
+def quic.range_low.closure_1 := Std.U64
+
+/-- [fictionet_protocols::quic::range_low::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::quic::range_low::{closure#1}<'_0>}::call_once]:
+    Source: 'protocols/src/quic.rs', lines 524:18-524:52 -/
+def
+  quic.range_low.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+  (c : quic.range_low.closure_1) (tupled_args : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  ok (U64.checked_sub tupled_args c)
+
+/-- Trait implementation: [fictionet_protocols::quic::range_low::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::quic::range_low::{closure#1}<'_0>}]
+    Source: 'protocols/src/quic.rs', lines 524:18-524:52 -/
+@[reducible]
+def quic.range_low.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 :
+  core.ops.function.FnOnce quic.range_low.closure_1 Std.U64 (Option Std.U64)
+  := {
+  call_once :=
+    quic.range_low.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+}
+
+/-- [fictionet_protocols::quic::range_low::{closure}]
+    Source: 'protocols/src/quic.rs', lines 523:18-523:38 -/
+@[reducible]
+def quic.range_low.closure := Unit
+
+/-- [fictionet_protocols::quic::range_low::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::quic::range_low::{closure}}::call_once]:
+    Source: 'protocols/src/quic.rs', lines 523:18-523:38 -/
+def
+  quic.range_low.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+  (c : quic.range_low.closure) (tupled_args : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  ok (U64.checked_sub tupled_args 2#u64)
+
+/-- Trait implementation: [fictionet_protocols::quic::range_low::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_protocols::quic::range_low::{closure}}]
+    Source: 'protocols/src/quic.rs', lines 523:18-523:38 -/
+@[reducible]
+def quic.range_low.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 :
+  core.ops.function.FnOnce quic.range_low.closure Std.U64 (Option Std.U64) := {
+  call_once :=
+    quic.range_low.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
+}
+
+/-- [fictionet_protocols::quic::range_low]:
+    Source: 'protocols/src/quic.rs', lines 521:0-526:1 -/
+def quic.range_low
+  (low : Std.U64) (range : quic.AckRange) :
+  Result (core.result.Result Std.U64 quic.Error)
+  := do
+  let o ← lift (U64.checked_sub low range.gap.value)
+  let o1 ←
+    core.option.Option.and_then
+      quic.range_low.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 o ()
+  let o2 ←
+    core.option.Option.and_then
+      quic.range_low.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 o1
+      range.len.value
+  core.option.Option.ok_or o2 quic.Error.Range
+
+/-- [fictionet_protocols::quic::PacketNumber]
+    Source: 'protocols/src/quic.rs', lines 773:0-776:1
+    Visibility: public -/
+structure quic.PacketNumber where
+  value : Std.U32
+  len : Std.U8
+
+/-- [fictionet_protocols::quic::ReadPacketNumber]
+    Source: 'protocols/src/quic.rs', lines 801:0-806:1
+    Visibility: public -/
+structure quic.ReadPacketNumber where
+  value : Std.U32
+  «have» : Std.U8
+  len : Std.U8
+  out : Option (core.result.Result (fictionet_codec.parse.Fed
+    quic.PacketNumber) quic.Error)
+
+/-- [fictionet_protocols::quic::{fictionet_protocols::quic::ReadPacketNumber}::byte]:
+    Source: 'protocols/src/quic.rs', lines 808:4-819:5 -/
+def quic.ReadPacketNumber.byte
+  (self : quic.ReadPacketNumber) (byte : Std.U8) :
+  Result ((core.result.Result (Option quic.PacketNumber) quic.Error) ×
+    quic.ReadPacketNumber)
+  := do
+  let i ← self.value <<< 8#i32
+  let i1 ← lift (core.convert.num.FromU32U8.from byte)
+  let i2 ← lift (i ||| i1)
+  let i3 ← lift (core.num.U8.saturating_add self.have 1#u8)
+  if i3 = self.len
+  then
+    ok (core.result.Result.Ok (some { value := i2, len := self.len }),
+      { self with value := i2, «have» := i3 })
+  else
+    ok (core.result.Result.Ok none, { self with value := i2, «have» := i3 })
+
+/-- [fictionet_protocols::quic::{impl fictionet_core::SM<u8> for fictionet_protocols::quic::ReadPacketNumber}::step]: loop body 0:
+    Source: 'protocols/src/quic.rs', lines 828:8-843:9
+    Visibility: public -/
+@[rust_loop_body]
+def quic.ReadPacketNumber.Insts.Fictionet_coreSMU8.step_loop.body
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (self : quic.ReadPacketNumber) (did : Bool) :
+  Result (ControlFlow (I × quic.ReadPacketNumber × Bool)
+    (quic.ReadPacketNumber × I × Bool))
+  := do
+  let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
+  match o with
+  | none => ok (done (self, inputs1, did))
+  | some byte =>
+    let (r, self1) ← quic.ReadPacketNumber.byte self byte
+    match r with
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none => ok (cont (inputs1, self1, true))
+      | some value =>
+        ok (done
+          ({
+             self1
+               with
+               «have» := self1.len,
+               out :=
+                 (some
+                   (core.result.Result.Ok
+                   (fictionet_codec.parse.Fed.Last
+                   value)))
+           }, inputs1, true))
+    | core.result.Result.Err error =>
+      ok (done
+        ({
+           self1
+             with
+             «have» := self1.len,
+             out := (some (core.result.Result.Err error))
+         }, inputs1, true))
+
+/-- [fictionet_protocols::quic::{impl fictionet_core::SM<u8> for fictionet_protocols::quic::ReadPacketNumber}::step]: loop 0:
+    Source: 'protocols/src/quic.rs', lines 828:8-843:9
+    Visibility: public -/
+@[rust_loop]
+def quic.ReadPacketNumber.Insts.Fictionet_coreSMU8.step_loop
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (inputs : I) (self : quic.ReadPacketNumber) (did : Bool) :
+  Result (quic.ReadPacketNumber × I × Bool)
+  := do
+  loop
+    (fun (inputs1, self1, did1) =>
+      quic.ReadPacketNumber.Insts.Fictionet_coreSMU8.step_loop.body
+      fictionet_coreSourceIU8Inst inputs1 self1 did1)
+    (inputs, self, did)
+
+/-- [fictionet_protocols::quic::{impl fictionet_core::SM<u8> for fictionet_protocols::quic::ReadPacketNumber}::step]:
+    Source: 'protocols/src/quic.rs', lines 823:4-845:5
+    Visibility: public -/
+def quic.ReadPacketNumber.Insts.Fictionet_coreSMU8.step
+  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
+  (self : quic.ReadPacketNumber) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × quic.ReadPacketNumber × I)
+  := do
+  if self.have = self.len
+  then ok (none, self, inputs)
+  else
+    let (self1, inputs1, did) ←
+      quic.ReadPacketNumber.Insts.Fictionet_coreSMU8.step_loop
+        fictionet_coreSourceIU8Inst inputs self false
+    if did
+    then ok (some now, self1, inputs1)
+    else ok (none, self1, inputs1)
+
+/-- Trait implementation: [fictionet_protocols::quic::{impl fictionet_core::SM<u8> for fictionet_protocols::quic::ReadPacketNumber}]
+    Source: 'protocols/src/quic.rs', lines 822:0-846:1 -/
+@[reducible]
+def quic.ReadPacketNumber.Insts.Fictionet_coreSMU8 : fictionet_core.SM
+  quic.ReadPacketNumber Std.U8 := {
+  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
+    Std.U8) => quic.ReadPacketNumber.Insts.Fictionet_coreSMU8.step
+    fictionet_coreSourcePU8Inst
+}
 
 end fictionet_protocols
