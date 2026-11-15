@@ -20,7 +20,7 @@ mod tx;
 use self::rx::RxStore;
 use self::tx::TxStore;
 pub use self::tx::{HEADROOM, Piece};
-use fictionet_core::{AccountId, Backing, Buffer, Fork, Mem, Packet, Stream};
+use fictionet_core::{AccountId, Buffer, Fork, Mem, Packet, Stream};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DispatchMode {
@@ -577,24 +577,24 @@ pub trait SegmentOptions: Send + fmt::Debug {
         segment: &Incoming<'a, impl Iterator<Item = &'a [u8]> + Clone>,
     ) -> Verdict;
 
-    fn arrived<B: Backing>(
+    fn arrived(
         &mut self,
         seq: u32,
         data: &mut Option<Buffer>,
         room: usize,
         account: AccountId,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
     ) -> Verdict {
         let _ = (seq, data, room, account, mem);
         Verdict::Take
     }
 
-    fn drain<B: Backing>(
+    fn drain(
         &mut self,
         data: &mut Option<Buffer>,
         room: usize,
         account: AccountId,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
     ) -> Verdict {
         let _ = (data, room, account, mem);
         Verdict::Take
@@ -642,12 +642,12 @@ impl SegmentOptions for NoSegments {
     }
 }
 
-fn check_received<B: Backing, O: SegmentOptions>(
+fn check_received<O: SegmentOptions>(
     options: &mut O,
     data: &mut Option<Buffer>,
     room: usize,
     account: AccountId,
-    mem: &mut Mem<B>,
+    mem: &mut Mem,
     mut verdict: Verdict,
 ) -> Verdict {
     if data
@@ -727,11 +727,11 @@ impl<O: SegmentOptions> Socket<O> {
         self.rx.chunks().chain(self.tx.chunks())
     }
 
-    pub fn new<B: Backing>(
+    pub fn new(
         rx_capacity: usize,
         tx_capacity: usize,
         account: AccountId,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
     ) -> Option<Socket<O>> {
         if rx_capacity > (1 << 30)
             || tx_capacity > (1 << 30)
@@ -796,7 +796,7 @@ impl<O: SegmentOptions> Socket<O> {
             rst_options: None,
         })
     }
-    pub fn dispose<B: Backing>(mut self, mem: &mut Mem<B>) {
+    pub fn dispose(mut self, mem: &mut Mem) {
         self.assembler.clear(mem);
         self.rx.clear(mem);
         self.tx.clear(mem);
@@ -917,12 +917,7 @@ impl<O: SegmentOptions> Socket<O> {
         self.segment_options = Some(options);
     }
 
-    pub fn process_handshake_data<B: Backing>(
-        &mut self,
-        seq: u32,
-        options: &[u8],
-        mem: &mut Mem<B>,
-    ) {
+    pub fn process_handshake_data(&mut self, seq: u32, options: &[u8], mem: &mut Mem) {
         let Some(hook) = self.segment_options.as_mut() else {
             return;
         };
@@ -989,16 +984,11 @@ impl<O: SegmentOptions> Socket<O> {
         Ok(())
     }
 
-    pub fn forget<B: Backing>(&mut self, mem: &mut Mem<B>) {
+    pub fn forget(&mut self, mem: &mut Mem) {
         self.reset(mem);
     }
 
-    fn arrived<B: Backing>(
-        &mut self,
-        seq: TcpSeqNumber,
-        contiguous: usize,
-        mem: &mut Mem<B>,
-    ) -> Verdict {
+    fn arrived(&mut self, seq: TcpSeqNumber, contiguous: usize, mem: &mut Mem) -> Verdict {
         let mut taken = 0usize;
         let mut kept = 0usize;
         let mut verdict = Verdict::Take;
@@ -1043,7 +1033,7 @@ impl<O: SegmentOptions> Socket<O> {
         verdict
     }
 
-    fn heed<B: Backing>(&mut self, verdict: Verdict, mem: &mut Mem<B>) -> bool {
+    fn heed(&mut self, verdict: Verdict, mem: &mut Mem) -> bool {
         match verdict {
             Verdict::Take => false,
             Verdict::Acknowledge => {
@@ -1060,7 +1050,7 @@ impl<O: SegmentOptions> Socket<O> {
         }
     }
 
-    fn drop_received<B: Backing>(&mut self, mem: &mut Mem<B>) {
+    fn drop_received(&mut self, mem: &mut Mem) {
         self.remote_seq_no += self.rx.len();
         self.rx.clear(mem);
         self.assembler.clear(mem);
@@ -1180,13 +1170,13 @@ impl<O: SegmentOptions> Socket<O> {
         self.state
     }
 
-    fn reset<B: Backing>(&mut self, mem: &mut Mem<B>) {
+    fn reset(&mut self, mem: &mut Mem) {
         self.rx.clear(mem);
         self.rx_fin_received = false;
         self.forget_connection(mem);
     }
 
-    fn forget_connection<B: Backing>(&mut self, mem: &mut Mem<B>) {
+    fn forget_connection(&mut self, mem: &mut Mem) {
         let rx_cap_log2 = mem::size_of::<usize>() * 8 - self.rx.capacity().leading_zeros() as usize;
 
         self.state = State::Closed;
@@ -1232,11 +1222,7 @@ impl<O: SegmentOptions> Socket<O> {
         self.rst_options = None;
     }
 
-    pub fn listen<T, B: Backing>(
-        &mut self,
-        local_endpoint: T,
-        mem: &mut Mem<B>,
-    ) -> Result<(), ListenError>
+    pub fn listen<T>(&mut self, local_endpoint: T, mem: &mut Mem) -> Result<(), ListenError>
     where
         T: Into<IpListenEndpoint>,
     {
@@ -1256,17 +1242,12 @@ impl<O: SegmentOptions> Socket<O> {
         Ok(())
     }
 
-    pub fn connect<
-        T,
-        U,
-        B: Backing,
-        I: FnMut(IpEndpoint, IpEndpoint, Instant, &mut Stream) -> u32,
-    >(
+    pub fn connect<T, U, I: FnMut(IpEndpoint, IpEndpoint, Instant, &mut Stream) -> u32>(
         &mut self,
         cx: &mut Context<I>,
         remote_endpoint: T,
         local_endpoint: U,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
         stream: &mut Stream,
     ) -> Result<(), ConnectError>
     where
@@ -1380,11 +1361,7 @@ impl<O: SegmentOptions> Socket<O> {
         !self.rx.is_empty()
     }
 
-    pub fn push<B: Backing>(
-        &mut self,
-        chunk: Buffer,
-        mem: &mut Mem<B>,
-    ) -> Result<(), (SendError, Buffer)> {
+    pub fn push(&mut self, chunk: Buffer, mem: &mut Mem) -> Result<(), (SendError, Buffer)> {
         if !self.may_send() {
             return Err((SendError::InvalidState, chunk));
         }
@@ -1419,11 +1396,7 @@ impl<O: SegmentOptions> Socket<O> {
         Ok(())
     }
 
-    pub fn pop<B: Backing>(
-        &mut self,
-        most: usize,
-        mem: &mut Mem<B>,
-    ) -> Result<Option<Buffer>, RecvError> {
+    pub fn pop(&mut self, most: usize, mem: &mut Mem) -> Result<Option<Buffer>, RecvError> {
         self.recv_error_check()?;
         let buffer = self.rx.pop(most, mem);
         if let Some(buffer) = &buffer {
@@ -1470,7 +1443,7 @@ impl<O: SegmentOptions> Socket<O> {
         self.rx.len()
     }
 
-    pub fn held<B: Backing>(&self, mem: &Mem<B>) -> usize {
+    pub fn held(&self, mem: &Mem) -> usize {
         self.rx
             .held(mem)
             .saturating_add(self.tx.held(mem))
@@ -1618,14 +1591,14 @@ impl<O: SegmentOptions> Socket<O> {
         clippy::too_many_arguments,
         reason = "Packet parts, allocator and random stream are explicit step inputs"
     )]
-    pub fn process<B: Backing, I: FnMut(IpEndpoint, IpEndpoint, Instant, &mut Stream) -> u32>(
+    pub fn process<I: FnMut(IpEndpoint, IpEndpoint, Instant, &mut Stream) -> u32>(
         &mut self,
         cx: &mut Context<I>,
         ip_repr: &IpRepr,
         repr: &TcpRepr,
         options: &[u8],
         payload: &Packet<()>,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
         stream: &mut Stream,
     ) -> Option<(IpRepr, TcpRepr<'static>)> {
         if !self.accepts(cx, ip_repr, repr)
@@ -2043,7 +2016,7 @@ impl<O: SegmentOptions> Socket<O> {
         }
     }
 
-    fn end_rx_at<B: Backing>(&mut self, mem: &mut Mem<B>, end: usize) {
+    fn end_rx_at(&mut self, mem: &mut Mem, end: usize) {
         self.assembler.clear(mem);
         self.rx.end_at(end, mem);
     }
@@ -2301,19 +2274,15 @@ impl<O: SegmentOptions> Socket<O> {
         }
     }
 
-    pub fn dispatch<F, E, B: Backing, I>(
+    pub fn dispatch<F, E, I>(
         &mut self,
         cx: &mut Context<I>,
         mode: DispatchMode,
-        mem: &mut Mem<B>,
+        mem: &mut Mem,
         emit: F,
     ) -> Result<(), E>
     where
-        F: FnOnce(
-            &mut Context<I>,
-            &mut Mem<B>,
-            (IpRepr, TcpRepr, Option<Piece<'_>>),
-        ) -> Result<(), E>,
+        F: FnOnce(&mut Context<I>, &mut Mem, (IpRepr, TcpRepr, Option<Piece<'_>>)) -> Result<(), E>,
     {
         let Some(tuple) = self.tuple else {
             return Ok(());
@@ -2816,7 +2785,7 @@ pub(crate) mod test {
     use super::*;
     use crate::iface::{Config, InitialSeq};
     use crate::wire::IpRepr;
-    use fictionet_core::{Heap, Size};
+    use fictionet_core::Size;
     use std::ops::{Deref, DerefMut};
     use std::vec::Vec;
 
@@ -2951,13 +2920,13 @@ pub(crate) mod test {
                 Self::HoldGap(h) => h.received(segment),
             }
         }
-        fn arrived<B: Backing>(
+        fn arrived(
             &mut self,
             seq: u32,
             data: &mut Option<Buffer>,
             room: usize,
             account: AccountId,
-            mem: &mut Mem<B>,
+            mem: &mut Mem,
         ) -> Verdict {
             match self {
                 Self::Stamp(h) => h.arrived(seq, data, room, account, mem),
@@ -2966,12 +2935,12 @@ pub(crate) mod test {
                 Self::HoldGap(h) => h.arrived(seq, data, room, account, mem),
             }
         }
-        fn drain<B: Backing>(
+        fn drain(
             &mut self,
             data: &mut Option<Buffer>,
             room: usize,
             account: AccountId,
-            mem: &mut Mem<B>,
+            mem: &mut Mem,
         ) -> Verdict {
             match self {
                 Self::Stamp(h) => h.drain(data, room, account, mem),
@@ -2985,7 +2954,7 @@ pub(crate) mod test {
     struct TestSocket {
         socket: Socket<TestOptions>,
         cx: Context,
-        mem: Mem<Heap>,
+        mem: Mem,
         stream: Stream,
     }
 
@@ -3190,7 +3159,7 @@ pub(crate) mod test {
         socket
     }
 
-    fn payload_buffer(mem: &mut Mem<Heap>, data: &[u8]) -> Buffer {
+    fn payload_buffer(mem: &mut Mem, data: &[u8]) -> Buffer {
         let size = Size::fitting(data.len() + HEADROOM).unwrap();
         let mut buffer = mem.grant(mem.root(), size).unwrap();
         assert!(mem.leave_front(&mut buffer, HEADROOM));
@@ -3198,8 +3167,8 @@ pub(crate) mod test {
         buffer
     }
 
-    fn payload_packet(mem: &mut Mem<Heap>, data: &[u8]) -> Packet<()> {
-        let mut packet = Packet::new((), mem.root());
+    fn payload_packet(mem: &mut Mem, data: &[u8]) -> Packet<()> {
+        let mut packet = Packet::new(());
         for bytes in data.chunks(Size::Large.bytes() - HEADROOM) {
             let buffer = payload_buffer(mem, bytes);
             assert!(packet.push_back(mem, buffer).is_ok());
@@ -4344,13 +4313,13 @@ pub(crate) mod test {
             }
         }
 
-        fn arrived<B: Backing>(
+        fn arrived(
             &mut self,
             _: u32,
             data: &mut Option<Buffer>,
             _: usize,
             _: AccountId,
-            mem: &mut Mem<B>,
+            mem: &mut Mem,
         ) -> Verdict {
             if data
                 .as_ref()
@@ -4402,13 +4371,13 @@ pub(crate) mod test {
         ) -> Verdict {
             Verdict::Take
         }
-        fn arrived<B: Backing>(
+        fn arrived(
             &mut self,
             _: u32,
             data: &mut Option<Buffer>,
             room: usize,
             account: AccountId,
-            mem: &mut Mem<B>,
+            mem: &mut Mem,
         ) -> Verdict {
             if let Some(buffer) = data.take() {
                 self.ready |= buffer.len() == 1;
@@ -4417,12 +4386,12 @@ pub(crate) mod test {
             }
             self.drain(data, room, account, mem)
         }
-        fn drain<B: Backing>(
+        fn drain(
             &mut self,
             data: &mut Option<Buffer>,
             room: usize,
             account: AccountId,
-            mem: &mut Mem<B>,
+            mem: &mut Mem,
         ) -> Verdict {
             if self.ready && !self.held.is_empty() {
                 let count = if self.violates {

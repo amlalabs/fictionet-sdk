@@ -4,7 +4,7 @@ use crate::iface::{Config, Context, InitialSeq, SocketSet};
 use crate::socket::tcp::{DispatchMode, HEADROOM, Socket, State};
 use crate::time::Instant;
 use crate::wire::{IpAddress, IpEndpoint, IpRepr, TcpRepr};
-use fictionet_core::{Buffer, Heap, Mem, Packet, Size, Stream};
+use fictionet_core::{Buffer, Mem, Packet, Size, Stream};
 
 type TestResult<T = ()> = Result<T, &'static str>;
 
@@ -24,7 +24,7 @@ fn context(address: IpAddress) -> TestResult<Context> {
     .ok_or("context")
 }
 
-fn buffer(mem: &mut Mem<Heap>, bytes: &[u8]) -> TestResult<Buffer> {
+fn buffer(mem: &mut Mem, bytes: &[u8]) -> TestResult<Buffer> {
     let mut buffer = mem.grant(mem.root(), Size::Large).ok_or("buffer")?;
     if !mem.leave_front(&mut buffer, HEADROOM) || mem.append(&mut buffer, bytes) != bytes.len() {
         mem.free(buffer);
@@ -45,7 +45,7 @@ fn transfer(
     source: &mut Socket,
     destination: &mut Socket,
     cx: &mut Context,
-    mem: &mut Mem<Heap>,
+    mem: &mut Mem,
     stream: &mut Stream,
     trace: &mut Vec<Emission>,
 ) -> TestResult {
@@ -61,7 +61,7 @@ fn transfer(
             options: repr.extra.to_vec(),
             payload: mem.bytes(&payload).to_vec(),
         });
-        let mut packet = Packet::new((), mem.root());
+        let mut packet = Packet::new(());
         if let Err(payload) = packet.push_back(mem, payload) {
             mem.free(payload);
             packet.free(mem);
@@ -79,7 +79,7 @@ fn transfer(
             payload: repr.payload.to_vec(),
         });
         let payload = buffer(mem, repr.payload)?;
-        let mut packet = Packet::new((), mem.root());
+        let mut packet = Packet::new(());
         if let Err(payload) = packet.push_back(mem, payload) {
             mem.free(payload);
             packet.free(mem);
