@@ -704,6 +704,7 @@ dependencies = [
  "http2-proto",
  "httparse",
  "mptcp-rs",
+ "octets",
  "quiche",
  "rmodbus",
 ]
