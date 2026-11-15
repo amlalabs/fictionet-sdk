@@ -891,7 +891,7 @@ impl<'a> Repr<'a> {
 
     /// This segment with `extra` options and `payload` in place of its own,
     /// borrowing nothing of it.
-    pub(crate) fn with_parts<'b>(&self, extra: &'b [u8], payload: &'b [u8]) -> Repr<'b> {
+    pub fn with_parts<'b>(&self, extra: &'b [u8], payload: &'b [u8]) -> Repr<'b> {
         Repr {
             src_port: self.src_port,
             dst_port: self.dst_port,
