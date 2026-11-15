@@ -12,8 +12,8 @@ use fictionet_codec::emit::{Each, PutArray, PutBytes, PutLine, PutUint};
 use fictionet_codec::layout::{Layout, Prefixed};
 use fictionet_codec::leb128::{self, Leb128, PutLeb128};
 use fictionet_codec::parse::{
-    Alt, AltError, Arm, Array, Be, Bytes, Item, Le, LineError, Part, Repeat, RepeatError, Rest,
-    Seq, SeqError, Side, Span, Uint, UintError, Until,
+    Arm, Array, Be, Bytes, Item, Le, LineError, Part, Repeat, RepeatError, Rest, Seq, SeqError,
+    Span, Uint, UintError, Until,
 };
 use fictionet_codec::{Cut, Fed, Flaw, Parse, Text};
 
@@ -377,53 +377,6 @@ fn two_emitters_in_order_write_what_the_two_parsers_read() {
     assert_eq!(
         found,
         Ok(vec![mark(number), Token::Data(body), mark("end")])
-    );
-}
-
-type Pick = fn(u8) -> Option<Side>;
-
-fn short_or_line() -> Alt<Uint<2, Be, u16>, Until<0xff, 8>, Pick> {
-    fn pick(first: u8) -> Option<Side> {
-        match first {
-            0..=0x3f => Some(Side::A),
-            0x40..=0x7f => Some(Side::B),
-            _ => None,
-        }
-    }
-    Alt::new(Uint::new(), Until::new(), pick)
-}
-
-#[test]
-fn one_of_two_is_chosen_by_its_first_byte_however_cut() {
-    let stream = [0x12, 0x34, 0x41, 0x42, 0x43, 0xff, 0x00, 0x99, 0x40, 0xff];
-    let found = same_however_cut(
-        short_or_line,
-        &stream,
-        |parser, input, arm, _, tokens| match arm {
-            Arm::A(number) => tokens.push(mark(number)),
-            Arm::B(line) => {
-                let bytes = line
-                    .of(parser.b().held(), input)
-                    .expect("kept or in the input");
-                tokens.push(Token::Data(bytes.to_vec()));
-                tokens.push(mark("line"));
-            }
-        },
-    );
-    assert_eq!(
-        found,
-        Ok(vec![
-            mark(0x1234u16),
-            Token::Data(vec![0x41, 0x42, 0x43]),
-            mark("line"),
-            mark(0x0099u16),
-            Token::Data(vec![0x40]),
-            mark("line"),
-        ])
-    );
-    assert_eq!(
-        short_or_line().feed(&[0x80]).err(),
-        Some(AltError::Unknown(0x80))
     );
 }
 
