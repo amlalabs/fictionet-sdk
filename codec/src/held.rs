@@ -154,6 +154,19 @@ impl Text {
         self.span.of(if self.kept { held } else { input })
     }
 
+    /// The same handle, for an input that began `by` bytes earlier: a
+    /// parser that fed a part the rest of its own input gives the part's
+    /// handle out with this. Bytes the parser keeps do not move.
+    pub fn shifted(self, by: usize) -> Text {
+        if self.kept {
+            return self;
+        }
+        Text::input(Span {
+            start: self.span.start.saturating_add(by),
+            end: self.span.end.saturating_add(by),
+        })
+    }
+
     /// A handle to a part of these bytes: from position `start` of them up
     /// to position `end`. Positions past the last byte mean the last byte.
     pub fn part(&self, start: usize, end: usize) -> Text {

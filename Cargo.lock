@@ -1712,6 +1712,7 @@ dependencies = [
  "crypto-bigint",
  "ctr",
  "fictionet-buf",
+ "fictionet-codec",
  "fictionet-layer",
  "fictionet-world",
  "hickory-proto",
@@ -1721,6 +1722,7 @@ dependencies = [
  "p521",
  "rand_chacha 0.10.0",
  "ring",
+ "rmodbus",
  "rsa 0.9.10",
  "sha1 0.10.7",
  "sntrup761",
@@ -2559,6 +2561,12 @@ dependencies = [
  "icu_normalizer",
  "icu_properties",
 ]
+
+[[package]]
+name = "ieee754"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9007da9cacbd3e6343da136e98b0d2df013f553d35bdec8b518f07bea768e19c"
 
 [[package]]
 name = "include_dir"
@@ -4287,6 +4295,15 @@ dependencies = [
  "libc",
  "untrusted 0.9.0",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "rmodbus"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ed75d99461f3f709bf27c303beb97a09a2901fb60fdcad745afc91d7f80ce0b"
+dependencies = [
+ "ieee754",
 ]
 
 [[package]]
