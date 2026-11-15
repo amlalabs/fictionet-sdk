@@ -2,9 +2,7 @@
 //! properties and checked on the heap and on fixed memory. Every order of
 //! its calls is walked inside the crate, in `mem/orders.rs`.
 
-use fictionet_core::{
-    AccountId, Backing, Buffer, CHAIN, Fork, Held, Mem, Packet, Path, Size, Table,
-};
+use fictionet_core::{AccountId, Backing, Buffer, Fork, Held, Mem, Packet, Path, Size, Table};
 
 /// Runs a case on an allocator of so many bytes on the heap, and on one
 /// over fixed memory of the same size.
@@ -141,6 +139,45 @@ fn shared_bytes_are_never_written_again() {
 }
 
 #[test]
+fn shared_bytes_become_writable_only_after_the_last_share_is_freed() -> Result<(), &'static str> {
+    on_both!(4096, |mem| {
+        for survivor in 0..3 {
+            let root = mem.root();
+            let mut original = mem.grant(root, Size::Small).ok_or("buffer")?;
+            let payload = [1, 2, 3, 4];
+            assert_eq!(mem.append(&mut original, &payload), payload.len());
+            let first = mem.share(&original, root).ok_or("first share")?;
+            let second = mem.share(&first, root).ok_or("second share")?;
+            let mut buffers = [Some(original), Some(first), Some(second)];
+            for buffer in buffers.iter().flatten() {
+                assert!(mem.bytes_mut(buffer).is_none());
+            }
+            for (index, entry) in buffers.iter_mut().enumerate() {
+                if index != survivor {
+                    assert!(mem.bytes_mut(entry.as_ref().ok_or("live share")?).is_none());
+                    mem.free(entry.take().ok_or("released share")?);
+                }
+            }
+            let mut remaining = buffers
+                .get_mut(survivor)
+                .and_then(Option::take)
+                .ok_or("survivor")?;
+            let writable = mem.bytes_mut(&remaining).ok_or("unique bytes")?;
+            writable.reverse();
+            assert!(mem.bytes(&remaining).iter().eq(payload.iter().rev()));
+            remaining.chop(payload.len());
+            assert_eq!(mem.append(&mut remaining, &payload), payload.len());
+            remaining.skip(payload.len());
+            assert!(mem.prepend(&mut remaining, &payload));
+            assert_eq!(mem.audit(), Ok(()));
+            mem.free(remaining);
+            assert_eq!(mem.used(root), 0);
+        }
+    });
+    Ok(())
+}
+
+#[test]
 fn the_first_buffer_keeps_its_room_around_what_it_shared() {
     on_both!(4096, |mem| {
         let root = mem.root();
@@ -230,16 +267,17 @@ fn memory_is_held_for_the_oldest_waiter_until_it_asks_again() {
 fn a_packet_is_its_buffers_in_order() {
     on_both!(4096, |mem| {
         let root = mem.root();
-        let mut packet = Packet::new(7u16);
+        let mut packet = Packet::new(7u16, root);
+        let parts = 16;
         let mut expected = Vec::new();
-        for part in 0..CHAIN {
+        for part in 0..parts {
             let buffer = filled(mem, root, 0, 5 + part as u8);
             if part % 2 == 0 {
                 expected.extend_from_slice(mem.bytes(&buffer));
-                assert!(packet.push_back(buffer).is_ok());
+                assert!(packet.push_back(mem, buffer).is_ok());
             } else {
                 expected.splice(..0, mem.bytes(&buffer).iter().copied());
-                assert!(packet.push_front(buffer).is_ok());
+                assert!(packet.push_front(mem, buffer).is_ok());
             }
         }
         let joined: Vec<u8> = packet
@@ -248,11 +286,7 @@ fn a_packet_is_its_buffers_in_order() {
             .copied()
             .collect();
         assert_eq!(joined, expected);
-        assert_eq!((packet.count(), packet.len()), (CHAIN, expected.len()));
-        let extra = filled(mem, root, 0, 1);
-        let extra = packet.push_back(extra).expect_err("the chain is full");
-        let extra = packet.push_front(extra).expect_err("the chain is full");
-        mem.free(extra);
+        assert_eq!((packet.count(), packet.len()), (parts, expected.len()));
         let first = packet.pop_front().expect("a first buffer");
         let last = packet.pop_back().expect("a last buffer");
         assert_eq!(
@@ -263,7 +297,7 @@ fn a_packet_is_its_buffers_in_order() {
             mem.bytes(&last),
             expected.get(expected.len() - last.len()..).unwrap_or(&[])
         );
-        assert_eq!(packet.count(), CHAIN - 2);
+        assert_eq!(packet.count(), parts - 2);
         mem.free(first);
         mem.free(last);
         assert_eq!(packet.free(mem), 7);
@@ -280,9 +314,10 @@ fn a_packet_crosses_to_another_account_whole_or_not_at_all() {
         let from = mem.open(root, 4 * slab).expect("an account");
         let wide = mem.open(root, 3 * slab).expect("an account");
         let narrow = mem.open(root, 3 * slab - 1).expect("an account");
-        let mut packet = Packet::new(());
+        let mut packet = Packet::new((), root);
         for _ in 0..3 {
-            assert!(packet.push_back(filled(mem, from, 0, 9)).is_ok());
+            let buffer = filled(mem, from, 0, 9);
+            assert!(packet.push_back(mem, buffer).is_ok());
         }
         assert!(
             !packet.hand(mem, narrow),
@@ -296,6 +331,7 @@ fn a_packet_crosses_to_another_account_whole_or_not_at_all() {
         assert_eq!(mem.audit(), Ok(()));
         mem.close(wide);
         assert!(packet.parts().all(|part| mem.holder(part).is_none()));
+        packet.free(mem);
         assert_eq!(mem.used(root), 0);
     });
 }
@@ -435,9 +471,12 @@ struct Keeps {
 fn a_fork_keeps_every_id_and_shares_no_bytes() {
     on_both!(4096, |mem| {
         let root = mem.root();
+        let mut packet = Packet::new(7, root);
+        let buffer = filled(mem, root, 8, 20);
+        assert!(packet.push_back(mem, buffer).is_ok());
         let mut keeps = Keeps {
             count: 3,
-            packet: Packet::of(7, filled(mem, root, 8, 20)),
+            packet,
             spare: Some(filled(mem, root, 0, 5)),
         };
         let (mut heap, mut on_heap) = mem.fork(&keeps);
@@ -494,4 +533,89 @@ fn a_fork_keeps_every_id_and_shares_no_bytes() {
         );
         assert_eq!(mem.audit(), Ok(()));
     });
+}
+
+#[test]
+fn packet_storage_grows_only_while_its_account_can_pay() -> Result<(), &'static str> {
+    on_both!(1 << 16, |mem| {
+        let root = mem.root();
+        for limit in [0, 63, 128, 511, 1024] {
+            let account = mem.open(root, limit).ok_or("account")?;
+            let mut packet = Packet::new((), account);
+            let mut accepted = Vec::new();
+            loop {
+                let buffer = filled(mem, root, 0, 9);
+                let bytes = mem.bytes(&buffer).to_vec();
+                let used = mem.used(account);
+                match packet.push_back(mem, buffer) {
+                    Ok(()) => {
+                        accepted.extend_from_slice(&bytes);
+                        assert!(mem.used(account) > 0);
+                        assert!(mem.used(account) <= limit);
+                    }
+                    Err(buffer) => {
+                        assert_eq!(mem.used(account), used);
+                        assert_eq!(mem.bytes(&buffer), bytes);
+                        assert_eq!(mem.holder(&buffer), Some(root));
+                        let count = packet.count();
+                        let buffer = match packet.push_front(mem, buffer) {
+                            Err(buffer) => buffer,
+                            Ok(()) => return Err("front growth accepted without room"),
+                        };
+                        assert_eq!(packet.count(), count);
+                        mem.free(buffer);
+                        break;
+                    }
+                }
+            }
+            let joined: Vec<_> = packet
+                .parts()
+                .flat_map(|buffer| mem.bytes(buffer))
+                .copied()
+                .collect();
+            assert_eq!(joined, accepted);
+            packet.free(mem);
+            assert_eq!(mem.used(account), 0);
+            mem.close(account);
+            assert_eq!(mem.used(root), 0);
+            assert_eq!(mem.audit(), Ok(()));
+        }
+    });
+    Ok(())
+}
+
+#[test]
+fn packet_handoffs_preserve_mixed_holders_on_failure_and_accept_ancestors()
+-> Result<(), &'static str> {
+    on_both!(1 << 16, |mem| {
+        let root = mem.root();
+        let parent = mem.open(root, 4096).ok_or("parent")?;
+        let first = mem.open(parent, 2048).ok_or("first")?;
+        let second = mem.open(parent, 2048).ok_or("second")?;
+        let narrow = mem.open(root, 1023).ok_or("recipient")?;
+        let mut packet = Packet::new((), root);
+        for index in 0..8 {
+            let buffer = filled(mem, if index % 2 == 0 { first } else { second }, 0, 9);
+            assert!(packet.push_back(mem, buffer).is_ok());
+        }
+        let before: Vec<_> = packet.parts().map(|part| mem.holder(part)).collect();
+        assert!(!packet.hand(mem, narrow));
+        assert_eq!(
+            packet
+                .parts()
+                .map(|part| mem.holder(part))
+                .collect::<Vec<_>>(),
+            before
+        );
+        assert_eq!(mem.used(narrow), 0);
+        assert!(packet.hand(mem, parent));
+        assert!(packet.parts().all(|part| mem.holder(part) == Some(parent)));
+        assert_eq!((mem.used(first), mem.used(second)), (0, 0));
+        assert!(packet.hand(mem, second));
+        assert!(packet.parts().all(|part| mem.holder(part) == Some(second)));
+        assert_eq!(mem.audit(), Ok(()));
+        packet.free(mem);
+        assert_eq!(mem.used(root), 0);
+    });
+    Ok(())
 }
