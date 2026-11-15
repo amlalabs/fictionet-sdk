@@ -177,11 +177,6 @@
 //!   invalid units can be error items; closing a critical stream is terminal.
 //!   They do not introduce a separate `FrameError` just to give it a different
 //!   name.
-//! - [`fix::Messages`](crate::fix::Messages) yields
-//!   `fix::FieldFault` items and resynchronizes. Its terminal error type is
-//!   `Infallible`, so it has no `FrameError`. By contrast, Diameter uses
-//!   `diameter::AvpFault` for refused messages and `diameter::FrameError` for
-//!   terminal framing faults.
 //!
 //! Keep these public error shapes when copying or extending the modules.
 //! A naming convention does not change where a protocol can recover.

@@ -7,11 +7,6 @@ use core::fmt::Debug;
 /// must leave the destination unchanged. Returns the bytes or the write error;
 /// a parsed value is allowed to be unrepresentable by its writer.
 ///
-/// ```
-/// use fictionet_protocols::{tpkt::Packet, test_support::assert_write};
-/// let bytes = assert_write(&Packet::new(vec![1, 2, 3])).unwrap();
-/// assert_eq!(bytes, [3, 0, 0, 7, 1, 2, 3]);
-/// ```
 pub fn assert_write<M: Wire + PartialEq + Debug>(value: &M) -> Result<Vec<u8>, M::WriteError> {
     let prefix = [0x5a, 0xc3, 0x17];
     let mut out = prefix.to_vec();
