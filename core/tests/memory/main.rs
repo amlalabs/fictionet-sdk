@@ -141,6 +141,42 @@ fn shared_bytes_are_never_written_again() {
 }
 
 #[test]
+fn shared_bytes_become_writable_only_after_the_last_share_is_freed() -> Result<(), &'static str> {
+    on_both!(4096, |mem| {
+        for survivor in 0..3 {
+            let root = mem.root();
+            let mut original = mem.grant(root, Size::Small).ok_or("buffer")?;
+            let payload = [1, 2, 3, 4];
+            assert_eq!(mem.append(&mut original, &payload), payload.len());
+            let first = mem.share(&original, root).ok_or("first share")?;
+            let second = mem.share(&first, root).ok_or("second share")?;
+            let mut buffers = [Some(original), Some(first), Some(second)];
+            for buffer in buffers.iter().flatten() {
+                assert!(mem.bytes_mut(buffer).is_none());
+            }
+            for (index, entry) in buffers.iter_mut().enumerate() {
+                if index != survivor {
+                    assert!(mem.bytes_mut(entry.as_ref().ok_or("live share")?).is_none());
+                    mem.free(entry.take().ok_or("released share")?);
+                }
+            }
+            let mut remaining = buffers.get_mut(survivor).and_then(Option::take).ok_or("survivor")?;
+            let writable = mem.bytes_mut(&remaining).ok_or("unique bytes")?;
+            writable.reverse();
+            assert!(mem.bytes(&remaining).iter().eq(payload.iter().rev()));
+            remaining.chop(payload.len());
+            assert_eq!(mem.append(&mut remaining, &payload), payload.len());
+            remaining.skip(payload.len());
+            assert!(mem.prepend(&mut remaining, &payload));
+            assert_eq!(mem.audit(), Ok(()));
+            mem.free(remaining);
+            assert_eq!(mem.used(root), 0);
+        }
+    });
+    Ok(())
+}
+
+#[test]
 fn the_first_buffer_keeps_its_room_around_what_it_shared() {
     on_both!(4096, |mem| {
         let root = mem.root();

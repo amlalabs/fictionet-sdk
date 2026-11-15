@@ -351,7 +351,7 @@ struct Record {
     /// Its span in the slab, which its holder is charged for.
     lo: u32,
     hi: u32,
-    /// The part of the span that was shared and is only read from now on.
+    /// The part of the span that cannot be written while the slab has shares.
     /// Empty when the two are equal.
     flo: u32,
     fhi: u32,
@@ -1129,8 +1129,9 @@ impl<B: Backing> Mem<B> {
     }
 
     /// A second buffer over the same bytes, held by `to` and charged to it
-    /// for those bytes. From now on the bytes are only read: neither
-    /// buffer can write them again, even after trimming. The first buffer
+    /// for those bytes. While another buffer refers to the slab, these
+    /// bytes are only read, even after trimming. The last buffer can write
+    /// them again. The first buffer
     /// keeps the room in front of them and behind them. Nothing, with
     /// nothing changed, when `to` has no room.
     pub fn share(&mut self, buffer: &Buffer, to: AccountId) -> Option<Buffer> {
@@ -1297,7 +1298,7 @@ impl<B: Backing> Mem<B> {
     #[inline]
     pub fn bytes_mut(&mut self, buffer: &Buffer) -> Option<&mut [u8]> {
         let record = self.record(buffer.record, buffer.life)?;
-        if record.flo != record.fhi {
+        if record.flo != record.fhi && self.slabs.get(record.slab as usize)?.refs != 1 {
             return None;
         }
         let (start, end) = self.range(buffer.record, buffer.life, buffer.off, buffer.len)?;
@@ -1319,7 +1320,8 @@ impl<B: Backing> Mem<B> {
         let Some(record) = self.record(buffer.record, buffer.life) else {
             return 0;
         };
-        let floor = if record.flo == record.fhi || record.flo >= buffer.off {
+        let unique = self.slabs.get(record.slab as usize).is_some_and(|slab| slab.refs == 1);
+        let floor = if unique || record.flo == record.fhi || record.flo >= buffer.off {
             record.lo
         } else {
             record.fhi
@@ -1334,7 +1336,8 @@ impl<B: Backing> Mem<B> {
             return 0;
         };
         let end = buffer.off.saturating_add(buffer.len);
-        let roof = if record.flo == record.fhi || record.fhi <= end {
+        let unique = self.slabs.get(record.slab as usize).is_some_and(|slab| slab.refs == 1);
+        let roof = if unique || record.flo == record.fhi || record.fhi <= end {
             record.hi
         } else {
             record.flo
