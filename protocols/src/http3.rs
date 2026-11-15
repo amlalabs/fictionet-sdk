@@ -13,9 +13,9 @@
 use fictionet_codec::emit::{Each, PutBytes};
 use fictionet_codec::layout::{Layout, List, ListOf, span_at};
 use fictionet_codec::parse::{Seq, Span};
-use fictionet_core::{FromIter, SM, Source, Time};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
+use fictionet_core::{FromIter, SM, Source, Time};
 
 use crate::quic::{Integer, PutInteger, VarInt};
 
@@ -131,58 +131,97 @@ pub struct Settings {
     pub entries: List<Setting>,
 }
 
-
 fn read_byte<P: Parse>(parser: &mut P, byte: u8) -> Result<Option<P::Out>, P::Error> {
- parser.step(Time(0), &mut FromIter(core::iter::once(byte)));
- parser.next().transpose().map(|found| found.map(Fed::found))
+    parser.step(Time(0), &mut FromIter(core::iter::once(byte)));
+    parser.next().transpose().map(|found| found.map(Fed::found))
 }
 
 pub struct ReadSettings {
- entry:<Setting as Layout>::Parser, ids:[u64;MAX_SETTINGS], count:usize,
- used:usize,boundary:usize,done:bool,out:Option<Result<Fed<Settings>,Error>>,
+    entry: <Setting as Layout>::Parser,
+    ids: [u64; MAX_SETTINGS],
+    count: usize,
+    used: usize,
+    boundary: usize,
+    done: bool,
+    out: Option<Result<Fed<Settings>, Error>>,
 }
 impl ReadSettings {
- fn byte(&mut self,byte:u8)->Result<Option<Settings>,Error> {
- self.used=self.used.checked_add(1).filter(|n| *n<=MAX_SETTINGS_BYTES).ok_or(Error::Limit)?;
- if let Some(entry)=read_byte(&mut self.entry,byte)? {
-  if self.ids.get(..self.count).ok_or(Error::Limit)?.contains(&entry.id.value) { return Err(Error::DuplicateSetting(entry.id.value)); }
-  *self.ids.get_mut(self.count).ok_or(Error::Limit)?=entry.id.value;
-  self.count=self.count.checked_add(1).ok_or(Error::Limit)?;
-  self.boundary=self.used;self.entry.reset();
- }
- Ok(None)
- }
+    fn byte(&mut self, byte: u8) -> Result<Option<Settings>, Error> {
+        self.used = self
+            .used
+            .checked_add(1)
+            .filter(|n| *n <= MAX_SETTINGS_BYTES)
+            .ok_or(Error::Limit)?;
+        if let Some(entry) = read_byte(&mut self.entry, byte)? {
+            if self
+                .ids
+                .get(..self.count)
+                .ok_or(Error::Limit)?
+                .contains(&entry.id.value)
+            {
+                return Err(Error::DuplicateSetting(entry.id.value));
+            }
+            *self.ids.get_mut(self.count).ok_or(Error::Limit)? = entry.id.value;
+            self.count = self.count.checked_add(1).ok_or(Error::Limit)?;
+            self.boundary = self.used;
+            self.entry.reset();
+        }
+        Ok(None)
+    }
 }
 
 impl SM<u8> for ReadSettings {
- fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-  if self.done { return None; }
-  let mut did = false;
-  while let Some(byte) = inputs.next() {
-   did = true;
-   match self.byte(byte) {
-    Ok(None) => {}
-    Ok(Some(value)) => { self.done = true; self.out = Some(Ok(Fed::Last(value))); break; }
-    Err(error) => { self.done = true; self.out = Some(Err(error)); break; }
-   }
-  }
-  if did { Some(now) } else { None }
- }
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.done {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            match self.byte(byte) {
+                Ok(None) => {}
+                Ok(Some(value)) => {
+                    self.done = true;
+                    self.out = Some(Ok(Fed::Last(value)));
+                    break;
+                }
+                Err(error) => {
+                    self.done = true;
+                    self.out = Some(Err(error));
+                    break;
+                }
+            }
+        }
+        if did { Some(now) } else { None }
+    }
 }
 impl Source<Result<Fed<Settings>, Error>> for ReadSettings {
- fn next(&mut self) -> Option<Result<Fed<Settings>, Error>> { self.out.take() }
+    fn next(&mut self) -> Option<Result<Fed<Settings>, Error>> {
+        self.out.take()
+    }
 }
 impl Parse for ReadSettings {
- type Out=Settings;type Error=Error;
- fn end(&mut self)->Result<(),Error> {
- if self.done { return Ok(()); }
- if self.used!=self.boundary { return Err(Flaw::Cut.into()); }
- self.done=true;self.out=Some(Ok(Fed::Last(Settings { entries:List::new(span_at(0,self.used),self.count) })));Ok(())
- }
- fn reset(&mut self) { *self=Settings::parser(); }
- fn show<V:View>(&self,found:&Settings,place:Place<'_>,view:&mut V) {
- fictionet_codec::view::laid_out::<Settings,V>(found,Name::Is("settings"),place,view);
- }
+    type Out = Settings;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.done {
+            return Ok(());
+        }
+        if self.used != self.boundary {
+            return Err(Flaw::Cut.into());
+        }
+        self.done = true;
+        self.out = Some(Ok(Fed::Last(Settings {
+            entries: List::new(span_at(0, self.used), self.count),
+        })));
+        Ok(())
+    }
+    fn reset(&mut self) {
+        *self = Settings::parser();
+    }
+    fn show<V: View>(&self, found: &Settings, place: Place<'_>, view: &mut V) {
+        fictionet_codec::view::laid_out::<Settings, V>(found, Name::Is("settings"), place, view);
+    }
 }
 impl Layout for Settings {
     type Value = Self;
@@ -294,11 +333,18 @@ enum FrameAt {
     Done,
 }
 
-
 pub struct ReadFrame {
- head:<FrameHeader as Layout>::Parser,header:FrameHeader,integer:Integer,id:VarInt,
- settings:ReadSettings,at:FrameAt,used:usize,body:usize,start:usize,left:usize,
- out:Option<Result<Fed<Frame>,Error>>,
+    head: <FrameHeader as Layout>::Parser,
+    header: FrameHeader,
+    integer: Integer,
+    id: VarInt,
+    settings: ReadSettings,
+    at: FrameAt,
+    used: usize,
+    body: usize,
+    start: usize,
+    left: usize,
+    out: Option<Result<Fed<Frame>, Error>>,
 }
 impl ReadFrame {
     fn finish(&mut self) -> Result<Frame, Error> {
@@ -311,7 +357,10 @@ impl ReadFrame {
             1 => Payload::Headers(bytes),
             3 => Payload::CancelPush(self.id),
             4 => Payload::Settings(Settings::shifted(
-                { self.settings.end()?; self.settings.next().ok_or(Flaw::Short)??.found() },
+                {
+                    self.settings.end()?;
+                    self.settings.next().ok_or(Flaw::Short)??.found()
+                },
                 self.body,
             )?),
             5 => Payload::PushPromise(PushPromise {
@@ -341,68 +390,117 @@ impl ReadFrame {
     }
 }
 
-
 impl ReadFrame {
- fn byte(&mut self,byte:u8)->Result<Option<Frame>,Error> {
- self.used=self.used.checked_add(1).ok_or(Error::Limit)?;
- if self.at==FrameAt::Header {
-  if let Some(header)=read_byte(&mut self.head,byte)? {
-   self.header=header; self.left=usize::try_from(header.length.value).map_err(|_|Error::Limit)?;
-   self.body=self.used; self.start=self.used;
-   self.at=match header.kind.value { 3|5|7|0x0d|0x0f0700|0x0f0701=>FrameAt::Id,4=>FrameAt::Settings,_=>FrameAt::Bytes };
-   if self.left==0 {
-    if self.at==FrameAt::Id { return Err(Error::Length); }
-    return self.finish().map(Some);
-   }
-  }
-  return Ok(None);
- }
- self.left=self.left.checked_sub(1).ok_or(Error::Length)?;
- match self.at {
-  FrameAt::Id=>{
-   if let Some(id)=read_byte(&mut self.integer,byte)? {
-    self.id=id;self.start=self.used;
-    if matches!(self.header.kind.value,3|7|0x0d) && self.left!=0 { return Err(Error::Length); }
-    if self.header.kind.value==0x0f0700 && !id.value.is_multiple_of(4) { return Err(Error::Id); }
-    if matches!(self.header.kind.value,0x0f0700|0x0f0701) && self.left>MAX_PRIORITY_BYTES { return Err(Error::Limit); }
-    self.at=FrameAt::Bytes;
-   } else if self.left==0 { return Err(Error::Length); }
-  }
-  FrameAt::Settings=>{ read_byte(&mut self.settings,byte)?; }
-  FrameAt::Bytes=>{
-   if matches!(self.header.kind.value,0x0f0700|0x0f0701) && !matches!(byte,b'\t'|0x20..=0x7e) { return Err(Error::Priority); }
-  }
-  _=>return Err(Error::Length),
- }
- if self.left==0 { self.finish().map(Some) } else { Ok(None) }
- }
+    fn byte(&mut self, byte: u8) -> Result<Option<Frame>, Error> {
+        self.used = self.used.checked_add(1).ok_or(Error::Limit)?;
+        if self.at == FrameAt::Header {
+            if let Some(header) = read_byte(&mut self.head, byte)? {
+                self.header = header;
+                self.left = usize::try_from(header.length.value).map_err(|_| Error::Limit)?;
+                self.body = self.used;
+                self.start = self.used;
+                self.at = match header.kind.value {
+                    3 | 5 | 7 | 0x0d | 0x0f0700 | 0x0f0701 => FrameAt::Id,
+                    4 => FrameAt::Settings,
+                    _ => FrameAt::Bytes,
+                };
+                if self.left == 0 {
+                    if self.at == FrameAt::Id {
+                        return Err(Error::Length);
+                    }
+                    return self.finish().map(Some);
+                }
+            }
+            return Ok(None);
+        }
+        self.left = self.left.checked_sub(1).ok_or(Error::Length)?;
+        match self.at {
+            FrameAt::Id => {
+                if let Some(id) = read_byte(&mut self.integer, byte)? {
+                    self.id = id;
+                    self.start = self.used;
+                    if matches!(self.header.kind.value, 3 | 7 | 0x0d) && self.left != 0 {
+                        return Err(Error::Length);
+                    }
+                    if self.header.kind.value == 0x0f0700 && !id.value.is_multiple_of(4) {
+                        return Err(Error::Id);
+                    }
+                    if matches!(self.header.kind.value, 0x0f0700 | 0x0f0701)
+                        && self.left > MAX_PRIORITY_BYTES
+                    {
+                        return Err(Error::Limit);
+                    }
+                    self.at = FrameAt::Bytes;
+                } else if self.left == 0 {
+                    return Err(Error::Length);
+                }
+            }
+            FrameAt::Settings => {
+                read_byte(&mut self.settings, byte)?;
+            }
+            FrameAt::Bytes => {
+                if matches!(self.header.kind.value, 0x0f0700 | 0x0f0701)
+                    && !matches!(byte, b'\t' | 0x20..=0x7e)
+                {
+                    return Err(Error::Priority);
+                }
+            }
+            _ => return Err(Error::Length),
+        }
+        if self.left == 0 {
+            self.finish().map(Some)
+        } else {
+            Ok(None)
+        }
+    }
 }
 
 impl SM<u8> for ReadFrame {
- fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-  if self.at==FrameAt::Done { return None; }
-  let mut did = false;
-  while let Some(byte) = inputs.next() {
-   did = true;
-   match self.byte(byte) {
-    Ok(None) => {}
-    Ok(Some(value)) => { self.at=FrameAt::Done; self.out = Some(Ok(Fed::Last(value))); break; }
-    Err(error) => { self.at=FrameAt::Done; self.out = Some(Err(error)); break; }
-   }
-  }
-  if did { Some(now) } else { None }
- }
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.at == FrameAt::Done {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            match self.byte(byte) {
+                Ok(None) => {}
+                Ok(Some(value)) => {
+                    self.at = FrameAt::Done;
+                    self.out = Some(Ok(Fed::Last(value)));
+                    break;
+                }
+                Err(error) => {
+                    self.at = FrameAt::Done;
+                    self.out = Some(Err(error));
+                    break;
+                }
+            }
+        }
+        if did { Some(now) } else { None }
+    }
 }
 impl Source<Result<Fed<Frame>, Error>> for ReadFrame {
- fn next(&mut self) -> Option<Result<Fed<Frame>, Error>> { self.out.take() }
+    fn next(&mut self) -> Option<Result<Fed<Frame>, Error>> {
+        self.out.take()
+    }
 }
 impl Parse for ReadFrame {
- type Out=Frame;type Error=Error;
- fn end(&mut self)->Result<(),Error> { if self.at==FrameAt::Done||self.used==0 { Ok(()) } else { Err(Flaw::Cut.into()) } }
- fn reset(&mut self) { *self=Frame::parser(); }
- fn show<V:View>(&self,found:&Frame,place:Place<'_>,view:&mut V) {
- fictionet_codec::view::laid_out::<Frame,V>(found,Name::Is("frame"),place,view);
- }
+    type Out = Frame;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.at == FrameAt::Done || self.used == 0 {
+            Ok(())
+        } else {
+            Err(Flaw::Cut.into())
+        }
+    }
+    fn reset(&mut self) {
+        *self = Frame::parser();
+    }
+    fn show<V: View>(&self, found: &Frame, place: Place<'_>, view: &mut V) {
+        fictionet_codec::view::laid_out::<Frame, V>(found, Name::Is("frame"), place, view);
+    }
 }
 pub enum PutPayload<'a> {
     Bytes(PutBytes<'a>),
@@ -530,46 +628,90 @@ pub struct StreamHeader {
     pub push_id: Option<VarInt>,
 }
 
-
 #[derive(Default)]
 pub struct ReadStreamHeader {
- integer:Integer,kind:Option<VarInt>,used:usize,done:bool,out:Option<Result<Fed<StreamHeader>,Flaw>>,
+    integer: Integer,
+    kind: Option<VarInt>,
+    used: usize,
+    done: bool,
+    out: Option<Result<Fed<StreamHeader>, Flaw>>,
 }
 impl ReadStreamHeader {
- fn byte(&mut self,byte:u8)->Result<Option<StreamHeader>,Flaw> {
- self.used=self.used.checked_add(1).ok_or(Flaw::Long)?;
- let Some(number)=read_byte(&mut self.integer,byte)? else { return Ok(None); };
- if let Some(kind)=self.kind { return Ok(Some(StreamHeader { kind,push_id:Some(number) })); }
- if number.value==1 { self.kind=Some(number);self.integer.reset();Ok(None) }
- else { Ok(Some(StreamHeader { kind:number,push_id:None })) }
- }
+    fn byte(&mut self, byte: u8) -> Result<Option<StreamHeader>, Flaw> {
+        self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
+        let Some(number) = read_byte(&mut self.integer, byte)? else {
+            return Ok(None);
+        };
+        if let Some(kind) = self.kind {
+            return Ok(Some(StreamHeader {
+                kind,
+                push_id: Some(number),
+            }));
+        }
+        if number.value == 1 {
+            self.kind = Some(number);
+            self.integer.reset();
+            Ok(None)
+        } else {
+            Ok(Some(StreamHeader {
+                kind: number,
+                push_id: None,
+            }))
+        }
+    }
 }
 
 impl SM<u8> for ReadStreamHeader {
- fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-  if self.done { return None; }
-  let mut did = false;
-  while let Some(byte) = inputs.next() {
-   did = true;
-   match self.byte(byte) {
-    Ok(None) => {}
-    Ok(Some(value)) => { self.done = true; self.out = Some(Ok(Fed::Last(value))); break; }
-    Err(error) => { self.done = true; self.out = Some(Err(error)); break; }
-   }
-  }
-  if did { Some(now) } else { None }
- }
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.done {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            match self.byte(byte) {
+                Ok(None) => {}
+                Ok(Some(value)) => {
+                    self.done = true;
+                    self.out = Some(Ok(Fed::Last(value)));
+                    break;
+                }
+                Err(error) => {
+                    self.done = true;
+                    self.out = Some(Err(error));
+                    break;
+                }
+            }
+        }
+        if did { Some(now) } else { None }
+    }
 }
 impl Source<Result<Fed<StreamHeader>, Flaw>> for ReadStreamHeader {
- fn next(&mut self) -> Option<Result<Fed<StreamHeader>, Flaw>> { self.out.take() }
+    fn next(&mut self) -> Option<Result<Fed<StreamHeader>, Flaw>> {
+        self.out.take()
+    }
 }
 impl Parse for ReadStreamHeader {
- type Out=StreamHeader;type Error=Flaw;
- fn end(&mut self)->Result<(),Flaw> { if self.done||self.used==0 { Ok(()) } else { Err(Flaw::Cut) } }
- fn reset(&mut self) { *self=Self::default(); }
- fn show<V:View>(&self,found:&StreamHeader,place:Place<'_>,view:&mut V) {
- fictionet_codec::view::laid_out::<StreamHeader,V>(found,Name::Is("stream header"),place,view);
- }
+    type Out = StreamHeader;
+    type Error = Flaw;
+    fn end(&mut self) -> Result<(), Flaw> {
+        if self.done || self.used == 0 {
+            Ok(())
+        } else {
+            Err(Flaw::Cut)
+        }
+    }
+    fn reset(&mut self) {
+        *self = Self::default();
+    }
+    fn show<V: View>(&self, found: &StreamHeader, place: Place<'_>, view: &mut V) {
+        fictionet_codec::view::laid_out::<StreamHeader, V>(
+            found,
+            Name::Is("stream header"),
+            place,
+            view,
+        );
+    }
 }
 impl Layout for StreamHeader {
     type Value = Self;
@@ -681,7 +823,7 @@ enum DictAt {
 }
 
 pub struct ReadPriority {
-    out:Option<Result<Fed<Priority>,Error>>,
+    out: Option<Result<Fed<Priority>, Error>>,
     at: DictAt,
     site: Site,
     key: u8,
@@ -958,23 +1100,39 @@ impl ReadPriority {
 }
 
 impl SM<u8> for ReadPriority {
- fn step<I:Source<u8>>(&mut self,now:Time,inputs:&mut I)->Option<Time> {
- if matches!(self.at,DictAt::Done) { return None; }
- let mut did=false;
- while let Some(byte)=inputs.next() {
- did=true;
- let result=self.used.checked_add(1).filter(|used| *used<=MAX_PRIORITY_BYTES).ok_or(Error::Limit)
- .and_then(|used| { self.used=used;self.byte(byte) });
- if let Err(error)=result { self.at=DictAt::Done;self.out=Some(Err(error));break; }
- }
- if did { Some(now) } else { None }
- }
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if matches!(self.at, DictAt::Done) {
+            return None;
+        }
+        let mut did = false;
+        while let Some(byte) = inputs.next() {
+            did = true;
+            let result = self
+                .used
+                .checked_add(1)
+                .filter(|used| *used <= MAX_PRIORITY_BYTES)
+                .ok_or(Error::Limit)
+                .and_then(|used| {
+                    self.used = used;
+                    self.byte(byte)
+                });
+            if let Err(error) = result {
+                self.at = DictAt::Done;
+                self.out = Some(Err(error));
+                break;
+            }
+        }
+        if did { Some(now) } else { None }
+    }
 }
-impl Source<Result<Fed<Priority>,Error>> for ReadPriority {
- fn next(&mut self)->Option<Result<Fed<Priority>,Error>> { self.out.take() }
+impl Source<Result<Fed<Priority>, Error>> for ReadPriority {
+    fn next(&mut self) -> Option<Result<Fed<Priority>, Error>> {
+        self.out.take()
+    }
 }
 impl Parse for ReadPriority {
- type Out=Priority;type Error=Error;
+    type Out = Priority;
+    type Error = Error;
     fn end(&mut self) -> Result<(), Error> {
         match self.at {
             DictAt::Done => return Ok(()),
@@ -997,7 +1155,7 @@ impl Parse for ReadPriority {
             return Err(Error::Priority);
         }
         self.at = DictAt::Done;
-        self.out=Some(Ok(Fed::Last(self.value)));
+        self.out = Some(Ok(Fed::Last(self.value)));
         Ok(())
     }
 
@@ -1048,7 +1206,7 @@ impl Layout for Priority {
 
     fn parser() -> ReadPriority {
         ReadPriority {
-            out:None,
+            out: None,
             at: DictAt::Start,
             site: Site::Member,
             key: 0,
@@ -1105,4 +1263,516 @@ impl Layout for Priority {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
 
+    use crate::drive::{self, Tree};
+    use fictionet_core::Piece;
+    use std::vec::Vec;
+    fn span(bytes: &[u8]) -> Span {
+        Span {
+            start: 0,
+            end: bytes.len(),
+        }
+    }
+    fn read<P: Parse>(mut parser: P, wire: &[u8], cut: usize) -> Result<Option<P::Out>, P::Error> {
+        let mut found = None;
+        for bytes in [
+            wire.get(..cut).map_or(&[][..], |bytes| bytes),
+            wire.get(cut..).map_or(&[][..], |bytes| bytes),
+        ] {
+            let mut piece = Piece::new(bytes);
+            parser.step(Time(7), &mut piece);
+            if let Some(output) = parser.next() {
+                found = Some(output?.found());
+            }
+            if found.is_some() {
+                let left = piece.len();
+                assert!(parser.step(Time(7), &mut piece).is_none());
+                assert!(piece.len() == left);
+                assert!(parser.next().is_none());
+            }
+        }
+        parser.end()?;
+        if let Some(output) = parser.next() {
+            found = Some(output?.found());
+        }
+        Ok(found)
+    }
+    fn check<L: Layout>(value: L::Value, bytes: &[u8]) -> Result<Vec<u8>, L::Error>
+    where
+        L::Value: PartialEq + core::fmt::Debug,
+        L::Error: From<Flaw>,
+        <L::Parser as Parse>::Error: Into<L::Error>,
+    {
+        let wire = drive::emit_in(L::emitter(&value, bytes)?, 3);
+        assert!(wire.len() == L::size(&value));
+        let mut first = None;
+        for cut in 0..=wire.len() {
+            let found = read(L::parser(), &wire, cut)
+                .map_err(Into::into)?
+                .ok_or(Flaw::Short)?;
+            if let Some(expected) = &first {
+                assert!(&found == expected);
+            } else {
+                first = Some(found);
+            }
+        }
+        let mut view = Tree::default();
+        L::show(&value, Name::Is("message"), 0, bytes, &mut view);
+        view.closed();
+        if let Some(found) = first {
+            let mut view = Tree::default();
+            L::parser().show(
+                &found,
+                Place {
+                    at: span(&wire),
+                    input: &wire,
+                    fed: 0,
+                },
+                &mut view,
+            );
+            view.closed();
+        }
+        Ok(wire)
+    }
+    fn integer(value: u64) -> VarInt {
+        VarInt { value, width: 8 }
+    }
+    fn frame(kind: u64, payload: Payload) -> Frame {
+        Frame {
+            header: FrameHeader {
+                kind: integer(kind),
+                length: integer(payload.size() as u64),
+            },
+            payload,
+        }
+    }
+    fn raw_frame(kind: u64, bytes: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut wire = drive::emit_in(VarInt::emitter(&integer(kind), &[])?, 3);
+        wire.extend(drive::emit_in(
+            VarInt::emitter(&integer(bytes.len() as u64), &[])?,
+            3,
+        ));
+        wire.extend_from_slice(bytes);
+        Ok(wire)
+    }
+    fn priority(bytes: &[u8]) -> Result<Priority, Error> {
+        read(Priority::parser(), bytes, bytes.len() / 2)?.ok_or(Error::Priority)
+    }
+    #[test]
+    fn opaque_frames_preserve_payload_spans_and_unknown_kinds() -> Result<(), Error> {
+        let bytes = b"fields and payload";
+        for kind in [0, 1, 33, MAX_VARINT] {
+            let payload = match kind {
+                0 => Payload::Data(span(bytes)),
+                1 => Payload::Headers(span(bytes)),
+                _ => Payload::Unknown(span(bytes)),
+            };
+            let value = frame(kind, payload);
+            let wire = check::<Frame>(value, bytes)?;
+            let found = read(Frame::parser(), &wire, 3)?.ok_or(Flaw::Short)?;
+            let payload = match found.payload {
+                Payload::Data(s) | Payload::Headers(s) | Payload::Unknown(s) => s,
+                _ => return Err(Error::Kind),
+            };
+            assert!(payload.of(&wire) == Some(&bytes[..]));
+            assert!(found.header == value.header);
+        }
+        let mut wire = Vec::new();
+        for kind in [0, 1, 33] {
+            wire.extend(raw_frame(kind, bytes)?);
+        }
+        let outputs = drive::same_however_cut(Frame::parser, &wire)?;
+        assert!(outputs.len() == 3);
+        Ok(())
+    }
+    #[test]
+    fn identifier_frames_cover_one_integer_of_any_width() -> Result<(), Error> {
+        for kind in [3, 7, 13] {
+            for width in [1, 2, 4, 8] {
+                let id = VarInt { value: 17, width };
+                let payload = match kind {
+                    3 => Payload::CancelPush(id),
+                    7 => Payload::Goaway(id),
+                    _ => Payload::MaxPushId(id),
+                };
+                let wire = check::<Frame>(frame(kind, payload), &[])?;
+                let found = read(Frame::parser(), &wire, 2)?.ok_or(Flaw::Short)?;
+                assert!(found.payload == payload);
+                let mut two = drive::emit_in(VarInt::emitter(&id, &[])?, 1);
+                two.push(0);
+                assert!(read(Frame::parser(), &raw_frame(kind, &two)?, 1).is_err());
+            }
+        }
+        for kind in [3, 5, 7, 13, 0x0f0700, 0x0f0701] {
+            assert!(read(Frame::parser(), &raw_frame(kind, &[])?, 1).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn settings_are_complete_unique_pairs_with_protocol_constraints() -> Result<(), Error> {
+        let mut bytes = Vec::new();
+        for (id, value) in [(1, 128), (6, 65536), (7, 10), (8, 1), (33, 0)] {
+            bytes.extend(drive::emit_in(
+                Setting::emitter(
+                    &Setting {
+                        id: integer(id),
+                        value: integer(value),
+                    },
+                    &[],
+                )?,
+                1,
+            ));
+        }
+        let value = Settings {
+            entries: List::new(span(&bytes), 5),
+        };
+        let wire = check::<Settings>(value, &bytes)?;
+        let found = read(Settings::parser(), &wire, 1)?.ok_or(Flaw::Short)?;
+        assert!(found.entries.count == value.entries.count);
+        check::<Frame>(frame(4, Payload::Settings(value)), &bytes)?;
+        for id in 2..=5 {
+            assert!(
+                Setting::emitter(
+                    &Setting {
+                        id: integer(id),
+                        value: integer(0)
+                    },
+                    &[]
+                )
+                .is_err()
+            );
+        }
+        for value in 0..=2 {
+            assert!(
+                Setting::emitter(
+                    &Setting {
+                        id: integer(8),
+                        value: integer(value)
+                    },
+                    &[]
+                )
+                .is_ok()
+                    == (value <= 1)
+            );
+        }
+        for width in [1, 2, 4, 8] {
+            let mut duplicate = bytes.clone();
+            duplicate.extend(drive::emit_in(
+                Setting::emitter(
+                    &Setting {
+                        id: VarInt { value: 1, width },
+                        value: integer(99),
+                    },
+                    &[],
+                )?,
+                2,
+            ));
+            assert!(read(Settings::parser(), &duplicate, 1).is_err());
+        }
+        assert!(read(Settings::parser(), &[1], 0).is_err());
+        let mut too_many = Vec::new();
+        for id in 32..32usize.saturating_add(MAX_SETTINGS).saturating_add(1) {
+            too_many.extend(drive::emit_in(
+                Setting::emitter(
+                    &Setting {
+                        id: integer(id as u64),
+                        value: integer(0),
+                    },
+                    &[],
+                )?,
+                2,
+            ));
+        }
+        assert!(read(Settings::parser(), &too_many, 3).is_err());
+        Ok(())
+    }
+    #[test]
+    fn stream_prefixes_leave_the_following_bytes_unread() -> Result<(), Flaw> {
+        for kind in [0, 1, 2, 3, 33, MAX_VARINT] {
+            let value = StreamHeader {
+                kind: integer(kind),
+                push_id: if kind == 1 { Some(integer(17)) } else { None },
+            };
+            let wire = check::<StreamHeader>(value, &[])?;
+            assert!(read(StreamHeader::parser(), &wire, 3)? == Some(value));
+            let mut joined = wire.clone();
+            joined.extend_from_slice(b"stream");
+            let mut piece = Piece::new(joined);
+            let mut reader = StreamHeader::parser();
+            reader.step(Time(1), &mut piece);
+            assert!(reader.next().transpose()?.map(Fed::found) == Some(value));
+            assert!(piece.as_ref() == b"stream");
+        }
+        Ok(())
+    }
+    #[test]
+    fn push_promises_and_priority_updates_separate_identifiers_and_text() -> Result<(), Error> {
+        let bytes = b"u=3, i";
+        for kind in [5, 0x0f0700, 0x0f0701] {
+            let id = integer(4);
+            let payload = match kind {
+                5 => Payload::PushPromise(PushPromise {
+                    push_id: id,
+                    field_section: span(bytes),
+                }),
+                0x0f0700 => Payload::PriorityUpdateRequest(PriorityUpdate {
+                    element: id,
+                    value: span(bytes),
+                }),
+                _ => Payload::PriorityUpdatePush(PriorityUpdate {
+                    element: id,
+                    value: span(bytes),
+                }),
+            };
+            let wire = check::<Frame>(frame(kind, payload), bytes)?;
+            let found = read(Frame::parser(), &wire, 1)?.ok_or(Flaw::Short)?;
+            let (found_id, body) = match found.payload {
+                Payload::PushPromise(p) => (p.push_id, p.field_section),
+                Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
+                    (p.element, p.value)
+                }
+                _ => return Err(Error::Kind),
+            };
+            assert!(found_id == id && body.of(&wire) == Some(&bytes[..]));
+        }
+        for id in [1, 2, 3, 5] {
+            let value = frame(
+                0x0f0700,
+                Payload::PriorityUpdateRequest(PriorityUpdate {
+                    element: integer(id),
+                    value: Span::EMPTY,
+                }),
+            );
+            assert!(Frame::emitter(&value, &[]).is_err());
+        }
+        for bytes in [&[0x7f][..], &[0x80][..], &[b'\n'][..]] {
+            let mut body = drive::emit_in(VarInt::emitter(&integer(0), &[])?, 1);
+            body.extend_from_slice(bytes);
+            assert!(read(Frame::parser(), &raw_frame(0x0f0701, &body)?, 1).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn frame_kinds_sizes_variants_and_truncation_are_checked() -> Result<(), Error> {
+        for kind in [2, 6, 8, 9] {
+            assert!(
+                FrameHeader::emitter(
+                    &FrameHeader {
+                        kind: integer(kind),
+                        length: integer(0)
+                    },
+                    &[]
+                )
+                .is_err()
+            );
+        }
+        for kind in [0, 1, 33, 4, 0x0f0700] {
+            assert!(
+                FrameHeader::emitter(
+                    &FrameHeader {
+                        kind: integer(kind),
+                        length: integer(MAX_FRAME_PAYLOAD as u64 + 1)
+                    },
+                    &[]
+                )
+                .is_err()
+            );
+        }
+        let value = frame(0, Payload::Headers(Span::EMPTY));
+        assert!(Frame::emitter(&value, &[]).is_err());
+        let value = Frame {
+            header: FrameHeader {
+                kind: integer(0),
+                length: integer(1),
+            },
+            payload: Payload::Data(Span::EMPTY),
+        };
+        assert!(Frame::emitter(&value, &[]).is_err());
+        let wire = raw_frame(0, b"body")?;
+        for end in 1..wire.len() {
+            assert!(read(Frame::parser(), wire.get(..end).ok_or(Flaw::Span)?, 0).is_err());
+        }
+        for bad in [
+            Span { start: 1, end: 0 },
+            Span {
+                start: 0,
+                end: usize::MAX,
+            },
+        ] {
+            assert!(Frame::emitter(&frame(0, Payload::Data(bad)), &[]).is_err());
+            assert!(
+                Settings::emitter(
+                    &Settings {
+                        entries: List::new(bad, 0)
+                    },
+                    &[]
+                )
+                .is_err()
+            );
+        }
+        Ok(())
+    }
+    #[test]
+    fn priority_members_preserve_semantics_and_agree_with_independent_decoding() -> Result<(), Error>
+    {
+        for urgency in [None, Some(0), Some(3), Some(7)] {
+            for incremental in [None, Some(false), Some(true)] {
+                let value = Priority {
+                    urgency,
+                    incremental,
+                };
+                let wire = check::<Priority>(value, &[])?;
+                assert!(priority(&wire)? == value);
+                let other =
+                    quiche::h3::Priority::try_from(wire.as_slice()).map_err(|_| Error::Priority)?;
+                let default_urgency = match urgency {
+                    Some(u) => u,
+                    None => 3,
+                };
+                let default_incremental = matches!(incremental, Some(true));
+                assert!(other == quiche::h3::Priority::new(default_urgency, default_incremental));
+            }
+        }
+        assert!(
+            Priority::emitter(
+                &Priority {
+                    urgency: Some(8),
+                    incremental: None
+                },
+                &[]
+            )
+            .is_err()
+        );
+        for source in [
+            &b"x=123"[..],
+            b"u=8",
+            b"u=-1",
+            b"u=1.0",
+            b"u=?1",
+            b"u=()",
+            b"i=0",
+            b"i=token",
+            b"i=\"text\"",
+            b"u=3, u=8",
+            b"i, i=7",
+        ] {
+            let found = priority(source)?;
+            assert!(found.urgency.is_none() && found.incremental.is_none());
+        }
+        let first = Priority {
+            urgency: Some(1),
+            incremental: Some(true),
+        };
+        for source in [
+            &b"u=7, i=?0, u=1, i"[..],
+            b"u=1;x=99;i=?0, i;u=7",
+            b"x=(1;a=?1 \"a\\\"b\";b=token 2.5 :YQ:);p, u=1, i",
+        ] {
+            for cut in 0..=source.len() {
+                assert!(read(Priority::parser(), source, cut)? == Some(first));
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn http3_priority_dictionary_keys_separators_and_parameters_follow_the_grammar() {
+        for source in [
+            &b"U=1"[..],
+            b"1x=1",
+            b"u =1",
+            b"u= 1",
+            b",u=1",
+            b"u=1,",
+            b"u=1 i",
+            b"i ;p",
+            b"i;",
+            b"i; p=",
+            b"x=(1,2)",
+            b"x=(1\t2)",
+            b"x=((1))",
+            b"\ti",
+        ] {
+            assert!(priority(source).is_err(), "accepted {source:?}");
+        }
+        for source in [
+            &b" *a_b.c-1=token"[..],
+            b"i; p=?1",
+            b"i\t,\tu=1\t",
+            b"x=( 1;p=3 2; i )",
+            b"x=( )",
+        ] {
+            assert!(priority(source).is_ok(), "refused {source:?}");
+        }
+    }
+
+    #[test]
+    fn http3_priority_numbers_have_bounded_digits_and_nonempty_fractions() {
+        for source in [
+            &b"x=999999999999999"[..],
+            b"x=-999999999999999",
+            b"x=999999999999.999",
+            b"u=-0",
+        ] {
+            assert!(priority(source).is_ok());
+        }
+        for source in [
+            &b"x=1000000000000000"[..],
+            b"x=-1000000000000000",
+            b"x=1000000000000.1",
+            b"x=1.",
+            b"x=1.0000",
+            b"x=-",
+            b"x=+1",
+        ] {
+            assert!(priority(source).is_err());
+        }
+    }
+
+    #[test]
+    fn http3_priority_strings_tokens_booleans_and_binary_values_follow_the_grammar() {
+        for source in [
+            &b"x=\"escaped \\\\ and \\\"\""[..],
+            b"x=*token:/",
+            b"x=?0",
+            b"x=:YQ==:",
+            b"x=:YQ:",
+            b"x=:YWI=:",
+            b"x=::",
+        ] {
+            assert!(priority(source).is_ok(), "refused {source:?}");
+        }
+        for source in [
+            &b"x=\"unterminated"[..],
+            b"x=\"bad\\x\"",
+            b"x=\"\x7f\"",
+            b"x=/token",
+            b"x=?2",
+            b"x=?01",
+            b"x=:Y:",
+            b"x=:YQ===:",
+            b"x=:Y=Q:",
+            b"x=:YWJj=:",
+            b"x=:YQ",
+        ] {
+            assert!(priority(source).is_err(), "accepted {source:?}");
+        }
+    }
+
+    #[test]
+    fn http3_priority_resource_limits_apply_to_bytes_members_and_items() {
+        let source = vec![b' '; MAX_PRIORITY_BYTES];
+        assert!(priority(&source).is_ok());
+        let source = vec![b' '; MAX_PRIORITY_BYTES + 1];
+        assert!(priority(&source).is_err());
+        let source = vec!["x"; MAX_PRIORITY_MEMBERS].join(",");
+        assert!(priority(source.as_bytes()).is_ok());
+        assert!(priority(format!("{source},x").as_bytes()).is_err());
+        let source = format!("x=({})", vec!["1"; MAX_PRIORITY_ITEMS].join(" "));
+        assert!(priority(source.as_bytes()).is_ok());
+        let source = format!("x=({})", vec!["1"; MAX_PRIORITY_ITEMS + 1].join(" "));
+        assert!(priority(source.as_bytes()).is_err());
+    }
+}
