@@ -220,6 +220,9 @@ impl<W: fmt::Write> Print<W> {
 
     fn line(&mut self, name: Name, span: Span, value: Option<Value<'_>>) {
         for _ in 0..self.depth {
+            if self.sound.is_err() {
+                break;
+            }
             self.text("  ");
         }
         match name {
@@ -267,6 +270,9 @@ impl<W: fmt::Write> Print<W> {
             Value::Bytes(bytes) => {
                 let mut between = false;
                 for &byte in bytes {
+                    if self.sound.is_err() {
+                        break;
+                    }
                     if between {
                         self.text(" ");
                     }
@@ -277,6 +283,9 @@ impl<W: fmt::Write> Print<W> {
             Value::Text(text) => {
                 self.text("\"");
                 for &byte in text {
+                    if self.sound.is_err() {
+                        break;
+                    }
                     match byte {
                         b'"' | b'\\' => {
                             self.text("\\");
