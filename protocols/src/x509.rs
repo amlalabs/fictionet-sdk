@@ -1662,7 +1662,9 @@ impl Parse for Get {
                     });
                 if text {
                     match at.of(place.input) {
-                        Some(bytes) => view.field(ViewName::Is("contents"), at, ViewValue::Text(bytes)),
+                        Some(bytes) => {
+                            view.field(ViewName::Is("contents"), at, ViewValue::Text(bytes))
+                        }
                         None => view.field(ViewName::Is("contents"), at, ViewValue::Missing),
                     }
                 } else {
