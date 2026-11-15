@@ -179,7 +179,6 @@ What did not fit, and functions without a theorem:
 
 | Function | Reason |
 | --- | --- |
-| `Stream::child` | SHA's `Digest` interface reaches `hybrid_array::ArraySize`, whose generic associated types Charon cannot lift; explicitly excluded. |
 | `Stream::random_f64` | Aeneas rejects the floating-point division with `Invalid inputs for binop`; explicitly excluded. |
 | `TimerHeap::default` | The map and heap constructors are external declarations with no empty-container laws. |
 | `TimerHeap::discard_stale` | Map lookup, heap peek/pop, and option equality have no behavioral models. |

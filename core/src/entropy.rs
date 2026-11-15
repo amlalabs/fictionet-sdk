@@ -1,6 +1,5 @@
 use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng, TryRng};
-use sha2::{Digest, Sha256};
 
 /// An owned random stream. Cloning it preserves the next bytes drawn.
 #[derive(Clone)]
@@ -14,19 +13,6 @@ impl Stream {
     /// Starts the ChaCha20 stream at counter and stream number zero.
     pub fn new(seed: impl Into<[u8; 32]>) -> Stream {
         Self::from_seed(seed.into())
-    }
-
-    /// Derives a stream from the original seed and a name. Each engine
-    /// names its own children (an address, a connection, a stream number)
-    /// as bytes. Neither stream's position changes, and other names do not
-    /// affect it.
-    pub fn child(&self, name: &[u8]) -> Self {
-        let mut hash = Sha256::new();
-        hash.update(b"fictionet.stream.child.v1\0");
-        hash.update(self.rng.get_seed());
-        hash.update((name.len() as u64).to_le_bytes());
-        hash.update(name);
-        Self::new(<[u8; 32]>::from(hash.finalize()))
     }
 }
 
@@ -72,6 +58,17 @@ impl<R: Rng> Stream<R> {
                 return value % bound;
             }
         }
+    }
+}
+
+impl<R: Rng + SeedableRng<Seed = [u8; 32]>> Stream<R> {
+    /// Starts a new stream from this one: draws 32 bytes from this stream
+    /// and seeds the new one with them. This stream advances by exactly 32
+    /// bytes, so the same forks in the same order give the same streams.
+    pub fn fork(&mut self) -> Self {
+        let mut seed = [0; 32];
+        self.fill(&mut seed);
+        Self::from_seed(seed)
     }
 }
 
@@ -140,37 +137,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn children_do_not_consume_or_depend_on_parent_draws() {
+    fn a_fork_takes_32_bytes_and_the_same_forks_give_the_same_streams() {
         let mut parent = Stream::new([3; 32]);
-        let mut untouched = parent.clone();
-        let mut first = parent.child(b"first");
-        let mut extra = parent.child(b"extra");
-        extra.fill(&mut [0; 79]);
-        let mut bytes = [0; 101];
-        let mut expected = [0; 101];
-        parent.fill(&mut bytes);
-        untouched.fill(&mut expected);
-        assert_eq!(bytes, expected);
-        let mut again = parent.child(b"first");
-        first.fill(&mut bytes);
-        again.fill(&mut expected);
-        assert_eq!(bytes, expected);
-        extra.fill(&mut expected);
-        assert_ne!(bytes, expected);
-    }
-
-    #[test]
-    fn different_names_give_different_children() {
-        let parent = Stream::new([7; 32]);
-        let names: [&[u8]; 4] = [b"", b"one", b"onE", b"one\0"];
-        let outputs = names.map(|name| {
-            let mut bytes = [0; 32];
-            parent.child(name).fill(&mut bytes);
-            bytes
-        });
-        for (index, bytes) in outputs.iter().enumerate() {
-            assert!(!outputs[..index].contains(bytes));
-        }
+        let mut copy = parent.clone();
+        let mut first = parent.fork();
+        let mut skipped = [0; 32];
+        copy.fill(&mut skipped);
+        let mut after = [0; 40];
+        let mut expected = [0; 40];
+        parent.fill(&mut after);
+        copy.fill(&mut expected);
+        assert_eq!(after, expected);
+        let mut again = Stream::new([3; 32]).fork();
+        let mut a = [0; 64];
+        let mut b = [0; 64];
+        first.fill(&mut a);
+        again.fill(&mut b);
+        assert_eq!(a, b);
+        let mut second = parent.fork();
+        second.fill(&mut b);
+        assert_ne!(a, b);
     }
 
     #[test]

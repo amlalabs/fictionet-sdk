@@ -778,7 +778,6 @@ name = "fictionet-core"
 version = "0.1.0"
 dependencies = [
  "rand_chacha 0.10.0",
- "sha2 0.11.1",
 ]
 
 [[package]]
