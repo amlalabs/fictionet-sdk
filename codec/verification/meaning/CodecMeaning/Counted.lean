@@ -1,4 +1,5 @@
 import CodecMeaning.Uint
+import CodecMeaning.Span
 
 /-! # `Counted`: bytes after their length
 
@@ -29,33 +30,11 @@ def Verdict.Single {α ε : Type} : Verdict α ε → Prop
   | .short (.value _) => False
   | .short _ => True
 
-/-- The positions a translated span covers, in the prelude's terms. -/
-def wireSpan (sp : parse.Span) : Wire.Span := ⟨sp.start.val, sp.end.val⟩
-
-/-- The translated span from position `a` to position `b`. -/
-def spanOf (a b : Nat) : parse.Span := ⟨uintOf .Usize a, uintOf .Usize b⟩
+theorem usize_le_max (x : Usize) : x.val ≤ Usize.max := by scalar_tac
 
 theorem usize_of_val (n : Nat) (h : n ≤ Usize.max) : (uintOf .Usize n).val = n := by
   rw [uintOf_val]
-  apply Nat.mod_eq_of_lt
-  have hm : Usize.max = 2 ^ UScalarTy.Usize.numBits - 1 := by
-    rw [Usize.max_def, Usize.numBits_def]
-  have : 0 < 2 ^ UScalarTy.Usize.numBits := Nat.two_pow_pos _
-  omega
-
-/-- The translated span of `a` to `b` covers positions `a` to `b`. -/
-theorem wireSpan_spanOf (a b : Nat) (ha : a ≤ Usize.max) (hb : b ≤ Usize.max) :
-    wireSpan (spanOf a b) = ⟨a, b⟩ := by
-  simp [wireSpan, spanOf, usize_of_val a ha, usize_of_val b hb]
-
-theorem span_eq (x y : Usize) (a b : Nat) (hx : x.val = a) (hy : y.val = b) :
-    ({ start := x, «end» := y } : parse.Span) = spanOf a b := by
-  have ha : a ≤ Usize.max := by rw [← hx]; scalar_tac
-  have hb : b ≤ Usize.max := by rw [← hy]; scalar_tac
-  simp only [spanOf, parse.Span.mk.injEq]
-  constructor <;> apply UScalar.eq_of_val_eq
-  · rw [hx, usize_of_val a ha]
-  · rw [hy, usize_of_val b hb]
+  exact Nat.mod_eq_of_lt (lt_pow_of_le_max h)
 
 /-- What `Counted` reads, given that its length parser reads `D`, the
 length's size is `head`, the number of a length value `v` is `len v`, and
@@ -66,12 +45,14 @@ def countedReads {V C : Type} (D : Bytes → Verdict V C) (head : Nat) (len : V 
   | .last v k =>
     if len v ≤ Usize.max then
       if k + len v ≤ l.length then
-        if head + len v ≤ Usize.max then .last (spanOf head (head + len v)) (k + len v)
+        if h : head + len v ≤ Usize.max then
+          .last (spanOf ⟨head, head + len v⟩ ⟨Nat.le_trans (Nat.le_add_right _ _) h, h⟩) (k + len v)
         else .refuse .Long (k + len v)
       else .short (.refuse .Cut)
     else .refuse .Long k
   | .refuse e k => .refuse (flaw e) k
   | .short (.refuse e) => .short (.refuse (flaw e))
+  | .short (.refuseAfter e) => .short (.refuseAfter (flaw e))
   | .short .nothing => .short .nothing
   -- Not `Single`: no length parser of codec's gives these.
   | .short (.value _) => .short .nothing
@@ -186,7 +167,9 @@ theorem counted_settle_last {len : V → Nat}
         if len v = 0 then
           { c with
             length := t, count := uintOf .Usize 0, left := some (uintOf .Usize 0),
-            given := true, out := some (.Ok (.Last (spanOf c.head.val c.head.val))) }
+            given := true,
+            out := some (.Ok (.Last (spanOf ⟨c.head.val, c.head.val⟩
+              ⟨usize_le_max _, usize_le_max _⟩))) }
         else
           { c with
             length := t, count := uintOf .Usize (len v), left := some (uintOf .Usize (len v)) }
@@ -209,7 +192,8 @@ theorem counted_settle_last {len : V → Nat}
       | some z =>
         rw [hca] at hc
         obtain ⟨_, hzv, _⟩ := hc
-        have hs := span_eq head z head.val head.val rfl (by rw [hzv, hz0]; simp)
+        have hs := eq_spanOf { start := head, «end» := z } ⟨head.val, head.val⟩
+          ⟨usize_le_max _, usize_le_max _⟩ rfl (by simp only; rw [hzv, hz0]; simp)
         simp [layout.Counted.settle, hn, hwv, count_of_eq, h0, core.option.Option.is_none,
           lift, hz0, hca, hs]
     · have hnz : (uintOf .Usize w.val).val ≠ 0 := by rw [usize_of_val _ hm]; exact h0
@@ -225,8 +209,9 @@ theorem counted_settle_done (c : layout.Counted R) (hg : c.given = false)
     settleC c = ok
       { c with
         given := true,
-        out := some (if c.head.val + c.count.val ≤ Usize.max then
-          .Ok (.Last (spanOf c.head.val (c.head.val + c.count.val))) else .Err .Long) } := by
+        out := some (if h : c.head.val + c.count.val ≤ Usize.max then
+          .Ok (.Last (spanOf ⟨c.head.val, c.head.val + c.count.val⟩ ⟨Nat.le_trans (Nat.le_add_right _ _) h, h⟩))
+          else .Err .Long) } := by
   have hz0 : (uintOf .Usize 0).val = 0 := usize_of_val 0 (by scalar_tac)
   rcases c with ⟨len', head, count, left, given, out⟩
   simp only at hg hl ⊢
@@ -241,7 +226,8 @@ theorem counted_settle_done (c : layout.Counted R) (hg : c.given = false)
     rw [hca] at hc
     obtain ⟨_, hzv, _⟩ := hc
     have hle : head.val + count.val ≤ Usize.max := by scalar_tac
-    have hs := span_eq head z head.val (head.val + count.val) rfl hzv
+    have hs := eq_spanOf { start := head, «end» := z } ⟨head.val, head.val + count.val⟩
+      ⟨Nat.le_trans (Nat.le_add_right _ _) hle, hle⟩ rfl hzv
     simp [layout.Counted.settle, core.option.Option.is_none, hz0, lift, hca, hle, hs]
 
 theorem ok_inj {α : Type} {a b : α} (h : (ok a : Result α) = ok b) : a = b := by
@@ -457,19 +443,23 @@ theorem counted_reads {D : Bytes → Verdict V C} {len : V → Nat} {flaw : C �
       | refuse e =>
         simp only [countedReads, hDv, Parser.MeetsAt]
         refine ⟨c1, hC, hc1full, hc1next, ?_⟩
-        rcases hends with ⟨s2, hstop⟩ | ⟨s2, s3, hstop, hnext2⟩
-        · simp only [layoutParser] at hstop
-          refine Or.inl ⟨{ c1 with length := s2 }, ?_⟩
-          simp [layoutParser, layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.end, c1, c0,
+        obtain ⟨s2, hstop⟩ := hends
+        simp only [layoutParser] at hstop
+        refine ⟨{ c1 with length := s2 }, ?_⟩
+        simp [layoutParser, layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.end, c1, c0,
             hstop, core.option.Option.is_some, core.result.Result.map_err,
             layout.ParseCountedSpanFlaw.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorFlaw.call_once,
-            hi]
-        · simp only [layoutParser] at hstop
-          have hA : (layoutParser PL).stop c1 = ok (.Ok (), { c1 with length := s2 }) := by
-            simp [layoutParser, layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.end, c1, c0,
-              hstop, core.option.Option.is_some, core.result.Result.map_err]
-          exact Or.inr ⟨_, _, hA, counted_next_eq L number _ _
-            (counted_settle_err L number hi { c1 with length := s2 } s3 e rfl rfl hnext2)⟩
+          hi]
+      | refuseAfter e =>
+        simp only [countedReads, hDv, Parser.MeetsAt]
+        refine ⟨c1, hC, hc1full, hc1next, ?_⟩
+        obtain ⟨s2, s3, hstop, hnext2⟩ := hends
+        simp only [layoutParser] at hstop
+        have hA : (layoutParser PL).stop c1 = ok (.Ok (), { c1 with length := s2 }) := by
+          simp [layoutParser, layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.end, c1, c0,
+            hstop, core.option.Option.is_some, core.result.Result.map_err]
+        exact ⟨_, _, hA, counted_next_eq L number _ _
+          (counted_settle_err L number hi { c1 with length := s2 } s3 e rfl rfl hnext2)⟩
     | refuse e k =>
       rw [hDv] at hm
       obtain ⟨hk, s1, s2, hf, hfull1, hnext1⟩ := hm
@@ -500,6 +490,7 @@ theorem counted_reads {D : Bytes → Verdict V C} {len : V → Nat} {flaw : C �
           have htfull := counted_full_given L number t htg
           have hhead : head.val ≤ Usize.max := by scalar_tac
           simp only [countedReads, hDv, hz, Nat.zero_le, Nat.add_zero, hk, hhead, ↓reduceIte,
+           ↓reduceDIte,
             Parser.MeetsAt]
           refine ⟨trivial, t, { t with out := none }, by rw [hCf]; exact feed_full _ _ _ _ htfull, htfull, ?_⟩
           rw [counted_next_given L number t htg, htv]
@@ -527,8 +518,8 @@ theorem counted_reads {D : Bytes → Verdict V C} {len : V → Nat} {flaw : C �
             rw [hsub, counted_settle_done L number { t with left := some (uintOf .Usize 0) } htg rfl] at hset'
             have ht'v := (ok_inj hset').symm
             have ht'g : t'.given = true := by rw [ht'v]
-            have ht'o : t'.out = some (if head.val + len v ≤ Usize.max then
-                .Ok (.Last (spanOf head.val (head.val + len v))) else .Err .Long) := by
+            have ht'o : t'.out = some (if h : head.val + len v ≤ Usize.max then
+                .Ok (.Last (spanOf ⟨head.val, head.val + len v⟩ ⟨Nat.le_trans (Nat.le_add_right _ _) h, h⟩)) else .Err .Long) := by
               rw [ht'v]
               simp only [hth, htc, hcnt]
             have ht'full := counted_full_given L number t' ht'g
@@ -541,11 +532,11 @@ theorem counted_reads {D : Bytes → Verdict V C} {len : V → Nat} {flaw : C �
             have hnext' := counted_next_given L number t' ht'g
             rw [ht'o] at hnext'
             by_cases hend : head.val + len v ≤ Usize.max
-            · simp only [countedReads, hDv, hmax, hlong, hend, ↓reduceIte, Parser.MeetsAt]
-              simp only [hend, ↓reduceIte] at hnext'
+            · simp only [countedReads, hDv, hmax, hlong, hend, ↓reduceIte, ↓reduceDIte, Parser.MeetsAt]
+              simp only [hend, ↓reduceDIte] at hnext'
               exact ⟨trivial, t', _, hfeed, ht'full, hnext'⟩
-            · simp only [countedReads, hDv, hmax, hlong, hend, ↓reduceIte, Parser.MeetsAt]
-              simp only [hend, ↓reduceIte] at hnext'
+            · simp only [countedReads, hDv, hmax, hlong, hend, ↓reduceIte, ↓reduceDIte, Parser.MeetsAt]
+              simp only [hend, ↓reduceDIte] at hnext'
               exact ⟨trivial, t', _, hfeed, ht'full, hnext'⟩
           · -- Fewer bytes than the length says: take them all and want more.
             have hrest : (l.drop k).length < len v := by simp only [List.length_drop]; omega
@@ -573,7 +564,7 @@ theorem counted_reads {D : Bytes → Verdict V C} {len : V → Nat} {flaw : C �
               simp only at ht'o
               subst ht'o
               rfl
-            · refine Or.inl ⟨t', ?_⟩
+            · refine ⟨t', ?_⟩
               simp [layoutParser, layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.end, ht'g,
                 ht'l, core.option.Option.is_some]
       · simp only [hmax, ↓reduceIte] at htv
