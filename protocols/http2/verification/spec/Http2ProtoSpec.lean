@@ -37,7 +37,7 @@ the sender and receiver obligations even when they use the same predicate.
 | §5.1 closed | Send no frame other than PRIORITY, subject to the RFC's reset and WINDOW_UPDATE exceptions. | `stateAllowsSend`, `sendViolations` |
 | §5.1 closed | Process racing frames that affect compression or flow control after sending RST_STREAM. | `Conn.recvCommon`, `Conn.afterRecv`, `compressionViolations` |
 | §5.1.1 | Client stream identifiers are odd; server identifiers are even. | `initiatorOf`, `stateViolations`, `pushViolations`, `sendViolations` |
-| §5.1.1 | New stream identifiers strictly increase. | `Streams.high`, `Streams.state`, `Streams.bump`, `sendViolations` |
+| §5.1.1 | New stream identifiers strictly increase. | `Streams.maxOf`, `Streams.state`, `Streams.bump`, `sendViolations` |
 | §5.1.1 | Unexpected stream identifiers cause connection PROTOCOL_ERROR. | `stateViolations`, `pushViolations` |
 | §5.1.2 | Do not exceed the peer's concurrent-stream limit. | `Streams.activeCount`, `sendViolations` |
 | §5.1.2 | Excess HEADERS cause stream PROTOCOL_ERROR or REFUSED_STREAM. | `stateViolations`, `ReceiveAllowedAt` |
@@ -3522,9 +3522,9 @@ example :
     let c := { Conn.init .client with
       prefaceSent := true
       streams := Streams.init.onSend (.headers 1 false true none none [])
-      sendStreamDelta := fun _ => -60000 }
+      sendStreamDelta := fun _ => -61440 }
     let next := c.applyAccepted (.settings false [⟨4, 16384⟩]) 6
-    (next.peerSettings.initialWindowSize : Int) + next.sendStreamDelta 1 = -43616 := by decide
+    (next.peerSettings.initialWindowSize : Int) + next.sendStreamDelta 1 = -45056 := by decide
 
 /-- RFC 9113 section 3.4: the literal client preface octets. -/
 example : clientMagic = [0x50, 0x52, 0x49, 0x20, 0x2a, 0x20, 0x48, 0x54, 0x54,
