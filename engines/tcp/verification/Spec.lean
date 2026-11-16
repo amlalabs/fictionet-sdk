@@ -9,8 +9,11 @@ positions in the TCB are lifted integers; segments carry residues modulo
 the sequence space. A connection incarnation is one run, with no reuse of
 its name. The ISS comes from an `IssSource` (section 3.4.1, `IssDrawn`).
 The IP layer supplies demultiplexed segments with the header fields parsed,
-the result of checksum verification over the pseudoheader (section 3.1), and
-whether the destination is broadcast or multicast; options are parsed here.
+the result of checksum verification over the pseudoheader (section 3.1),
+whether the destination is broadcast or multicast, whether the source
+address is valid (section 3.9.2.3, MUST-57 and MUST-63), and whether further
+segments of this connection are queued behind this one (MUST-59); options
+are parsed here.
 
 Pending is application admission before LISTEN processes the retained SYN;
 it is not an additional TCP wire state. Request, Accept and Reject name the
@@ -23,7 +26,11 @@ permit: a delayed ACK of less than half a second (section 3.8.6.3), reset or
 discard on an illegal option length (section 3.1), and the congestion values
 RFC 5681 gives only as upper bounds (IW, ssthresh on loss, the loss window,
 the restart window, the per-ACK cwnd increase, slow start or congestion
-avoidance when cwnd equals ssthresh). Settings the RFCs leave to the
+avoidance when cwnd equals ssthresh), any retransmission timer schedule that
+never retransmits a segment less than one RTO after its previous
+transmission (RFC 6298 section 5; rules 5.1 to 5.3 are the default), and
+clearing SRTT and RTTVAR after repeated backoff (RFC 6298 section 5, MAY).
+Settings the RFCs leave to the
 application or administrator are TCB fields with the ranges the RFCs give
 (`ValidConfig`): Nagle on or off (section 3.7.4), the SWS override timeout
 and Fs (section 3.8.6.2.1), Fr (section 3.8.6.2.2), R1 and R2 (section 3.8.3),
@@ -38,14 +45,27 @@ before the event is processed, so every deadline and RTT sample is measured
 from the event that sets it. A timer is a deadline in the TCB, serviced by a
 poll event. `finalize` runs after every event and keeps the retransmission
 timer, the R2 deadline, the persist timer, the SWS override timer and the
-delayed ACK state consistent with the TCB (RFC 6298 rules 5.1 to 5.3, RFC 9293
+delayed ACK state consistent with the TCB (RFC 6298 section 5, RFC 9293
 sections 3.8.3, 3.8.6.1, 3.8.6.2.1 and 3.8.6.3).
+
+Every incarnation starts fresh: a new SYN (`startSyn`) resets the RTT
+estimator to RFC 6298 section 2.1, the congestion state to RFC 5681 section
+3.1, and the lost-SYN mark of RFC 6298 rule 5.7, so nothing learned by an
+earlier incarnation in the same TCB carries over.
+
+ACKs are aggregated (MUST-58): while the IP layer reports further segments
+of this connection queued behind the one being processed, a bare ACK the
+segment calls for is not sent but becomes an ACK due at once (`holdAcks`),
+which the next segment's ACK or a data segment settles, and the engine
+processes the queued segments one after another (`QueuedTogether`), so the
+whole series is processed before any ACK goes (MUST-59).
 
 Conformance (`Conforms`) is a `Run` of `Step` together with the engine's own
 duties: every ISS comes from the clock-driven source (`IssDrawn`, MUST-8),
 queued data and the FIN leave the queue whenever the windows allow
 (`DispatchFair`, MUST-60), a deliverable TCB answers the user's RECEIVE
-(`DeliveryPrompt`), and every deadline is serviced within the timer slack
+(`DeliveryPrompt`), queued segments are processed together
+(`QueuedTogether`, MUST-59), and every deadline is serviced within the timer slack
 (`TimersOnTime`, which with the slack setting gives MUST-40's half second).
 Assumptions about the environment (the clock advances, the peer's segments
 arrive, the application issues RECEIVEs) appear only as hypotheses of the
@@ -59,7 +79,10 @@ ACKs on SYN, throttling). Left out, with reasons:
   no state across a crash; the ISS source (`IssSource`) covers section 3.4.1.
 - Path MTU discovery (sections 3.7.2 and 3.7.3) and jumbograms (section
   3.7.5): the path MTU is a TCB setting supplied by the IP layer.
-- Keep-alives (section 3.8.4): optional (MAY-5), and off by default (SHLD-12).
+- Sending keep-alives (section 3.8.4): optional (MAY-5), and when offered
+  they MUST default to off (MUST-25). A peer's keep-alive (SEQ = RCV.NXT - 1,
+  zero or one octet) is unacceptable and gets the ACK of section 3.10.7.4,
+  which is the reply section 3.8.4 expects.
 - ICMP input (section 3.9.2.2, ICMP parts of 3.8.3): ICMP belongs to the IP
   engine; this TCB sees only TCP segments.
 - STATUS (section 3.10.6) and security compartments (appendix A.1): no
@@ -122,8 +145,11 @@ def liftSeq (base : Int) (s : Seq) : Int :=
 /-- RFC 9293 section 3.1: segment fields after header parsing. `urgent` is the
     urgent pointer field when URG is set. `options` are the raw option octets.
     The IP layer supplies the checksum result over the pseudoheader, whether the
-    data offset is legal, whether the socket pair matches this connection, and
-    whether the destination address is broadcast or multicast (section 3.9.2.3). -/
+    data offset is legal, whether the socket pair matches this connection,
+    whether the destination address is broadcast or multicast (MUST-57),
+    whether the source address is valid (MUST-63, section 3.9.2.3), and
+    whether further segments of this connection are queued behind this one
+    (`more`, section 3.10.7.4, MUST-59). -/
 structure Segment where
   seq : Seq
   ack : Option Seq := none
@@ -139,6 +165,8 @@ structure Segment where
   headerValid : Bool := true
   pairMatches : Bool := true
   broadcastDestination : Bool := false
+  sourceValid : Bool := true
+  more : Bool := false
   deriving DecidableEq
 
 /-- RFC 9293 section 3.4: SYN precedes text and FIN follows text in sequence space. -/
@@ -254,10 +282,21 @@ def largestWindow : Nat := 65535 * 2 ^ 14
     more than RW"), `growth` is the increase on one ACK in slow start ("at
     most SMSS bytes") or on reaching cwnd under byte counting ("up to SMSS
     bytes"), and `slowStartAtThreshold` picks slow start when cwnd equals
-    ssthresh ("the sender may use either"). -/
+    ssthresh ("the sender may use either"). RFC 6298 section 5 requires only
+    that a segment is "never retransmitted too early, i.e., less than one RTO
+    after the previous transmission of that segment"; rules 5.1 to 5.3 are
+    "the RECOMMENDED algorithm". `retransmitDeadline = some d` sets the
+    running retransmission timer to d instead of the rule 5.1 to 5.3 value
+    when d is at least one RTO after the last transmission of the earliest
+    entry (the only one the timer resends) and no later than the timer rules
+    5.1 to 5.3 would set now (see `finalize`). `clearRtt` takes the MAY of
+    RFC 6298 section 5: after the timer has backed off more than once, SRTT
+    and RTTVAR are cleared and the next sample initializes them per (2.2). -/
 structure Choice where
   ackDelay : Option Rat := none
   illegalOptionReset : Bool := false
+  retransmitDeadline : Option Rat := none
+  clearRtt : Bool := false
   initialWindow : Option Nat := none
   lossThreshold : Option Nat := none
   oneSegment : Option Nat := none
@@ -355,9 +394,10 @@ def congestionTimeout (c : Congestion) (choice : Choice) (flight : Nat) : Conges
     ssthresh := if c.timeoutRecovery then c.ssthresh else chosenThreshold choice flight c.mss }
 
 /-- RFC 9293 sections 3.3.1 and 3.10.8: one entry of the retransmission queue.
-    It keeps what was sent and when it was first sent, and counts transmissions
-    for Karn's rule (RFC 6298 section 3) and for R1 and R2 (section 3.8.3).
-    Retransmissions are rebuilt from it with current ACK and window fields. -/
+    It keeps what was sent, when it was first sent and when it was last sent
+    (RFC 6298 section 5), and counts transmissions for Karn's rule (RFC 6298
+    section 3) and for R1 and R2 (section 3.8.3). Retransmissions are rebuilt
+    from it with current ACK and window fields. -/
 structure Sent where
   start : Int
   syn : Bool := false
@@ -365,6 +405,7 @@ structure Sent where
   psh : Bool := false
   bytes : List UInt8 := []
   firstSentAt : Rat := 0
+  sentAt : Rat := 0
   transmissions : Nat := 1
   deriving DecidableEq
 
@@ -578,11 +619,13 @@ abbrev acceptable (t : Tcb) (p : Segment) : Prop :=
 
 /-- RFC 9293 sections 3.1, 3.7.1 and 3.9.2.3: a segment with a bad checksum,
     header or socket pair is silently discarded, and so is a SYN addressed to a
-    broadcast or multicast address (MUST-57). Sixteen-bit fields stay in range. -/
+    broadcast or multicast address (MUST-57) or from an invalid source address
+    (MUST-63). Sixteen-bit fields stay in range. -/
 def validEnvelope (p : Segment) : Bool :=
   p.checksumValid && p.headerValid && p.pairMatches && decide (p.window ≤ 65535) &&
     p.urgent.all (fun up => decide (up ≤ 65535)) &&
-    decide (segmentLength p < halfSpace) && !(p.syn && p.broadcastDestination)
+    decide (segmentLength p < halfSpace) && !(p.syn && p.broadcastDestination) &&
+    !(p.syn && !p.sourceValid)
 
 /-- RFC 9293 sections 3.5.2 and 3.10.7.1: never answer RST with RST. -/
 def resetReply (p : Segment) : List Effect :=
@@ -643,6 +686,27 @@ def flush (t : Tcb) (state : State := .closed) : Tcb :=
     pendingUntil := none, probeAt := none, overrideAt := none, ackDue := none,
     unackedBytes := 0, timing := none }
 
+/-- RFC 9293 section 3.10.7.4, second and fourth steps, SYN-RECEIVED: a
+    passive connection returns to LISTEN, "The user need not be informed",
+    and "the retransmission queue should be flushed". Only the incarnation
+    goes: its retransmission queue, the peer's retained SYN, and the timers
+    and delayed ACK tied to it. The user's calls stay as they are: SEND data
+    not yet sent and a CLOSE queued behind it stay queued (section 3.10.2
+    lets LISTEN queue SEND data, and it goes out once a later connection is
+    ESTABLISHED), and queued RECEIVEs stay queued. In SYN-RECEIVED no peer
+    text has been accepted and our FIN has not been sent (it would have
+    entered FIN-WAIT-1), so no other queue holds anything of this
+    incarnation. The send urgent pointer of queued urgent data stays, and
+    the next SYN moves it with the queued data into the new sequence space
+    (`startSyn`). -/
+def returnToListen (t : Tcb) : Tcb :=
+  { t with
+    state := .listen, outstanding := [], held := [], heldFin := none, retainedSyn := none,
+    finSeq := none, rcvUp := none,
+    userDeadline := none, retransmitAt := none, timeWaitUntil := none,
+    pendingUntil := none, probeAt := none, overrideAt := none, ackDue := none,
+    unackedBytes := 0, timing := none }
+
 /-- RFC 9293 sections 3.6 (MUST-13), 3.3.1 and 3.10.8: TIME-WAIT holds the
     incarnation for twice MSL, two minutes each, and turns the other timers off. -/
 def enterTimeWait (t : Tcb) : Tcb :=
@@ -653,15 +717,29 @@ def enterTimeWait (t : Tcb) : Tcb :=
 
 /-- RFC 9293 sections 3.10.1 and 3.10.7.2: the initial SYN or SYN-ACK consumes
     one position and is timed for an RTT sample (RFC 6298 section 3). An active
-    open offers the whole receive buffer that its scale can advertise. -/
+    open offers the whole receive buffer that its scale can advertise.
+    The SYN starts a new incarnation, so nothing an earlier one in this TCB
+    learned carries over: RTO is one second with SRTT and RTTVAR unset (RFC
+    6298 section 2.1), ssthresh is the largest possible window and no loss
+    or recovery is in progress (RFC 5681 section 3.1), and no SYN of this
+    connection has been retransmitted (RFC 6298 rule 5.7). The send MSS, cwnd
+    and IW are those `negotiate` sets from the peer's SYN (passive open); an
+    active open sets them again on the SYN,ACK, and sends no text before.
+    SEND data queued before the SYN (in LISTEN, section 3.10.2) follows the
+    SYN, so a send urgent pointer into it keeps its offset from SND.NXT. -/
 def startSyn (t : Tcb) (iss : Int) (passive : Bool) : Tcb × List Effect :=
-  let s : Sent := { start := iss, syn := true, firstSentAt := t.now }
+  let s : Sent := { start := iss, syn := true, firstSentAt := t.now, sentAt := t.now }
   let u := { t with
     state := if passive then .synReceived else .synSent, passive,
     rcvWindow := if passive then t.rcvWindow
       else min t.receiveCapacity (65535 * 2 ^ min 14 t.offeredScale),
     iss, sndUna := iss, sndNext := iss + 1, outstanding := [s], lastSentAt := t.now,
-    timing := some ⟨iss, iss + 1, t.now⟩ }
+    timing := some ⟨iss, iss + 1, t.now⟩, synRetransmitted := false,
+    sndUp := t.sndUp.map (fun up => up - t.sndNext + (iss + 1)),
+    rtt := { t.rtt with measured := false, srtt := 0, variation := 0, rto := 1 },
+    congestion := { t.congestion with
+      ssthresh := largestWindow, duplicateAcks := 0, fastRecovery := false,
+      timeoutRecovery := false, limitedSent := 0, bytesAcked := 0 } }
   (u, [.segment (render u s)])
 
 /-- RFC 9293 section 3.7.1: default peer MSS is family dependent and excludes headers. -/
@@ -672,8 +750,10 @@ def effectiveMss (peer : Option Nat) (ipv6 : Bool) (pathMtu ipOptions tcpOptions
 /-- RFC 9293 sections 3.2 and 3.7.1 and RFC 7323 section 2.3: negotiate a send
     MSS and the window shifts once, from SYN options. Both shifts are zero
     unless the peer's SYN offered Window Scale; a shift above 14 is used as 14.
-    A zero MSS is not used as a usable send size. A SendMSS (the peer's, or
-    the default) no larger than the option bytes leaves Eff.snd.MSS at zero: MUST-16 then admits no text
+    SendMSS is the MSS option received, whatever its value, and the default
+    only when the SYN carried no MSS option (MUST-15). A SendMSS (the
+    peer's, zero included, or the default) no larger than the option bytes
+    leaves Eff.snd.MSS at zero: MUST-16 then admits no text
     segment, so text stays queued and the FIN waits behind it (section 3.10.4)
     until ABORT or a reset; IW and cwnd are zero, and MUST-60
     has no send to require (`zero_mss_sends_no_text`). The RFC gives the
@@ -681,8 +761,7 @@ def effectiveMss (peer : Option Nat) (ipv6 : Bool) (pathMtu ipOptions tcpOptions
     at what the shift can advertise. RFC 5681 section 3.1: IW is chosen no
     larger than the bound for this SMSS. -/
 def negotiate (t : Tcb) (c : Choice) (p : Segment) : Tcb :=
-  let peer := p.mss.filter (fun size => decide (0 < size))
-  let mss := effectiveMss peer t.ipv6 t.pathMtu t.ipOptionBytes t.tcpOptionBytes
+  let mss := effectiveMss p.mss t.ipv6 t.pathMtu t.ipOptionBytes t.tcpOptionBytes
   let scaling := p.windowScale.isSome
   let receiveScale := if scaling then min 14 t.offeredScale else 0
   let iw := pick c.initialWindow 1 (initialWindow mss)
@@ -855,7 +934,7 @@ def retransmitHead (t : Tcb) : Tcb × List Effect :=
   | [] => (t, [])
   | s :: rest =>
     let u := { t with
-      outstanding := { s with transmissions := s.transmissions + 1 } :: rest,
+      outstanding := { s with transmissions := s.transmissions + 1, sentAt := t.now } :: rest,
       timing := t.timing.filter (fun m => decide (s.start + s.length ≤ m.start)),
       lastSentAt := t.now }
     (u, [.segment (render u s)])
@@ -929,13 +1008,13 @@ def finishHandshake (t : Tcb) (c : Choice) : Tcb :=
   else t
 
 /-- RFC 9293 sections 3.5.3 and 3.10.7.4: passive SYN-RECEIVED resets return to
-    LISTEN; an active one is "connection refused"; ESTABLISHED through
+    LISTEN without informing the user (`returnToListen`); an active one is "connection refused"; ESTABLISHED through
     FIN-WAIT-2 and CLOSE-WAIT are reset. In CLOSING and LAST-ACK our FIN is
     not yet acknowledged, so the RST aborts the close and the user is told so
     with the reset signal; in TIME-WAIT both FINs were exchanged and
     acknowledged, so the close was normal (section 3.6, MUST-12). -/
 def receiveReset (t : Tcb) : Tcb × List Effect :=
-  if t.state = .synReceived ∧ t.passive then (flush t .listen, [])
+  if t.state = .synReceived ∧ t.passive then (returnToListen t, [])
   else if t.state = .synReceived then (flush t, [.error .refused, .reset])
   else if t.state = .closing ∨ t.state = .lastAck then (flush t, [.reset])
   else if t.state = .timeWait then (flush t, [.closed])
@@ -1027,7 +1106,7 @@ def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) : Tcb × List Effec
     (t, [acknowledgment t], false)
   else if p.syn ∧ ¬(t.state = .synReceived ∧ t.passive) then quiet (challenge t)
   else if p.syn ∧ inWindow t.rcvNext t.rcvWindow (liftSeq t.rcvNext p.seq) then
-    (flush t .listen, [], false)
+    (returnToListen t, [], false)
   else receiveAccepted t c (trimSyn t p)
 
 /-- RFC 9293 section 3.9.1.1: refusal of application admission returns RST. -/
@@ -1124,7 +1203,7 @@ def finReady (t : Tcb) : Bool :=
 /-- RFC 9293 sections 3.6 and 3.10.4: FIN follows all queued text and is emitted once. -/
 def sendFin (t : Tcb) : Tcb × List Effect :=
   if finReady t then
-    let s : Sent := { start := t.sndNext, fin := true, firstSentAt := t.now }
+    let s : Sent := { start := t.sndNext, fin := true, firstSentAt := t.now, sentAt := t.now }
     let u := { t with
       finSeq := some t.sndNext, sndNext := t.sndNext + 1, lastSentAt := t.now,
       state := if t.state = .closeWait ∨ t.state = .lastAck then .lastAck
@@ -1154,7 +1233,7 @@ def dispatch (t : Tcb) (c : Choice) (count : Nat) : Tcb × List Effect :=
   if sending t' ∧ mayDispatch t' count then
     let s : Sent := {
       start := t'.sndNext, bytes := t'.unsent.take count,
-      psh := decide (count = t'.unsent.length), firstSentAt := t'.now }
+      psh := decide (count = t'.unsent.length), firstSentAt := t'.now, sentAt := t'.now }
     let u := { t' with
       sndNext := t'.sndNext + count, unsent := t'.unsent.drop count, lastSentAt := t'.now,
       outstanding := t'.outstanding ++ [s],
@@ -1197,7 +1276,7 @@ def deliver (t : Tcb) : Tcb × List Effect :=
 def zeroWindowProbe (t : Tcb) : Tcb × List Effect :=
   let s : Sent := {
     start := t.sndNext, bytes := t.unsent.take 1, psh := decide (t.unsent.length ≤ 1),
-    firstSentAt := t.now }
+    firstSentAt := t.now, sentAt := t.now }
   let u := { t with
     sndNext := t.sndNext + s.bytes.length, unsent := t.unsent.drop 1,
     outstanding := t.outstanding ++ [s], lastSentAt := t.now, probeAt := none }
@@ -1212,7 +1291,11 @@ def persisting (t : Tcb) : Bool :=
     at the event's time, in order, the admission deadline, the user timeout
     (R2), TIME-WAIT, the retransmission timer, the delayed ACK and the persist
     timer. A retransmission doubles the RTO (rule 5.5), restarts the timer
-    (rule 5.6), and collapses cwnd (RFC 5681 section 3.1). Once the earliest
+    (rule 5.6), and collapses cwnd (RFC 5681 section 3.1). When this timeout
+    backs the timer off again (an earlier timeout found no new ACK since),
+    the engine may clear SRTT and RTTVAR (`clearRtt`, RFC 6298 section 5, MAY);
+    the backed-off RTO stays until the next sample, which initializes them
+    per (2.2). Once the earliest
     entry has been retransmitted R1 times, each retransmission passes negative
     advice to IP (section 3.8.3 (b)), and the R1-th tells the application
     (SHLD-9). -/
@@ -1221,7 +1304,10 @@ def poll (t : Tcb) (c : Choice) : Tcb × List Effect :=
   else if due t.now t.userDeadline then (flush t, [.error .timeout, .reset])
   else if t.state = .timeWait ∧ due t.now t.timeWaitUntil then (flush t, [.closed])
   else if due t.now t.retransmitAt ∧ t.sndUna < t.sndNext then
-    let r := { t.rtt with rto := boundRto t.rtt (2 * t.rtt.rto) }
+    let backedOff := { t.rtt with rto := boundRto t.rtt (2 * t.rtt.rto) }
+    let repeated := t.congestion.timeoutRecovery
+    let r := if c.clearRtt ∧ repeated then
+        { backedOff with measured := false, srtt := 0, variation := 0 } else backedOff
     let v := { t with
       rtt := r, retransmitAt := some (t.now + r.rto),
       synRetransmitted := t.synRetransmitted || t.outstanding.head?.any (fun s : Sent => s.syn),
@@ -1235,6 +1321,24 @@ def poll (t : Tcb) (c : Choice) : Tcb × List Effect :=
   else if due t.now t.ackDue then (t, [acknowledgment t])
   else if persisting t ∧ due t.now t.probeAt then zeroWindowProbe t
   else (t, [])
+
+/-- RFC 9293 section 3.10.7.4: a bare ACK, carrying no text, SYN, FIN or RST. -/
+def bareAck : Effect → Bool
+  | .segment s => s.ack.isSome && !s.rst && !s.syn && !s.fin && s.bytes.isEmpty
+  | _ => false
+
+/-- RFC 9293 section 3.10.7.4 (MUST-58, MUST-59): "the processing of received
+    segments MUST be implemented to aggregate ACK segments whenever possible",
+    and "if the TCP endpoint is processing a series of queued segments, it MUST
+    process them all before sending any ACK segments". While further segments
+    are queued behind this one, the bare ACKs its processing calls for are not
+    sent; an ACK is due at once instead. Any later segment carrying the then
+    current acknowledgment settles it (`finalize`), and otherwise a poll sends
+    it. Other output (RST replies, data, SYN, FIN) is unchanged. -/
+def holdAcks (more : Bool) (r : Tcb × List Effect × Bool) : Tcb × List Effect × Bool :=
+  if more && r.2.1.any bareAck then
+    ({ r.1 with ackDue := some r.1.now }, r.2.1.filter (fun e => !bareAck e), r.2.2)
+  else r
 
 /-- RFC 9293 sections 3.10.1 through 3.10.8: application and wire events
     before the timer bookkeeping of `finalize`. The Bool marks events that
@@ -1292,7 +1396,7 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
     | .closeWait => quiet (sendFin { t with closeQueued := true, state := .lastAck })
     | _ => (t, [.error .closing], false)
   | .reset => quiet (abort t)
-  | .segment p iss => receiveSegment t c p iss
+  | .segment p iss => holdAcks p.more (receiveSegment t c p iss)
   | .dispatch count => quiet (dispatch t c count)
   | .poll => quiet (poll t c)
   | .setNagle on => ({ t with nagle := on }, [.ok], false)
@@ -1325,6 +1429,11 @@ def resent (before after : Tcb) : Bool :=
   | some s, some s' => decide (s.start = s'.start) && decide (s.transmissions < s'.transmissions)
   | _, _ => false
 
+/-- RFC 6298 section 5: the earliest time the retransmission timer may
+    resend the earliest entry, one RTO after its last transmission. -/
+def timerFloor (t : Tcb) : Rat :=
+  (t.outstanding.head?.map (fun s : Sent => s.sentAt)).getD t.now + t.rtt.rto
+
 /-- RFC 6298 rules 5.1 to 5.3: the retransmission timer runs exactly while
     sequence space is outstanding, starts when it does not run, and restarts
     when new data is acknowledged. RFC 9293 section 3.8.3: the R2 deadline runs
@@ -1338,17 +1447,26 @@ def resent (before after : Tcb) : Bool :=
     retransmitted less than one RTO after its previous transmission, so a
     step that sends the earliest entry again (`resent`: the fast retransmit of
     RFC 5681 section 3.2, the SYN,ACK of a simultaneous open, or the timeout
-    itself) restarts the timer one RTO from now. -/
-def finalize (before : Tcb) (refresh : Bool) (after : Tcb) (effects : List Effect) :
+    itself) restarts the timer one RTO from now. That schedule (rules 5.1 to
+    5.3) is "the RECOMMENDED algorithm", and only the "never retransmitted
+    too early" rule is a MUST: the engine may instead set the running timer
+    to any `retransmitDeadline` at least one RTO after the last transmission
+    of the earliest entry, the one the timer resends (`timerFloor`), and no
+    later than the recommended deadline, so it never retransmits later than
+    rules 5.1 to 5.3 would. A choice outside that range is not taken. -/
+def finalize (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb) (effects : List Effect) :
     Tcb × List Effect :=
   let running := live after
   let advanced := !holdsSequence before.state || decide (before.sndUna < after.sndUna)
   let acked := effects.any (carriesAck after.rcvNext)
+  let recommended := if advanced || resent before after || after.retransmitAt.isNone then
+      after.now + after.rtt.rto
+    else after.retransmitAt.getD (after.now + after.rtt.rto)
   ({ after with
      retransmitAt := if !running then none
-       else if advanced || resent before after || after.retransmitAt.isNone then
-         some (after.now + after.rtt.rto)
-       else after.retransmitAt,
+       else match c.retransmitDeadline with
+         | some d => if timerFloor after ≤ d ∧ d ≤ recommended then some d else some recommended
+         | none => some recommended,
      userDeadline := if !running then none
        else if advanced || refresh || before.userDeadline.isNone then
          (r2For after).map (after.now + ·)
@@ -1372,7 +1490,7 @@ def advance (t : Tcb) (time : Rat) : Tcb := { t with now := max t.now time }
 def step (t : Tcb) (c : Choice) (time : Rat) (e : Event) : Tcb × List Effect :=
   let t0 := advance t time
   let r := stepCore t0 c e
-  finalize t0 r.2.2 r.1 r.2.1
+  finalize t0 c r.2.2 r.1 r.2.1
 
 /-- RFC 9293 section 3.10: a transition the RFCs allow. The choice must be allowed. -/
 def Step (before : Tcb) (choice : Choice) (time : Rat) (event : Event) (effects : List Effect)
@@ -1478,10 +1596,19 @@ def DeliveryPrompt (r : Run) : Prop :=
   ∀ n, Deliverable (r.tcb n) → ∃ m, n ≤ m ∧
     (ReceiveResponse (r.event m) (r.effects m) ∨ (r.event m = .deliver ∧ Deliverable (r.tcb m)))
 
-/-- RFC 9293 sections 3.4.1, 3.8.6.3, 3.9.1.2 and 3.9.1.3: a conforming engine
-    runs `Step` and meets its own duties. -/
+/-- RFC 9293 section 3.10.7.4 (MUST-59): "if the TCP endpoint is processing a
+    series of queued segments, it MUST process them all before sending any
+    ACK segments". When the IP layer reports a further segment queued behind
+    the one just processed, the engine's next event processes a segment, so
+    no poll or other event sends the ACK `holdAcks` made due in between. -/
+def QueuedTogether (r : Run) : Prop :=
+  ∀ n p iss, r.event n = .segment p iss → p.more = true →
+    ∃ q iss', r.event (n + 1) = .segment q iss'
+
+/-- RFC 9293 sections 3.4.1, 3.8.6.3, 3.9.1.2, 3.9.1.3 and 3.10.7.4: a
+    conforming engine runs `Step` and meets its own duties. -/
 def Conforms (src : IssSource) (r : Run) : Prop :=
-  IssDrawn src r ∧ DispatchFair r ∧ DeliveryPrompt r ∧ TimersOnTime r
+  IssDrawn src r ∧ DispatchFair r ∧ DeliveryPrompt r ∧ TimersOnTime r ∧ QueuedTogether r
 
 /-- RFC 9293 sections 3.9 and 3.10.8: eventuality includes the starting observation. -/
 def Eventually (r : Run) (start : Nat) (property : Tcb → Prop) : Prop :=
@@ -1781,6 +1908,33 @@ theorem broadcast_syn_discarded (t : Tcb) (c : Choice) (p : Segment) (iss : Int)
     receiveSegment t c p iss = (t, [], false) := by
   simp [receiveSegment, validEnvelope, syn, broadcast]
 
+/-- RFC 9293 section 3.9.2.3 (MUST-63): a SYN from an invalid source address
+    is ignored. -/
+theorem invalid_source_syn_discarded (t : Tcb) (c : Choice) (p : Segment) (iss : Int)
+    (syn : p.syn = true) (invalid : p.sourceValid = false) :
+    receiveSegment t c p iss = (t, [], false) := by
+  simp [receiveSegment, validEnvelope, syn, invalid]
+
+/-- RFC 9293 section 3.7.1 (MUST-15): a received MSS option sets SendMSS
+    whatever its value; the default applies only when the SYN has none. -/
+theorem received_mss_used (t : Tcb) (c : Choice) (p : Segment) (size : Nat)
+    (option : p.mss = some size) :
+    (negotiate t c p).congestion.mss =
+      effectiveMss (some size) t.ipv6 t.pathMtu t.ipOptionBytes t.tcpOptionBytes := by
+  simp [negotiate, option]
+
+/-- RFC 6298 section 2.1 and rule 5.7 and RFC 5681 section 3.1: every new
+    SYN starts its incarnation with a fresh RTT estimator and congestion
+    state, whatever an earlier incarnation in the same TCB left behind. -/
+theorem syn_starts_fresh (t : Tcb) (iss : Int) (passive : Bool) :
+    (startSyn t iss passive).1.synRetransmitted = false ∧
+    (startSyn t iss passive).1.rtt.measured = false ∧
+    (startSyn t iss passive).1.rtt.rto = 1 ∧
+    (startSyn t iss passive).1.congestion.ssthresh = largestWindow ∧
+    (startSyn t iss passive).1.congestion.timeoutRecovery = false ∧
+    (startSyn t iss passive).1.congestion.fastRecovery = false := by
+  simp [startSyn]
+
 /-- RFC 9293 section 3.10.7.4: an in-window inexact RST gets a throttled
     challenge ACK and accepts nothing. -/
 theorem inexact_reset_challenged (t : Tcb) (c : Choice) (p : Segment) (reset : p.rst = true)
@@ -1808,12 +1962,16 @@ theorem old_syn_unacceptable (t : Tcb) (p : Segment) (syn : p.syn = true)
   simp [acceptable, segmentLength, syn, bare, noFin, old, inWindow]
   omega
 
-/-- RFC 9293 section 3.10.7.4: a passive handshake reset forgets all old peer queues. -/
+/-- RFC 9293 section 3.10.7.4: a passive handshake reset returns to LISTEN,
+    flushes the retransmission queue and tells the user nothing; the user's
+    queued SEND data, queued CLOSE and queued RECEIVEs stay queued. -/
 theorem passive_reset_listens (t : Tcb) (state : t.state = .synReceived)
     (passive : t.passive = true) :
     (receiveReset t).1.state = .listen ∧ (receiveReset t).1.outstanding = [] ∧
-    (receiveReset t).1.ready = [] := by
-  simp [receiveReset, state, passive, flush]
+    (receiveReset t).2 = [] ∧ (receiveReset t).1.unsent = t.unsent ∧
+    (receiveReset t).1.closeQueued = t.closeQueued ∧
+    (receiveReset t).1.readCredit = t.readCredit := by
+  simp [receiveReset, state, passive, returnToListen]
 
 /-- RFC 9293 section 3.10.7.3: in SYN-SENT, a RST with an acceptable ACK is
     "connection reset". -/
@@ -1993,32 +2151,30 @@ theorem dispatch_progress (t : Tcb) (c : Choice) (count : Nat)
 /-! Timer bookkeeping and the progress theorems. -/
 
 /-- `finalize` changes only timer and delayed-ACK fields. -/
-theorem finalize_keeps (before after : Tcb) (refresh : Bool) (effects : List Effect) :
-    (finalize before refresh after effects).1.state = after.state ∧
-    (finalize before refresh after effects).1.sndUna = after.sndUna ∧
-    (finalize before refresh after effects).1.sndNext = after.sndNext ∧
-    (finalize before refresh after effects).1.r2 = after.r2 ∧
-    live (finalize before refresh after effects).1 = live after ∧
-    r2For (finalize before refresh after effects).1 = r2For after ∧
-    (finalize before refresh after effects).2 = effects := by
+theorem finalize_keeps (before after : Tcb) (c : Choice) (refresh : Bool) (effects : List Effect) :
+    (finalize before c refresh after effects).1.state = after.state ∧
+    (finalize before c refresh after effects).1.sndUna = after.sndUna ∧
+    (finalize before c refresh after effects).1.sndNext = after.sndNext ∧
+    (finalize before c refresh after effects).1.r2 = after.r2 ∧
+    live (finalize before c refresh after effects).1 = live after ∧
+    r2For (finalize before c refresh after effects).1 = r2For after ∧
+    (finalize before c refresh after effects).2 = effects := by
   simp [finalize, live, r2For]
 
 /-- RFC 6298 rule 5.1 and RFC 9293 section 3.8.3: `finalize` leaves the
     retransmission timer running, and the R2 deadline unless R2 is infinite,
     whenever sequence space is outstanding. -/
-theorem finalize_armed (before after : Tcb) (refresh : Bool) (effects : List Effect)
+theorem finalize_armed (before after : Tcb) (c : Choice) (refresh : Bool) (effects : List Effect)
     (running : live after = true) :
-    (finalize before refresh after effects).1.retransmitAt.isSome = true ∧
+    (finalize before c refresh after effects).1.retransmitAt.isSome = true ∧
     ((r2For after).isSome = true →
-      (finalize before refresh after effects).1.userDeadline.isSome = true) := by
+      (finalize before c refresh after effects).1.userDeadline.isSome = true) := by
   unfold finalize
   dsimp only
   simp only [running, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   constructor
-  · split
-    · rfl
-    · rename_i h
-      cases hr : after.retransmitAt <;> simp_all
+  · repeat' split
+    all_goals rfl
   · intro finite
     split
     · cases hf : r2For after <;> simp_all
@@ -2032,12 +2188,12 @@ theorem timers_armed (t : Tcb) (c : Choice) (time : Rat) (e : Event)
     (outstanding : live (step t c time e).1 = true) :
     (step t c time e).1.retransmitAt.isSome = true ∧
     ((r2For (step t c time e).1).isSome = true → (step t c time e).1.userDeadline.isSome = true) := by
-  have keeps := finalize_keeps (advance t time) (stepCore (advance t time) c e).1
+  have keeps := finalize_keeps (advance t time) (stepCore (advance t time) c e).1 c
     (stepCore (advance t time) c e).2.2 (stepCore (advance t time) c e).2.1
   unfold step at *
   rw [keeps.2.2.2.2.1] at outstanding
   rw [keeps.2.2.2.2.2.1]
-  exact finalize_armed _ _ _ _ outstanding
+  exact finalize_armed _ _ _ _ _ outstanding
 
 /-- RFC 9293 section 3.8.3: without new acknowledgments and without the events
     that restart it, the R2 deadline does not move. -/
@@ -2048,7 +2204,7 @@ theorem deadline_kept (t : Tcb) (c : Choice) (time : Rat) (e : Event) (deadline 
     (outstanding : live (step t c time e).1 = true)
     (armed : t.userDeadline = some deadline) :
     (step t c time e).1.userDeadline = some deadline := by
-  have keeps := finalize_keeps (advance t time) (stepCore (advance t time) c e).1
+  have keeps := finalize_keeps (advance t time) (stepCore (advance t time) c e).1 c
     (stepCore (advance t time) c e).2.2 (stepCore (advance t time) c e).2.1
   unfold step at *
   rw [keeps.2.2.2.2.1] at outstanding
@@ -2084,12 +2240,12 @@ theorem time_wait_timeout_closes (t : Tcb) (c : Choice) (deadline : Rat)
 /-- A step's state is the state `stepCore` chose. -/
 theorem step_state (t : Tcb) (c : Choice) (time : Rat) (e : Event) :
     (step t c time e).1.state = (stepCore (advance t time) c e).1.state :=
-  (finalize_keeps _ _ _ _).1
+  (finalize_keeps _ _ _ _ _).1
 
 /-- A step's outputs are the ones `stepCore` chose. -/
 theorem step_effects (t : Tcb) (c : Choice) (time : Rat) (e : Event) :
     (step t c time e).2 = (stepCore (advance t time) c e).2.1 :=
-  (finalize_keeps _ _ _ _).2.2.2.2.2.2
+  (finalize_keeps _ _ _ _ _).2.2.2.2.2.2
 
 /-- SND.UNA and SND.NXT do not decrease. -/
 def Mono (a b : Tcb) : Prop := a.sndUna ≤ b.sndUna ∧ a.sndNext ≤ b.sndNext
@@ -2295,6 +2451,31 @@ theorem receiveSynchronized_mono (t : Tcb) (c : Choice) (p : Segment) :
   repeat' split
   all_goals first | exact receiveAccepted_mono t c _ | exact receiveReset_mono t | exact challenge_mono t | mono_close
 
+/-- Holding ACKs (MUST-59) changes only the output and the delayed ACK. -/
+theorem holdAcks_keeps (more : Bool) (r : Tcb × List Effect × Bool) :
+    (holdAcks more r).1.sndUna = r.1.sndUna ∧ (holdAcks more r).1.sndNext = r.1.sndNext ∧
+    (holdAcks more r).1.ready = r.1.ready ∧ (holdAcks more r).1.readCredit = r.1.readCredit ∧
+    (holdAcks more r).1.peerFin = r.1.peerFin ∧ (holdAcks more r).1.endSent = r.1.endSent ∧
+    (holdAcks more r).2.2 = r.2.2 := by
+  unfold holdAcks; split <;> simp
+
+theorem holdAcks_mono (more : Bool) (r : Tcb × List Effect × Bool) : Mono r.1 (holdAcks more r).1 :=
+  Mono.same _ _ (holdAcks_keeps more r).1 (holdAcks_keeps more r).2.1
+
+/-- Holding ACKs keeps every answer to a RECEIVE: it removes only bare ACKs. -/
+theorem holdAcks_responds (more : Bool) (r : Tcb × List Effect × Bool) (e : Event)
+    (h : ReceiveResponse e r.2.1) : ReceiveResponse e (holdAcks more r).2.1 := by
+  unfold holdAcks
+  split
+  · dsimp only
+    rcases h with ⟨bytes, mem, ne⟩ | h | h | h | ⟨read, reason, mem⟩
+    · exact Or.inl ⟨bytes, List.mem_filter.mpr ⟨mem, by simp [bareAck]⟩, ne⟩
+    · exact Or.inr (Or.inl (List.mem_filter.mpr ⟨h, by simp [bareAck]⟩))
+    · exact Or.inr (Or.inr (Or.inl (List.mem_filter.mpr ⟨h, by simp [bareAck]⟩)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl (List.mem_filter.mpr ⟨h, by simp [bareAck]⟩))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨read, reason, List.mem_filter.mpr ⟨mem, by simp [bareAck]⟩⟩)))
+  · exact h
+
 theorem receiveSegment_mono (t : Tcb) (c : Choice) (p : Segment) (iss : Int)
     (holds : holdsSequence t.state = true) : Mono t (receiveSegment t c p iss).1 := by
   simp only [receiveSegment, quiet]
@@ -2356,7 +2537,7 @@ theorem stepCore_mono (t : Tcb) (c : Choice) (e : Event)
     all_goals first
       | mono_close | exact reject_mono t | exact (Mono.same t _ rfl rfl).then (sendFin_mono _)
   | reset => exact abort_mono t
-  | segment p iss => exact receiveSegment_mono t c p iss holds
+  | segment p iss => exact (receiveSegment_mono t c p iss holds).then (holdAcks_mono _ _)
   | dispatch count => exact dispatch_mono t c count
   | poll => exact poll_mono t c
   | setNagle on => exact Mono.same _ _ rfl rfl
@@ -2367,7 +2548,7 @@ theorem stepCore_mono (t : Tcb) (c : Choice) (e : Event)
 theorem step_mono (t : Tcb) (c : Choice) (time : Rat) (e : Event)
     (holds : holdsSequence t.state = true) :
     t.sndUna ≤ (step t c time e).1.sndUna ∧ t.sndNext ≤ (step t c time e).1.sndNext := by
-  have keeps := finalize_keeps (advance t time) (stepCore (advance t time) c e).1
+  have keeps := finalize_keeps (advance t time) (stepCore (advance t time) c e).1 c
     (stepCore (advance t time) c e).2.2 (stepCore (advance t time) c e).2.1
   have core := stepCore_mono (advance t time) c e holds
   unfold step
@@ -2815,11 +2996,11 @@ theorem arrival_core (t : Tcb) (c : Choice) (p : Segment) (iss : Int)
     simp [ended]
 
 /-- The receive-side fields are not timer state. -/
-theorem finalize_receives (before after : Tcb) (refresh : Bool) (effects : List Effect) :
-    (finalize before refresh after effects).1.ready = after.ready ∧
-    (finalize before refresh after effects).1.readCredit = after.readCredit ∧
-    (finalize before refresh after effects).1.peerFin = after.peerFin ∧
-    (finalize before refresh after effects).1.endSent = after.endSent :=
+theorem finalize_receives (before after : Tcb) (c : Choice) (refresh : Bool) (effects : List Effect) :
+    (finalize before c refresh after effects).1.ready = after.ready ∧
+    (finalize before c refresh after effects).1.readCredit = after.readCredit ∧
+    (finalize before c refresh after effects).1.peerFin = after.peerFin ∧
+    (finalize before c refresh after effects).1.endSent = after.endSent :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 /-- RFC 9293 sections 3.9.1.3 and 3.10.7.4: the step of an in-order arrival. -/
@@ -2828,14 +3009,19 @@ theorem arrival_answers (t : Tcb) (c : Choice) (time : Rat) (p : Segment) (iss :
     Deliverable (step t c time (.segment p iss)).1 ∨
       ReceiveResponse (.segment p iss) (step t c time (.segment p iss)).2 := by
   have core := arrival_core (advance t time) c p iss h
-  have keeps := finalize_receives (advance t time) (stepCore (advance t time) c (.segment p iss)).1
+  have keeps := finalize_receives (advance t time) (stepCore (advance t time) c (.segment p iss)).1 c
     (stepCore (advance t time) c (.segment p iss)).2.2
     (stepCore (advance t time) c (.segment p iss)).2.1
+  have held := holdAcks_keeps p.more (receiveSegment (advance t time) c p iss)
   rw [step_effects]
   unfold step Deliverable
   dsimp only
   rw [keeps.1, keeps.2.1, keeps.2.2.1, keeps.2.2.2]
-  exact core
+  simp only [stepCore]
+  rw [held.2.2.1, held.2.2.2.1, held.2.2.2.2.1, held.2.2.2.2.2.1]
+  rcases core with d | resp
+  · exact Or.inl d
+  · exact Or.inr (holdAcks_responds _ _ _ resp)
 
 /-- A run's outputs are its step's outputs. -/
 theorem run_outputs (r : Run) (n : Nat) :
@@ -2903,6 +3089,9 @@ theorem ack_deadline_bound (t : Tcb) (c : Choice) (need : AckNeed) (allowed : Al
 #print axioms no_reset_loop
 #print axioms bad_checksum_discarded
 #print axioms broadcast_syn_discarded
+#print axioms invalid_source_syn_discarded
+#print axioms received_mss_used
+#print axioms syn_starts_fresh
 #print axioms inexact_reset_challenged
 #print axioms unacceptable_acknowledged
 #print axioms old_syn_unacceptable
@@ -3009,14 +3198,32 @@ theorem ack_deadline_bound (t : Tcb) (c : Choice) (need : AckNeed) (allowed : Al
 #print axioms run_outputs
 #print axioms ack_deadline_bound
 
-/-- RFC 6298 section 5: whenever a step sends the earliest entry again while
-    sequence space stays outstanding, the retransmission timer expires one
-    RTO from now, so that entry is not sent again by the timeout path less
-    than one RTO after this transmission. -/
-theorem resent_restarts_timer (before after : Tcb) (refresh : Bool) (effects : List Effect)
-    (running : live after = true) (again : resent before after = true) :
-    (finalize before refresh after effects).1.retransmitAt = some (after.now + after.rtt.rto) := by
-  simp [finalize, running, again]
+/-- RFC 6298 section 5: whenever a step sends the earliest entry again now
+    while sequence space stays outstanding, the retransmission timer expires
+    one RTO from now, whatever schedule the engine chose, so that entry is not
+    sent again by the timeout path less than one RTO after this transmission. -/
+theorem resent_restarts_timer (before after : Tcb) (c : Choice) (refresh : Bool) (effects : List Effect)
+    (running : live after = true) (again : resent before after = true)
+    (sentNow : timerFloor after = after.now + after.rtt.rto) :
+    (finalize before c refresh after effects).1.retransmitAt = some (after.now + after.rtt.rto) := by
+  simp only [finalize, running, again, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    Bool.or_true, Bool.true_or]
+  split
+  · rename_i d _
+    split
+    · rename_i range
+      rw [sentNow] at range
+      have : d = after.now + after.rtt.rto := Rat.le_antisymm range.2 range.1
+      rw [this]
+    · rfl
+  · rfl
+
+/-- RFC 6298 section 5: the timeout path resends the earliest entry at the
+    time of the poll, so after it the timer floor is one RTO from now. -/
+theorem retransmitHead_floor (t : Tcb) (s : Sent) (rest : List Sent)
+    (queue : t.outstanding = s :: rest) :
+    timerFloor (retransmitHead t).1 = t.now + t.rtt.rto := by
+  simp [retransmitHead, queue, timerFloor]
 
 /-- RFC 9293 section 3.10.4: a CLOSE queued in SYN-RECEIVED is processed on
     entering ESTABLISHED, which enters FIN-WAIT-1, so the closing side never
@@ -3050,5 +3257,9 @@ theorem zero_mss_sends_no_text (t : Tcb) (count : Nat) (zero : t.congestion.mss 
 #print axioms queued_close_enters_fin_wait
 #print axioms effective_mss_positive
 #print axioms zero_mss_sends_no_text
+#print axioms holdAcks_keeps
+#print axioms holdAcks_mono
+#print axioms holdAcks_responds
+#print axioms retransmitHead_floor
 
 end TcpSpec

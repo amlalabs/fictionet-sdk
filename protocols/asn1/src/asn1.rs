@@ -560,104 +560,96 @@ impl Check {
         }
         let utc = self.tag.number == 23;
         if byte.is_ascii_digit() {
-            let digit = u32::from(byte.saturating_sub(b'0'));
-            match self.time_phase {
-                0 => {
-                    let year_width = if utc { 2usize } else { 4 };
-                    let slot = if self.time_digits < year_width {
-                        0
-                    } else {
-                        self.time_digits.saturating_sub(year_width) / 2 + 1
-                    };
-                    let Some(value) = self.calendar.get_mut(slot) else {
-                        return Err(Error::Time);
-                    };
-                    *value = value
-                        .checked_mul(10)
-                        .and_then(|n| n.checked_add(digit))
-                        .ok_or(Error::Time)?;
-                    self.time_digits = self.time_digits.checked_add(1).ok_or(Error::Time)?;
-                }
-                1 => self.fraction = self.fraction.checked_add(1).ok_or(Error::Time)?,
-                2 => {
-                    self.offset = self
-                        .offset
-                        .checked_mul(10)
-                        .and_then(|n| n.checked_add(digit))
-                        .ok_or(Error::Time)?;
-                    self.offset_digits = self.offset_digits.checked_add(1).ok_or(Error::Time)?;
-                    if self.offset_digits > 4 {
-                        return Err(Error::Time);
-                    }
-                }
-                _ => return Err(Error::Time),
+            return self.time_digit(byte, utc);
+        }
+        self.time_mark(byte, rules, utc)
+    }
+    fn time_digit(&mut self, byte: u8, utc: bool) -> Result<(), Error> {
+        let digit = u32::from(byte.saturating_sub(b'0'));
+        match self.time_phase {
+            0 => {
+                let year_width = if utc { 2usize } else { 4 };
+                let slot = if self.time_digits < year_width {
+                    0
+                } else {
+                    self.time_digits.saturating_sub(year_width) / 2 + 1
+                };
+                let Some(value) = self.calendar.get_mut(slot) else {
+                    return Err(Error::Time);
+                };
+                *value = value
+                    .checked_mul(10)
+                    .and_then(|n| n.checked_add(digit))
+                    .ok_or(Error::Time)?;
+                self.time_digits = self.time_digits.checked_add(1).ok_or(Error::Time)?;
             }
-        } else {
-            match (self.time_phase, byte) {
-                (0, b'.' | b',') if !utc && (rules == Rules::Ber || byte == b'.') => {
-                    self.time_phase = 1
+            1 => self.fraction = self.fraction.checked_add(1).ok_or(Error::Time)?,
+            2 => {
+                self.offset = self
+                    .offset
+                    .checked_mul(10)
+                    .and_then(|n| n.checked_add(digit))
+                    .ok_or(Error::Time)?;
+                self.offset_digits = self.offset_digits.checked_add(1).ok_or(Error::Time)?;
+                if self.offset_digits > 4 {
+                    return Err(Error::Time);
                 }
-                (0 | 1, b'Z') => {
-                    if self.time_phase == 1
-                        && (self.fraction == 0 || rules == Rules::Der && self.last == b'0')
-                    {
-                        return Err(Error::Time);
-                    }
-                    self.time_phase = 3;
-                }
-                (0 | 1, b'+' | b'-') if rules == Rules::Ber => {
-                    if self.time_phase == 1 && self.fraction == 0 {
-                        return Err(Error::Time);
-                    }
-                    self.time_phase = 2;
-                }
-                _ => return Err(Error::Time),
             }
+            _ => return Err(Error::Time),
+        }
+        Ok(())
+    }
+    /// A fraction mark, the Z, or an offset sign. Phases: 0 digits, 1
+    /// fraction, 2 offset, 3 after the Z.
+    fn time_mark(&mut self, byte: u8, rules: Rules, utc: bool) -> Result<(), Error> {
+        match byte {
+            b'.' | b',' => {
+                // DER takes only a period as the fraction mark; BER also takes a comma.
+                let allowed = (rules == Rules::Ber) | (byte == b'.');
+                if (self.time_phase != 0) | utc | !allowed {
+                    return Err(Error::Time);
+                }
+                self.time_phase = 1;
+            }
+            b'Z' => {
+                if self.time_phase > 1 {
+                    return Err(Error::Time);
+                }
+                let trailing_zero = (rules == Rules::Der) & (self.last == b'0');
+                if (self.time_phase == 1) & ((self.fraction == 0) | trailing_zero) {
+                    return Err(Error::Time);
+                }
+                self.time_phase = 3;
+            }
+            b'+' | b'-' => {
+                if (self.time_phase > 1) | (rules != Rules::Ber) {
+                    return Err(Error::Time);
+                }
+                if (self.time_phase == 1) & (self.fraction == 0) {
+                    return Err(Error::Time);
+                }
+                self.time_phase = 2;
+            }
+            _ => return Err(Error::Time),
         }
         Ok(())
     }
     fn time_finish(&self, rules: Rules) -> Result<(), Error> {
         let utc = self.tag.number == 23;
-        let full = if utc { 12usize } else { 14 };
-        if self.time_digits > full
-            || self.time_digits % 2 != 0
-            || self.time_digits < 10
-            || rules == Rules::Der && self.time_digits != full
-        {
-            return Err(Error::Time);
-        }
-        let [mut year, month, day, hour, minute, second] = self.calendar;
-        if utc {
-            year = year
-                .checked_add(if year >= 50 { 1900 } else { 2000 })
-                .ok_or(Error::Time)?;
-        }
-        let leap =
-            year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-        let days = match month {
-            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-            4 | 6 | 9 | 11 => 30,
-            2 if leap => 29,
-            2 => 28,
-            _ => return Err(Error::Time),
-        };
-        if day == 0 || day > days || hour > 23 || minute > 59 || second > if utc { 59 } else { 60 }
-        {
-            return Err(Error::Time);
-        }
+        self.time_digits_finish(rules, utc)?;
+        self.calendar_finish(utc)?;
+        let ber = rules == Rules::Ber;
         match self.time_phase {
             3 => Ok(()),
-            0 if !utc && rules == Rules::Ber => Ok(()),
-            1 if !utc && rules == Rules::Ber && self.fraction != 0 => Ok(()),
-            2 if rules == Rules::Ber
-                && (self.offset_digits == 4 || !utc && self.offset_digits == 2) =>
-            {
+            0 if !utc & ber => Ok(()),
+            1 if !utc & ber & (self.fraction != 0) => Ok(()),
+            2 if ber & ((self.offset_digits == 4) | (!utc & (self.offset_digits == 2))) => {
                 let (hours, minutes) = if self.offset_digits == 2 {
                     (self.offset, 0)
                 } else {
                     (self.offset / 100, self.offset % 100)
                 };
-                if hours <= 23 && minutes <= 59 {
+                if (hours <= 23) & (minutes <= 59) {
                     Ok(())
                 } else {
                     Err(Error::Time)
@@ -665,6 +657,43 @@ impl Check {
             }
             _ => Err(Error::Time),
         }
+    }
+    fn time_digits_finish(&self, rules: Rules, utc: bool) -> Result<(), Error> {
+        let full = if utc { 12usize } else { 14 };
+        if self.time_digits > full {
+            return Err(Error::Time);
+        }
+        if self.time_digits % 2 != 0 {
+            return Err(Error::Time);
+        }
+        if self.time_digits < 10 {
+            return Err(Error::Time);
+        }
+        if (rules == Rules::Der) & (self.time_digits != full) {
+            return Err(Error::Time);
+        }
+        Ok(())
+    }
+    fn calendar_finish(&self, utc: bool) -> Result<(), Error> {
+        let [year, month, day, hour, minute, second] = self.calendar;
+        let days = days_in_month(full_year(year, utc)?, month)?;
+        if day == 0 {
+            return Err(Error::Time);
+        }
+        if day > days {
+            return Err(Error::Time);
+        }
+        if hour > 23 {
+            return Err(Error::Time);
+        }
+        if minute > 59 {
+            return Err(Error::Time);
+        }
+        let last_second = if utc { 59 } else { 60 };
+        if second > last_second {
+            return Err(Error::Time);
+        }
+        Ok(())
     }
     fn finish(&self, rules: Rules) -> Result<(), Error> {
         if self.tag.class != Class::Universal {
@@ -684,6 +713,24 @@ impl Check {
             23 | 24 => self.time_finish(rules),
             _ => Ok(()),
         }
+    }
+}
+/// UTCTime writes two digits of the year: 50 to 99 are 1950 to 1999, 00 to 49 are 2000 to 2049.
+fn full_year(year: u32, utc: bool) -> Result<u32, Error> {
+    if !utc {
+        return Ok(year);
+    }
+    let century = if year >= 50 { 1900 } else { 2000 };
+    year.checked_add(century).ok_or(Error::Time)
+}
+fn days_in_month(year: u32, month: u32) -> Result<u32, Error> {
+    let leap = year.is_multiple_of(4) & (!year.is_multiple_of(100) | year.is_multiple_of(400));
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => Ok(31),
+        4 | 6 | 9 | 11 => Ok(30),
+        2 if leap => Ok(29),
+        2 => Ok(28),
+        _ => Err(Error::Time),
     }
 }
 fn mask(unused: u8) -> Result<u8, Error> {
@@ -712,6 +759,30 @@ impl Open {
         previous: None,
         unused: 0,
     };
+    /// Checks that this frame may hold a child with this tag, and records it.
+    fn admit(&mut self, tag: Tag, rules: Rules) -> Result<(), Error> {
+        if self.tag.string() {
+            let expected = if self.tag.number == 3 { 3 } else { 4 };
+            if tag.class != Class::Universal {
+                return Err(Error::Unexpected);
+            }
+            if tag.number != expected {
+                return Err(Error::Unexpected);
+            }
+            if (self.tag.number == 3) & (self.unused != 0) {
+                return Err(Error::Bits);
+            }
+        }
+        let out_of_order = match self.previous {
+            Some(p) => (p.class, p.number) >= (tag.class, tag.number),
+            None => false,
+        };
+        if (rules == Rules::Der) & self.ordered & out_of_order {
+            return Err(Error::SetOrder);
+        }
+        self.previous = Some(tag);
+        Ok(())
+    }
 }
 #[derive(Clone, Debug)]
 pub struct Value<const UNIVERSAL: u32 = { u32::MAX }, const ORDERED: bool = false> {
@@ -884,22 +955,51 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         self.header.reset();
         self.start_header(header, start, header_len)
     }
+    /// Where contents of this length that start here end, if the length is definite.
+    fn contents_end(&self, length: Length) -> Result<Option<usize>, Error> {
+        let Length::Definite(n) = length else {
+            return Ok(None);
+        };
+        let end = self.position.checked_add(n).ok_or(Error::TooLong)?;
+        if end > MAX_INPUT {
+            return Err(Error::TooLong);
+        }
+        if end > self.bound() {
+            return Err(Error::Truncated);
+        }
+        Ok(Some(end))
+    }
+    /// Lets the innermost open frame, if any, check and record a child with this tag.
+    fn admit(&mut self, tag: Tag) -> Result<(), Error> {
+        let Some(top) = self.depth.checked_sub(1) else {
+            return Ok(());
+        };
+        let Some(parent) = self.open.get_mut(top) else {
+            return Err(Error::TooDeep);
+        };
+        parent.admit(tag, self.rules)
+    }
     fn start_header(
         &mut self,
         header: Header,
         start: usize,
         header_len: usize,
     ) -> Result<Option<Fed<Event>>, Error> {
-        if header.tag.class == Class::Universal && header.tag.number == 0 {
+        if (header.tag.class == Class::Universal) & (header.tag.number == 0) {
             let frame = self
                 .open
                 .get(self.depth.checked_sub(1).ok_or(Error::Eoc)?)
                 .ok_or(Error::Eoc)?;
-            if header.tag.constructed
-                || header.length != Length::Definite(0)
-                || header_len != 2
-                || frame.end.is_some()
-            {
+            if header.tag.constructed {
+                return Err(Error::Eoc);
+            }
+            if header.length != Length::Definite(0) {
+                return Err(Error::Eoc);
+            }
+            if header_len != 2 {
+                return Err(Error::Eoc);
+            }
+            if frame.end.is_some() {
                 return Err(Error::Eoc);
             }
             return match self.close() {
@@ -908,51 +1008,17 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             };
         }
         header.tag.check(self.rules)?;
-        if self.depth == 0
-            && UNIVERSAL != u32::MAX
-            && (header.tag.class != Class::Universal || header.tag.number != UNIVERSAL)
+        if (self.depth == 0)
+            & (UNIVERSAL != u32::MAX)
+            & ((header.tag.class != Class::Universal) | (header.tag.number != UNIVERSAL))
         {
             return Err(Error::Unexpected);
         }
-        let end = match header.length {
-            Length::Indefinite => None,
-            Length::Definite(n) => {
-                let end = self.position.checked_add(n).ok_or(Error::TooLong)?;
-                if end > MAX_INPUT {
-                    return Err(Error::TooLong);
-                }
-                if end > self.bound() {
-                    return Err(Error::Truncated);
-                }
-                Some(end)
-            }
-        };
-        if header.tag.constructed && self.depth >= MAX_DEPTH {
+        let end = self.contents_end(header.length)?;
+        if header.tag.constructed & (self.depth >= MAX_DEPTH) {
             return Err(Error::TooDeep);
         }
-        if let Some(top) = self.depth.checked_sub(1) {
-            let Some(parent) = self.open.get_mut(top) else {
-                return Err(Error::TooDeep);
-            };
-            if parent.tag.string() {
-                let expected = if parent.tag.number == 3 { 3 } else { 4 };
-                if header.tag.class != Class::Universal || header.tag.number != expected {
-                    return Err(Error::Unexpected);
-                }
-                if parent.tag.number == 3 && parent.unused != 0 {
-                    return Err(Error::Bits);
-                }
-            }
-            if self.rules == Rules::Der
-                && parent.ordered
-                && parent
-                    .previous
-                    .is_some_and(|p| (p.class, p.number) >= (header.tag.class, header.tag.number))
-            {
-                return Err(Error::SetOrder);
-            }
-            parent.previous = Some(header.tag);
-        }
+        self.admit(header.tag)?;
         let ordered = (self.depth == 0) & ORDERED;
         let check = Check::new(header.tag);
         let open = Open {
