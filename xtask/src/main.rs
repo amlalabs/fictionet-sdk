@@ -538,7 +538,11 @@ fn translate_crate(
     extract.args(["--", "--lib"]);
     execute(&mut extract, &run.target.join(format!("{name}-charon.log")))
         .map_err(|error| Error::other(format!("Charon failed: {error}")))?;
+    // `-no-source-lines`: doc comments name the Rust file but not the lines,
+    // so a line added in Rust leaves the Lean of later functions unchanged
+    // and Lake does not re-check them.
     let options = [
+        "-no-source-lines",
         "-backend",
         "lean",
         "-no-progress-bar",

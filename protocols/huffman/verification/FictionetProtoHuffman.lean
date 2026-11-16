@@ -26,7 +26,7 @@ noncomputable section
 namespace fictionet_proto_huffman
 
 /-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3127:4-3127:50
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
@@ -36,7 +36,7 @@ axiom Slice.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3126:0-3126:28
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Debug<[@T]>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
 def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
@@ -45,14 +45,14 @@ def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
 }
 
 /-- [core::num::{u8}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 587:4-611:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::checked_shr"]
 axiom core.num.U8.checked_shr : Std.U8 → Std.U32 → Result (Option Std.U8)
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
     Visibility: public -/
 @[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
@@ -62,7 +62,7 @@ axiom core.option.Option.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
 def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
@@ -71,7 +71,7 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
 }
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
@@ -80,7 +80,7 @@ axiom core.option.OptionShared0T.copied
   Option T → Result (Option T)
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -90,7 +90,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -100,7 +100,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -112,7 +112,7 @@ axiom core.result.Result.Insts.CoreFmtDebug.fmt
     Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
 def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
@@ -122,7 +122,7 @@ def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
 }
 
 /-- [core::slice::{[T]}::split_first]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 200:4-200:57
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_first]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_first"]
@@ -130,7 +130,7 @@ axiom core.slice.Slice.split_first
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
 
 /-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_at_checked]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_at_checked"]
@@ -139,7 +139,7 @@ axiom core.slice.Slice.split_at_checked
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [fictionet_proto_huffman::huffman::Error]
-    Source: 'protocols/huffman/src/huffman.rs', lines 10:0-13:1
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive huffman.Error where
@@ -147,28 +147,28 @@ inductive huffman.Error where
 | Padding : huffman.Error
 
 /-- [fictionet_proto_huffman::huffman::{impl core::clone::Clone for fictionet_proto_huffman::huffman::Error}::clone]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 9:9-9:14
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Error.Insts.CoreCloneClone.clone
   (self : huffman.Error) : Result huffman.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::clone::Clone for fictionet_proto_huffman::huffman::Error}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 9:9-9:14 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Error.Insts.CoreCloneClone : core.clone.Clone huffman.Error := {
   clone := huffman.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::marker::Copy for fictionet_proto_huffman::huffman::Error}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 9:16-9:20 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Error.Insts.CoreMarkerCopy : core.marker.Copy huffman.Error := {
   cloneInst := huffman.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Error}::fmt]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 9:22-9:27
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Error.Insts.CoreFmtDebug.fmt
   (self : huffman.Error) (f : core.fmt.Formatter) :
@@ -179,21 +179,21 @@ def huffman.Error.Insts.CoreFmtDebug.fmt
   | huffman.Error.Padding => core.fmt.Formatter.write_str f (toStr "Padding")
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Error}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 9:22-9:27 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Error.Insts.CoreFmtDebug : core.fmt.Debug huffman.Error := {
   fmt := huffman.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::marker::StructuralPartialEq for fictionet_proto_huffman::huffman::Error}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 9:29-9:38 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq huffman.Error := {
 }
 
 /-- [fictionet_proto_huffman::huffman::{impl core::cmp::PartialEq<fictionet_proto_huffman::huffman::Error> for fictionet_proto_huffman::huffman::Error}::eq]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 9:29-9:38
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Error.Insts.CoreCmpPartialEqError.eq
   (self : huffman.Error) (other : huffman.Error) : Result Bool := do
@@ -202,7 +202,7 @@ def huffman.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::cmp::PartialEq<fictionet_proto_huffman::huffman::Error> for fictionet_proto_huffman::huffman::Error}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 9:29-9:38 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   huffman.Error huffman.Error := {
@@ -210,14 +210,14 @@ def huffman.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::cmp::Eq for fictionet_proto_huffman::huffman::Error}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 9:40-9:42 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Error.Insts.CoreCmpEq : core.cmp.Eq huffman.Error := {
   partialEqInst := huffman.Error.Insts.CoreCmpPartialEqError
 }
 
 /-- [fictionet_proto_huffman::huffman::LENGTHS]
-    Source: 'protocols/huffman/src/huffman.rs', lines 16:0-26:2 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[global_simps, irreducible]
 def huffman.LENGTHS : Array Std.U8 257#usize :=
   Array.make 257#usize [
@@ -249,7 +249,7 @@ def huffman.LENGTHS : Array Std.U8 257#usize :=
     ]
 
 /-- [fictionet_proto_huffman::huffman::Huffman]
-    Source: 'protocols/huffman/src/huffman.rs', lines 28:0-34:1 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 structure huffman.Huffman where
   codes : Array Std.U32 257#usize
   first : Array Std.U32 31#usize
@@ -258,7 +258,7 @@ structure huffman.Huffman where
   symbols : Array Std.U16 257#usize
 
 /-- [fictionet_proto_huffman::huffman::build_huffman]: loop 1:
-    Source: 'protocols/huffman/src/huffman.rs', lines 52:8-63:9 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[rust_loop]
 def huffman.build_huffman_loop0_loop0
   (a : Array Std.U32 257#usize) (a1 : Array Std.U16 31#usize)
@@ -296,7 +296,7 @@ def huffman.build_huffman_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::build_huffman]: loop 0:
-    Source: 'protocols/huffman/src/huffman.rs', lines 48:4-66:5 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[rust_loop]
 def huffman.build_huffman_loop0
   (a : Array Std.U32 257#usize) (a1 : Array Std.U32 31#usize)
@@ -320,7 +320,7 @@ def huffman.build_huffman_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::build_huffman]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 37:0-68:1 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 def huffman.build_huffman : Result huffman.Huffman := do
   let a := Array.repeat 257#usize 0#u32
   let a1 := Array.repeat 31#usize 0#u32
@@ -332,12 +332,12 @@ def huffman.build_huffman : Result huffman.Huffman := do
   ok { codes := a5, first := a6, count := a7, start := a8, symbols := a9 }
 
 /-- [fictionet_proto_huffman::huffman::HUFFMAN]
-    Source: 'protocols/huffman/src/huffman.rs', lines 70:0-70:41 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[global_simps, irreducible]
 def huffman.HUFFMAN : Result huffman.Huffman := huffman.build_huffman
 
 /-- [fictionet_proto_huffman::huffman::symbol]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 72:0-80:1 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 def huffman.symbol
   (code : Std.U32) (len : Std.U8) : Result (Option Std.U16) := do
   let len1 ← lift (core.convert.num.FromUsizeU8.from len)
@@ -398,7 +398,7 @@ def huffman.symbol
       Std.U16 residual
 
 /-- [fictionet_proto_huffman::huffman::encoded_len]: loop 0:
-    Source: 'protocols/huffman/src/huffman.rs', lines 84:4-90:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 @[rust_loop]
 def huffman.encoded_len_loop
@@ -423,7 +423,7 @@ def huffman.encoded_len_loop
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::encoded_len]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 82:0-92:1
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.encoded_len (plain : Slice Std.U8) : Result Std.Usize := do
   let iter ←
@@ -433,7 +433,7 @@ def huffman.encoded_len (plain : Slice Std.U8) : Result Std.Usize := do
   core.num.Usize.div_ceil bits 8#usize
 
 /-- [fictionet_proto_huffman::huffman::Decode]
-    Source: 'protocols/huffman/src/huffman.rs', lines 96:0-104:1
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 structure huffman.Decode where
   code : Std.U32
@@ -445,28 +445,28 @@ structure huffman.Decode where
   ended : Bool
 
 /-- [fictionet_proto_huffman::huffman::{impl core::clone::Clone for fictionet_proto_huffman::huffman::Decode}::clone]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 95:9-95:14
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.Insts.CoreCloneClone.clone
   (self : huffman.Decode) : Result huffman.Decode := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::clone::Clone for fictionet_proto_huffman::huffman::Decode}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 95:9-95:14 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Decode.Insts.CoreCloneClone : core.clone.Clone huffman.Decode := {
   clone := huffman.Decode.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::marker::Copy for fictionet_proto_huffman::huffman::Decode}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 95:16-95:20 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Decode.Insts.CoreMarkerCopy : core.marker.Copy huffman.Decode := {
   cloneInst := huffman.Decode.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Decode}::fmt]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 95:22-95:27
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.Insts.CoreFmtDebug.fmt
   (self : huffman.Decode) (f : core.fmt.Formatter) :
@@ -494,14 +494,14 @@ def huffman.Decode.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Decode") s values
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Decode}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 95:22-95:27 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Decode.Insts.CoreFmtDebug : core.fmt.Debug huffman.Decode := {
   fmt := huffman.Decode.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Decode}::new]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 107:4-117:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.new : Result huffman.Decode := do
   ok
@@ -516,7 +516,7 @@ def huffman.Decode.new : Result huffman.Decode := do
     }
 
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Decode}::end]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 118:4-135:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.end
   (self : huffman.Decode) :
@@ -542,20 +542,20 @@ def huffman.Decode.end
           else ok (core.result.Result.Ok (), { self with ended := true })
 
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Decode}::reset]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 136:4-138:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.reset (self : huffman.Decode) : Result huffman.Decode := do
   huffman.Decode.new
 
 /-- [fictionet_proto_huffman::huffman::{impl core::default::Default for fictionet_proto_huffman::huffman::Decode}::default]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 142:4-144:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.Insts.CoreDefaultDefault.default
   : Result huffman.Decode := do
   huffman.Decode.new
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::default::Default for fictionet_proto_huffman::huffman::Decode}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 141:0-145:1 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Decode.Insts.CoreDefaultDefault : core.default.Default
   huffman.Decode := {
@@ -563,7 +563,7 @@ def huffman.Decode.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Decode}::drain]: loop 0:
-    Source: 'protocols/huffman/src/huffman.rs', lines 149:8-175:9 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[rust_loop]
 def huffman.Decode.drain_loop
   (self : huffman.Decode) :
@@ -642,7 +642,7 @@ def huffman.Decode.drain_loop
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Decode}::drain]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 148:4-176:5 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 def huffman.Decode.drain (self : huffman.Decode) : Result huffman.Decode := do
   let (i, i1, i2, i3, o, b, b1) ← huffman.Decode.drain_loop self
   ok
@@ -657,7 +657,7 @@ def huffman.Decode.drain (self : huffman.Decode) : Result huffman.Decode := do
     }
 
 /-- [fictionet_proto_huffman::huffman::{impl fictionet_codec::parse::Bytewise for fictionet_proto_huffman::huffman::Decode}::full]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 180:4-182:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.Insts.Fictionet_codecParseBytewise.full
   (self : huffman.Decode) : Result Bool := do
@@ -672,7 +672,7 @@ def huffman.Decode.Insts.Fictionet_codecParseBytewise.full
          else ok self.ended
 
 /-- [fictionet_proto_huffman::huffman::{impl fictionet_codec::parse::Bytewise for fictionet_proto_huffman::huffman::Decode}::byte]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 184:4-191:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.Insts.Fictionet_codecParseBytewise.byte
   (self : huffman.Decode) (byte : Std.U8) : Result huffman.Decode := do
@@ -682,7 +682,7 @@ def huffman.Decode.Insts.Fictionet_codecParseBytewise.byte
   else huffman.Decode.drain { self with bits := 8#u8, pending := byte }
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl fictionet_codec::parse::Bytewise for fictionet_proto_huffman::huffman::Decode}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 179:0-192:1 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Decode.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise huffman.Decode := {
@@ -692,7 +692,7 @@ def huffman.Decode.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_huffman::huffman::{impl fictionet_core::SM<u8> for fictionet_proto_huffman::huffman::Decode}::step]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 195:4-197:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -703,7 +703,7 @@ def huffman.Decode.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl fictionet_core::SM<u8> for fictionet_proto_huffman::huffman::Decode}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 194:0-198:1 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Decode.Insts.Fictionet_coreSMU8 : fictionet_core.SM huffman.Decode
   Std.U8 := {
@@ -713,7 +713,7 @@ def huffman.Decode.Insts.Fictionet_coreSMU8 : fictionet_core.SM huffman.Decode
 }
 
 /-- [fictionet_proto_huffman::huffman::{impl fictionet_core::Source<core::result::Result<u8, fictionet_proto_huffman::huffman::Error>> for fictionet_proto_huffman::huffman::Decode}::next]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 201:4-206:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
   (self : huffman.Decode) :
@@ -725,7 +725,7 @@ def huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
   ok (out, self2)
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl fictionet_core::Source<core::result::Result<u8, fictionet_proto_huffman::huffman::Error>> for fictionet_proto_huffman::huffman::Decode}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 200:0-207:1 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Decode.Insts.Fictionet_coreSourceResultU8Error :
   fictionet_core.Source huffman.Decode (core.result.Result Std.U8
@@ -738,7 +738,7 @@ def huffman.Decode.Insts.Fictionet_coreSourceResultU8Error :
 }
 
 /-- [fictionet_proto_huffman::huffman::Encode]
-    Source: 'protocols/huffman/src/huffman.rs', lines 210:0-214:1
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 structure huffman.Encode where
   rest : Slice Std.U8
@@ -746,28 +746,28 @@ structure huffman.Encode where
   bits : Std.U32
 
 /-- [fictionet_proto_huffman::huffman::{impl core::clone::Clone for fictionet_proto_huffman::huffman::Encode<'a>}::clone]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 209:9-209:14
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Encode.Insts.CoreCloneClone.clone
   (self : huffman.Encode) : Result huffman.Encode := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::clone::Clone for fictionet_proto_huffman::huffman::Encode<'a>}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 209:9-209:14 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Encode.Insts.CoreCloneClone : core.clone.Clone huffman.Encode := {
   clone := huffman.Encode.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::marker::Copy for fictionet_proto_huffman::huffman::Encode<'a>}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 209:16-209:20 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Encode.Insts.CoreMarkerCopy : core.marker.Copy huffman.Encode := {
   cloneInst := huffman.Encode.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Encode<'a>}::fmt]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 209:22-209:27
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Encode.Insts.CoreFmtDebug.fmt
   (self : huffman.Encode) (f : core.fmt.Formatter) :
@@ -782,20 +782,20 @@ def huffman.Encode.Insts.CoreFmtDebug.fmt
     "rest") dyn (toStr "pending") dyn1 (toStr "bits") dyn2
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Encode<'a>}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 209:22-209:27 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Encode.Insts.CoreFmtDebug : core.fmt.Debug huffman.Encode := {
   fmt := huffman.Encode.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Encode<'a>}::new]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 217:4-223:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Encode.new (plain : Slice Std.U8) : Result huffman.Encode := do
   ok { rest := plain, pending := 0#u64, bits := 0#u32 }
 
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Encode<'_0>}::fill]: loop 0:
-    Source: 'protocols/huffman/src/huffman.rs', lines 229:8-247:9 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[rust_loop]
 def huffman.Encode.fill_loop
   (s : Slice Std.U8) (i : Std.U64) (i1 : Std.U32) (exhausted : Bool) :
@@ -839,14 +839,14 @@ def huffman.Encode.fill_loop
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Encode<'_0>}::fill]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 227:4-248:5 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 def huffman.Encode.fill (self : huffman.Encode) : Result huffman.Encode := do
   let (s, i, i1) ←
     huffman.Encode.fill_loop self.rest self.pending self.bits false
   ok { rest := s, pending := i, bits := i1 }
 
 /-- [fictionet_proto_huffman::huffman::{impl fictionet_codec::emit::Emit for fictionet_proto_huffman::huffman::Encode<'_0>}::emit]: loop 0:
-    Source: 'protocols/huffman/src/huffman.rs', lines 254:8-270:9
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 @[rust_loop]
 def huffman.Encode.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -902,7 +902,7 @@ def huffman.Encode.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::{impl fictionet_codec::emit::Emit for fictionet_proto_huffman::huffman::Encode<'_0>}::emit]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 251:4-272:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Encode.Insts.Fictionet_codecEmitEmit.emit
   (self : huffman.Encode) (out : Slice Std.U8) :
@@ -918,7 +918,7 @@ def huffman.Encode.Insts.Fictionet_codecEmitEmit.emit
   else ok ((written, false), { rest := s, pending := i, bits := i1 }, out1)
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl fictionet_codec::emit::Emit for fictionet_proto_huffman::huffman::Encode<'_0>}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 250:0-273:1 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Encode.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   huffman.Encode := {
@@ -926,7 +926,7 @@ def huffman.Encode.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_huffman::huffman::Body]
-    Source: 'protocols/huffman/src/huffman.rs', lines 276:0-279:1
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive huffman.Body where
@@ -934,28 +934,28 @@ inductive huffman.Body where
 | Huffman : huffman.Encode → huffman.Body
 
 /-- [fictionet_proto_huffman::huffman::{impl core::clone::Clone for fictionet_proto_huffman::huffman::Body<'a>}::clone]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 275:9-275:14
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Body.Insts.CoreCloneClone.clone
   (self : huffman.Body) : Result huffman.Body := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::clone::Clone for fictionet_proto_huffman::huffman::Body<'a>}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 275:9-275:14 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Body.Insts.CoreCloneClone : core.clone.Clone huffman.Body := {
   clone := huffman.Body.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::marker::Copy for fictionet_proto_huffman::huffman::Body<'a>}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 275:16-275:20 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Body.Insts.CoreMarkerCopy : core.marker.Copy huffman.Body := {
   cloneInst := huffman.Body.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_huffman::huffman::debug_body]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 287:0-300:1 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 def huffman.debug_body
   (body : huffman.Body) (f : core.fmt.Formatter) :
   Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
@@ -1004,7 +1004,7 @@ def huffman.debug_body
       ok (r1, f1)
 
 /-- [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Body<'_0>}::fmt]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 282:4-284:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Body.Insts.CoreFmtDebug.fmt
   (self : huffman.Body) (f : core.fmt.Formatter) :
@@ -1013,14 +1013,14 @@ def huffman.Body.Insts.CoreFmtDebug.fmt
   huffman.debug_body self f
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Body<'_0>}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 281:0-285:1 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Body.Insts.CoreFmtDebug : core.fmt.Debug huffman.Body := {
   fmt := huffman.Body.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_huffman::huffman::{impl fictionet_codec::emit::Emit for fictionet_proto_huffman::huffman::Body<'_0>}::emit]:
-    Source: 'protocols/huffman/src/huffman.rs', lines 303:4-308:5
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Body.Insts.Fictionet_codecEmitEmit.emit
   (self : huffman.Body) (out : Slice Std.U8) :
@@ -1037,7 +1037,7 @@ def huffman.Body.Insts.Fictionet_codecEmitEmit.emit
     ok (p, huffman.Body.Huffman e1, out1)
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl fictionet_codec::emit::Emit for fictionet_proto_huffman::huffman::Body<'_0>}]
-    Source: 'protocols/huffman/src/huffman.rs', lines 302:0-309:1 -/
+    Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
 def huffman.Body.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   huffman.Body := {

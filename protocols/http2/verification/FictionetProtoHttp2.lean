@@ -26,7 +26,7 @@ noncomputable section
 namespace fictionet_proto_http2
 
 /-- Trait implementation: [core::array::equality::{impl core::cmp::PartialEq<[U; N]> for [T; N]}]
-    Source: '/rustc/library/core/src/array/equality.rs', lines 5:0-7:28
+    Source: '/rustc/library/core/src/array/equality.rs'
     Name pattern: [core::cmp::PartialEq<[@T; @N], [@U; @N]>] -/
 @[reducible, rust_trait_impl "core::cmp::PartialEq<[@T; @N], [@U; @N]>"]
 def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
@@ -37,7 +37,7 @@ def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
 }
 
 /-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 719:4-719:26
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
@@ -46,7 +46,7 @@ axiom Shared0T.Insts.CoreConvertAsRef.as_ref
   T → Result U
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 714:0-716:24
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
 def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
@@ -55,7 +55,7 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
 }
 
 /-- [core::convert::{impl core::convert::TryFrom<U, !> for T}::try_from]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 821:4-821:44
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from"]
@@ -64,7 +64,7 @@ axiom core.convert.TryFromTUNever.Blanket.try_from
   U → Result (core.result.Result T Never)
 
 /-- Trait implementation: [core::convert::{impl core::convert::TryFrom<U, !> for T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 814:0-816:23
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::TryFrom<@T, @U, !>] -/
 @[reducible, rust_trait_impl "core::convert::TryFrom<@T, @U, !>"]
 def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
@@ -73,7 +73,7 @@ def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
 }
 
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 834:4-834:28
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
@@ -81,7 +81,7 @@ axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
   {T : Type _} : Slice T → Result (Slice T)
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 832:0-832:32
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
 def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
@@ -90,7 +90,7 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -100,7 +100,7 @@ axiom U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
   Std.U64 → Result (core.result.Result Std.U8 core.num.error.TryFromIntError)
 
 /-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}]
-    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>] -/
 @[reducible, rust_trait_impl
   "core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>"]
@@ -110,7 +110,7 @@ def U8.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom Std.U8
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u32}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -121,7 +121,7 @@ axiom U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u32}]
-    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>] -/
 @[reducible, rust_trait_impl
   "core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>"]
@@ -131,7 +131,7 @@ def U32.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -142,7 +142,7 @@ axiom U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}]
-    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>] -/
 @[reducible, rust_trait_impl
   "core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>"]
@@ -152,7 +152,7 @@ def U16.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
 }
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 561:4-561:55
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u8, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -163,7 +163,7 @@ axiom U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<u32, core::num::error::TryFromIntError> for usize}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 571:4-571:52
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u32, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -174,21 +174,21 @@ axiom Usize.Insts.CoreConvertTryFromU32TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::marker::PhantomData]
-    Source: '/rustc/library/core/src/marker.rs', lines 811:0-811:39
+    Source: '/rustc/library/core/src/marker.rs'
     Name pattern: [core::marker::PhantomData]
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
 
 /-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1292:4-1316:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u32}::saturating_mul]
     Visibility: public -/
 @[rust_fun "core::num::{u32}::saturating_mul"]
 axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 
 /-- [core::num::{u64}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u64}::checked_shr"]
@@ -196,7 +196,7 @@ axiom core.num.U64.checked_shr
   : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::num::{u64}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2058:8-2058:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::checked_shl]
     Visibility: public -/
 @[rust_fun "core::num::{u64}::checked_shl"]
@@ -204,7 +204,7 @@ axiom core.num.U64.checked_shl
   : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
     Visibility: public -/
 @[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
@@ -214,7 +214,7 @@ axiom core.option.Option.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
 def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
@@ -223,7 +223,7 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
 }
 
 /-- [core::option::{core::option::Option<T>}::and_then]:
-    Source: '/rustc/library/core/src/option.rs', lines 1539:4-1541:61
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::and_then]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::and_then"]
@@ -233,7 +233,7 @@ axiom core.option.Option.and_then
   Option T → F → Result (Option U)
 
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs', lines 2441:4-2441:38
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -243,7 +243,7 @@ axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
   Option T → Option T → Result Bool
 
 /-- Trait implementation: [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 2439:0-2439:56
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl
   "core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>"]
@@ -256,7 +256,7 @@ impl_def core.option.Option.Insts.CoreCmpPartialEqOption {T : Type _}
 }
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -266,7 +266,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -276,7 +276,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs', lines 709:4-712:28
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
     Visibility: public -/
 @[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
@@ -284,7 +284,7 @@ axiom core.result.Result.ok
   {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
 
 /-- [core::slice::{[T]}::split_last]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 242:4-242:56
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_last]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_last"]
@@ -292,7 +292,7 @@ axiom core.slice.Slice.split_last
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
 
 /-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_at_checked]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_at_checked"]
@@ -301,14 +301,14 @@ axiom core.slice.Slice.split_at_checked
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [core::str::error::Utf8Error]
-    Source: '/rustc/library/core/src/str/error.rs', lines 47:0-47:20
+    Source: '/rustc/library/core/src/str/error.rs'
     Name pattern: [core::str::error::Utf8Error]
     Visibility: public -/
 @[rust_type "core::str::error::Utf8Error"]
 axiom core.str.error.Utf8Error : Type
 
 /-- [core::str::converts::from_utf8]:
-    Source: '/rustc/library/core/src/str/converts.rs', lines 89:0-89:59
+    Source: '/rustc/library/core/src/str/converts.rs'
     Name pattern: [core::str::converts::from_utf8]
     Visibility: public -/
 @[rust_fun "core::str::converts::from_utf8"]
@@ -316,7 +316,7 @@ axiom core.str.converts.from_utf8
   : Slice Std.U8 → Result (core.result.Result Str core.str.error.Utf8Error)
 
 /-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Source: 'codec/src/parse.rs'
     Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
 @[rust_fun
   "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
@@ -328,7 +328,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
   fictionet_codec.parse.Fed.Last.constructor args
 
 /-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
-    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Source: 'codec/src/parse.rs'
     Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
 @[reducible, rust_trait_impl
   "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
@@ -339,7 +339,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
 }
 
 /-- [fictionet_proto_http2::http2::PREFACE]
-    Source: 'protocols/http2/src/http2.rs', lines 12:0-12:67
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.PREFACE : Array Std.U8 24#usize :=
@@ -350,29 +350,29 @@ def http2.PREFACE : Array Std.U8 24#usize :=
     ]
 
 /-- [fictionet_proto_http2::http2::HEADER_LEN]
-    Source: 'protocols/http2/src/http2.rs', lines 13:0-13:32
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible] def http2.HEADER_LEN : Std.Usize := 9#usize
 
 /-- [fictionet_proto_http2::http2::MAX_FRAME_SIZE]
-    Source: 'protocols/http2/src/http2.rs', lines 14:0-14:44
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.MAX_FRAME_SIZE : Std.Usize := 16777215#usize
 
 /-- [fictionet_proto_http2::http2::DEFAULT_FRAME_SIZE]
-    Source: 'protocols/http2/src/http2.rs', lines 15:0-15:44
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.DEFAULT_FRAME_SIZE : Std.Usize := 16384#usize
 
 /-- [fictionet_proto_http2::http2::MAX_WINDOW]
-    Source: 'protocols/http2/src/http2.rs', lines 16:0-16:40
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible] def http2.MAX_WINDOW : Std.U32 := 2147483647#u32
 
 /-- [fictionet_proto_http2::http2::ErrorCode]
-    Source: 'protocols/http2/src/http2.rs', lines 20:0-35:1
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[discriminant u32]
 inductive http2.ErrorCode where
@@ -392,14 +392,14 @@ inductive http2.ErrorCode where
 | Http11Required : http2.ErrorCode
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::ErrorCode}::clone]:
-    Source: 'protocols/http2/src/http2.rs', lines 18:9-18:14
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.ErrorCode.Insts.CoreCloneClone.clone
   (self : http2.ErrorCode) : Result http2.ErrorCode := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::ErrorCode}]
-    Source: 'protocols/http2/src/http2.rs', lines 18:9-18:14 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.ErrorCode.Insts.CoreCloneClone : core.clone.Clone http2.ErrorCode
   := {
@@ -407,7 +407,7 @@ def http2.ErrorCode.Insts.CoreCloneClone : core.clone.Clone http2.ErrorCode
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::ErrorCode}]
-    Source: 'protocols/http2/src/http2.rs', lines 18:16-18:20 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.ErrorCode.Insts.CoreMarkerCopy : core.marker.Copy http2.ErrorCode
   := {
@@ -415,7 +415,7 @@ def http2.ErrorCode.Insts.CoreMarkerCopy : core.marker.Copy http2.ErrorCode
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::ErrorCode}::fmt]:
-    Source: 'protocols/http2/src/http2.rs', lines 18:22-18:27
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.ErrorCode.Insts.CoreFmtDebug.fmt
   (self : http2.ErrorCode) (f : core.fmt.Formatter) :
@@ -450,21 +450,21 @@ def http2.ErrorCode.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.write_str f (toStr "Http11Required")
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::ErrorCode}]
-    Source: 'protocols/http2/src/http2.rs', lines 18:22-18:27 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.ErrorCode.Insts.CoreFmtDebug : core.fmt.Debug http2.ErrorCode := {
   fmt := http2.ErrorCode.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::ErrorCode}]
-    Source: 'protocols/http2/src/http2.rs', lines 18:29-18:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.ErrorCode.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.ErrorCode := {
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::ErrorCode> for fictionet_proto_http2::http2::ErrorCode}::eq]:
-    Source: 'protocols/http2/src/http2.rs', lines 18:29-18:38
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.ErrorCode.Insts.CoreCmpPartialEqErrorCode.eq
   (self : http2.ErrorCode) (other : http2.ErrorCode) : Result Bool := do
@@ -473,7 +473,7 @@ def http2.ErrorCode.Insts.CoreCmpPartialEqErrorCode.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::ErrorCode> for fictionet_proto_http2::http2::ErrorCode}]
-    Source: 'protocols/http2/src/http2.rs', lines 18:29-18:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.ErrorCode.Insts.CoreCmpPartialEqErrorCode : core.cmp.PartialEq
   http2.ErrorCode http2.ErrorCode := {
@@ -483,7 +483,7 @@ impl_def http2.ErrorCode.Insts.CoreCmpPartialEqErrorCode : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::ErrorCode}]
-    Source: 'protocols/http2/src/http2.rs', lines 18:40-18:42 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.ErrorCode.Insts.CoreCmpEq : core.cmp.Eq http2.ErrorCode := {
   partialEqInst := http2.ErrorCode.Insts.CoreCmpPartialEqErrorCode
@@ -492,7 +492,7 @@ impl_def http2.ErrorCode.Insts.CoreCmpEq : core.cmp.Eq http2.ErrorCode := {
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::ErrorCode}::name::NAMES]
-    Source: 'protocols/http2/src/http2.rs', lines 38:8-38:240 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[global_simps, irreducible]
 def http2.ErrorCode.name.NAMES : Array Std.U8 202#usize :=
   Array.make 202#usize [
@@ -520,7 +520,7 @@ def http2.ErrorCode.name.NAMES : Array Std.U8 202#usize :=
     ]
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::ErrorCode}::name::ROWS]
-    Source: 'protocols/http2/src/http2.rs', lines 39:8-54:10 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[global_simps, irreducible]
 def http2.ErrorCode.name.ROWS : Array (Std.U8 × Std.U8) 14#usize :=
   Array.make 14#usize [
@@ -531,7 +531,7 @@ def http2.ErrorCode.name.ROWS : Array (Std.U8 × Std.U8) 14#usize :=
     ]
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::ErrorCode}::name]:
-    Source: 'protocols/http2/src/http2.rs', lines 37:4-59:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.ErrorCode.name (code : Std.U32) : Result (Option Str) := do
   let s ← lift (Array.to_slice http2.ErrorCode.name.ROWS)
@@ -576,7 +576,7 @@ def http2.ErrorCode.name (code : Std.U32) : Result (Option Str) := do
       Str residual
 
 /-- [fictionet_proto_http2::http2::Error]
-    Source: 'protocols/http2/src/http2.rs', lines 62:0-75:1
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http2.Error where
@@ -594,28 +594,28 @@ inductive http2.Error where
 | Shape : fictionet_codec.error.Flaw → http2.Error
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Error}::clone]:
-    Source: 'protocols/http2/src/http2.rs', lines 61:9-61:14
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Error.Insts.CoreCloneClone.clone
   (self : http2.Error) : Result http2.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs', lines 61:9-61:14 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Error.Insts.CoreCloneClone : core.clone.Clone http2.Error := {
   clone := http2.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs', lines 61:16-61:20 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Error.Insts.CoreMarkerCopy : core.marker.Copy http2.Error := {
   cloneInst := http2.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Error}::fmt]:
-    Source: 'protocols/http2/src/http2.rs', lines 61:22-61:27
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Error.Insts.CoreFmtDebug.fmt
   (self : http2.Error) (f : core.fmt.Formatter) :
@@ -641,21 +641,21 @@ def http2.Error.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs', lines 61:22-61:27 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Error.Insts.CoreFmtDebug : core.fmt.Debug http2.Error := {
   fmt := http2.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs', lines 61:29-61:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.Error := {
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Error}::eq]:
-    Source: 'protocols/http2/src/http2.rs', lines 61:29-61:38
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Error.Insts.CoreCmpPartialEqError.eq
   (self : http2.Error) (other : http2.Error) : Result Bool := do
@@ -694,7 +694,7 @@ def http2.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs', lines 61:29-61:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   http2.Error http2.Error := {
@@ -704,14 +704,14 @@ impl_def http2.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Error}::assert_fields_are_eq]:
-    Source: 'protocols/http2/src/http2.rs', lines 61:40-61:42
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Error.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http2.Error) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs', lines 61:40-61:42 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Error.Insts.CoreCmpEq : core.cmp.Eq http2.Error := {
   partialEqInst := http2.Error.Insts.CoreCmpPartialEqError
@@ -719,7 +719,7 @@ def http2.Error.Insts.CoreCmpEq : core.cmp.Eq http2.Error := {
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Error}::from]:
-    Source: 'protocols/http2/src/http2.rs', lines 77:4-82:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Error.Insts.CoreConvertFromFlaw.from
   (error : fictionet_codec.error.Flaw) : Result http2.Error := do
@@ -741,7 +741,7 @@ def http2.Error.Insts.CoreConvertFromFlaw.from
     ok (http2.Error.Shape fictionet_codec.error.Flaw.Size)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs', lines 76:0-83:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Error.Insts.CoreConvertFromFlaw : core.convert.From http2.Error
   fictionet_codec.error.Flaw := {
@@ -749,14 +749,14 @@ def http2.Error.Insts.CoreConvertFromFlaw : core.convert.From http2.Error
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::convert::From<fictionet_codec::error::Cut> for fictionet_proto_http2::http2::Error}::from]:
-    Source: 'protocols/http2/src/http2.rs', lines 85:4-87:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Error.Insts.CoreConvertFromCut.from
   (c : fictionet_codec.error.Cut) : Result http2.Error := do
   ok http2.Error.Cut
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::convert::From<fictionet_codec::error::Cut> for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs', lines 84:0-88:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Error.Insts.CoreConvertFromCut : core.convert.From http2.Error
   fictionet_codec.error.Cut := {
@@ -764,7 +764,7 @@ def http2.Error.Insts.CoreConvertFromCut : core.convert.From http2.Error
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::fmt::Display for fictionet_proto_http2::http2::Error}::fmt]:
-    Source: 'protocols/http2/src/http2.rs', lines 90:4-105:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Error.Insts.CoreFmtDisplay.fmt
   (self : http2.Error) (f : core.fmt.Formatter) :
@@ -800,14 +800,14 @@ def http2.Error.Insts.CoreFmtDisplay.fmt
     core.fmt.Formatter.write_str f (toStr "invalid HTTP/2 field shape")
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Display for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs', lines 89:0-106:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Error.Insts.CoreFmtDisplay : core.fmt.Display http2.Error := {
   fmt := http2.Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::error::Error for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs', lines 107:0-107:36 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Error.Insts.CoreErrorError : core.error.Error http2.Error := {
   fmtDebugInst := http2.Error.Insts.CoreFmtDebug
@@ -815,53 +815,53 @@ def http2.Error.Insts.CoreErrorError : core.error.Error http2.Error := {
 }
 
 /-- [fictionet_proto_http2::http2::Preface]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.Preface where
   magic : Array Std.U8 24#usize
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[discriminant isize]
 inductive http2.Preface.CODEC.At where
 | magic : http2.Preface.CODEC.At
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.Preface.CODEC.Seen where
   magic : Array Std.U8 24#usize
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[reducible]
 def http2.Preface.CODEC.Parts :=
   ((fictionet_codec.parse.ReadArray 24#usize) × Unit)
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Preface}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.Insts.CoreCloneClone.clone
   (self : http2.Preface) : Result http2.Preface := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Preface}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Preface.Insts.CoreCloneClone : core.clone.Clone http2.Preface := {
   clone := http2.Preface.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Preface}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Preface.Insts.CoreMarkerCopy : core.marker.Copy http2.Preface := {
   cloneInst := http2.Preface.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Preface}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.Insts.CoreFmtDebug.fmt
   (self : http2.Preface) (f : core.fmt.Formatter) :
@@ -874,21 +874,21 @@ def http2.Preface.Insts.CoreFmtDebug.fmt
     "magic") dyn
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Preface}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Preface.Insts.CoreFmtDebug : core.fmt.Debug http2.Preface := {
   fmt := http2.Preface.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Preface}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Preface.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.Preface := {
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Preface> for fictionet_proto_http2::http2::Preface}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.Insts.CoreCmpPartialEqPreface.eq
   (self : http2.Preface) (other : http2.Preface) : Result Bool := do
@@ -896,7 +896,7 @@ def http2.Preface.Insts.CoreCmpPartialEqPreface.eq
     other.magic
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Preface> for fictionet_proto_http2::http2::Preface}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.Preface.Insts.CoreCmpPartialEqPreface : core.cmp.PartialEq
   http2.Preface http2.Preface := {
@@ -906,14 +906,14 @@ impl_def http2.Preface.Insts.CoreCmpPartialEqPreface : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Preface}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http2.Preface) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Preface}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Preface.Insts.CoreCmpEq : core.cmp.Eq http2.Preface := {
   partialEqInst := http2.Preface.Insts.CoreCmpPartialEqPreface
@@ -921,14 +921,14 @@ def http2.Preface.Insts.CoreCmpEq : core.cmp.Eq http2.Preface := {
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl core::clone::Clone for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : http2.Preface.CODEC.Seen) : Result http2.Preface.CODEC.Seen := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl core::clone::Clone for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Preface.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   http2.Preface.CODEC.Seen := {
@@ -936,7 +936,7 @@ def http2.Preface.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl core::marker::Copy for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Preface.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   http2.Preface.CODEC.Seen := {
@@ -944,7 +944,7 @@ def http2.Preface.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : http2.Preface.CODEC.Parts) : Result http2.Preface.CODEC.Parts := do
@@ -957,7 +957,7 @@ def http2.Preface.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : http2.Preface.CODEC.Parts) («at» : Std.Usize)
@@ -974,7 +974,7 @@ def http2.Preface.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : http2.Preface.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -990,7 +990,7 @@ def http2.Preface.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : http2.Preface.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
@@ -1002,7 +1002,7 @@ def http2.Preface.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     «at»
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Preface.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts http2.Preface.CODEC.Parts := {
@@ -1013,7 +1013,7 @@ def http2.Preface.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts> for fictionet_proto_http2::http2::Preface}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
@@ -1025,7 +1025,7 @@ def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts> for fictionet_proto_http2::http2::Preface}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
@@ -1035,7 +1035,7 @@ def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
   ok (0#u64 ||| i1)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts> for fictionet_proto_http2::http2::Preface}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -1045,14 +1045,14 @@ def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts> for fictionet_proto_http2::http2::Preface}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : http2.Preface.CODEC.Seen) : Result http2.Preface := do
   ok { magic := seen.magic }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts> for fictionet_proto_http2::http2::Preface}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
   (this : fictionet_codec.layout.Record http2.Preface http2.Error
@@ -1100,7 +1100,7 @@ def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
   else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts> for fictionet_proto_http2::http2::Preface}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result http2.Preface.CODEC.Parts := do
@@ -1110,7 +1110,7 @@ def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (ra, ())
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts> for fictionet_proto_http2::http2::Preface}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields http2.Preface http2.Error
@@ -1130,7 +1130,7 @@ def http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 24usize], ()), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts, ([u8; 24usize], ())> for fictionet_proto_http2::http2::Preface}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1139,7 +1139,7 @@ def
   Array.to_slice (Array.make 1#usize [ toStr "magic" ])
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 24usize], ()), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts, ([u8; 24usize], ())> for fictionet_proto_http2::http2::Preface}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1148,7 +1148,7 @@ def
   toStr "Preface"
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 24usize], ()), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts, ([u8; 24usize], ())> for fictionet_proto_http2::http2::Preface}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1159,7 +1159,7 @@ def
   ok (0#u64 ||| i1)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 24usize], ()), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts, ([u8; 24usize], ())> for fictionet_proto_http2::http2::Preface}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Preface.Insts.Fictionet_codecLayoutWritesPairArrayU824TupleErrorSeenPartsPairArrayU824Tuple.values
@@ -1167,7 +1167,7 @@ def
   ok (value.magic, ())
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 24usize], ()), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts, ([u8; 24usize], ())> for fictionet_proto_http2::http2::Preface}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Preface.Insts.Fictionet_codecLayoutWritesPairArrayU824TupleErrorSeenPartsPairArrayU824Tuple.from_values
@@ -1176,7 +1176,7 @@ def
   ok { magic }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 24usize], ()), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts, ([u8; 24usize], ())> for fictionet_proto_http2::http2::Preface}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.Preface.Insts.Fictionet_codecLayoutWritesPairArrayU824TupleErrorSeenPartsPairArrayU824Tuple
@@ -1200,7 +1200,7 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts>, fictionet_codec::emit::PutArray<24usize>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Preface}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1213,7 +1213,7 @@ def
   }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts>, fictionet_codec::emit::PutArray<24usize>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Preface}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorRecordPrefaceErrorSeenPartsPutArray24Error.show
@@ -1227,7 +1227,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts>, fictionet_codec::emit::PutArray<24usize>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Preface}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorRecordPrefaceErrorSeenPartsPutArray24Error.shifted
@@ -1239,7 +1239,7 @@ def
     value «by»
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts>, fictionet_codec::emit::PutArray<24usize>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Preface}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorRecordPrefaceErrorSeenPartsPutArray24Error.size
@@ -1249,7 +1249,7 @@ def
     value
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts>, fictionet_codec::emit::PutArray<24usize>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Preface}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorRecordPrefaceErrorSeenPartsPutArray24Error.emitter
@@ -1272,7 +1272,7 @@ def
   else ok (core.result.Result.Err http2.Error.Preface)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts>, fictionet_codec::emit::PutArray<24usize>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Preface}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorRecordPrefaceErrorSeenPartsPutArray24Error.parser
@@ -1284,7 +1284,7 @@ def
     http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts>, fictionet_codec::emit::PutArray<24usize>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Preface}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorRecordPrefaceErrorSeenPartsPutArray24Error
@@ -1321,18 +1321,18 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 109:0-109:111 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[global_simps, irreducible] def http2.Preface.CODEC : Unit := ()
 
 /-- [fictionet_proto_http2::http2::DependencyWord]
-    Source: 'codec/src/layout.rs', lines 1960:8-1962:9; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.DependencyWord where
   exclusive : Std.U32
   stream : Std.U32
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 1981:12-1985:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.DependencyWord.CODEC.Parser where
   number : fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U32 4#usize
@@ -1341,14 +1341,14 @@ structure http2.DependencyWord.CODEC.Parser where
   given : Bool
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::DependencyWord}::clone]:
-    Source: 'codec/src/layout.rs', lines 1959:17-1959:22; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.DependencyWord.Insts.CoreCloneClone.clone
   (self : http2.DependencyWord) : Result http2.DependencyWord := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::DependencyWord}]
-    Source: 'codec/src/layout.rs', lines 1959:17-1959:22; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.DependencyWord.Insts.CoreCloneClone : core.clone.Clone
   http2.DependencyWord := {
@@ -1356,7 +1356,7 @@ def http2.DependencyWord.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::DependencyWord}]
-    Source: 'codec/src/layout.rs', lines 1959:24-1959:28; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.DependencyWord.Insts.CoreMarkerCopy : core.marker.Copy
   http2.DependencyWord := {
@@ -1364,7 +1364,7 @@ def http2.DependencyWord.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::DependencyWord}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1959:30-1959:35; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.DependencyWord.Insts.CoreFmtDebug.fmt
   (self : http2.DependencyWord) (f : core.fmt.Formatter) :
@@ -1376,7 +1376,7 @@ def http2.DependencyWord.Insts.CoreFmtDebug.fmt
     (toStr "exclusive") dyn (toStr "stream") dyn1
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::DependencyWord}]
-    Source: 'codec/src/layout.rs', lines 1959:30-1959:35; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.DependencyWord.Insts.CoreFmtDebug : core.fmt.Debug
   http2.DependencyWord := {
@@ -1384,14 +1384,14 @@ def http2.DependencyWord.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::DependencyWord}]
-    Source: 'codec/src/layout.rs', lines 1959:37-1959:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.DependencyWord.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.DependencyWord := {
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::DependencyWord> for fictionet_proto_http2::http2::DependencyWord}::eq]:
-    Source: 'codec/src/layout.rs', lines 1959:37-1959:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.DependencyWord.Insts.CoreCmpPartialEqDependencyWord.eq
   (self : http2.DependencyWord) (other : http2.DependencyWord) :
@@ -1402,7 +1402,7 @@ def http2.DependencyWord.Insts.CoreCmpPartialEqDependencyWord.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::DependencyWord> for fictionet_proto_http2::http2::DependencyWord}]
-    Source: 'codec/src/layout.rs', lines 1959:37-1959:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.DependencyWord.Insts.CoreCmpPartialEqDependencyWord :
   core.cmp.PartialEq http2.DependencyWord http2.DependencyWord := {
@@ -1412,14 +1412,14 @@ impl_def http2.DependencyWord.Insts.CoreCmpPartialEqDependencyWord :
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::DependencyWord}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1959:48-1959:50; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.DependencyWord.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http2.DependencyWord) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::DependencyWord}]
-    Source: 'codec/src/layout.rs', lines 1959:48-1959:50; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.DependencyWord.Insts.CoreCmpEq : core.cmp.Eq http2.DependencyWord
   := {
@@ -1429,19 +1429,19 @@ def http2.DependencyWord.Insts.CoreCmpEq : core.cmp.Eq http2.DependencyWord
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 2014:16-2014:53; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.DependencyWord.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
   (self : http2.DependencyWord.CODEC.Parser) : Result Bool := do
   ok self.given
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::BITS]
-    Source: 'codec/src/layout.rs', lines 1971:12-1971:43; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[global_simps, irreducible]
 def http2.DependencyWord.CODEC.BITS : Std.U32 := core.num.U32.BITS
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}::split]:
-    Source: 'codec/src/layout.rs', lines 1988:16-1997:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 def http2.DependencyWord.CODEC.Parser.split
   (number : Std.U32) :
   Result (core.result.Result http2.DependencyWord fictionet_codec.error.Flaw)
@@ -1457,7 +1457,7 @@ def http2.DependencyWord.CODEC.Parser.split
   ok (core.result.Result.Ok { exclusive, stream })
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 1998:16-2011:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 def http2.DependencyWord.CODEC.Parser.advance_byte
   (self : http2.DependencyWord.CODEC.Parser) (byte : Std.U8) :
   Result http2.DependencyWord.CODEC.Parser
@@ -1519,7 +1519,7 @@ def http2.DependencyWord.CODEC.Parser.advance_byte
         }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 2016:16-2019:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.DependencyWord.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
   (self : http2.DependencyWord.CODEC.Parser) (byte : Std.U8) :
@@ -1533,7 +1533,7 @@ def http2.DependencyWord.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
   else http2.DependencyWord.CODEC.Parser.advance_byte self byte
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2013:12-2020:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.DependencyWord.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise http2.DependencyWord.CODEC.Parser := {
@@ -1545,7 +1545,7 @@ def http2.DependencyWord.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 2023:16-2027:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.DependencyWord.CODEC.Parser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -1559,7 +1559,7 @@ def http2.DependencyWord.CODEC.Parser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2022:12-2028:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.DependencyWord.CODEC.Parser.Insts.Fictionet_coreSMU8 :
   fictionet_core.SM http2.DependencyWord.CODEC.Parser Std.U8 := {
@@ -1569,7 +1569,7 @@ def http2.DependencyWord.CODEC.Parser.Insts.Fictionet_coreSMU8 :
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http2::http2::DependencyWord>, fictionet_codec::error::Flaw>> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 2030:16-2030:92; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.DependencyWord.CODEC.Parser.Insts.Fictionet_coreSourceResultFedDependencyWordFlaw.next
@@ -1582,7 +1582,7 @@ def
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http2::http2::DependencyWord>, fictionet_codec::error::Flaw>> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2029:12-2031:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.DependencyWord.CODEC.Parser.Insts.Fictionet_coreSourceResultFedDependencyWordFlaw
@@ -1600,7 +1600,7 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 2098:12-2121:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 def http2.DependencyWord.CODEC.show_fields
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : http2.DependencyWord) («name» : fictionet_codec.view.Name)
@@ -1626,7 +1626,7 @@ def http2.DependencyWord.CODEC.show_fields
   fictionet_codecviewViewInst.close output3
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 2042:16-2044:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.DependencyWord.CODEC.Parser.Insts.Fictionet_codecParseParseDependencyWordFlaw.show
@@ -1640,7 +1640,7 @@ def
     (fictionet_codec.view.Name.Is (toStr "DependencyWord")) place.fed s output
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 2041:16-2041:97; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.DependencyWord.CODEC.Parser.Insts.Fictionet_codecParseParseDependencyWordFlaw.reset
@@ -1656,7 +1656,7 @@ def
   ok { number := u, out := none, given := false }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 2035:16-2040:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.DependencyWord.CODEC.Parser.Insts.Fictionet_codecParseParseDependencyWordFlaw.end
@@ -1681,7 +1681,7 @@ def
     ok (core.result.Result.Err f1, { self with number := u })
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2032:12-2045:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.DependencyWord.CODEC.Parser.Insts.Fictionet_codecParseParseDependencyWordFlaw
@@ -1702,7 +1702,7 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::DependencyWord}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 2052:16-2052:62; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1711,7 +1711,7 @@ def
   { exclusive := 0#u32, stream := 0#u32 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::DependencyWord}::show]:
-    Source: 'codec/src/layout.rs', lines 2089:16-2091:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.show
@@ -1724,7 +1724,7 @@ def
     «name» «at» bytes output
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::DependencyWord}::shifted]:
-    Source: 'codec/src/layout.rs', lines 2082:16-2084:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.shifted
@@ -1734,14 +1734,14 @@ def
   ok (core.result.Result.Ok value)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::wire_size]:
-    Source: 'codec/src/layout.rs', lines 2094:12-2096:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 def http2.DependencyWord.CODEC.wire_size
   (_value : http2.DependencyWord) : Result Std.Usize := do
   let i ← http2.DependencyWord.CODEC.BITS / 8#u32
   ok (UScalar.cast .Usize i)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::DependencyWord}::size]:
-    Source: 'codec/src/layout.rs', lines 2080:16-2080:68; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.size
@@ -1749,7 +1749,7 @@ def
   http2.DependencyWord.CODEC.wire_size value
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::DependencyWord}::emitter]:
-    Source: 'codec/src/layout.rs', lines 2059:16-2078:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.emitter
@@ -1792,7 +1792,7 @@ def
         ok (core.result.Result.Err f)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::DependencyWord}::parser]:
-    Source: 'codec/src/layout.rs', lines 2054:16-2056:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.parser
@@ -1803,7 +1803,7 @@ def
   ok { number := u, out := none, given := false }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::DependencyWord}]
-    Source: 'codec/src/layout.rs', lines 2047:12-2092:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw
@@ -1839,11 +1839,11 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1965:21-2124:10; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[global_simps, irreducible] def http2.DependencyWord.CODEC : Unit := ()
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::_]
-    Source: 'codec/src/layout.rs', lines 1972:12-1979:14; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 110:0-110:75 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[global_simps, irreducible]
 def http2.DependencyWord.CODEC._ : Result Unit := do
   massert (1#i32 >= 1#i32)
@@ -1853,28 +1853,28 @@ def http2.DependencyWord.CODEC._ : Result Unit := do
   massert (sum1 = http2.DependencyWord.CODEC.BITS)
 
 /-- [fictionet_proto_http2::http2::Dependency]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.Dependency where
   node : http2.DependencyWord
   weight : Std.U8
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[discriminant isize]
 inductive http2.Dependency.CODEC.At where
 | node : http2.Dependency.CODEC.At
 | weight : http2.Dependency.CODEC.At
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.Dependency.CODEC.Seen where
   node : http2.DependencyWord
   weight : Std.U8
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[reducible]
 def http2.Dependency.CODEC.Parts :=
@@ -1882,14 +1882,14 @@ def http2.Dependency.CODEC.Parts :=
   fictionet_codec.parse.Be Std.U8 1#usize) × Unit))
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Dependency}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.Insts.CoreCloneClone.clone
   (self : http2.Dependency) : Result http2.Dependency := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Dependency}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Dependency.Insts.CoreCloneClone : core.clone.Clone http2.Dependency
   := {
@@ -1897,7 +1897,7 @@ def http2.Dependency.Insts.CoreCloneClone : core.clone.Clone http2.Dependency
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Dependency}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Dependency.Insts.CoreMarkerCopy : core.marker.Copy http2.Dependency
   := {
@@ -1905,7 +1905,7 @@ def http2.Dependency.Insts.CoreMarkerCopy : core.marker.Copy http2.Dependency
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Dependency}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.Insts.CoreFmtDebug.fmt
   (self : http2.Dependency) (f : core.fmt.Formatter) :
@@ -1917,21 +1917,21 @@ def http2.Dependency.Insts.CoreFmtDebug.fmt
     "node") dyn (toStr "weight") dyn1
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Dependency}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Dependency.Insts.CoreFmtDebug : core.fmt.Debug http2.Dependency := {
   fmt := http2.Dependency.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Dependency}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Dependency.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.Dependency := {
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Dependency> for fictionet_proto_http2::http2::Dependency}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.Insts.CoreCmpPartialEqDependency.eq
   (self : http2.Dependency) (other : http2.Dependency) : Result Bool := do
@@ -1943,7 +1943,7 @@ def http2.Dependency.Insts.CoreCmpPartialEqDependency.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Dependency> for fictionet_proto_http2::http2::Dependency}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.Dependency.Insts.CoreCmpPartialEqDependency : core.cmp.PartialEq
   http2.Dependency http2.Dependency := {
@@ -1953,14 +1953,14 @@ impl_def http2.Dependency.Insts.CoreCmpPartialEqDependency : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Dependency}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http2.Dependency) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Dependency}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Dependency.Insts.CoreCmpEq : core.cmp.Eq http2.Dependency := {
   partialEqInst := http2.Dependency.Insts.CoreCmpPartialEqDependency
@@ -1968,7 +1968,7 @@ def http2.Dependency.Insts.CoreCmpEq : core.cmp.Eq http2.Dependency := {
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1982,7 +1982,7 @@ def
   }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_http2::http2::DependencyWord, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts, (fictionet_proto_http2::http2::DependencyWord, (u8, ()))> for fictionet_proto_http2::http2::Dependency}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1991,7 +1991,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "node", toStr "weight" ])
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_http2::http2::DependencyWord, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts, (fictionet_proto_http2::http2::DependencyWord, (u8, ()))> for fictionet_proto_http2::http2::Dependency}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2000,7 +2000,7 @@ def
   toStr "Dependency"
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_http2::http2::DependencyWord, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts, (fictionet_proto_http2::http2::DependencyWord, (u8, ()))> for fictionet_proto_http2::http2::Dependency}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2014,7 +2014,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_http2::http2::DependencyWord, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts, (fictionet_proto_http2::http2::DependencyWord, (u8, ()))> for fictionet_proto_http2::http2::Dependency}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Dependency.Insts.Fictionet_codecLayoutWritesPairDependencyWordPairU8TupleFlawSeenPartsPairDependencyWordPairU8Tuple.from_values
@@ -2025,7 +2025,7 @@ def
   ok { node, weight }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_http2::http2::DependencyWord, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts, (fictionet_proto_http2::http2::DependencyWord, (u8, ()))> for fictionet_proto_http2::http2::Dependency}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Dependency.Insts.Fictionet_codecLayoutWritesPairDependencyWordPairU8TupleFlawSeenPartsPairDependencyWordPairU8Tuple.values
@@ -2035,7 +2035,7 @@ def
   ok (value.node, (value.weight, ()))
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
@@ -2048,7 +2048,7 @@ def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
@@ -2061,7 +2061,7 @@ def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
@@ -2072,14 +2072,14 @@ def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
   (seen : http2.Dependency.CODEC.Seen) : Result http2.Dependency := do
   ok { node := seen.node, weight := seen.weight }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
@@ -2151,7 +2151,7 @@ def
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   : Result http2.Dependency.CODEC.Parts := do
@@ -2162,7 +2162,7 @@ def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   ok (p, (u, ()))
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : http2.Dependency.CODEC.Parts) :
@@ -2185,7 +2185,7 @@ def http2.Dependency.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : http2.Dependency.CODEC.Parts) («at» : Std.Usize)
@@ -2210,7 +2210,7 @@ def http2.Dependency.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : http2.Dependency.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -2233,7 +2233,7 @@ def http2.Dependency.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : http2.Dependency.CODEC.Parts) («at» : Std.Usize) :
@@ -2254,7 +2254,7 @@ def http2.Dependency.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Dependency.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts http2.Dependency.CODEC.Parts := {
@@ -2268,7 +2268,7 @@ def http2.Dependency.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl core::clone::Clone for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : http2.Dependency.CODEC.Seen) :
@@ -2277,7 +2277,7 @@ def http2.Dependency.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl core::clone::Clone for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Dependency.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   http2.Dependency.CODEC.Seen := {
@@ -2285,7 +2285,7 @@ def http2.Dependency.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl core::marker::Copy for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Dependency.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   http2.Dependency.CODEC.Seen := {
@@ -2293,7 +2293,7 @@ def http2.Dependency.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
   fictionet_codec.layout.Fields http2.Dependency fictionet_codec.error.Flaw
@@ -2316,7 +2316,7 @@ def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_http2::http2::DependencyWord, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts, (fictionet_proto_http2::http2::DependencyWord, (u8, ()))> for fictionet_proto_http2::http2::Dependency}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.Dependency.Insts.Fictionet_codecLayoutWritesPairDependencyWordPairU8TupleFlawSeenPartsPairDependencyWordPairU8Tuple
@@ -2342,7 +2342,7 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.shifted
@@ -2354,7 +2354,7 @@ def
     value «by»
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.size
@@ -2364,7 +2364,7 @@ def
     value
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.parser
@@ -2377,7 +2377,7 @@ def
     http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.show
@@ -2391,7 +2391,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.emitter
@@ -2413,7 +2413,7 @@ def
     (node, (weight, ())) bytes
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw
@@ -2457,11 +2457,11 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 111:0-111:71 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[global_simps, irreducible] def http2.Dependency.CODEC : Unit := ()
 
 /-- [fictionet_proto_http2::http2::valid_setting]:
-    Source: 'protocols/http2/src/http2.rs', lines 112:0-119:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.valid_setting (id : Std.U16) (value : Std.U32) : Result Bool := do
   match id with
   | 2#uscalar => ok (value <= 1#u32)
@@ -2477,28 +2477,28 @@ def http2.valid_setting (id : Std.U16) (value : Std.U32) : Result Bool := do
   | _ => ok true
 
 /-- [fictionet_proto_http2::http2::Setting]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.Setting where
   id : Std.U16
   value : Std.U32
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[discriminant isize]
 inductive http2.Setting.CODEC.At where
 | id : http2.Setting.CODEC.At
 | value : http2.Setting.CODEC.At
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.Setting.CODEC.Seen where
   id : Std.U16
   value : Std.U32
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[reducible]
 def http2.Setting.CODEC.Parts :=
@@ -2507,28 +2507,28 @@ def http2.Setting.CODEC.Parts :=
   Unit))
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Setting}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.Insts.CoreCloneClone.clone
   (self : http2.Setting) : Result http2.Setting := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Setting}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Setting.Insts.CoreCloneClone : core.clone.Clone http2.Setting := {
   clone := http2.Setting.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Setting}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Setting.Insts.CoreMarkerCopy : core.marker.Copy http2.Setting := {
   cloneInst := http2.Setting.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Setting}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.Insts.CoreFmtDebug.fmt
   (self : http2.Setting) (f : core.fmt.Formatter) :
@@ -2540,21 +2540,21 @@ def http2.Setting.Insts.CoreFmtDebug.fmt
     "id") dyn (toStr "value") dyn1
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Setting}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Setting.Insts.CoreFmtDebug : core.fmt.Debug http2.Setting := {
   fmt := http2.Setting.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Setting}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Setting.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.Setting := {
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Setting> for fictionet_proto_http2::http2::Setting}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.Insts.CoreCmpPartialEqSetting.eq
   (self : http2.Setting) (other : http2.Setting) : Result Bool := do
@@ -2563,7 +2563,7 @@ def http2.Setting.Insts.CoreCmpPartialEqSetting.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Setting> for fictionet_proto_http2::http2::Setting}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.Setting.Insts.CoreCmpPartialEqSetting : core.cmp.PartialEq
   http2.Setting http2.Setting := {
@@ -2573,14 +2573,14 @@ impl_def http2.Setting.Insts.CoreCmpPartialEqSetting : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Setting}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http2.Setting) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Setting}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Setting.Insts.CoreCmpEq : core.cmp.Eq http2.Setting := {
   partialEqInst := http2.Setting.Insts.CoreCmpPartialEqSetting
@@ -2588,14 +2588,14 @@ def http2.Setting.Insts.CoreCmpEq : core.cmp.Eq http2.Setting := {
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl core::clone::Clone for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : http2.Setting.CODEC.Seen) : Result http2.Setting.CODEC.Seen := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl core::clone::Clone for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Setting.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   http2.Setting.CODEC.Seen := {
@@ -2603,7 +2603,7 @@ def http2.Setting.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl core::marker::Copy for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Setting.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   http2.Setting.CODEC.Seen := {
@@ -2611,7 +2611,7 @@ def http2.Setting.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : http2.Setting.CODEC.Parts) : Result http2.Setting.CODEC.Parts := do
@@ -2638,7 +2638,7 @@ def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : http2.Setting.CODEC.Parts) («at» : Std.Usize)
@@ -2669,7 +2669,7 @@ def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : http2.Setting.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -2698,7 +2698,7 @@ def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : http2.Setting.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
@@ -2723,7 +2723,7 @@ def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts http2.Setting.CODEC.Parts := {
@@ -2734,7 +2734,7 @@ def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts> for fictionet_proto_http2::http2::Setting}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
@@ -2749,7 +2749,7 @@ def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts> for fictionet_proto_http2::http2::Setting}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
@@ -2762,7 +2762,7 @@ def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts> for fictionet_proto_http2::http2::Setting}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
@@ -2773,14 +2773,14 @@ def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts> for fictionet_proto_http2::http2::Setting}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
   (seen : http2.Setting.CODEC.Seen) : Result http2.Setting := do
   ok { id := seen.id, value := seen.value }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts> for fictionet_proto_http2::http2::Setting}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
   (this : fictionet_codec.layout.Record http2.Setting http2.Error
@@ -2863,7 +2863,7 @@ def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
     else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts> for fictionet_proto_http2::http2::Setting}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   : Result http2.Setting.CODEC.Parts := do
@@ -2876,7 +2876,7 @@ def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
   ok (u, (u1, ()))
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts> for fictionet_proto_http2::http2::Setting}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
   fictionet_codec.layout.Fields http2.Setting http2.Error
@@ -2896,7 +2896,7 @@ def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2905,7 +2905,7 @@ def
   Array.to_slice (Array.make 2#usize [ toStr "id", toStr "value" ])
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2914,7 +2914,7 @@ def
   toStr "Setting"
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2928,7 +2928,7 @@ def
   ok (i2 ||| i4)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.values
@@ -2936,7 +2936,7 @@ def
   ok (value.id, (value.value, ()))
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.from_values
@@ -2945,7 +2945,7 @@ def
   ok { id, value }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple
@@ -2974,7 +2974,7 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2990,7 +2990,7 @@ def
   }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutUintBe2PutUintBe4Error.show
@@ -3004,7 +3004,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutUintBe2PutUintBe4Error.shifted
@@ -3016,7 +3016,7 @@ def
     value «by»
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutUintBe2PutUintBe4Error.size
@@ -3026,7 +3026,7 @@ def
     value
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutUintBe2PutUintBe4Error.emitter
@@ -3054,7 +3054,7 @@ def
   else ok (core.result.Result.Err http2.Error.Setting)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def
   http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutUintBe2PutUintBe4Error.parser
@@ -3066,7 +3066,7 @@ def
     http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutUintBe2PutUintBe4Error
@@ -3108,11 +3108,11 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/http2/src/http2.rs', lines 120:0-122:3 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[global_simps, irreducible] def http2.Setting.CODEC : Unit := ()
 
 /-- [fictionet_proto_http2::http2::FrameHeader]
-    Source: 'protocols/http2/src/http2.rs', lines 125:0-130:1
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.FrameHeader where
   length : Std.U32
@@ -3121,14 +3121,14 @@ structure http2.FrameHeader where
   stream : Std.U32
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::FrameHeader}::clone]:
-    Source: 'protocols/http2/src/http2.rs', lines 124:9-124:14
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameHeader.Insts.CoreCloneClone.clone
   (self : http2.FrameHeader) : Result http2.FrameHeader := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs', lines 124:9-124:14 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.FrameHeader.Insts.CoreCloneClone : core.clone.Clone http2.FrameHeader
   := {
@@ -3136,7 +3136,7 @@ def http2.FrameHeader.Insts.CoreCloneClone : core.clone.Clone http2.FrameHeader
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs', lines 124:16-124:20 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http2.FrameHeader
   := {
@@ -3144,7 +3144,7 @@ def http2.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http2.FrameHeader
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::FrameHeader}::fmt]:
-    Source: 'protocols/http2/src/http2.rs', lines 124:22-124:27
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameHeader.Insts.CoreFmtDebug.fmt
   (self : http2.FrameHeader) (f : core.fmt.Formatter) :
@@ -3159,7 +3159,7 @@ def http2.FrameHeader.Insts.CoreFmtDebug.fmt
     dyn3
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs', lines 124:22-124:27 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.FrameHeader.Insts.CoreFmtDebug : core.fmt.Debug http2.FrameHeader
   := {
@@ -3167,14 +3167,14 @@ def http2.FrameHeader.Insts.CoreFmtDebug : core.fmt.Debug http2.FrameHeader
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs', lines 124:29-124:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.FrameHeader.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.FrameHeader := {
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::FrameHeader> for fictionet_proto_http2::http2::FrameHeader}::eq]:
-    Source: 'protocols/http2/src/http2.rs', lines 124:29-124:38
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameHeader.Insts.CoreCmpPartialEqFrameHeader.eq
   (self : http2.FrameHeader) (other : http2.FrameHeader) : Result Bool := do
@@ -3189,7 +3189,7 @@ def http2.FrameHeader.Insts.CoreCmpPartialEqFrameHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::FrameHeader> for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs', lines 124:29-124:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.FrameHeader.Insts.CoreCmpPartialEqFrameHeader :
   core.cmp.PartialEq http2.FrameHeader http2.FrameHeader := {
@@ -3199,14 +3199,14 @@ impl_def http2.FrameHeader.Insts.CoreCmpPartialEqFrameHeader :
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::FrameHeader}::assert_fields_are_eq]:
-    Source: 'protocols/http2/src/http2.rs', lines 124:40-124:42
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameHeader.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http2.FrameHeader) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs', lines 124:40-124:42 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.FrameHeader.Insts.CoreCmpEq : core.cmp.Eq http2.FrameHeader := {
   partialEqInst := http2.FrameHeader.Insts.CoreCmpPartialEqFrameHeader
@@ -3215,7 +3215,7 @@ def http2.FrameHeader.Insts.CoreCmpEq : core.cmp.Eq http2.FrameHeader := {
 }
 
 /-- [fictionet_proto_http2::http2::defined_flags]:
-    Source: 'protocols/http2/src/http2.rs', lines 131:0-141:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.defined_flags (kind : Std.U8) : Result Std.U8 := do
   match kind with
   | 0#uscalar => ok 9#u8
@@ -3231,7 +3231,7 @@ def http2.defined_flags (kind : Std.U8) : Result Std.U8 := do
   | _ => ok 255#u8
 
 /-- [fictionet_proto_http2::http2::HeaderParser]
-    Source: 'protocols/http2/src/http2.rs', lines 212:0-217:1
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.HeaderParser where
   header : http2.FrameHeader
@@ -3241,7 +3241,7 @@ structure http2.HeaderParser where
     http2.FrameHeader) http2.Error)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameHeader}::parser]:
-    Source: 'protocols/http2/src/http2.rs', lines 143:4-155:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameHeader.parser : Result http2.HeaderParser := do
   ok
@@ -3254,7 +3254,7 @@ def http2.FrameHeader.parser : Result http2.HeaderParser := do
     }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameHeader}::emitter]:
-    Source: 'protocols/http2/src/http2.rs', lines 156:4-171:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameHeader.emitter
   (self : http2.FrameHeader) :
@@ -3291,7 +3291,7 @@ def http2.FrameHeader.emitter
         ok (core.result.Result.Ok pa)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameHeader}::fields]:
-    Source: 'protocols/http2/src/http2.rs', lines 172:4-209:5 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.FrameHeader.fields
   (self : http2.FrameHeader) :
   Result (core.result.Result Std.Usize http2.Error)
@@ -3453,7 +3453,7 @@ def http2.FrameHeader.fields
         Std.Usize (core.convert.FromSame http2.Error) residual
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::HeaderParser}::advance_byte]:
-    Source: 'protocols/http2/src/http2.rs', lines 219:4-232:5 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.HeaderParser.advance_byte
   (self : http2.HeaderParser) (byte : Std.U8) : Result http2.HeaderParser := do
   let (i, i1, i2, i3) ←
@@ -3518,7 +3518,7 @@ def http2.HeaderParser.advance_byte
       }
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::HeaderParser}::full]:
-    Source: 'protocols/http2/src/http2.rs', lines 235:4-237:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.HeaderParser.Insts.Fictionet_codecParseBytewise.full
   (self : http2.HeaderParser) : Result Bool := do
@@ -3527,7 +3527,7 @@ def http2.HeaderParser.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::HeaderParser}::byte]:
-    Source: 'protocols/http2/src/http2.rs', lines 239:4-248:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.HeaderParser.Insts.Fictionet_codecParseBytewise.byte
   (self : http2.HeaderParser) (byte : Std.U8) : Result http2.HeaderParser := do
@@ -3541,7 +3541,7 @@ def http2.HeaderParser.Insts.Fictionet_codecParseBytewise.byte
     else ok self1
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::HeaderParser}]
-    Source: 'protocols/http2/src/http2.rs', lines 234:0-249:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.HeaderParser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise http2.HeaderParser := {
@@ -3551,7 +3551,7 @@ def http2.HeaderParser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_core::SM<u8> for fictionet_proto_http2::http2::HeaderParser}::step]:
-    Source: 'protocols/http2/src/http2.rs', lines 251:4-253:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.HeaderParser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -3563,7 +3563,7 @@ def http2.HeaderParser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_core::SM<u8> for fictionet_proto_http2::http2::HeaderParser}]
-    Source: 'protocols/http2/src/http2.rs', lines 250:0-254:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.HeaderParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   http2.HeaderParser Std.U8 := {
@@ -3573,7 +3573,7 @@ def http2.HeaderParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http2::http2::FrameHeader>, fictionet_proto_http2::http2::Error>> for fictionet_proto_http2::http2::HeaderParser}::next]:
-    Source: 'protocols/http2/src/http2.rs', lines 256:4-258:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError.next
   (self : http2.HeaderParser) :
@@ -3584,7 +3584,7 @@ def http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http2::http2::FrameHeader>, fictionet_proto_http2::http2::Error>> for fictionet_proto_http2::http2::HeaderParser}]
-    Source: 'protocols/http2/src/http2.rs', lines 255:0-259:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError :
   fictionet_core.Source http2.HeaderParser (core.result.Result
@@ -3598,7 +3598,7 @@ def http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError :
 }
 
 /-- [fictionet_proto_http2::http2::show_number]:
-    Source: 'protocols/http2/src/http2.rs', lines 852:0-861:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.show_number
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   («name» : Str) (n : Std.U32) (start : Std.Usize) (len : Std.Usize)
@@ -3611,7 +3611,7 @@ def http2.show_number
     «name») { start, «end» := i } (fictionet_codec.view.Value.Number i1)
 
 /-- [fictionet_proto_http2::http2::show_header]:
-    Source: 'protocols/http2/src/http2.rs', lines 862:0-879:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.show_header
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (header : http2.FrameHeader) (base : Std.Usize) (view : V) :
@@ -3635,7 +3635,7 @@ def http2.show_header
     i4 4#usize view3
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::FrameHeader, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::HeaderParser}::show]:
-    Source: 'protocols/http2/src/http2.rs', lines 273:4-275:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -3646,14 +3646,14 @@ def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.show
   http2.show_header fictionet_codecviewViewInst found place.fed view
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::FrameHeader, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::HeaderParser}::reset]:
-    Source: 'protocols/http2/src/http2.rs', lines 270:4-272:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.reset
   (self : http2.HeaderParser) : Result http2.HeaderParser := do
   http2.FrameHeader.parser
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::FrameHeader, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::HeaderParser}::end]:
-    Source: 'protocols/http2/src/http2.rs', lines 263:4-269:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.end
   (self : http2.HeaderParser) :
@@ -3667,7 +3667,7 @@ def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.end
     else ok (core.result.Result.Err http2.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::FrameHeader, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::HeaderParser}]
-    Source: 'protocols/http2/src/http2.rs', lines 260:0-276:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError :
   fictionet_codec.parse.Parse http2.HeaderParser http2.FrameHeader http2.Error
@@ -3686,7 +3686,7 @@ def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError :
 }
 
 /-- [fictionet_proto_http2::http2::Payload]
-    Source: 'protocols/http2/src/http2.rs', lines 279:0-309:1
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http2.Payload where
@@ -3714,28 +3714,28 @@ inductive http2.Payload where
 | Unknown : Std.U8 → fictionet_codec.parse.Span → http2.Payload
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Payload}::clone]:
-    Source: 'protocols/http2/src/http2.rs', lines 278:9-278:14
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Payload.Insts.CoreCloneClone.clone
   (self : http2.Payload) : Result http2.Payload := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Payload}]
-    Source: 'protocols/http2/src/http2.rs', lines 278:9-278:14 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Payload.Insts.CoreCloneClone : core.clone.Clone http2.Payload := {
   clone := http2.Payload.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Payload}]
-    Source: 'protocols/http2/src/http2.rs', lines 278:16-278:20 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Payload.Insts.CoreMarkerCopy : core.marker.Copy http2.Payload := {
   cloneInst := http2.Payload.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Payload}::fmt]:
-    Source: 'protocols/http2/src/http2.rs', lines 278:22-278:27
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Payload.Insts.CoreFmtDebug.fmt
   (self : http2.Payload) (f : core.fmt.Formatter) :
@@ -3819,21 +3819,21 @@ def http2.Payload.Insts.CoreFmtDebug.fmt
       "kind") __self_01 (toStr "bytes") __self_11
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Payload}]
-    Source: 'protocols/http2/src/http2.rs', lines 278:22-278:27 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Payload.Insts.CoreFmtDebug : core.fmt.Debug http2.Payload := {
   fmt := http2.Payload.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Payload}]
-    Source: 'protocols/http2/src/http2.rs', lines 278:29-278:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Payload.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.Payload := {
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Payload> for fictionet_proto_http2::http2::Payload}::eq]:
-    Source: 'protocols/http2/src/http2.rs', lines 278:29-278:38
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Payload.Insts.CoreCmpPartialEqPayload.eq
   (self : http2.Payload) (other : http2.Payload) : Result Bool := do
@@ -4051,7 +4051,7 @@ def http2.Payload.Insts.CoreCmpPartialEqPayload.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Payload> for fictionet_proto_http2::http2::Payload}]
-    Source: 'protocols/http2/src/http2.rs', lines 278:29-278:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.Payload.Insts.CoreCmpPartialEqPayload : core.cmp.PartialEq
   http2.Payload http2.Payload := {
@@ -4061,14 +4061,14 @@ impl_def http2.Payload.Insts.CoreCmpPartialEqPayload : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Payload}::assert_fields_are_eq]:
-    Source: 'protocols/http2/src/http2.rs', lines 278:40-278:42
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Payload.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http2.Payload) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Payload}]
-    Source: 'protocols/http2/src/http2.rs', lines 278:40-278:42 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Payload.Insts.CoreCmpEq : core.cmp.Eq http2.Payload := {
   partialEqInst := http2.Payload.Insts.CoreCmpPartialEqPayload
@@ -4076,7 +4076,7 @@ def http2.Payload.Insts.CoreCmpEq : core.cmp.Eq http2.Payload := {
 }
 
 /-- [fictionet_proto_http2::http2::Frame]
-    Source: 'protocols/http2/src/http2.rs', lines 311:0-315:1
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.Frame where
   stream : Std.U32
@@ -4084,28 +4084,28 @@ structure http2.Frame where
   payload : http2.Payload
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Frame}::clone]:
-    Source: 'protocols/http2/src/http2.rs', lines 310:9-310:14
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Frame.Insts.CoreCloneClone.clone
   (self : http2.Frame) : Result http2.Frame := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Frame}]
-    Source: 'protocols/http2/src/http2.rs', lines 310:9-310:14 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Frame.Insts.CoreCloneClone : core.clone.Clone http2.Frame := {
   clone := http2.Frame.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Frame}]
-    Source: 'protocols/http2/src/http2.rs', lines 310:16-310:20 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Frame.Insts.CoreMarkerCopy : core.marker.Copy http2.Frame := {
   cloneInst := http2.Frame.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Frame}::fmt]:
-    Source: 'protocols/http2/src/http2.rs', lines 310:22-310:27
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Frame.Insts.CoreFmtDebug.fmt
   (self : http2.Frame) (f : core.fmt.Formatter) :
@@ -4120,21 +4120,21 @@ def http2.Frame.Insts.CoreFmtDebug.fmt
     "stream") dyn (toStr "flags") dyn1 (toStr "payload") dyn2
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::Frame}]
-    Source: 'protocols/http2/src/http2.rs', lines 310:22-310:27 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Frame.Insts.CoreFmtDebug : core.fmt.Debug http2.Frame := {
   fmt := http2.Frame.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Frame}]
-    Source: 'protocols/http2/src/http2.rs', lines 310:29-310:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Frame.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.Frame := {
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Frame> for fictionet_proto_http2::http2::Frame}::eq]:
-    Source: 'protocols/http2/src/http2.rs', lines 310:29-310:38
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Frame.Insts.CoreCmpPartialEqFrame.eq
   (self : http2.Frame) (other : http2.Frame) : Result Bool := do
@@ -4147,7 +4147,7 @@ def http2.Frame.Insts.CoreCmpPartialEqFrame.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Frame> for fictionet_proto_http2::http2::Frame}]
-    Source: 'protocols/http2/src/http2.rs', lines 310:29-310:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.Frame.Insts.CoreCmpPartialEqFrame : core.cmp.PartialEq
   http2.Frame http2.Frame := {
@@ -4157,14 +4157,14 @@ impl_def http2.Frame.Insts.CoreCmpPartialEqFrame : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Frame}::assert_fields_are_eq]:
-    Source: 'protocols/http2/src/http2.rs', lines 310:40-310:42
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Frame.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http2.Frame) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Frame}]
-    Source: 'protocols/http2/src/http2.rs', lines 310:40-310:42 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Frame.Insts.CoreCmpEq : core.cmp.Eq http2.Frame := {
   partialEqInst := http2.Frame.Insts.CoreCmpPartialEqFrame
@@ -4172,7 +4172,7 @@ def http2.Frame.Insts.CoreCmpEq : core.cmp.Eq http2.Frame := {
 }
 
 /-- [fictionet_proto_http2::http2::State]
-    Source: 'protocols/http2/src/http2.rs', lines 317:0-323:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[discriminant isize]
 inductive http2.State where
 | Header : http2.State
@@ -4182,28 +4182,28 @@ inductive http2.State where
 | Given : http2.State
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::State}::clone]:
-    Source: 'protocols/http2/src/http2.rs', lines 316:9-316:14
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.State.Insts.CoreCloneClone.clone
   (self : http2.State) : Result http2.State := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::State}]
-    Source: 'protocols/http2/src/http2.rs', lines 316:9-316:14 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.State.Insts.CoreCloneClone : core.clone.Clone http2.State := {
   clone := http2.State.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::State}]
-    Source: 'protocols/http2/src/http2.rs', lines 316:16-316:20 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.State.Insts.CoreMarkerCopy : core.marker.Copy http2.State := {
   cloneInst := http2.State.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::State}::fmt]:
-    Source: 'protocols/http2/src/http2.rs', lines 316:22-316:27
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.State.Insts.CoreFmtDebug.fmt
   (self : http2.State) (f : core.fmt.Formatter) :
@@ -4217,21 +4217,21 @@ def http2.State.Insts.CoreFmtDebug.fmt
   | http2.State.Given => core.fmt.Formatter.write_str f (toStr "Given")
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::fmt::Debug for fictionet_proto_http2::http2::State}]
-    Source: 'protocols/http2/src/http2.rs', lines 316:22-316:27 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.State.Insts.CoreFmtDebug : core.fmt.Debug http2.State := {
   fmt := http2.State.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::State}]
-    Source: 'protocols/http2/src/http2.rs', lines 316:29-316:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.State.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.State := {
 }
 
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::State> for fictionet_proto_http2::http2::State}::eq]:
-    Source: 'protocols/http2/src/http2.rs', lines 316:29-316:38
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.State.Insts.CoreCmpPartialEqState.eq
   (self : http2.State) (other : http2.State) : Result Bool := do
@@ -4240,7 +4240,7 @@ def http2.State.Insts.CoreCmpPartialEqState.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::State> for fictionet_proto_http2::http2::State}]
-    Source: 'protocols/http2/src/http2.rs', lines 316:29-316:38 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
   http2.State http2.State := {
@@ -4250,7 +4250,7 @@ impl_def http2.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::State}]
-    Source: 'protocols/http2/src/http2.rs', lines 316:40-316:42 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.State.Insts.CoreCmpEq : core.cmp.Eq http2.State := {
   partialEqInst := http2.State.Insts.CoreCmpPartialEqState
@@ -4259,7 +4259,7 @@ impl_def http2.State.Insts.CoreCmpEq : core.cmp.Eq http2.State := {
 }
 
 /-- [fictionet_proto_http2::http2::FrameParser]
-    Source: 'protocols/http2/src/http2.rs', lines 325:0-339:1
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.FrameParser where
   header : http2.HeaderParser
@@ -4278,7 +4278,7 @@ structure http2.FrameParser where
     http2.Error)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::parser]:
-    Source: 'protocols/http2/src/http2.rs', lines 341:4-362:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Frame.parser : Result http2.FrameParser := do
   let hp ← http2.FrameHeader.parser
@@ -4301,7 +4301,7 @@ def http2.Frame.parser : Result http2.FrameParser := do
     }
 
 /-- [fictionet_proto_http2::http2::dependency]:
-    Source: 'protocols/http2/src/http2.rs', lines 364:0-373:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.dependency (value : Std.U64) : Result http2.Dependency := do
   let i ← value >>> 8#i32
   let word ← lift (UScalar.cast .U32 i)
@@ -4311,7 +4311,7 @@ def http2.dependency (value : Std.U64) : Result http2.Dependency := do
   ok { node := { exclusive := i2, stream := i1 }, weight := i3 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::begin_body]:
-    Source: 'protocols/http2/src/http2.rs', lines 375:4-443:5 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.FrameParser.begin_body
   (self : http2.FrameParser) :
   Result ((core.result.Result Unit http2.Error) × http2.FrameParser)
@@ -4539,7 +4539,7 @@ def http2.FrameParser.begin_body
     ok (r1, self)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::advance]:
-    Source: 'protocols/http2/src/http2.rs', lines 444:4-460:5 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.FrameParser.advance
   (self : http2.FrameParser) :
   Result ((core.result.Result Unit http2.Error) × http2.FrameParser)
@@ -4659,7 +4659,7 @@ def http2.FrameParser.advance
     else ok (core.result.Result.Ok (), { self with state := s })
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::advance_byte]:
-    Source: 'protocols/http2/src/http2.rs', lines 461:4-506:5 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.FrameParser.advance_byte
   (self : http2.FrameParser) (byte : Std.U8) :
   Result ((core.result.Result Unit http2.Error) × http2.FrameParser)
@@ -4859,7 +4859,7 @@ def http2.FrameParser.advance_byte
     ok (r1, self)
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::FrameParser}::full]:
-    Source: 'protocols/http2/src/http2.rs', lines 509:4-511:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameParser.Insts.Fictionet_codecParseBytewise.full
   (self : http2.FrameParser) : Result Bool := do
@@ -4870,7 +4870,7 @@ def http2.FrameParser.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::FrameParser}::byte]:
-    Source: 'protocols/http2/src/http2.rs', lines 513:4-525:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte
   (self : http2.FrameParser) (byte : Std.U8) : Result http2.FrameParser := do
@@ -4896,7 +4896,7 @@ def http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte
     else ok self2
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::FrameParser}::run]:
-    Source: 'protocols/http2/src/http2.rs', lines 527:4-546:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameParser.Insts.Fictionet_codecParseBytewise.run
   (self : http2.FrameParser) (bytes : Slice Std.U8) :
@@ -4940,7 +4940,7 @@ def http2.FrameParser.Insts.Fictionet_codecParseBytewise.run
             ok (count, self1)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::FrameParser}]
-    Source: 'protocols/http2/src/http2.rs', lines 508:0-547:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.FrameParser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise http2.FrameParser := {
@@ -4950,7 +4950,7 @@ def http2.FrameParser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_core::SM<u8> for fictionet_proto_http2::http2::FrameParser}::step]:
-    Source: 'protocols/http2/src/http2.rs', lines 549:4-551:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameParser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -4962,7 +4962,7 @@ def http2.FrameParser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_core::SM<u8> for fictionet_proto_http2::http2::FrameParser}]
-    Source: 'protocols/http2/src/http2.rs', lines 548:0-552:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.FrameParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   http2.FrameParser Std.U8 := {
@@ -4972,7 +4972,7 @@ def http2.FrameParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http2::http2::Frame>, fictionet_proto_http2::http2::Error>> for fictionet_proto_http2::http2::FrameParser}::next]:
-    Source: 'protocols/http2/src/http2.rs', lines 554:4-556:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next
   (self : http2.FrameParser) :
@@ -4983,7 +4983,7 @@ def http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http2::http2::Frame>, fictionet_proto_http2::http2::Error>> for fictionet_proto_http2::http2::FrameParser}]
-    Source: 'protocols/http2/src/http2.rs', lines 553:0-557:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError :
   fictionet_core.Source http2.FrameParser (core.result.Result
@@ -4996,7 +4996,7 @@ def http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError :
 }
 
 /-- [fictionet_proto_http2::http2::show_bytes]:
-    Source: 'protocols/http2/src/http2.rs', lines 880:0-892:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.show_bytes
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   («name» : Str) (span : fictionet_codec.parse.Span) (bytes : Slice Std.U8)
@@ -5017,7 +5017,7 @@ def http2.show_bytes
       b)
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::Frame, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::FrameParser}::show]:
-    Source: 'protocols/http2/src/http2.rs', lines 571:4-671:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -5184,14 +5184,14 @@ def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.show
       bytes place.fed view3
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::Frame, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::FrameParser}::reset]:
-    Source: 'protocols/http2/src/http2.rs', lines 568:4-570:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.reset
   (self : http2.FrameParser) : Result http2.FrameParser := do
   http2.Frame.parser
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::Frame, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::FrameParser}::end]:
-    Source: 'protocols/http2/src/http2.rs', lines 561:4-567:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.end
   (self : http2.FrameParser) :
@@ -5207,7 +5207,7 @@ def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.end
     else ok (core.result.Result.Err http2.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::Frame, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::FrameParser}]
-    Source: 'protocols/http2/src/http2.rs', lines 558:0-672:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError :
   fictionet_codec.parse.Parse http2.FrameParser http2.Frame http2.Error := {
@@ -5223,7 +5223,7 @@ def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError :
 }
 
 /-- [fictionet_proto_http2::http2::PutFrame]
-    Source: 'protocols/http2/src/http2.rs', lines 674:0-681:1
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.PutFrame where
   header : fictionet_codec.emit.PutArray 9#usize
@@ -5234,7 +5234,7 @@ structure http2.PutFrame where
   padding : fictionet_codec.emit.PutBytes
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::emit::Emit for fictionet_proto_http2::http2::PutFrame<'_0>}::emit]:
-    Source: 'protocols/http2/src/http2.rs', lines 683:4-702:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.PutFrame.Insts.Fictionet_codecEmitEmit.emit
   (self : http2.PutFrame) (out : Slice Std.U8) :
@@ -5287,7 +5287,7 @@ def http2.PutFrame.Insts.Fictionet_codecEmitEmit.emit
   else ok ((written, false), { self with header := pa }, out1)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::emit::Emit for fictionet_proto_http2::http2::PutFrame<'_0>}]
-    Source: 'protocols/http2/src/http2.rs', lines 682:0-703:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.PutFrame.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   http2.PutFrame := {
@@ -5295,7 +5295,7 @@ def http2.PutFrame.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_http2::http2::put_fields]:
-    Source: 'protocols/http2/src/http2.rs', lines 704:0-712:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.put_fields
   (fields : Array Std.U8 8#usize) (len : Std.Usize) (bytes : Slice Std.U8) :
   Result ((core.result.Result Unit http2.Error) × (Array Std.U8 8#usize) ×
@@ -5329,7 +5329,7 @@ def http2.put_fields
     ok (r1, fields, len)
 
 /-- [fictionet_proto_http2::http2::put_dependency]:
-    Source: 'protocols/http2/src/http2.rs', lines 713:0-725:1 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.put_dependency
   (fields : Array Std.U8 8#usize) (len : Std.Usize)
   (dependency : http2.Dependency) :
@@ -5366,12 +5366,12 @@ def http2.put_dependency
     ok (r1, fields, len)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure#2}]
-    Source: 'protocols/http2/src/http2.rs', lines 836:50-836:67 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Frame.emitter.closure_2 := Unit
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure#2}}::call_once]:
-    Source: 'protocols/http2/src/http2.rs', lines 836:50-836:67 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def
   http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : http2.Frame.emitter.closure_2)
@@ -5381,7 +5381,7 @@ def
   ok http2.Error.Length
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure#2}}]
-    Source: 'protocols/http2/src/http2.rs', lines 836:50-836:67 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -5392,12 +5392,12 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure#1}]
-    Source: 'protocols/http2/src/http2.rs', lines 833:22-833:54 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Frame.emitter.closure_1 := Slice Std.U8
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure#1}<'_0>}::call_once]:
-    Source: 'protocols/http2/src/http2.rs', lines 833:22-833:54 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def
   http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
   (c : http2.Frame.emitter.closure_1) (tupled_args : Std.Usize) :
@@ -5407,7 +5407,7 @@ def
   ok (Usize.checked_add tupled_args i)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure#1}<'_0>}]
-    Source: 'protocols/http2/src/http2.rs', lines 833:22-833:54 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
@@ -5418,12 +5418,12 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure}]
-    Source: 'protocols/http2/src/http2.rs', lines 744:60-744:78 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.Frame.emitter.closure := Unit
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure}}::call_once]:
-    Source: 'protocols/http2/src/http2.rs', lines 744:60-744:78 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def
   http2.Frame.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : http2.Frame.emitter.closure)
@@ -5433,7 +5433,7 @@ def
   ok http2.Error.Padding
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure}}]
-    Source: 'protocols/http2/src/http2.rs', lines 744:60-744:78 -/
+    Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
   http2.Frame.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -5444,7 +5444,7 @@ def
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter]: loop 0:
-    Source: 'protocols/http2/src/http2.rs', lines 746:16-748:17
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 @[rust_loop]
 def http2.Frame.emitter_loop
@@ -5456,7 +5456,7 @@ def http2.Frame.emitter_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter]:
-    Source: 'protocols/http2/src/http2.rs', lines 727:4-850:5
+    Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Frame.emitter
   (self : http2.Frame) (storage : Slice Std.U8) :
