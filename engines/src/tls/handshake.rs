@@ -4,7 +4,7 @@
 use super::front::{equal, put};
 #[cfg(test)]
 use super::front::{length24, read};
-use super::state::{Event, flight_pending, receiving_allowed, transition};
+use super::state::{Event, application_allowed, flight_pending, receiving_allowed, transition};
 use super::{Error, State};
 #[cfg(test)]
 use fictionet_protocols::tls as wire;
@@ -241,7 +241,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
         }
         self.advance(Event::Finished, true, boundary)?;
         self.transcript.update(message);
-        self.complete_pending = true;
+        self.complete_pending = application_allowed(self.state);
         Ok(())
     }
 

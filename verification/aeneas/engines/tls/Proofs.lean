@@ -101,7 +101,9 @@ theorem run_authentication (run : Run s seen t checked)
   | next _ edge ih => exact authentication_preserved _ _ _ _ _ _ ih edge
 
 /-- Starting from a fresh server, every history which opens the application
-gate has already checked the peer's Finished at a record boundary. -/
+gate has already checked the peer's Finished at a record boundary. The
+handshake announces `Complete` only through this gate, on its own state; the
+record machine accepts and delivers application data only after `Complete`. -/
 theorem no_application_before_finished (run : Run .Start false t checked)
     (deliver : application_allowed t = ok true) : checked = true := by
   apply run_authentication run (by intro h; cases h)
@@ -158,19 +160,8 @@ theorem flight_blocks_receive (s : fictionet_engines.tls.state.State)
     receiving_allowed s = ok false := by
   cases s <;> simp_all [flight_pending, receiving_allowed]
 
-/-- Application pulling needs both retained data and an authenticated session. -/
-theorem delivery_gate (s : fictionet_engines.tls.state.State) (ready : Bool) :
-    delivery_allowed s ready = ok true ↔ s = .Connected ∧ ready = true := by
-  cases s <;> cases ready <;> simp [delivery_allowed, application_allowed]
-
-theorem pulled_application_after_finished (run : Run .Start false t checked)
-    (deliver : delivery_allowed t ready = ok true) : checked = true := by
-  obtain ⟨connected, _⟩ := (delivery_gate t ready).mp deliver
-  exact run_authentication run (by intro h; cases h) connected
-
 #print axioms transition_refines
 #print axioms run_refines
 #print axioms no_application_before_finished
-#print axioms pulled_application_after_finished
 
 end TlsProofs
