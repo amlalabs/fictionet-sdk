@@ -1,7 +1,7 @@
-use fictionet_codec::{checksum::Internet, parse::Bytewise};
 use super::*;
 use core::net::Ipv6Addr;
 use fictionet_codec::{Emit, Fed, Parse, layout::Layout, parse::Span};
+use fictionet_codec::{checksum::Internet, parse::Bytewise};
 use fictionet_protocols::{ethernet, icmp, ndp};
 
 pub(super) fn read<P: Parse, B: AsRef<[u8]>>(
