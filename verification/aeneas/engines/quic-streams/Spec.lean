@@ -421,8 +421,11 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
   | transmit (content : Content s offset bytes)
       (permission : MaySend s.send (.stream s.id offset bytes fin))
       (credit : offset + bytes.length ≤ s.peerLimit ∧ offset + bytes.length < bound)
-      (final : fin = true → s.sendFinal = some (offset + bytes.length))
+      (final : fin = true → s.sendFinal = some (offset + bytes.length) ∧
+        offset + bytes.length = s.sendBytes.length)
       (range : ∀ size, s.sendFinal = some size → offset + bytes.length ≤ size)
+      (finished : fin = true → ∀ i, i < s.sendBytes.length →
+        s.sent i ∨ offset ≤ i ∧ i < offset + bytes.length)
       (resend : s.send = .dataSent → ∀ i, offset ≤ i → i < offset + bytes.length → s.sent i)
       (phase : if s.send = .dataSent then next = .dataSent
                else SendStep s.send (if fin then .finish else .data) next) :
@@ -578,7 +581,7 @@ def ByteProgress (r : Run) : Prop :=
 credit is currently deliverable. Aborted reading creates no delivery obligation. -/
 def Readable (m : Machine) (id i : Nat) : Prop :=
   m.closed = false ∧ ∃ s ∈ m.streams, s.id = id ∧ s.read = i ∧
-    s.readCredit > 0 ∧ s.stopped = false ∧
+    i < s.high ∧ s.readCredit > 0 ∧ s.stopped = false ∧
     (s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived) ∧
     ∃ b, s.receiveBytes i = some b
 
@@ -731,6 +734,16 @@ theorem open_monotone : m.nextNames kind ≤ (openThrough m id).1.nextNames kind
 theorem name_parts (hk : kind < 4) :
     (4 * n + kind) % 4 = kind ∧ (4 * n + kind) / 4 = n := by omega
 
+/-- RFC 9000 sections 2.1 and 4.6: all permitted stream sequences fit in 62 bits. -/
+theorem name_within_bound (sequence : n < streamBound) (kindBound : kind < 4) :
+    4 * n + kind < bound := by
+  simp only [streamBound, bound] at *
+  omega
+
+/-- RFC 9000 section 2.1: different stream sequences or types cannot share an ID. -/
+theorem name_injective (left : kind < 4) (right : otherKind < 4)
+    (same : 4 * n + kind = 4 * other + otherKind) : n = other ∧ kind = otherKind := by omega
+
 /-- RFC 9000 sections 2.1 and 3.2: created names cover the entire missing interval. -/
 theorem open_covers (lo : m.nextNames (id % 4) ≤ n) (hi : n ≤ id / 4) :
     ∃ s ∈ (openThrough m id).2, s.id = 4 * n + id % 4 := by
@@ -803,6 +816,24 @@ theorem receive_final_immutable (known : s.finalSize = some size)
   | false => exact known
   | true => simp only [↓reduceIte]; rw [(safe.2.1.1 size known).2 rfl]
 
+/-- RFC 9000 section 3.2: reception enters Data Recvd exactly on complete
+coverage of the known final size, including a FIN that fills the last gap. -/
+theorem receive_completion_exact (active : s.receive = .receive ∨ s.receive = .sizeKnown)
+    (h : receiveData s offset bytes fin = .ok t) (known : t.finalSize = some size) :
+    t.receive = .dataReceived ↔ Complete t.receiveBytes size := by
+  unfold receiveData at h
+  split at h
+  · contradiction
+  · split at h
+    · contradiction
+    · split at h
+      · contradiction
+      · cases h
+        dsimp only at known ⊢
+        simp only [active, true_or, ↓reduceIte] at known ⊢
+        rw [known]
+        simp
+
 /-- RFC 9000 sections 4.4 and 4.5: accepted reset charges its whole final size,
 including bytes never received, and leaves the opposite half unchanged. -/
 theorem receive_reset_safe (h : receiveReset s error size = .ok t) :
@@ -820,6 +851,13 @@ theorem receive_reset_safe (h : receiveReset s error size = .ok t) :
       next hc =>
         cases h
         exact ⟨by omega, by simpa using hs, by omega, rfl, rfl, rfl, rfl⟩
+
+/-- RFC 9000 section 4.5: a late reset cannot revise a previously known final size. -/
+theorem reset_final_immutable (known : s.finalSize = some size)
+    (h : receiveReset s error finalSize = .ok t) : t.finalSize = some size := by
+  have safe := receive_reset_safe h
+  have agrees := (safe.2.1.1 size known).2 rfl
+  rw [safe.2.2.2.2.1, agrees]
 
 /-- RFC 9000 sections 4.1 and 19.9: accepted aggregate data fits connection credit. -/
 theorem accept_within_connection (h : accept m s = .ok next) : received next ≤ m.receiveMaxData := by
@@ -872,12 +910,30 @@ theorem reset_preserves_receive :
     (resetSend s error).receiveLimit = s.receiveLimit ∧
     (resetSend s error).read = s.read := ⟨rfl, rfl, rfl, rfl⟩
 
+/-- RFC 9000 section 4.5: a reset after sending FIN uses the same wire final size. -/
+theorem reset_preserves_sent_final (phase : s.send = .dataSent) (known : s.sendFinal = some size) :
+    (resetSend s error).sendFinal = some size := by simp [resetSend, phase, known]
+
+/-- RFC 9000 section 2.2: local operations only append to the byte history;
+all retransmissions are checked against that persistent history by Content. -/
+theorem send_history_preserved (h : StreamStep s a effects t) :
+    ∃ tail, t.sendBytes = s.sendBytes ++ tail := by
+  cases h <;> first
+    | exact ⟨_, rfl⟩
+    | exact ⟨[], by simp_all [resetSend]⟩
+
 /-- RFC 9000 sections 2.2 and 4.1: connection send credit gates every STREAM output. -/
 theorem transmit_within_connection
     (h : MachineStep m (.transmit (.stream streamId offset bytes fin)) effects next) :
     emitted next ≤ m.peerMaxData ∧ claimed next ≤ m.peerMaxData := by
   cases h with
   | stream _ _ _ credit reserved => exact ⟨credit, reserved⟩
+
+/-- RFC 9000 section 3.1: emitting FIN cannot strand data that was never sent. -/
+theorem fin_sends_all (h : StreamStep s (.transmit (.stream id offset bytes true)) effects t) :
+    ∀ i, i < s.sendBytes.length → t.sent i := by
+  cases h with
+  | transmit _ _ _ _ _ finished _ _ => exact finished rfl
 
 /-- RFC 9000 section 2.1: local operations cannot rename a stream. -/
 theorem stream_id_preserved (h : StreamStep s a effects t) : t.id = s.id := by
@@ -930,5 +986,23 @@ theorem advertise_without_blocked (live : m.closed = false)
     (increase : m.receiveMaxData ≤ maximum) (range : maximum < bound) :
     ∃ effects next, MachineStep m (.transmit (.maxData maximum)) effects next :=
   ⟨_, _, MachineStep.maxData live increase range⟩
+
+/-- RFC 9000 sections 19.4, 19.5, 19.8, 19.10 and 19.13: a frame for the
+wrong unidirectional half is rejected before it can alter stream state. -/
+theorem wrong_direction_rejected (encoded : id < bound)
+    (wrong : id % 4 ≥ 2 ∧ Local m id ≠ sending) :
+    prepare m id sending = .error .streamState := by
+  simp [prepare, Nat.not_le.mpr encoded, wrong]
+
+/-- RFC 9000 sections 3.5 and 19.5: STOP_SENDING on Ready, Send, or Data Sent
+immediately produces a RESET_STREAM in the engine's chosen permitted policy. -/
+theorem stop_requires_reset (code : error < bound)
+    (prepared : prepare m id true = .ok (p, s))
+    (live : s.send = .ready ∨ s.send = .send ∨ s.send = .dataSent) :
+    ∃ next effects, receiveFrame m (.stopSending id error) = .ok (next, effects) ∧
+      .wire (resetFrame (resetSend s error)) ∈ effects := by
+  simp only [receiveFrame, ite_eq_right (Nat.not_le.mpr code), prepared]
+  simp only [Bind.bind, Except.bind, Pure.pure, Except.pure]
+  simp [live]
 
 end QuicStreamSpec
