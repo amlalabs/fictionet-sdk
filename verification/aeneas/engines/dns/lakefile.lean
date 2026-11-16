@@ -12,4 +12,5 @@ lean_lib Spec
 lean_lib Slots
 lean_lib Shape
 lean_lib Authority
+lean_lib Resolver
 @[default_target] lean_lib Proofs
