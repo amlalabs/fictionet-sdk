@@ -81,6 +81,62 @@ structure Lawful {P : Type} (PI : parse.Bytewise P) (full : P → Bool) (byte : 
     ∃ n s1, PI.run s r = ok (n, s1) ∧ n.val ≤ r.val.length ∧
       feed full byte s (r.val.take n.val) = (s1, [])
 
+/-- The state returned by the translated byte transition. Totality proofs
+rule out the other cases before this interpretation is used. -/
+noncomputable def byteMeaning {P : Type} (PI : parse.Bytewise P) (s : P) (b : U8) : P :=
+  match (PI.byte s b).match with
+  | .ok t => t
+  | _ => s
+
+noncomputable def fullMeaning {P : Type} (PI : parse.Bytewise P) (s : P) : Bool :=
+  match (PI.full s).match with
+  | .ok b => b
+  | _ => false
+
+theorem fullMeaning_of_eq {P : Type} (PI : parse.Bytewise P) (s : P) (b : Bool)
+    (h : PI.full s = ok b) : fullMeaning PI s = b := by
+  simp [fullMeaning, h]
+
+theorem fullMeaning_spec {P : Type} (PI : parse.Bytewise P)
+    (total : ∀ s, ∃ b, PI.full s = ok b) (s : P) :
+    PI.full s = ok (fullMeaning PI s) := by
+  obtain ⟨b, hb⟩ := total s
+  simp [fullMeaning, hb]
+
+theorem bind_total {A B : Type} (m : Result A) (f : A → Result B)
+    (hm : ∃ a, m = ok a) (hf : ∀ a, ∃ b, f a = ok b) :
+    ∃ b, Std.bind m f = ok b := by
+  obtain ⟨a, ha⟩ := hm
+  simpa [ha] using hf a
+
+theorem byteMeaning_of_eq {P : Type} (PI : parse.Bytewise P) (s t : P) (b : U8)
+    (h : PI.byte s b = ok t) : byteMeaning PI s b = t := by
+  simp [byteMeaning, h]
+
+theorem byteMeaning_spec {P : Type} (PI : parse.Bytewise P)
+    (total : ∀ s b, ∃ t, PI.byte s b = ok t) (s : P) (b : U8) :
+    PI.byte s b = ok (byteMeaning PI s b) := by
+  obtain ⟨t, ht⟩ := total s b
+  rw [byteMeaning_of_eq PI s t b ht]
+  exact ht
+
+theorem default_run_eq_byte {P : Type} (full : P → Bool) (byte : P → U8 → P)
+    (s : P) (r : Slice U8) :
+    ∃ n t, parse.Bytewise.run.default s r = ok (n, t) ∧ n.val ≤ r.val.length ∧
+      feed full byte s (r.val.take n.val) = (t, []) := by
+  exact ⟨0#usize, s, rfl, by simp, by simp [feed]⟩
+
+theorem lawful_default {P : Type} (PI : parse.Bytewise P) (full : P → Bool)
+    (full_eq : ∀ s, PI.full s = ok (full s))
+    (byte_total : ∀ s b, ∃ t, PI.byte s b = ok t)
+    (run_default : PI.run = parse.Bytewise.run.default) :
+    Lawful PI full (byteMeaning PI) where
+  full_eq := full_eq
+  byte_eq := byteMeaning_spec PI byte_total
+  run_eq s r _ := by
+    rw [run_default]
+    exact default_run_eq_byte full (byteMeaning PI) s r
+
 /-- An input holds bytes in order: `next` gives the first, `ready` shows some
 of the first ones, and `skip` takes that many. -/
 structure Fifo {I : Type} (src : fictionet_core.Source I U8) (held : I → List U8) (valid : I → Prop) : Prop where
@@ -210,7 +266,31 @@ theorem pull_refines (hP : Lawful PI full byte) (hI : Fifo src held valid)
 
 end Driver
 
+/-- Two ordered sources holding the same bytes leave the same parser and
+unconsumed bytes, whatever run boundaries either source exposes. -/
+theorem pull_cut_independent {P I J : Type} (PI : parse.Bytewise P)
+    (left : fictionet_core.Source I U8) (right : fictionet_core.Source J U8)
+    (full : P → Bool) (byte : P → U8 → P)
+    (heldLeft : I → List U8) (heldRight : J → List U8)
+    (validLeft : I → Prop) (validRight : J → Prop)
+    (hP : Lawful PI full byte) (hL : Fifo left heldLeft validLeft)
+    (hR : Fifo right heldRight validRight) (s : P) (now : fictionet_core.Time)
+    (i : I) (j : J) (hi : validLeft i) (hj : validRight j)
+    (same : heldLeft i = heldRight j) :
+    ∃ ti tj si sj i1 j1,
+      parse.pull PI left s now i = ok (ti, si, i1) ∧
+      parse.pull PI right s now j = ok (tj, sj, j1) ∧
+      si = sj ∧ heldLeft i1 = heldRight j1 := by
+  obtain ⟨ti, si, i1, hli, _, hfi⟩ :=
+    pull_refines PI left full byte heldLeft validLeft hP hL s now i hi
+  obtain ⟨tj, sj, j1, hrj, _, hfj⟩ :=
+    pull_refines PI right full byte heldRight validRight hP hR s now j hj
+  have he : (si, heldLeft i1) = (sj, heldRight j1) := by
+    rw [← hfi, ← hfj, same]
+  exact ⟨ti, tj, si, sj, i1, j1, hli, hrj, (Prod.mk.inj he).1, (Prod.mk.inj he).2⟩
+
 #print axioms pull_refines
+#print axioms pull_cut_independent
 #print axioms feed_any_cut
 
 end CodecInputProofs

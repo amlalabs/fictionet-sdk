@@ -426,4 +426,554 @@ end Loops
 #print axioms leading_spec
 #print axioms leading_short_spec
 
+/-- HTTP token characters from RFC 9110. -/
+def tokenByte (b : U8) : Bool :=
+  decide ((48 ≤ b.val ∧ b.val ≤ 57) ∨ (65 ≤ b.val ∧ b.val ≤ 90) ∨
+    (97 ≤ b.val ∧ b.val ≤ 122) ∨
+    b ∈ ([33#u8, 35#u8, 36#u8, 37#u8, 38#u8, 39#u8, 42#u8, 43#u8,
+      45#u8, 46#u8, 94#u8, 95#u8, 96#u8, 124#u8, 126#u8] : List U8))
+
+theorem token_has_spec
+    (ascii_alphanumeric : ∀ b : U8, core.num.U8.is_ascii_alphanumeric b =
+      ok (decide ((48 ≤ b.val ∧ b.val ≤ 57) ∨ (65 ≤ b.val ∧ b.val ≤ 90) ∨
+        (97 ≤ b.val ∧ b.val ≤ 122)))) (b : U8) :
+    ascii.Token.Insts.Fictionet_codecAsciiClass.has b = ok (tokenByte b) := by
+  simp only [ascii.Token.Insts.Fictionet_codecAsciiClass.has, ascii.is_tchar,
+    ascii_alphanumeric, bind_ok]
+  split
+  · simp_all [tokenByte]
+    omega
+  · split <;> simp_all [tokenByte] <;>
+      simp_all only [UScalar.val, UScalar.ofNatCore,
+        BitVec.toNat_ofNat, UScalarTy.numBits] <;> norm_num at *
+
+theorem token_scan_spec
+    (ascii_alphanumeric : ∀ b : U8, core.num.U8.is_ascii_alphanumeric b =
+      ok (decide ((48 ≤ b.val ∧ b.val ≤ 57) ∨ (65 ≤ b.val ∧ b.val ≤ 90) ∨
+        (97 ≤ b.val ∧ b.val ≤ 122)))) (bytes : Slice U8) :
+    ∃ n, ascii.leading ascii.Token.Insts.Fictionet_codecAsciiClass bytes = ok n ∧
+      ascii.leading_short ascii.Token.Insts.Fictionet_codecAsciiClass bytes = ok n ∧
+      n.val = cnt tokenByte bytes.val := by
+  have hc := token_has_spec ascii_alphanumeric
+  obtain ⟨n, hn, hv⟩ := leading_spec ascii.Token.Insts.Fictionet_codecAsciiClass tokenByte hc bytes
+  obtain ⟨m, hm, hmv⟩ := leading_short_spec ascii.Token.Insts.Fictionet_codecAsciiClass tokenByte hc bytes
+  have : m = n := by scalar_tac
+  exact ⟨n, hn, this ▸ hm, hv⟩
+
+#print axioms token_scan_spec
+
+theorem usize_sat_add_val (a b : Usize) :
+    (core.num.Usize.saturating_add a b).val = min Usize.max (a.val + b.val) := by
+  change (min (UScalar.max .Usize) (a.val + b.val)) % 2 ^ UScalarTy.Usize.numBits = _
+  rw [Nat.mod_eq_of_lt]
+  · rw [UScalar.max_USize_eq]
+  · have := Nat.min_le_left (UScalar.max .Usize) (a.val + b.val)
+    have := Nat.two_pow_pos UScalarTy.Usize.numBits
+    simp only [UScalar.max] at *
+    omega
+
+theorem usize_sat_sub_val (a b : Usize) :
+    (core.num.Usize.saturating_sub a b).val = a.val - b.val := by
+  change (max 0 (a.val - b.val)) % 2 ^ UScalarTy.Usize.numBits = _
+  rw [Nat.zero_max, Nat.mod_eq_of_lt]
+  have := a.hmax
+  have := Nat.two_pow_pos UScalarTy.Usize.numBits
+  scalar_tac
+
+theorem usize_min_val (a b : Usize) :
+    (core.cmp.impls.OrdUsize.min a b).val = min a.val b.val := by
+  simp [core.cmp.impls.OrdUsize.min]
+  split <;> scalar_tac
+
+theorem tail_byte_total (s : layout.Tail) (b : U8) :
+    ∃ t, layout.Tail.Insts.Fictionet_codecParseBytewise.byte s b = ok t := by
+  simp only [layout.Tail.Insts.Fictionet_codecParseBytewise.byte,
+    layout.Tail.Insts.Fictionet_codecParseBytewise.full, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  · simp only [lift, bind_ok]
+    split <;> exact ⟨_, rfl⟩
+
+theorem until_byte_total {D : U8} (s : parse.Until D) (b : U8) :
+    ∃ t, parse.Until.Insts.Fictionet_codecParseBytewise.byte s b = ok t := by
+  simp only [parse.Until.Insts.Fictionet_codecParseBytewise.byte,
+    parse.Until.Insts.Fictionet_codecParseBytewise.full, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  · split
+    · exact ⟨_, rfl⟩
+    · simp only [lift, bind_ok]
+      split <;> exact ⟨_, rfl⟩
+
+theorem usize_add_one (n : Usize) (h : n.val + 1 ≤ Usize.max) :
+    ∃ m, Usize.checked_add n 1#usize = some m ∧ m.val = n.val + 1 := by
+  have hs := Usize.checked_add_bv_spec n 1#usize
+  cases he : Usize.checked_add n 1#usize with
+  | none => rw [he] at hs; scalar_tac
+  | some m =>
+    rw [he] at hs
+    exact ⟨m, rfl, by simpa using hs.2.1⟩
+
+theorem tail_feed (s : layout.Tail) (l : List U8) (hg : s.given = false)
+    (hb : s.len.val + l.length ≤ Usize.max) :
+    ∃ t, feed (·.given) (byteMeaning layout.Tail.Insts.Fictionet_codecParseBytewise) s l =
+      (t, []) ∧ t.given = false ∧ t.out = s.out ∧ t.len.val = s.len.val + l.length := by
+  induction l generalizing s with
+  | nil => exact ⟨s, rfl, hg, rfl, by simp⟩
+  | cons b l ih =>
+    obtain ⟨n, hn, hnv⟩ := usize_add_one s.len (by simp only [List.length_cons] at hb; omega)
+    let s2 : layout.Tail := { s with len := n }
+    have hstep : byteMeaning layout.Tail.Insts.Fictionet_codecParseBytewise s b = s2 := by
+      apply byteMeaning_of_eq
+      simp [layout.Tail.Insts.Fictionet_codecParseBytewise.byte,
+        layout.Tail.Insts.Fictionet_codecParseBytewise.full, hg, hn, lift, s2]
+    obtain ⟨t, ht, htg, hto, htv⟩ := ih s2 hg (by
+      simp only [s2, hnv, List.length_cons] at hb ⊢
+      omega)
+    refine ⟨t, by simpa only [feed, hg, Bool.false_eq_true, ↓reduceIte, hstep] using ht,
+      htg, hto, ?_⟩
+    simp only [s2, hnv] at htv
+    simp only [List.length_cons]
+    omega
+
+theorem tail_run_eq_byte (s : layout.Tail) (r : Slice U8) (hg : s.given = false) :
+    ∃ n t, layout.Tail.Insts.Fictionet_codecParseBytewise.run s r = ok (n, t) ∧
+      n.val ≤ r.val.length ∧
+      feed (·.given) (byteMeaning layout.Tail.Insts.Fictionet_codecParseBytewise)
+        s (r.val.take n.val) = (t, []) := by
+  let n := core.cmp.impls.OrdUsize.min (Slice.len r)
+    (core.num.Usize.saturating_sub core.num.Usize.MAX s.len)
+  have hnv : n.val = min r.val.length (Usize.max - s.len.val) := by
+    simp [n, usize_sat_sub_val, Slice.len]
+  have hn : n.val ≤ r.val.length := by omega
+  obtain ⟨t, ht, htg, hto, htv⟩ := tail_feed s (r.val.take n.val) hg (by
+    rw [List.length_take, Nat.min_eq_left hn]
+    scalar_tac)
+  have he : t = { s with len := core.num.Usize.saturating_add s.len n } := by
+    have hlen : t.len = core.num.Usize.saturating_add s.len n := by
+      rw [List.length_take, Nat.min_eq_left hn] at htv
+      have hs := usize_sat_add_val s.len n
+      scalar_tac
+    cases s
+    cases t
+    simp_all
+  refine ⟨n, t, ?_, hn, ht⟩
+  rw [he]
+  simp [layout.Tail.Insts.Fictionet_codecParseBytewise.run,
+    layout.Tail.Insts.Fictionet_codecParseBytewise.full, hg, lift, n]
+
+theorem tail_lawful :
+    Lawful layout.Tail.Insts.Fictionet_codecParseBytewise (·.given)
+      (byteMeaning layout.Tail.Insts.Fictionet_codecParseBytewise) where
+  full_eq _ := rfl
+  byte_eq := byteMeaning_spec _ tail_byte_total
+  run_eq := tail_run_eq_byte
+
+#print axioms tail_run_eq_byte
+
+
+theorem cnt_take_mem (pc : U8 → Bool) (l : List U8) (n : Nat) (hn : n ≤ cnt pc l) :
+    ∀ b ∈ l.take n, pc b = true := by
+  induction l generalizing n with
+  | nil => simp
+  | cons a l ih =>
+    cases n with
+    | zero => simp
+    | succ n =>
+      rw [cnt_cons] at hn
+      by_cases ha : pc a = true
+      · simp only [ha, ↓reduceIte] at hn
+        intro b hb
+        simp only [List.take_succ_cons, List.mem_cons] at hb
+        rcases hb with rfl | hb
+        · exact ha
+        · exact ih n (by omega) b hb
+      · simp [ha] at hn
+
+theorem until_feed {D : U8} (s : parse.Until D) (l : List U8) (hg : s.given = false)
+    (hall : ∀ b ∈ l, b ≠ D)
+    (hb : s.len.val + l.length ≤ Usize.max) :
+    ∃ t, feed (·.given) (byteMeaning (parse.Until.Insts.Fictionet_codecParseBytewise D)) s l =
+      (t, []) ∧ t.given = false ∧ t.out = s.out ∧ t.len.val = s.len.val + l.length := by
+  induction l generalizing s with
+  | nil => exact ⟨s, rfl, hg, rfl, by simp⟩
+  | cons b l ih =>
+    obtain ⟨n, hn, hnv⟩ := usize_add_one s.len (by simp only [List.length_cons] at hb; omega)
+    let s2 : parse.Until D := { s with len := n }
+    have hstep : byteMeaning (parse.Until.Insts.Fictionet_codecParseBytewise D) s b = s2 := by
+      apply byteMeaning_of_eq
+      simp [parse.Until.Insts.Fictionet_codecParseBytewise.byte,
+        parse.Until.Insts.Fictionet_codecParseBytewise.full, hg, hn, lift, s2, hall b (by simp)]
+    obtain ⟨t, ht, htg, hto, htv⟩ := ih s2 hg (fun b hb => hall b (by simp [hb])) (by
+      simp only [s2, hnv, List.length_cons] at hb ⊢
+      omega)
+    refine ⟨t, by simpa only [feed, hg, Bool.false_eq_true, ↓reduceIte, hstep] using ht,
+      htg, hto, ?_⟩
+    simp only [s2, hnv] at htv
+    simp only [List.length_cons]
+    omega
+
+
+theorem until_run_eq_byte {D : U8} (s : parse.Until D) (r : Slice U8)
+    (hg : s.given = false) :
+    ∃ n t, parse.Until.Insts.Fictionet_codecParseBytewise.run s r = ok (n, t) ∧
+      n.val ≤ r.val.length ∧
+      feed (·.given) (byteMeaning (parse.Until.Insts.Fictionet_codecParseBytewise D))
+        s (r.val.take n.val) = (t, []) := by
+  let pc := fun b : U8 => b != D
+  obtain ⟨scan, hscan, hscanv⟩ := leading_spec
+    (parse.Before.Insts.Fictionet_codecAsciiClass D) pc (fun _ => rfl) r
+  let n := core.cmp.impls.OrdUsize.min scan
+    (core.num.Usize.saturating_sub core.num.Usize.MAX s.len)
+  have hnv : n.val = min (cnt pc r.val) (Usize.max - s.len.val) := by
+    simp [n, usize_sat_sub_val, hscanv]
+  have hcnt := cnt_le pc r.val
+  have hn : n.val ≤ r.val.length := by omega
+  have hall : ∀ b ∈ r.val.take n.val, b ≠ D := by
+    intro b hb
+    have hh := cnt_take_mem pc r.val n.val (by omega) b hb
+    simpa [pc] using hh
+  obtain ⟨t, ht, htg, hto, htv⟩ := until_feed s (r.val.take n.val) hg hall (by
+    rw [List.length_take, Nat.min_eq_left hn]
+    scalar_tac)
+  have he : t = { s with len := core.num.Usize.saturating_add s.len n } := by
+    have hlen : t.len = core.num.Usize.saturating_add s.len n := by
+      rw [List.length_take, Nat.min_eq_left hn] at htv
+      have hs := usize_sat_add_val s.len n
+      scalar_tac
+    cases s
+    cases t
+    simp_all
+  refine ⟨n, t, ?_, hn, ht⟩
+  rw [he]
+  simp [parse.Until.Insts.Fictionet_codecParseBytewise.run,
+    parse.Until.Insts.Fictionet_codecParseBytewise.full, hg, hscan, lift, n]
+
+theorem until_lawful (D : U8) :
+    Lawful (parse.Until.Insts.Fictionet_codecParseBytewise D) (·.given)
+      (byteMeaning (parse.Until.Insts.Fictionet_codecParseBytewise D)) where
+  full_eq _ := rfl
+  byte_eq := byteMeaning_spec _ until_byte_total
+  run_eq := until_run_eq_byte
+
+#print axioms until_run_eq_byte
+
+
+theorem ber_length_run_eq_byte (s : ber.Length) (r : Slice U8) :
+    ∃ n t, ber.Length.Insts.Fictionet_codecParseBytewise.run s r = ok (n, t) ∧
+      n.val ≤ r.val.length ∧
+      feed (fullMeaning ber.Length.Insts.Fictionet_codecParseBytewise)
+        (byteMeaning ber.Length.Insts.Fictionet_codecParseBytewise) s (r.val.take n.val) = (t, []) :=
+  default_run_eq_byte _ _ s r
+
+theorem ber_base128_run_eq_byte (s : ber.Base128) (r : Slice U8) :
+    ∃ n t, ber.Base128.Insts.Fictionet_codecParseBytewise.run s r = ok (n, t) ∧
+      n.val ≤ r.val.length ∧
+      feed (fullMeaning ber.Base128.Insts.Fictionet_codecParseBytewise)
+        (byteMeaning ber.Base128.Insts.Fictionet_codecParseBytewise) s (r.val.take n.val) = (t, []) :=
+  default_run_eq_byte _ _ s r
+
+theorem leb128_run_eq_byte (s : leb128.Leb128) (r : Slice U8) :
+    ∃ n t, leb128.Leb128.Insts.Fictionet_codecParseBytewise.run s r = ok (n, t) ∧
+      n.val ≤ r.val.length ∧
+      feed (fullMeaning leb128.Leb128.Insts.Fictionet_codecParseBytewise)
+        (byteMeaning leb128.Leb128.Insts.Fictionet_codecParseBytewise) s (r.val.take n.val) = (t, []) :=
+  default_run_eq_byte _ _ s r
+
+theorem array_run_eq_byte (N : Usize) (s : parse.ReadArray N) (r : Slice U8) :
+    ∃ n t, (parse.ReadArray.Insts.Fictionet_codecParseBytewise N).run s r = ok (n, t) ∧
+      n.val ≤ r.val.length ∧
+      feed (fullMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N))
+        (byteMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N))
+        s (r.val.take n.val) = (t, []) :=
+  default_run_eq_byte _ _ s r
+
+theorem uint_run_eq_byte {E T Err : Type} (N : Usize) (endian : parse.Endian E)
+    (convert : core.convert.TryFrom T U64 Err) (s : parse.Uint E T N) (r : Slice U8) :
+    ∃ n t, (parse.Uint.Insts.Fictionet_codecParseBytewise N endian convert).run s r = ok (n, t) ∧
+      n.val ≤ r.val.length ∧
+      feed (fullMeaning (parse.Uint.Insts.Fictionet_codecParseBytewise N endian convert))
+        (byteMeaning (parse.Uint.Insts.Fictionet_codecParseBytewise N endian convert))
+        s (r.val.take n.val) = (t, []) :=
+  default_run_eq_byte _ _ s r
+
+theorem array_byte_total (N : Usize) (s : parse.ReadArray N) (b : U8) :
+    ∃ t, parse.ReadArray.Insts.Fictionet_codecParseBytewise.byte s b = ok t := by
+  by_cases hs : s.given = true <;> by_cases hh : s.have >= N
+  all_goals simp [parse.ReadArray.Insts.Fictionet_codecParseBytewise.byte,
+    parse.ReadArray.Insts.Fictionet_codecParseBytewise.full, hs, hh,
+    lift, Array.to_slice_mut, core.slice.Slice.get_mut,
+    core.slice.index.Usize.get_mut]
+  split
+  · exact ⟨_, rfl⟩
+  · split <;> exact ⟨_, rfl⟩
+
+theorem array_lawful (N : Usize) :
+    Lawful (parse.ReadArray.Insts.Fictionet_codecParseBytewise N)
+      (fullMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N))
+      (byteMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N)) := by
+  apply lawful_default
+  · apply fullMeaning_spec
+    intro s
+    simp only [parse.ReadArray.Insts.Fictionet_codecParseBytewise.full]
+    split <;> exact ⟨_, rfl⟩
+  · exact array_byte_total N
+  · rfl
+
+#print axioms ber_length_run_eq_byte
+#print axioms ber_base128_run_eq_byte
+#print axioms leb128_run_eq_byte
+#print axioms array_run_eq_byte
+#print axioms uint_run_eq_byte
+
+section BerLength
+
+variable (and_then_total : ∀ (o : Option Usize) (b : U8), ∃ v,
+  core.option.Option.and_then
+    ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize o b = ok v)
+
+include and_then_total
+
+theorem ber_length_advance_total (s : ber.Length) (b : U8) :
+    ∃ v, ber.Length.advance_byte s b = ok v := by
+  unfold ber.Length.advance_byte
+  repeat' first
+    | exact ⟨_, rfl⟩
+    | apply bind_total _ _ (and_then_total _ _); intro o
+    | simp only [lift, bind_ok, bind_tc_eq, core.option.Option.ok_or,
+        core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    | split
+
+theorem ber_length_byte_total (s : ber.Length) (b : U8) :
+    ∃ t, ber.Length.Insts.Fictionet_codecParseBytewise.byte s b = ok t := by
+  simp only [ber.Length.Insts.Fictionet_codecParseBytewise.byte,
+    ber.Length.Insts.Fictionet_codecParseBytewise.full, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  · obtain ⟨⟨r, t⟩, hr⟩ := ber_length_advance_total and_then_total s b
+    simp only [hr, bind_ok]
+    cases r with
+    | Err _ => exact ⟨_, rfl⟩
+    | Ok o => cases o <;> exact ⟨_, rfl⟩
+
+theorem ber_length_lawful :
+    Lawful ber.Length.Insts.Fictionet_codecParseBytewise (·.given)
+      (byteMeaning ber.Length.Insts.Fictionet_codecParseBytewise) :=
+  lawful_default _ _ (fun _ => rfl) (ber_length_byte_total and_then_total) rfl
+
+end BerLength
+
+section Sequence
+
+variable {A B OA EA OB EB : Type} (PA : parse.Parse A OA EA) (BA : parse.Bytewise A)
+  (PB : parse.Parse B OB EB) (BB : parse.Bytewise B)
+  (fullA : A → Bool) (byteA : A → U8 → A) (fullB : B → Bool) (byteB : B → U8 → B)
+  (lawA : Lawful BA fullA byteA) (lawB : Lawful BB fullB byteB)
+
+include lawA lawB
+
+theorem seq_full_total (s : parse.Seq A B) :
+    ∃ b, parse.Seq.Insts.Fictionet_codecParseBytewise.full PA BA PB BB s = ok b := by
+  unfold parse.Seq.Insts.Fictionet_codecParseBytewise.full
+  repeat' first
+    | exact ⟨_, rfl⟩
+    | simp only [lawA.full_eq, lawB.full_eq]
+    | split
+
+theorem seq_byte_total (s : parse.Seq A B) (b : U8) :
+    ∃ t, parse.Seq.Insts.Fictionet_codecParseBytewise.byte PA BA PB BB s b = ok t := by
+  obtain ⟨f, hf⟩ := seq_full_total PA BA PB BB fullA byteA fullB byteB lawA lawB s
+  simp only [parse.Seq.Insts.Fictionet_codecParseBytewise.byte, hf, bind_ok]
+  cases f
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    split <;> simp [lawA.byte_eq, lawB.byte_eq]
+  · exact ⟨_, rfl⟩
+
+theorem seq_lawful :
+    Lawful (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB)
+      (fullMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB))
+      (byteMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB)) :=
+  lawful_default _ _
+    (fullMeaning_spec _ (seq_full_total PA BA PB BB fullA byteA fullB byteB lawA lawB))
+    (seq_byte_total PA BA PB BB fullA byteA fullB byteB lawA lawB) rfl
+
+omit lawA lawB in
+theorem seq_run_eq_byte (s : parse.Seq A B) (r : Slice U8) :
+    ∃ n t, (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB).run s r = ok (n, t) ∧
+      n.val ≤ r.val.length ∧
+      feed (fullMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB))
+        (byteMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB))
+        s (r.val.take n.val) = (t, []) :=
+  default_run_eq_byte _ _ s r
+
+end Sequence
+
+section Repetition
+
+variable {P O E : Type} (PP : parse.Parse P O E) (BP : parse.Bytewise P)
+  (fullP : P → Bool) (byteP : P → U8 → P) (lawP : Lawful BP fullP byteP)
+
+include lawP
+
+theorem repeat_full_total (s : parse.Repeat P) :
+    ∃ b, parse.Repeat.Insts.Fictionet_codecParseBytewise.full PP BP s = ok b := by
+  unfold parse.Repeat.Insts.Fictionet_codecParseBytewise.full
+  repeat' first
+    | exact ⟨_, rfl⟩
+    | simp only [lawP.full_eq]
+    | split
+
+theorem repeat_byte_total (s : parse.Repeat P) (b : U8) :
+    ∃ t, parse.Repeat.Insts.Fictionet_codecParseBytewise.byte PP BP s b = ok t := by
+  obtain ⟨f, hf⟩ := repeat_full_total PP BP fullP byteP lawP s
+  simp only [parse.Repeat.Insts.Fictionet_codecParseBytewise.byte, hf, bind_ok]
+  cases f
+  · simp [lawP.byte_eq]
+  · exact ⟨_, rfl⟩
+
+theorem repeat_lawful :
+    Lawful (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP)
+      (fullMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP))
+      (byteMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP)) :=
+  lawful_default _ _
+    (fullMeaning_spec _ (repeat_full_total PP BP fullP byteP lawP))
+    (repeat_byte_total PP BP fullP byteP lawP) rfl
+
+omit lawP in
+theorem repeat_run_eq_byte (s : parse.Repeat P) (r : Slice U8) :
+    ∃ n t, (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP).run s r = ok (n, t) ∧
+      n.val ≤ r.val.length ∧
+      feed (fullMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP))
+        (byteMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP))
+        s (r.val.take n.val) = (t, []) :=
+  default_run_eq_byte _ _ s r
+
+end Repetition
+
+#print axioms seq_run_eq_byte
+#print axioms repeat_run_eq_byte
+
+
+section BerBase128
+
+variable (and_then_total : ∀ (o : Option U128) (b : U8), ∃ v,
+    core.option.Option.and_then
+      ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128 o b = ok v)
+  (filter_total : ∀ (o : Option U128) (most : U128), ∃ v,
+    core.option.Option.filter
+      ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool o most = ok v)
+
+include and_then_total filter_total
+
+theorem ber_base128_advance_total (s : ber.Base128) (b : U8) :
+    ∃ v, ber.Base128.advance_byte s b = ok v := by
+  unfold ber.Base128.advance_byte
+  repeat' first
+    | exact ⟨_, rfl⟩
+    | apply bind_total _ _ (and_then_total _ _); intro o
+    | apply bind_total _ _ (filter_total _ _); intro o
+    | simp only [lift, bind_ok, bind_tc_eq, core.option.Option.ok_or,
+        core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    | split
+
+theorem ber_base128_byte_total (s : ber.Base128) (b : U8) :
+    ∃ t, ber.Base128.Insts.Fictionet_codecParseBytewise.byte s b = ok t := by
+  simp only [ber.Base128.Insts.Fictionet_codecParseBytewise.byte,
+    ber.Base128.Insts.Fictionet_codecParseBytewise.full, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  · obtain ⟨⟨r, t⟩, hr⟩ := ber_base128_advance_total and_then_total filter_total s b
+    simp only [hr, bind_ok]
+    cases r with
+    | Err _ => exact ⟨_, rfl⟩
+    | Ok o => cases o <;> exact ⟨_, rfl⟩
+
+theorem ber_base128_lawful :
+    Lawful ber.Base128.Insts.Fictionet_codecParseBytewise (·.given)
+      (byteMeaning ber.Base128.Insts.Fictionet_codecParseBytewise) :=
+  lawful_default _ _ (fun _ => rfl)
+    (ber_base128_byte_total and_then_total filter_total) rfl
+
+end BerBase128
+
+section Leb128
+
+variable (saturating_mul_total : ∀ a b : U32, ∃ v, core.num.U32.saturating_mul a b = ok v)
+  (checked_shl_total : ∀ (a : U64) (b : U32), ∃ v, core.num.U64.checked_shl a b = ok v)
+
+include saturating_mul_total checked_shl_total
+
+theorem leb128_advance_total (s : leb128.Leb128) (b : U8) :
+    ∃ v, leb128.Leb128.advance_byte s b = ok v := by
+  unfold leb128.Leb128.advance_byte
+  repeat' first
+    | exact ⟨_, rfl⟩
+    | apply bind_total _ _ (saturating_mul_total _ _); intro o
+    | apply bind_total _ _ (checked_shl_total _ _); intro o
+    | simp only [lift, bind_ok, bind_tc_eq, core.option.Option.ok_or,
+        core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    | split
+
+theorem leb128_byte_total (s : leb128.Leb128) (b : U8) :
+    ∃ t, leb128.Leb128.Insts.Fictionet_codecParseBytewise.byte s b = ok t := by
+  simp only [leb128.Leb128.Insts.Fictionet_codecParseBytewise.byte,
+    leb128.Leb128.Insts.Fictionet_codecParseBytewise.full, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  · obtain ⟨⟨r, t⟩, hr⟩ := leb128_advance_total saturating_mul_total checked_shl_total s b
+    simp only [hr, bind_ok]
+    cases r with
+    | Err _ => exact ⟨_, rfl⟩
+    | Ok o => cases o <;> exact ⟨_, rfl⟩
+
+theorem leb128_lawful :
+    Lawful leb128.Leb128.Insts.Fictionet_codecParseBytewise (·.given)
+      (byteMeaning leb128.Leb128.Insts.Fictionet_codecParseBytewise) :=
+  lawful_default _ _ (fun _ => rfl)
+    (leb128_byte_total saturating_mul_total checked_shl_total) rfl
+
+end Leb128
+
+section Unsigned
+
+variable {E T Err : Type} (N : Usize) (endian : parse.Endian E)
+  (convert : core.convert.TryFrom T U64 Err)
+  (push_total : ∀ (s : U64) (count : U32) (b : U8), ∃ v, endian.push s count b = ok v)
+  (convert_total : ∀ s, ∃ v, convert.try_from s = ok v)
+
+include push_total convert_total
+
+theorem uint_byte_total (s : parse.Uint E T N) (b : U8) :
+    ∃ t, parse.Uint.Insts.Fictionet_codecParseBytewise.byte endian convert s b = ok t := by
+  unfold parse.Uint.Insts.Fictionet_codecParseBytewise.byte
+  repeat' first
+    | exact ⟨_, rfl⟩
+    | apply bind_total _ _ (push_total _ _ _); intro v
+    | apply bind_total _ _ (convert_total _); intro v
+    | simp only [lift, bind_ok, bind_tc_eq,
+        parse.Uint.Insts.Fictionet_codecParseBytewise.full,
+        core.result.Result.map, core.result.Result.map_err,
+        P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once,
+        parse.Fed.Last.constructor,
+        parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError.call_once]
+    | split
+
+theorem uint_lawful :
+    Lawful (parse.Uint.Insts.Fictionet_codecParseBytewise N endian convert)
+      (fullMeaning (parse.Uint.Insts.Fictionet_codecParseBytewise N endian convert))
+      (byteMeaning (parse.Uint.Insts.Fictionet_codecParseBytewise N endian convert)) := by
+  apply lawful_default
+  · apply fullMeaning_spec
+    intro s
+    change ∃ b, parse.Uint.Insts.Fictionet_codecParseBytewise.full endian convert s = ok b
+    unfold parse.Uint.Insts.Fictionet_codecParseBytewise.full
+    repeat' first | exact ⟨_, rfl⟩ | split
+  · exact uint_byte_total N endian convert push_total convert_total
+  · rfl
+
+end Unsigned
+
 end CodecInputProofs
