@@ -9,8 +9,9 @@ This file states what a correct QUIC stream engine must do: the stream part of
 RFC 9000 (sections 2, 3 and 4), the stream frames of section 19, the transport
 parameters of section 18.2 that set the initial limits, and the retransmission
 rules of section 13.3 for those frames. It imports nothing from any
-implementation. An engine is correct when every run it can produce is a `Run`
-of `MachineStep` that meets `EngineDuties`.
+implementation. An engine is correct (`Correct`) when every run it can produce
+is a `Run` of `MachineStep`, and every such run that schedules the engine
+fairly (`EngineScheduled`) meets `EngineDuties`.
 
 ## How the parts fit
 
@@ -33,14 +34,19 @@ of `MachineStep` that meets `EngineDuties`.
   (2.4, 3.1), delivering readable data (2.2), extending credit to an
   application that is reading (2.2, 3.2, 4.2), and raising the stream limit
   for an application that accepts more streams (4.6). They are requirements
-  on the engine, not hypotheses that make the theorems easy.
+  on the engine, not hypotheses that make the theorems easy. They are
+  required of every run in which the engine gets a step whenever one of its
+  outputs stays enabled (`EngineScheduled`, weak fairness): the environment
+  picks every input, and a run that never lets the engine act could not meet
+  any duty.
 * `Violation` lists every error condition a received frame can meet. When a
   frame meets several, the engine may close with the code of any of them or
   with PROTOCOL_VIOLATION or INTERNAL_ERROR (11: "an endpoint MAY use any
   applicable error code"); theorem `input_close_applicable` proves the close
   code is always one of these.
-* `LossDetection`, `FairDelivery` and `PeerFinalFair` are the only
-  assumptions about the environment: the lower layer eventually reports each
+* `EngineScheduled`, `LossDetection`, `FairDelivery` and `PeerFinalFair`
+  are the only assumptions about the environment: the scheduler eventually
+  runs an engine that has something to do, the lower layer eventually reports each
   frame acknowledged or lost (RFC 9002), information sent infinitely often is
   eventually delivered, and the peer obeys sections 3.5, 4.5 and 13.3.
 * The progress theorems (`byte_progress`, `fin_progress`, `reset_progress`,
@@ -524,7 +530,8 @@ def resetStream (c : Choice) (s : Stream) (error size : Nat) : Stream :=
     receiveError := if EntersReset c s then error else s.receiveError }
 
 /-- RFC 9000 sections 3.2, 4.4, 4.5 and 19.4: reset fixes the final size, which
-the receiver charges in full (4.5 MUST), and stops delivery; already consumed
+the receiver charges in full (4.5 MUST), after which delivery is optional
+(`StreamStep.deliver`); already consumed
 terminal streams do not reopen. In Data Recvd the reset may be suppressed. -/
 noncomputable def receiveReset (c : Choice) (s : Stream) (error size : Nat) :
     Except Error Stream :=
@@ -836,8 +843,12 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
   /-- 2.2, 3.1, 3.3, 4.1 and 4.5 (RFC MUST): STREAM frames carry history bytes,
   only in Ready, Send or Data Sent, within the peer's stream limit, never at or
   beyond the final size, and FIN carries the final size. In Data Sent only
-  retransmission happens. -/
+  retransmission happens. An empty frame carries the offset of the next byte
+  that would be sent (19.8: "When a Stream Data field has a length of 0, the
+  offset in the STREAM frame is the offset of the next byte that would be
+  sent"), so `emitted` stays one past the highest byte sent (4.5). -/
   | transmit (content : Content s offset bytes)
+      (empty : bytes = [] → offset = s.emitted)
       (permission : MaySend s.send (.stream s.id offset bytes fin))
       (credit : offset + bytes.length ≤ s.peerLimit ∧ offset + bytes.length < bound)
       (final : fin = true → s.sendFinal = some (offset + bytes.length) ∧
@@ -871,8 +882,13 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
   /-- 2.4: the application asks to read more bytes. -/
   | read (enabled : ¬ ReceiveTerminal s.receive) :
       StreamStep s (.read s.id more) [] { s with readCredit := s.readCredit + more }
-  /-- 2.2 and 3.2: delivery is in order, from the next unread offset. -/
-  | deliver (live : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived)
+  /-- 2.2 and 3.2: delivery is in order, from the next unread offset. In Reset
+  Recvd, buffered data may still be delivered or may be dropped (3.2: "there is
+  no requirement that stream data not be delivered if a RESET_STREAM is
+  received. An implementation MAY interrupt delivery of stream data"), so
+  delivery there is a permitted transition with no duty (`Readable`). -/
+  | deliver (live : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived ∨
+        s.receive = .resetReceived)
       (accepting : s.stopped = false) (credit : bytes.length ≤ s.readCredit)
       (nonempty : bytes ≠ [])
       (content : ∀ i b, bytes[i]? = some b → s.receiveBytes (s.read + i) = some b)
@@ -888,8 +904,9 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
         { s with receive := .resetRead }
   /-- 3.3, 3.5 and 19.5: abort reading with STOP_SENDING. In Recv or Size
   Known the transport SHOULD send it (3.5); in Data Recvd and Data Read it MAY
-  (3.3: "in any state where it has not received a RESET_STREAM frame"). In
-  Data Recvd the buffered data is discarded and reading ends. -/
+  (3.3: "in any state where it has not received a RESET_STREAM frame"). The
+  frameless abort is `discard`. In Data Recvd the buffered data is discarded
+  and reading ends. -/
   | stop (phase : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived ∨
         s.receive = .dataRead) (code : error < bound) :
       StreamStep s (.stop s.id error) [.wire (.stopSending s.id error)]
@@ -904,10 +921,20 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
         s.receive = .dataReceived ∨ s.receive = .dataRead) (stopped : s.stopped = true) :
       StreamStep s (.transmit (.stopSending s.id s.receiveError))
         [.wire (.stopSending s.id s.receiveError)] s
-  /-- 3.3 and 3.5: abort reading in Data Recvd may also discard the data
-  without a frame, since STOP_SENDING is only a MAY there. -/
-  | discard (phase : s.receive = .dataReceived) :
-      StreamStep s (.stop s.id error) [] { s with stopped := true, read := s.high, receive := .dataRead }
+  /-- 3.3 and 3.5: abort reading without a frame. In Recv or Size Known,
+  STOP_SENDING is a SHOULD (3.5: "the transport SHOULD signal this by sending
+  a STOP_SENDING frame"), so not sending it is permitted; in Data Recvd it is
+  only a MAY (3.3). The code is kept for a STOP_SENDING sent later
+  (`retransmitStop`). In Data Recvd the buffered data is discarded and reading
+  ends. -/
+  | discard (phase : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived)
+      (code : error < bound) :
+      StreamStep s (.stop s.id error) []
+        { s with
+          stopped := true
+          receiveError := error
+          read := if s.receive = .dataReceived then s.high else s.read
+          receive := if s.receive = .dataReceived then .dataRead else s.receive }
   /-- 3.2, 3.3, 4.1, 4.2 and 19.10: MAX_STREAM_DATA only in Recv; any value may
   be sent, and one that is not larger has no effect (4.1). -/
   | advertiseStreamData (phase : s.receive = .receive) (range : maximum < bound) :
@@ -1075,11 +1102,15 @@ holds from `n` on is answered. -/
 def Answers (r : Run) (need : Machine → Prop) (done : Nat → Prop) : Prop :=
   ∀ n, (∀ k, n ≤ k → need (r.state k)) → ∃ k, n ≤ k ∧ done k
 
-/-- RFC 9000 section 13.3: a byte still owed to the peer. Not after
+/-- RFC 9000 section 13.3: a byte still owed to the peer. Only a byte that
+was sent is owed again ("information is sent again when a packet containing
+that information is determined to be lost"; 3.1 Data Sent: "the endpoint only
+retransmits stream data"); a loss report naming bytes never sent creates no
+duty, as an acknowledgement of them is ignored (`acknowledgeStream`). Not after
 RESET_STREAM ("no further STREAM frames are needed") or acknowledgement. -/
 def ByteNeeded (id i : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ (s.send = .send ∨ s.send = .dataSent) ∧
-    ¬ s.acknowledged i
+    s.sent i ∧ ¬ s.acknowledged i
 
 /-- RFC 9000 sections 4.5 and 13.3: the FIN is owed until acknowledged or reset. -/
 def FinNeeded (id : Nat) (m : Machine) : Prop :=
@@ -1153,7 +1184,9 @@ def EndNeeded (id : Nat) (m : Machine) : Prop :=
     s.sendFinal.isSome
 
 /-- RFC 9000 section 3.2: only a contiguous available byte with application
-credit is currently deliverable. Aborted reading creates no delivery obligation. -/
+credit is currently deliverable. Aborted reading creates no delivery
+obligation, and neither does Reset Recvd (3.2: "An implementation MAY
+interrupt delivery of stream data"). -/
 def Readable (m : Machine) (id i : Nat) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ s.read = i ∧
     i < s.high ∧ s.readCredit > 0 ∧ s.stopped = false ∧
@@ -1190,8 +1223,25 @@ def NamesStarved (k : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ k < 4 ∧ ((k % 2 == 1) == m.server) = false ∧
     m.nextNames k = m.nameLimit k ∧ m.nameLimit k < m.acceptLimit k ∧ m.nameLimit k < streamBound
 
+/-- The engine's own outputs: frames it sends and signals it delivers to the
+application. Every other action is an input from the peer, the lower layer
+or the application. -/
+def EngineAction : Action → Prop
+  | .transmit _ | .deliver _ _ | .endRead _ | .readReset _ | .retire _ => True
+  | _ => False
+
+/-- Weak fairness for the engine: if some engine output stays enabled from `n`
+on, the run eventually takes an engine output. The environment chooses every
+input, so without this a run of only receive, acknowledge and loss steps would
+deny the engine any step; the RFC duties (2.2, 2.4, 3.1, 4.2, 4.6, 13.3) are
+about what the engine sends when it runs, so they are required only of runs
+that let it run. -/
+def EngineScheduled (r : Run) : Prop :=
+  ∀ n, (∀ k, n ≤ k → ∃ a e m', EngineAction a ∧ MachineStep (r.state k) a e m') →
+    ∃ k, n ≤ k ∧ EngineAction (r.action k)
+
 /-- The engine's own liveness requirements. An engine is correct only if every
-run it produces meets them (given that it is polled infinitely often). The
+run it produces that schedules it fairly meets them (`Correct`). The
 credit duties are how this specification states the RFC rules "a receiver
 MUST NOT wait for a STREAM_DATA_BLOCKED or DATA_BLOCKED frame before sending a
 MAX_STREAM_DATA or MAX_DATA frame" (4.2) and "An endpoint MUST NOT wait to
@@ -1224,6 +1274,12 @@ structure EngineDuties (r : Run) : Prop where
   extendNames : ∀ k, Answers r (NamesStarved k)
     (fun j => ∃ uni v, ((k % 4 ≥ 2) ↔ uni = true) ∧ (r.state j).nameLimit k < v ∧
       .wire (.maxStreams uni v) ∈ r.effects j)
+
+/-- What an engine must satisfy. `produces` is the set of runs the engine can
+produce, each already a `Run` of `MachineStep`; every one in which the engine
+is scheduled fairly meets the duties. -/
+def Correct (produces : Run → Prop) : Prop :=
+  ∀ r, produces r → EngineScheduled r → EngineDuties r
 
 /-- RFC 9002 (loss detection), on which RFC 9000 section 13.3 relies: every frame
 released to the lower layer is eventually reported acknowledged or lost, unless
@@ -1453,7 +1509,7 @@ theorem step_safe (h : StreamStep s a e t) (hs : StreamSafe s) : StreamSafe t :=
       resetFinal := by intro hr; rcases live with h | h <;> simp_all [SendReset]
       notAllAcknowledged := by intro hd; rcases live with h | h <;> simp_all
       dataSentFinal := by intro hd; rcases live with h | h <;> simp_all }
-  | transmit content permission credit final range finished resend phase =>
+  | transmit content emptyOffset permission credit final range finished resend phase =>
     rename_i offset bytes fin next
     have live : s.send = .ready ∨ s.send = .send ∨ s.send = .dataSent := permission
     have hnext : (s.send = .dataSent ∧ next = .dataSent) ∨
@@ -1543,11 +1599,16 @@ theorem step_safe (h : StreamStep s a e t) (hs : StreamSafe s) : StreamSafe t :=
       · exact hs.receiveFinal hp
     · intro _; dsimp only; split_ifs <;> rcases phase with h | h | h | h <;> simp_all
   | retransmitStop phase stopped => exact hs
-  | discard phase =>
-    exact { hs with
-      readBelow := le_refl _
-      receiveFinal := fun _ => hs.receiveFinal (by simp [phase])
-      stoppedLive := fun _ => by simp }
+  | discard phase code =>
+    have hr := hs.readBelow
+    refine { hs with readBelow := ?_, receiveFinal := ?_, stoppedLive := ?_ }
+    · dsimp only; split_ifs <;> omega
+    · intro hp
+      dsimp only at hp ⊢
+      split_ifs at hp with hd
+      · exact hs.receiveFinal (by simp [hd])
+      · exact hs.receiveFinal hp
+    · intro _; dsimp only; split_ifs <;> rcases phase with h | h | h <;> simp_all
   | advertiseStreamData phase range =>
     have := hs.highBelow
     have := hs.receiveLimitBound
@@ -2723,7 +2784,7 @@ theorem step_evolves (h : StreamStep s a e t) : Evolves s t := by
       dataReceived := ?_, resetReceived := ?_, resetSent := ?_, dataSent := ?_,
       sendFinal := fun _ => rfl } <;>
     intro h <;> rcases live with h' | h' <;> simp_all
-  | transmit content permission credit final range finished resend phase =>
+  | transmit content emptyOffset permission credit final range finished resend phase =>
     rename_i offset bytes fin next
     have hn := transmit_phase phase
     refine { Evolves.refl s with
@@ -3009,7 +3070,7 @@ def StreamSentAfter (t : Stream) (off : Nat) (b : List UInt8) (fin : Bool) : Pro
 theorem streamStep_wire_stream (h : StreamStep s a e t) (hw : .wire (.stream id off b fin) ∈ e) :
     id = s.id ∧ StreamSentAfter t off b fin := by
   cases h with
-  | transmit content permission credit final range finished resend phase =>
+  | transmit content emptyOffset permission credit final range finished resend phase =>
     simp only [List.mem_cons, List.not_mem_nil, or_false, Effect.wire.injEq,
       Frame.stream.injEq] at hw
     obtain ⟨rfl, rfl, rfl, rfl⟩ := hw
@@ -3280,7 +3341,7 @@ theorem change_sent (hc : Change s a e t) (ht : t.sent i) (hs : ¬ s.sent i) :
   | step h =>
     cases h
     all_goals (try (exact absurd ht hs))
-    case transmit offset bytes fin next content permission credit final range finished resend phase =>
+    case transmit offset bytes fin next content empty permission credit final range finished resend phase =>
       rcases ht with ht | ⟨lo, hi⟩
       · exact absurd ht hs
       · exact ⟨_, ⟨offset, bytes, fin, rfl, lo, hi⟩, List.mem_singleton_self _⟩
@@ -3293,7 +3354,7 @@ theorem change_dataSent (hc : Change s a e t) (ht : t.send = .dataSent) :
   | step h =>
     cases h
     all_goals (try (exact Or.inl ht))
-    case transmit offset bytes fin next content permission credit final range finished resend phase =>
+    case transmit offset bytes fin next content empty permission credit final range finished resend phase =>
       rcases transmit_phase phase with ⟨h, _⟩ | ⟨_, _, h⟩ | ⟨_, hf, _⟩
       · exact Or.inl h
       · simp_all
@@ -3314,7 +3375,7 @@ theorem change_resetSent (hc : Change s a e t) (ht : t.send = .resetSent) :
   | step h =>
     cases h
     all_goals (try (exact Or.inl ⟨ht, rfl⟩))
-    case transmit offset bytes fin next content permission credit final range finished resend phase =>
+    case transmit offset bytes fin next content empty permission credit final range finished resend phase =>
       rcases transmit_phase phase with ⟨_, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> simp_all
     case blocked => simp at ht
     case finish live first => rcases live with h | h <;> simp_all
@@ -3453,8 +3514,8 @@ theorem byte_progress (r : Run) (duties : EngineDuties r) (loss : LossDetection 
     obtain ⟨k, hjk, ha | hl | hcl⟩ := loss j g hg
     · exact absurd (byte_ack r hg hcg hjk ha) (nv (k + 1) (by omega))
     · have hcg' : Covers id i g := hcg
-      obtain ⟨off, b, fin, rfl, _, _⟩ := hcg'
-      obtain ⟨t0, ht0, _, hsend, _⟩ := step_wire_stream (run_inv r j) (r.step j) hg
+      obtain ⟨off, b, fin, rfl, lo, hi⟩ := hcg'
+      obtain ⟨t0, ht0, hsent0, hsend, _⟩ := step_wire_stream (run_inv r j) (r.step j) hg
       have need : ∀ k', k < k' → ByteNeeded id i (r.state k') := by
         intro k' hk'
         refine ⟨?_, ?_⟩
@@ -3467,8 +3528,8 @@ theorem byte_progress (r : Run) (duties : EngineDuties r) (loss : LossDetection 
             · exact Or.inr h
             · exact absurd (Or.inr ⟨t, ht, Or.inr (Or.inl h)⟩) (nv k' (by omega))
             · exact absurd (Or.inr ⟨t, ht, Or.inr (Or.inr h)⟩) (nv k' (by omega))
-          · intro hack
-            exact nv k' (by omega) (Or.inr ⟨t, ht, Or.inl hack⟩)
+          · exact ⟨hev.sent i (hsent0 i lo hi),
+              fun hack => nv k' (by omega) (Or.inr ⟨t, ht, Or.inl hack⟩)⟩
       obtain ⟨k'', hk'', g', hcg', hg'⟩ := duties.retransmits.data k _ id i hl hcg need
       exact ⟨k'', by omega, g', hcg', hg'⟩
     · exact absurd (Or.inl hcl) (nv k (by omega))
@@ -4093,7 +4154,7 @@ MAX_STREAM_DATA only in Recv, STOP_SENDING only before RESET_STREAM is received.
 theorem stream_frames_permitted (h : StreamStep s a e t) (hw : .wire f ∈ e) :
     MaySend s.send f ∧ MayReceiveControl s.receive f := by
   cases h with
-  | transmit content permission =>
+  | transmit content emptyOffset permission =>
     simp only [List.mem_cons, List.not_mem_nil, or_false, Effect.wire.injEq] at hw
     subst hw; exact ⟨permission, trivial⟩
   | blocked phase =>
@@ -4653,7 +4714,7 @@ theorem transmit_within_connection
 theorem fin_sends_all (h : StreamStep s (.transmit (.stream id offset bytes true)) effects t) :
     ∀ i, i < s.sendBytes.length → t.sent i := by
   cases h with
-  | transmit _ _ _ _ _ finished _ _ => exact finished rfl
+  | transmit _ emptyOffset _ _ _ _ finished _ _ => exact finished rfl
 
 /-- RFC 9000 section 3.5 ("An endpoint that receives a STOP_SENDING frame MUST send
 a RESET_STREAM frame if the stream is in the Ready or Send state"): with any
