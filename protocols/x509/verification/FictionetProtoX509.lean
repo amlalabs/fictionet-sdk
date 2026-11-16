@@ -27,7 +27,7 @@ noncomputable section
 namespace fictionet_proto_x509
 
 /-- Trait implementation: [core::array::equality::{impl core::cmp::PartialEq<[U; N]> for [T; N]}]
-    Source: '/rustc/library/core/src/array/equality.rs', lines 5:0-7:28
+    Source: '/rustc/library/core/src/array/equality.rs'
     Name pattern: [core::cmp::PartialEq<[@T; @N], [@U; @N]>] -/
 @[reducible, rust_trait_impl "core::cmp::PartialEq<[@T; @N], [@U; @N]>"]
 def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
@@ -38,21 +38,21 @@ def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
 }
 
 /-- [core::char::methods::{char}::from_u32]:
-    Source: '/rustc/library/core/src/char/methods.rs', lines 202:4-202:49
+    Source: '/rustc/library/core/src/char/methods.rs'
     Name pattern: [core::char::methods::{char}::from_u32]
     Visibility: public -/
 @[rust_fun "core::char::methods::{char}::from_u32"]
 axiom core.char.methods.Char.from_u32 : Std.U32 → Result (Option Char)
 
 /-- [core::cmp::impls::{impl core::cmp::PartialEq<bool> for bool}::ne]:
-    Source: '/rustc/library/core/src/cmp.rs', lines 2188:16-2188:50; this code is generated from a macro invocation at: '/rustc/library/core/src/cmp.rs', lines 2193:4-2195:5
+    Source: '/rustc/library/core/src/cmp.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::impls::{core::cmp::PartialEq<bool, bool>}::ne]
     Visibility: public -/
 @[rust_fun "core::cmp::impls::{core::cmp::PartialEq<bool, bool>}::ne"]
 axiom Bool.Insts.CoreCmpPartialEqBool.ne : Bool → Bool → Result Bool
 
 /-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 719:4-719:26
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
@@ -61,7 +61,7 @@ axiom Shared0T.Insts.CoreConvertAsRef.as_ref
   T → Result U
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 714:0-716:24
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
 def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
@@ -70,7 +70,7 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
 }
 
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 834:4-834:28
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
@@ -78,7 +78,7 @@ axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
   {T : Type _} : Slice T → Result (Slice T)
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 832:0-832:32
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
 def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
@@ -87,7 +87,7 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u128, core::num::error::TryFromIntError> for u32}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 480:0-480:55
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u32, u128, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -98,7 +98,7 @@ axiom U32.Insts.CoreConvertTryFromU128TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::fmt::{impl core::fmt::Debug for str}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2917:4-2917:50
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Debug<str>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Debug<str>}::fmt"]
@@ -108,7 +108,7 @@ axiom Str.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- [core::fmt::{impl core::fmt::Debug for (U, T)}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3094:16-3094:62; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 3123:0-3123:46
+    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Debug<(@U, @T)>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Debug<(@U, @T)>}::fmt"]
@@ -119,7 +119,7 @@ axiom Pair.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Debug for (U, T)}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3092:12-3092:57; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 3123:0-3123:46
+    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Debug<(@U, @T)>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<(@U, @T)>"]
 def Pair.Insts.CoreFmtDebug {U : Type _} {T : Type _} (DebugInst :
@@ -129,7 +129,7 @@ def Pair.Insts.CoreFmtDebug {U : Type _} {T : Type _} (DebugInst :
 }
 
 /-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3127:4-3127:50
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
@@ -139,7 +139,7 @@ axiom Slice.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3126:0-3126:28
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Debug<[@T]>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
 def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
@@ -148,14 +148,14 @@ def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
 }
 
 /-- [core::iter::sources::once::Once]
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 66:0-66:18
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::sources::once::Once]
     Visibility: public -/
 @[rust_type "core::iter::sources::once::Once"]
 axiom core.iter.sources.once.Once (T : Type _) : Type
 
 /-- [core::iter::sources::once::once]:
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 56:0-56:35
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::sources::once::once]
     Visibility: public -/
 @[rust_fun "core::iter::sources::once::once"]
@@ -163,7 +163,7 @@ axiom core.iter.sources.once.once
   {T : Type _} : T → Result (core.iter.sources.once.Once T)
 
 /-- [core::iter::sources::once::{impl core::iter::traits::iterator::Iterator<T> for core::iter::sources::once::Once<T>}::next]:
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 74:4-74:35
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::sources::once::{core::iter::traits::iterator::Iterator<core::iter::sources::once::Once<@T>, @T>}::next]
     Visibility: public -/
 @[rust_fun
@@ -174,7 +174,7 @@ axiom core.iter.sources.once.Once.Insts.CoreIterTraitsIteratorIterator.next
     (core.iter.sources.once.Once T))
 
 /-- Trait implementation: [core::iter::sources::once::{impl core::iter::traits::iterator::Iterator<T> for core::iter::sources::once::Once<T>}]
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 71:0-71:28
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::traits::iterator::Iterator<core::iter::sources::once::Once<@T>, @T>] -/
 @[reducible, rust_trait_impl
   "core::iter::traits::iterator::Iterator<core::iter::sources::once::Once<@T>, @T>"]
@@ -185,63 +185,63 @@ def core.iter.sources.once.Once.Insts.CoreIterTraitsIteratorIterator (T :
 }
 
 /-- [core::num::{u8}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 587:4-611:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::checked_shr"]
 axiom core.num.U8.checked_shr : Std.U8 → Std.U32 → Result (Option Std.U8)
 
 /-- [core::num::{u8}::trailing_zeros]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 177:8-177:48; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 587:4-611:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::trailing_zeros]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::trailing_zeros"]
 axiom core.num.U8.trailing_zeros : Std.U8 → Result Std.U32
 
 /-- [core::num::{u8}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2058:8-2058:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 587:4-611:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::checked_shl]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::checked_shl"]
 axiom core.num.U8.checked_shl : Std.U8 → Std.U32 → Result (Option Std.U8)
 
 /-- [core::num::{u8}::is_ascii]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 632:4-632:40
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii"]
 axiom core.num.U8.is_ascii : Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_alphabetic]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 825:4-825:51
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii_alphabetic]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii_alphabetic"]
 axiom core.num.U8.is_ascii_alphabetic : Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_alphanumeric]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 930:4-930:53
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii_alphanumeric]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii_alphanumeric"]
 axiom core.num.U8.is_ascii_alphanumeric : Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_digit]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 964:4-964:46
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii_digit]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii_digit"]
 axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
 
 /-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1292:4-1316:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u32}::saturating_mul]
     Visibility: public -/
 @[rust_fun "core::num::{u32}::saturating_mul"]
 axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 
 /-- [core::num::{u128}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1356:4-1382:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u128}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u128}::checked_shr"]
@@ -249,7 +249,7 @@ axiom core.num.U128.checked_shr
   : Std.U128 → Std.U32 → Result (Option Std.U128)
 
 /-- [core::num::{usize}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1454:4-1478:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{usize}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{usize}::checked_shr"]
@@ -257,7 +257,7 @@ axiom core.num.Usize.checked_shr
   : Std.Usize → Std.U32 → Result (Option Std.Usize)
 
 /-- [core::ops::range::{core::ops::range::RangeInclusive<Idx>}::contains]:
-    Source: '/rustc/library/core/src/ops/range.rs', lines 539:4-542:44
+    Source: '/rustc/library/core/src/ops/range.rs'
     Name pattern: [core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains]
     Visibility: public -/
 @[rust_fun
@@ -269,7 +269,7 @@ axiom core.ops.range.RangeInclusive.contains
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
     Visibility: public -/
 @[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
@@ -279,7 +279,7 @@ axiom core.option.Option.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
 def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
@@ -288,7 +288,7 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
 }
 
 /-- [core::option::{core::option::Option<T>}::and_then]:
-    Source: '/rustc/library/core/src/option.rs', lines 1539:4-1541:61
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::and_then]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::and_then"]
@@ -298,7 +298,7 @@ axiom core.option.Option.and_then
   Option T → F → Result (Option U)
 
 /-- [core::option::{core::option::Option<T>}::filter]:
-    Source: '/rustc/library/core/src/option.rs', lines 1576:4-1579:28
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::filter]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::filter"]
@@ -308,7 +308,7 @@ axiom core.option.Option.filter
   Option T → P → Result (Option T)
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
@@ -317,7 +317,7 @@ axiom core.option.OptionShared0T.copied
   Option T → Result (Option T)
 
 /-- [core::option::{core::option::Option<core::result::Result<T, E>>}::transpose]:
-    Source: '/rustc/library/core/src/option.rs', lines 2239:4-2239:56
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<core::result::Result<@T, @E>>}::transpose]
     Visibility: public -/
 @[rust_fun
@@ -327,7 +327,7 @@ axiom core.option.OptionResult.transpose
   Option (core.result.Result T E) → Result (core.result.Result (Option T) E)
 
 /-- [core::option::{impl core::clone::Clone for core::option::Option<T>}::clone]:
-    Source: '/rustc/library/core/src/option.rs', lines 2278:4-2278:27
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::clone::Clone<core::option::Option<@T>>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -337,7 +337,7 @@ axiom core.option.Option.Insts.CoreCloneClone.clone
   Option T → Result (Option T)
 
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs', lines 2441:4-2441:38
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -347,7 +347,7 @@ axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
   Option T → Option T → Result Bool
 
 /-- Trait implementation: [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 2439:0-2439:56
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl
   "core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>"]
@@ -360,7 +360,7 @@ impl_def core.option.Option.Insts.CoreCmpPartialEqOption {T : Type _}
 }
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -370,7 +370,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -380,7 +380,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -392,7 +392,7 @@ axiom core.result.Result.Insts.CoreFmtDebug.fmt
     Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
 def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
@@ -402,7 +402,7 @@ def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
 }
 
 /-- [core::result::{impl core::cmp::PartialEq<core::result::Result<T, E>> for core::result::Result<T, E>}::eq]:
-    Source: '/rustc/library/core/src/result.rs', lines 554:15-554:24
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::cmp::PartialEq<core::result::Result<@T, @E>, core::result::Result<@T, @E>>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -413,7 +413,7 @@ axiom core.result.Result.Insts.CoreCmpPartialEqResult.eq
   core.result.Result T E → core.result.Result T E → Result Bool
 
 /-- [core::result::{core::result::Result<T, E>}::is_err]:
-    Source: '/rustc/library/core/src/result.rs', lines 647:4-647:38
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::result::Result<@T, @E>}::is_err]
     Visibility: public -/
 @[rust_fun "core::result::{core::result::Result<@T, @E>}::is_err"]
@@ -421,7 +421,7 @@ axiom core.result.Result.is_err
   {T : Type _} {E : Type _} : core.result.Result T E → Result Bool
 
 /-- [core::result::{core::result::Result<T, E>}::and_then]:
-    Source: '/rustc/library/core/src/result.rs', lines 1485:4-1487:64
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::result::Result<@T, @E>}::and_then]
     Visibility: public -/
 @[rust_fun "core::result::{core::result::Result<@T, @E>}::and_then"]
@@ -432,7 +432,7 @@ axiom core.result.Result.and_then
   core.result.Result T E → F → Result (core.result.Result U E)
 
 /-- [core::result::{impl core::clone::Clone for core::result::Result<T, E>}::clone]:
-    Source: '/rustc/library/core/src/result.rs', lines 1896:4-1896:27
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::clone::Clone<core::result::Result<@T, @E>>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -443,7 +443,7 @@ axiom core.result.Result.Insts.CoreCloneClone.clone
   core.result.Result T E → Result (core.result.Result T E)
 
 /-- Trait implementation: [core::result::{impl core::clone::Clone for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 1890:0-1893:13
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::clone::Clone<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl
   "core::clone::Clone<core::result::Result<@T, @E>>"]
@@ -455,7 +455,7 @@ def core.result.Result.Insts.CoreCloneClone {T : Type _} {E : Type _}
 }
 
 /-- Trait implementation: [core::slice::cmp::{impl core::cmp::PartialEq<[U]> for [T]}]
-    Source: '/rustc/library/core/src/slice/cmp.rs', lines 14:0-16:28
+    Source: '/rustc/library/core/src/slice/cmp.rs'
     Name pattern: [core::cmp::PartialEq<[@T], [@U]>] -/
 @[reducible, rust_trait_impl "core::cmp::PartialEq<[@T], [@U]>"]
 impl_def Slice.Insts.CoreCmpPartialEqSlice {T : Type _} {U : Type _}
@@ -467,14 +467,14 @@ impl_def Slice.Insts.CoreCmpPartialEqSlice {T : Type _} {U : Type _}
 }
 
 /-- [core::slice::{[T]}::first]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 157:4-157:43
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::first]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::first"]
 axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
 
 /-- [core::slice::{[T]}::first_mut]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 180:4-180:55
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::first_mut]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::first_mut"]
@@ -482,7 +482,7 @@ axiom core.slice.Slice.first_mut
   {T : Type _} : Slice T → Result ((Option T) × (Option T → Slice T))
 
 /-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_at_checked]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_at_checked"]
@@ -491,7 +491,7 @@ axiom core.slice.Slice.split_at_checked
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [core::slice::raw::from_mut]:
-    Source: '/rustc/library/core/src/slice/raw.rs', lines 211:0-211:47
+    Source: '/rustc/library/core/src/slice/raw.rs'
     Name pattern: [core::slice::raw::from_mut]
     Visibility: public -/
 @[rust_fun "core::slice::raw::from_mut"]
@@ -499,14 +499,14 @@ axiom core.slice.raw.from_mut
   {T : Type _} : T → Result ((Slice T) × (Slice T → T))
 
 /-- [core::str::traits::{impl core::cmp::PartialEq<str> for str}::eq]:
-    Source: '/rustc/library/core/src/str/traits.rs', lines 29:4-29:37
+    Source: '/rustc/library/core/src/str/traits.rs'
     Name pattern: [core::str::traits::{core::cmp::PartialEq<str, str>}::eq]
     Visibility: public -/
 @[rust_fun "core::str::traits::{core::cmp::PartialEq<str, str>}::eq"]
 axiom Str.Insts.CoreCmpPartialEqStr.eq : Str → Str → Result Bool
 
 /-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::ge]:
-    Source: '/rustc/library/core/src/tuple.rs', lines 81:16-81:55; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::ge]
     Visibility: public -/
 @[rust_fun "core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::ge"]
@@ -516,7 +516,7 @@ axiom Pair.Insts.CoreCmpPartialOrdPair.ge
   (U × T) → (U × T) → Result Bool
 
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Source: 'codec/src/parse.rs'
     Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::{core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>}::call_once]
     Visibility: public -/
 @[rust_fun
@@ -529,7 +529,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleFedT.call_once
   fictionet_codec.parse.Fed.found args
 
 /-- Trait implementation: [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}]
-    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Source: 'codec/src/parse.rs'
     Name pattern: [core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>] -/
 @[reducible, rust_trait_impl
   "core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>"]
@@ -540,184 +540,184 @@ def P.Insts.CoreOpsFunctionFnOnceTupleFedT (T : Type _) :
 }
 
 /-- [fictionet_proto_x509::x509::MAX_CERT]
-    Source: 'protocols/x509/src/x509.rs', lines 13:0-13:38
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.MAX_CERT : Result Std.Usize := 64#usize * 1024#usize
 
 /-- [fictionet_proto_x509::x509::MAX_CRL]
-    Source: 'protocols/x509/src/x509.rs', lines 14:0-14:43
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.MAX_CRL : Result Std.Usize := fictionet_proto_asn1.asn1.MAX_INPUT
 
 /-- [fictionet_proto_x509::x509::MAX_RDNS]
-    Source: 'protocols/x509/src/x509.rs', lines 15:0-15:31
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.MAX_RDNS : Std.Usize := 64#usize
 
 /-- [fictionet_proto_x509::x509::MAX_RDN_ATTRIBUTES]
-    Source: 'protocols/x509/src/x509.rs', lines 16:0-16:41
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.MAX_RDN_ATTRIBUTES : Std.Usize := 16#usize
 
 /-- [fictionet_proto_x509::x509::MAX_EXTENSIONS]
-    Source: 'protocols/x509/src/x509.rs', lines 17:0-17:37
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.MAX_EXTENSIONS : Std.Usize := 64#usize
 
 /-- [fictionet_proto_x509::x509::MAX_GENERAL_NAMES]
-    Source: 'protocols/x509/src/x509.rs', lines 18:0-18:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.MAX_GENERAL_NAMES : Std.Usize := 1024#usize
 
 /-- [fictionet_proto_x509::x509::MAX_KEY_PURPOSES]
-    Source: 'protocols/x509/src/x509.rs', lines 19:0-19:39
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.MAX_KEY_PURPOSES : Std.Usize := 64#usize
 
 /-- [fictionet_proto_x509::x509::MAX_DISTRIBUTION_POINTS]
-    Source: 'protocols/x509/src/x509.rs', lines 20:0-20:46
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.MAX_DISTRIBUTION_POINTS : Std.Usize := 32#usize
 
 /-- [fictionet_proto_x509::x509::MAX_ACCESS_DESCRIPTIONS]
-    Source: 'protocols/x509/src/x509.rs', lines 21:0-21:46
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.MAX_ACCESS_DESCRIPTIONS : Std.Usize := 32#usize
 
 /-- [fictionet_proto_x509::x509::MAX_REVOKED]
-    Source: 'protocols/x509/src/x509.rs', lines 22:0-22:38
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.MAX_REVOKED : Std.Usize := 65536#usize
 
 /-- [fictionet_proto_x509::x509::MAX_PEM_DATA]
-    Source: 'protocols/x509/src/x509.rs', lines 23:0-23:48
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.MAX_PEM_DATA : Result Std.Usize := fictionet_proto_asn1.asn1.MAX_INPUT
 
 /-- [fictionet_proto_x509::x509::MAX_PEM_LINE]
-    Source: 'protocols/x509/src/x509.rs', lines 24:0-24:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.MAX_PEM_LINE : Result Std.Usize := 64#usize * 1024#usize
 
 /-- [fictionet_proto_x509::x509::MAX_PEM_LABEL]
-    Source: 'protocols/x509/src/x509.rs', lines 25:0-25:36
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.MAX_PEM_LABEL : Std.Usize := 64#usize
 
 /-- [fictionet_proto_x509::x509::PEM_CERTIFICATE]
-    Source: 'protocols/x509/src/x509.rs', lines 26:0-26:48
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.PEM_CERTIFICATE : Str := toStr "CERTIFICATE"
 
 /-- [fictionet_proto_x509::x509::PEM_CRL]
-    Source: 'protocols/x509/src/x509.rs', lines 27:0-27:37
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.PEM_CRL : Str := toStr "X509 CRL"
 
 /-- [fictionet_proto_x509::x509::ED25519_BYTES]
-    Source: 'protocols/x509/src/x509.rs', lines 29:0-29:50 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.ED25519_BYTES : Array Std.U8 3#usize :=
   Array.make 3#usize [ 43#u8, 101#u8, 112#u8 ]
 
 /-- [fictionet_proto_x509::x509::ECDSA_WITH_SHA256_BYTES]
-    Source: 'protocols/x509/src/x509.rs', lines 31:0-31:90 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.ECDSA_WITH_SHA256_BYTES : Array Std.U8 8#usize :=
   Array.make 8#usize [ 42#u8, 134#u8, 72#u8, 206#u8, 61#u8, 4#u8, 3#u8, 2#u8 ]
 
 /-- [fictionet_proto_x509::x509::ECDSA_WITH_SHA384_BYTES]
-    Source: 'protocols/x509/src/x509.rs', lines 33:0-33:90 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.ECDSA_WITH_SHA384_BYTES : Array Std.U8 8#usize :=
   Array.make 8#usize [ 42#u8, 134#u8, 72#u8, 206#u8, 61#u8, 4#u8, 3#u8, 3#u8 ]
 
 /-- [fictionet_proto_x509::x509::EC_PUBLIC_KEY_BYTES]
-    Source: 'protocols/x509/src/x509.rs', lines 35:0-35:80 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.EC_PUBLIC_KEY_BYTES : Array Std.U8 7#usize :=
   Array.make 7#usize [ 42#u8, 134#u8, 72#u8, 206#u8, 61#u8, 2#u8, 1#u8 ]
 
 /-- [fictionet_proto_x509::x509::SUBJECT_ALT_NAME_BYTES]
-    Source: 'protocols/x509/src/x509.rs', lines 37:0-37:59 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.SUBJECT_ALT_NAME_BYTES : Array Std.U8 3#usize :=
   Array.make 3#usize [ 85#u8, 29#u8, 17#u8 ]
 
 /-- [fictionet_proto_x509::x509::oid::COMMON_NAME]
-    Source: 'protocols/x509/src/x509.rs', lines 41:4-41:55
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.COMMON_NAME : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 4#u8, 3#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::SURNAME]
-    Source: 'protocols/x509/src/x509.rs', lines 42:4-42:51
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.SURNAME : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 4#u8, 4#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::SERIAL_NUMBER]
-    Source: 'protocols/x509/src/x509.rs', lines 43:4-43:57
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.SERIAL_NUMBER : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 4#u8, 5#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::COUNTRY]
-    Source: 'protocols/x509/src/x509.rs', lines 44:4-44:51
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.COUNTRY : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 4#u8, 6#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::LOCALITY]
-    Source: 'protocols/x509/src/x509.rs', lines 45:4-45:52
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.LOCALITY : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 4#u8, 7#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::STATE]
-    Source: 'protocols/x509/src/x509.rs', lines 46:4-46:49
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.STATE : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 4#u8, 8#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::STREET]
-    Source: 'protocols/x509/src/x509.rs', lines 47:4-47:50
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.STREET : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 4#u8, 9#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::ORGANIZATION]
-    Source: 'protocols/x509/src/x509.rs', lines 48:4-48:56
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.ORGANIZATION : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 4#u8, 10#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::ORGANIZATIONAL_UNIT]
-    Source: 'protocols/x509/src/x509.rs', lines 49:4-49:63
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.ORGANIZATIONAL_UNIT : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 4#u8, 11#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::DOMAIN_COMPONENT]
-    Source: 'protocols/x509/src/x509.rs', lines 50:4-51:70
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.DOMAIN_COMPONENT : Slice Std.U8 :=
@@ -727,7 +727,7 @@ def x509.oid.DOMAIN_COMPONENT : Slice Std.U8 :=
       ])
 
 /-- [fictionet_proto_x509::x509::oid::USER_ID]
-    Source: 'protocols/x509/src/x509.rs', lines 52:4-52:93
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.USER_ID : Slice Std.U8 :=
@@ -737,7 +737,7 @@ def x509.oid.USER_ID : Slice Std.U8 :=
       ])
 
 /-- [fictionet_proto_x509::x509::oid::EMAIL_ADDRESS]
-    Source: 'protocols/x509/src/x509.rs', lines 53:4-53:93
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.EMAIL_ADDRESS : Slice Std.U8 :=
@@ -747,84 +747,84 @@ def x509.oid.EMAIL_ADDRESS : Slice Std.U8 :=
       ])
 
 /-- [fictionet_proto_x509::x509::oid::SUBJECT_KEY_IDENTIFIER]
-    Source: 'protocols/x509/src/x509.rs', lines 54:4-54:66
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.SUBJECT_KEY_IDENTIFIER : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 29#u8, 14#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::KEY_USAGE]
-    Source: 'protocols/x509/src/x509.rs', lines 55:4-55:53
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.KEY_USAGE : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 29#u8, 15#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::SUBJECT_ALT_NAME]
-    Source: 'protocols/x509/src/x509.rs', lines 56:4-56:71
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.SUBJECT_ALT_NAME : Slice Std.U8 :=
   Array.to_slice x509.SUBJECT_ALT_NAME_BYTES
 
 /-- [fictionet_proto_x509::x509::oid::ISSUER_ALT_NAME]
-    Source: 'protocols/x509/src/x509.rs', lines 57:4-57:59
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.ISSUER_ALT_NAME : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 29#u8, 18#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::BASIC_CONSTRAINTS]
-    Source: 'protocols/x509/src/x509.rs', lines 58:4-58:61
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.BASIC_CONSTRAINTS : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 29#u8, 19#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::CRL_NUMBER]
-    Source: 'protocols/x509/src/x509.rs', lines 59:4-59:54
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.CRL_NUMBER : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 29#u8, 20#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::REASON_CODE]
-    Source: 'protocols/x509/src/x509.rs', lines 60:4-60:55
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.REASON_CODE : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 29#u8, 21#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::CRL_DISTRIBUTION_POINTS]
-    Source: 'protocols/x509/src/x509.rs', lines 61:4-61:67
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.CRL_DISTRIBUTION_POINTS : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 29#u8, 31#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::CERTIFICATE_POLICIES]
-    Source: 'protocols/x509/src/x509.rs', lines 62:4-62:64
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.CERTIFICATE_POLICIES : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 29#u8, 32#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::AUTHORITY_KEY_IDENTIFIER]
-    Source: 'protocols/x509/src/x509.rs', lines 63:4-63:68
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.AUTHORITY_KEY_IDENTIFIER : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 29#u8, 35#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::EXTENDED_KEY_USAGE]
-    Source: 'protocols/x509/src/x509.rs', lines 64:4-64:62
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.EXTENDED_KEY_USAGE : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 85#u8, 29#u8, 37#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::AUTHORITY_INFO_ACCESS]
-    Source: 'protocols/x509/src/x509.rs', lines 65:4-65:95
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.AUTHORITY_INFO_ACCESS : Slice Std.U8 :=
@@ -832,7 +832,7 @@ def x509.oid.AUTHORITY_INFO_ACCESS : Slice Std.U8 :=
     (Array.make 8#usize [ 43#u8, 6#u8, 1#u8, 5#u8, 5#u8, 7#u8, 1#u8, 1#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::SERVER_AUTH]
-    Source: 'protocols/x509/src/x509.rs', lines 66:4-66:85
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.SERVER_AUTH : Slice Std.U8 :=
@@ -840,7 +840,7 @@ def x509.oid.SERVER_AUTH : Slice Std.U8 :=
     (Array.make 8#usize [ 43#u8, 6#u8, 1#u8, 5#u8, 5#u8, 7#u8, 3#u8, 1#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::CLIENT_AUTH]
-    Source: 'protocols/x509/src/x509.rs', lines 67:4-67:85
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.CLIENT_AUTH : Slice Std.U8 :=
@@ -848,7 +848,7 @@ def x509.oid.CLIENT_AUTH : Slice Std.U8 :=
     (Array.make 8#usize [ 43#u8, 6#u8, 1#u8, 5#u8, 5#u8, 7#u8, 3#u8, 2#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::CODE_SIGNING]
-    Source: 'protocols/x509/src/x509.rs', lines 68:4-68:86
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.CODE_SIGNING : Slice Std.U8 :=
@@ -856,7 +856,7 @@ def x509.oid.CODE_SIGNING : Slice Std.U8 :=
     (Array.make 8#usize [ 43#u8, 6#u8, 1#u8, 5#u8, 5#u8, 7#u8, 3#u8, 3#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::EMAIL_PROTECTION]
-    Source: 'protocols/x509/src/x509.rs', lines 69:4-69:90
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.EMAIL_PROTECTION : Slice Std.U8 :=
@@ -864,7 +864,7 @@ def x509.oid.EMAIL_PROTECTION : Slice Std.U8 :=
     (Array.make 8#usize [ 43#u8, 6#u8, 1#u8, 5#u8, 5#u8, 7#u8, 3#u8, 4#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::TIME_STAMPING]
-    Source: 'protocols/x509/src/x509.rs', lines 70:4-70:87
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.TIME_STAMPING : Slice Std.U8 :=
@@ -872,7 +872,7 @@ def x509.oid.TIME_STAMPING : Slice Std.U8 :=
     (Array.make 8#usize [ 43#u8, 6#u8, 1#u8, 5#u8, 5#u8, 7#u8, 3#u8, 8#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::OCSP_SIGNING]
-    Source: 'protocols/x509/src/x509.rs', lines 71:4-71:86
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.OCSP_SIGNING : Slice Std.U8 :=
@@ -880,7 +880,7 @@ def x509.oid.OCSP_SIGNING : Slice Std.U8 :=
     (Array.make 8#usize [ 43#u8, 6#u8, 1#u8, 5#u8, 5#u8, 7#u8, 3#u8, 9#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::OCSP]
-    Source: 'protocols/x509/src/x509.rs', lines 72:4-72:78
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.OCSP : Slice Std.U8 :=
@@ -888,7 +888,7 @@ def x509.oid.OCSP : Slice Std.U8 :=
     (Array.make 8#usize [ 43#u8, 6#u8, 1#u8, 5#u8, 5#u8, 7#u8, 48#u8, 1#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::CA_ISSUERS]
-    Source: 'protocols/x509/src/x509.rs', lines 73:4-73:84
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.CA_ISSUERS : Slice Std.U8 :=
@@ -896,7 +896,7 @@ def x509.oid.CA_ISSUERS : Slice Std.U8 :=
     (Array.make 8#usize [ 43#u8, 6#u8, 1#u8, 5#u8, 5#u8, 7#u8, 48#u8, 2#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::RSA_ENCRYPTION]
-    Source: 'protocols/x509/src/x509.rs', lines 74:4-74:94
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.RSA_ENCRYPTION : Slice Std.U8 :=
@@ -906,7 +906,7 @@ def x509.oid.RSA_ENCRYPTION : Slice Std.U8 :=
       ])
 
 /-- [fictionet_proto_x509::x509::oid::SHA256_WITH_RSA]
-    Source: 'protocols/x509/src/x509.rs', lines 75:4-75:95
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.SHA256_WITH_RSA : Slice Std.U8 :=
@@ -916,14 +916,14 @@ def x509.oid.SHA256_WITH_RSA : Slice Std.U8 :=
       ])
 
 /-- [fictionet_proto_x509::x509::oid::EC_PUBLIC_KEY]
-    Source: 'protocols/x509/src/x509.rs', lines 76:4-76:65
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.EC_PUBLIC_KEY : Slice Std.U8 :=
   Array.to_slice x509.EC_PUBLIC_KEY_BYTES
 
 /-- [fictionet_proto_x509::x509::oid::PRIME256V1]
-    Source: 'protocols/x509/src/x509.rs', lines 77:4-77:84
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.PRIME256V1 : Slice Std.U8 :=
@@ -933,34 +933,34 @@ def x509.oid.PRIME256V1 : Slice Std.U8 :=
       ])
 
 /-- [fictionet_proto_x509::x509::oid::SECP384R1]
-    Source: 'protocols/x509/src/x509.rs', lines 78:4-78:65
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.SECP384R1 : Slice Std.U8 :=
   Array.to_slice (Array.make 5#usize [ 43#u8, 129#u8, 4#u8, 0#u8, 34#u8 ])
 
 /-- [fictionet_proto_x509::x509::oid::ECDSA_WITH_SHA256]
-    Source: 'protocols/x509/src/x509.rs', lines 79:4-79:73
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.ECDSA_WITH_SHA256 : Slice Std.U8 :=
   Array.to_slice x509.ECDSA_WITH_SHA256_BYTES
 
 /-- [fictionet_proto_x509::x509::oid::ECDSA_WITH_SHA384]
-    Source: 'protocols/x509/src/x509.rs', lines 80:4-80:73
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.ECDSA_WITH_SHA384 : Slice Std.U8 :=
   Array.to_slice x509.ECDSA_WITH_SHA384_BYTES
 
 /-- [fictionet_proto_x509::x509::oid::ED25519]
-    Source: 'protocols/x509/src/x509.rs', lines 81:4-81:53
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.oid.ED25519 : Slice Std.U8 := Array.to_slice x509.ED25519_BYTES
 
 /-- [fictionet_proto_x509::x509::Error]
-    Source: 'protocols/x509/src/x509.rs', lines 85:0-95:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive x509.Error where
@@ -975,28 +975,28 @@ inductive x509.Error where
 | Pem : x509.Error
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Error}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 84:9-84:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Error.Insts.CoreCloneClone.clone
   (self : x509.Error) : Result x509.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Error}]
-    Source: 'protocols/x509/src/x509.rs', lines 84:9-84:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Error.Insts.CoreCloneClone : core.clone.Clone x509.Error := {
   clone := x509.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Error}]
-    Source: 'protocols/x509/src/x509.rs', lines 84:16-84:20 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Error.Insts.CoreMarkerCopy : core.marker.Copy x509.Error := {
   cloneInst := x509.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Error}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 84:22-84:27
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Error.Insts.CoreFmtDebug.fmt
   (self : x509.Error) (f : core.fmt.Formatter) :
@@ -1020,21 +1020,21 @@ def x509.Error.Insts.CoreFmtDebug.fmt
   | x509.Error.Pem => core.fmt.Formatter.write_str f (toStr "Pem")
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Error}]
-    Source: 'protocols/x509/src/x509.rs', lines 84:22-84:27 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Error.Insts.CoreFmtDebug : core.fmt.Debug x509.Error := {
   fmt := x509.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Error}]
-    Source: 'protocols/x509/src/x509.rs', lines 84:29-84:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Error := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Error}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 84:29-84:38
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Error.Insts.CoreCmpPartialEqError.eq
   (self : x509.Error) (other : x509.Error) : Result Bool := do
@@ -1067,7 +1067,7 @@ def x509.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Error}]
-    Source: 'protocols/x509/src/x509.rs', lines 84:29-84:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq x509.Error
   x509.Error := {
@@ -1077,14 +1077,14 @@ impl_def x509.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq x509.Error
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Error}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 84:40-84:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Error.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Error) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Error}]
-    Source: 'protocols/x509/src/x509.rs', lines 84:40-84:42 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Error.Insts.CoreCmpEq : core.cmp.Eq x509.Error := {
   partialEqInst := x509.Error.Insts.CoreCmpPartialEqError
@@ -1092,14 +1092,14 @@ def x509.Error.Insts.CoreCmpEq : core.cmp.Eq x509.Error := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_x509::x509::Error}::from]:
-    Source: 'protocols/x509/src/x509.rs', lines 98:4-100:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Error.Insts.CoreConvertFromError.from
   (error : fictionet_proto_asn1.asn1.Error) : Result x509.Error := do
   ok (x509.Error.Der error)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_x509::x509::Error}]
-    Source: 'protocols/x509/src/x509.rs', lines 97:0-101:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Error.Insts.CoreConvertFromError : core.convert.From x509.Error
   fictionet_proto_asn1.asn1.Error := {
@@ -1107,7 +1107,7 @@ def x509.Error.Insts.CoreConvertFromError : core.convert.From x509.Error
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_x509::x509::Error}::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Error,), fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_x509::x509::Error}::from}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 98:4-100:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def P.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   (state : fictionet_proto_asn1.asn1.Error → Result x509.Error)
@@ -1117,7 +1117,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   x509.Error.Insts.CoreConvertFromError.from args
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_x509::x509::Error}::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Error,), fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_x509::x509::Error}::from}]
-    Source: 'protocols/x509/src/x509.rs', lines 98:4-100:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleErrorError : core.ops.function.FnOnce
   (fictionet_proto_asn1.asn1.Error → Result x509.Error)
@@ -1126,7 +1126,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleErrorError : core.ops.function.FnOnce
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Display for fictionet_proto_x509::x509::Error}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 104:4-106:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Error.Insts.CoreFmtDisplay.fmt
   (self : x509.Error) (out : core.fmt.Formatter) :
@@ -1141,14 +1141,14 @@ def x509.Error.Insts.CoreFmtDisplay.fmt
   core.fmt.Formatter.write_fmt out a1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Display for fictionet_proto_x509::x509::Error}]
-    Source: 'protocols/x509/src/x509.rs', lines 103:0-107:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Error.Insts.CoreFmtDisplay : core.fmt.Display x509.Error := {
   fmt := x509.Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::error::Error for fictionet_proto_x509::x509::Error}]
-    Source: 'protocols/x509/src/x509.rs', lines 108:0-108:36 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Error.Insts.CoreErrorError : core.error.Error x509.Error := {
   fmtDebugInst := x509.Error.Insts.CoreFmtDebug
@@ -1156,7 +1156,7 @@ def x509.Error.Insts.CoreErrorError : core.error.Error x509.Error := {
 }
 
 /-- [fictionet_proto_x509::x509::Kind]
-    Source: 'protocols/x509/src/x509.rs', lines 112:0-158:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive x509.Kind where
@@ -1207,28 +1207,28 @@ inductive x509.Kind where
 | Raw : x509.Kind
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Kind}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 111:9-111:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Kind.Insts.CoreCloneClone.clone
   (self : x509.Kind) : Result x509.Kind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Kind}]
-    Source: 'protocols/x509/src/x509.rs', lines 111:9-111:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Kind.Insts.CoreCloneClone : core.clone.Clone x509.Kind := {
   clone := x509.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Kind}]
-    Source: 'protocols/x509/src/x509.rs', lines 111:16-111:20 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Kind.Insts.CoreMarkerCopy : core.marker.Copy x509.Kind := {
   cloneInst := x509.Kind.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Kind}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 111:22-111:27
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Kind.Insts.CoreFmtDebug.fmt
   (self : x509.Kind) (f : core.fmt.Formatter) :
@@ -1306,21 +1306,21 @@ def x509.Kind.Insts.CoreFmtDebug.fmt
   | x509.Kind.Raw => core.fmt.Formatter.write_str f (toStr "Raw")
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Kind}]
-    Source: 'protocols/x509/src/x509.rs', lines 111:22-111:27 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Kind.Insts.CoreFmtDebug : core.fmt.Debug x509.Kind := {
   fmt := x509.Kind.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Kind}]
-    Source: 'protocols/x509/src/x509.rs', lines 111:29-111:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Kind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Kind := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Kind> for fictionet_proto_x509::x509::Kind}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 111:29-111:38
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Kind.Insts.CoreCmpPartialEqKind.eq
   (self : x509.Kind) (other : x509.Kind) : Result Bool := do
@@ -1329,7 +1329,7 @@ def x509.Kind.Insts.CoreCmpPartialEqKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Kind> for fictionet_proto_x509::x509::Kind}]
-    Source: 'protocols/x509/src/x509.rs', lines 111:29-111:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq x509.Kind
   x509.Kind := {
@@ -1339,7 +1339,7 @@ impl_def x509.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq x509.Kind
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Kind}]
-    Source: 'protocols/x509/src/x509.rs', lines 111:40-111:42 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Kind.Insts.CoreCmpEq : core.cmp.Eq x509.Kind := {
   partialEqInst := x509.Kind.Insts.CoreCmpPartialEqKind
@@ -1348,7 +1348,7 @@ impl_def x509.Kind.Insts.CoreCmpEq : core.cmp.Eq x509.Kind := {
 }
 
 /-- [fictionet_proto_x509::x509::Event]
-    Source: 'protocols/x509/src/x509.rs', lines 162:0-179:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive x509.Event where
@@ -1367,28 +1367,28 @@ inductive x509.Event where
   x509.Event
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Event}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 229:4-231:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Event.Insts.CoreCloneClone.clone
   (self : x509.Event) : Result x509.Event := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Event}]
-    Source: 'protocols/x509/src/x509.rs', lines 228:0-232:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Event.Insts.CoreCloneClone : core.clone.Clone x509.Event := {
   clone := x509.Event.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Event}]
-    Source: 'protocols/x509/src/x509.rs', lines 161:9-161:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Event.Insts.CoreMarkerCopy : core.marker.Copy x509.Event := {
   cloneInst := x509.Event.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::debug_event]:
-    Source: 'protocols/x509/src/x509.rs', lines 185:0-227:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.debug_event
   (event : x509.Event) (out : core.fmt.Formatter) :
   Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
@@ -1595,7 +1595,7 @@ def x509.debug_event
       ok (r1, out1)
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Event}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 181:4-183:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Event.Insts.CoreFmtDebug.fmt
   (self : x509.Event) (out : core.fmt.Formatter) :
@@ -1604,14 +1604,14 @@ def x509.Event.Insts.CoreFmtDebug.fmt
   x509.debug_event self out
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Event}]
-    Source: 'protocols/x509/src/x509.rs', lines 180:0-184:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Event.Insts.CoreFmtDebug : core.fmt.Debug x509.Event := {
   fmt := x509.Event.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Event> for fictionet_proto_x509::x509::Event}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 234:4-283:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Event.Insts.CoreCmpPartialEqEvent.eq
   (self : x509.Event) (other : x509.Event) : Result Bool := do
@@ -1674,7 +1674,7 @@ def x509.Event.Insts.CoreCmpPartialEqEvent.eq
       else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Event> for fictionet_proto_x509::x509::Event}]
-    Source: 'protocols/x509/src/x509.rs', lines 233:0-284:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq x509.Event
   x509.Event := {
@@ -1684,7 +1684,7 @@ impl_def x509.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq x509.Event
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Event}]
-    Source: 'protocols/x509/src/x509.rs', lines 285:0-285:20 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Event.Insts.CoreCmpEq : core.cmp.Eq x509.Event := {
   partialEqInst := x509.Event.Insts.CoreCmpPartialEqEvent
@@ -1693,7 +1693,7 @@ impl_def x509.Event.Insts.CoreCmpEq : core.cmp.Eq x509.Event := {
 }
 
 /-- [fictionet_proto_x509::x509::Certificate]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Certificate where
   tbs : fictionet_codec.parse.Span
@@ -1701,14 +1701,14 @@ structure x509.Certificate where
   signature : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Certificate}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Certificate.Insts.CoreCloneClone.clone
   (self : x509.Certificate) : Result x509.Certificate := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Certificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Certificate.Insts.CoreCloneClone : core.clone.Clone x509.Certificate
   := {
@@ -1716,7 +1716,7 @@ def x509.Certificate.Insts.CoreCloneClone : core.clone.Clone x509.Certificate
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Certificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Certificate.Insts.CoreMarkerCopy : core.marker.Copy x509.Certificate
   := {
@@ -1724,7 +1724,7 @@ def x509.Certificate.Insts.CoreMarkerCopy : core.marker.Copy x509.Certificate
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Certificate}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Certificate.Insts.CoreFmtDebug.fmt
   (self : x509.Certificate) (f : core.fmt.Formatter) :
@@ -1741,21 +1741,21 @@ def x509.Certificate.Insts.CoreFmtDebug.fmt
     "tbs") dyn (toStr "signature_algorithm") dyn1 (toStr "signature") dyn2
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Certificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Certificate.Insts.CoreFmtDebug : core.fmt.Debug x509.Certificate := {
   fmt := x509.Certificate.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Certificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Certificate.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Certificate := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Certificate> for fictionet_proto_x509::x509::Certificate}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Certificate.Insts.CoreCmpPartialEqCertificate.eq
   (self : x509.Certificate) (other : x509.Certificate) : Result Bool := do
@@ -1774,7 +1774,7 @@ def x509.Certificate.Insts.CoreCmpPartialEqCertificate.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Certificate> for fictionet_proto_x509::x509::Certificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Certificate.Insts.CoreCmpPartialEqCertificate :
   core.cmp.PartialEq x509.Certificate x509.Certificate := {
@@ -1784,14 +1784,14 @@ impl_def x509.Certificate.Insts.CoreCmpPartialEqCertificate :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Certificate}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Certificate.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Certificate) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Certificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Certificate.Insts.CoreCmpEq : core.cmp.Eq x509.Certificate := {
   partialEqInst := x509.Certificate.Insts.CoreCmpPartialEqCertificate
@@ -1799,7 +1799,7 @@ def x509.Certificate.Insts.CoreCmpEq : core.cmp.Eq x509.Certificate := {
 }
 
 /-- [fictionet_proto_x509::x509::Frame]
-    Source: 'protocols/x509/src/x509.rs', lines 2651:0-2662:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 structure x509.Frame where
   out : Option (core.result.Result (x509.Kind × Std.Usize) x509.Error)
   kind : x509.Kind
@@ -1813,7 +1813,7 @@ structure x509.Frame where
   flags : Std.U8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::EMPTY]
-    Source: 'protocols/x509/src/x509.rs', lines 2870:4-2881:6 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.Frame.EMPTY : Result x509.Frame :=
   do
@@ -1834,21 +1834,21 @@ def x509.Frame.EMPTY : Result x509.Frame :=
     }
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Frame}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 2650:9-2650:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Frame.Insts.CoreCloneClone.clone
   (self : x509.Frame) : Result x509.Frame := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Frame}]
-    Source: 'protocols/x509/src/x509.rs', lines 2650:9-2650:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.Insts.CoreCloneClone : core.clone.Clone x509.Frame := {
   clone := x509.Frame.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_x509::x509::Get]
-    Source: 'protocols/x509/src/x509.rs', lines 1220:0-1245:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Get where
   root : x509.Kind
@@ -1878,7 +1878,7 @@ structure x509.Get where
   year : Std.U32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::new]:
-    Source: 'protocols/x509/src/x509.rs', lines 1330:4-1357:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.new (root : x509.Kind) : Result x509.Get := do
   let v ←
     fictionet_proto_asn1.asn1.Value.new 4294967295#u32 false
@@ -1916,13 +1916,13 @@ def x509.Get.new (root : x509.Kind) : Result x509.Get := do
     }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Certificate}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Certificate.parser : Result x509.Get := do
   x509.Get.new x509.Kind.Certificate
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Certificate}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Certificate.found
   (event : x509.Event) : Result (Option x509.Certificate) := do
@@ -2010,12 +2010,12 @@ def x509.Certificate.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#3}]
-    Source: 'protocols/x509/src/x509.rs', lines 2188:44-2191:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.new.closure_3 := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#3}<'a, '_1, '_2>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2188:44-2191:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Put.new.closure_3.Insts.CoreOpsFunctionFnOnceTupleShared1SpanSpan.call_once
   (c : x509.Put.new.closure_3) (tupled_args : fictionet_codec.parse.Span) :
@@ -2024,7 +2024,7 @@ def
   ok tupled_args
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#3}<'a, '_1, '_2>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2188:44-2191:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.new.closure_3.Insts.CoreOpsFunctionFnOnceTupleShared1SpanSpan :
   core.ops.function.FnOnce x509.Put.new.closure_3 fictionet_codec.parse.Span
@@ -2034,18 +2034,18 @@ def x509.Put.new.closure_3.Insts.CoreOpsFunctionFnOnceTupleShared1SpanSpan :
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}]
-    Source: 'protocols/x509/src/x509.rs', lines 2175:19-2175:71 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Put.new.closure_2 :=
   Slice Std.U8 × Slice Std.U8 × Array fictionet_codec.parse.Span 10#usize ×
   Std.Usize
 
 /-- [fictionet_proto_x509::x509::held_byte::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 1964:40-1964:71 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.held_byte.closure := Unit
 
 /-- [fictionet_proto_x509::x509::held_byte::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), (usize, usize)> for fictionet_proto_x509::x509::held_byte::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1964:40-1964:71 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.held_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanPairUsizeUsize.call_once
   (c : x509.held_byte.closure) (tupled_args : fictionet_codec.parse.Span) :
@@ -2055,7 +2055,7 @@ def
   ok (tupled_args.start, i)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::held_byte::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), (usize, usize)> for fictionet_proto_x509::x509::held_byte::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1964:40-1964:71 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def
   x509.held_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanPairUsizeUsize
@@ -2066,7 +2066,7 @@ def
 }
 
 /-- [fictionet_proto_x509::x509::held_byte]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 1963:4-1980:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.held_byte_loop
   (source : Slice Std.U8) (parts : Slice fictionet_codec.parse.Span)
@@ -2116,7 +2116,7 @@ def x509.held_byte_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::held_byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 1950:0-1982:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.held_byte
   (head : Slice Std.U8) (source : Slice Std.U8)
   (parts : Slice fictionet_codec.parse.Span) (count : Std.Usize)
@@ -2140,7 +2140,7 @@ def x509.held_byte
   | some _ => ok o
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}::call]:
-    Source: 'protocols/x509/src/x509.rs', lines 2175:19-2175:71 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call
   (c : x509.Put.new.closure_2) (tupled_args : Std.Usize) :
   Result (Option Std.U8)
@@ -2150,7 +2150,7 @@ def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call
   x509.held_byte s s1 s2 i tupled_args
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}::call_mut]:
-    Source: 'protocols/x509/src/x509.rs', lines 2175:19-2175:71 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Put.new.closure_2.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8.call_mut
   (state : x509.Put.new.closure_2) (args : Std.Usize) :
@@ -2162,7 +2162,7 @@ def
   ok (o, state)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2175:19-2175:71 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Put.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
   (c : x509.Put.new.closure_2) (i : Std.Usize) : Result (Option Std.U8) := do
@@ -2172,7 +2172,7 @@ def
   ok o
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2175:19-2175:71 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8 :
   core.ops.function.FnOnce x509.Put.new.closure_2 Std.Usize (Option Std.U8)
@@ -2182,7 +2182,7 @@ def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8 :
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2175:19-2175:71 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8 :
   core.ops.function.FnMut x509.Put.new.closure_2 Std.Usize (Option Std.U8) := {
@@ -2193,7 +2193,7 @@ def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8 :
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2175:19-2175:71 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnTupleUsizeOptionU8 :
   core.ops.function.Fn x509.Put.new.closure_2 Std.Usize (Option Std.U8) := {
@@ -2203,12 +2203,12 @@ def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnTupleUsizeOptionU8 :
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#1}]
-    Source: 'protocols/x509/src/x509.rs', lines 2153:51-2153:68 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.new.closure_1 := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), usize> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#1}<'a, '_1, '_2>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2153:51-2153:68 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize.call_once
   (c : x509.Put.new.closure_1) (tupled_args : fictionet_codec.parse.Span) :
@@ -2217,7 +2217,7 @@ def
   fictionet_codec.parse.Span.len tupled_args
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), usize> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#1}<'a, '_1, '_2>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2153:51-2153:68 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize :
   core.ops.function.FnOnce x509.Put.new.closure_1 fictionet_codec.parse.Span
@@ -2227,12 +2227,12 @@ def x509.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize :
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 2144:29-2144:84 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.new.closure := Std.Usize
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2144:29-2144:84 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1SpanBool.call_once
   (c : x509.Put.new.closure) (tupled_args : fictionet_codec.parse.Span) :
@@ -2243,7 +2243,7 @@ def
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2144:29-2144:84 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1SpanBool :
   core.ops.function.FnOnce x509.Put.new.closure fictionet_codec.parse.Span Bool
@@ -2253,7 +2253,7 @@ def x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1SpanBool :
 }
 
 /-- [fictionet_proto_x509::x509::Put]
-    Source: 'protocols/x509/src/x509.rs', lines 2107:0-2114:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Put where
   header : fictionet_proto_asn1.asn1.PutHeader
@@ -2264,7 +2264,7 @@ structure x509.Put where
   offset : Std.Usize
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::Event, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Get}::end]:
-    Source: 'protocols/x509/src/x509.rs', lines 2095:4-2097:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.Fictionet_codecParseParseEventError.end
   (self : x509.Get) :
@@ -2279,12 +2279,12 @@ def x509.Get.Insts.Fictionet_codecParseParseEventError.end
   ok (r1, { self with der := v })
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#3}]
-    Source: 'protocols/x509/src/x509.rs', lines 2992:37-2992:97 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.complete.closure_3 := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#3}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2992:37-2992:97 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Frame.complete.closure_3.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool.call_once
   (c : x509.Frame.complete.closure_3)
@@ -2296,7 +2296,7 @@ def
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#3}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2992:37-2992:97 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def
   x509.Frame.complete.closure_3.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool
@@ -2307,12 +2307,12 @@ def
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#2}]
-    Source: 'protocols/x509/src/x509.rs', lines 2988:33-2988:93 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.complete.closure_2 := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#2}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2988:33-2988:93 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Frame.complete.closure_2.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool.call_once
   (c : x509.Frame.complete.closure_2)
@@ -2324,7 +2324,7 @@ def
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#2}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2988:33-2988:93 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def
   x509.Frame.complete.closure_2.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool
@@ -2335,12 +2335,12 @@ def
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#1}]
-    Source: 'protocols/x509/src/x509.rs', lines 2983:37-2983:97 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.complete.closure_1 := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#1}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2983:37-2983:97 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Frame.complete.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool.call_once
   (c : x509.Frame.complete.closure_1)
@@ -2352,7 +2352,7 @@ def
   else ok (tupled_args.end != fictionet_codec.parse.Span.EMPTY.end)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure#1}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2983:37-2983:97 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def
   x509.Frame.complete.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool
@@ -2363,12 +2363,12 @@ def
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 2979:33-2979:93 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.complete.closure := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2979:33-2979:93 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Frame.complete.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool.call_once
   (c : x509.Frame.complete.closure) (tupled_args : fictionet_codec.parse.Span)
@@ -2380,7 +2380,7 @@ def
   else ok (tupled_args.end != fictionet_codec.parse.Span.EMPTY.end)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2979:33-2979:93 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.complete.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool
   : core.ops.function.FnOnce x509.Frame.complete.closure
@@ -2390,7 +2390,7 @@ def x509.Frame.complete.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete]:
-    Source: 'protocols/x509/src/x509.rs', lines 2950:4-2996:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Frame.complete (self : x509.Frame) : Result Bool := do
   match self.kind with
   | x509.Kind.Certificate => ok (self.next = 3#usize)
@@ -2483,7 +2483,7 @@ def x509.Frame.complete (self : x509.Frame) : Result Bool := do
   | x509.Kind.Raw => ok true
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::finish]:
-    Source: 'protocols/x509/src/x509.rs', lines 2998:4-3031:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Frame.finish
   (self : x509.Frame) :
   Result ((core.result.Result Unit x509.Error) × x509.Frame)
@@ -2564,7 +2564,7 @@ def x509.Frame.finish
   else ok (core.result.Result.Err x509.Error.Shape, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::child]:
-    Source: 'protocols/x509/src/x509.rs', lines 2665:4-2689:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Frame.child
   (self : x509.Frame) (frame : x509.Frame) :
   Result ((core.result.Result Unit x509.Error) × x509.Frame)
@@ -3186,7 +3186,7 @@ def x509.Frame.child
       ok (core.result.Result.Ok (), { self with fields := a })
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::note_critical_alt_names]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 1897:8-1907:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Get.note_critical_alt_names_loop
   (self : x509.Get) (depth : Std.Usize) (index : Std.Usize)
@@ -3231,7 +3231,7 @@ def x509.Get.note_critical_alt_names_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::note_critical_alt_names]:
-    Source: 'protocols/x509/src/x509.rs', lines 1888:4-1909:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.note_critical_alt_names
   (self : x509.Get) (frame : x509.Frame) (depth : Std.Usize) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
@@ -3250,7 +3250,7 @@ def x509.Get.note_critical_alt_names
         (core.result.Result.Ok ())
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::keep_algorithm]:
-    Source: 'protocols/x509/src/x509.rs', lines 1866:4-1886:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.keep_algorithm
   (self : x509.Get) (frame : x509.Frame) (parent_kind : x509.Kind) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
@@ -3601,7 +3601,7 @@ def x509.Get.keep_algorithm
   | x509.Kind.Raw => ok (core.result.Result.Ok (), self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::ascii_name_check]:
-    Source: 'protocols/x509/src/x509.rs', lines 1830:4-1835:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.ascii_name_check
   (self : x509.Get) : Result (core.result.Result Unit x509.Error) := do
   if (self.length = 0#usize) || (¬ self.ascii)
@@ -3609,7 +3609,7 @@ def x509.Get.ascii_name_check
   else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::general_name_check]:
-    Source: 'protocols/x509/src/x509.rs', lines 1798:4-1829:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.general_name_check
   (self : x509.Get) (frame : x509.Frame) :
   Result (core.result.Result Unit x509.Error)
@@ -3654,7 +3654,7 @@ def x509.Get.general_name_check
   | _ => ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::bits_check]:
-    Source: 'protocols/x509/src/x509.rs', lines 1762:4-1797:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.bits_check
   (self : x509.Get) (frame : x509.Frame) :
   Result (core.result.Result Unit x509.Error)
@@ -3704,7 +3704,7 @@ def x509.Get.bits_check
                     else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::time_check]:
-    Source: 'protocols/x509/src/x509.rs', lines 1750:4-1761:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.time_check
   (self : x509.Get) (frame : x509.Frame) :
   Result (core.result.Result Unit x509.Error)
@@ -3726,7 +3726,7 @@ def x509.Get.time_check
       else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::integer_check]:
-    Source: 'protocols/x509/src/x509.rs', lines 1731:4-1749:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.integer_check
   (self : x509.Get) (frame : x509.Frame) (p : Option x509.Kind) :
   Result (core.result.Result Unit x509.Error)
@@ -3757,7 +3757,7 @@ def x509.Get.integer_check
         else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::boolean_check]:
-    Source: 'protocols/x509/src/x509.rs', lines 1716:4-1730:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.boolean_check
   (self : x509.Get) (p : Option x509.Kind) (parent_index : Option Std.Usize) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
@@ -3854,7 +3854,7 @@ def x509.Get.boolean_check
         ok (r1, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::keep_extension_id]:
-    Source: 'protocols/x509/src/x509.rs', lines 1707:4-1715:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.keep_extension_id
   (self : x509.Get) (body : fictionet_codec.parse.Span) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
@@ -3887,7 +3887,7 @@ def x509.Get.keep_extension_id
       ok (r1, { self with ids := a })
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::is_oid]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 1589:8-1598:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Get.is_oid_loop
   {N : Std.Usize} (bytes : Array Std.U8 N) (number : Option Std.U128)
@@ -3917,7 +3917,7 @@ def x509.Get.is_oid_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::is_oid]:
-    Source: 'protocols/x509/src/x509.rs', lines 1586:4-1600:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.is_oid
   {N : Std.Usize} (length : Std.Usize) (value : Option Std.U128)
   (bytes : Array Std.U8 N) :
@@ -3933,7 +3933,7 @@ def x509.Get.is_oid
   else ok false
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::signature_flags]:
-    Source: 'protocols/x509/src/x509.rs', lines 1691:4-1705:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.signature_flags (self : x509.Get) : Result Std.U8 := do
   let b ← x509.Get.is_oid self.length self.number x509.ED25519_BYTES
   if b
@@ -3956,7 +3956,7 @@ def x509.Get.signature_flags (self : x509.Get) : Result Std.U8 := do
         else ok 0#u8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::oid_check]:
-    Source: 'protocols/x509/src/x509.rs', lines 1664:4-1689:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.oid_check
   (self : x509.Get) (frame : x509.Frame) (p : Option x509.Kind)
   (parent_index : Option Std.Usize) :
@@ -4067,7 +4067,7 @@ def x509.Get.oid_check
   else ok (core.result.Result.Ok (), self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::version_check]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 1644:8-1661:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Get.version_check_loop
   (a : Array x509.Frame 33#usize) (i : Std.Usize) (i1 : Std.U8)
@@ -4129,7 +4129,7 @@ def x509.Get.version_check_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::version_check]:
-    Source: 'protocols/x509/src/x509.rs', lines 1631:4-1663:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.version_check
   (self : x509.Get) (p : Option x509.Kind) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
@@ -4153,12 +4153,12 @@ def x509.Get.version_check
         ok (result, { self with frames := a })
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 1604:53-1604:69 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.primitive_check.closure := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{impl core::ops::function::FnOnce<((fictionet_proto_x509::x509::Kind, usize),), fictionet_proto_x509::x509::Kind> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{closure}}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1604:53-1604:69 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Get.primitive_check.closure.Insts.CoreOpsFunctionFnOnceTuplePairKindUsizeKind.call_once
   (c : x509.Get.primitive_check.closure)
@@ -4169,7 +4169,7 @@ def
   ok kind
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{impl core::ops::function::FnOnce<((fictionet_proto_x509::x509::Kind, usize),), fictionet_proto_x509::x509::Kind> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{closure}}]
-    Source: 'protocols/x509/src/x509.rs', lines 1604:53-1604:69 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def
   x509.Get.primitive_check.closure.Insts.CoreOpsFunctionFnOnceTuplePairKindUsizeKind
@@ -4180,7 +4180,7 @@ def
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::kind_and_slot]:
-    Source: 'protocols/x509/src/x509.rs', lines 1389:4-1392:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.kind_and_slot
   (self : x509.Get) (index : Option Std.Usize) :
   Result (Option (x509.Kind × Std.Usize))
@@ -4204,7 +4204,7 @@ def x509.Get.kind_and_slot
       (x509.Kind × Std.Usize) residual
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check]:
-    Source: 'protocols/x509/src/x509.rs', lines 1601:4-1630:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.primitive_check
   (self : x509.Get) (frame : x509.Frame) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
@@ -4299,7 +4299,7 @@ def x509.Get.primitive_check
   | x509.Kind.Raw => ok (core.result.Result.Ok (), self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::contents_check]:
-    Source: 'protocols/x509/src/x509.rs', lines 1859:4-1864:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.contents_check
   (self : x509.Get) (frame : x509.Frame) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
@@ -4309,7 +4309,7 @@ def x509.Get.contents_check
   else x509.Get.primitive_check self frame
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::close]:
-    Source: 'protocols/x509/src/x509.rs', lines 1836:4-1858:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.close
   (self : x509.Get) (depth : Std.Usize) :
   Result ((core.result.Result x509.Frame x509.Error) × x509.Get)
@@ -4415,12 +4415,12 @@ def x509.Get.close
       ok (r1, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::year_byte::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 1582:22-1582:77 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.year_byte.closure := Std.U8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::year_byte::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::year_byte::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1582:22-1582:77 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Get.year_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32.call_once
   (c : x509.Get.year_byte.closure) (tupled_args : Std.U32) :
@@ -4431,7 +4431,7 @@ def
   ok (U32.checked_add tupled_args i1)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::year_byte::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::year_byte::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1582:22-1582:77 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.year_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32 :
   core.ops.function.FnOnce x509.Get.year_byte.closure Std.U32 (Option Std.U32)
@@ -4441,7 +4441,7 @@ def x509.Get.year_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32 :
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::year_byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 1572:4-1585:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.year_byte
   (self : x509.Get) (byte : Std.U8) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
@@ -4470,7 +4470,7 @@ def x509.Get.year_byte
     else ok (core.result.Result.Err x509.Error.Value, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::bits_byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 1563:4-1570:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.bits_byte
   (self : x509.Get) (byte : Std.U8) : Result x509.Get := do
   let b ←
@@ -4489,7 +4489,7 @@ def x509.Get.bits_byte
   else ok { self with nonzero := b }
 
 /-- [fictionet_proto_x509::x509::uri_scheme_state]:
-    Source: 'protocols/x509/src/x509.rs', lines 3049:0-3055:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.uri_scheme_state (byte : Std.U8) : Result Std.U8 := do
   if byte = 58#u8
   then ok 2#u8
@@ -4506,7 +4506,7 @@ def x509.uri_scheme_state (byte : Std.U8) : Result Std.U8 := do
     else ok 4#u8
 
 /-- [fictionet_proto_x509::x509::uri_state]:
-    Source: 'protocols/x509/src/x509.rs', lines 3040:0-3047:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.uri_state (uri : Std.U8) (byte : Std.U8) : Result Std.U8 := do
   match uri with
   | 0#uscalar =>
@@ -4520,12 +4520,12 @@ def x509.uri_state (uri : Std.U8) (byte : Std.U8) : Result Std.U8 := do
   | _ => ok 4#u8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::registered_id_byte::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 1554:22-1554:63 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.registered_id_byte.closure := Std.U8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::registered_id_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::registered_id_byte::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1554:22-1554:63 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Get.registered_id_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
   (c : x509.Get.registered_id_byte.closure) (tupled_args : Std.U128) :
@@ -4536,7 +4536,7 @@ def
   ok (U128.checked_add tupled_args i1)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::registered_id_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::registered_id_byte::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1554:22-1554:63 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def
   x509.Get.registered_id_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
@@ -4547,7 +4547,7 @@ def
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::registered_id_byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 1544:4-1561:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.registered_id_byte
   (self : x509.Get) (byte : Std.U8) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
@@ -4582,7 +4582,7 @@ def x509.Get.registered_id_byte
         ok (r1, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::general_name_byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 1531:4-1542:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.general_name_byte
   (self : x509.Get) (number : Std.U32) (byte : Std.U8) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
@@ -4603,7 +4603,7 @@ def x509.Get.general_name_byte
   | _ => ok (core.result.Result.Ok (), self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::keep_byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 1522:4-1530:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.keep_byte
   (self : x509.Get) (byte : Std.U8) : Result x509.Get := do
   let i ← if self.length = 0#usize
@@ -4614,12 +4614,12 @@ def x509.Get.keep_byte
   else ok { self with first := i, last := byte }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte::{closure#1}]
-    Source: 'protocols/x509/src/x509.rs', lines 1511:30-1511:65 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.advance_byte.closure_1 := Std.U8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte::{closure#1}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1511:30-1511:65 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Get.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
   (c : x509.Get.advance_byte.closure_1) (tupled_args : Std.U128) :
@@ -4629,7 +4629,7 @@ def
   ok (U128.checked_add tupled_args i)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte::{closure#1}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1511:30-1511:65 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def
   x509.Get.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
@@ -4640,12 +4640,12 @@ def
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 1510:30-1510:52 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.advance_byte.closure := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1510:30-1510:52 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Get.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
   (c : x509.Get.advance_byte.closure) (tupled_args : Std.U128) :
@@ -4654,7 +4654,7 @@ def
   ok (U128.checked_mul tupled_args 256#u128)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte::{closure}}]
-    Source: 'protocols/x509/src/x509.rs', lines 1510:30-1510:52 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def
   x509.Get.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
@@ -4665,7 +4665,7 @@ def
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 1499:4-1520:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.advance_byte
   (self : x509.Get) (byte : Std.U8) :
   Result ((core.result.Result x509.Kind x509.Error) × x509.Get)
@@ -5311,7 +5311,7 @@ def x509.Get.advance_byte
     ok (r1, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Kind}::name]:
-    Source: 'protocols/x509/src/x509.rs', lines 3088:4-3137:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Kind.name (self : x509.Kind) : Result Str := do
   match self with
   | x509.Kind.Certificate => ok (toStr "certificate")
@@ -5361,7 +5361,7 @@ def x509.Kind.name (self : x509.Kind) : Result Str := do
   | x509.Kind.Raw => ok (toStr "raw value")
 
 /-- [fictionet_proto_x509::x509::max_length]:
-    Source: 'protocols/x509/src/x509.rs', lines 3057:0-3062:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.max_length (kind : x509.Kind) : Result Std.Usize := do
   match kind with
   | x509.Kind.Certificate => x509.MAX_CERT
@@ -5411,7 +5411,7 @@ def x509.max_length (kind : x509.Kind) : Result Std.Usize := do
   | x509.Kind.Raw => x509.MAX_CRL
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::field_name]:
-    Source: 'protocols/x509/src/x509.rs', lines 2883:4-2932:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Frame.field_name
   (parent : x509.Kind) (slot : Std.Usize) (kind : x509.Kind) : Result Str := do
   match slot.val with
@@ -5888,12 +5888,12 @@ def x509.Frame.field_name
   | _ => x509.Kind.name kind
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 1427:21-1427:54 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.open_extensions.closure := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_x509::x509::Frame,), (fictionet_proto_x509::x509::Kind, u8)> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1427:21-1427:54 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Get.open_extensions.closure.Insts.CoreOpsFunctionFnOnceTupleShared0FramePairKindU8.call_once
   (c : x509.Get.open_extensions.closure) (tupled_args : x509.Frame) :
@@ -5902,7 +5902,7 @@ def
   ok (tupled_args.kind, tupled_args.flags)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_x509::x509::Frame,), (fictionet_proto_x509::x509::Kind, u8)> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1427:21-1427:54 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def
   x509.Get.open_extensions.closure.Insts.CoreOpsFunctionFnOnceTupleShared0FramePairKindU8
@@ -5913,7 +5913,7 @@ def
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 1423:8-1434:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Get.open_extensions_loop
   (a : Array x509.Frame 33#usize) (depth : Std.Usize) (index : Std.Usize)
@@ -5996,7 +5996,7 @@ def x509.Get.open_extensions_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions]:
-    Source: 'protocols/x509/src/x509.rs', lines 1416:4-1436:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.open_extensions
   (self : x509.Get) (kind : x509.Kind) (depth : Std.Usize) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
@@ -6013,7 +6013,7 @@ def x509.Get.open_extensions
     ok (result, { self with id_count := 0#usize })
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check_issuer_name]:
-    Source: 'protocols/x509/src/x509.rs', lines 1394:4-1414:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.check_issuer_name
   (self : x509.Get) (kind : x509.Kind) (tag : fictionet_proto_asn1.asn1.Tag)
   (parent : Option (x509.Kind × Std.Usize)) (depth : Std.Usize) :
@@ -6097,7 +6097,7 @@ def x509.Get.check_issuer_name
       | x509.Kind.Raw => ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_x509::x509::is_time]:
-    Source: 'protocols/x509/src/x509.rs', lines 3034:0-3036:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.is_time (tag : fictionet_proto_asn1.asn1.Tag) : Result Bool := do
   match tag.class with
   | fictionet_proto_asn1.asn1.Class.Universal =>
@@ -6113,7 +6113,7 @@ def x509.is_time (tag : fictionet_proto_asn1.asn1.Tag) : Result Bool := do
   | fictionet_proto_asn1.asn1.Class.Private => ok false
 
 /-- [fictionet_proto_x509::x509::accepts]:
-    Source: 'protocols/x509/src/x509.rs', lines 3063:0-3085:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.accepts
   (kind : x509.Kind) (tag : fictionet_proto_asn1.asn1.Tag) (implicit : Bool) :
   Result Bool
@@ -6268,7 +6268,7 @@ def x509.accepts
     | x509.Kind.Raw => ok true
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_core::Source<core::result::Result<(fictionet_proto_x509::x509::Kind, usize), fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::Frame}::next]:
-    Source: 'protocols/x509/src/x509.rs', lines 439:4-441:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Frame.Insts.Fictionet_coreSourceResultPairKindUsizeError.next
   (self : x509.Frame) :
@@ -6279,12 +6279,12 @@ def x509.Frame.Insts.Fictionet_coreSourceResultPairKindUsizeError.next
   ok (o, { self with out := o1 })
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::item::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 2944:32-2944:44 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.item.closure := fictionet_proto_asn1.asn1.Tag
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::item::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::item::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2944:32-2944:44 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Frame.item.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
   (c : x509.Frame.item.closure) (tupled_args : fictionet_proto_asn1.asn1.Tag) :
   Result Bool
@@ -6293,7 +6293,7 @@ def x509.Frame.item.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
     fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag tupled_args c
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::item::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::item::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2944:32-2944:44 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.item.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool :
   core.ops.function.FnOnce x509.Frame.item.closure
@@ -6303,7 +6303,7 @@ def x509.Frame.item.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool :
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::item]:
-    Source: 'protocols/x509/src/x509.rs', lines 2934:4-2948:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Frame.item
   (self : x509.Frame) (tag : fictionet_proto_asn1.asn1.Tag) (kind : x509.Kind)
   (required : Option fictionet_proto_asn1.asn1.Tag) (limit : Std.Usize) :
@@ -6326,12 +6326,12 @@ def x509.Frame.item
       else ok (core.result.Result.Err x509.Error.Shape)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure#1}::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 2696:36-2696:48 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.select.closure_1.closure := fictionet_proto_asn1.asn1.Tag
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure#1}::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure#1}::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2696:36-2696:48 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Frame.select.closure_1.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
   (c : x509.Frame.select.closure_1.closure)
@@ -6342,7 +6342,7 @@ def
     fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag tupled_args c
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure#1}::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure#1}::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2696:36-2696:48 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.select.closure_1.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
   : core.ops.function.FnOnce x509.Frame.select.closure_1.closure
@@ -6352,12 +6352,12 @@ def x509.Frame.select.closure_1.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure#1}]
-    Source: 'protocols/x509/src/x509.rs', lines 2695:20-2700:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.select.closure_1 := fictionet_proto_asn1.asn1.Tag
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{impl core::ops::function::Fn<(usize, fictionet_proto_x509::x509::Kind, core::option::Option<fictionet_proto_asn1::asn1::Tag>), core::result::Result<(fictionet_proto_x509::x509::Kind, usize), fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure#1}<'_0>}::call]:
-    Source: 'protocols/x509/src/x509.rs', lines 2695:20-2700:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
   (c : x509.Frame.select.closure_1)
@@ -6380,12 +6380,12 @@ def
     else ok (core.result.Result.Err x509.Error.Shape)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 2694:22-2694:58 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.select.closure := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{impl core::ops::function::Fn<(u32,), fictionet_proto_asn1::asn1::Tag> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure}}::call]:
-    Source: 'protocols/x509/src/x509.rs', lines 2694:22-2694:58 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
   (c : x509.Frame.select.closure) (tupled_args : Std.U32) :
   Result fictionet_proto_asn1.asn1.Tag
@@ -6394,7 +6394,7 @@ def x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
   fictionet_proto_asn1.asn1.Tag.as_constructed t
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select]:
-    Source: 'protocols/x509/src/x509.rs', lines 2691:4-2861:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Frame.select
   (self : x509.Frame) (tag : fictionet_proto_asn1.asn1.Tag) :
   Result (core.result.Result (x509.Kind × Std.Usize) x509.Error)
@@ -7131,7 +7131,7 @@ def x509.Frame.select
     x509.Frame.item self tag x509.Kind.Raw none i
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::field]:
-    Source: 'protocols/x509/src/x509.rs', lines 2863:4-2868:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Frame.field
   (self : x509.Frame) (tag : fictionet_proto_asn1.asn1.Tag) :
   Result ((core.result.Result (x509.Kind × Std.Usize) x509.Error) ×
@@ -7172,7 +7172,7 @@ def x509.Frame.field
     ok (r1, self)
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_x509::x509::Frame}::step]:
-    Source: 'protocols/x509/src/x509.rs', lines 428:4-436:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Frame.Insts.Fictionet_coreSMTag.step
   {I : Type _} (fictionet_coreSourceITagInst : fictionet_core.Source I
@@ -7197,7 +7197,7 @@ def x509.Frame.Insts.Fictionet_coreSMTag.step
       ok (o1, self, inputs1)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::child]:
-    Source: 'protocols/x509/src/x509.rs', lines 1376:4-1388:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.child
   (self : x509.Get) (parent_index : Option Std.Usize)
   (tag : fictionet_proto_asn1.asn1.Tag) :
@@ -7246,7 +7246,7 @@ def x509.Get.child
         ok (val, { self with frames := a })
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open]:
-    Source: 'protocols/x509/src/x509.rs', lines 1437:4-1498:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.open
   (self : x509.Get) (header : fictionet_proto_asn1.asn1.Header)
   (span : fictionet_codec.parse.Span) (depth : Std.Usize) :
@@ -7387,7 +7387,7 @@ def x509.Get.open
       ok (core.result.Result.Err x509.Error.Shape, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::event]:
-    Source: 'protocols/x509/src/x509.rs', lines 1910:4-1948:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.event
   (self : x509.Get)
   (event : fictionet_codec.parse.Fed fictionet_proto_asn1.asn1.Event)
@@ -7476,7 +7476,7 @@ def x509.Get.event
       ok (r1, self1)
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_x509::x509::Event>, fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::Get}::next]:
-    Source: 'protocols/x509/src/x509.rs', lines 2072:4-2090:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.Fictionet_coreSourceResultFedEventError.next
   (self : x509.Get) :
@@ -7536,7 +7536,7 @@ def x509.Get.Insts.Fictionet_coreSourceResultFedEventError.next
     else ok (some out, self1)
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Bytewise for fictionet_proto_x509::x509::Get}::full]:
-    Source: 'protocols/x509/src/x509.rs', lines 2050:4-2052:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.Fictionet_codecParseBytewise.full
   (self : x509.Get) : Result Bool := do
@@ -7551,7 +7551,7 @@ def x509.Get.Insts.Fictionet_codecParseBytewise.full
         self.der
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Bytewise for fictionet_proto_x509::x509::Get}::byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 2054:4-2063:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.Fictionet_codecParseBytewise.byte
   (self : x509.Get) (byte : Std.U8) : Result x509.Get := do
@@ -7574,7 +7574,7 @@ def x509.Get.Insts.Fictionet_codecParseBytewise.byte
       ok { self with der := v1, out := (some r), byte := (some byte) }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Bytewise for fictionet_proto_x509::x509::Get}]
-    Source: 'protocols/x509/src/x509.rs', lines 2049:0-2064:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise x509.Get := {
@@ -7584,7 +7584,7 @@ def x509.Get.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_core::SM<u8> for fictionet_proto_x509::x509::Get}::step]:
-    Source: 'protocols/x509/src/x509.rs', lines 2067:4-2069:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -7595,7 +7595,7 @@ def x509.Get.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- [fictionet_proto_x509::x509::equal]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 2028:4-2046:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.equal_loop
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
@@ -7643,7 +7643,7 @@ def x509.equal_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::equal]:
-    Source: 'protocols/x509/src/x509.rs', lines 2019:0-2048:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.equal
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
   core.ops.function.Fn T0 Std.Usize (Option Std.U8)) (held : T0)
@@ -7665,12 +7665,12 @@ def x509.equal
           left.start left.end right.start 0#usize (core.result.Result.Ok true)
 
 /-- [fictionet_proto_x509::x509::check_ids::{closure#2}]
-    Source: 'protocols/x509/src/x509.rs', lines 2004:59-2010:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.check_ids.closure_2 (T0 : Type _) := Unit
 
 /-- [fictionet_proto_x509::x509::check_ids::{impl core::ops::function::FnOnce<(bool,), core::result::Result<(), fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::check_ids::{closure#2}<T0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2004:59-2010:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.check_ids.closure_2.Insts.CoreOpsFunctionFnOnceTupleBoolResultTupleError.call_once
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
@@ -7683,7 +7683,7 @@ def
   else ok (core.result.Result.Ok ())
 
 /-- Trait implementation: [fictionet_proto_x509::x509::check_ids::{impl core::ops::function::FnOnce<(bool,), core::result::Result<(), fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::check_ids::{closure#2}<T0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2004:59-2010:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def
   x509.check_ids.closure_2.Insts.CoreOpsFunctionFnOnceTupleBoolResultTupleError
@@ -7696,12 +7696,12 @@ def
 }
 
 /-- [fictionet_proto_x509::x509::check_ids::{closure#1}]
-    Source: 'protocols/x509/src/x509.rs', lines 1998:17-2001:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.check_ids.closure_1 (T0 : Type _) := Unit
 
 /-- [fictionet_proto_x509::x509::check_ids::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::check_ids::{closure#1}<'_0, T0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1998:17-2001:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.check_ids.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0SpanSpan.call_once
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
@@ -7713,7 +7713,7 @@ def
   ok tupled_args
 
 /-- Trait implementation: [fictionet_proto_x509::x509::check_ids::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::check_ids::{closure#1}<'_0, T0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1998:17-2001:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.check_ids.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0SpanSpan
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
@@ -7726,12 +7726,12 @@ def x509.check_ids.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0SpanSpan
 }
 
 /-- [fictionet_proto_x509::x509::check_ids::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 1988:13-1991:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.check_ids.closure (T0 : Type _) := Unit
 
 /-- [fictionet_proto_x509::x509::check_ids::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::check_ids::{closure}<'_0, T0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1988:13-1991:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.check_ids.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanSpan.call_once
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
@@ -7742,7 +7742,7 @@ def
   ok tupled_args
 
 /-- Trait implementation: [fictionet_proto_x509::x509::check_ids::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::check_ids::{closure}<'_0, T0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1988:13-1991:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.check_ids.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanSpan {T0
   : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst : core.ops.function.Fn
@@ -7755,7 +7755,7 @@ def x509.check_ids.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanSpan {T0
 }
 
 /-- [fictionet_proto_x509::x509::check_ids]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 1995:4-2014:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.check_ids_loop
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
@@ -7797,7 +7797,7 @@ def x509.check_ids_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::check_ids]:
-    Source: 'protocols/x509/src/x509.rs', lines 1984:0-2017:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.check_ids
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
   core.ops.function.Fn T0 Std.Usize (Option Std.U8)) (held : T0)
@@ -7838,7 +7838,7 @@ def x509.check_ids
       Unit (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check_with]:
-    Source: 'protocols/x509/src/x509.rs', lines 1364:4-1373:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.check_with
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
   core.ops.function.Fn T0 Std.Usize (Option Std.U8)) (self : x509.Get)
@@ -7891,7 +7891,7 @@ def x509.Get.check_with
     else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check_part]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 1312:8-1326:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Get.check_part_loop
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
@@ -7946,7 +7946,7 @@ def x509.Get.check_part_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check_part]:
-    Source: 'protocols/x509/src/x509.rs', lines 1300:4-1328:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.check_part
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
   core.ops.function.Fn T0 Std.Usize (Option Std.U8)) (self : x509.Get)
@@ -7964,7 +7964,7 @@ def x509.Get.check_part
       held piece false (core.result.Result.Ok ())
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 2141:8-2146:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Put.new_loop0
   (parts : Array fictionet_codec.parse.Span 10#usize) (count : Std.Usize)
@@ -7990,7 +7990,7 @@ def x509.Put.new_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new]: loop 1:
-    Source: 'protocols/x509/src/x509.rs', lines 2152:8-2159:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Put.new_loop1
   (parts : Array fictionet_codec.parse.Span 10#usize) (count : Std.Usize)
@@ -8020,7 +8020,7 @@ def x509.Put.new_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new]: loop 2:
-    Source: 'protocols/x509/src/x509.rs', lines 2187:8-2197:9 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Put.new_loop2
   (source : Slice Std.U8) (parts : Array fictionet_codec.parse.Span 10#usize)
@@ -8061,7 +8061,7 @@ def x509.Put.new_loop2
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new]:
-    Source: 'protocols/x509/src/x509.rs', lines 2128:4-2211:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Put.new
   (kind : x509.Kind) (tag : fictionet_proto_asn1.asn1.Tag)
   (source : Slice Std.U8) (parts : Array fictionet_codec.parse.Span 10#usize)
@@ -8160,7 +8160,7 @@ def x509.Put.new
     else ok (core.result.Result.Err x509.Error.Shape)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Certificate}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 310:0-310:79
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Certificate.emitter
   (self : x509.Certificate) (source : Slice Std.U8) :
@@ -8222,7 +8222,7 @@ def x509.Certificate.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::Crl]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Crl where
   tbs : fictionet_codec.parse.Span
@@ -8230,28 +8230,28 @@ structure x509.Crl where
   signature : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Crl}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Crl.Insts.CoreCloneClone.clone
   (self : x509.Crl) : Result x509.Crl := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Crl}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Crl.Insts.CoreCloneClone : core.clone.Clone x509.Crl := {
   clone := x509.Crl.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Crl}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Crl.Insts.CoreMarkerCopy : core.marker.Copy x509.Crl := {
   cloneInst := x509.Crl.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Crl}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Crl.Insts.CoreFmtDebug.fmt
   (self : x509.Crl) (f : core.fmt.Formatter) :
@@ -8268,21 +8268,21 @@ def x509.Crl.Insts.CoreFmtDebug.fmt
     dyn (toStr "signature_algorithm") dyn1 (toStr "signature") dyn2
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Crl}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Crl.Insts.CoreFmtDebug : core.fmt.Debug x509.Crl := {
   fmt := x509.Crl.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Crl}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Crl.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Crl := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Crl> for fictionet_proto_x509::x509::Crl}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Crl.Insts.CoreCmpPartialEqCrl.eq
   (self : x509.Crl) (other : x509.Crl) : Result Bool := do
@@ -8301,7 +8301,7 @@ def x509.Crl.Insts.CoreCmpPartialEqCrl.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Crl> for fictionet_proto_x509::x509::Crl}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Crl.Insts.CoreCmpPartialEqCrl : core.cmp.PartialEq x509.Crl
   x509.Crl := {
@@ -8310,14 +8310,14 @@ impl_def x509.Crl.Insts.CoreCmpPartialEqCrl : core.cmp.PartialEq x509.Crl
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Crl}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Crl.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Crl) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Crl}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Crl.Insts.CoreCmpEq : core.cmp.Eq x509.Crl := {
   partialEqInst := x509.Crl.Insts.CoreCmpPartialEqCrl
@@ -8325,13 +8325,13 @@ def x509.Crl.Insts.CoreCmpEq : core.cmp.Eq x509.Crl := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Crl}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Crl.parser : Result x509.Get := do
   x509.Get.new x509.Kind.Crl
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Crl}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Crl.found (event : x509.Event) : Result (Option x509.Crl) := do
   match event with
@@ -8418,7 +8418,7 @@ def x509.Crl.found (event : x509.Event) : Result (Option x509.Crl) := do
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Crl}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 311:0-311:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Crl.emitter
   (self : x509.Crl) (source : Slice Std.U8) :
@@ -8480,7 +8480,7 @@ def x509.Crl.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::TbsCertificate]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.TbsCertificate where
   version : fictionet_codec.parse.Span
@@ -8495,14 +8495,14 @@ structure x509.TbsCertificate where
   extensions : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::TbsCertificate}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertificate.Insts.CoreCloneClone.clone
   (self : x509.TbsCertificate) : Result x509.TbsCertificate := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::TbsCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.TbsCertificate.Insts.CoreCloneClone : core.clone.Clone
   x509.TbsCertificate := {
@@ -8510,7 +8510,7 @@ def x509.TbsCertificate.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::TbsCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.TbsCertificate.Insts.CoreMarkerCopy : core.marker.Copy
   x509.TbsCertificate := {
@@ -8518,7 +8518,7 @@ def x509.TbsCertificate.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::TbsCertificate}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertificate.Insts.CoreFmtDebug.fmt
   (self : x509.TbsCertificate) (f : core.fmt.Formatter) :
@@ -8563,7 +8563,7 @@ def x509.TbsCertificate.Insts.CoreFmtDebug.fmt
     values
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::TbsCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.TbsCertificate.Insts.CoreFmtDebug : core.fmt.Debug x509.TbsCertificate
   := {
@@ -8571,14 +8571,14 @@ def x509.TbsCertificate.Insts.CoreFmtDebug : core.fmt.Debug x509.TbsCertificate
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::TbsCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.TbsCertificate.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.TbsCertificate := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::TbsCertificate> for fictionet_proto_x509::x509::TbsCertificate}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertificate.Insts.CoreCmpPartialEqTbsCertificate.eq
   (self : x509.TbsCertificate) (other : x509.TbsCertificate) :
@@ -8642,7 +8642,7 @@ def x509.TbsCertificate.Insts.CoreCmpPartialEqTbsCertificate.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::TbsCertificate> for fictionet_proto_x509::x509::TbsCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.TbsCertificate.Insts.CoreCmpPartialEqTbsCertificate :
   core.cmp.PartialEq x509.TbsCertificate x509.TbsCertificate := {
@@ -8652,14 +8652,14 @@ impl_def x509.TbsCertificate.Insts.CoreCmpPartialEqTbsCertificate :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::TbsCertificate}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertificate.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.TbsCertificate) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::TbsCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.TbsCertificate.Insts.CoreCmpEq : core.cmp.Eq x509.TbsCertificate := {
   partialEqInst := x509.TbsCertificate.Insts.CoreCmpPartialEqTbsCertificate
@@ -8668,13 +8668,13 @@ def x509.TbsCertificate.Insts.CoreCmpEq : core.cmp.Eq x509.TbsCertificate := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::TbsCertificate}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertificate.parser : Result x509.Get := do
   x509.Get.new x509.Kind.TbsCertificate
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::TbsCertificate}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertificate.found
   (event : x509.Event) : Result (Option x509.TbsCertificate) := do
@@ -8853,7 +8853,7 @@ def x509.TbsCertificate.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::TbsCertificate}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 312:0-313:95
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertificate.emitter
   (self : x509.TbsCertificate) (source : Slice Std.U8) :
@@ -9092,7 +9092,7 @@ def x509.TbsCertificate.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::TbsCertList]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.TbsCertList where
   version : fictionet_codec.parse.Span
@@ -9104,14 +9104,14 @@ structure x509.TbsCertList where
   extensions : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::TbsCertList}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertList.Insts.CoreCloneClone.clone
   (self : x509.TbsCertList) : Result x509.TbsCertList := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::TbsCertList}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.TbsCertList.Insts.CoreCloneClone : core.clone.Clone x509.TbsCertList
   := {
@@ -9119,7 +9119,7 @@ def x509.TbsCertList.Insts.CoreCloneClone : core.clone.Clone x509.TbsCertList
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::TbsCertList}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.TbsCertList.Insts.CoreMarkerCopy : core.marker.Copy x509.TbsCertList
   := {
@@ -9127,7 +9127,7 @@ def x509.TbsCertList.Insts.CoreMarkerCopy : core.marker.Copy x509.TbsCertList
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::TbsCertList}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertList.Insts.CoreFmtDebug.fmt
   (self : x509.TbsCertList) (f : core.fmt.Formatter) :
@@ -9161,21 +9161,21 @@ def x509.TbsCertList.Insts.CoreFmtDebug.fmt
     values
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::TbsCertList}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.TbsCertList.Insts.CoreFmtDebug : core.fmt.Debug x509.TbsCertList := {
   fmt := x509.TbsCertList.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::TbsCertList}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.TbsCertList.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.TbsCertList := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::TbsCertList> for fictionet_proto_x509::x509::TbsCertList}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertList.Insts.CoreCmpPartialEqTbsCertList.eq
   (self : x509.TbsCertList) (other : x509.TbsCertList) : Result Bool := do
@@ -9219,7 +9219,7 @@ def x509.TbsCertList.Insts.CoreCmpPartialEqTbsCertList.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::TbsCertList> for fictionet_proto_x509::x509::TbsCertList}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.TbsCertList.Insts.CoreCmpPartialEqTbsCertList :
   core.cmp.PartialEq x509.TbsCertList x509.TbsCertList := {
@@ -9229,14 +9229,14 @@ impl_def x509.TbsCertList.Insts.CoreCmpPartialEqTbsCertList :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::TbsCertList}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertList.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.TbsCertList) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::TbsCertList}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.TbsCertList.Insts.CoreCmpEq : core.cmp.Eq x509.TbsCertList := {
   partialEqInst := x509.TbsCertList.Insts.CoreCmpPartialEqTbsCertList
@@ -9244,13 +9244,13 @@ def x509.TbsCertList.Insts.CoreCmpEq : core.cmp.Eq x509.TbsCertList := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::TbsCertList}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertList.parser : Result x509.Get := do
   x509.Get.new x509.Kind.TbsCertList
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::TbsCertList}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertList.found
   (event : x509.Event) : Result (Option x509.TbsCertList) := do
@@ -9389,7 +9389,7 @@ def x509.TbsCertList.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::TbsCertList}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 314:0-315:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertList.emitter
   (self : x509.TbsCertList) (source : Slice Std.U8) :
@@ -9535,7 +9535,7 @@ def x509.TbsCertList.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::RevokedCertificate]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.RevokedCertificate where
   serial : fictionet_codec.parse.Span
@@ -9543,14 +9543,14 @@ structure x509.RevokedCertificate where
   extensions : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::RevokedCertificate}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.RevokedCertificate.Insts.CoreCloneClone.clone
   (self : x509.RevokedCertificate) : Result x509.RevokedCertificate := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::RevokedCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.RevokedCertificate.Insts.CoreCloneClone : core.clone.Clone
   x509.RevokedCertificate := {
@@ -9558,7 +9558,7 @@ def x509.RevokedCertificate.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::RevokedCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.RevokedCertificate.Insts.CoreMarkerCopy : core.marker.Copy
   x509.RevokedCertificate := {
@@ -9566,7 +9566,7 @@ def x509.RevokedCertificate.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::RevokedCertificate}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.RevokedCertificate.Insts.CoreFmtDebug.fmt
   (self : x509.RevokedCertificate) (f : core.fmt.Formatter) :
@@ -9583,7 +9583,7 @@ def x509.RevokedCertificate.Insts.CoreFmtDebug.fmt
     dyn2
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::RevokedCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.RevokedCertificate.Insts.CoreFmtDebug : core.fmt.Debug
   x509.RevokedCertificate := {
@@ -9591,14 +9591,14 @@ def x509.RevokedCertificate.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::RevokedCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.RevokedCertificate.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.RevokedCertificate := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::RevokedCertificate> for fictionet_proto_x509::x509::RevokedCertificate}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.RevokedCertificate.Insts.CoreCmpPartialEqRevokedCertificate.eq
   (self : x509.RevokedCertificate) (other : x509.RevokedCertificate) :
@@ -9620,7 +9620,7 @@ def x509.RevokedCertificate.Insts.CoreCmpPartialEqRevokedCertificate.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::RevokedCertificate> for fictionet_proto_x509::x509::RevokedCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.RevokedCertificate.Insts.CoreCmpPartialEqRevokedCertificate :
   core.cmp.PartialEq x509.RevokedCertificate x509.RevokedCertificate := {
@@ -9630,14 +9630,14 @@ impl_def x509.RevokedCertificate.Insts.CoreCmpPartialEqRevokedCertificate :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::RevokedCertificate}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.RevokedCertificate.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.RevokedCertificate) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::RevokedCertificate}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.RevokedCertificate.Insts.CoreCmpEq : core.cmp.Eq
   x509.RevokedCertificate := {
@@ -9648,13 +9648,13 @@ def x509.RevokedCertificate.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::RevokedCertificate}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.RevokedCertificate.parser : Result x509.Get := do
   x509.Get.new x509.Kind.RevokedCertificate
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::RevokedCertificate}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.RevokedCertificate.found
   (event : x509.Event) : Result (Option x509.RevokedCertificate) := do
@@ -9742,7 +9742,7 @@ def x509.RevokedCertificate.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::RevokedCertificate}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 316:0-316:86
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.RevokedCertificate.emitter
   (self : x509.RevokedCertificate) (source : Slice Std.U8) :
@@ -9804,21 +9804,21 @@ def x509.RevokedCertificate.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::AlgorithmIdentifier]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.AlgorithmIdentifier where
   oid : fictionet_codec.parse.Span
   parameters : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::AlgorithmIdentifier}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AlgorithmIdentifier.Insts.CoreCloneClone.clone
   (self : x509.AlgorithmIdentifier) : Result x509.AlgorithmIdentifier := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::AlgorithmIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AlgorithmIdentifier.Insts.CoreCloneClone : core.clone.Clone
   x509.AlgorithmIdentifier := {
@@ -9826,7 +9826,7 @@ def x509.AlgorithmIdentifier.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::AlgorithmIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AlgorithmIdentifier.Insts.CoreMarkerCopy : core.marker.Copy
   x509.AlgorithmIdentifier := {
@@ -9834,7 +9834,7 @@ def x509.AlgorithmIdentifier.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::AlgorithmIdentifier}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AlgorithmIdentifier.Insts.CoreFmtDebug.fmt
   (self : x509.AlgorithmIdentifier) (f : core.fmt.Formatter) :
@@ -9848,7 +9848,7 @@ def x509.AlgorithmIdentifier.Insts.CoreFmtDebug.fmt
     (toStr "oid") dyn (toStr "parameters") dyn1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::AlgorithmIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AlgorithmIdentifier.Insts.CoreFmtDebug : core.fmt.Debug
   x509.AlgorithmIdentifier := {
@@ -9856,14 +9856,14 @@ def x509.AlgorithmIdentifier.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::AlgorithmIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AlgorithmIdentifier.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.AlgorithmIdentifier := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AlgorithmIdentifier> for fictionet_proto_x509::x509::AlgorithmIdentifier}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AlgorithmIdentifier.Insts.CoreCmpPartialEqAlgorithmIdentifier.eq
   (self : x509.AlgorithmIdentifier) (other : x509.AlgorithmIdentifier) :
@@ -9878,7 +9878,7 @@ def x509.AlgorithmIdentifier.Insts.CoreCmpPartialEqAlgorithmIdentifier.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AlgorithmIdentifier> for fictionet_proto_x509::x509::AlgorithmIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.AlgorithmIdentifier.Insts.CoreCmpPartialEqAlgorithmIdentifier :
   core.cmp.PartialEq x509.AlgorithmIdentifier x509.AlgorithmIdentifier := {
@@ -9888,14 +9888,14 @@ impl_def x509.AlgorithmIdentifier.Insts.CoreCmpPartialEqAlgorithmIdentifier :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::AlgorithmIdentifier}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AlgorithmIdentifier.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.AlgorithmIdentifier) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::AlgorithmIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AlgorithmIdentifier.Insts.CoreCmpEq : core.cmp.Eq
   x509.AlgorithmIdentifier := {
@@ -9906,13 +9906,13 @@ def x509.AlgorithmIdentifier.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AlgorithmIdentifier}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AlgorithmIdentifier.parser : Result x509.Get := do
   x509.Get.new x509.Kind.AlgorithmIdentifier
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AlgorithmIdentifier}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AlgorithmIdentifier.found
   (event : x509.Event) : Result (Option x509.AlgorithmIdentifier) := do
@@ -9989,7 +9989,7 @@ def x509.AlgorithmIdentifier.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AlgorithmIdentifier}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 317:0-317:65
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AlgorithmIdentifier.emitter
   (self : x509.AlgorithmIdentifier) (source : Slice Std.U8) :
@@ -10034,21 +10034,21 @@ def x509.AlgorithmIdentifier.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::PublicKeyInfo]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.PublicKeyInfo where
   algorithm : fictionet_codec.parse.Span
   key : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PublicKeyInfo}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PublicKeyInfo.Insts.CoreCloneClone.clone
   (self : x509.PublicKeyInfo) : Result x509.PublicKeyInfo := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PublicKeyInfo}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PublicKeyInfo.Insts.CoreCloneClone : core.clone.Clone
   x509.PublicKeyInfo := {
@@ -10056,7 +10056,7 @@ def x509.PublicKeyInfo.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::PublicKeyInfo}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PublicKeyInfo.Insts.CoreMarkerCopy : core.marker.Copy
   x509.PublicKeyInfo := {
@@ -10064,7 +10064,7 @@ def x509.PublicKeyInfo.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::PublicKeyInfo}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PublicKeyInfo.Insts.CoreFmtDebug.fmt
   (self : x509.PublicKeyInfo) (f : core.fmt.Formatter) :
@@ -10079,7 +10079,7 @@ def x509.PublicKeyInfo.Insts.CoreFmtDebug.fmt
     (toStr "algorithm") dyn (toStr "key") dyn1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::PublicKeyInfo}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PublicKeyInfo.Insts.CoreFmtDebug : core.fmt.Debug x509.PublicKeyInfo
   := {
@@ -10087,14 +10087,14 @@ def x509.PublicKeyInfo.Insts.CoreFmtDebug : core.fmt.Debug x509.PublicKeyInfo
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::PublicKeyInfo}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PublicKeyInfo.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.PublicKeyInfo := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::PublicKeyInfo> for fictionet_proto_x509::x509::PublicKeyInfo}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PublicKeyInfo.Insts.CoreCmpPartialEqPublicKeyInfo.eq
   (self : x509.PublicKeyInfo) (other : x509.PublicKeyInfo) : Result Bool := do
@@ -10107,7 +10107,7 @@ def x509.PublicKeyInfo.Insts.CoreCmpPartialEqPublicKeyInfo.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::PublicKeyInfo> for fictionet_proto_x509::x509::PublicKeyInfo}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.PublicKeyInfo.Insts.CoreCmpPartialEqPublicKeyInfo :
   core.cmp.PartialEq x509.PublicKeyInfo x509.PublicKeyInfo := {
@@ -10117,14 +10117,14 @@ impl_def x509.PublicKeyInfo.Insts.CoreCmpPartialEqPublicKeyInfo :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::PublicKeyInfo}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PublicKeyInfo.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.PublicKeyInfo) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::PublicKeyInfo}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PublicKeyInfo.Insts.CoreCmpEq : core.cmp.Eq x509.PublicKeyInfo := {
   partialEqInst := x509.PublicKeyInfo.Insts.CoreCmpPartialEqPublicKeyInfo
@@ -10133,13 +10133,13 @@ def x509.PublicKeyInfo.Insts.CoreCmpEq : core.cmp.Eq x509.PublicKeyInfo := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PublicKeyInfo}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PublicKeyInfo.parser : Result x509.Get := do
   x509.Get.new x509.Kind.PublicKeyInfo
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PublicKeyInfo}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PublicKeyInfo.found
   (event : x509.Event) : Result (Option x509.PublicKeyInfo) := do
@@ -10216,7 +10216,7 @@ def x509.PublicKeyInfo.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PublicKeyInfo}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 318:0-318:58
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PublicKeyInfo.emitter
   (self : x509.PublicKeyInfo) (source : Slice Std.U8) :
@@ -10261,34 +10261,34 @@ def x509.PublicKeyInfo.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::Name]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Name where
   rdns : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Name}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Name.Insts.CoreCloneClone.clone
   (self : x509.Name) : Result x509.Name := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Name}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Name.Insts.CoreCloneClone : core.clone.Clone x509.Name := {
   clone := x509.Name.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Name}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Name.Insts.CoreMarkerCopy : core.marker.Copy x509.Name := {
   cloneInst := x509.Name.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Name}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Name.Insts.CoreFmtDebug.fmt
   (self : x509.Name) (f : core.fmt.Formatter) :
@@ -10301,28 +10301,28 @@ def x509.Name.Insts.CoreFmtDebug.fmt
     dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Name}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Name.Insts.CoreFmtDebug : core.fmt.Debug x509.Name := {
   fmt := x509.Name.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Name}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Name.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Name := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Name> for fictionet_proto_x509::x509::Name}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Name.Insts.CoreCmpPartialEqName.eq
   (self : x509.Name) (other : x509.Name) : Result Bool := do
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.rdns other.rdns
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Name> for fictionet_proto_x509::x509::Name}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Name.Insts.CoreCmpPartialEqName : core.cmp.PartialEq x509.Name
   x509.Name := {
@@ -10332,14 +10332,14 @@ impl_def x509.Name.Insts.CoreCmpPartialEqName : core.cmp.PartialEq x509.Name
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Name}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Name.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Name) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Name}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Name.Insts.CoreCmpEq : core.cmp.Eq x509.Name := {
   partialEqInst := x509.Name.Insts.CoreCmpPartialEqName
@@ -10347,13 +10347,13 @@ def x509.Name.Insts.CoreCmpEq : core.cmp.Eq x509.Name := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Name}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Name.parser : Result x509.Get := do
   x509.Get.new x509.Kind.Name
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Name}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Name.found (event : x509.Event) : Result (Option x509.Name) := do
   match event with
@@ -10419,7 +10419,7 @@ def x509.Name.found (event : x509.Event) : Result (Option x509.Name) := do
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Name}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 319:0-319:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Name.emitter
   (self : x509.Name) (source : Slice Std.U8) :
@@ -10447,34 +10447,34 @@ def x509.Name.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::Rdn]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Rdn where
   attributes : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Rdn}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Rdn.Insts.CoreCloneClone.clone
   (self : x509.Rdn) : Result x509.Rdn := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Rdn}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Rdn.Insts.CoreCloneClone : core.clone.Clone x509.Rdn := {
   clone := x509.Rdn.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Rdn}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Rdn.Insts.CoreMarkerCopy : core.marker.Copy x509.Rdn := {
   cloneInst := x509.Rdn.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Rdn}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Rdn.Insts.CoreFmtDebug.fmt
   (self : x509.Rdn) (f : core.fmt.Formatter) :
@@ -10487,21 +10487,21 @@ def x509.Rdn.Insts.CoreFmtDebug.fmt
     "attributes") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Rdn}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Rdn.Insts.CoreFmtDebug : core.fmt.Debug x509.Rdn := {
   fmt := x509.Rdn.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Rdn}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Rdn.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Rdn := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Rdn> for fictionet_proto_x509::x509::Rdn}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Rdn.Insts.CoreCmpPartialEqRdn.eq
   (self : x509.Rdn) (other : x509.Rdn) : Result Bool := do
@@ -10509,7 +10509,7 @@ def x509.Rdn.Insts.CoreCmpPartialEqRdn.eq
     other.attributes
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Rdn> for fictionet_proto_x509::x509::Rdn}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Rdn.Insts.CoreCmpPartialEqRdn : core.cmp.PartialEq x509.Rdn
   x509.Rdn := {
@@ -10518,14 +10518,14 @@ impl_def x509.Rdn.Insts.CoreCmpPartialEqRdn : core.cmp.PartialEq x509.Rdn
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Rdn}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Rdn.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Rdn) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Rdn}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Rdn.Insts.CoreCmpEq : core.cmp.Eq x509.Rdn := {
   partialEqInst := x509.Rdn.Insts.CoreCmpPartialEqRdn
@@ -10533,13 +10533,13 @@ def x509.Rdn.Insts.CoreCmpEq : core.cmp.Eq x509.Rdn := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Rdn}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Rdn.parser : Result x509.Get := do
   x509.Get.new x509.Kind.Rdn
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Rdn}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Rdn.found (event : x509.Event) : Result (Option x509.Rdn) := do
   match event with
@@ -10605,7 +10605,7 @@ def x509.Rdn.found (event : x509.Event) : Result (Option x509.Rdn) := do
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Rdn}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 320:0-320:37
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Rdn.emitter
   (self : x509.Rdn) (source : Slice Std.U8) :
@@ -10633,35 +10633,35 @@ def x509.Rdn.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::Attribute]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Attribute where
   oid : fictionet_codec.parse.Span
   value : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Attribute}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Attribute.Insts.CoreCloneClone.clone
   (self : x509.Attribute) : Result x509.Attribute := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Attribute}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Attribute.Insts.CoreCloneClone : core.clone.Clone x509.Attribute := {
   clone := x509.Attribute.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Attribute}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Attribute.Insts.CoreMarkerCopy : core.marker.Copy x509.Attribute := {
   cloneInst := x509.Attribute.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Attribute}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Attribute.Insts.CoreFmtDebug.fmt
   (self : x509.Attribute) (f : core.fmt.Formatter) :
@@ -10675,21 +10675,21 @@ def x509.Attribute.Insts.CoreFmtDebug.fmt
     "oid") dyn (toStr "value") dyn1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Attribute}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Attribute.Insts.CoreFmtDebug : core.fmt.Debug x509.Attribute := {
   fmt := x509.Attribute.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Attribute}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Attribute.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Attribute := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Attribute> for fictionet_proto_x509::x509::Attribute}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Attribute.Insts.CoreCmpPartialEqAttribute.eq
   (self : x509.Attribute) (other : x509.Attribute) : Result Bool := do
@@ -10702,7 +10702,7 @@ def x509.Attribute.Insts.CoreCmpPartialEqAttribute.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Attribute> for fictionet_proto_x509::x509::Attribute}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Attribute.Insts.CoreCmpPartialEqAttribute : core.cmp.PartialEq
   x509.Attribute x509.Attribute := {
@@ -10712,14 +10712,14 @@ impl_def x509.Attribute.Insts.CoreCmpPartialEqAttribute : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Attribute}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Attribute.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Attribute) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Attribute}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Attribute.Insts.CoreCmpEq : core.cmp.Eq x509.Attribute := {
   partialEqInst := x509.Attribute.Insts.CoreCmpPartialEqAttribute
@@ -10727,13 +10727,13 @@ def x509.Attribute.Insts.CoreCmpEq : core.cmp.Eq x509.Attribute := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Attribute}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Attribute.parser : Result x509.Get := do
   x509.Get.new x509.Kind.Attribute
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Attribute}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Attribute.found
   (event : x509.Event) : Result (Option x509.Attribute) := do
@@ -10810,7 +10810,7 @@ def x509.Attribute.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Attribute}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 321:0-321:50
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Attribute.emitter
   (self : x509.Attribute) (source : Slice Std.U8) :
@@ -10855,35 +10855,35 @@ def x509.Attribute.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::Validity]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Validity where
   not_before : fictionet_codec.parse.Span
   not_after : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Validity}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Validity.Insts.CoreCloneClone.clone
   (self : x509.Validity) : Result x509.Validity := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Validity}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Validity.Insts.CoreCloneClone : core.clone.Clone x509.Validity := {
   clone := x509.Validity.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Validity}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Validity.Insts.CoreMarkerCopy : core.marker.Copy x509.Validity := {
   cloneInst := x509.Validity.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Validity}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Validity.Insts.CoreFmtDebug.fmt
   (self : x509.Validity) (f : core.fmt.Formatter) :
@@ -10898,21 +10898,21 @@ def x509.Validity.Insts.CoreFmtDebug.fmt
     "not_before") dyn (toStr "not_after") dyn1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Validity}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Validity.Insts.CoreFmtDebug : core.fmt.Debug x509.Validity := {
   fmt := x509.Validity.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Validity}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Validity.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Validity := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Validity> for fictionet_proto_x509::x509::Validity}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Validity.Insts.CoreCmpPartialEqValidity.eq
   (self : x509.Validity) (other : x509.Validity) : Result Bool := do
@@ -10926,7 +10926,7 @@ def x509.Validity.Insts.CoreCmpPartialEqValidity.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Validity> for fictionet_proto_x509::x509::Validity}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Validity.Insts.CoreCmpPartialEqValidity : core.cmp.PartialEq
   x509.Validity x509.Validity := {
@@ -10936,14 +10936,14 @@ impl_def x509.Validity.Insts.CoreCmpPartialEqValidity : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Validity}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Validity.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Validity) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Validity}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Validity.Insts.CoreCmpEq : core.cmp.Eq x509.Validity := {
   partialEqInst := x509.Validity.Insts.CoreCmpPartialEqValidity
@@ -10951,13 +10951,13 @@ def x509.Validity.Insts.CoreCmpEq : core.cmp.Eq x509.Validity := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Validity}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Validity.parser : Result x509.Get := do
   x509.Get.new x509.Kind.Validity
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Validity}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Validity.found
   (event : x509.Event) : Result (Option x509.Validity) := do
@@ -11034,7 +11034,7 @@ def x509.Validity.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Validity}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 322:0-322:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Validity.emitter
   (self : x509.Validity) (source : Slice Std.U8) :
@@ -11079,7 +11079,7 @@ def x509.Validity.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::Extension]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Extension where
   oid : fictionet_codec.parse.Span
@@ -11087,28 +11087,28 @@ structure x509.Extension where
   value : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Extension}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extension.Insts.CoreCloneClone.clone
   (self : x509.Extension) : Result x509.Extension := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Extension}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Extension.Insts.CoreCloneClone : core.clone.Clone x509.Extension := {
   clone := x509.Extension.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Extension}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Extension.Insts.CoreMarkerCopy : core.marker.Copy x509.Extension := {
   cloneInst := x509.Extension.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Extension}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extension.Insts.CoreFmtDebug.fmt
   (self : x509.Extension) (f : core.fmt.Formatter) :
@@ -11124,21 +11124,21 @@ def x509.Extension.Insts.CoreFmtDebug.fmt
     "oid") dyn (toStr "critical") dyn1 (toStr "value") dyn2
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Extension}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Extension.Insts.CoreFmtDebug : core.fmt.Debug x509.Extension := {
   fmt := x509.Extension.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Extension}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Extension.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Extension := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Extension> for fictionet_proto_x509::x509::Extension}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extension.Insts.CoreCmpPartialEqExtension.eq
   (self : x509.Extension) (other : x509.Extension) : Result Bool := do
@@ -11157,7 +11157,7 @@ def x509.Extension.Insts.CoreCmpPartialEqExtension.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Extension> for fictionet_proto_x509::x509::Extension}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Extension.Insts.CoreCmpPartialEqExtension : core.cmp.PartialEq
   x509.Extension x509.Extension := {
@@ -11167,14 +11167,14 @@ impl_def x509.Extension.Insts.CoreCmpPartialEqExtension : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Extension}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extension.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Extension) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Extension}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Extension.Insts.CoreCmpEq : core.cmp.Eq x509.Extension := {
   partialEqInst := x509.Extension.Insts.CoreCmpPartialEqExtension
@@ -11182,13 +11182,13 @@ def x509.Extension.Insts.CoreCmpEq : core.cmp.Eq x509.Extension := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Extension}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extension.parser : Result x509.Get := do
   x509.Get.new x509.Kind.Extension
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Extension}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extension.found
   (event : x509.Event) : Result (Option x509.Extension) := do
@@ -11275,7 +11275,7 @@ def x509.Extension.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Extension}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 323:0-323:62
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extension.emitter
   (self : x509.Extension) (source : Slice Std.U8) :
@@ -11337,20 +11337,20 @@ def x509.Extension.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::Extensions]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Extensions where
   extensions : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Extensions}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extensions.Insts.CoreCloneClone.clone
   (self : x509.Extensions) : Result x509.Extensions := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Extensions}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Extensions.Insts.CoreCloneClone : core.clone.Clone x509.Extensions
   := {
@@ -11358,7 +11358,7 @@ def x509.Extensions.Insts.CoreCloneClone : core.clone.Clone x509.Extensions
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Extensions}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Extensions.Insts.CoreMarkerCopy : core.marker.Copy x509.Extensions
   := {
@@ -11366,7 +11366,7 @@ def x509.Extensions.Insts.CoreMarkerCopy : core.marker.Copy x509.Extensions
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Extensions}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extensions.Insts.CoreFmtDebug.fmt
   (self : x509.Extensions) (f : core.fmt.Formatter) :
@@ -11379,21 +11379,21 @@ def x509.Extensions.Insts.CoreFmtDebug.fmt
     "extensions") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Extensions}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Extensions.Insts.CoreFmtDebug : core.fmt.Debug x509.Extensions := {
   fmt := x509.Extensions.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Extensions}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Extensions.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Extensions := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Extensions> for fictionet_proto_x509::x509::Extensions}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extensions.Insts.CoreCmpPartialEqExtensions.eq
   (self : x509.Extensions) (other : x509.Extensions) : Result Bool := do
@@ -11401,7 +11401,7 @@ def x509.Extensions.Insts.CoreCmpPartialEqExtensions.eq
     other.extensions
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Extensions> for fictionet_proto_x509::x509::Extensions}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Extensions.Insts.CoreCmpPartialEqExtensions : core.cmp.PartialEq
   x509.Extensions x509.Extensions := {
@@ -11411,14 +11411,14 @@ impl_def x509.Extensions.Insts.CoreCmpPartialEqExtensions : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Extensions}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extensions.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Extensions) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Extensions}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Extensions.Insts.CoreCmpEq : core.cmp.Eq x509.Extensions := {
   partialEqInst := x509.Extensions.Insts.CoreCmpPartialEqExtensions
@@ -11426,13 +11426,13 @@ def x509.Extensions.Insts.CoreCmpEq : core.cmp.Eq x509.Extensions := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Extensions}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extensions.parser : Result x509.Get := do
   x509.Get.new x509.Kind.Extensions
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Extensions}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extensions.found
   (event : x509.Event) : Result (Option x509.Extensions) := do
@@ -11499,7 +11499,7 @@ def x509.Extensions.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Extensions}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 324:0-324:49
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extensions.emitter
   (self : x509.Extensions) (source : Slice Std.U8) :
@@ -11527,21 +11527,21 @@ def x509.Extensions.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::BasicConstraints]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.BasicConstraints where
   ca : fictionet_codec.parse.Span
   path_len : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::BasicConstraints}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.BasicConstraints.Insts.CoreCloneClone.clone
   (self : x509.BasicConstraints) : Result x509.BasicConstraints := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::BasicConstraints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.BasicConstraints.Insts.CoreCloneClone : core.clone.Clone
   x509.BasicConstraints := {
@@ -11549,7 +11549,7 @@ def x509.BasicConstraints.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::BasicConstraints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.BasicConstraints.Insts.CoreMarkerCopy : core.marker.Copy
   x509.BasicConstraints := {
@@ -11557,7 +11557,7 @@ def x509.BasicConstraints.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::BasicConstraints}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.BasicConstraints.Insts.CoreFmtDebug.fmt
   (self : x509.BasicConstraints) (f : core.fmt.Formatter) :
@@ -11571,7 +11571,7 @@ def x509.BasicConstraints.Insts.CoreFmtDebug.fmt
     (toStr "ca") dyn (toStr "path_len") dyn1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::BasicConstraints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.BasicConstraints.Insts.CoreFmtDebug : core.fmt.Debug
   x509.BasicConstraints := {
@@ -11579,14 +11579,14 @@ def x509.BasicConstraints.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::BasicConstraints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.BasicConstraints.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.BasicConstraints := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::BasicConstraints> for fictionet_proto_x509::x509::BasicConstraints}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.BasicConstraints.Insts.CoreCmpPartialEqBasicConstraints.eq
   (self : x509.BasicConstraints) (other : x509.BasicConstraints) :
@@ -11601,7 +11601,7 @@ def x509.BasicConstraints.Insts.CoreCmpPartialEqBasicConstraints.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::BasicConstraints> for fictionet_proto_x509::x509::BasicConstraints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.BasicConstraints.Insts.CoreCmpPartialEqBasicConstraints :
   core.cmp.PartialEq x509.BasicConstraints x509.BasicConstraints := {
@@ -11611,14 +11611,14 @@ impl_def x509.BasicConstraints.Insts.CoreCmpPartialEqBasicConstraints :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::BasicConstraints}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.BasicConstraints.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.BasicConstraints) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::BasicConstraints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.BasicConstraints.Insts.CoreCmpEq : core.cmp.Eq x509.BasicConstraints
   := {
@@ -11628,13 +11628,13 @@ def x509.BasicConstraints.Insts.CoreCmpEq : core.cmp.Eq x509.BasicConstraints
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::BasicConstraints}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.BasicConstraints.parser : Result x509.Get := do
   x509.Get.new x509.Kind.BasicConstraints
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::BasicConstraints}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.BasicConstraints.found
   (event : x509.Event) : Result (Option x509.BasicConstraints) := do
@@ -11711,7 +11711,7 @@ def x509.BasicConstraints.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::BasicConstraints}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 325:0-325:59
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.BasicConstraints.emitter
   (self : x509.BasicConstraints) (source : Slice Std.U8) :
@@ -11756,34 +11756,34 @@ def x509.BasicConstraints.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::KeyUsage]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.KeyUsage where
   bits : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::KeyUsage}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.KeyUsage.Insts.CoreCloneClone.clone
   (self : x509.KeyUsage) : Result x509.KeyUsage := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::KeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.KeyUsage.Insts.CoreCloneClone : core.clone.Clone x509.KeyUsage := {
   clone := x509.KeyUsage.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::KeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.KeyUsage.Insts.CoreMarkerCopy : core.marker.Copy x509.KeyUsage := {
   cloneInst := x509.KeyUsage.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::KeyUsage}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.KeyUsage.Insts.CoreFmtDebug.fmt
   (self : x509.KeyUsage) (f : core.fmt.Formatter) :
@@ -11796,28 +11796,28 @@ def x509.KeyUsage.Insts.CoreFmtDebug.fmt
     "bits") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::KeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.KeyUsage.Insts.CoreFmtDebug : core.fmt.Debug x509.KeyUsage := {
   fmt := x509.KeyUsage.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::KeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.KeyUsage.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.KeyUsage := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::KeyUsage> for fictionet_proto_x509::x509::KeyUsage}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.KeyUsage.Insts.CoreCmpPartialEqKeyUsage.eq
   (self : x509.KeyUsage) (other : x509.KeyUsage) : Result Bool := do
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.bits other.bits
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::KeyUsage> for fictionet_proto_x509::x509::KeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.KeyUsage.Insts.CoreCmpPartialEqKeyUsage : core.cmp.PartialEq
   x509.KeyUsage x509.KeyUsage := {
@@ -11827,14 +11827,14 @@ impl_def x509.KeyUsage.Insts.CoreCmpPartialEqKeyUsage : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::KeyUsage}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.KeyUsage.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.KeyUsage) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::KeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.KeyUsage.Insts.CoreCmpEq : core.cmp.Eq x509.KeyUsage := {
   partialEqInst := x509.KeyUsage.Insts.CoreCmpPartialEqKeyUsage
@@ -11842,13 +11842,13 @@ def x509.KeyUsage.Insts.CoreCmpEq : core.cmp.Eq x509.KeyUsage := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.KeyUsage.parser : Result x509.Get := do
   x509.Get.new x509.Kind.KeyUsage
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.KeyUsage.found
   (event : x509.Event) : Result (Option x509.KeyUsage) := do
@@ -11915,7 +11915,7 @@ def x509.KeyUsage.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 326:0-326:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.KeyUsage.emitter
   (self : x509.KeyUsage) (source : Slice Std.U8) :
@@ -11943,20 +11943,20 @@ def x509.KeyUsage.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::ReasonFlags]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.ReasonFlags where
   bits : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::ReasonFlags}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ReasonFlags.Insts.CoreCloneClone.clone
   (self : x509.ReasonFlags) : Result x509.ReasonFlags := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::ReasonFlags}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.ReasonFlags.Insts.CoreCloneClone : core.clone.Clone x509.ReasonFlags
   := {
@@ -11964,7 +11964,7 @@ def x509.ReasonFlags.Insts.CoreCloneClone : core.clone.Clone x509.ReasonFlags
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::ReasonFlags}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.ReasonFlags.Insts.CoreMarkerCopy : core.marker.Copy x509.ReasonFlags
   := {
@@ -11972,7 +11972,7 @@ def x509.ReasonFlags.Insts.CoreMarkerCopy : core.marker.Copy x509.ReasonFlags
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::ReasonFlags}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ReasonFlags.Insts.CoreFmtDebug.fmt
   (self : x509.ReasonFlags) (f : core.fmt.Formatter) :
@@ -11985,28 +11985,28 @@ def x509.ReasonFlags.Insts.CoreFmtDebug.fmt
     "bits") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::ReasonFlags}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.ReasonFlags.Insts.CoreFmtDebug : core.fmt.Debug x509.ReasonFlags := {
   fmt := x509.ReasonFlags.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::ReasonFlags}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.ReasonFlags.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.ReasonFlags := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::ReasonFlags> for fictionet_proto_x509::x509::ReasonFlags}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ReasonFlags.Insts.CoreCmpPartialEqReasonFlags.eq
   (self : x509.ReasonFlags) (other : x509.ReasonFlags) : Result Bool := do
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.bits other.bits
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::ReasonFlags> for fictionet_proto_x509::x509::ReasonFlags}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.ReasonFlags.Insts.CoreCmpPartialEqReasonFlags :
   core.cmp.PartialEq x509.ReasonFlags x509.ReasonFlags := {
@@ -12016,14 +12016,14 @@ impl_def x509.ReasonFlags.Insts.CoreCmpPartialEqReasonFlags :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::ReasonFlags}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ReasonFlags.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.ReasonFlags) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::ReasonFlags}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.ReasonFlags.Insts.CoreCmpEq : core.cmp.Eq x509.ReasonFlags := {
   partialEqInst := x509.ReasonFlags.Insts.CoreCmpPartialEqReasonFlags
@@ -12031,13 +12031,13 @@ def x509.ReasonFlags.Insts.CoreCmpEq : core.cmp.Eq x509.ReasonFlags := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ReasonFlags.parser : Result x509.Get := do
   x509.Get.new x509.Kind.ReasonFlags
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ReasonFlags.found
   (event : x509.Event) : Result (Option x509.ReasonFlags) := do
@@ -12104,7 +12104,7 @@ def x509.ReasonFlags.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 327:0-327:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ReasonFlags.emitter
   (self : x509.ReasonFlags) (source : Slice Std.U8) :
@@ -12132,20 +12132,20 @@ def x509.ReasonFlags.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::ExtendedKeyUsage]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.ExtendedKeyUsage where
   purposes : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::ExtendedKeyUsage}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ExtendedKeyUsage.Insts.CoreCloneClone.clone
   (self : x509.ExtendedKeyUsage) : Result x509.ExtendedKeyUsage := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::ExtendedKeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.ExtendedKeyUsage.Insts.CoreCloneClone : core.clone.Clone
   x509.ExtendedKeyUsage := {
@@ -12153,7 +12153,7 @@ def x509.ExtendedKeyUsage.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::ExtendedKeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.ExtendedKeyUsage.Insts.CoreMarkerCopy : core.marker.Copy
   x509.ExtendedKeyUsage := {
@@ -12161,7 +12161,7 @@ def x509.ExtendedKeyUsage.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::ExtendedKeyUsage}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ExtendedKeyUsage.Insts.CoreFmtDebug.fmt
   (self : x509.ExtendedKeyUsage) (f : core.fmt.Formatter) :
@@ -12174,7 +12174,7 @@ def x509.ExtendedKeyUsage.Insts.CoreFmtDebug.fmt
     (toStr "purposes") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::ExtendedKeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.ExtendedKeyUsage.Insts.CoreFmtDebug : core.fmt.Debug
   x509.ExtendedKeyUsage := {
@@ -12182,14 +12182,14 @@ def x509.ExtendedKeyUsage.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::ExtendedKeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.ExtendedKeyUsage.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.ExtendedKeyUsage := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::ExtendedKeyUsage> for fictionet_proto_x509::x509::ExtendedKeyUsage}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ExtendedKeyUsage.Insts.CoreCmpPartialEqExtendedKeyUsage.eq
   (self : x509.ExtendedKeyUsage) (other : x509.ExtendedKeyUsage) :
@@ -12199,7 +12199,7 @@ def x509.ExtendedKeyUsage.Insts.CoreCmpPartialEqExtendedKeyUsage.eq
     other.purposes
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::ExtendedKeyUsage> for fictionet_proto_x509::x509::ExtendedKeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.ExtendedKeyUsage.Insts.CoreCmpPartialEqExtendedKeyUsage :
   core.cmp.PartialEq x509.ExtendedKeyUsage x509.ExtendedKeyUsage := {
@@ -12209,14 +12209,14 @@ impl_def x509.ExtendedKeyUsage.Insts.CoreCmpPartialEqExtendedKeyUsage :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::ExtendedKeyUsage}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ExtendedKeyUsage.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.ExtendedKeyUsage) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::ExtendedKeyUsage}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.ExtendedKeyUsage.Insts.CoreCmpEq : core.cmp.Eq x509.ExtendedKeyUsage
   := {
@@ -12226,13 +12226,13 @@ def x509.ExtendedKeyUsage.Insts.CoreCmpEq : core.cmp.Eq x509.ExtendedKeyUsage
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ExtendedKeyUsage}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ExtendedKeyUsage.parser : Result x509.Get := do
   x509.Get.new x509.Kind.ExtendedKeyUsage
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ExtendedKeyUsage}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ExtendedKeyUsage.found
   (event : x509.Event) : Result (Option x509.ExtendedKeyUsage) := do
@@ -12299,7 +12299,7 @@ def x509.ExtendedKeyUsage.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ExtendedKeyUsage}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 328:0-328:53
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.ExtendedKeyUsage.emitter
   (self : x509.ExtendedKeyUsage) (source : Slice Std.U8) :
@@ -12327,20 +12327,20 @@ def x509.ExtendedKeyUsage.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::SubjectAltName]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.SubjectAltName where
   names : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::SubjectAltName}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectAltName.Insts.CoreCloneClone.clone
   (self : x509.SubjectAltName) : Result x509.SubjectAltName := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::SubjectAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.SubjectAltName.Insts.CoreCloneClone : core.clone.Clone
   x509.SubjectAltName := {
@@ -12348,7 +12348,7 @@ def x509.SubjectAltName.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::SubjectAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.SubjectAltName.Insts.CoreMarkerCopy : core.marker.Copy
   x509.SubjectAltName := {
@@ -12356,7 +12356,7 @@ def x509.SubjectAltName.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::SubjectAltName}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectAltName.Insts.CoreFmtDebug.fmt
   (self : x509.SubjectAltName) (f : core.fmt.Formatter) :
@@ -12369,7 +12369,7 @@ def x509.SubjectAltName.Insts.CoreFmtDebug.fmt
     (toStr "names") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::SubjectAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.SubjectAltName.Insts.CoreFmtDebug : core.fmt.Debug x509.SubjectAltName
   := {
@@ -12377,14 +12377,14 @@ def x509.SubjectAltName.Insts.CoreFmtDebug : core.fmt.Debug x509.SubjectAltName
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::SubjectAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.SubjectAltName.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.SubjectAltName := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::SubjectAltName> for fictionet_proto_x509::x509::SubjectAltName}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectAltName.Insts.CoreCmpPartialEqSubjectAltName.eq
   (self : x509.SubjectAltName) (other : x509.SubjectAltName) :
@@ -12394,7 +12394,7 @@ def x509.SubjectAltName.Insts.CoreCmpPartialEqSubjectAltName.eq
     other.names
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::SubjectAltName> for fictionet_proto_x509::x509::SubjectAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.SubjectAltName.Insts.CoreCmpPartialEqSubjectAltName :
   core.cmp.PartialEq x509.SubjectAltName x509.SubjectAltName := {
@@ -12404,14 +12404,14 @@ impl_def x509.SubjectAltName.Insts.CoreCmpPartialEqSubjectAltName :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::SubjectAltName}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectAltName.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.SubjectAltName) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::SubjectAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.SubjectAltName.Insts.CoreCmpEq : core.cmp.Eq x509.SubjectAltName := {
   partialEqInst := x509.SubjectAltName.Insts.CoreCmpPartialEqSubjectAltName
@@ -12420,13 +12420,13 @@ def x509.SubjectAltName.Insts.CoreCmpEq : core.cmp.Eq x509.SubjectAltName := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::SubjectAltName}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectAltName.parser : Result x509.Get := do
   x509.Get.new x509.Kind.SubjectAltName
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::SubjectAltName}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectAltName.found
   (event : x509.Event) : Result (Option x509.SubjectAltName) := do
@@ -12493,7 +12493,7 @@ def x509.SubjectAltName.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::SubjectAltName}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 329:0-329:48
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectAltName.emitter
   (self : x509.SubjectAltName) (source : Slice Std.U8) :
@@ -12521,20 +12521,20 @@ def x509.SubjectAltName.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::IssuerAltName]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.IssuerAltName where
   names : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::IssuerAltName}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.IssuerAltName.Insts.CoreCloneClone.clone
   (self : x509.IssuerAltName) : Result x509.IssuerAltName := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::IssuerAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.IssuerAltName.Insts.CoreCloneClone : core.clone.Clone
   x509.IssuerAltName := {
@@ -12542,7 +12542,7 @@ def x509.IssuerAltName.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::IssuerAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.IssuerAltName.Insts.CoreMarkerCopy : core.marker.Copy
   x509.IssuerAltName := {
@@ -12550,7 +12550,7 @@ def x509.IssuerAltName.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::IssuerAltName}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.IssuerAltName.Insts.CoreFmtDebug.fmt
   (self : x509.IssuerAltName) (f : core.fmt.Formatter) :
@@ -12563,7 +12563,7 @@ def x509.IssuerAltName.Insts.CoreFmtDebug.fmt
     (toStr "names") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::IssuerAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.IssuerAltName.Insts.CoreFmtDebug : core.fmt.Debug x509.IssuerAltName
   := {
@@ -12571,14 +12571,14 @@ def x509.IssuerAltName.Insts.CoreFmtDebug : core.fmt.Debug x509.IssuerAltName
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::IssuerAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.IssuerAltName.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.IssuerAltName := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::IssuerAltName> for fictionet_proto_x509::x509::IssuerAltName}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.IssuerAltName.Insts.CoreCmpPartialEqIssuerAltName.eq
   (self : x509.IssuerAltName) (other : x509.IssuerAltName) : Result Bool := do
@@ -12586,7 +12586,7 @@ def x509.IssuerAltName.Insts.CoreCmpPartialEqIssuerAltName.eq
     other.names
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::IssuerAltName> for fictionet_proto_x509::x509::IssuerAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.IssuerAltName.Insts.CoreCmpPartialEqIssuerAltName :
   core.cmp.PartialEq x509.IssuerAltName x509.IssuerAltName := {
@@ -12596,14 +12596,14 @@ impl_def x509.IssuerAltName.Insts.CoreCmpPartialEqIssuerAltName :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::IssuerAltName}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.IssuerAltName.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.IssuerAltName) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::IssuerAltName}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.IssuerAltName.Insts.CoreCmpEq : core.cmp.Eq x509.IssuerAltName := {
   partialEqInst := x509.IssuerAltName.Insts.CoreCmpPartialEqIssuerAltName
@@ -12612,13 +12612,13 @@ def x509.IssuerAltName.Insts.CoreCmpEq : core.cmp.Eq x509.IssuerAltName := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::IssuerAltName}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.IssuerAltName.parser : Result x509.Get := do
   x509.Get.new x509.Kind.IssuerAltName
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::IssuerAltName}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.IssuerAltName.found
   (event : x509.Event) : Result (Option x509.IssuerAltName) := do
@@ -12685,7 +12685,7 @@ def x509.IssuerAltName.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::IssuerAltName}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 330:0-330:47
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.IssuerAltName.emitter
   (self : x509.IssuerAltName) (source : Slice Std.U8) :
@@ -12713,20 +12713,20 @@ def x509.IssuerAltName.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::SubjectKeyIdentifier]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.SubjectKeyIdentifier where
   key : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::SubjectKeyIdentifier}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectKeyIdentifier.Insts.CoreCloneClone.clone
   (self : x509.SubjectKeyIdentifier) : Result x509.SubjectKeyIdentifier := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::SubjectKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.SubjectKeyIdentifier.Insts.CoreCloneClone : core.clone.Clone
   x509.SubjectKeyIdentifier := {
@@ -12734,7 +12734,7 @@ def x509.SubjectKeyIdentifier.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::SubjectKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.SubjectKeyIdentifier.Insts.CoreMarkerCopy : core.marker.Copy
   x509.SubjectKeyIdentifier := {
@@ -12742,7 +12742,7 @@ def x509.SubjectKeyIdentifier.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::SubjectKeyIdentifier}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectKeyIdentifier.Insts.CoreFmtDebug.fmt
   (self : x509.SubjectKeyIdentifier) (f : core.fmt.Formatter) :
@@ -12755,7 +12755,7 @@ def x509.SubjectKeyIdentifier.Insts.CoreFmtDebug.fmt
     "SubjectKeyIdentifier") (toStr "key") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::SubjectKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.SubjectKeyIdentifier.Insts.CoreFmtDebug : core.fmt.Debug
   x509.SubjectKeyIdentifier := {
@@ -12763,14 +12763,14 @@ def x509.SubjectKeyIdentifier.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::SubjectKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.SubjectKeyIdentifier.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.SubjectKeyIdentifier := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::SubjectKeyIdentifier> for fictionet_proto_x509::x509::SubjectKeyIdentifier}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectKeyIdentifier.Insts.CoreCmpPartialEqSubjectKeyIdentifier.eq
   (self : x509.SubjectKeyIdentifier) (other : x509.SubjectKeyIdentifier) :
@@ -12779,7 +12779,7 @@ def x509.SubjectKeyIdentifier.Insts.CoreCmpPartialEqSubjectKeyIdentifier.eq
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.key other.key
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::SubjectKeyIdentifier> for fictionet_proto_x509::x509::SubjectKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.SubjectKeyIdentifier.Insts.CoreCmpPartialEqSubjectKeyIdentifier :
   core.cmp.PartialEq x509.SubjectKeyIdentifier x509.SubjectKeyIdentifier := {
@@ -12789,14 +12789,14 @@ impl_def x509.SubjectKeyIdentifier.Insts.CoreCmpPartialEqSubjectKeyIdentifier :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::SubjectKeyIdentifier}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectKeyIdentifier.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.SubjectKeyIdentifier) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::SubjectKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.SubjectKeyIdentifier.Insts.CoreCmpEq : core.cmp.Eq
   x509.SubjectKeyIdentifier := {
@@ -12807,13 +12807,13 @@ def x509.SubjectKeyIdentifier.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::SubjectKeyIdentifier}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectKeyIdentifier.parser : Result x509.Get := do
   x509.Get.new x509.Kind.SubjectKeyIdentifier
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::SubjectKeyIdentifier}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectKeyIdentifier.found
   (event : x509.Event) : Result (Option x509.SubjectKeyIdentifier) := do
@@ -12880,7 +12880,7 @@ def x509.SubjectKeyIdentifier.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::SubjectKeyIdentifier}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 331:0-331:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectKeyIdentifier.emitter
   (self : x509.SubjectKeyIdentifier) (source : Slice Std.U8) :
@@ -12908,7 +12908,7 @@ def x509.SubjectKeyIdentifier.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::AuthorityKeyIdentifier]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.AuthorityKeyIdentifier where
   key : fictionet_codec.parse.Span
@@ -12916,7 +12916,7 @@ structure x509.AuthorityKeyIdentifier where
   serial : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::AuthorityKeyIdentifier}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityKeyIdentifier.Insts.CoreCloneClone.clone
   (self : x509.AuthorityKeyIdentifier) :
@@ -12925,7 +12925,7 @@ def x509.AuthorityKeyIdentifier.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::AuthorityKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AuthorityKeyIdentifier.Insts.CoreCloneClone : core.clone.Clone
   x509.AuthorityKeyIdentifier := {
@@ -12933,7 +12933,7 @@ def x509.AuthorityKeyIdentifier.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::AuthorityKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AuthorityKeyIdentifier.Insts.CoreMarkerCopy : core.marker.Copy
   x509.AuthorityKeyIdentifier := {
@@ -12941,7 +12941,7 @@ def x509.AuthorityKeyIdentifier.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::AuthorityKeyIdentifier}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityKeyIdentifier.Insts.CoreFmtDebug.fmt
   (self : x509.AuthorityKeyIdentifier) (f : core.fmt.Formatter) :
@@ -12958,7 +12958,7 @@ def x509.AuthorityKeyIdentifier.Insts.CoreFmtDebug.fmt
     "serial") dyn2
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::AuthorityKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AuthorityKeyIdentifier.Insts.CoreFmtDebug : core.fmt.Debug
   x509.AuthorityKeyIdentifier := {
@@ -12966,14 +12966,14 @@ def x509.AuthorityKeyIdentifier.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::AuthorityKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AuthorityKeyIdentifier.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.AuthorityKeyIdentifier := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AuthorityKeyIdentifier> for fictionet_proto_x509::x509::AuthorityKeyIdentifier}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityKeyIdentifier.Insts.CoreCmpPartialEqAuthorityKeyIdentifier.eq
   (self : x509.AuthorityKeyIdentifier) (other : x509.AuthorityKeyIdentifier) :
@@ -12994,7 +12994,7 @@ def x509.AuthorityKeyIdentifier.Insts.CoreCmpPartialEqAuthorityKeyIdentifier.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AuthorityKeyIdentifier> for fictionet_proto_x509::x509::AuthorityKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def
   x509.AuthorityKeyIdentifier.Insts.CoreCmpPartialEqAuthorityKeyIdentifier :
@@ -13007,14 +13007,14 @@ impl_def
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::AuthorityKeyIdentifier}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityKeyIdentifier.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.AuthorityKeyIdentifier) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::AuthorityKeyIdentifier}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AuthorityKeyIdentifier.Insts.CoreCmpEq : core.cmp.Eq
   x509.AuthorityKeyIdentifier := {
@@ -13025,13 +13025,13 @@ def x509.AuthorityKeyIdentifier.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AuthorityKeyIdentifier}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityKeyIdentifier.parser : Result x509.Get := do
   x509.Get.new x509.Kind.AuthorityKeyIdentifier
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AuthorityKeyIdentifier}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityKeyIdentifier.found
   (event : x509.Event) : Result (Option x509.AuthorityKeyIdentifier) := do
@@ -13118,7 +13118,7 @@ def x509.AuthorityKeyIdentifier.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AuthorityKeyIdentifier}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 332:0-332:74
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityKeyIdentifier.emitter
   (self : x509.AuthorityKeyIdentifier) (source : Slice Std.U8) :
@@ -13181,7 +13181,7 @@ def x509.AuthorityKeyIdentifier.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::DistributionPoint]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.DistributionPoint where
   «name» : fictionet_codec.parse.Span
@@ -13189,14 +13189,14 @@ structure x509.DistributionPoint where
   issuer : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::DistributionPoint}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.DistributionPoint.Insts.CoreCloneClone.clone
   (self : x509.DistributionPoint) : Result x509.DistributionPoint := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::DistributionPoint}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.DistributionPoint.Insts.CoreCloneClone : core.clone.Clone
   x509.DistributionPoint := {
@@ -13204,7 +13204,7 @@ def x509.DistributionPoint.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::DistributionPoint}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.DistributionPoint.Insts.CoreMarkerCopy : core.marker.Copy
   x509.DistributionPoint := {
@@ -13212,7 +13212,7 @@ def x509.DistributionPoint.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::DistributionPoint}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.DistributionPoint.Insts.CoreFmtDebug.fmt
   (self : x509.DistributionPoint) (f : core.fmt.Formatter) :
@@ -13228,7 +13228,7 @@ def x509.DistributionPoint.Insts.CoreFmtDebug.fmt
     (toStr "name") dyn (toStr "reasons") dyn1 (toStr "issuer") dyn2
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::DistributionPoint}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.DistributionPoint.Insts.CoreFmtDebug : core.fmt.Debug
   x509.DistributionPoint := {
@@ -13236,14 +13236,14 @@ def x509.DistributionPoint.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::DistributionPoint}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.DistributionPoint.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.DistributionPoint := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::DistributionPoint> for fictionet_proto_x509::x509::DistributionPoint}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.DistributionPoint.Insts.CoreCmpPartialEqDistributionPoint.eq
   (self : x509.DistributionPoint) (other : x509.DistributionPoint) :
@@ -13265,7 +13265,7 @@ def x509.DistributionPoint.Insts.CoreCmpPartialEqDistributionPoint.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::DistributionPoint> for fictionet_proto_x509::x509::DistributionPoint}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.DistributionPoint.Insts.CoreCmpPartialEqDistributionPoint :
   core.cmp.PartialEq x509.DistributionPoint x509.DistributionPoint := {
@@ -13275,14 +13275,14 @@ impl_def x509.DistributionPoint.Insts.CoreCmpPartialEqDistributionPoint :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::DistributionPoint}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.DistributionPoint.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.DistributionPoint) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::DistributionPoint}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.DistributionPoint.Insts.CoreCmpEq : core.cmp.Eq x509.DistributionPoint
   := {
@@ -13293,13 +13293,13 @@ def x509.DistributionPoint.Insts.CoreCmpEq : core.cmp.Eq x509.DistributionPoint
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::DistributionPoint}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.DistributionPoint.parser : Result x509.Get := do
   x509.Get.new x509.Kind.DistributionPoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::DistributionPoint}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.DistributionPoint.found
   (event : x509.Event) : Result (Option x509.DistributionPoint) := do
@@ -13386,7 +13386,7 @@ def x509.DistributionPoint.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::DistributionPoint}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 333:0-333:71
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.DistributionPoint.emitter
   (self : x509.DistributionPoint) (source : Slice Std.U8) :
@@ -13448,20 +13448,20 @@ def x509.DistributionPoint.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::CrlDistributionPoints]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.CrlDistributionPoints where
   points : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::CrlDistributionPoints}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlDistributionPoints.Insts.CoreCloneClone.clone
   (self : x509.CrlDistributionPoints) : Result x509.CrlDistributionPoints := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::CrlDistributionPoints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlDistributionPoints.Insts.CoreCloneClone : core.clone.Clone
   x509.CrlDistributionPoints := {
@@ -13469,7 +13469,7 @@ def x509.CrlDistributionPoints.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::CrlDistributionPoints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlDistributionPoints.Insts.CoreMarkerCopy : core.marker.Copy
   x509.CrlDistributionPoints := {
@@ -13477,7 +13477,7 @@ def x509.CrlDistributionPoints.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::CrlDistributionPoints}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlDistributionPoints.Insts.CoreFmtDebug.fmt
   (self : x509.CrlDistributionPoints) (f : core.fmt.Formatter) :
@@ -13490,7 +13490,7 @@ def x509.CrlDistributionPoints.Insts.CoreFmtDebug.fmt
     "CrlDistributionPoints") (toStr "points") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::CrlDistributionPoints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlDistributionPoints.Insts.CoreFmtDebug : core.fmt.Debug
   x509.CrlDistributionPoints := {
@@ -13498,14 +13498,14 @@ def x509.CrlDistributionPoints.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::CrlDistributionPoints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlDistributionPoints.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.CrlDistributionPoints := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::CrlDistributionPoints> for fictionet_proto_x509::x509::CrlDistributionPoints}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlDistributionPoints.Insts.CoreCmpPartialEqCrlDistributionPoints.eq
   (self : x509.CrlDistributionPoints) (other : x509.CrlDistributionPoints) :
@@ -13515,7 +13515,7 @@ def x509.CrlDistributionPoints.Insts.CoreCmpPartialEqCrlDistributionPoints.eq
     other.points
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::CrlDistributionPoints> for fictionet_proto_x509::x509::CrlDistributionPoints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.CrlDistributionPoints.Insts.CoreCmpPartialEqCrlDistributionPoints
   : core.cmp.PartialEq x509.CrlDistributionPoints x509.CrlDistributionPoints
@@ -13527,14 +13527,14 @@ impl_def x509.CrlDistributionPoints.Insts.CoreCmpPartialEqCrlDistributionPoints
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::CrlDistributionPoints}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlDistributionPoints.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.CrlDistributionPoints) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::CrlDistributionPoints}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlDistributionPoints.Insts.CoreCmpEq : core.cmp.Eq
   x509.CrlDistributionPoints := {
@@ -13545,13 +13545,13 @@ def x509.CrlDistributionPoints.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlDistributionPoints}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlDistributionPoints.parser : Result x509.Get := do
   x509.Get.new x509.Kind.CrlDistributionPoints
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlDistributionPoints}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlDistributionPoints.found
   (event : x509.Event) : Result (Option x509.CrlDistributionPoints) := do
@@ -13618,7 +13618,7 @@ def x509.CrlDistributionPoints.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlDistributionPoints}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 334:0-334:56
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlDistributionPoints.emitter
   (self : x509.CrlDistributionPoints) (source : Slice Std.U8) :
@@ -13646,21 +13646,21 @@ def x509.CrlDistributionPoints.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::AccessDescription]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.AccessDescription where
   method : fictionet_codec.parse.Span
   location : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::AccessDescription}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AccessDescription.Insts.CoreCloneClone.clone
   (self : x509.AccessDescription) : Result x509.AccessDescription := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::AccessDescription}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AccessDescription.Insts.CoreCloneClone : core.clone.Clone
   x509.AccessDescription := {
@@ -13668,7 +13668,7 @@ def x509.AccessDescription.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::AccessDescription}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AccessDescription.Insts.CoreMarkerCopy : core.marker.Copy
   x509.AccessDescription := {
@@ -13676,7 +13676,7 @@ def x509.AccessDescription.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::AccessDescription}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AccessDescription.Insts.CoreFmtDebug.fmt
   (self : x509.AccessDescription) (f : core.fmt.Formatter) :
@@ -13690,7 +13690,7 @@ def x509.AccessDescription.Insts.CoreFmtDebug.fmt
     (toStr "method") dyn (toStr "location") dyn1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::AccessDescription}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AccessDescription.Insts.CoreFmtDebug : core.fmt.Debug
   x509.AccessDescription := {
@@ -13698,14 +13698,14 @@ def x509.AccessDescription.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::AccessDescription}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AccessDescription.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.AccessDescription := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AccessDescription> for fictionet_proto_x509::x509::AccessDescription}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AccessDescription.Insts.CoreCmpPartialEqAccessDescription.eq
   (self : x509.AccessDescription) (other : x509.AccessDescription) :
@@ -13721,7 +13721,7 @@ def x509.AccessDescription.Insts.CoreCmpPartialEqAccessDescription.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AccessDescription> for fictionet_proto_x509::x509::AccessDescription}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.AccessDescription.Insts.CoreCmpPartialEqAccessDescription :
   core.cmp.PartialEq x509.AccessDescription x509.AccessDescription := {
@@ -13731,14 +13731,14 @@ impl_def x509.AccessDescription.Insts.CoreCmpPartialEqAccessDescription :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::AccessDescription}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AccessDescription.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.AccessDescription) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::AccessDescription}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AccessDescription.Insts.CoreCmpEq : core.cmp.Eq x509.AccessDescription
   := {
@@ -13749,13 +13749,13 @@ def x509.AccessDescription.Insts.CoreCmpEq : core.cmp.Eq x509.AccessDescription
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AccessDescription}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AccessDescription.parser : Result x509.Get := do
   x509.Get.new x509.Kind.AccessDescription
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AccessDescription}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AccessDescription.found
   (event : x509.Event) : Result (Option x509.AccessDescription) := do
@@ -13832,7 +13832,7 @@ def x509.AccessDescription.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AccessDescription}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 335:0-335:64
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AccessDescription.emitter
   (self : x509.AccessDescription) (source : Slice Std.U8) :
@@ -13877,20 +13877,20 @@ def x509.AccessDescription.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::AuthorityInfoAccess]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.AuthorityInfoAccess where
   descriptions : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::AuthorityInfoAccess}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityInfoAccess.Insts.CoreCloneClone.clone
   (self : x509.AuthorityInfoAccess) : Result x509.AuthorityInfoAccess := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::AuthorityInfoAccess}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AuthorityInfoAccess.Insts.CoreCloneClone : core.clone.Clone
   x509.AuthorityInfoAccess := {
@@ -13898,7 +13898,7 @@ def x509.AuthorityInfoAccess.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::AuthorityInfoAccess}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AuthorityInfoAccess.Insts.CoreMarkerCopy : core.marker.Copy
   x509.AuthorityInfoAccess := {
@@ -13906,7 +13906,7 @@ def x509.AuthorityInfoAccess.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::AuthorityInfoAccess}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityInfoAccess.Insts.CoreFmtDebug.fmt
   (self : x509.AuthorityInfoAccess) (f : core.fmt.Formatter) :
@@ -13919,7 +13919,7 @@ def x509.AuthorityInfoAccess.Insts.CoreFmtDebug.fmt
     (toStr "descriptions") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::AuthorityInfoAccess}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AuthorityInfoAccess.Insts.CoreFmtDebug : core.fmt.Debug
   x509.AuthorityInfoAccess := {
@@ -13927,14 +13927,14 @@ def x509.AuthorityInfoAccess.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::AuthorityInfoAccess}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AuthorityInfoAccess.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.AuthorityInfoAccess := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AuthorityInfoAccess> for fictionet_proto_x509::x509::AuthorityInfoAccess}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityInfoAccess.Insts.CoreCmpPartialEqAuthorityInfoAccess.eq
   (self : x509.AuthorityInfoAccess) (other : x509.AuthorityInfoAccess) :
@@ -13944,7 +13944,7 @@ def x509.AuthorityInfoAccess.Insts.CoreCmpPartialEqAuthorityInfoAccess.eq
     other.descriptions
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AuthorityInfoAccess> for fictionet_proto_x509::x509::AuthorityInfoAccess}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.AuthorityInfoAccess.Insts.CoreCmpPartialEqAuthorityInfoAccess :
   core.cmp.PartialEq x509.AuthorityInfoAccess x509.AuthorityInfoAccess := {
@@ -13954,14 +13954,14 @@ impl_def x509.AuthorityInfoAccess.Insts.CoreCmpPartialEqAuthorityInfoAccess :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::AuthorityInfoAccess}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityInfoAccess.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.AuthorityInfoAccess) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::AuthorityInfoAccess}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.AuthorityInfoAccess.Insts.CoreCmpEq : core.cmp.Eq
   x509.AuthorityInfoAccess := {
@@ -13972,13 +13972,13 @@ def x509.AuthorityInfoAccess.Insts.CoreCmpEq : core.cmp.Eq
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AuthorityInfoAccess}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityInfoAccess.parser : Result x509.Get := do
   x509.Get.new x509.Kind.AuthorityInfoAccess
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AuthorityInfoAccess}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityInfoAccess.found
   (event : x509.Event) : Result (Option x509.AuthorityInfoAccess) := do
@@ -14045,7 +14045,7 @@ def x509.AuthorityInfoAccess.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::AuthorityInfoAccess}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 336:0-336:60
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityInfoAccess.emitter
   (self : x509.AuthorityInfoAccess) (source : Slice Std.U8) :
@@ -14073,34 +14073,34 @@ def x509.AuthorityInfoAccess.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::CrlNumber]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.CrlNumber where
   number : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::CrlNumber}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlNumber.Insts.CoreCloneClone.clone
   (self : x509.CrlNumber) : Result x509.CrlNumber := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::CrlNumber}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlNumber.Insts.CoreCloneClone : core.clone.Clone x509.CrlNumber := {
   clone := x509.CrlNumber.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::CrlNumber}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlNumber.Insts.CoreMarkerCopy : core.marker.Copy x509.CrlNumber := {
   cloneInst := x509.CrlNumber.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::CrlNumber}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlNumber.Insts.CoreFmtDebug.fmt
   (self : x509.CrlNumber) (f : core.fmt.Formatter) :
@@ -14113,21 +14113,21 @@ def x509.CrlNumber.Insts.CoreFmtDebug.fmt
     "number") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::CrlNumber}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlNumber.Insts.CoreFmtDebug : core.fmt.Debug x509.CrlNumber := {
   fmt := x509.CrlNumber.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::CrlNumber}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlNumber.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.CrlNumber := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::CrlNumber> for fictionet_proto_x509::x509::CrlNumber}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlNumber.Insts.CoreCmpPartialEqCrlNumber.eq
   (self : x509.CrlNumber) (other : x509.CrlNumber) : Result Bool := do
@@ -14135,7 +14135,7 @@ def x509.CrlNumber.Insts.CoreCmpPartialEqCrlNumber.eq
     other.number
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::CrlNumber> for fictionet_proto_x509::x509::CrlNumber}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.CrlNumber.Insts.CoreCmpPartialEqCrlNumber : core.cmp.PartialEq
   x509.CrlNumber x509.CrlNumber := {
@@ -14145,14 +14145,14 @@ impl_def x509.CrlNumber.Insts.CoreCmpPartialEqCrlNumber : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::CrlNumber}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlNumber.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.CrlNumber) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::CrlNumber}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlNumber.Insts.CoreCmpEq : core.cmp.Eq x509.CrlNumber := {
   partialEqInst := x509.CrlNumber.Insts.CoreCmpPartialEqCrlNumber
@@ -14160,13 +14160,13 @@ def x509.CrlNumber.Insts.CoreCmpEq : core.cmp.Eq x509.CrlNumber := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlNumber}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlNumber.parser : Result x509.Get := do
   x509.Get.new x509.Kind.CrlNumber
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlNumber}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlNumber.found
   (event : x509.Event) : Result (Option x509.CrlNumber) := do
@@ -14233,7 +14233,7 @@ def x509.CrlNumber.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlNumber}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 337:0-337:43
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlNumber.emitter
   (self : x509.CrlNumber) (source : Slice Std.U8) :
@@ -14261,34 +14261,34 @@ def x509.CrlNumber.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::CrlReason]
-    Source: 'protocols/x509/src/x509.rs', lines 290:8-290:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.CrlReason where
   reason : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::CrlReason}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlReason.Insts.CoreCloneClone.clone
   (self : x509.CrlReason) : Result x509.CrlReason := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::CrlReason}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:17-289:22; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlReason.Insts.CoreCloneClone : core.clone.Clone x509.CrlReason := {
   clone := x509.CrlReason.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::CrlReason}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:24-289:28; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlReason.Insts.CoreMarkerCopy : core.marker.Copy x509.CrlReason := {
   cloneInst := x509.CrlReason.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::CrlReason}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlReason.Insts.CoreFmtDebug.fmt
   (self : x509.CrlReason) (f : core.fmt.Formatter) :
@@ -14301,21 +14301,21 @@ def x509.CrlReason.Insts.CoreFmtDebug.fmt
     "reason") dyn
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::CrlReason}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:30-289:35; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlReason.Insts.CoreFmtDebug : core.fmt.Debug x509.CrlReason := {
   fmt := x509.CrlReason.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::CrlReason}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlReason.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.CrlReason := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::CrlReason> for fictionet_proto_x509::x509::CrlReason}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlReason.Insts.CoreCmpPartialEqCrlReason.eq
   (self : x509.CrlReason) (other : x509.CrlReason) : Result Bool := do
@@ -14323,7 +14323,7 @@ def x509.CrlReason.Insts.CoreCmpPartialEqCrlReason.eq
     other.reason
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::CrlReason> for fictionet_proto_x509::x509::CrlReason}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:37-289:46; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.CrlReason.Insts.CoreCmpPartialEqCrlReason : core.cmp.PartialEq
   x509.CrlReason x509.CrlReason := {
@@ -14333,14 +14333,14 @@ impl_def x509.CrlReason.Insts.CoreCmpPartialEqCrlReason : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::CrlReason}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlReason.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.CrlReason) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::CrlReason}]
-    Source: 'protocols/x509/src/x509.rs', lines 289:48-289:50; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46 -/
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.CrlReason.Insts.CoreCmpEq : core.cmp.Eq x509.CrlReason := {
   partialEqInst := x509.CrlReason.Insts.CoreCmpPartialEqCrlReason
@@ -14348,13 +14348,13 @@ def x509.CrlReason.Insts.CoreCmpEq : core.cmp.Eq x509.CrlReason := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 292:12-292:60; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlReason.parser : Result x509.Get := do
   x509.Get.new x509.Kind.CrlReason
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 293:12-296:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlReason.found
   (event : x509.Event) : Result (Option x509.CrlReason) := do
@@ -14421,7 +14421,7 @@ def x509.CrlReason.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 297:12-305:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 338:0-338:46
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlReason.emitter
   (self : x509.CrlReason) (source : Slice Std.U8) :
@@ -14449,192 +14449,192 @@ def x509.CrlReason.emitter
         x509.Put (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::DIGITAL_SIGNATURE]
-    Source: 'protocols/x509/src/x509.rs', lines 341:4-341:46
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.KeyUsage.DIGITAL_SIGNATURE : Result Std.U16 := 1#u16 <<< 0#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::CONTENT_COMMITMENT]
-    Source: 'protocols/x509/src/x509.rs', lines 342:4-342:47
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.KeyUsage.CONTENT_COMMITMENT : Result Std.U16 := 1#u16 <<< 1#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::KEY_ENCIPHERMENT]
-    Source: 'protocols/x509/src/x509.rs', lines 343:4-343:45
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.KeyUsage.KEY_ENCIPHERMENT : Result Std.U16 := 1#u16 <<< 2#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::DATA_ENCIPHERMENT]
-    Source: 'protocols/x509/src/x509.rs', lines 344:4-344:46
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.KeyUsage.DATA_ENCIPHERMENT : Result Std.U16 := 1#u16 <<< 3#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::KEY_AGREEMENT]
-    Source: 'protocols/x509/src/x509.rs', lines 345:4-345:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.KeyUsage.KEY_AGREEMENT : Result Std.U16 := 1#u16 <<< 4#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::KEY_CERT_SIGN]
-    Source: 'protocols/x509/src/x509.rs', lines 346:4-346:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.KeyUsage.KEY_CERT_SIGN : Result Std.U16 := 1#u16 <<< 5#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::CRL_SIGN]
-    Source: 'protocols/x509/src/x509.rs', lines 347:4-347:37
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.KeyUsage.CRL_SIGN : Result Std.U16 := 1#u16 <<< 6#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::ENCIPHER_ONLY]
-    Source: 'protocols/x509/src/x509.rs', lines 348:4-348:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.KeyUsage.ENCIPHER_ONLY : Result Std.U16 := 1#u16 <<< 7#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::KeyUsage}::DECIPHER_ONLY]
-    Source: 'protocols/x509/src/x509.rs', lines 349:4-349:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.KeyUsage.DECIPHER_ONLY : Result Std.U16 := 1#u16 <<< 8#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::KEY_COMPROMISE]
-    Source: 'protocols/x509/src/x509.rs', lines 353:4-353:43
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.ReasonFlags.KEY_COMPROMISE : Result Std.U16 := 1#u16 <<< 1#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::CA_COMPROMISE]
-    Source: 'protocols/x509/src/x509.rs', lines 354:4-354:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.ReasonFlags.CA_COMPROMISE : Result Std.U16 := 1#u16 <<< 2#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::AFFILIATION_CHANGED]
-    Source: 'protocols/x509/src/x509.rs', lines 355:4-355:48
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.ReasonFlags.AFFILIATION_CHANGED : Result Std.U16 := 1#u16 <<< 3#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::SUPERSEDED]
-    Source: 'protocols/x509/src/x509.rs', lines 356:4-356:39
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.ReasonFlags.SUPERSEDED : Result Std.U16 := 1#u16 <<< 4#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::CESSATION_OF_OPERATION]
-    Source: 'protocols/x509/src/x509.rs', lines 357:4-357:51
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.ReasonFlags.CESSATION_OF_OPERATION : Result Std.U16 := 1#u16 <<< 5#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::CERTIFICATE_HOLD]
-    Source: 'protocols/x509/src/x509.rs', lines 358:4-358:45
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.ReasonFlags.CERTIFICATE_HOLD : Result Std.U16 := 1#u16 <<< 6#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::PRIVILEGE_WITHDRAWN]
-    Source: 'protocols/x509/src/x509.rs', lines 359:4-359:48
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.ReasonFlags.PRIVILEGE_WITHDRAWN : Result Std.U16 := 1#u16 <<< 7#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::AA_COMPROMISE]
-    Source: 'protocols/x509/src/x509.rs', lines 360:4-360:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.ReasonFlags.AA_COMPROMISE : Result Std.U16 := 1#u16 <<< 8#i32
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::UNSPECIFIED]
-    Source: 'protocols/x509/src/x509.rs', lines 364:4-364:34
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.CrlReason.UNSPECIFIED : Std.U8 := 0#u8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::KEY_COMPROMISE]
-    Source: 'protocols/x509/src/x509.rs', lines 365:4-365:37
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.CrlReason.KEY_COMPROMISE : Std.U8 := 1#u8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::CA_COMPROMISE]
-    Source: 'protocols/x509/src/x509.rs', lines 366:4-366:36
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.CrlReason.CA_COMPROMISE : Std.U8 := 2#u8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::AFFILIATION_CHANGED]
-    Source: 'protocols/x509/src/x509.rs', lines 367:4-367:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.CrlReason.AFFILIATION_CHANGED : Std.U8 := 3#u8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::SUPERSEDED]
-    Source: 'protocols/x509/src/x509.rs', lines 368:4-368:33
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.CrlReason.SUPERSEDED : Std.U8 := 4#u8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::CESSATION_OF_OPERATION]
-    Source: 'protocols/x509/src/x509.rs', lines 369:4-369:45
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.CrlReason.CESSATION_OF_OPERATION : Std.U8 := 5#u8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::CERTIFICATE_HOLD]
-    Source: 'protocols/x509/src/x509.rs', lines 370:4-370:39
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.CrlReason.CERTIFICATE_HOLD : Std.U8 := 6#u8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::REMOVE_FROM_CRL]
-    Source: 'protocols/x509/src/x509.rs', lines 371:4-371:38
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.CrlReason.REMOVE_FROM_CRL : Std.U8 := 8#u8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::PRIVILEGE_WITHDRAWN]
-    Source: 'protocols/x509/src/x509.rs', lines 372:4-372:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.CrlReason.PRIVILEGE_WITHDRAWN : Std.U8 := 9#u8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::AA_COMPROMISE]
-    Source: 'protocols/x509/src/x509.rs', lines 373:4-373:37
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.CrlReason.AA_COMPROMISE : Std.U8 := 10#u8
 
 /-- [fictionet_proto_x509::x509::Value]
-    Source: 'protocols/x509/src/x509.rs', lines 378:0-381:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Value where
   tag : fictionet_proto_asn1.asn1.Tag
   contents : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Value}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 377:9-377:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Value.Insts.CoreCloneClone.clone
   (self : x509.Value) : Result x509.Value := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Value}]
-    Source: 'protocols/x509/src/x509.rs', lines 377:9-377:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Value.Insts.CoreCloneClone : core.clone.Clone x509.Value := {
   clone := x509.Value.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Value}]
-    Source: 'protocols/x509/src/x509.rs', lines 377:16-377:20 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Value.Insts.CoreMarkerCopy : core.marker.Copy x509.Value := {
   cloneInst := x509.Value.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Value}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 377:22-377:27
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Value.Insts.CoreFmtDebug.fmt
   (self : x509.Value) (f : core.fmt.Formatter) :
@@ -14648,21 +14648,21 @@ def x509.Value.Insts.CoreFmtDebug.fmt
     dyn (toStr "contents") dyn1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Value}]
-    Source: 'protocols/x509/src/x509.rs', lines 377:22-377:27 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Value.Insts.CoreFmtDebug : core.fmt.Debug x509.Value := {
   fmt := x509.Value.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Value}]
-    Source: 'protocols/x509/src/x509.rs', lines 377:29-377:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Value.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Value := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Value> for fictionet_proto_x509::x509::Value}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 377:29-377:38
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Value.Insts.CoreCmpPartialEqValue.eq
   (self : x509.Value) (other : x509.Value) : Result Bool := do
@@ -14676,7 +14676,7 @@ def x509.Value.Insts.CoreCmpPartialEqValue.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Value> for fictionet_proto_x509::x509::Value}]
-    Source: 'protocols/x509/src/x509.rs', lines 377:29-377:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Value.Insts.CoreCmpPartialEqValue : core.cmp.PartialEq x509.Value
   x509.Value := {
@@ -14686,14 +14686,14 @@ impl_def x509.Value.Insts.CoreCmpPartialEqValue : core.cmp.PartialEq x509.Value
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Value}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 377:40-377:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Value.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Value) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Value}]
-    Source: 'protocols/x509/src/x509.rs', lines 377:40-377:42 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Value.Insts.CoreCmpEq : core.cmp.Eq x509.Value := {
   partialEqInst := x509.Value.Insts.CoreCmpPartialEqValue
@@ -14701,35 +14701,35 @@ def x509.Value.Insts.CoreCmpEq : core.cmp.Eq x509.Value := {
 }
 
 /-- [fictionet_proto_x509::x509::Time]
-    Source: 'protocols/x509/src/x509.rs', lines 383:0-386:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Time where
   tag : fictionet_proto_asn1.asn1.Tag
   contents : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Time}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 382:9-382:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Time.Insts.CoreCloneClone.clone
   (self : x509.Time) : Result x509.Time := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Time}]
-    Source: 'protocols/x509/src/x509.rs', lines 382:9-382:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Time.Insts.CoreCloneClone : core.clone.Clone x509.Time := {
   clone := x509.Time.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Time}]
-    Source: 'protocols/x509/src/x509.rs', lines 382:16-382:20 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Time.Insts.CoreMarkerCopy : core.marker.Copy x509.Time := {
   cloneInst := x509.Time.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Time}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 382:22-382:27
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Time.Insts.CoreFmtDebug.fmt
   (self : x509.Time) (f : core.fmt.Formatter) :
@@ -14743,21 +14743,21 @@ def x509.Time.Insts.CoreFmtDebug.fmt
     dyn (toStr "contents") dyn1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Time}]
-    Source: 'protocols/x509/src/x509.rs', lines 382:22-382:27 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Time.Insts.CoreFmtDebug : core.fmt.Debug x509.Time := {
   fmt := x509.Time.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Time}]
-    Source: 'protocols/x509/src/x509.rs', lines 382:29-382:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Time.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Time := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Time> for fictionet_proto_x509::x509::Time}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 382:29-382:38
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Time.Insts.CoreCmpPartialEqTime.eq
   (self : x509.Time) (other : x509.Time) : Result Bool := do
@@ -14771,7 +14771,7 @@ def x509.Time.Insts.CoreCmpPartialEqTime.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Time> for fictionet_proto_x509::x509::Time}]
-    Source: 'protocols/x509/src/x509.rs', lines 382:29-382:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Time.Insts.CoreCmpPartialEqTime : core.cmp.PartialEq x509.Time
   x509.Time := {
@@ -14781,14 +14781,14 @@ impl_def x509.Time.Insts.CoreCmpPartialEqTime : core.cmp.PartialEq x509.Time
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Time}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 382:40-382:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Time.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Time) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Time}]
-    Source: 'protocols/x509/src/x509.rs', lines 382:40-382:42 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Time.Insts.CoreCmpEq : core.cmp.Eq x509.Time := {
   partialEqInst := x509.Time.Insts.CoreCmpPartialEqTime
@@ -14796,21 +14796,21 @@ def x509.Time.Insts.CoreCmpEq : core.cmp.Eq x509.Time := {
 }
 
 /-- [fictionet_proto_x509::x509::GeneralName]
-    Source: 'protocols/x509/src/x509.rs', lines 388:0-391:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.GeneralName where
   tag : fictionet_proto_asn1.asn1.Tag
   contents : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::GeneralName}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 387:9-387:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.GeneralName.Insts.CoreCloneClone.clone
   (self : x509.GeneralName) : Result x509.GeneralName := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::GeneralName}]
-    Source: 'protocols/x509/src/x509.rs', lines 387:9-387:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.GeneralName.Insts.CoreCloneClone : core.clone.Clone x509.GeneralName
   := {
@@ -14818,7 +14818,7 @@ def x509.GeneralName.Insts.CoreCloneClone : core.clone.Clone x509.GeneralName
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::GeneralName}]
-    Source: 'protocols/x509/src/x509.rs', lines 387:16-387:20 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.GeneralName.Insts.CoreMarkerCopy : core.marker.Copy x509.GeneralName
   := {
@@ -14826,7 +14826,7 @@ def x509.GeneralName.Insts.CoreMarkerCopy : core.marker.Copy x509.GeneralName
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::GeneralName}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 387:22-387:27
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.GeneralName.Insts.CoreFmtDebug.fmt
   (self : x509.GeneralName) (f : core.fmt.Formatter) :
@@ -14840,21 +14840,21 @@ def x509.GeneralName.Insts.CoreFmtDebug.fmt
     "tag") dyn (toStr "contents") dyn1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::GeneralName}]
-    Source: 'protocols/x509/src/x509.rs', lines 387:22-387:27 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.GeneralName.Insts.CoreFmtDebug : core.fmt.Debug x509.GeneralName := {
   fmt := x509.GeneralName.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::GeneralName}]
-    Source: 'protocols/x509/src/x509.rs', lines 387:29-387:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.GeneralName.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.GeneralName := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::GeneralName> for fictionet_proto_x509::x509::GeneralName}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 387:29-387:38
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.GeneralName.Insts.CoreCmpPartialEqGeneralName.eq
   (self : x509.GeneralName) (other : x509.GeneralName) : Result Bool := do
@@ -14868,7 +14868,7 @@ def x509.GeneralName.Insts.CoreCmpPartialEqGeneralName.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::GeneralName> for fictionet_proto_x509::x509::GeneralName}]
-    Source: 'protocols/x509/src/x509.rs', lines 387:29-387:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.GeneralName.Insts.CoreCmpPartialEqGeneralName :
   core.cmp.PartialEq x509.GeneralName x509.GeneralName := {
@@ -14878,14 +14878,14 @@ impl_def x509.GeneralName.Insts.CoreCmpPartialEqGeneralName :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::GeneralName}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 387:40-387:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.GeneralName.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.GeneralName) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::GeneralName}]
-    Source: 'protocols/x509/src/x509.rs', lines 387:40-387:42 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.GeneralName.Insts.CoreCmpEq : core.cmp.Eq x509.GeneralName := {
   partialEqInst := x509.GeneralName.Insts.CoreCmpPartialEqGeneralName
@@ -14893,13 +14893,13 @@ def x509.GeneralName.Insts.CoreCmpEq : core.cmp.Eq x509.GeneralName := {
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Value}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 395:12-397:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 423:0-423:14
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Value.parser : Result x509.Get := do
   x509.Get.new x509.Kind.Value
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Value}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 398:12-411:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 423:0-423:14
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Value.found (event : x509.Event) : Result (Option x509.Value) := do
   match event with
@@ -14963,7 +14963,7 @@ def x509.Value.found (event : x509.Event) : Result (Option x509.Value) := do
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Value}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 412:12-419:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 423:0-423:14
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Value.emitter
   (self : x509.Value) (source : Slice Std.U8) :
@@ -14980,13 +14980,13 @@ def x509.Value.emitter
     x509.Put.new x509.Kind.Value self.tag source parts1 1#usize
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Time}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 395:12-397:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 424:0-424:13
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Time.parser : Result x509.Get := do
   x509.Get.new x509.Kind.Time
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Time}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 398:12-411:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 424:0-424:13
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Time.found (event : x509.Event) : Result (Option x509.Time) := do
   match event with
@@ -15050,7 +15050,7 @@ def x509.Time.found (event : x509.Event) : Result (Option x509.Time) := do
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Time}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 412:12-419:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 424:0-424:13
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Time.emitter
   (self : x509.Time) (source : Slice Std.U8) :
@@ -15067,13 +15067,13 @@ def x509.Time.emitter
     x509.Put.new x509.Kind.Time self.tag source parts1 1#usize
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::GeneralName}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 395:12-397:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 425:0-425:20
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.GeneralName.parser : Result x509.Get := do
   x509.Get.new x509.Kind.GeneralName
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::GeneralName}::found]:
-    Source: 'protocols/x509/src/x509.rs', lines 398:12-411:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 425:0-425:20
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.GeneralName.found
   (event : x509.Event) : Result (Option x509.GeneralName) := do
@@ -15138,7 +15138,7 @@ def x509.GeneralName.found
     | x509.Kind.Raw => ok none
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::GeneralName}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 412:12-419:13; this code is generated from a macro invocation at: 'protocols/x509/src/x509.rs', lines 425:0-425:20
+    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.GeneralName.emitter
   (self : x509.GeneralName) (source : Slice Std.U8) :
@@ -15155,7 +15155,7 @@ def x509.GeneralName.emitter
     x509.Put.new x509.Kind.GeneralName self.tag source parts1 1#usize
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_x509::x509::Frame}]
-    Source: 'protocols/x509/src/x509.rs', lines 427:0-437:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.Insts.Fictionet_coreSMTag : fictionet_core.SM x509.Frame
   fictionet_proto_asn1.asn1.Tag := {
@@ -15165,7 +15165,7 @@ def x509.Frame.Insts.Fictionet_coreSMTag : fictionet_core.SM x509.Frame
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_core::Source<core::result::Result<(fictionet_proto_x509::x509::Kind, usize), fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::Frame}]
-    Source: 'protocols/x509/src/x509.rs', lines 438:0-442:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.Insts.Fictionet_coreSourceResultPairKindUsizeError :
   fictionet_core.Source x509.Frame (core.result.Result (x509.Kind × Std.Usize)
@@ -15178,7 +15178,7 @@ def x509.Frame.Insts.Fictionet_coreSourceResultPairKindUsizeError :
 }
 
 /-- [fictionet_proto_x509::x509::PutPem]
-    Source: 'protocols/x509/src/x509.rs', lines 1148:0-1155:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.PutPem where
   label : Slice Std.U8
@@ -15189,7 +15189,7 @@ structure x509.PutPem where
   empty : Bool
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PutPem<'a>}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 1147:9-1147:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PutPem.Insts.CoreCloneClone.clone
   (self : x509.PutPem) : Result x509.PutPem := do
@@ -15204,14 +15204,14 @@ def x509.PutPem.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PutPem<'a>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1147:9-1147:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PutPem.Insts.CoreCloneClone : core.clone.Clone x509.PutPem := {
   clone := x509.PutPem.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::PutPem<'a>}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 1147:16-1147:21
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PutPem.Insts.CoreFmtDebug.fmt
   (self : x509.PutPem) (f : core.fmt.Formatter) :
@@ -15237,14 +15237,14 @@ def x509.PutPem.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "PutPem") s values
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::PutPem<'a>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1147:16-1147:21 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PutPem.Insts.CoreFmtDebug : core.fmt.Debug x509.PutPem := {
   fmt := x509.PutPem.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_x509::x509::PEM_END]
-    Source: 'protocols/x509/src/x509.rs', lines 2254:0-2254:39 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.PEM_END : Array Std.U8 9#usize :=
   Array.make 9#usize [
@@ -15252,7 +15252,7 @@ def x509.PEM_END : Array Std.U8 9#usize :=
     ]
 
 /-- [fictionet_proto_x509::x509::PEM_BEGIN]
-    Source: 'protocols/x509/src/x509.rs', lines 2253:0-2253:44 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.PEM_BEGIN : Array Std.U8 11#usize :=
   Array.make 11#usize [
@@ -15260,7 +15260,7 @@ def x509.PEM_BEGIN : Array Std.U8 11#usize :=
     ]
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PutPem<'_0>}::part]:
-    Source: 'protocols/x509/src/x509.rs', lines 1158:4-1166:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PutPem.part (self : x509.PutPem) : Result (Option Std.U8) := do
   match self.state with
   | 0#uscalar =>
@@ -15304,7 +15304,7 @@ def x509.PutPem.part (self : x509.PutPem) : Result (Option Std.U8) := do
   | _ => ok none
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::PutPem<'_0>}::emit]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 1172:8-1209:9
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[rust_loop]
 def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -15405,7 +15405,7 @@ def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::PutPem<'_0>}::emit]:
-    Source: 'protocols/x509/src/x509.rs', lines 1169:4-1214:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit
   (self : x509.PutPem) (out : Slice Std.U8) :
@@ -15438,7 +15438,7 @@ def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit
     }, out1)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::PutPem<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1168:0-1215:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PutPem.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   x509.PutPem := {
@@ -15446,7 +15446,7 @@ def x509.PutPem.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Get}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 1219:9-1219:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.CoreCloneClone.clone
   (self : x509.Get) : Result x509.Get := do
@@ -15516,14 +15516,14 @@ def x509.Get.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Get}]
-    Source: 'protocols/x509/src/x509.rs', lines 1219:9-1219:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.Insts.CoreCloneClone : core.clone.Clone x509.Get := {
   clone := x509.Get.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Frame}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 2650:22-2650:27
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Frame.Insts.CoreFmtDebug.fmt
   (self : x509.Frame) (f : core.fmt.Formatter) :
@@ -15561,14 +15561,14 @@ def x509.Frame.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Frame") s values
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Frame}]
-    Source: 'protocols/x509/src/x509.rs', lines 2650:22-2650:27 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.Insts.CoreFmtDebug : core.fmt.Debug x509.Frame := {
   fmt := x509.Frame.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Get}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 1219:16-1219:21
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.CoreFmtDebug.fmt
   (self : x509.Get) (f : core.fmt.Formatter) :
@@ -15634,19 +15634,19 @@ def x509.Get.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Get") s values
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Get}]
-    Source: 'protocols/x509/src/x509.rs', lines 1219:16-1219:21 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.Insts.CoreFmtDebug : core.fmt.Debug x509.Get := {
   fmt := x509.Get.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#2}]
-    Source: 'protocols/x509/src/x509.rs', lines 1276:39-1284:21 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.show_event.closure_2 (V : Type _) := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#2}<V>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1276:39-1284:21 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Get.show_event.closure_2.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -15670,7 +15670,7 @@ def
   | fictionet_proto_asn1.asn1.Class.Private => ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#2}<V>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1276:39-1284:21 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.show_event.closure_2.Insts.CoreOpsFunctionFnOnceTupleTagBool {V :
   Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V) :
@@ -15682,12 +15682,12 @@ def x509.Get.show_event.closure_2.Insts.CoreOpsFunctionFnOnceTupleTagBool {V :
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#1}]
-    Source: 'protocols/x509/src/x509.rs', lines 1275:43-1275:76 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.show_event.closure_1 (V : Type _) := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#1}<V>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1275:43-1275:76 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Get.show_event.closure_1.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -15702,7 +15702,7 @@ def
   | _ => ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#1}<V>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1275:43-1275:76 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.show_event.closure_1.Insts.CoreOpsFunctionFnOnceTupleTagBool {V :
   Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V) :
@@ -15714,12 +15714,12 @@ def x509.Get.show_event.closure_1.Insts.CoreOpsFunctionFnOnceTupleTagBool {V :
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 1270:62-1270:79 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.show_event.closure (V : Type _) := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_x509::x509::Frame,), fictionet_proto_asn1::asn1::Tag> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure}<'_0, V>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1270:62-1270:79 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Get.show_event.closure.Insts.CoreOpsFunctionFnOnceTupleShared0FrameTag.call_once
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -15729,7 +15729,7 @@ def
   ok tupled_args.tag
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_x509::x509::Frame,), fictionet_proto_asn1::asn1::Tag> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure}<'_0, V>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1270:62-1270:79 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.show_event.closure.Insts.CoreOpsFunctionFnOnceTupleShared0FrameTag
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V) :
@@ -15741,7 +15741,7 @@ def x509.Get.show_event.closure.Insts.CoreOpsFunctionFnOnceTupleShared0FrameTag
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event]:
-    Source: 'protocols/x509/src/x509.rs', lines 1247:4-1298:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.show_event
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (self : x509.Get) (event : x509.Event) (place : fictionet_codec.view.Place)
@@ -15821,12 +15821,12 @@ def x509.Get.show_event
   | x509.Event.Close _ _ _ _ => fictionet_codecviewViewInst.close view
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 1362:25-1362:57 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.check.closure (B : Type _) := Slice Std.U8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{closure}<'_0, B>}::call]:
-    Source: 'protocols/x509/src/x509.rs', lines 1362:25-1362:57 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.check.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (c : x509.Get.check.closure B) (tupled_args : Std.Usize) :
@@ -15838,7 +15838,7 @@ def x509.Get.check.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call
   core.option.OptionShared0T.copied core.marker.CopyU8 o
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{closure}<'_0, B>}::call_mut]:
-    Source: 'protocols/x509/src/x509.rs', lines 1362:25-1362:57 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Get.check.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8.call_mut
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -15851,7 +15851,7 @@ def
   ok (o, state)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{closure}<'_0, B>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 1362:25-1362:57 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.Get.check.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -15864,7 +15864,7 @@ def
   ok o
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{closure}<'_0, B>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1362:25-1362:57 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.check.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8 {B :
   Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -15876,7 +15876,7 @@ def x509.Get.check.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8 {B :
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{closure}<'_0, B>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1362:25-1362:57 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.check.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8 {B :
   Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -15891,7 +15891,7 @@ def x509.Get.check.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8 {B :
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{closure}<'_0, B>}]
-    Source: 'protocols/x509/src/x509.rs', lines 1362:25-1362:57 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.check.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8 {B :
   Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -15905,7 +15905,7 @@ def x509.Get.check.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8 {B :
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check]:
-    Source: 'protocols/x509/src/x509.rs', lines 1360:4-1363:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.check
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -15918,7 +15918,7 @@ def x509.Get.check
     coreconvertAsRefBSliceU8Inst) self bytes1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_core::SM<u8> for fictionet_proto_x509::x509::Get}]
-    Source: 'protocols/x509/src/x509.rs', lines 2066:0-2070:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.Insts.Fictionet_coreSMU8 : fictionet_core.SM x509.Get Std.U8 := {
   step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
@@ -15927,7 +15927,7 @@ def x509.Get.Insts.Fictionet_coreSMU8 : fictionet_core.SM x509.Get Std.U8 := {
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_x509::x509::Event>, fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::Get}]
-    Source: 'protocols/x509/src/x509.rs', lines 2071:0-2091:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.Insts.Fictionet_coreSourceResultFedEventError :
   fictionet_core.Source x509.Get (core.result.Result (fictionet_codec.parse.Fed
@@ -15940,7 +15940,7 @@ def x509.Get.Insts.Fictionet_coreSourceResultFedEventError :
 }
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::Event, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Get}::show]:
-    Source: 'protocols/x509/src/x509.rs', lines 2101:4-2103:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.Fictionet_codecParseParseEventError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -15951,14 +15951,14 @@ def x509.Get.Insts.Fictionet_codecParseParseEventError.show
   x509.Get.show_event fictionet_codecviewViewInst self event place view
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::Event, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Get}::reset]:
-    Source: 'protocols/x509/src/x509.rs', lines 2098:4-2100:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.Fictionet_codecParseParseEventError.reset
   (self : x509.Get) : Result x509.Get := do
   x509.Get.new self.root
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::Event, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Get}]
-    Source: 'protocols/x509/src/x509.rs', lines 2092:0-2104:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Get.Insts.Fictionet_codecParseParseEventError :
   fictionet_codec.parse.Parse x509.Get x509.Event x509.Error := {
@@ -15974,7 +15974,7 @@ def x509.Get.Insts.Fictionet_codecParseParseEventError :
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Put<'a>}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 2106:9-2106:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Put.Insts.CoreFmtDebug.fmt
   (self : x509.Put) (f : core.fmt.Formatter) :
@@ -16002,14 +16002,14 @@ def x509.Put.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Put") s values
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::Put<'a>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2106:9-2106:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.Insts.CoreFmtDebug : core.fmt.Debug x509.Put := {
   fmt := x509.Put.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Put<'_0>}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 2116:4-2125:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Put.Insts.CoreCloneClone.clone
   (self : x509.Put) : Result x509.Put := do
@@ -16018,19 +16018,19 @@ def x509.Put.Insts.CoreCloneClone.clone
   ok { self with header := ph }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Put<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2115:0-2126:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.Insts.CoreCloneClone : core.clone.Clone x509.Put := {
   clone := x509.Put.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 2222:51-2225:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.EmitPut.emit.closure := Unit
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit::{closure}<'_0, '_1, '_2>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2222:51-2225:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.EmitPut.emit.closure.Insts.CoreOpsFunctionFnOnceTupleShared2SpanSpan.call_once
   (c : x509.EmitPut.emit.closure) (tupled_args : fictionet_codec.parse.Span) :
@@ -16039,7 +16039,7 @@ def
   ok tupled_args
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit::{closure}<'_0, '_1, '_2>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2222:51-2225:13 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.EmitPut.emit.closure.Insts.CoreOpsFunctionFnOnceTupleShared2SpanSpan :
   core.ops.function.FnOnce x509.EmitPut.emit.closure fictionet_codec.parse.Span
@@ -16049,7 +16049,7 @@ def x509.EmitPut.emit.closure.Insts.CoreOpsFunctionFnOnceTupleShared2SpanSpan :
 }
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 2221:8-2248:9
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[rust_loop]
 def x509.Put.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -16108,7 +16108,7 @@ def x509.Put.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit]:
-    Source: 'protocols/x509/src/x509.rs', lines 2214:4-2250:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Put.Insts.Fictionet_codecEmitEmit.emit
   (self : x509.Put) (out : Slice Std.U8) :
@@ -16127,7 +16127,7 @@ def x509.Put.Insts.Fictionet_codecEmitEmit.emit
   else ok ((used, false), { self with header := ph }, out1)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2213:0-2251:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit x509.Put
   := {
@@ -16135,7 +16135,7 @@ def x509.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit x509.Put
 }
 
 /-- [fictionet_proto_x509::x509::MAX_PEM_CHARS]
-    Source: 'protocols/x509/src/x509.rs', lines 2255:0-2255:58 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.MAX_PEM_CHARS : Result Std.Usize := do
   let i ← x509.MAX_PEM_DATA
@@ -16143,7 +16143,7 @@ def x509.MAX_PEM_CHARS : Result Std.Usize := do
   i1 * 4#usize
 
 /-- [fictionet_proto_x509::x509::MAX_PEM_FRAME]
-    Source: 'protocols/x509/src/x509.rs', lines 2256:0-2256:70
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.MAX_PEM_FRAME : Result Std.Usize := do
@@ -16154,7 +16154,7 @@ def x509.MAX_PEM_FRAME : Result Std.Usize := do
   i1 + i3
 
 /-- [fictionet_proto_x509::x509::valid_label]: loop 0:
-    Source: 'protocols/x509/src/x509.rs', lines 2263:4-2272:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.valid_label_loop
   (index : Std.Usize) (label : Slice Std.U8) (separator : Bool) :
@@ -16198,7 +16198,7 @@ def x509.valid_label_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::valid_label]:
-    Source: 'protocols/x509/src/x509.rs', lines 2257:0-2272:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.valid_label (label : Slice Std.U8) : Result Bool := do
   let i := Slice.len label
   if i > x509.MAX_PEM_LABEL
@@ -16206,35 +16206,35 @@ def x509.valid_label (label : Slice Std.U8) : Result Bool := do
   else x509.valid_label_loop 0#usize label true
 
 /-- [fictionet_proto_x509::x509::PemBlock]
-    Source: 'protocols/x509/src/x509.rs', lines 2274:0-2277:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.PemBlock where
   label : Slice Std.U8
   data : Slice Std.U8
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PemBlock<'a>}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 2273:9-2273:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlock.Insts.CoreCloneClone.clone
   (self : x509.PemBlock) : Result x509.PemBlock := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PemBlock<'a>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2273:9-2273:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlock.Insts.CoreCloneClone : core.clone.Clone x509.PemBlock := {
   clone := x509.PemBlock.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::PemBlock<'a>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2273:16-2273:20 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlock.Insts.CoreMarkerCopy : core.marker.Copy x509.PemBlock := {
   cloneInst := x509.PemBlock.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::PemBlock<'a>}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 2273:22-2273:27
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlock.Insts.CoreFmtDebug.fmt
   (self : x509.PemBlock) (f : core.fmt.Formatter) :
@@ -16250,21 +16250,21 @@ def x509.PemBlock.Insts.CoreFmtDebug.fmt
     "label") dyn (toStr "data") dyn1
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::PemBlock<'a>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2273:22-2273:27 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlock.Insts.CoreFmtDebug : core.fmt.Debug x509.PemBlock := {
   fmt := x509.PemBlock.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::PemBlock<'a>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2273:29-2273:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlock.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.PemBlock := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::PemBlock<'a>> for fictionet_proto_x509::x509::PemBlock<'a>}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 2273:29-2273:38
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlock.Insts.CoreCmpPartialEqPemBlock.eq
   (self : x509.PemBlock) (other : x509.PemBlock) : Result Bool := do
@@ -16277,7 +16277,7 @@ def x509.PemBlock.Insts.CoreCmpPartialEqPemBlock.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::PemBlock<'a>> for fictionet_proto_x509::x509::PemBlock<'a>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2273:29-2273:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.PemBlock.Insts.CoreCmpPartialEqPemBlock : core.cmp.PartialEq
   x509.PemBlock x509.PemBlock := {
@@ -16287,14 +16287,14 @@ impl_def x509.PemBlock.Insts.CoreCmpPartialEqPemBlock : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::PemBlock<'a>}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 2273:40-2273:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlock.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.PemBlock) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::PemBlock<'a>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2273:40-2273:42 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlock.Insts.CoreCmpEq : core.cmp.Eq x509.PemBlock := {
   partialEqInst := x509.PemBlock.Insts.CoreCmpPartialEqPemBlock
@@ -16302,7 +16302,7 @@ def x509.PemBlock.Insts.CoreCmpEq : core.cmp.Eq x509.PemBlock := {
 }
 
 /-- [fictionet_proto_x509::x509::PemEvent]
-    Source: 'protocols/x509/src/x509.rs', lines 2300:0-2304:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive x509.PemEvent where
@@ -16311,7 +16311,7 @@ inductive x509.PemEvent where
 | End : fictionet_codec.parse.Span → x509.PemEvent
 
 /-- [fictionet_proto_x509::x509::PemBlocks]
-    Source: 'protocols/x509/src/x509.rs', lines 2307:0-2326:1
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.PemBlocks where
   state : Std.U8
@@ -16335,7 +16335,7 @@ structure x509.PemBlocks where
     x509.Error)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::new]:
-    Source: 'protocols/x509/src/x509.rs', lines 2333:4-2354:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.new : Result x509.PemBlocks := do
   let a := Array.repeat 2#usize fictionet_codec.parse.Span.EMPTY
@@ -16362,13 +16362,13 @@ def x509.PemBlocks.new : Result x509.PemBlocks := do
     }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlock<'a>}::parser]:
-    Source: 'protocols/x509/src/x509.rs', lines 2279:4-2281:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlock.parser : Result x509.PemBlocks := do
   x509.PemBlocks.new
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlock<'a>}::emitter]:
-    Source: 'protocols/x509/src/x509.rs', lines 2282:4-2297:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlock.emitter
   (self : x509.PemBlock) :
@@ -16396,28 +16396,28 @@ def x509.PemBlock.emitter
   else ok (core.result.Result.Err x509.Error.Pem)
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PemEvent}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 2299:9-2299:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemEvent.Insts.CoreCloneClone.clone
   (self : x509.PemEvent) : Result x509.PemEvent := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PemEvent}]
-    Source: 'protocols/x509/src/x509.rs', lines 2299:9-2299:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemEvent.Insts.CoreCloneClone : core.clone.Clone x509.PemEvent := {
   clone := x509.PemEvent.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::PemEvent}]
-    Source: 'protocols/x509/src/x509.rs', lines 2299:16-2299:20 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemEvent.Insts.CoreMarkerCopy : core.marker.Copy x509.PemEvent := {
   cloneInst := x509.PemEvent.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::PemEvent}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 2299:22-2299:27
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemEvent.Insts.CoreFmtDebug.fmt
   (self : x509.PemEvent) (f : core.fmt.Formatter) :
@@ -16445,21 +16445,21 @@ def x509.PemEvent.Insts.CoreFmtDebug.fmt
       "label") __self_01
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::PemEvent}]
-    Source: 'protocols/x509/src/x509.rs', lines 2299:22-2299:27 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemEvent.Insts.CoreFmtDebug : core.fmt.Debug x509.PemEvent := {
   fmt := x509.PemEvent.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::PemEvent}]
-    Source: 'protocols/x509/src/x509.rs', lines 2299:29-2299:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemEvent.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.PemEvent := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::PemEvent> for fictionet_proto_x509::x509::PemEvent}::eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 2299:29-2299:38
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemEvent.Insts.CoreCmpPartialEqPemEvent.eq
   (self : x509.PemEvent) (other : x509.PemEvent) : Result Bool := do
@@ -16496,7 +16496,7 @@ def x509.PemEvent.Insts.CoreCmpPartialEqPemEvent.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::PemEvent> for fictionet_proto_x509::x509::PemEvent}]
-    Source: 'protocols/x509/src/x509.rs', lines 2299:29-2299:38 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.PemEvent.Insts.CoreCmpPartialEqPemEvent : core.cmp.PartialEq
   x509.PemEvent x509.PemEvent := {
@@ -16506,14 +16506,14 @@ impl_def x509.PemEvent.Insts.CoreCmpPartialEqPemEvent : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::PemEvent}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs', lines 2299:40-2299:42
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemEvent.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.PemEvent) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::PemEvent}]
-    Source: 'protocols/x509/src/x509.rs', lines 2299:40-2299:42 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemEvent.Insts.CoreCmpEq : core.cmp.Eq x509.PemEvent := {
   partialEqInst := x509.PemEvent.Insts.CoreCmpPartialEqPemEvent
@@ -16521,7 +16521,7 @@ def x509.PemEvent.Insts.CoreCmpEq : core.cmp.Eq x509.PemEvent := {
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PemBlocks}::clone]:
-    Source: 'protocols/x509/src/x509.rs', lines 2306:9-2306:14
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.CoreCloneClone.clone
   (self : x509.PemBlocks) : Result x509.PemBlocks := do
@@ -16573,14 +16573,14 @@ def x509.PemBlocks.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PemBlocks}]
-    Source: 'protocols/x509/src/x509.rs', lines 2306:9-2306:14 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.Insts.CoreCloneClone : core.clone.Clone x509.PemBlocks := {
   clone := x509.PemBlocks.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::PemBlocks}::fmt]:
-    Source: 'protocols/x509/src/x509.rs', lines 2306:16-2306:21
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.CoreFmtDebug.fmt
   (self : x509.PemBlocks) (f : core.fmt.Formatter) :
@@ -16629,21 +16629,21 @@ def x509.PemBlocks.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "PemBlocks") s values
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::fmt::Debug for fictionet_proto_x509::x509::PemBlocks}]
-    Source: 'protocols/x509/src/x509.rs', lines 2306:16-2306:21 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.Insts.CoreFmtDebug : core.fmt.Debug x509.PemBlocks := {
   fmt := x509.PemBlocks.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_x509::x509::{impl core::default::Default for fictionet_proto_x509::x509::PemBlocks}::default]:
-    Source: 'protocols/x509/src/x509.rs', lines 2328:4-2330:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.CoreDefaultDefault.default
   : Result x509.PemBlocks := do
   x509.PemBlocks.new
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::default::Default for fictionet_proto_x509::x509::PemBlocks}]
-    Source: 'protocols/x509/src/x509.rs', lines 2327:0-2331:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.Insts.CoreDefaultDefault : core.default.Default
   x509.PemBlocks := {
@@ -16651,12 +16651,12 @@ def x509.PemBlocks.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 2360:17-2360:49 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.check.closure (B : Type _) := Slice Std.U8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{closure}<'_0, B>}::call]:
-    Source: 'protocols/x509/src/x509.rs', lines 2360:17-2360:49 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (c : x509.PemBlocks.check.closure B) (tupled_args : Std.Usize) :
@@ -16668,7 +16668,7 @@ def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call
   core.option.OptionShared0T.copied core.marker.CopyU8 o
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{closure}<'_0, B>}::call_mut]:
-    Source: 'protocols/x509/src/x509.rs', lines 2360:17-2360:49 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8.call_mut
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -16681,7 +16681,7 @@ def
   ok (o, state)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{closure}<'_0, B>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2360:17-2360:49 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -16694,7 +16694,7 @@ def
   ok o
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{closure}<'_0, B>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2360:17-2360:49 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -16706,7 +16706,7 @@ def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{closure}<'_0, B>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2360:17-2360:49 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -16721,7 +16721,7 @@ def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{closure}<'_0, B>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2360:17-2360:49 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8 {B :
   Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -16736,7 +16736,7 @@ def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8 {B :
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check]:
-    Source: 'protocols/x509/src/x509.rs', lines 2356:4-2368:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.check
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -16788,7 +16788,7 @@ def x509.PemBlocks.check
   else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::prefix_byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 2371:4-2377:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.prefix_byte
   (self : x509.PemBlocks) : Result ((Option Std.U8) × Std.Usize) := do
   if self.state = 2#u8
@@ -16812,7 +16812,7 @@ def x509.PemBlocks.prefix_byte
     ok (o1, i)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::label_dash]:
-    Source: 'protocols/x509/src/x509.rs', lines 2429:4-2443:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.label_dash
   (self : x509.PemBlocks) :
   Result ((core.result.Result Unit x509.Error) × x509.PemBlocks)
@@ -16841,7 +16841,7 @@ def x509.PemBlocks.label_dash
           ok (r1, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::boundary]:
-    Source: 'protocols/x509/src/x509.rs', lines 2378:4-2427:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.boundary
   (self : x509.PemBlocks) (byte : Std.U8) («at» : Std.Usize) :
   Result ((core.result.Result Bool x509.Error) × x509.PemBlocks)
@@ -16957,7 +16957,7 @@ def x509.PemBlocks.boundary
         ok (r1, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::clear_line]:
-    Source: 'protocols/x509/src/x509.rs', lines 2444:4-2452:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.clear_line
   (self : x509.PemBlocks) : Result x509.PemBlocks := do
   ok
@@ -16974,12 +16974,12 @@ def x509.PemBlocks.clear_line
     }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::data_byte::{closure}]
-    Source: 'protocols/x509/src/x509.rs', lines 2559:22-2559:57 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.data_byte.closure := Std.U8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::data_byte::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::data_byte::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs', lines 2559:22-2559:57 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def
   x509.PemBlocks.data_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32.call_once
   (c : x509.PemBlocks.data_byte.closure) (tupled_args : Std.U32) :
@@ -16989,7 +16989,7 @@ def
   ok (U32.checked_add tupled_args i)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::data_byte::{impl core::ops::function::FnOnce<(u32,), core::option::Option<u32>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::data_byte::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs', lines 2559:22-2559:57 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def
   x509.PemBlocks.data_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU32OptionU32
@@ -17000,7 +17000,7 @@ def
 }
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::base64_digit]:
-    Source: 'protocols/x509/src/x509.rs', lines 2535:4-2547:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.base64_digit
   (self : x509.PemBlocks) (byte : Std.U8) :
   Result ((core.result.Result Std.U8 x509.Error) × x509.PemBlocks)
@@ -17030,7 +17030,7 @@ def x509.PemBlocks.base64_digit
         ok (r1, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::data_byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 2548:4-2582:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.data_byte
   (self : x509.PemBlocks) (byte : Std.U8) :
   Result ((core.result.Result (Option (fictionet_codec.parse.Fed
@@ -17142,7 +17142,7 @@ def x509.PemBlocks.data_byte
         ok (r1, self1)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::label]:
-    Source: 'protocols/x509/src/x509.rs', lines 2491:4-2499:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.label
   (self : x509.PemBlocks) :
   Result (core.result.Result fictionet_codec.parse.Span x509.Error)
@@ -17158,7 +17158,7 @@ def x509.PemBlocks.label
       fictionet_codec.parse.Span (core.convert.FromSame x509.Error) residual
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::end_boundary]:
-    Source: 'protocols/x509/src/x509.rs', lines 2519:4-2533:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.end_boundary
   (self : x509.PemBlocks) (byte : Std.U8) («at» : Std.Usize) :
   Result ((core.result.Result (Option (fictionet_codec.parse.Fed
@@ -17208,7 +17208,7 @@ def x509.PemBlocks.end_boundary
     ok (r1, self1)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::end_line]:
-    Source: 'protocols/x509/src/x509.rs', lines 2500:4-2518:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.end_line
   (self : x509.PemBlocks) :
   Result ((core.result.Result (Option (fictionet_codec.parse.Fed
@@ -17253,7 +17253,7 @@ def x509.PemBlocks.end_line
       ok (r1, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::count_byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 2475:4-2489:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.count_byte
   (self : x509.PemBlocks) (byte : Std.U8) :
   Result ((core.result.Result Unit x509.Error) × x509.PemBlocks)
@@ -17302,7 +17302,7 @@ def x509.PemBlocks.count_byte
     ok (r1, self)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::advance_byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 2453:4-2473:5 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.advance_byte
   (self : x509.PemBlocks) (byte : Std.U8) :
   Result ((core.result.Result (Option (fictionet_codec.parse.Fed
@@ -17368,7 +17368,7 @@ def x509.PemBlocks.advance_byte
     ok (r1, self)
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Bytewise for fictionet_proto_x509::x509::PemBlocks}::full]:
-    Source: 'protocols/x509/src/x509.rs', lines 2585:4-2587:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.Fictionet_codecParseBytewise.full
   (self : x509.PemBlocks) : Result Bool := do
@@ -17377,7 +17377,7 @@ def x509.PemBlocks.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Bytewise for fictionet_proto_x509::x509::PemBlocks}::byte]:
-    Source: 'protocols/x509/src/x509.rs', lines 2589:4-2602:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.Fictionet_codecParseBytewise.byte
   (self : x509.PemBlocks) (byte : Std.U8) : Result x509.PemBlocks := do
@@ -17396,7 +17396,7 @@ def x509.PemBlocks.Insts.Fictionet_codecParseBytewise.byte
       ok { self1 with state := 3#u8, out := (some (core.result.Result.Err e)) }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Bytewise for fictionet_proto_x509::x509::PemBlocks}]
-    Source: 'protocols/x509/src/x509.rs', lines 2584:0-2603:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise x509.PemBlocks := {
@@ -17406,7 +17406,7 @@ def x509.PemBlocks.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_core::SM<u8> for fictionet_proto_x509::x509::PemBlocks}::step]:
-    Source: 'protocols/x509/src/x509.rs', lines 2605:4-2607:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -17417,7 +17417,7 @@ def x509.PemBlocks.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_core::SM<u8> for fictionet_proto_x509::x509::PemBlocks}]
-    Source: 'protocols/x509/src/x509.rs', lines 2604:0-2608:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.Insts.Fictionet_coreSMU8 : fictionet_core.SM x509.PemBlocks
   Std.U8 := {
@@ -17427,7 +17427,7 @@ def x509.PemBlocks.Insts.Fictionet_coreSMU8 : fictionet_core.SM x509.PemBlocks
 }
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_x509::x509::PemEvent>, fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::PemBlocks}::next]:
-    Source: 'protocols/x509/src/x509.rs', lines 2610:4-2612:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.Fictionet_coreSourceResultFedPemEventError.next
   (self : x509.PemBlocks) :
@@ -17438,7 +17438,7 @@ def x509.PemBlocks.Insts.Fictionet_coreSourceResultFedPemEventError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_x509::x509::PemEvent>, fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::PemBlocks}]
-    Source: 'protocols/x509/src/x509.rs', lines 2609:0-2613:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.Insts.Fictionet_coreSourceResultFedPemEventError :
   fictionet_core.Source x509.PemBlocks (core.result.Result
@@ -17451,7 +17451,7 @@ def x509.PemBlocks.Insts.Fictionet_coreSourceResultFedPemEventError :
 }
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::PemEvent, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::PemBlocks}::show]:
-    Source: 'protocols/x509/src/x509.rs', lines 2627:4-2647:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -17495,14 +17495,14 @@ def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError.show
         (toStr "PEM label")) «at» (fictionet_codec.view.Value.Text bytes)
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::PemEvent, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::PemBlocks}::reset]:
-    Source: 'protocols/x509/src/x509.rs', lines 2624:4-2626:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError.reset
   (self : x509.PemBlocks) : Result x509.PemBlocks := do
   x509.PemBlocks.new
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::PemEvent, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::PemBlocks}::end]:
-    Source: 'protocols/x509/src/x509.rs', lines 2617:4-2623:5
+    Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError.end
   (self : x509.PemBlocks) :
@@ -17516,7 +17516,7 @@ def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError.end
     else ok (core.result.Result.Err x509.Error.Pem, self)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::PemEvent, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::PemBlocks}]
-    Source: 'protocols/x509/src/x509.rs', lines 2614:0-2648:1 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError :
   fictionet_codec.parse.Parse x509.PemBlocks x509.PemEvent x509.Error := {
@@ -17532,7 +17532,7 @@ def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError :
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Frame}]
-    Source: 'protocols/x509/src/x509.rs', lines 2650:16-2650:20 -/
+    Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
 def x509.Frame.Insts.CoreMarkerCopy : core.marker.Copy x509.Frame := {
   cloneInst := x509.Frame.Insts.CoreCloneClone
