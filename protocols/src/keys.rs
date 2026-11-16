@@ -681,30 +681,39 @@ impl Parse for Get {
         *self = Self::new(self.root);
     }
     fn show<V: View>(&self, event: &Event, place: Place<'_>, view: &mut V) {
-        match *event {
-            Event::Open {
-                name, header, span, ..
-            } => {
-                let at = place.span(span);
-                let end = if let Length::Definite(n) = header.length {
-                    at.end.saturating_add(n)
-                } else {
-                    place.at.end
-                };
-                view.open(
-                    Name::Is(name),
-                    Span {
-                        start: at.start,
-                        end,
-                    },
-                );
-                view.field(Name::Is("header"), at, place.bytes(at));
-            }
-            Event::Contents { span, .. } => {
-                let at = place.span(span);
-                view.field(Name::Is("contents"), at, place.bytes(at));
-            }
-            Event::Close { .. } => view.close(),
+        show_event(*event, place, view);
+    }
+}
+
+fn show_event<V: View>(event: Event, place: Place<'_>, view: &mut V) {
+    match event {
+        Event::Open {
+            name, header, span, ..
+        } => {
+            let at = place.span(span);
+            let end = if let Length::Definite(n) = header.length {
+                at.end.saturating_add(n)
+            } else {
+                place.at.end
+            };
+            let whole = Span {
+                start: at.start,
+                end,
+            };
+            let bytes = place.bytes(at);
+            view.open(Name::Is(name), whole);
+            view.field(Name::Is("header"), at, bytes);
+            return;
+        }
+        Event::Contents { span, .. } => {
+            let at = place.span(span);
+            let bytes = place.bytes(at);
+            view.field(Name::Is("contents"), at, bytes);
+            return;
+        }
+        Event::Close { .. } => {
+            view.close();
+            return;
         }
     }
 }
