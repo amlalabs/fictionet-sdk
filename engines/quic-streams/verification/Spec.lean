@@ -9,8 +9,9 @@ This file states what a correct QUIC stream engine must do: the stream part of
 RFC 9000 (sections 2, 3 and 4), the stream frames of section 19, the transport
 parameters of section 18.2 that set the initial limits, and the retransmission
 rules of section 13.3 for those frames. It imports nothing from any
-implementation. An engine is correct when every run it can produce is a `Run`
-of `MachineStep` that meets `EngineDuties`.
+implementation. An engine is correct (`Correct`) when every run it can produce
+is a `Run` of `MachineStep`, and every such run that schedules the engine
+fairly (`EngineScheduled`) meets `EngineDuties`.
 
 ## How the parts fit
 
@@ -33,14 +34,19 @@ of `MachineStep` that meets `EngineDuties`.
   (2.4, 3.1), delivering readable data (2.2), extending credit to an
   application that is reading (2.2, 3.2, 4.2), and raising the stream limit
   for an application that accepts more streams (4.6). They are requirements
-  on the engine, not hypotheses that make the theorems easy.
+  on the engine, not hypotheses that make the theorems easy. They are
+  required of every run in which the engine gets a step whenever one of its
+  outputs stays enabled (`EngineScheduled`, weak fairness): the environment
+  picks every input, and a run that never lets the engine act could not meet
+  any duty.
 * `Violation` lists every error condition a received frame can meet. When a
   frame meets several, the engine may close with the code of any of them or
   with PROTOCOL_VIOLATION or INTERNAL_ERROR (11: "an endpoint MAY use any
   applicable error code"); theorem `input_close_applicable` proves the close
   code is always one of these.
-* `LossDetection`, `FairDelivery` and `PeerFinalFair` are the only
-  assumptions about the environment: the lower layer eventually reports each
+* `EngineScheduled`, `LossDetection`, `FairDelivery` and `PeerFinalFair`
+  are the only assumptions about the environment: the scheduler eventually
+  runs an engine that has something to do, the lower layer eventually reports each
   frame acknowledged or lost (RFC 9002), information sent infinitely often is
   eventually delivered, and the peer obeys sections 3.5, 4.5 and 13.3.
 * The progress theorems (`byte_progress`, `fin_progress`, `reset_progress`,
@@ -524,7 +530,8 @@ def resetStream (c : Choice) (s : Stream) (error size : Nat) : Stream :=
     receiveError := if EntersReset c s then error else s.receiveError }
 
 /-- RFC 9000 sections 3.2, 4.4, 4.5 and 19.4: reset fixes the final size, which
-the receiver charges in full (4.5 MUST), and stops delivery; already consumed
+the receiver charges in full (4.5 MUST), after which delivery is optional
+(`StreamStep.deliver`); already consumed
 terminal streams do not reopen. In Data Recvd the reset may be suppressed. -/
 noncomputable def receiveReset (c : Choice) (s : Stream) (error size : Nat) :
     Except Error Stream :=
@@ -871,8 +878,13 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
   /-- 2.4: the application asks to read more bytes. -/
   | read (enabled : ¬ ReceiveTerminal s.receive) :
       StreamStep s (.read s.id more) [] { s with readCredit := s.readCredit + more }
-  /-- 2.2 and 3.2: delivery is in order, from the next unread offset. -/
-  | deliver (live : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived)
+  /-- 2.2 and 3.2: delivery is in order, from the next unread offset. In Reset
+  Recvd, buffered data may still be delivered or may be dropped (3.2: "there is
+  no requirement that stream data not be delivered if a RESET_STREAM is
+  received. An implementation MAY interrupt delivery of stream data"), so
+  delivery there is a permitted transition with no duty (`Readable`). -/
+  | deliver (live : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived ∨
+        s.receive = .resetReceived)
       (accepting : s.stopped = false) (credit : bytes.length ≤ s.readCredit)
       (nonempty : bytes ≠ [])
       (content : ∀ i b, bytes[i]? = some b → s.receiveBytes (s.read + i) = some b)
@@ -888,8 +900,9 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
         { s with receive := .resetRead }
   /-- 3.3, 3.5 and 19.5: abort reading with STOP_SENDING. In Recv or Size
   Known the transport SHOULD send it (3.5); in Data Recvd and Data Read it MAY
-  (3.3: "in any state where it has not received a RESET_STREAM frame"). In
-  Data Recvd the buffered data is discarded and reading ends. -/
+  (3.3: "in any state where it has not received a RESET_STREAM frame"). The
+  frameless abort is `discard`. In Data Recvd the buffered data is discarded
+  and reading ends. -/
   | stop (phase : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived ∨
         s.receive = .dataRead) (code : error < bound) :
       StreamStep s (.stop s.id error) [.wire (.stopSending s.id error)]
@@ -904,10 +917,20 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
         s.receive = .dataReceived ∨ s.receive = .dataRead) (stopped : s.stopped = true) :
       StreamStep s (.transmit (.stopSending s.id s.receiveError))
         [.wire (.stopSending s.id s.receiveError)] s
-  /-- 3.3 and 3.5: abort reading in Data Recvd may also discard the data
-  without a frame, since STOP_SENDING is only a MAY there. -/
-  | discard (phase : s.receive = .dataReceived) :
-      StreamStep s (.stop s.id error) [] { s with stopped := true, read := s.high, receive := .dataRead }
+  /-- 3.3 and 3.5: abort reading without a frame. In Recv or Size Known,
+  STOP_SENDING is a SHOULD (3.5: "the transport SHOULD signal this by sending
+  a STOP_SENDING frame"), so not sending it is permitted; in Data Recvd it is
+  only a MAY (3.3). The code is kept for a STOP_SENDING sent later
+  (`retransmitStop`). In Data Recvd the buffered data is discarded and reading
+  ends. -/
+  | discard (phase : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived)
+      (code : error < bound) :
+      StreamStep s (.stop s.id error) []
+        { s with
+          stopped := true
+          receiveError := error
+          read := if s.receive = .dataReceived then s.high else s.read
+          receive := if s.receive = .dataReceived then .dataRead else s.receive }
   /-- 3.2, 3.3, 4.1, 4.2 and 19.10: MAX_STREAM_DATA only in Recv; any value may
   be sent, and one that is not larger has no effect (4.1). -/
   | advertiseStreamData (phase : s.receive = .receive) (range : maximum < bound) :
@@ -1153,7 +1176,9 @@ def EndNeeded (id : Nat) (m : Machine) : Prop :=
     s.sendFinal.isSome
 
 /-- RFC 9000 section 3.2: only a contiguous available byte with application
-credit is currently deliverable. Aborted reading creates no delivery obligation. -/
+credit is currently deliverable. Aborted reading creates no delivery
+obligation, and neither does Reset Recvd (3.2: "An implementation MAY
+interrupt delivery of stream data"). -/
 def Readable (m : Machine) (id i : Nat) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ s.read = i ∧
     i < s.high ∧ s.readCredit > 0 ∧ s.stopped = false ∧
@@ -1190,8 +1215,25 @@ def NamesStarved (k : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ k < 4 ∧ ((k % 2 == 1) == m.server) = false ∧
     m.nextNames k = m.nameLimit k ∧ m.nameLimit k < m.acceptLimit k ∧ m.nameLimit k < streamBound
 
+/-- The engine's own outputs: frames it sends and signals it delivers to the
+application. Every other action is an input from the peer, the lower layer
+or the application. -/
+def EngineAction : Action → Prop
+  | .transmit _ | .deliver _ _ | .endRead _ | .readReset _ | .retire _ => True
+  | _ => False
+
+/-- Weak fairness for the engine: if some engine output stays enabled from `n`
+on, the run eventually takes an engine output. The environment chooses every
+input, so without this a run of only receive, acknowledge and loss steps would
+deny the engine any step; the RFC duties (2.2, 2.4, 3.1, 4.2, 4.6, 13.3) are
+about what the engine sends when it runs, so they are required only of runs
+that let it run. -/
+def EngineScheduled (r : Run) : Prop :=
+  ∀ n, (∀ k, n ≤ k → ∃ a e m', EngineAction a ∧ MachineStep (r.state k) a e m') →
+    ∃ k, n ≤ k ∧ EngineAction (r.action k)
+
 /-- The engine's own liveness requirements. An engine is correct only if every
-run it produces meets them (given that it is polled infinitely often). The
+run it produces that schedules it fairly meets them (`Correct`). The
 credit duties are how this specification states the RFC rules "a receiver
 MUST NOT wait for a STREAM_DATA_BLOCKED or DATA_BLOCKED frame before sending a
 MAX_STREAM_DATA or MAX_DATA frame" (4.2) and "An endpoint MUST NOT wait to
@@ -1224,6 +1266,12 @@ structure EngineDuties (r : Run) : Prop where
   extendNames : ∀ k, Answers r (NamesStarved k)
     (fun j => ∃ uni v, ((k % 4 ≥ 2) ↔ uni = true) ∧ (r.state j).nameLimit k < v ∧
       .wire (.maxStreams uni v) ∈ r.effects j)
+
+/-- What an engine must satisfy. `produces` is the set of runs the engine can
+produce, each already a `Run` of `MachineStep`; every one in which the engine
+is scheduled fairly meets the duties. -/
+def Correct (produces : Run → Prop) : Prop :=
+  ∀ r, produces r → EngineScheduled r → EngineDuties r
 
 /-- RFC 9002 (loss detection), on which RFC 9000 section 13.3 relies: every frame
 released to the lower layer is eventually reported acknowledged or lost, unless
@@ -1543,11 +1591,16 @@ theorem step_safe (h : StreamStep s a e t) (hs : StreamSafe s) : StreamSafe t :=
       · exact hs.receiveFinal hp
     · intro _; dsimp only; split_ifs <;> rcases phase with h | h | h | h <;> simp_all
   | retransmitStop phase stopped => exact hs
-  | discard phase =>
-    exact { hs with
-      readBelow := le_refl _
-      receiveFinal := fun _ => hs.receiveFinal (by simp [phase])
-      stoppedLive := fun _ => by simp }
+  | discard phase code =>
+    have hr := hs.readBelow
+    refine { hs with readBelow := ?_, receiveFinal := ?_, stoppedLive := ?_ }
+    · dsimp only; split_ifs <;> omega
+    · intro hp
+      dsimp only at hp ⊢
+      split_ifs at hp with hd
+      · exact hs.receiveFinal (by simp [hd])
+      · exact hs.receiveFinal hp
+    · intro _; dsimp only; split_ifs <;> rcases phase with h | h | h <;> simp_all
   | advertiseStreamData phase range =>
     have := hs.highBelow
     have := hs.receiveLimitBound
