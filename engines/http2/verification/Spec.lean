@@ -24,8 +24,14 @@ namespace Http2Spec
    - the client's 24-octet magic string: it is octets, not a frame (3.4);
    - TLS and connection establishment (3.2, 3.3, 9.2): below this layer;
    - SETTINGS_TIMEOUT: an optional ("MAY") error (6.5.3);
-   - field and pseudo-header semantics and content-length (8.2, 8.3): the
-     decoder classifies a block as valid, informational or malformed (8.1.1);
+   - field and pseudo-header semantics (8.2, 8.3): they are properties of
+     one field block, so the decoder classifies a block as valid,
+     informational or malformed (8.1.1). content-length is not one of them:
+     whether it matches depends on the DATA frames that follow, so the
+     decoder reports the declared value (Fields.sized) and this
+     specification checks it against the content received (8.1.1, Length);
+   - content-length of messages we send: our HTTP layer writes the field
+     (8.1.1 binds what is received; this layer does not see field values);
    - sending extension frames, and the CONNECT method (5.5, 8.5): not used
      by a stock client or server of this engine. Receiving a frame of an
      unknown type is specified (Message.unknown): it is discarded, except
@@ -92,9 +98,17 @@ structure Settings where
    (more), set on a valid block (done), set on a block that decodes to an
    informational (1xx) response head with a status, or set on a block that
    is malformed (8.1.1); for PUSH_PROMISE, a block that is not "a valid and
-   complete set of request header fields" with a safe method (8.4.1). -/
+   complete set of request header fields" with a safe method (8.4.1).
+   sized is a valid header section (8.1) with a content-length field of the
+   given value, for a message that can have content: "A request or response
+   is also malformed if the value of a content-length header field does not
+   equal the sum of the DATA frame payload lengths that form the content,
+   unless the message is defined as having no content. For example, 204 or
+   304 responses contain no content, as does the response to a HEAD
+   request" (8.1.1). A block without content-length, or for a message
+   defined as having no content, is done: no length check applies. -/
 inductive Fields where
-  | more | done | informational (status : Nat) | malformed
+  | more | done | informational (status : Nat) | malformed | sized (length : Nat)
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 5.3.2, 6.1 through 6.4, 6.6, 6.9 and 6.10. headers and
@@ -292,6 +306,15 @@ structure Stream where
      when the stream closed. An acknowledgment of a later one shows the
      peer has received the frames that closed it. -/
   closedAt : Nat := 0
+  /- RFC 9113 section 8.7: a received frame on this stream has been passed
+     to the application (a request, response or informational head, or
+     content). "If frames that are on a stream are passed to the
+     application layer for any stream, then REFUSED_STREAM MUST NOT be used
+     for that stream". -/
+  passed : Bool := false
+  /- RFC 9113 section 8.1.1: the content-length of the message received
+     on this stream, when it has one and can have content. -/
+  declared : Option Nat := none
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 4.3 and 6.10. A received field block waiting for
@@ -456,6 +479,15 @@ def WindowsFit (c : Connection) (pending : List Settings) : Prop :=
     (c.streams id).recvWindow + (PeakOf c pending : Int) - c.localSettings.initialWindowSize ≤
       (MaxWindow : Int)
 
+/- RFC 9113 section 8.1.1. Content of bytes more octets, after received,
+   fits the declared content-length; when it ends the message (last) the
+   total equals it. Content is the DATA payload without padding (6.1).
+   Without a declared length there is nothing to check. -/
+def Length (declared : Option Nat) (received bytes : Nat) (last : Bool) : Bool :=
+  match declared with
+  | none => true
+  | some n => received + bytes ≤ n && (!last || received + bytes == n)
+
 /- RFC 9113 sections 5.4 and 7. -/
 inductive Fault where
   | blocked | stream (error : ErrorCode) | connection (error : ErrorCode)
@@ -482,6 +514,12 @@ def Scope (d : Direction) (connection : Bool) (error : ErrorCode) : Fault :=
    Our WINDOW_UPDATE is bounded by the window the peer can see (Projected). -/
 def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Option Fault := Id.run do
   if id > MaxWindow then return some (Scope d true .protocolError)
+  -- RFC 9113 section 8.7: "A server MUST NOT indicate that a stream has not
+  -- been processed unless it can guarantee that fact. If frames that are on
+  -- a stream are passed to the application layer for any stream, then
+  -- REFUSED_STREAM MUST NOT be used for that stream".
+  if d == .send && m == .reset .refusedStream && (Lookup c id).passed then
+    return some .blocked
   match m with
   | .headersFrame _ _ _ | .pushPromiseFrame _ _ | .continuation _ | .unknown _ =>
     return some (Scope d true .protocolError)
@@ -527,7 +565,7 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
   if RfcState s.state != .closed && !SequenceAllowed phase m then
     return some (Scope d false .protocolError)
   match m with
-  | .headers _ =>
+  | .headers last =>
     if (c.streams id).state == .idle then
       if !Fresh c d id || (d == .send && c.role != .client) ||
           (d == .receive && c.role != .server) then
@@ -537,6 +575,11 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
         (if Local c id then c.peerSettings.maxConcurrentStreams
          else c.localSettings.maxConcurrentStreams) then
       return some (Scope d false .refusedStream)
+    -- RFC 9113 section 8.1.1: trailers that end the message end its
+    -- content, which must then equal the declared content-length.
+    if d == .receive && RfcState s.state != .closed && s.recvPhase == .body &&
+        !Length s.declared s.received 0 last then
+      return some (.stream .protocolError)
   | .pushPromise promised =>
     if (d == .send && c.role != .server) || (d == .receive && c.role != .client) ||
         id % 2 != 1 || !Fresh c d promised || (Lookup c promised).state != .idle ||
@@ -548,6 +591,13 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
     let sw := if d == .send then s.sendWindow else s.recvWindow
     if RfcState s.state != .closed && !DataAllowed sw cw bytes padding last then
       return some (Scope d false .flowControlError)
+    -- RFC 9113 section 8.1.1: content past the declared content-length, or
+    -- a message ending with a different total, is malformed: "Malformed
+    -- requests or responses that are detected MUST be treated as a stream
+    -- error (Section 5.4.2) of type PROTOCOL_ERROR".
+    if d == .receive && RfcState s.state != .closed &&
+        !Length s.declared s.received bytes last then
+      return some (.stream .protocolError)
   | .windowUpdate more =>
     if RfcState s.state != .closed then
       match WindowError (if d == .receive then s.sendWindow else Projected c s) more with
@@ -828,6 +878,9 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
         if d == .send then [Event.opened id] else [.request id]
       else if d == .receive && s.recvPhase == .initial then [.response id] else []
     | _ => []
+  -- RFC 9113 section 8.7: a request or response head indicated here has
+  -- been passed to the application.
+  let s' := if events.isEmpty then s' else { s' with passed := s'.passed || d == .receive }
   let s' := match m with
     | .headers _ =>
       if s.state == .idle then { s' with requested := true }
@@ -1042,14 +1095,36 @@ noncomputable def Informational (ch : Choice) (c : Connection) (id : Nat) (endSt
         let next := match Transition s.state .receive (.headers false) with
           | .accept n => n
           | _ => s.state
-        ({ events := [.informational id status], processFields := true }, Put c id { s with state := next })
+        ({ events := [.informational id status], processFields := true },
+         Put c id { s with state := next, passed := true })
 
 /- RFC 9113 sections 4.3, 6.10, 8.1, 8.1.1 and 8.4.1. A whole field block,
    by what the decoder found in it. -/
+/- RFC 9113 sections 8.1 and 8.1.1. A valid header section declaring a
+   content-length of n. It is processed as HEADERS; if it starts the
+   message on a live stream, the stream records n, which Length checks
+   against the content that follows. With END_STREAM the message has no
+   content, so a nonzero n makes it malformed ("does not equal the sum of
+   the DATA frame payload lengths"). On trailers, or a stream that is not
+   live, the value bounds nothing and the block is processed as done. -/
+noncomputable def Sized (ch : Choice) (c : Connection) (id : Nat) (e : Bool) (n : Nat) : Output × Connection :=
+  let s := Lookup c id
+  if !(s.state == .idle || (RfcState s.state != .closed && s.recvPhase == .initial)) then
+    HandleFrame ch c .receive id (.headers e)
+  else if e && n != 0 then MalformedHeaders ch c id e
+  else
+    let (o, c') := HandleFrame ch c .receive id (.headers e)
+    let s' := Lookup c' id
+    if c'.failure.isNone && s'.state != .idle && RfcState s'.state != .closed then
+      (o, Put c' id { s' with declared := some n })
+    else (o, c')
+
 noncomputable def Complete (ch : Choice) (c : Connection) (id : Nat) (b : Block) (f : Fields) : Output × Connection :=
   match b, f with
   | _, .more => ({}, c)
   | .headers _ e, .done => HandleFrame ch c .receive id (.headers e)
+  | .headers _ e, .sized n => Sized ch c id e n
+  | .promise _ p, .sized _ => HandleFrame ch c .receive id (.pushPromise p)
   | .headers _ e, .informational st => Informational ch c id e st
   | .headers _ e, .malformed => MalformedHeaders ch c id e
   | .promise _ p, .done => HandleFrame ch c .receive id (.pushPromise p)
@@ -1162,7 +1237,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
       let s := Lookup c id
       if !s.failed && 0 < bytes && s.delivered + bytes ≤ s.received then
         ({ events := [.data id bytes] }, Put { c with owed := c.owed + bytes } id
-          { s with delivered := s.delivered + bytes, owed := s.owed + bytes })
+          { s with delivered := s.delivered + bytes, owed := s.owed + bytes, passed := true })
       else ({}, c)
     | .endStream id =>
       let s := Lookup c id
@@ -2571,5 +2646,51 @@ noncomputable def IdleRun (c : Connection) : Run where
 /- RFC 9113 sections 5.2.2 and 8.1. Idle scheduling never resolves pending work. -/
 theorem idle_has_no_progress (c : Connection) (pending : Connection → Prop) (h : pending c) :
     ∀ n, pending ((IdleRun c).state n) := by intro n; exact h
+
+/- RFC 9113 section 8.7. Once a received frame on a stream has been passed
+   to the application, a RST_STREAM(REFUSED_STREAM) on it is never sent:
+   the command is blocked and nothing changes. -/
+theorem refused_after_passed_blocked (ch : Choice) (c : Connection) (id : Nat)
+    (valid : id ≤ MaxWindow) (passed : (Lookup c id).passed = true) :
+    HandleFrame ch c .send id (.reset .refusedStream) = ({}, c) := by
+  have small : ¬ id > MaxWindow := by omega
+  simp [HandleFrame, Ignored, FrameError, small, passed]
+
+/- RFC 9113 section 8.7. A server never passes a request to the application
+   and then refuses its stream: the request indication marks the stream. -/
+theorem request_marks_passed (c : Connection) (id : Nat) (e : Bool) (nz : id ≠ 0)
+    (idle : (Lookup c id).state = .idle) :
+    ((AcceptFrame c .receive id (.headers e)).2.streams id).passed = true := by
+  simp [AcceptFrame, nz, idle, RfcState, DebitConnection, Establish, Put]
+  split <;> simp
+
+/- RFC 9113 section 8.1.1. Received DATA past the declared content-length
+   on a live stream is never accepted as it is: it is an error of some
+   scope (the stream PROTOCOL_ERROR, unless an earlier rule applies). -/
+theorem data_past_length (c : Connection) (id bytes padding n : Nat) (last : Bool)
+    (live : RfcState (Lookup c id).state ≠ .closed)
+    (declared : (Lookup c id).declared = some n)
+    (over : n < (Lookup c id).received + bytes) :
+    FrameError c .receive id (.data bytes padding last) ≠ none := by
+  have bad : Length (Lookup c id).declared (Lookup c id).received bytes last = false := by
+    simp [Length, declared]
+    omega
+  unfold FrameError
+  simp [bad, live, Scope]
+  repeat' split
+  all_goals simp [Id.run]
+
+/- RFC 9113 section 8.1.1. A message ending with content short of the
+   declared content-length is malformed. -/
+theorem end_short_of_length (n received bytes : Nat) (short : received + bytes < n) :
+    Length (some n) received bytes true = false := by
+  simp [Length]
+  omega
+
+/- RFC 9113 section 8.1.1. Content that exactly matches the declared
+   length, or any content when none is declared, passes. -/
+theorem length_exact (n received bytes : Nat) (last : Bool) (exact : received + bytes = n) :
+    Length (some n) received bytes last = true ∧ Length none received bytes last = true := by
+  simp [Length, exact]
 
 end Http2Spec
