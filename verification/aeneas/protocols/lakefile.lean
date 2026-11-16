@@ -2,6 +2,8 @@ import Lake
 open Lake DSL
 
 require aeneas from "/home/souvik/tools/aeneas/backends/lean"
+require coreProofs from "../core"
+require codecProofs from "../codec"
 
 package protocolProofs where
   packagesDir := "/home/souvik/tools/aeneas/backends/lean/.lake/packages"
