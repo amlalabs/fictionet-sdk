@@ -2,6 +2,9 @@ import RttSpec.Finite
 
 namespace RttSpec
 
+/-- Observation buffers use the native pointer width, independently of clocks. -/
+def bufferLimit : Nat := 2^System.Platform.numBits
+
 def Tcp.Config.Representable (cfg : Tcp.Config) : Prop :=
   cfg.granularity < clockLimit ∧ cfg.initialRto < clockLimit ∧
   cfg.minimum < clockLimit ∧ ∀ cap, cfg.maximum = some cap → cap < clockLimit
@@ -17,8 +20,8 @@ def Quic.Ack.Representable (ack : Quic.Ack) : Prop :=
   ack.path < clockLimit ∧ ack.largest < clockLimit ∧
   ack.receivedAt < clockLimit ∧ ack.processedAt < clockLimit ∧
   ack.delay < 2^128 ∧ ack.maxAckDelay < clockLimit ∧
-  ack.numbers.length < clockLimit ∧ ack.previous.length < clockLimit ∧
-  ack.sent.length < clockLimit ∧
+  ack.numbers.length < bufferLimit ∧ ack.previous.length < bufferLimit ∧
+  ack.sent.length < bufferLimit ∧
   (∀ n ∈ ack.numbers, n < clockLimit) ∧
   (∀ n ∈ ack.previous, n < clockLimit) ∧
   (∀ p ∈ ack.sent, p.number < clockLimit ∧ p.path < clockLimit ∧ p.sentAt < clockLimit)
@@ -181,7 +184,7 @@ structure Conforms (tcp : TcpImplementation) (quic : QuicImplementation) : Prop 
   tcpInitial : ∀ cfg, cfg.val.Representable → tcp.initial cfg = FiniteTcp.initial cfg
   tcpObserve : ∀ cfg before observation, cfg.val.Representable → before.Bounded →
     observation.Representable → tcp.observe cfg before observation = FiniteTcp.observe cfg before observation
-  tcpSelect : ∀ available, available.length < clockLimit →
+  tcpSelect : ∀ available, available.length < bufferLimit →
     (∀ sample ∈ available, sample.Representable) → Tcp.Selection available (tcp.select available)
   tcpExpire : ∀ cfg before syn, cfg.val.Representable → before.Bounded →
     tcp.expire cfg before syn = FiniteTcp.expire cfg before syn
