@@ -508,7 +508,11 @@ fn translate_crate(
     let Translation { name, folder, uses } = translation;
     let root = run.root;
     fs::create_dir(output)?;
-    let llbc = output.join(format!("{}.llbc", identifier(name)));
+    // The LLBC records the path Charon wrote it to, so the path stays the
+    // same from run to run for the LLBC to be compared with the cached one.
+    let llbc = run.target.join("aeneas-llbc");
+    fs::create_dir_all(&llbc)?;
+    let llbc = llbc.join(format!("{}.llbc", identifier(name)));
     let mut extract = scoped(&run.charon);
     extract
         .current_dir(root.join(folder))
@@ -558,10 +562,10 @@ fn translate_crate(
         .map_err(Error::other)?
         .as_nanos();
     let mut command = format!("{}\n{}\n{modified}\n", run.aeneas.display(), metadata.len());
-    let file = format!("{}.llbc", identifier(name));
-    for argument in options.iter().copied().chain([file.as_str()]) {
+    for argument in options {
         command.extend([argument, "\n"]);
     }
+    command.extend([llbc.to_string_lossy().as_ref(), "\n"]);
     for argument in &crates {
         command.extend([argument.as_str(), "\n"]);
     }
