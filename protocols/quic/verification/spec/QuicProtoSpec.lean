@@ -34,7 +34,6 @@ Cryptographic source security remains the external obligation described below.
 | 9000 7.2 | First client destination ID at least eight bytes; retain it until first Initial or Retry | `DcidSendOk`, `PacketSendCtx.advance` |
 | 9000 7.2 | Change destination ID only for the first Initial or Retry, then use peer-issued IDs | `DcidSendOk`, `CoalescedIdentityProgress` |
 | 9000 7.2 | Reject subsequent long headers with changed handshake source ID | `MustDiscardHeader`, `CoalescedIdentityProgress` |
-| 9000 7.4; 18 | Never send a parameter more than once in one extension; duplicate receipt may be TRANSPORT_PARAMETER_ERROR | `TransportParametersEnc`, `TransportParametersSendOk`, `TransportParametersDuplicate` |
 | 9000 8, 8.1 | Unvalidated-address output at most three times attributed datagram bytes, including discarded packets | `AmpAllows`, `DatagramSendCtx.bytesReceived`, `DatagramSendOk` |
 | 9000 8.2.1 | Unpredictable challenge data; expand to twelve hundred bytes unless amplification forbids it | `FrameSendOk`, `DatagramSendOk` |
 | 9000 8.2.1 | Never discard a datagram solely for a small PATH_CHALLENGE or PATH_RESPONSE | `RecvAllowed`, `discard_ignores_datagram_len` |
@@ -107,7 +106,6 @@ Cryptographic source security remains the external obligation described below.
 | 9001 6.1 | No update before confirmation or before ACK of current phase; retain old keys until new-key success | `OneRttGenOk`, `RecvConnOk` |
 | 9001 6.2 | Match send generation to successfully received new generation before acknowledging it | `OneRttGenOk`, `FrameSendOk` |
 | 9001 6.3 | Hold current and next receive keys and try eligible generations | `RecvConnOk`, `MustTryGen` |
-| 9001 6.3, 9.5 | Key generation, header removal, number recovery and payload protection must not reveal keys, packet numbers or encoded lengths through side channels | `HpPrims`, `AeadOpen`, `HpKeys` are external cryptographic boundaries |
 | 9001 6.4 | Increasing numbers use same or newer keys; old keys after newer lower-number success are KEY_UPDATE_ERROR | `PacketSendOk`, `OldKeysAfterNew`, `RecvOutcomeExact` |
 | 9001 6.6 | Count sends per key, stop spent keys and update before exceeding confidentiality limit | `KeySendState`, `ConfWithin`, `PacketSendOk` |
 | 9001 6.6 | Stop unusable connection; count failed authentication across keys and immediately close on integrity excess | `IntegWithin`, `IntegrityCrossed`, `RecvOutcomeExact` |
@@ -136,7 +134,7 @@ Sources (RFC text from https://www.rfc-editor.org/rfc/):
   to connections by Destination Connection ID in 5.2, 5.2.1 and 5.2.2, the
   version mismatch rules, and the server's handling of unsupported
   versions in 5.2.2), 6.1 to 6.3 (Version Negotiation and reserved
-  versions), 7.2 (connection IDs of the first packets), 7.4 and 18 (the transport parameter list and its no-duplicate rule), 8 (the
+  versions), 7.2 (connection IDs of the first packets), 8 (the
   anti-amplification limit of 8 and 8.1, and the path validation rules of
   8.2.1, 8.2.2 and 8.2.3 for PATH_CHALLENGE and PATH_RESPONSE), 10.2.3
   (the packet types and contents of CONNECTION_CLOSE), 10.3 (Stateless
@@ -223,12 +221,26 @@ Left out, with reasons:
   version_information payload and its validation are included because
   RFC 9369 section 4 requires them. Other values that come from parameters
   (ack_delay_exponent, active_connection_id_limit, stream and flow control
-  limits, stateless_reset_token) are parameters here.
+  limits, stateless_reset_token) are parameters here. RFC 9000 section 7.4's
+  "MUST NOT send a parameter more than once" and its duplicate-receipt error
+  are stated on the decoded identifier list by the connection spec
+  (engines/quic-conn): `ParameterValues` (`identifiers.Nodup`), a premise of
+  `Step.configure`, and `Step.badParameters`.
 * The AEAD algorithms, AES, ChaCha20, HKDF and the key schedule (RFC 9001
   5.1, 5.2, 5.3 and the "quic ku" derivation of 6.1): cryptographic
   primitives defined by FIPS 197, RFC 8439, RFC 5869, NIST SP 800-38D and
   TLS 1.3, not wire format of these RFCs. They are parameters here; the
   labels and salts that version 2 changes are stated.
+* Timing and other side channels (RFC 9001 6.3: "MUST NOT generate a timing
+  side-channel signal that might indicate that the Key Phase bit was
+  invalid"; 9.5: header protection removal, packet number recovery and
+  packet protection removal "MUST be applied together without timing and
+  other side channels", and sending "MUST be free from side channels that
+  would reveal the packet number or its encoded size"). These relations
+  state which results a packet may have, not how long computing them takes
+  or what else it leaks; Lean definitions have no observable time, so no
+  definition here states these MUSTs. They constrain the implementation of
+  `HpPrims`, `AeadOpen` and the receive path, and are not claimed.
 * The contents of the TLS messages carried in CRYPTO frames (RFC 8446 and
   RFC 9001 section 4): they belong to the TLS spec. CRYPTO frames are
   covered as byte streams. The one QUIC rule on those messages, the RFC 9001
@@ -3706,51 +3718,9 @@ def StatelessResetSendOk (unassociated loopState : Prop) (trigger token dg : Byt
   unassociated ∧ StatelessResetEnc token dg ∧
   dg.length < 3 * trigger.length ∧
   (¬ loopState → dg.length < trigger.length)
-/-! ## Transport parameter list (RFC 9000 sections 7.4 and 18)
-
-The TLS extension that carries this list, and its authentication, are TLS's.
-These relations specify the list inside it. -/
-
-/-- RFC 9000 section 18, Figure 15: each transport parameter is an
-identifier, a length and that many value bytes, in sequence; identifier and
-length are varints. -/
-inductive TransportParametersEnc : List (Nat × Bytes) → Bytes → Prop
-  | nil : TransportParametersEnc [] []
-  | cons {id : Nat} {value idEnc lenEnc restEnc : Bytes} {rest : List (Nat × Bytes)} :
-      VarintEnc id idEnc → VarintEnc value.length lenEnc →
-      TransportParametersEnc rest restEnc →
-      TransportParametersEnc ((id, value) :: rest) (idEnc ++ lenEnc ++ value ++ restEnc)
-
-/-- RFC 9000 section 7.4: "An endpoint MUST NOT send a parameter more than
-once in a given transport parameters extension." -/
-def TransportParametersSendOk (params : List (Nat × Bytes)) : Prop :=
-  (params.map Prod.fst).Nodup
-
-/-- RFC 9000 section 7.4: "An endpoint SHOULD treat receipt of duplicate
-transport parameters as a connection error of type TRANSPORT_PARAMETER_ERROR";
-the receiver may report this error (`Req.may`) or accept the list. -/
-def TransportParametersDuplicate (params : List (Nat × Bytes)) :
-    Option (TransportError × Req) :=
-  if (params.map Prod.fst).Nodup then none else some (.transportParameterError, .may)
-
-/-- RFC 9000 section 18: active_connection_id_limit (0x0e) of 2 encodes as
-identifier, length one and the one-byte varint 2. -/
-example : TransportParametersEnc [(0x0e, ofHex "02")] (ofHex "0e0102") :=
-  .cons (idEnc := ofHex "0e") (lenEnc := ofHex "01") (restEnc := [])
-    ⟨0, by decide⟩ ⟨0, by decide⟩ .nil
-
-/-- RFC 9000 section 7.4: sending version_information (0x11) twice is not
-allowed, and a receiver may treat it as TRANSPORT_PARAMETER_ERROR. -/
-example : ¬ TransportParametersSendOk [(0x11, []), (0x0e, ofHex "02"), (0x11, [])] := by
-  unfold TransportParametersSendOk; decide
-example : TransportParametersSendOk [(0x11, []), (0x0e, ofHex "02")] := by
-  unfold TransportParametersSendOk; decide
-example : TransportParametersDuplicate [(0x11, []), (0x11, [])] =
-    some (.transportParameterError, .may) := by decide
-
 /-! ## Authenticated version information (RFC 9369 4; RFC 9368 3, 4, 8)
 
-The parameter list is `TransportParametersEnc`; its TLS envelope and authentication are TLS's.
+The TLS transport-parameter envelope and its authentication remain external.
 These relations specify the actual bytes inside version_information, its
 mandatory emission by a version 2 capable endpoint even on version 1, and
 the checks required before completing the handshake. -/
