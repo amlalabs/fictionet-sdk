@@ -500,7 +500,26 @@ def Clean4 (p : List UInt8) : Prop := optionsFault4 p = none ∧ routeOpen4 p = 
 
 /-! ## IPv6 header and addresses (RFC 8200 3) -/
 
-def payloadLength6 (p : List UInt8) : Nat := field16 p 4
+def basePayloadLength6 (p : List UInt8) : Nat := field16 p 4
+
+/-- The protocol's bounded Jumbo Payload lookup (RFC 2675 sections 2-3).
+The normal option walk still decides errors in their original order. -/
+def jumboFieldFrom (p : List UInt8) : Nat → Nat → Nat → Option Nat
+  | 0, _, _ => none
+  | fuel + 1, position, finish =>
+    if finish ≤ position then none
+    else if octet p position = 0 then jumboFieldFrom p fuel (position + 1) finish
+    else if position + 2 + octet p (position + 1) > finish then none
+    else if octet p position = 194 then some (field32 p (position + 2))
+    else jumboFieldFrom p fuel (position + 2 + octet p (position + 1)) finish
+
+def jumboField6 (p : List UInt8) : Option Nat :=
+  if octet p 6 = 0 ∧ 48 + 8 * octet p 41 ≤ p.length then
+    jumboFieldFrom p (6 + 8 * octet p 41) 42 (48 + 8 * octet p 41)
+  else none
+
+def payloadLength6 (p : List UInt8) : Nat :=
+  if basePayloadLength6 p = 0 then (jumboField6 p).getD 0 else basePayloadLength6 p
 def source6 (p : List UInt8) : List UInt8 := slice p 8 24
 def destination6 (p : List UInt8) : List UInt8 := slice p 24 40
 def multicast6 (a : List UInt8) : Bool := octet a 0 == 255
@@ -535,6 +554,7 @@ inductive OptionWalk where
   /-- Discard and send Parameter Problem code 2 pointing at `pointer`.
   `exempt` is set for action 10, sent even to a multicast destination. -/
   | problem (pointer : Nat) (exempt : Bool)
+  | malformed (pointer : Nat)
   deriving DecidableEq
 
 /-- RFC 8200 4.2: options are processed in order. Pad1 is one octet, PadN and
@@ -545,19 +565,29 @@ whether or not the packet's Destination Address was a multicast address";
 11 the same "only if the packet's Destination Address was not a multicast
 address". An option running past its header cannot be processed and is
 discarded. -/
-def options (cfg : Config) (p : List UInt8) (multicastDestination : Bool) :
+def options (cfg : Config) (p : List UInt8) (multicastDestination hopByHop : Bool) :
     Nat → Nat → Nat → OptionWalk
   | 0, position, finish => if finish ≤ position then .ok else .discard
   | fuel + 1, position, finish =>
       if finish ≤ position then .ok
-      else if octet p position = 0 then options cfg p multicastDestination fuel (position + 1) finish
+      else if octet p position = 0 then options cfg p multicastDestination hopByHop fuel (position + 1) finish
       else if finish < position + 2 + octet p (position + 1) then .discard
       else
         let kind := octet p position
         let next := position + 2 + octet p (position + 1)
-        if kind = 1 ∨ cfg.knownOption6 kind = true then
-          options cfg p multicastDestination fuel next finish
-        else if kind / 64 = 0 then options cfg p multicastDestination fuel next finish
+        if kind = 5 ∧ hopByHop then
+          if octet p (position + 1) ≠ 2 then .malformed (position + 1)
+          else options cfg p multicastDestination hopByHop fuel next finish
+        else if kind = 194 then
+          if ¬ hopByHop then
+            if multicastDestination then .discard else .problem position false
+          else if octet p (position + 1) ≠ 4 then .malformed (position + 1)
+          else if basePayloadLength6 p ≠ 0 then .malformed position
+          else if field32 p (position + 2) ≤ 65535 then .malformed (position + 2)
+          else options cfg p multicastDestination hopByHop fuel next finish
+        else if kind = 1 ∨ cfg.knownOption6 kind = true then
+          options cfg p multicastDestination hopByHop fuel next finish
+        else if kind / 64 = 0 then options cfg p multicastDestination hopByHop fuel next finish
         else if kind / 64 = 1 then .discard
         else if kind / 64 = 2 then .problem position true
         else if multicastDestination then .discard
@@ -605,19 +635,24 @@ def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : B
       if nh = 59 then .noNext
       else if nh = 0 ∧ first = false then .problem 1 field false
       else if nh = 44 then
-        if limit < position + 8 then .truncated else .fragment position field
+        if payloadLength6 p > 65535 then .problem 0 position false
+        else if limit < position + 8 then .truncated else .fragment position field
       else if nh = 0 ∨ nh = 60 ∨ nh = 43 then
         let length := 8 + 8 * octet p (position + 1)
-        if limit < position + length then .truncated
+        let missingJumbo := first && nh == 0 && basePayloadLength6 p == 0 && (jumboField6 p).isNone
+        if (if missingJumbo then p.length else limit) < position + length then
+          if missingJumbo then .problem 0 4 false else .truncated
         else if nh = 43 then
           if octet p (position + 3) = 0 then
             walk cfg p limit multicastDestination fuel (octet p position) (position + length) position false
           else .problem 0 (position + 2) false
         else
-          match options cfg p multicastDestination (length - 2) (position + 2) (position + length) with
-          | .ok => walk cfg p limit multicastDestination fuel (octet p position) (position + length) position false
+          match options cfg p multicastDestination (nh == 0) (length - 2) (position + 2) (position + length) with
+          | .ok => if missingJumbo then .problem 0 4 false else
+              walk cfg p limit multicastDestination fuel (octet p position) (position + length) position false
           | .discard => .discard
           | .problem pointer exempt => .problem 2 pointer exempt
+          | .malformed pointer => .problem 0 pointer false
       else if nh = 50 ∨ nh = 51 ∨ nh = 58 ∨ cfg.upper6 nh = true then .upper nh position
       else .problem 1 field false
 
@@ -1517,7 +1552,8 @@ inductive Receive6 (cfg : Config) :
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (aligned : Aligned (piece6 p limit fp))
       (short : fp - 40 + (piece6 p limit fp).finish ≤ 65535)
-      (initial : fragOffset p fp = 0) (missing : headersIncluded cfg p limit fp = false) :
+      (initial : fragOffset p fp = 0) (more : fragMore p fp = true)
+      (missing : headersIncluded cfg p limit fp = false) :
       Receive6 cfg s p limit nh position field first lm fragmented
         ((s.report (mayReport6 cfg p limit lm false) (problem6 p limit 3 0)).drop .fragment (p.take limit))
   /-- "If the fragment is a whole datagram (that is, both the Fragment Offset
@@ -1527,8 +1563,9 @@ inductive Receive6 (cfg : Config) :
   | atomic (s s' p limit nh position field first lm fragmented fp f)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (whole : fragOffset p fp = 0 ∧ fragMore p fp = false)
-      (included : headersIncluded cfg p limit fp = true)
-      (rest : Receive6 cfg s p limit (fragNext p fp) (fp + 8) fp false lm true s') :
+      (rest : Receive6 cfg s
+        (rebuild (zero6of cfg p limit fp f lm) (slice p (fp + 8) limit))
+        (limit - 8) (fragNext p fp) fp f false lm true s') :
       Receive6 cfg s p limit nh position field first lm fragmented s'
   /-- Larger than EMTU_R: drop the fragment, or give up the packet. -/
   | oversizeDrop (s p limit nh position field first lm fragmented fp f)
@@ -1757,7 +1794,8 @@ MMS_R comes from the reassembly limit `limit4` for IPv4, and from EMTU_R with a
 Payload Length of at most 65,535 for IPv6 (`Queueable`, `finish`). -/
 def maxSizes (cfg : Config) (s : Machine) (source destination : List UInt8) (tos : Nat)
     (ipv6 : Bool) : Output :=
-  if ipv6 then .sizes (min (cfg.emtu6 - 40) 65535) (min (emtuS6 cfg s source destination - 40) 65535)
+  if ipv6 then .sizes (min (cfg.emtu6 - 40) (2^32 - 1))
+    (min (emtuS6 cfg s source destination - 40) (2^32 - 1))
   else .sizes (limit4 cfg - 20) (min (emtuS4 cfg s source destination tos) 65535 - 20)
 
 /-! ## Routing (RFC 1122 3.3.1; RFC 4861 5.2) -/
@@ -1938,6 +1976,9 @@ never multicast (RFC 4291 2.7). The unspecified address is never a destination
 (RFC 4291 2.5.2). The loopback address "must never be sent outside a single
 node" (RFC 4291 2.5.3), as source or destination. A next hop must exist
 (`Routable`). -/
+def sendPayloadLength6 (req : Send) : Nat :=
+  req.payload.length + (if req.payload.length > 65535 ∧ req.protocol ≠ 0 then 8 else 0)
+
 def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   req.ipv6 = true ∧ req.source.length = 16 ∧ req.destination.length = 16 ∧
   (cfg.own6 req.source || (req.initializing && unspecified6 req.source &&
@@ -1946,8 +1987,10 @@ def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   (req.protocol = 58 → 128 ≤ octet req.payload 0) ∧
   unspecified6 req.destination = false ∧
   (∀ v, req.hopLimit = some v → v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
-  req.options = [] ∧ req.payload.length ≤ 65535 ∧
-  40 + req.payload.length ≤ emtuS6 cfg s req.source req.destination ∧
+  req.options = [] ∧ sendPayloadLength6 req < 2^32 ∧
+  (req.payload.length > 65535 ∧ req.protocol = 0 →
+    jumboFieldFrom req.payload req.payload.length 2 (8 + 8 * octet req.payload 1) = some req.payload.length) ∧
+  40 + sendPayloadLength6 req ≤ emtuS6 cfg s req.source req.destination ∧
   Routable cfg s true req.source req.destination req.tos
 
 /-- The IPv4 datagram on the wire (RFC 791 3.1). Version 4; IHL counts the
@@ -1993,11 +2036,17 @@ def remember (cfg : Config) (s : Machine) (req : Send) (bytes : List UInt8) : Li
 request, any Flow Label, Payload Length, Next Header, Hop Limit (the request's,
 else the configured one), addresses, payload. -/
 def Emits6 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
-  bytes.length = 40 + req.payload.length ∧ octet bytes 0 / 16 = 6 ∧
+  bytes.length = 40 + sendPayloadLength6 req ∧ octet bytes 0 / 16 = 6 ∧
   octet bytes 0 % 16 * 16 + octet bytes 1 / 16 = req.tos ∧
-  payloadLength6 bytes = req.payload.length ∧ octet bytes 6 = req.protocol ∧
+  payloadLength6 bytes = sendPayloadLength6 req ∧
+  basePayloadLength6 bytes = (if req.payload.length > 65535 then 0 else req.payload.length) ∧
   octet bytes 7 = req.hopLimit.getD s.hopLimit ∧ source6 bytes = req.source ∧
-  destination6 bytes = req.destination ∧ bytes.drop 40 = req.payload
+  destination6 bytes = req.destination ∧
+  (if req.payload.length > 65535 ∧ req.protocol ≠ 0 then
+    octet bytes 6 = 0 ∧ octet bytes 40 = req.protocol ∧ octet bytes 41 = 0 ∧
+    octet bytes 42 = 194 ∧ octet bytes 43 = 4 ∧ field32 bytes 44 = sendPayloadLength6 req ∧
+    bytes.drop 48 = req.payload
+   else octet bytes 6 = req.protocol ∧ bytes.drop 40 = req.payload)
 
 /-! ## ICMP state transitions
 
@@ -2383,6 +2432,9 @@ the same source and destination during the configured maximum lifetime
 (RFC 8200 4.5). This relation permits every legal choice of fragment sizes. -/
 def Fragments6 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
     (packets : List (List UInt8)) : Prop :=
+  req.payload.length ≤ 65535 ∧
+  (req.protocol = 0 → jumboFieldFrom req.payload req.payload.length 2
+    (8 + 8 * octet req.payload 1) = none) ∧
   id < 2 ^ 32 ∧ packets ≠ [] ∧
   (∀ e ∈ s.recent, e.1 = Key.v6 req.source req.destination id → e.2 ≤ s.now) ∧
   (∀ p ∈ packets,
@@ -2813,8 +2865,13 @@ and a fresh unique id; rekeying never resets a live SA in place. The result's
 transport chain or tunnel receive path must be processed before delivery.
 No result authorizes bypassing the ordinary IP/transport validity checks. -/
 structure IpsecServiceContract (crypto : IpsecTransforms)
+    (install : List IpsecSa → IpsecSa → Option (List IpsecSa))
     (receive : List IpsecSa → Delivery → List IpsecSa × IpsecCleartext)
     (send : IpsecSa → Nat → List UInt8 → Option (IpsecSa × List UInt8)) : Prop where
+  installs : ∀ sas a after, install sas a = some after →
+    a.Initial ∧ (∀ b ∈ sas, b.id ≠ a.id) ∧ after = sas ++ [a]
+  installs_when_new : ∀ sas a, a.Initial → (∀ b ∈ sas, b.id ≠ a.id) →
+    install sas a = some (sas ++ [a])
   receives : ∀ sas d, IpsecReceive crypto sas d (receive sas d).1 (receive sas d).2
   sends : ∀ a nh data after sealed, send a nh data = some (after, sealed) →
     IpsecSend crypto a after nh data sealed
@@ -2829,7 +2886,11 @@ enabled input. The initial-state and closure requirements prevent an empty
 reachability predicate from making the contract vacuous. -/
 def RequiredRefinement {RustState : Type} (cfg : Config)
     (rustStep : RustState → Message → Option RustState)
-    (interpret : RustState → Machine) (reachable : RustState → Prop) : Prop :=
+    (interpret : RustState → Machine) (reachable : RustState → Prop)
+    (crypto : IpsecTransforms) (installSecurity : List IpsecSa → IpsecSa → Option (List IpsecSa))
+    (receiveSecurity : List IpsecSa → Delivery → List IpsecSa × IpsecCleartext)
+    (sendSecurity : IpsecSa → Nat → List UInt8 → Option (IpsecSa × List UInt8)) : Prop :=
+  IpsecServiceContract crypto installSecurity receiveSecurity sendSecurity ∧
   cfg.Valid ∧ (∃ s, reachable s ∧ Initial cfg (interpret s)) ∧
   (∀ s message after, reachable s → rustStep s message = some after →
     reachable after ∧ Transition cfg (interpret s) message (interpret after)) ∧
