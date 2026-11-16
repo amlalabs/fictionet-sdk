@@ -1,0 +1,2683 @@
+import Std
+
+/- RFC 9114 and RFC 9204, server with no pushes and zero dynamic capacity.
+   Events are at decoded frame and instruction boundaries. QUIC supplies
+   ordered bytes and unique stream identities; codec wire correctness is a
+   separate obligation. This specification does not import the Rust translation.
+   RFC requirements govern acceptance even where the implementation differs.
+
+   Left out, with the reason:
+   - Server push (RFC 9114 4.6, 6.2.2, 7.2.5): this server never pushes, so it
+     sends no PUSH_PROMISE and a CANCEL_PUSH can name no push (7.2.3).
+   - The QPACK dynamic table (RFC 9204 3.2, 4.3, 4.4): the server advertises
+     no SETTINGS_QPACK_MAX_TABLE_CAPACITY, so the capacity is zero (RFC 9204 5).
+   - Interim (1xx) responses, response trailers and extended CONNECT: the
+     engine sends one final response with no trailer section.
+   - 0-RTT settings (7.2.4.2): the engine does not accept early data.
+   - The TCP side of CONNECT and H3_CONNECT_ERROR (4.4): the application owns
+     the tunnel; this spec carries its bytes as DATA.
+   - Outgoing GOAWAY (5.2, a SHOULD): the engine closes without one.
+   - The 4.3.1 rule that a request for a scheme with no mandatory authority
+     MUST NOT carry :authority or Host when the target has none: the server
+     cannot see the client's target, so it has nothing to check.
+   - Wire codec correctness (7.1, RFC 9204 4.1): a separate obligation. A frame
+     whose bytes do not match its type arrives as malformedFrame.
+   - Request DATA is buffered in arrival order until the application grants
+     read credit; QUIC stream flow control (RFC 9000 4) bounds that buffer.
+
+   Stated here but enforced through QUIC: the transport parameters of 6.1 and
+   6.2 and RFC 9204 4.2 are sent before any HTTP/3 event, so they are a
+   condition on the engine's configuration (TransportValid below), not a step.
+
+   Allowed choices: `step` is one deterministic engine. `Step` is the set of
+   permitted behaviors: every `step` result plus the RFC's other options
+   (an error response to a malformed request, 4.1.2; another 4xx status for
+   an oversized header section, RFC 9110 5.4; finishing the response after
+   the peer resets its request half, 4.1.1; any permitted SETTINGS content,
+   7.2.4.1). Aborting the read side once the response does not need the
+   rest of the request (4.1) is the application's `stopReading` event. -/
+namespace Http3Spec
+
+noncomputable section
+attribute [local instance] Classical.propDecidable
+
+/- RFC 9114 section 7.1; RFC 9204 section 4.1. -/
+abbrev Bytes := List UInt8
+
+/- RFC 9114 section 4.2: names and values are octets, not Unicode strings. -/
+def ascii (s : String) : Bytes := s.toUTF8.toList
+
+/- RFC 9114 sections 6.1 and 7.1: QUIC variable integers have 62 bits. -/
+def VarInt (n : Nat) : Prop := n < 2 ^ 62
+
+/- RFC 9114 section 6.1: client bidirectional stream identities. -/
+def RequestId (id : Nat) : Prop := VarInt id ∧ id % 4 = 0
+
+/- RFC 9114 section 8.1; RFC 9204 section 6. -/
+inductive Error where
+  | noError | generalProtocol | internal | streamCreation | closedCriticalStream
+  | frameUnexpected | frameError | excessiveLoad | idError | settingsError
+  | missingSettings | requestRejected | requestCancelled | requestIncomplete
+  | messageError | connectError | qpackDecompression | qpackEncoder | qpackDecoder
+  | versionFallback | unknown (code : Nat)
+  deriving DecidableEq, Repr
+
+/- RFC 9114 section 8: "use of an error code in an unexpected context or
+   receipt of an unknown error code MUST be treated as equivalent to
+   H3_NO_ERROR". The codes a client can use to reset or stop a request
+   stream are the stream-level ones of 8.1. Connection-level codes
+   (7.1, 6.2, 7.2.4, 7.2.5, 6.2.1; RFC 9204 6), H3_REQUEST_REJECTED
+   (4.1.1: "Clients MUST NOT use the H3_REQUEST_REJECTED error code"), and the
+   server-only H3_REQUEST_INCOMPLETE and H3_VERSION_FALLBACK are unexpected. -/
+def peerStreamError : Error → Error
+  | .noError => .noError
+  | .generalProtocol => .generalProtocol
+  | .internal => .internal
+  | .excessiveLoad => .excessiveLoad
+  | .requestCancelled => .requestCancelled
+  | .messageError => .messageError
+  | .connectError => .connectError
+  | _ => .noError
+
+/- RFC 9114 sections 4.1, 4.1.1: receive state names match the engine.
+   Response framing uses the same phases independently. -/
+inductive State where
+  | headers | body | trailers | finished | resetting
+  deriving DecidableEq, Repr
+
+/- RFC 9114 sections 4.1 and 9: unknown frames do not affect message order. -/
+inductive Message where
+  | headers | data | extension | finish | reset
+  deriving DecidableEq, Repr
+
+/- RFC 9114 sections 4.1, 4.1.1, 7.1: invalid frame order is a connection
+   error; a missing initial field section at FIN is an incomplete request. -/
+def transition : State → Message → Except Error State
+  | _, .reset => .ok .resetting
+  | .headers, .headers => .ok .body
+  | .body, .headers => .ok .trailers
+  | .body, .data => .ok .body
+  | .body, .finish | .trailers, .finish => .ok .finished
+  | .headers, .extension => .ok .headers
+  | .body, .extension => .ok .body
+  | .trailers, .extension => .ok .trailers
+  | _, .finish => .error .requestIncomplete
+  | _, _ => .error .frameUnexpected
+
+/- RFC 9114 section 4.2. -/
+structure Field where
+  name : Bytes
+  value : Bytes
+  deriving DecidableEq, Repr
+
+/- RFC 9114 sections 4.2.2 and 10.5.1: decompressed size includes overhead. -/
+def fieldSize (fs : List Field) : Nat :=
+  (fs.map fun f => f.name.length + f.value.length + 32).sum
+
+/- RFC 9114 section 4.1.2, referencing HTTP token syntax. -/
+def TokenChar (b : UInt8) (lowercase : Bool) : Prop :=
+  (97 ≤ b.toNat ∧ b.toNat ≤ 122) ∨
+  (lowercase = false ∧ 65 ≤ b.toNat ∧ b.toNat ≤ 90) ∨
+  (48 ≤ b.toNat ∧ b.toNat ≤ 57) ∨ b ∈ ascii "!#$%&'*+-.^_`|~"
+
+/- RFC 9114 sections 4.1.2 and 4.2: nonempty field-name token. -/
+def Token (bs : Bytes) (lowercase : Bool) : Prop :=
+  bs ≠ [] ∧ ∀ b ∈ bs, TokenChar b lowercase
+
+/- RFC 9114 sections 4.1.2 and 10.3: "Any request or response that contains
+   a character not permitted in a field value MUST be treated as malformed.
+   Valid characters are defined by the "field-content" ABNF rule in Section
+   5.5 of [HTTP]": field-vchar (VCHAR, obs-text), SP and HTAB. The rule is on
+   characters only; HTTP/3, unlike RFC 9113 8.2.1, has no rule on where
+   whitespace sits. -/
+def Value (bs : Bytes) : Prop :=
+  ∀ b ∈ bs, b.toNat = 9 ∨ (32 ≤ b.toNat ∧ b.toNat ≠ 127)
+
+/- RFC 9110 section 5.5: "A field value does not include leading or trailing
+   whitespace. When a specific version of HTTP allows such whitespace to
+   appear in a message, a field parsing implementation MUST exclude such
+   whitespace prior to evaluating the field value." HTTP/3 allows it, so the
+   server strips SP and HTAB at both ends before evaluating a field value or
+   passing it on. Pseudo-header fields "are not HTTP fields" (RFC 9114 4.3),
+   so their values are evaluated as sent. -/
+def whitespace (b : UInt8) : Bool := b == 32 || b == 9
+
+def trim (bs : Bytes) : Bytes :=
+  ((bs.dropWhile whitespace).reverse.dropWhile whitespace).reverse
+
+/- RFC 9114 section 4.3: pseudo-headers are distinguished by a leading colon. -/
+def pseudo (f : Field) : Bool := f.name.head? == some 58
+
+/- RFC 9110 section 5.5 applied to every field line of a decoded section. -/
+def normalize (fs : List Field) : List Field :=
+  fs.map fun f => if pseudo f then f else { f with value := trim f.value }
+
+/- RFC 9114 section 4.1.2: Content-Length is a nonnegative decimal number. -/
+def decimal (bs : Bytes) : Option Nat :=
+  if bs.isEmpty then none else
+    bs.foldlM (fun n b =>
+      if 48 ≤ b.toNat ∧ b.toNat ≤ 57 then some (10 * n + (b.toNat - 48))
+      else none) 0
+
+/- RFC 9114 sections 4.3.1, 4.3.2: at most one value for each pseudo-header. -/
+def values (fs : List Field) (name : String) : List Bytes :=
+  (fs.filter fun f => f.name == ascii name).map Field.value
+
+/- RFC 9114 sections 4.2 and 4.3: field syntax, forbidden connection fields,
+   pseudo-header ordering and uniqueness. Emptiness of a pseudo-header value
+   is ruled per field in RequestFields and ResponseFields (4.3.1, 4.3.2).
+   TE "MAY be present in an HTTP/3 request header" (4.2) and nowhere else:
+   in a trailer section or a response it is a connection-specific field.
+   Content-Length in a header section must be a decimal number and appear
+   once (RFC 9110 8.6: a recipient "MAY either reject the message as invalid
+   or replace that invalid field value"; this engine rejects). In a trailer
+   section RFC 9110 6.5.1 binds only the sender; the recipient never merges a
+   trailer into the header section, so a trailer Content-Length has no effect
+   on framing and is passed on as a trailer field. Values are checked after
+   RFC 9110 5.5 whitespace removal (normalize). -/
+def Fields (fs : List Field) (response trailers : Bool) : Prop :=
+  (∀ f ∈ fs, Value f.value ∧
+    (if pseudo f then
+      trailers = false ∧ Token (f.name.drop 1) true ∧
+      f.name ∈ (if response then [ascii ":status"] else
+        [ascii ":method", ascii ":scheme", ascii ":path", ascii ":authority"]) ∧
+      (fs.filter fun g => g.name == f.name).length = 1
+    else Token f.name true ∧
+      f.name ∉ [ascii "connection", ascii "proxy-connection", ascii "keep-alive",
+        ascii "transfer-encoding", ascii "upgrade"] ∧
+      (f.name = ascii "te" → response = false ∧ trailers = false ∧
+        (f.value.map UInt8.toNat).map (fun n => if 65 ≤ n ∧ n ≤ 90 then n + 32 else n)
+          = (ascii "trailers").map UInt8.toNat))) ∧
+  (∀ pre f post, fs = pre ++ f :: post → pseudo f = true →
+    ∀ earlier ∈ pre, pseudo earlier = true) ∧
+  (trailers = false → (∀ f ∈ fs, f.name = ascii "content-length" →
+    ∃ n, decimal f.value = some n) ∧ (values fs "content-length").length ≤ 1)
+
+/- RFC 9114 section 4.4 with RFC 9110 sections 7.1 and 9.3.6: the CONNECT
+   :authority is the authority-form, "the host name and port number of the
+   tunnel destination, separated by a colon". "There is no default port; a
+   client MUST send the port number". The host is a uri-host, so it carries
+   no userinfo. The port is the digits after the last colon. -/
+def AuthorityForm (authority : Bytes) : Prop :=
+  ∃ host port, authority = host ++ 58 :: port ∧ host ≠ [] ∧ 64 ∉ host ∧
+    port ≠ [] ∧ ∀ b ∈ port, 48 ≤ b.toNat ∧ b.toNat ≤ 57
+
+/- RFC 9114 section 4.3.1: ":path ... MUST NOT be empty for "http" or "https"
+   URIs" and holds the path-absolute production with an optional query, or *
+   for an OPTIONS request with no path component. -/
+def HttpPath (method path : Bytes) : Prop :=
+  path.head? = some 47 ∨ (method = ascii "OPTIONS" ∧ path = ascii "*")
+
+/- RFC 9114 sections 4.3.1 and 4.4: ordinary and CONNECT request control
+   data. The rules that :authority and Host be present, nonempty and equal
+   hold only "If the :scheme pseudo-header field identifies a scheme that has
+   a mandatory authority component"; requiresAuthority names those schemes.
+   The userinfo ban (64 is "@") and the :path rule are for http and https. -/
+def RequestFields (fs : List Field) (requiresAuthority : Bytes → Prop) : Prop :=
+  Fields fs false false ∧
+  (∃ method, values fs ":method" = [method] ∧ Token method false ∧
+    if method = ascii "CONNECT" then
+      values fs ":scheme" = [] ∧ values fs ":path" = [] ∧
+      ∃ authority, values fs ":authority" = [authority] ∧ AuthorityForm authority
+    else ∃ scheme path, values fs ":scheme" = [scheme] ∧
+      values fs ":path" = [path] ∧ scheme ≠ [] ∧
+      ((scheme = ascii "http" ∨ scheme = ascii "https") →
+        HttpPath method path ∧ ∀ authority ∈ values fs ":authority", 64 ∉ authority) ∧
+      (requiresAuthority scheme →
+        (values fs ":authority" ≠ [] ∨ values fs "host" ≠ []) ∧
+        (∀ authority ∈ values fs ":authority", authority ≠ []) ∧
+        (∀ host ∈ values fs "host", host ≠ []) ∧
+        (∀ authority ∈ values fs ":authority", ∀ host ∈ values fs "host",
+          authority = host)))
+
+/- RFC 9114 section 4.3.2: this engine sends final responses only. RFC 9110
+   section 8.6: "A server MUST NOT send a Content-Length header field in any
+   response with a status code of 1xx (Informational) or 204 (No Content). A
+   server MUST NOT send a Content-Length header field in any 2xx (Successful)
+   response to a CONNECT request". -/
+def ResponseFields (fs : List Field) (status : Nat) (connect : Bool) : Prop :=
+  Fields fs true false ∧ 200 ≤ status ∧ status ≤ 599 ∧
+  ∃ value, values fs ":status" = [value] ∧ value.length = 3 ∧
+    decimal value = some status ∧
+    (status = 204 → values fs "content-length" = []) ∧
+    (connect = true → status < 300 → values fs "content-length" = [])
+
+/- RFC 9114 section 4.1.2: absent length permits streaming content. -/
+def contentLength (fs : List Field) : Option Nat :=
+  (values fs "content-length").head?.bind decimal
+
+/- RFC 9114 section 4.2.1: "If a decompressed field section contains multiple
+   cookie field lines, these MUST be concatenated into a single byte string
+   using the two-byte delimiter of "; " (ASCII 0x3b, 0x20) before being passed
+   into a context other than HTTP/2 or HTTP/3, such as ... a generic HTTP
+   server application." The application here is generic. -/
+def joinCookies (fs : List Field) : List Field :=
+  let cookies := values fs "cookie"
+  if cookies.length ≤ 1 then fs else
+    fs.filter (fun f => f.name != ascii "cookie") ++
+      [⟨ascii "cookie", (ascii "; ").intercalate cookies⟩]
+
+/- RFC 9204 section 3.1 and Appendix A: the static dictionary is fixed. -/
+def staticTable : List (String × String) :=
+  [(":authority", ""), (":path", "/"), ("age", "0"), ("content-disposition", ""),
+   ("content-length", "0"), ("cookie", ""), ("date", ""), ("etag", ""),
+   ("if-modified-since", ""), ("if-none-match", ""), ("last-modified", ""),
+   ("link", ""), ("location", ""), ("referer", ""), ("set-cookie", ""),
+   (":method", "CONNECT"), (":method", "DELETE"), (":method", "GET"),
+   (":method", "HEAD"), (":method", "OPTIONS"), (":method", "POST"), (":method", "PUT"),
+   (":scheme", "http"), (":scheme", "https"), (":status", "103"), (":status", "200"),
+   (":status", "304"), (":status", "404"), (":status", "503"), ("accept", "*/*"),
+   ("accept", "application/dns-message"), ("accept-encoding", "gzip, deflate, br"),
+   ("accept-ranges", "bytes"), ("access-control-allow-headers", "cache-control"),
+   ("access-control-allow-headers", "content-type"), ("access-control-allow-origin", "*"),
+   ("cache-control", "max-age=0"), ("cache-control", "max-age=2592000"),
+   ("cache-control", "max-age=604800"), ("cache-control", "no-cache"),
+   ("cache-control", "no-store"), ("cache-control", "public, max-age=31536000"),
+   ("content-encoding", "br"), ("content-encoding", "gzip"),
+   ("content-type", "application/dns-message"), ("content-type", "application/javascript"),
+   ("content-type", "application/json"), ("content-type", "application/x-www-form-urlencoded"),
+   ("content-type", "image/gif"), ("content-type", "image/jpeg"), ("content-type", "image/png"),
+   ("content-type", "text/css"), ("content-type", "text/html; charset=utf-8"),
+   ("content-type", "text/plain"), ("content-type", "text/plain;charset=utf-8"),
+   ("range", "bytes=0-"), ("strict-transport-security", "max-age=31536000"),
+   ("strict-transport-security", "max-age=31536000; includesubdomains"),
+   ("strict-transport-security", "max-age=31536000; includesubdomains; preload"),
+   ("vary", "accept-encoding"), ("vary", "origin"), ("x-content-type-options", "nosniff"),
+   ("x-xss-protection", "1; mode=block"), (":status", "100"), (":status", "204"),
+   (":status", "206"), (":status", "302"), (":status", "400"), (":status", "403"),
+   (":status", "421"), (":status", "425"), (":status", "500"), ("accept-language", ""),
+   ("access-control-allow-credentials", "FALSE"), ("access-control-allow-credentials", "TRUE"),
+   ("access-control-allow-headers", "*"), ("access-control-allow-methods", "get"),
+   ("access-control-allow-methods", "get, post, options"),
+   ("access-control-allow-methods", "options"), ("access-control-expose-headers", "content-length"),
+   ("access-control-request-headers", "content-type"), ("access-control-request-method", "get"),
+   ("access-control-request-method", "post"), ("alt-svc", "clear"), ("authorization", ""),
+   ("content-security-policy", "script-src 'none'; object-src 'none'; base-uri 'none'"),
+   ("early-data", "1"), ("expect-ct", ""), ("forwarded", ""), ("if-range", ""),
+   ("origin", ""), ("purpose", "prefetch"), ("server", ""),
+   ("timing-allow-origin", "*"), ("upgrade-insecure-requests", "1"), ("user-agent", ""),
+   ("x-forwarded-for", ""), ("x-frame-options", "deny"), ("x-frame-options", "sameorigin")]
+
+/- RFC 9204 sections 4.5.2 through 4.5.6: literals have already been
+   decoded by the string/Huffman codec. Dynamic representations remain explicit. -/
+inductive FieldLine where
+  | indexed (isStatic : Bool) (index : Nat)
+  | nameRef (isStatic : Bool) (index : Nat) (value : Bytes) (neverIndexed : Bool)
+  | literal (name value : Bytes) (neverIndexed : Bool)
+  | postBase (index : Nat)
+  | postBaseName (index : Nat) (value : Bytes) (neverIndexed : Bool)
+  deriving DecidableEq, Repr
+
+/- RFC 9204 sections 2.2.3, 3.1 and 4.5: zero capacity leaves only static
+   references and literal names; an invalid reference is a connection error. -/
+def decodeLine : FieldLine → Except Error Field
+  | .indexed true i => match staticTable[i]? with
+    | some (name, value) => .ok ⟨ascii name, ascii value⟩
+    | none => .error .qpackDecompression
+  | .nameRef true i value _ => match staticTable[i]? with
+    | some (name, _) => .ok ⟨ascii name, value⟩
+    | none => .error .qpackDecompression
+  | .literal name value _ => .ok ⟨name, value⟩
+  | _ => .error .qpackDecompression
+
+/- RFC 9204 section 4.5.1: wire Required Insert Count, sign and Delta Base. -/
+structure Section where
+  insertCount : Nat
+  sign : Bool
+  deltaBase : Nat
+  lines : List FieldLine
+  deriving DecidableEq, Repr
+
+/- RFC 9204 sections 3.2.3 and 4.5.1: a zero Required Insert Count with
+   negative Base is invalid; unused nonnegative Base need not be zero. -/
+def decode (s : Section) : Except Error (List Field) :=
+  if s.insertCount = 0 ∧ s.sign = false ∧ VarInt s.deltaBase then
+    s.lines.mapM decodeLine
+  else .error .qpackDecompression
+
+/- RFC 9204 sections 4.5.1 and 4.5.6: the engine emits literal field lines. -/
+def encode (fs : List Field) : Section :=
+  ⟨0, false, 0, fs.map fun f => .literal f.name f.value true⟩
+
+/- RFC 9204 sections 4.3 and 4.4: every instruction form is represented. -/
+inductive Instruction where
+  | setCapacity (capacity : Nat)
+  | insertNameRef (isStatic : Bool) (index : Nat) (value : Bytes)
+  | insertLiteral (name value : Bytes)
+  | duplicate (index : Nat)
+  | sectionAck (stream : Nat)
+  | streamCancel (stream : Nat)
+  | insertCountIncrement (amount : Nat)
+  deriving DecidableEq, Repr
+
+/- RFC 9204 section 3.2.3: "When the maximum table capacity is zero, the
+   encoder ... MUST NOT send any encoder instructions on the encoder stream."
+   Set Capacity zero is such an instruction, so the peer has broken a MUST.
+   4.3.1 makes the error mandatory only above the limit; for Set Capacity zero
+   the error is this engine's permitted choice, and it rejects no conforming peer. -/
+def encoderInstruction (_ : Instruction) : Except Error Unit := .error .qpackEncoder
+
+/- RFC 9204 sections 4.4.1 through 4.4.3: no dynamic references or inserts
+   were sent, so only cancellation can be accepted. -/
+def decoderInstruction : Instruction → Except Error Unit
+  | .streamCancel id => if VarInt id then .ok () else .error .qpackDecoder
+  | _ => .error .qpackDecoder
+
+/- RFC 9114 section 7.2.4: settings are unique identifier/value pairs. -/
+structure Setting where
+  id : Nat
+  value : Nat
+  deriving DecidableEq, Repr
+
+/- RFC 9114 section 7.2.4.1; RFC 9204 section 5: unspecified settings are
+   ignored, prohibited HTTP/2 settings are errors, QPACK defaults are zero.
+   7.2.4: "The same setting identifier MUST NOT occur more than once ... A
+   receiver MAY treat the presence of duplicate setting identifiers as a
+   connection error of type H3_SETTINGS_ERROR"; this engine takes that option. -/
+def SettingsValid (ss : List Setting) : Prop :=
+  (ss.map Setting.id).Nodup ∧
+  ∀ s ∈ ss, VarInt s.id ∧ VarInt s.value ∧ s.id ∉ [2, 3, 4, 5]
+
+/- RFC 9114 section 7.2.4.1: absent field-size limit means unbounded. -/
+def fieldLimit (ss : List Setting) : Option Nat :=
+  (ss.find? fun s => s.id == 6).map Setting.value
+
+/- RFC 9114 section 7.2.4.1: "Setting identifiers of the format 0x1f * N +
+   0x21 for non-negative integer values of N are reserved to exercise the
+   requirement that unknown identifiers be ignored." -/
+def Grease (id : Nat) : Prop := ∃ n, id = 0x1f * n + 0x21
+
+/- RFC 9114 sections 7.2.4 and 7.2.4.1; RFC 9204 section 5: the SETTINGS
+   this server may send. Identifiers are unique (7.2.4: "MUST NOT occur more
+   than once"); the HTTP/2-only identifiers 0x02 to 0x05 "MUST NOT be sent";
+   SETTINGS_QPACK_MAX_TABLE_CAPACITY (0x01) may only state the zero capacity
+   this server uses; SETTINGS_MAX_FIELD_SECTION_SIZE (0x06), advisory (4.2.2,
+   10.5.1), may not promise more than the server accepts; SETTINGS_QPACK_
+   BLOCKED_STREAMS (0x07) is harmless at zero capacity; grease values are
+   arbitrary. Identifiers of extensions this server does not implement (for
+   example extended CONNECT) would advertise support it lacks, so they are
+   not permitted. -/
+def LocalSettings (fieldLimit : Nat) (ss : List Setting) : Prop :=
+  (ss.map Setting.id).Nodup ∧
+  ∀ s ∈ ss, VarInt s.id ∧ VarInt s.value ∧
+    ((s.id = 0x01 ∧ s.value = 0) ∨ (s.id = 0x06 ∧ s.value ≤ fieldLimit) ∨
+      s.id = 0x07 ∨ Grease s.id)
+
+/- RFC 9114 sections 4.2.2 and 7.2.4.1: the default SETTINGS. The server
+   advertises the field section size it accepts ("can inform its peer of
+   this limit", 10.5.1) and, as endpoints "SHOULD include at least one such
+   setting", one grease setting. -/
+def defaultSettings (fieldLimit : Nat) : List Setting :=
+  (if VarInt fieldLimit then [⟨0x06, fieldLimit⟩] else []) ++ [⟨0x21, 0⟩]
+
+/- RFC 9114 sections 7.2.8 and 9: reserved HTTP/2 frame types are errors,
+   while unknown and grease frame types must be ignored. -/
+def Extension (kind : Nat) : Prop :=
+  VarInt kind ∧ kind ∉ [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 13]
+
+/- RFC 9114 section 7.2: decoded frame forms; malformed wire is a separate
+   input, including truncation and inconsistent payload lengths. -/
+inductive Frame where
+  | data (bytes : Bytes)
+  | headers (block : Section)
+  | settings (entries : List Setting)
+  | goaway (id : Nat)
+  | maxPushId (id : Nat)
+  | cancelPush (id : Nat)
+  | pushPromise (id : Nat) (block : Section)
+  | extension (kind : Nat) (bytes : Bytes)
+  deriving DecidableEq, Repr
+
+/- RFC 9114 section 10.5: "An endpoint MAY treat activity that is suspicious
+   as a connection error of type H3_EXCESSIVE_LOAD, but false positives will
+   result in disrupting valid connections". Local policy: only a SETTINGS
+   frame, which must be held whole and processed before the connection can
+   proceed, counts against the buffer limit as a connection error. An
+   oversized request field section is a stream-level outcome (a 4xx response,
+   4.2.2 and RFC 9110 5.4; see requestFrame). DATA content streams through
+   (7.2.1) and unknown frames are skipped (9), so no size of either is
+   suspicious. -/
+def Buffered : Frame → Prop
+  | .settings _ => True
+  | _ => False
+
+/- RFC 9114 sections 6.1, 6.2 and 6.2.1; RFC 9204 section 4.2. -/
+inductive StreamKind where
+  | prefix | request | control | encoder | decoder | ignore | localControl
+  deriving DecidableEq, Repr
+
+/- RFC 9114 sections 6.2.1 and 8; RFC 9204 section 4.2. -/
+def Critical (k : StreamKind) : Prop :=
+  k ∈ [.control, .encoder, .decoder, .localControl]
+
+/- RFC 9114 sections 4.1 and 6: what has been received on a request stream
+   and not yet passed to the application, in stream order. QUIC gives
+   "reliable in-order delivery of bytes" (6), so nothing received is dropped. -/
+inductive Inbound where
+  | data (bytes : Bytes)
+  | trailers (fields : List Field)
+  | finish
+  deriving DecidableEq, Repr
+
+/- RFC 9114 sections 4.1 and 4.1.1: input and output halves are independent.
+   Pending/deadline and credits are local policy, not HTTP/3 wire settings.
+   Sent/acknowledged are transport observations, not HTTP acknowledgments.
+   `stopped` marks a receive half that has ended early while the response
+   goes on: the server aborted reading (4.1) or the peer reset its sending
+   half (4.1.1); whatever later arrives on that half is discarded. -/
+structure Request where
+  state : State := .headers
+  response : State := .headers
+  stopped : Bool := false
+  pending : Bool := true
+  delivered : Bool := false
+  answered : Bool := false
+  deadline : Nat := 0
+  contentLength : Option Nat := none
+  received : Nat := 0
+  responseLength : Option Nat := none
+  written : Nat := 0
+  headRequest : Bool := false
+  connectRequest : Bool := false
+  tunnel : Bool := false
+  bodyAllowed : Bool := true
+  readCredit : Nat := 0
+  inbox : List Inbound := []
+  writeCredit : Nat := 0
+  sent : Nat := 0
+  acknowledged : Nat := 0
+  error : Option Error := none
+
+/- RFC 9114 section 4.1.2: a body-bearing message ends at its declared size. -/
+def BodyComplete (length : Option Nat) (bytes : Nat) : Prop :=
+  length = none ∨ length = some bytes
+
+/- RFC 9114 sections 4.1.1 and 5.2: rejected requests must be unprocessed. -/
+def Cancellation (r : Request) : Error :=
+  if r.delivered then .requestCancelled else .requestRejected
+
+/- RFC 9114 sections 6 and 8: wire commands and application deliveries.
+   resetEvent tells the application the exchange is cancelled; requestAborted
+   tells it the request content was cut off while its response may go on. -/
+inductive Output where
+  | openControl
+  | streamType (stream kind : Nat)
+  | send (stream : Nat) (frame : Frame)
+  | finish (stream : Nat)
+  | reset (stream : Nat) (error : Error)
+  | stop (stream : Nat) (error : Error)
+  | resetEvent (stream : Nat) (error : Error)
+  | requestAborted (stream : Nat) (error : Error)
+  | request (stream : Nat) (fields : List Field)
+  | trailers (stream : Nat) (fields : List Field)
+  | data (stream : Nat) (bytes : Bytes)
+  | «end» (stream : Nat)
+  | writable (stream amount : Nat)
+  | closed (stream : Nat)
+  | error (error : Error)
+  deriving DecidableEq, Repr
+
+/- RFC 9114 sections 4.1 and 6: pass the received prefix to the application
+   in stream order. DATA spends read credit (local backpressure) and may be
+   split; a trailer section or the end waits behind any DATA before it.
+   Returns the credit left, what is still held, and the deliveries. -/
+def drain (id : Nat) : Nat → List Inbound → Nat × List Inbound × List Output
+  | credit, [] => (credit, [], [])
+  | credit, .data bs :: rest =>
+    if bs.length ≤ credit then
+      let next := drain id (credit - bs.length) rest
+      (next.1, next.2.1, (if bs = [] then [] else [.data id bs]) ++ next.2.2)
+    else (0, .data (bs.drop credit) :: rest,
+      if credit = 0 then [] else [.data id (bs.take credit)])
+  | credit, .trailers fs :: rest =>
+    let next := drain id credit rest
+    (next.1, next.2.1, .trailers id fs :: next.2.2)
+  | credit, .finish :: rest =>
+    let next := drain id credit rest
+    (next.1, next.2.1, .end id :: next.2.2)
+
+/- RFC 9114 section 4.1: the content bytes held in a receive queue. -/
+def inboxData : List Inbound → Bytes
+  | [] => []
+  | .data bs :: rest => bs ++ inboxData rest
+  | _ :: rest => inboxData rest
+
+/- RFC 9114 section 4.1: the content bytes in a list of deliveries. -/
+def deliveredData : List Output → Bytes
+  | [] => []
+  | .data _ bs :: rest => bs ++ deliveredData rest
+  | _ :: rest => deliveredData rest
+
+/- RFC 9114 sections 4.1.1 and 8: reset stops both halves, clears permission
+   to send, drops what the application has not read, and retains the row
+   until QUIC confirms transport closure. -/
+def resetRequest (r : Request) (e : Error) : Request :=
+  { r with
+    state := .resetting
+    response := .resetting
+    pending := false
+    writeCredit := 0
+    inbox := []
+    error := some e }
+
+/- RFC 9114 sections 4.1.1 and 8: request stream cancellation effects on a
+   stream with both directions open. -/
+def resetOutputs (id : Nat) (e : Error) : List Output :=
+  [.reset id e, .stop id e, .resetEvent id e]
+
+/- RFC 9114 section 4.1.1: "Implementations SHOULD cancel requests by
+   abruptly terminating any directions of a stream that are still open." The
+   send half is done once the response FIN is sent; the receive half is done
+   once the request FIN arrived or the peer reset it. The application learns
+   the cancellation and its reason. -/
+def abortOutputs (id : Nat) (r : Request) (receiveOpen : Bool) (wire app : Error) :
+    List Output :=
+  (if r.response = .finished then [] else [.reset id wire]) ++
+  (if receiveOpen = true ∧ r.state ≠ .finished then [.stop id wire] else []) ++
+  [.resetEvent id app]
+
+/- RFC 9114 sections 6.2 and 7.2.4: each critical stream remembers SETTINGS. -/
+structure Stream where
+  kind : StreamKind
+  request : Request := {}
+  settings : Bool := false
+
+/- RFC 9114 sections 5.3 and 5.4. -/
+inductive ConnectionState where
+  | open | closed
+  deriving DecidableEq, Repr
+
+/- RFC 9000 section 18.2: the QUIC transport parameters the server sends
+   (initial_max_streams_bidi, initial_max_streams_uni,
+   initial_max_stream_data_uni). -/
+structure TransportParameters where
+  maxStreamsBidi : Nat
+  maxStreamsUni : Nat
+  maxStreamDataUni : Nat
+
+/- RFC 9114 sections 4.2.2, 6.1 and 10.5: bounded local admission policy. -/
+structure Limits where
+  requests : Nat
+  pending : Nat
+  fields : Nat
+  buffer : Nat
+  timeout : Nat
+  transport : TransportParameters
+
+/- RFC 9114 section 6.2: "the transport parameters sent by both clients and
+   servers MUST allow the peer to create at least three unidirectional
+   streams". RFC 9204 section 4.2: "An endpoint MUST allow its peer to create
+   an encoder stream and a decoder stream even if the connection's settings
+   prevent their use"; with the control stream these are the three. A
+   conforming engine is configured with TransportValid limits. -/
+def TransportValid (limits : Limits) : Prop :=
+  3 ≤ limits.transport.maxStreamsUni
+
+/- RFC 9114 section 6.1: "an HTTP/3 server SHOULD configure non-zero minimum
+   values for the number of permitted streams ... at least 100 request
+   streams SHOULD be permitted at a time"; section 6.2: "These transport
+   parameters SHOULD also provide at least 1,024 bytes of flow-control credit
+   to each unidirectional stream." Recommended, not required: local
+   admission (Admission) may still refuse requests beyond limits.requests. -/
+def TransportRecommended (limits : Limits) : Prop :=
+  100 ≤ limits.transport.maxStreamsBidi ∧ 1024 ≤ limits.transport.maxStreamDataUni
+
+/- RFC 9114 sections 5, 6 and 7.2.4: flags persist after stream closure to
+   prohibit replacement critical streams. Transport identities are never reused. -/
+structure Connection where
+  state : ConnectionState := .open
+  streams : Nat → Option Stream := fun _ => none
+  used : Nat → Bool := fun _ => false
+  active : Nat := 0
+  pending : Nat := 0
+  control : Bool := false
+  encoder : Bool := false
+  decoder : Bool := false
+  localControl : Bool := false
+  openControl : Bool := true
+  openingControl : Bool := false
+  goaway : Option Nat := none
+  maxPush : Option Nat := none
+  peerFields : Option Nat := none
+  now : Nat := 0
+
+/- RFC 9114 sections 6.1 and 10.5: exhausting local admission permits refusal. -/
+def Admission (c : Connection) (limits : Limits) : Prop :=
+  c.active < limits.requests ∧ c.pending < limits.pending
+
+/- RFC 9114 section 6: replacing one row preserves every other stream. -/
+def put (c : Connection) (id : Nat) (slot : Option Stream) : Connection :=
+  { c with streams := fun other => if other = id then slot else c.streams other }
+
+/- RFC 9114 sections 4.1.1 and 8: connection failure implicitly closes all
+   streams; the outer QUIC owner consumes Error and closes the connection. -/
+def fail (c : Connection) (e : Error) : Connection × List Output :=
+  ({ c with state := .closed, pending := 0 }, [.error e])
+
+/- RFC 9114 sections 4.1.1 and 8: releasing pending work does not release
+   admission; a reset row survives until transport closure. `wire` goes in
+   RESET_STREAM and STOP_SENDING, `app` to the application. -/
+def cancelWith (c : Connection) (id : Nat) (s : Stream) (receiveOpen : Bool)
+    (wire app : Error) : Connection × List Output :=
+  let c' := put c id (some { s with request := resetRequest s.request wire })
+  ({ c' with pending := c.pending - (if s.request.pending then 1 else 0) },
+    abortOutputs id s.request receiveOpen wire app)
+
+/- RFC 9114 sections 4.1.1 and 8: the server cancels a request on its own. -/
+def cancel (c : Connection) (id : Nat) (s : Stream) (e : Error) :
+    Connection × List Output :=
+  cancelWith c id s true e e
+
+/- RFC 9114 sections 4.1, 6 and 8; RFC 9204 sections 4.2 through 4.5.
+   Expire is one due timer removal in the engine's timer sweep. Acknowledge
+   observes the ordered transport prefix; it is not an HTTP/3 input command.
+   Reset is the peer's RESET_STREAM and stopSending its STOP_SENDING
+   (RFC 9000 sections 19.4 and 19.5). stopReading is the application saying
+   it does not need the rest of the request (4.1). -/
+inductive Event where
+  | start
+  | opened (stream : Nat) (isLocal : Bool)
+  | prefix (stream kind : Nat)
+  | frame (stream payloadLength : Nat) (frame : Frame)
+  | instruction (stream : Nat) (instruction : Instruction)
+  | malformedFrame (stream : Nat)
+  | malformedQpack (stream : Nat)
+  | finish (stream : Nat)
+  | reset (stream : Nat) (error : Error)
+  | stopSending (stream : Nat) (error : Error)
+  | transportClosed (stream : Nat)
+  | connectionClosed
+  | answer (stream : Nat) (status : Nat) (fields : List Field)
+  | read (stream amount : Nat)
+  | writable (stream amount : Nat)
+  | write (stream : Nat) (bytes : Bytes)
+  | finishResponse (stream : Nat)
+  | reject (stream : Nat)
+  | stopReading (stream : Nat)
+  | tick (now : Nat)
+  | expire (stream : Nat)
+  | sent (stream amount : Nat)
+  | acknowledged (stream through : Nat)
+  deriving DecidableEq, Repr
+
+/- RFC 9114 sections 4.3.1 and 6: http/https require authority; additional
+   scheme requirements are explicit URI semantics, never arbitrary validity flags. -/
+def RequiresAuthority (scheme : Bytes) : Prop :=
+  scheme = ascii "http" ∨ scheme = ascii "https"
+
+/- RFC 9114 sections 6.2.1 and 7.2: SETTINGS first and exactly once;
+   GOAWAY decreases, MAX_PUSH_ID increases, and no push was ever promised. -/
+def controlFrame (c : Connection) (id : Nat) (s : Stream) (f : Frame) :
+    Connection × List Output := by
+  classical
+  exact if s.settings = false ∧ (match f with | .settings _ => false | _ => true) then
+    fail c .missingSettings
+  else match f with
+    | .settings ss =>
+      if s.settings then fail c .frameUnexpected
+      else if SettingsValid ss then
+        ({ put c id (some { s with settings := true }) with peerFields := fieldLimit ss }, [])
+      else fail c .settingsError
+    | .goaway n =>
+      if VarInt n ∧ (∀ old, c.goaway = some old → n ≤ old) then
+        ({ c with goaway := some n }, [])
+      else fail c .idError
+    | .maxPushId n =>
+      if VarInt n ∧ (∀ old, c.maxPush = some old → old ≤ n) then
+        ({ c with maxPush := some n }, [])
+      else fail c .idError
+    | .cancelPush _ => fail c .idError
+    | .extension kind _ => if Extension kind then (c, []) else fail c .frameUnexpected
+    | _ => fail c .frameUnexpected
+
+/- RFC 9114 sections 4.1 and 7.2.1: a response is a HEADERS frame and, when
+   it has content, DATA. -/
+def responseOutputs (id : Nat) (fs : List Field) (body : Bytes) : List Output :=
+  .send id (.headers (encode fs)) :: (if body = [] then [] else [.send id (.data body)])
+
+/- RFC 9114 section 4.3.2: a response control section holding only :status. -/
+def statusLine (status : Nat) : List Field :=
+  [⟨ascii ":status", ascii (toString status)⟩]
+
+/- RFC 9114 section 4.1.2 ("For malformed requests, a server MAY send an
+   HTTP response indicating the error") and RFC 9110 section 5.4 ("MUST
+   respond with an appropriate 4xx (Client Error) status code"): a response
+   the HTTP layer may generate for a request it cannot accept. It is a valid
+   final response (4.3.2), a 4xx status, no content for HEAD (RFC 9110 9.3.2),
+   and content matching any declared length (4.1.2). -/
+def ErrorResponse (r : Request) (status : Nat) (fs : List Field) (body : Bytes) : Prop :=
+  400 ≤ status ∧ status ≤ 499 ∧ ResponseFields fs status r.connectRequest ∧
+  (r.headRequest = true → body = []) ∧ BodyComplete (contentLength fs) body.length
+
+/- RFC 9114 section 4.2.2 with RFC 9110 section 5.4: "A server that receives
+   a request header field line, field value, or set of fields larger than it
+   wishes to process MUST respond with an appropriate 4xx (Client Error)
+   status code"; RFC 9114 suggests 431. Section 4.1: the server "MAY abort
+   reading the request stream, send a complete response, and cleanly close
+   the sending part of the stream. The error code H3_NO_ERROR SHOULD be used
+   when requesting that the client stop sending". The request never reached
+   the application, so the application is told nothing. -/
+def respondEarly (c : Connection) (id : Nat) (s : Stream) (fs : List Field) (body : Bytes) :
+    Connection × List Output :=
+  let r := s.request
+  let c' := put c id (some { s with request := { r with
+    state := .finished
+    stopped := true
+    inbox := []
+    pending := false
+    answered := true
+    response := .finished
+    writeCredit := 0 } })
+  ({ c' with pending := c.pending - (if r.pending then 1 else 0) },
+    responseOutputs id fs body ++ [.finish id] ++
+      (if r.state = .finished then [] else [.stop id .noError]))
+
+/- RFC 9114 section 4.1.1: "Implementations SHOULD cancel requests by
+   abruptly terminating any directions of a stream that are still open." A
+   peer that resets only its sending half has cancelled the request content;
+   the server may still finish its response ("If a stream is cancelled after
+   receiving a complete response, the client MAY ignore the cancellation and
+   use the response"). The receive half ends; nothing held is delivered. -/
+def keepResponding (c : Connection) (id : Nat) (s : Stream) (e : Error) :
+    Connection × List Output :=
+  (put c id (some { s with request := { s.request with
+    state := .finished
+    stopped := true
+    inbox := [] } }), [.requestAborted id (peerStreamError e)])
+
+/- RFC 9114 sections 4.1.2 and 10.5.1: what to do with a field section larger
+   than the server accepts. An initial request header section gets a 431
+   response (RFC 9110 5.4 requires a 4xx); a trailer section arrives after the
+   request was passed on, possibly after the response began, so it is
+   "treated as malformed" (10.5.1), a stream error of type H3_MESSAGE_ERROR. -/
+def oversized (c : Connection) (id : Nat) (s : Stream) (next : State) :
+    Connection × List Output :=
+  if next = .trailers then cancel c id s .messageError
+  else respondEarly c id s (statusLine 431) []
+
+/- RFC 9114 sections 4.1, 4.1.2, 4.2, 4.3 and 7.2: every accepted field
+   section and DATA frame reaches the application in stream order. Read credit
+   is local backpressure: DATA beyond it is held in the inbox, never dropped.
+   4.1.2: a message "is malformed if the value of the Content-Length header
+   field does not equal the sum of the DATA frame lengths received", and
+   "Malformed requests or responses that are detected MUST be treated as a
+   stream error of type H3_MESSAGE_ERROR"; a sum past the declared length is
+   detected when the frame arrives, before any of it is delivered.
+   A successfully established CONNECT permits only DATA and extensions.
+   4.2.2: a field section is measured decompressed; a HEADERS frame too large
+   to hold is too large to process. A receive half that has ended early
+   (`stopped`) discards what arrives. -/
+def requestFrame (limits : Limits) (c : Connection) (id : Nat) (s : Stream)
+    (payloadLength : Nat) (f : Frame) : Connection × List Output := by
+  classical
+  let r := s.request
+  exact if r.state = .resetting ∨ r.stopped = true then (c, []) else
+    match f with
+    | .headers block =>
+      if r.tunnel then fail c .frameUnexpected else
+      match transition r.state .headers with
+      | .error e => fail c e
+      | .ok next =>
+        if limits.buffer < payloadLength then oversized c id s next else
+        match decode block with
+        | .error e => fail c e
+        | .ok raw =>
+          if fieldSize raw > limits.fields then oversized c id s next
+          else
+            let fs := normalize raw
+            if next = .trailers then
+              if Fields fs false true then
+                let held := drain id r.readCredit (r.inbox ++ [.trailers (joinCookies fs)])
+                (put c id (some { s with request :=
+                  { r with state := next, readCredit := held.1, inbox := held.2.1 } }),
+                  held.2.2)
+              else cancel c id s .messageError
+            else if RequestFields fs RequiresAuthority then
+              let r' := { r with
+                state := next
+                delivered := true
+                contentLength := contentLength fs
+                headRequest := decide (values fs ":method" = [ascii "HEAD"])
+                connectRequest := decide (values fs ":method" = [ascii "CONNECT"]) }
+              (put c id (some { s with request := r' }), [.request id (joinCookies fs)])
+            else cancel c id s .messageError
+    | .data bytes => match transition r.state .data with
+      | .error e => fail c e
+      | .ok next =>
+        if r.tunnel = false ∧ ∃ n, r.contentLength = some n ∧ n < r.received + bytes.length then
+          cancel c id s .messageError
+        else
+          let held := drain id r.readCredit (r.inbox ++ [.data bytes])
+          (put c id (some { s with request :=
+            { r with
+              state := next
+              received := r.received + bytes.length
+              readCredit := held.1
+              inbox := held.2.1 } }), held.2.2)
+    | .extension kind _ =>
+      if Extension kind then match transition r.state .extension with
+        | .ok _ => (c, [])
+        | .error e => fail c e
+      else fail c .frameUnexpected
+    | _ => fail c .frameUnexpected
+
+/- RFC 9114 sections 4.1.2, 4.2.2, 4.3.2 and 4.4: one final response.
+   HEAD (RFC 9110 9.3.2: "the server MUST NOT send content"), 204, 205
+   (RFC 9110 15.3.6: "a server MUST NOT generate content in a 205 response")
+   and 304 cannot carry content. A successful CONNECT becomes a tunnel.
+   An invalid response from the local application is a fault inside this
+   server, so the stream is reset with H3_INTERNAL_ERROR, "An internal error
+   has occurred in the HTTP stack" (8.1). H3_MESSAGE_ERROR is kept for
+   malformed messages received from the peer (4.1.2). 4.2.2: a header over
+   the peer's SETTINGS_MAX_FIELD_SECTION_SIZE "SHOULD NOT" be sent. -/
+def answer (limits : Limits) (c : Connection) (id : Nat) (s : Stream)
+    (status : Nat) (fs : List Field) : Connection × List Output := by
+  classical
+  let r := s.request
+  exact if r.pending = true ∧ r.delivered = true ∧ r.state ≠ .resetting then
+    if ResponseFields fs status r.connectRequest ∧ (∀ maximum, c.peerFields = some maximum →
+        fieldSize fs ≤ maximum) ∧ fieldSize fs ≤ limits.fields then
+      let tunnel := r.connectRequest && decide (status < 300)
+      let r' := { r with
+        pending := false
+        answered := true
+        response := .body
+        responseLength := if tunnel then none else contentLength fs
+        tunnel := tunnel
+        bodyAllowed := tunnel ||
+          (!r.headRequest && status != 204 && status != 205 && status != 304) }
+      ({ put c id (some { s with request := r' }) with pending := c.pending - 1 },
+        [.send id (.headers (encode fs))])
+    else cancel c id s .internal
+  else (c, [])
+
+/- RFC 9114 sections 4.1, 4.1.2 and 4.4: outgoing DATA requires headers,
+   local credit, an open send half, a response that may carry content and
+   the declared content length. A write that breaks these is the local
+   application's fault, not the peer's, so the stream is reset with
+   H3_INTERNAL_ERROR, "An internal error has occurred in the HTTP stack"
+   (8.1), never with a code that blames the peer. -/
+def write (c : Connection) (id : Nat) (s : Stream) (bytes : Bytes) :
+    Connection × List Output := by
+  classical
+  let r := s.request
+  exact if r.state = .resetting then (c, [])
+  else if r.answered = true ∧ r.response = .body ∧ bytes.length ≤ r.writeCredit ∧
+      (bytes = [] ∨ r.bodyAllowed = true) ∧
+      (∀ length, r.responseLength = some length → r.written + bytes.length ≤ length) then
+    (put c id (some { s with request := { r with
+      written := r.written + bytes.length
+      writeCredit := r.writeCredit - bytes.length } }),
+      if bytes = [] then [] else [.send id (.data bytes)])
+  else cancel c id s .internal
+
+/- RFC 9114 sections 4.1 and 7.1: clean EOF differs from reset; truncated
+   frames arrive as malformedFrame, never as a successful finish. 4.1: "If a
+   client-initiated stream terminates without enough of the HTTP message to
+   provide a complete response, the server SHOULD abort its response stream
+   with the error code H3_REQUEST_INCOMPLETE". The FIN closed the receive
+   half, so no STOP_SENDING is sent. -/
+def finishRequest (c : Connection) (id : Nat) (s : Stream) :
+    Connection × List Output := by
+  classical
+  let r := s.request
+  exact if Critical s.kind then fail c .closedCriticalStream
+  else if s.kind ≠ .request ∨ r.state = .resetting ∨ r.state = .finished then (c, [])
+  else match transition r.state .finish with
+    | .error e => cancelWith c id s false e e
+    | .ok next =>
+      if r.tunnel = true ∨ BodyComplete r.contentLength r.received then
+        let held := drain id r.readCredit (r.inbox ++ [.finish])
+        (put c id (some { s with request :=
+          { r with state := next, readCredit := held.1, inbox := held.2.1 } }), held.2.2)
+      else cancelWith c id s false .messageError .messageError
+
+/- RFC 9114 section 4.1: "After sending a final response, the server MUST
+   close the stream for sending." FIN follows the complete response; a
+   declared length on a response that cannot carry content is descriptive
+   only (4.1.2). Finishing short of the declared length would send a
+   malformed response, so the local fault resets with H3_INTERNAL_ERROR. -/
+def finishResponse (c : Connection) (id : Nat) (s : Stream) :
+    Connection × List Output := by
+  classical
+  let r := s.request
+  exact if r.state = .resetting ∨ r.answered = false ∨ r.response ≠ .body then (c, [])
+  else if r.bodyAllowed = false ∨ BodyComplete r.responseLength r.written then
+    (put c id (some { s with request := { r with
+      response := .finished
+      writeCredit := 0 } }), [.finish id])
+  else cancel c id s .internal
+
+/- RFC 9114 section 6.2; RFC 9204 section 4.2: classify a peer stream once,
+   allow both unused QPACK streams, and discard unknown stream contents. -/
+def classifyPrefix (c : Connection) (id : Nat) (s : Stream) (kind : Nat) :
+    Connection × List Output :=
+  if s.kind != .prefix then fail c .streamCreation
+  else if ¬ VarInt kind then fail c .streamCreation
+  else match kind with
+    | 0 => if c.control then fail c .streamCreation else
+      ({ put c id (some { s with kind := .control }) with control := true }, [])
+    | 1 => fail c .streamCreation
+    | 2 => if c.encoder then fail c .streamCreation else
+      ({ put c id (some { s with kind := .encoder }) with encoder := true }, [])
+    | 3 => if c.decoder then fail c .streamCreation else
+      ({ put c id (some { s with kind := .decoder }) with decoder := true }, [])
+    | _ => (put c id (some { s with kind := .ignore }), [])
+
+/- RFC 9114 sections 6.1, 6.2 and 10.5: fresh transport identities only;
+   the sole local stream is control. 6.2.1: "Each side MUST initiate a single
+   control stream at the beginning of the connection and send its SETTINGS
+   frame as the first frame on this stream"; the stream type and SETTINGS go
+   out in the same step that QUIC reports the stream open. -/
+def opened (limits : Limits) (c : Connection) (id : Nat) (isLocal : Bool) :
+    Connection × List Output := by
+  classical
+  exact if c.used id ∨ c.streams id ≠ none then fail c .streamCreation
+  else if ¬ VarInt id then fail c .streamCreation
+  else
+    let c := { c with used := fun other => if other = id then true else c.used other }
+    if isLocal then
+      if id % 4 = 3 ∧ c.openingControl = true then
+        ({ put c id (some ⟨.localControl, {}, true⟩) with
+          localControl := true
+          openingControl := false },
+          [.streamType id 0, .send id (.settings (defaultSettings limits.fields))])
+      else fail c .streamCreation
+    else if id % 4 = 2 then (put c id (some ⟨.prefix, {}, false⟩), [])
+    else if RequestId id then
+      let r : Request := { deadline := c.now + limits.timeout }
+      let s : Stream := ⟨.request, r, false⟩
+      if Admission c limits then
+        ({ put c id (some s) with
+          active := c.active + 1
+          pending := c.pending + 1 }, [])
+      else
+        ({ put c id (some { s with request := resetRequest r .requestRejected }) with
+          active := c.active + 1 }, resetOutputs id .requestRejected)
+    else fail c .streamCreation
+
+/- RFC 9114 sections 4.1.1, 6 and 8; RFC 9204 sections 4.2 through 4.4:
+   per-stream dispatch. No unknown-stream bytes are interpreted as frames.
+   A peer reset or STOP_SENDING on a request cancels it (4.1.1); the server's
+   own code is Cancellation (REJECTED only if nothing was processed), and RFC
+   9000 section 3.5 lets the RESET_STREAM answering STOP_SENDING use "any
+   application error code". The peer's code reaches the application through
+   peerStreamError (8). Step also permits finishing the response after a
+   peer reset (keepResponding). After STOP_SENDING the send half must reset:
+   RFC 9000 3.5, "An endpoint that receives a STOP_SENDING frame MUST send a
+   RESET_STREAM frame if the stream is in the "Ready" or "Send" state".
+   6.2.1: "the receiver MUST NOT request that the sender close the control
+   stream ... If either control stream is closed at any point, this MUST be
+   treated as a connection error of type H3_CLOSED_CRITICAL_STREAM"; QUIC
+   must answer STOP_SENDING with a reset, so the server's control stream
+   would close. A timer expiry cancels with Cancellation too (4.1.1: a
+   request cancelled "without performing any application processing" SHOULD
+   get H3_REQUEST_REJECTED). stopReading (4.1) aborts reading with
+   H3_NO_ERROR once the request was passed on. Transport acknowledgment is
+   bounded by the cumulative bytes actually sent; an inconsistent observation
+   is a local fault, H3_INTERNAL_ERROR (8.1). -/
+def streamEvent (limits : Limits) (c : Connection) (id : Nat) (s : Stream)
+    (event : Event) : Connection × List Output := by
+  classical
+  let r := s.request
+  exact match event with
+    | .prefix _ kind => classifyPrefix c id s kind
+    | .frame _ payloadLength f =>
+      if s.kind = .ignore ∨ (s.kind = .request ∧ (r.state = .resetting ∨ r.stopped = true))
+      then (c, [])
+      else if ¬ VarInt payloadLength then fail c .frameError
+      else if s.kind = .control ∧ Buffered f ∧ limits.buffer < payloadLength then
+        fail c .excessiveLoad
+      else if (match f with | .data bytes => bytes.length ≠ payloadLength | _ => False) then
+        fail c .frameError
+      else match s.kind with
+        | .control => controlFrame c id s f
+        | .request => requestFrame limits c id s payloadLength f
+        | _ => fail c .frameUnexpected
+    | .instruction _ i =>
+      let result := match s.kind with
+        | .encoder => encoderInstruction i
+        | .decoder => decoderInstruction i
+        | .ignore => .ok ()
+        | _ => .error .frameUnexpected
+      match result with | .ok _ => (c, []) | .error e => fail c e
+    | .malformedFrame _ =>
+      if s.kind = .ignore ∨ r.state = .resetting ∨ r.stopped = true then (c, [])
+      else fail c .frameError
+    | .malformedQpack _ => match s.kind with
+      | .encoder => fail c .qpackEncoder
+      | .decoder => fail c .qpackDecoder
+      | .request =>
+        if r.state = .resetting ∨ r.stopped = true then (c, []) else fail c .qpackDecompression
+      | .ignore => (c, [])
+      | _ => fail c .frameUnexpected
+    | .finish _ => finishRequest c id s
+    | .reset _ e =>
+      if Critical s.kind then fail c .closedCriticalStream
+      else if s.kind = .request then
+        if r.state = .resetting ∨ r.stopped = true then (c, [])
+        else cancelWith c id s false (Cancellation r) (peerStreamError e)
+      else (put c id none, [])
+    | .stopSending _ e =>
+      if s.kind = .localControl then fail c .closedCriticalStream
+      else if s.kind = .request ∧ r.state ≠ .resetting ∧ r.response ≠ .finished then
+        cancelWith c id s true (Cancellation r) (peerStreamError e)
+      else (c, [])
+    | .transportClosed _ =>
+      if Critical s.kind then fail c .closedCriticalStream
+      else if s.kind = .request then
+        ({ put c id none with
+          active := c.active - 1
+          pending := c.pending - (if r.pending then 1 else 0) },
+          if r.state = .resetting ∨ r.delivered = false then [] else [.closed id])
+      else (put c id none, [])
+    | .answer _ status fs => if s.kind = .request then answer limits c id s status fs else (c, [])
+    | .write _ bs => if s.kind = .request then write c id s bs else (c, [])
+    | .finishResponse _ => if s.kind = .request then finishResponse c id s else (c, [])
+    | .reject _ => if s.kind = .request then cancel c id s (Cancellation r) else (c, [])
+    | .stopReading _ =>
+      if s.kind = .request ∧ r.state ≠ .resetting ∧ r.state ≠ .finished ∧
+          r.stopped = false ∧ r.delivered = true then
+        (put c id (some { s with request := { r with
+          state := .finished
+          stopped := true
+          inbox := [] } }), [.stop id .noError])
+      else (c, [])
+    | .read _ more =>
+      if s.kind = .request ∧ r.state ≠ .resetting then
+        let held := drain id (r.readCredit + more) r.inbox
+        (put c id (some { s with request :=
+          { r with readCredit := held.1, inbox := held.2.1 } }), held.2.2)
+      else (c, [])
+    | .writable _ more =>
+      if s.kind = .request ∧ r.state ≠ .resetting ∧ r.response = .body ∧
+          r.bodyAllowed = true then
+        (put c id (some { s with request := { r with writeCredit := r.writeCredit + more } }),
+          [.writable id more])
+      else (c, [])
+    | .expire _ =>
+      if s.kind = .request ∧ r.pending = true ∧ r.deadline ≤ c.now then
+        cancel c id s (Cancellation r)
+      else (c, [])
+    | .sent _ amount =>
+      (put c id (some { s with request := { r with sent := r.sent + amount } }), [])
+    | .acknowledged _ through =>
+      if r.acknowledged ≤ through ∧ through ≤ r.sent then
+        (put c id (some { s with request := { r with acknowledged := through } }), [])
+      else fail c .internal
+    | _ => (c, [])
+
+/- The stream an event names, if any. -/
+def eventStream : Event → Option Nat
+  | .prefix id _ | .frame id _ _ | .instruction id _ | .malformedFrame id
+  | .malformedQpack id | .finish id | .reset id _ | .stopSending id _
+  | .transportClosed id
+  | .answer id _ _ | .read id _ | .writable id _ | .write id _
+  | .finishResponse id | .reject id | .stopReading id | .expire id | .sent id _
+  | .acknowledged id _ => some id
+  | _ => none
+
+/- RFC 9114 sections 4 through 8: exhaustive connection transition function.
+   Closed connections have no transitions. Start represents the initial
+   request to QUIC to create control; the environment supplies Opened.
+   7.2.4.2: "Endpoints MUST NOT require any data to be received from the peer
+   prior to sending the SETTINGS frame"; start and the local opened depend on
+   nothing the peer sends. -/
+def step (limits : Limits) (c : Connection) (event : Event) :
+    Option (Connection × List Output) :=
+  if c.state = .closed then none else some (
+    match event with
+    | .start => if c.openControl then
+        ({ c with openControl := false, openingControl := true }, [.openControl])
+      else (c, [])
+    | .opened id isLocal => opened limits c id isLocal
+    | .connectionClosed => fail c .noError
+    | .tick now => ({ c with now := max c.now now }, [])
+    | event => match eventStream event with
+      | none => (c, [])
+      | some id => match c.streams id with
+        | none => (c, [])
+        | some s => streamEvent limits c id s event)
+
+/- RFC 9114 section 4.1.2: the outputs of a stream error of type
+   H3_MESSAGE_ERROR preceded by a response "indicating the error prior to
+   closing or resetting the stream". `clean` closes the send half with FIN
+   after the response; otherwise it is reset. The receive half, if open, is
+   stopped with H3_MESSAGE_ERROR either way. -/
+def errorResponseOutputs (id : Nat) (r : Request) (receiveOpen : Bool) (fs : List Field)
+    (body : Bytes) (clean : Bool) : List Output :=
+  responseOutputs id fs body ++ (if clean then [.finish id] else [.reset id .messageError]) ++
+    (if receiveOpen = true ∧ r.state ≠ .finished then [.stop id .messageError] else []) ++
+    [.resetEvent id .messageError]
+
+/- RFC 9114 sections 4 through 8: the permitted behaviors. Every `step`
+   result is permitted; so are the RFC's other choices:
+   - errorResponse (4.1.2): before a response has begun, a malformed request
+     may get an error response before the stream error.
+   - otherStatus (RFC 9110 5.4): an oversized header section may get any
+     fitting 4xx response, not only 431.
+   - finishAfterPeerReset (4.1.1): after a peer RESET_STREAM on a request
+     already passed on, the server may keep its response going.
+   - settings (7.2.4, 7.2.4.1): the first SETTINGS may hold any permitted
+     content, for example several grease settings or no field limit.
+   After-states are those of `step` except where the choice changes them. -/
+inductive Step (limits : Limits) (before : Connection) (event : Event) :
+    Connection → List Output → Prop
+  | rule {after : Connection} {outputs : List Output} :
+      step limits before event = some (after, outputs) → Step limits before event after outputs
+  | errorResponse {id : Nat} {s : Stream} {receiveOpen : Bool} {status : Nat}
+      {fs : List Field} {body : Bytes} (clean : Bool) :
+      before.streams id = some s → s.kind = .request → s.request.answered = false →
+      step limits before event =
+        some (cancelWith before id s receiveOpen .messageError .messageError) →
+      ErrorResponse s.request status fs body →
+      Step limits before event (cancelWith before id s receiveOpen .messageError .messageError).1
+        (errorResponseOutputs id s.request receiveOpen fs body clean)
+  | otherStatus {id : Nat} {s : Stream} {status : Nat} {fs : List Field} {body : Bytes} :
+      before.streams id = some s →
+      step limits before event = some (respondEarly before id s (statusLine 431) []) →
+      ErrorResponse s.request status fs body →
+      Step limits before event (respondEarly before id s fs body).1
+        (respondEarly before id s fs body).2
+  | finishAfterPeerReset {id : Nat} {s : Stream} {e : Error} :
+      event = .reset id e → before.state = .open → before.streams id = some s →
+      s.kind = .request → s.request.state ≠ .resetting → s.request.stopped = false →
+      s.request.delivered = true → s.request.response ≠ .finished →
+      Step limits before event (keepResponding before id s e).1 (keepResponding before id s e).2
+  | settings {id : Nat} {after : Connection} {ss : List Setting} :
+      step limits before event = some (after,
+        [.streamType id 0, .send id (.settings (defaultSettings limits.fields))]) →
+      LocalSettings limits.fields ss →
+      Step limits before event after [.streamType id 0, .send id (.settings ss)]
+
+/- RFC 9114 sections 5.3 and 5.4: runs are infinite observations, padded
+   by constant states after termination, without adding closed-state steps. -/
+structure Run (limits : Limits) where
+  state : Nat → Connection
+  event : Nat → Event
+  outputs : Nat → List Output
+  initial : state 0 = {}
+  live : ∀ n, (state n).state = .open →
+    Step limits (state n) (event n) (state (n + 1)) (outputs n)
+  closed : ∀ n, (state n).state = .closed →
+    state (n + 1) = state n ∧ outputs n = []
+
+/- RFC 9114 sections 4.1 and 5: eventuality includes the current observation. -/
+def Eventually (start : Nat) (p : Nat → Prop) : Prop := ∃ n, start ≤ n ∧ p n
+
+/- RFC 9114 sections 4.1.1 and 6: scheduler fairness means that an action
+   continuously enabled from any point is eventually taken. It does not
+   assert that network delivery, application response or time passage occurs. -/
+def WeakFair (enabled taken : Nat → Prop) : Prop :=
+  ∀ start, (∀ n, start ≤ n → enabled n) → Eventually start taken
+
+/- RFC 9114 sections 4.1.1 and 5.3: a request obligation ends with a final
+   response, stream error/closure, or connection termination. -/
+def Settled (c : Connection) (id : Nat) : Prop :=
+  c.state = .closed ∨ c.streams id = none ∨
+  ∃ s, c.streams id = some s ∧
+    (s.request.answered = true ∨ s.request.state = .resetting)
+
+/- RFC 9114 section 4.1.1: timer cancellation is local policy. Fair time
+   diverges while the connection stays open (a closed run is frozen); fair
+   service eventually processes every continuously due timer.
+   Application response fairness is unnecessary when a finite timeout is used. -/
+def TimerFair {limits : Limits} (run : Run limits) : Prop :=
+  (∀ bound, Eventually 0 fun n =>
+    (run.state n).state = .closed ∨ bound ≤ (run.state n).now) ∧
+  ∀ id, WeakFair
+    (fun n => (run.state n).state = .open ∧ ∃ s,
+      (run.state n).streams id = some s ∧ s.kind = .request ∧
+      s.request.pending = true ∧ s.request.deadline ≤ (run.state n).now)
+    (fun n => run.event n = .expire id)
+
+/- RFC 9114 sections 4.1 and 4.1.1: admitted, delivered requests eventually
+   receive final response headers or an error, assuming the finite-timeout policy
+   and TimerFair. This is a progress obligation, not an assumption of safety. -/
+def RequestProgress (limits : Limits) : Prop :=
+  ∀ run : Run limits, TimerFair run → ∀ start id s,
+    (run.state start).streams id = some s → s.kind = .request →
+    s.request.delivered = true →
+    Eventually start (fun n => Settled (run.state n) id)
+
+/- RFC 9114 sections 4.1 and 4.1.1: response completion additionally needs
+   application service fairness after final headers. Finishing with a wrong
+   declared length produces a stream error rather than a malformed response. -/
+def ResponseFair {limits : Limits} (run : Run limits) : Prop :=
+  ∀ id, WeakFair
+    (fun n => (run.state n).state = .open ∧ ∃ s,
+      (run.state n).streams id = some s ∧ s.kind = .request ∧
+      s.request.answered = true ∧ s.request.response = .body ∧ s.request.state ≠ .resetting)
+    (fun n => run.event n = .finishResponse id ∨ run.event n = .reject id)
+
+/- RFC 9114 sections 4.1, 4.1.1 and 5.3: a request eventually gets an
+   entire response or an error, conditional on both timer and application
+   fairness. HTTP does not guarantee application termination by itself. -/
+def ResponseProgress (limits : Limits) : Prop :=
+  ∀ run : Run limits, TimerFair run → ResponseFair run → ∀ start id s,
+    (run.state start).streams id = some s → s.kind = .request →
+    s.request.delivered = true → Eventually start (fun n =>
+      (run.state n).state = .closed ∨ (run.state n).streams id = none ∨
+      ∃ next, (run.state n).streams id = some next ∧
+        (next.request.response = .finished ∨ next.request.state = .resetting))
+
+/- RFC 9114 sections 6.2.1 and 7.2.4.2: "settings MUST be sent as soon as the
+   transport is ready to send data". The environment contract: the scheduler
+   takes `start` whenever it stays enabled (it needs nothing from the peer),
+   and QUIC, once asked, reports a fresh server-initiated unidirectional
+   stream open (RFC 9000 2.1 and 4.6; TransportValid gives the peer's
+   credit the same way the peer's parameters give ours: RFC 9114 6.2 obliges
+   the client to allow at least three). -/
+def SettingsFair {limits : Limits} (run : Run limits) : Prop :=
+  WeakFair (fun n => (run.state n).state = .open ∧ (run.state n).openControl = true)
+    (fun n => run.event n = .start) ∧
+  WeakFair (fun n => (run.state n).state = .open ∧ (run.state n).openingControl = true)
+    (fun n => ∃ id, run.event n = .opened id true ∧ id % 4 = 3 ∧ VarInt id ∧
+      (run.state n).used id = false ∧ (run.state n).streams id = none)
+
+/- RFC 9114 sections 6.2.1 and 7.2.4.2: the control stream opens and its
+   first frame, SETTINGS, is sent, unless the connection closes first. -/
+def SettingsProgress (limits : Limits) : Prop :=
+  ∀ run : Run limits, SettingsFair run → Eventually 0 (fun n =>
+    (run.state n).state = .closed ∨
+    ∃ id ss, run.outputs n = [.streamType id 0, .send id (.settings ss)])
+
+/- RFC 9114 sections 6 and 5.3: a byte is outstanding until the transport
+   acknowledges its prefix or the stream/connection is aborted or gone. -/
+def Outstanding (c : Connection) (id through : Nat) : Prop :=
+  c.state = .open ∧ ∃ s, c.streams id = some s ∧
+    s.request.state ≠ .resetting ∧ s.request.acknowledged < through ∧ through ≤ s.request.sent
+
+/- RFC 9114 section 6 delegates reliable ordered delivery to QUIC. The
+   transport fairness assumption is weak fairness of cumulative acknowledgment
+   for every continuously outstanding prefix, or termination of its transport.
+   No fairness of the peer application is inferred from QUIC delivery. A peer
+   RESET_STREAM ends the peer's sending half, not ours, so it does not count;
+   if the server then cancels the stream, nothing is outstanding any more. -/
+def TransportFair {limits : Limits} (run : Run limits) : Prop :=
+  ∀ id through, WeakFair
+    (fun n => Outstanding (run.state n) id through)
+    (fun n => (∃ acknowledged, run.event n = .acknowledged id acknowledged ∧
+        through ≤ acknowledged) ∨
+      run.event n = .transportClosed id ∨ run.event n = .connectionClosed)
+
+/- RFC 9114 sections 5.3 and 6: a sent byte eventually ceases to be
+   outstanding, conditional on the transport's explicit fairness contract. -/
+def DeliveryProgress (limits : Limits) : Prop :=
+  ∀ run : Run limits, TransportFair run → ∀ start id through,
+    Outstanding (run.state start) id through →
+    Eventually start (fun n => ¬ Outstanding (run.state n) id through)
+
+/- RFC 9114 sections 4.1 and 8: every phase/event pair succeeds or returns
+   an explicit error, including events in completed and resetting phases. -/
+theorem transition_total (s : State) (m : Message) :
+    (∃ next, transition s m = .ok next) ∨ (∃ e, transition s m = .error e) := by
+  cases s <;> cases m <;> simp [transition]
+
+/- RFC 9114 section 4.1: content cannot precede initial headers or follow trailers. -/
+theorem data_only_in_body (s next : State) (h : transition s .data = .ok next) :
+    s = .body ∧ next = .body := by
+  cases s <;> simp [transition] at h ⊢
+  exact h.symm
+
+/- RFC 9114 section 4.1: a second trailing section cannot be accepted. -/
+theorem no_headers_after_trailers (next : State) :
+    transition .trailers .headers ≠ .ok next := by simp [transition]
+
+/- RFC 9114 sections 4.1 and 4.1.1: once the receive half is terminal,
+   it accepts no further message event except cancellation. -/
+theorem terminal_accepts_only_reset (s next : State) (m : Message)
+    (terminal : s = .finished ∨ s = .resetting)
+    (h : transition s m = .ok next) : m = .reset ∧ next = .resetting := by
+  rcases terminal with rfl | rfl <;> cases m <;> simp [transition] at h ⊢ <;> exact h.symm
+
+/- RFC 9114 section 6: updating a stream cannot change another stream. -/
+theorem put_other (c : Connection) (id other : Nat) (s : Option Stream)
+    (different : other ≠ id) : (put c id s).streams other = c.streams other := by
+  simp [put, different]
+
+/- RFC 9114 sections 4.1.1 and 6: the changed row is precisely the supplied row. -/
+theorem put_same (c : Connection) (id : Nat) (s : Option Stream) :
+    (put c id s).streams id = s := by simp [put]
+
+/- RFC 9114 sections 4.1.1 and 5.2: resetting does not release admission. -/
+theorem cancellation_retains_admission (c : Connection) (id : Nat) (s : Stream) (e : Error) :
+    (cancel c id s e).1.active = c.active ∧
+    ∃ kept, (cancel c id s e).1.streams id = some kept ∧
+      kept.request.state = .resetting ∧ kept.request.writeCredit = 0 := by
+  simp [cancel, cancelWith, put, resetRequest]
+
+/- RFC 9114 section 4.1.1: a processed request is never rejected as unprocessed. -/
+theorem processed_cancellation (r : Request) (processed : r.delivered = true) :
+    Cancellation r ≠ .requestRejected := by simp [Cancellation, processed]
+
+/- RFC 9114 sections 6.1 and 10.5: an admitted request fits both local limits. -/
+theorem admission_bounds (c : Connection) (limits : Limits) (h : Admission c limits) :
+    c.active + 1 ≤ limits.requests ∧ c.pending + 1 ≤ limits.pending := by
+  unfold Admission at h
+  omega
+
+/- RFC 9114 section 4.1.2: declared lengths must equal all delivered DATA bytes. -/
+theorem declared_body_complete (length bytes : Nat)
+    (h : BodyComplete (some length) bytes) : length = bytes := by
+  simpa [BodyComplete] using h
+
+/- RFC 9114 section 7.2.4: this engine takes the MAY to refuse duplicates. -/
+theorem settings_unique (ss : List Setting) (h : SettingsValid ss) :
+    (ss.map Setting.id).Nodup := h.1
+
+/- RFC 9114 sections 7.2.4 and 7.2.4.1: the engine's own SETTINGS are among
+   the permitted ones. -/
+theorem defaultSettings_permitted (fieldLimit : Nat) :
+    LocalSettings fieldLimit (defaultSettings fieldLimit) := by
+  have grease : VarInt 0x21 ∧ VarInt 0 ∧ ((0x21 = 0x01 ∧ 0 = 0) ∨ (0x21 = 0x06 ∧ 0 ≤ fieldLimit) ∨
+      0x21 = 0x07 ∨ Grease 0x21) := ⟨by unfold VarInt; decide, by unfold VarInt; decide,
+    Or.inr (Or.inr (Or.inr ⟨0, rfl⟩))⟩
+  by_cases h : VarInt fieldLimit
+  · refine ⟨by simp [defaultSettings, h], fun s hs => ?_⟩
+    simp [defaultSettings, h] at hs
+    rcases hs with rfl | rfl
+    · exact ⟨by show 6 < 2 ^ 62; decide, h, Or.inr (Or.inl ⟨rfl, Nat.le_refl _⟩)⟩
+    · exact grease
+  · refine ⟨by simp [defaultSettings, h], fun s hs => ?_⟩
+    simp [defaultSettings, h] at hs
+    subst hs
+    exact grease
+
+/- RFC 9114 section 7.2.4: SETTINGS cannot be repeated on control. -/
+theorem settings_not_repeated (c : Connection) (id : Nat) (s : Stream)
+    (ss : List Setting) (h : s.settings = true) :
+    (controlFrame c id s (.settings ss)).1.state = .closed := by
+  simp [controlFrame, h, fail]
+
+/- RFC 9114 section 6.2.1: even ordinary DATA cannot replace initial SETTINGS. -/
+theorem missing_settings_error (c : Connection) (id : Nat) (s : Stream) (bs : Bytes)
+    (h : s.settings = false) :
+    Output.error .missingSettings ∈ (controlFrame c id s (.data bs)).2 := by
+  simp [controlFrame, h, fail]
+
+/- RFC 9114 sections 7.1 and 10.5: a SETTINGS frame accepted on the control
+   stream without connection failure fits the buffer limit. -/
+theorem accepted_settings_bounded (limits : Limits) (c : Connection) (id size : Nat)
+    (s : Stream) (ss : List Setting) (kind : s.kind = .control)
+    (accepted : (streamEvent limits c id s (.frame id size (.settings ss))).1.state = .open) :
+    size ≤ limits.buffer := by
+  by_cases within : size ≤ limits.buffer
+  · exact within
+  · have oversized : limits.buffer < size := by omega
+    by_cases integer : VarInt size
+    · simp [streamEvent, kind, integer, oversized, Buffered, fail] at accepted
+    · simp [streamEvent, kind, integer, fail] at accepted
+
+/- RFC 9114 section 4.2.2 and RFC 9110 section 5.4: an initial request header
+   section too large to hold gets a 431 response, never a connection error. -/
+theorem oversized_header_answered (limits : Limits) (c : Connection) (id size : Nat)
+    (s : Stream) (block : Section) (kind : s.kind = .request)
+    (phase : s.request.state = .headers) (running : s.request.stopped = false)
+    (plain : s.request.tunnel = false) (integer : VarInt size)
+    (oversize : limits.buffer < size) :
+    streamEvent limits c id s (.frame id size (.headers block)) =
+        respondEarly c id s (statusLine 431) [] ∧
+      (respondEarly c id s (statusLine 431) []).1.state = c.state := by
+  constructor
+  · simp [streamEvent, requestFrame, kind, phase, running, plain, integer, oversize,
+      transition, oversized]
+  · simp [respondEarly, put]
+
+/- RFC 9114 sections 7.2.1 and 10.5: no DATA frame size is itself an error. -/
+theorem data_size_not_excessive (limits : Limits) (c : Connection) (id : Nat)
+    (s : Stream) (bs : Bytes) (kind : s.kind = .request)
+    (live : s.request.state ≠ .resetting) (running : s.request.stopped = false)
+    (integer : VarInt bs.length) :
+    streamEvent limits c id s (.frame id bs.length (.data bs)) =
+      requestFrame limits c id s bs.length (.data bs) := by
+  simp [streamEvent, kind, live, running, integer, Buffered]
+
+/- RFC 9114 section 6.2.1; RFC 9204 section 4.2: clean FIN on any critical
+   stream is a connection error, independently of the request receive phase. -/
+theorem critical_stream_fin_error (c : Connection) (id : Nat) (s : Stream)
+    (critical : Critical s.kind) :
+    (finishRequest c id s).1.state = .closed := by
+  simp [finishRequest, critical, fail]
+
+/- RFC 9114 sections 8 and 9: unknown reset reasons behave as H3_NO_ERROR. -/
+theorem unknown_reset_equivalent (limits : Limits) (c : Connection) (id code : Nat)
+    (s : Stream) :
+    streamEvent limits c id s (.reset id (.unknown code)) =
+      streamEvent limits c id s (.reset id .noError) := by
+  simp [streamEvent, peerStreamError]
+
+/- RFC 9114 section 8: a known code in an unexpected context, such as a
+   connection-level code or the H3_REQUEST_REJECTED clients must not use,
+   behaves as H3_NO_ERROR on a request stream. -/
+theorem unexpected_reset_equivalent (limits : Limits) (c : Connection) (id : Nat)
+    (s : Stream) (e : Error)
+    (unexpected : e ∈ [.settingsError, .missingSettings, .frameUnexpected, .frameError,
+      .idError, .streamCreation, .closedCriticalStream, .requestRejected,
+      .requestIncomplete, .versionFallback, .qpackDecompression, .qpackEncoder,
+      .qpackDecoder]) :
+    streamEvent limits c id s (.reset id e) = streamEvent limits c id s (.reset id .noError) := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at unexpected
+  rcases unexpected with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [streamEvent, peerStreamError]
+
+/- RFC 9114 section 6.2.1: a peer request to close the server's control
+   stream closes the connection with H3_CLOSED_CRITICAL_STREAM. -/
+theorem control_stop_sending_error (limits : Limits) (c : Connection) (id : Nat)
+    (s : Stream) (e : Error) (kind : s.kind = .localControl) :
+    streamEvent limits c id s (.stopSending id e) = fail c .closedCriticalStream := by
+  simp [streamEvent, kind]
+
+/- RFC 9114 section 5.2: accepting GOAWAY can only reduce the push cutoff. -/
+theorem goaway_nonincreasing (c : Connection) (id old next : Nat) (s : Stream)
+    (settings : s.settings = true) (previous : c.goaway = some old)
+    (accepted : (controlFrame c id s (.goaway next)).1.state = .open) : next ≤ old := by
+  simp only [controlFrame, settings, Bool.true_eq_false, false_and, ↓reduceIte] at accepted
+  split at accepted
+  next h => exact h.2 old previous
+  next => simp [fail] at accepted
+
+/- RFC 9114 section 7.2.7: the client's push limit cannot decrease. -/
+theorem max_push_nondecreasing (c : Connection) (id old next : Nat) (s : Stream)
+    (settings : s.settings = true) (previous : c.maxPush = some old)
+    (accepted : (controlFrame c id s (.maxPushId next)).1.state = .open) : old ≤ next := by
+  simp only [controlFrame, settings, Bool.true_eq_false, false_and, ↓reduceIte] at accepted
+  split at accepted
+  next h => exact h.2 old previous
+  next => simp [fail] at accepted
+
+/- RFC 9114 section 6.2.1: a duplicate control stream closes the connection. -/
+theorem control_unique (c : Connection) (id : Nat) (s : Stream)
+    (kind : s.kind = .prefix) (already : c.control = true) :
+    (classifyPrefix c id s 0).1.state = .closed := by
+  simp [classifyPrefix, kind, already, VarInt, fail]
+
+/- RFC 9204 section 4.2: a duplicate encoder stream closes the connection. -/
+theorem encoder_unique (c : Connection) (id : Nat) (s : Stream)
+    (kind : s.kind = .prefix) (already : c.encoder = true) :
+    (classifyPrefix c id s 2).1.state = .closed := by
+  simp [classifyPrefix, kind, already, VarInt, fail]
+
+/- RFC 9204 section 4.2: a duplicate decoder stream closes the connection. -/
+theorem decoder_unique (c : Connection) (id : Nat) (s : Stream)
+    (kind : s.kind = .prefix) (already : c.decoder = true) :
+    (classifyPrefix c id s 3).1.state = .closed := by
+  simp [classifyPrefix, kind, already, VarInt, fail]
+
+/- RFC 9204 section 3.2.3: no encoder instruction is legal at zero maximum. -/
+theorem no_encoder_instruction (i : Instruction) :
+    encoderInstruction i = .error .qpackEncoder := rfl
+
+theorem zero_capacity_is_an_encoder_instruction :
+    encoderInstruction (.setCapacity 0) = .error .qpackEncoder :=
+  no_encoder_instruction _
+
+/- RFC 9204 sections 4.4.1 through 4.4.3: accepted decoder feedback has
+   to be cancellation, never acknowledgment of nonexistent dynamic entries. -/
+theorem decoder_only_cancellation (i : Instruction) (h : decoderInstruction i = .ok ()) :
+    ∃ id, i = .streamCancel id ∧ VarInt id := by
+  cases i <;> simp [decoderInstruction] at h ⊢
+  exact h
+
+/- RFC 9204 section 4.5.1: every accepted field section has zero inserts
+   and a nonnegative Base, so none can block waiting for a dynamic entry. -/
+theorem decoded_prefix_zero (block : Section) (fs : List Field)
+    (h : decode block = .ok fs) : block.insertCount = 0 ∧ block.sign = false := by
+  unfold decode at h
+  split at h
+  next allowed => exact ⟨allowed.1, allowed.2.1⟩
+  next => contradiction
+
+/- RFC 9204 sections 2.2.3 and 4.5: dynamic references cannot be decoded. -/
+theorem dynamic_index_rejected (index : Nat) :
+    decodeLine (.indexed false index) = .error .qpackDecompression := rfl
+
+/- RFC 9204 section 4.5.6: literal emission preserves both field octet strings. -/
+theorem literal_roundtrip (fs : List Field) : decode (encode fs) = .ok fs := by
+  unfold decode encode
+  rw [ite_eq_left (by simp [VarInt])]
+  induction fs with
+  | nil => rfl
+  | cons f fs ih =>
+    rw [List.map_cons, List.mapM_cons]
+    change Except.map (List.cons f) (List.mapM decodeLine
+      (List.map (fun f => FieldLine.literal f.name f.value true) fs)) = .ok (f :: fs)
+    rw [ih]
+    rfl
+
+/- RFC 9114 section 6: no emitted DATA can spend more than available credit. -/
+theorem write_respects_credit (c : Connection) (id : Nat) (s : Stream) (bs : Bytes)
+    (sent : Output.send id (.data bs) ∈ (write c id s bs).2) :
+    bs.length ≤ s.request.writeCredit := by
+  by_cases h : bs.length ≤ s.request.writeCredit
+  · exact h
+  apply False.elim
+  have invalid : ¬ (s.request.answered = true ∧ s.request.response = .body ∧
+      bs.length ≤ s.request.writeCredit ∧ (bs = [] ∨ s.request.bodyAllowed = true) ∧
+      (∀ length, s.request.responseLength = some length →
+        s.request.written + bs.length ≤ length)) := fun allowed => h allowed.2.2.1
+  by_cases resetting : s.request.state = .resetting
+  · simp [write, resetting] at sent
+  · simp only [write, resetting, invalid, ↓reduceIte, cancel, cancelWith, abortOutputs] at sent
+    split at sent <;> split at sent <;> simp at sent
+
+/- RFC 9114 sections 4.1 and 6: a successful write conserves body credit. -/
+theorem write_credit_conserved (c : Connection) (id : Nat) (s : Stream) (bs : Bytes)
+    (live : s.request.state ≠ .resetting) (answered : s.request.answered = true)
+    (phase : s.request.response = .body) (credit : bs.length ≤ s.request.writeCredit)
+    (body : bs = [] ∨ s.request.bodyAllowed = true)
+    (length : ∀ n, s.request.responseLength = some n → s.request.written + bs.length ≤ n) :
+    ∃ next, (write c id s bs).1.streams id = some next ∧
+      next.request.writeCredit + bs.length = s.request.writeCredit ∧
+      next.request.written = s.request.written + bs.length := by
+  have permitted : s.request.answered = true ∧ s.request.response = .body ∧
+      bs.length ≤ s.request.writeCredit ∧ (bs = [] ∨ s.request.bodyAllowed = true) ∧
+      (∀ n, s.request.responseLength = some n → s.request.written + bs.length ≤ n) :=
+    ⟨answered, phase, credit, body, length⟩
+  dsimp only [write]
+  rw [ite_eq_right live, ite_eq_left permitted]
+  simp [put, Nat.sub_add_cancel credit]
+
+theorem deliveredData_append (xs ys : List Output) :
+    deliveredData (xs ++ ys) = deliveredData xs ++ deliveredData ys := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => cases x <;> simp [deliveredData, ih]
+
+/- RFC 9114 sections 4.1 and 6: draining loses and reorders no content.
+   What it delivers, followed by what it still holds, is what it was given. -/
+theorem drain_preserves (id credit : Nat) (q : List Inbound) :
+    deliveredData (drain id credit q).2.2 ++ inboxData (drain id credit q).2.1 =
+      inboxData q := by
+  induction q generalizing credit with
+  | nil => rfl
+  | cons x rest ih =>
+    cases x with
+    | data bs =>
+      by_cases fits : bs.length ≤ credit
+      · by_cases empty : bs = []
+        · subst empty
+          simpa [drain, inboxData, deliveredData] using ih (credit - 0)
+        · have := ih (credit - bs.length)
+          simp [drain, fits, empty, inboxData, deliveredData, this]
+      · by_cases zero : credit = 0
+        · subst zero
+          simp [drain, fits, inboxData, deliveredData]
+        · simp [drain, fits, zero, inboxData, deliveredData, ← List.append_assoc]
+    | trailers fs => simpa [drain, inboxData, deliveredData] using ih credit
+    | finish => simpa [drain, inboxData, deliveredData] using ih credit
+
+/- RFC 9114 section 4.1: delivered content spends exactly its read credit. -/
+theorem drain_credit (id credit : Nat) (q : List Inbound) :
+    (deliveredData (drain id credit q).2.2).length + (drain id credit q).1 = credit := by
+  induction q generalizing credit with
+  | nil => simp [drain, deliveredData]
+  | cons x rest ih =>
+    cases x with
+    | data bs =>
+      by_cases fits : bs.length ≤ credit
+      · have := ih (credit - bs.length)
+        by_cases empty : bs = []
+        · subst empty
+          simpa [drain, deliveredData] using this
+        · simp [drain, fits, empty, deliveredData]
+          omega
+      · by_cases zero : credit = 0
+        · subst zero
+          simp [drain, fits, deliveredData]
+        · simp [drain, fits, zero, deliveredData]
+          omega
+    | trailers fs => simpa [drain, deliveredData] using ih credit
+    | finish => simpa [drain, deliveredData] using ih credit
+
+/- RFC 9114 sections 4.1 and 6: a DATA frame on a live request either is
+   rejected as malformed or is wholly accounted for: delivered now or held. -/
+theorem data_never_lost (limits : Limits) (c : Connection) (id : Nat)
+    (s : Stream) (bs : Bytes) (size : Nat) (phase : s.request.state = .body)
+    (running : s.request.stopped = false)
+    (within : s.request.tunnel = true ∨
+      ∀ n, s.request.contentLength = some n → s.request.received + bs.length ≤ n) :
+    ∃ next, (requestFrame limits c id s size (.data bs)).1.streams id = some next ∧
+      deliveredData (requestFrame limits c id s size (.data bs)).2 ++ inboxData next.request.inbox =
+        inboxData s.request.inbox ++ bs ∧
+      next.request.received = s.request.received + bs.length := by
+  have fine : ¬ (s.request.tunnel = false ∧ ∃ n, s.request.contentLength = some n ∧
+      n < s.request.received + bs.length) := by
+    rintro ⟨tunnel, n, declared, over⟩
+    rcases within with t | w
+    · simp [t] at tunnel
+    · have := w n declared
+      omega
+  have keep := drain_preserves id s.request.readCredit (s.request.inbox ++ [.data bs])
+  have flat : inboxData (s.request.inbox ++ [.data bs]) = inboxData s.request.inbox ++ bs := by
+    clear keep fine within
+    induction s.request.inbox with
+    | nil => simp [inboxData]
+    | cons x rest ih => cases x <;> simp [inboxData, ih]
+  let held := drain id s.request.readCredit (s.request.inbox ++ [.data bs])
+  have result : requestFrame limits c id s size (.data bs) =
+      (put c id (some { s with request := { s.request with
+        state := .body
+        received := s.request.received + bs.length
+        readCredit := held.1
+        inbox := held.2.1 } }), held.2.2) := by
+    simp only [requestFrame, phase, running, transition]
+    simp [fine, held]
+  rw [result]
+  refine ⟨{ s with request := { s.request with
+      state := .body
+      received := s.request.received + bs.length
+      readCredit := held.1
+      inbox := held.2.1 } }, by simp [put], ?_, rfl⟩
+  rw [← flat, ← keep]
+
+/- RFC 9114 section 4.1.2: DATA past the declared Content-Length is a stream
+   error of type H3_MESSAGE_ERROR before any of it reaches the application. -/
+theorem data_overrun_rejected (limits : Limits) (c : Connection) (id n : Nat)
+    (s : Stream) (bs : Bytes) (size : Nat) (phase : s.request.state = .body)
+    (running : s.request.stopped = false)
+    (tunnel : s.request.tunnel = false) (declared : s.request.contentLength = some n)
+    (over : n < s.request.received + bs.length) :
+    requestFrame limits c id s size (.data bs) = cancel c id s .messageError := by
+  have bad : s.request.tunnel = false ∧ ∃ m, s.request.contentLength = some m ∧
+      m < s.request.received + bs.length := ⟨tunnel, n, declared, over⟩
+  simp only [requestFrame, phase, running, transition]
+  simp [bad]
+
+/- RFC 9114 section 4.2.1: the application sees at most one cookie line. -/
+theorem cookies_joined (fs : List Field) : (values (joinCookies fs) "cookie").length ≤ 1 := by
+  dsimp only [joinCookies]
+  split
+  · assumption
+  · simp [values, List.filter_append, List.filter_filter]
+
+/- RFC 9114 section 4.4: a CONNECT :authority with no port is malformed. -/
+theorem connect_needs_port (host : Bytes) (noColon : 58 ∉ host) : ¬ AuthorityForm host := by
+  rintro ⟨h, port, split, _, _, _, _⟩
+  apply noColon
+  rw [split]
+  simp
+
+/- RFC 9114 sections 5.3 and 5.4: the only stuck states are closed connections. -/
+theorem stopped_exactly_closed (limits : Limits) (c : Connection) (e : Event) :
+    step limits c e = none ↔ c.state = .closed := by
+  unfold step
+  split <;> simp_all
+
+/- RFC 9114 sections 4 through 8: the deterministic engine is permitted. -/
+theorem step_permitted (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
+    (h : step limits c e = some (a, o)) : Step limits c e a o := Step.rule h
+
+/- RFC 9114 sections 4 through 8: every open connection handles every event
+   with a fully specified next state and list of sends/deliveries or errors. -/
+theorem open_total (limits : Limits) (c : Connection) (e : Event)
+    (opened : c.state = .open) : ∃ after outputs, Step limits c e after outputs := by
+  have notClosed : c.state ≠ .closed := by simp [opened]
+  cases hs : step limits c e with
+  | none => simp [step, notClosed] at hs
+  | some r => exact ⟨r.1, r.2, Step.rule (by simp [hs])⟩
+
+/- RFC 9114 sections 5.3 and 5.4: a closed connection permits no step. -/
+theorem closed_no_step (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
+    (closed : c.state = .closed) : ¬ Step limits c e a o := by
+  intro h
+  cases h with
+  | rule h => simp [step, closed] at h
+  | errorResponse _ _ _ _ h _ => simp [step, closed] at h
+  | otherStatus _ h _ => simp [step, closed] at h
+  | finishAfterPeerReset _ opened => simp [closed] at opened
+  | settings h _ => simp [step, closed] at h
+
+/- The choice in respondEarly is only in what it sends. -/
+theorem respondEarly_state (c : Connection) (id : Nat) (s : Stream) (fs fs' : List Field)
+    (body body' : Bytes) : (respondEarly c id s fs body).1 = (respondEarly c id s fs' body').1 :=
+  rfl
+
+/- Every permitted after-state is the engine's, except after a peer reset
+   that the server answers by finishing its response. -/
+theorem step_after (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
+    (h : Step limits c e a o) :
+    (∃ o', step limits c e = some (a, o')) ∨
+    ∃ id s e', e = .reset id e' ∧ c.state = .open ∧ c.streams id = some s ∧
+      s.kind = .request ∧ s.request.state ≠ .resetting ∧ s.request.stopped = false ∧
+      a = (keepResponding c id s e').1 := by
+  cases h with
+  | rule h => exact Or.inl ⟨_, h⟩
+  | errorResponse _ _ _ _ h _ => exact Or.inl ⟨_, h⟩
+  | @otherStatus id s _ fs body _ h _ =>
+    exact Or.inl ⟨(respondEarly c id s (statusLine 431) []).2, by rw [h]; rfl⟩
+  | finishAfterPeerReset ev opened found kind live running _ _ =>
+    exact Or.inr ⟨_, _, _, ev, opened, found, kind, live, running, rfl⟩
+  | settings h _ => exact Or.inl ⟨_, h⟩
+
+/- Fields that only start, opened and tick change. -/
+def Same (c a : Connection) : Prop :=
+  a.openControl = c.openControl ∧ a.openingControl = c.openingControl ∧ a.now = c.now
+
+/- Every other stream row is untouched. -/
+def Local (c a : Connection) (id : Nat) : Prop :=
+  ∀ other, other ≠ id → a.streams other = c.streams other
+
+/- RFC 9114 sections 4.1 and 4.1.1: how a request row may change in one step.
+   Kind and deadline stay; cancellation is final; otherwise the exchange
+   keeps its phase, the response finishes, or a final response begins. -/
+def RowNext (s s' : Stream) : Prop :=
+  s'.kind = s.kind ∧ s'.request.deadline = s.request.deadline ∧
+  (s'.request.state = .resetting ∨
+   (s.request.state ≠ .resetting ∧ s'.request.answered = s.request.answered ∧
+     s'.request.pending = s.request.pending ∧ s'.request.response = s.request.response) ∨
+   (s.request.state ≠ .resetting ∧ s'.request.answered = s.request.answered ∧
+     s'.request.pending = s.request.pending ∧ s'.request.response = .finished) ∨
+   (s.request.state ≠ .resetting ∧ s'.request.answered = true ∧ s'.request.pending = false ∧
+     (s'.request.response = .body ∨ s'.request.response = .finished)))
+
+/- The row a step leaves at a stream that had row s. -/
+def RowStep (s : Stream) (slot : Option Stream) : Prop :=
+  slot = none ∨ ∃ s', slot = some s' ∧
+    (s.kind = .request → RowNext s s') ∧ (s.kind ≠ .request → s'.kind ≠ .request)
+
+theorem rowNext_same (s s' : Stream) (kind : s'.kind = s.kind)
+    (deadline : s'.request.deadline = s.request.deadline)
+    (state : s'.request.state = s.request.state) (answered : s'.request.answered = s.request.answered)
+    (pending : s'.request.pending = s.request.pending)
+    (response : s'.request.response = s.request.response) : RowNext s s' := by
+  refine ⟨kind, deadline, ?_⟩
+  by_cases h : s.request.state = .resetting
+  · exact Or.inl (state.trans h)
+  · exact Or.inr (Or.inl ⟨h, answered, pending, response⟩)
+
+theorem rowStep_self (s : Stream) : RowStep s (some s) :=
+  Or.inr ⟨s, rfl, fun _ => rowNext_same s s rfl rfl rfl rfl rfl rfl, fun h => h⟩
+
+theorem same_put (c : Connection) (id : Nat) (x : Option Stream) : Same c (put c id x) := by
+  simp [Same, put]
+
+theorem local_put (c : Connection) (id : Nat) (x : Option Stream) : Local c (put c id x) id := by
+  intro other h
+  simp [put, h]
+
+/- What one stream event may do: only start, opened and tick fields change
+   elsewhere, other rows stay, and this row moves as RowStep allows. -/
+def Facts (c : Connection) (id : Nat) (s : Stream) (a : Connection) : Prop :=
+  Same c a ∧ Local c a id ∧ (a.state = .closed ∨ RowStep s (a.streams id))
+
+theorem facts_fail (c : Connection) (id : Nat) (s : Stream) (e : Error) :
+    Facts c id s (fail c e).1 :=
+  ⟨by simp [Same, fail], fun _ _ => by simp [fail], Or.inl (by simp [fail])⟩
+
+theorem facts_rows (c a : Connection) (id : Nat) (s : Stream) (rows : a.streams = c.streams)
+    (same : Same c a) (found : c.streams id = some s) : Facts c id s a :=
+  ⟨same, fun other _ => by rw [rows], Or.inr (by rw [rows, found]; exact rowStep_self s)⟩
+
+theorem facts_self (c : Connection) (id : Nat) (s : Stream) (found : c.streams id = some s) :
+    Facts c id s c :=
+  facts_rows c c id s rfl ⟨rfl, rfl, rfl⟩ found
+
+theorem facts_of (c a : Connection) (id : Nat) (s s' : Stream)
+    (rows : a.streams = (put c id (some s')).streams) (same : Same c a)
+    (next : s.kind = .request → RowNext s s') (kind : s'.kind = s.kind) : Facts c id s a := by
+  refine ⟨same, fun other h => by rw [rows]; simp [put, h], Or.inr (Or.inr ⟨s', ?_, next, ?_⟩)⟩
+  · rw [rows]; simp [put]
+  · intro h; rw [kind]; exact h
+
+theorem facts_of_kind (c a : Connection) (id : Nat) (s s' : Stream)
+    (rows : a.streams = (put c id (some s')).streams) (same : Same c a)
+    (before : s.kind ≠ .request) (after : s'.kind ≠ .request) : Facts c id s a :=
+  ⟨same, fun other h => by rw [rows]; simp [put, h],
+    Or.inr (Or.inr ⟨s', by rw [rows]; simp [put], fun h => absurd h before, fun _ => after⟩)⟩
+
+theorem facts_none (c a : Connection) (id : Nat) (s : Stream)
+    (rows : a.streams = (put c id none).streams) (same : Same c a) : Facts c id s a := by
+  refine ⟨same, fun other h => by rw [rows]; simp [put, h], Or.inr (Or.inl ?_)⟩
+  rw [rows]; simp [put]
+
+theorem facts_cancelWith (c : Connection) (id : Nat) (s : Stream) (receiveOpen : Bool)
+    (wire app : Error) : Facts c id s (cancelWith c id s receiveOpen wire app).1 :=
+  facts_of _ _ _ _ { s with request := resetRequest s.request wire } rfl
+    (by simp [Same, cancelWith, put]) (fun _ => ⟨rfl, rfl, Or.inl rfl⟩) rfl
+
+theorem facts_respondEarly (c : Connection) (id : Nat) (s : Stream) (fs : List Field)
+    (body : Bytes) (live : s.request.state ≠ .resetting) :
+    Facts c id s (respondEarly c id s fs body).1 :=
+  facts_of _ _ _ _ _ rfl (by simp [Same, respondEarly, put])
+    (fun _ => ⟨rfl, rfl, Or.inr (Or.inr (Or.inr ⟨live, rfl, rfl, Or.inr rfl⟩))⟩) rfl
+
+theorem facts_keepResponding (c : Connection) (id : Nat) (s : Stream) (e : Error)
+    (live : s.request.state ≠ .resetting) : Facts c id s (keepResponding c id s e).1 :=
+  facts_of _ _ _ _ _ rfl (by simp [Same, keepResponding, put])
+    (fun _ => ⟨rfl, rfl, Or.inr (Or.inl ⟨live, rfl, rfl, rfl⟩)⟩) rfl
+
+/- Closing tactic for one branch of a stream-event function. -/
+macro "facts_tac" : tactic => `(tactic| first
+  | exact facts_fail _ _ _ _
+  | exact facts_self _ _ _ (by assumption)
+  | exact facts_cancelWith _ _ _ _ _ _
+  | (apply facts_respondEarly; simp_all; done)
+  | (apply facts_rows _ _ _ _ rfl (by simp [Same]) (by assumption))
+  | (refine facts_none _ _ _ _ rfl (by simp [Same, put]))
+  | (refine facts_of _ _ _ _ _ rfl (by simp [Same, put]) ?_ rfl
+     intro _
+     first
+       | (apply rowNext_same <;> simp_all <;> done)
+       | (refine ⟨rfl, rfl, Or.inr (Or.inl ⟨?_, rfl, rfl, rfl⟩)⟩; simp_all; done)
+       | (refine ⟨rfl, rfl, Or.inr (Or.inr (Or.inl ⟨?_, rfl, rfl, rfl⟩))⟩; simp_all; done)
+       | (refine ⟨rfl, rfl, Or.inr (Or.inr (Or.inr ⟨?_, rfl, rfl, Or.inl rfl⟩))⟩; simp_all; done)))
+
+theorem facts_controlFrame (c : Connection) (id : Nat) (s : Stream) (f : Frame)
+    (found : c.streams id = some s) (kind : s.kind = .control) :
+    Facts c id s (controlFrame c id s f).1 := by
+  cases f <;> simp only [controlFrame] <;> (repeat' split) <;> first
+    | facts_tac
+    | exact facts_of _ _ _ _ _ rfl (by simp [Same, put]) (fun h => by simp [kind] at h) rfl
+
+theorem facts_requestFrame (limits : Limits) (c : Connection) (id : Nat) (s : Stream)
+    (size : Nat) (f : Frame) (found : c.streams id = some s) :
+    Facts c id s (requestFrame limits c id s size f).1 := by
+  cases f <;> simp only [requestFrame, oversized] <;> (repeat' split) <;> facts_tac
+
+theorem facts_answer (limits : Limits) (c : Connection) (id : Nat) (s : Stream)
+    (status : Nat) (fs : List Field) (found : c.streams id = some s) :
+    Facts c id s (answer limits c id s status fs).1 := by
+  simp only [answer]; (repeat' split) <;> facts_tac
+
+theorem facts_write (c : Connection) (id : Nat) (s : Stream) (bs : Bytes)
+    (found : c.streams id = some s) : Facts c id s (write c id s bs).1 := by
+  simp only [write]; (repeat' split) <;> facts_tac
+
+theorem facts_finishRequest (c : Connection) (id : Nat) (s : Stream)
+    (found : c.streams id = some s) : Facts c id s (finishRequest c id s).1 := by
+  simp only [finishRequest]; (repeat' split) <;> facts_tac
+
+theorem facts_finishResponse (c : Connection) (id : Nat) (s : Stream)
+    (found : c.streams id = some s) : Facts c id s (finishResponse c id s).1 := by
+  simp only [finishResponse]; (repeat' split) <;> facts_tac
+
+theorem facts_classifyPrefix (c : Connection) (id : Nat) (s : Stream) (kind : Nat) :
+    Facts c id s (classifyPrefix c id s kind).1 := by
+  simp only [classifyPrefix]
+  (repeat' split) <;> first
+    | facts_tac
+    | exact facts_of_kind _ _ _ _ _ rfl (by simp [Same, put]) (by simp_all) (by simp)
+
+theorem facts_streamEvent (limits : Limits) (c : Connection) (id : Nat) (s : Stream)
+    (e : Event) (found : c.streams id = some s) :
+    Facts c id s (streamEvent limits c id s e).1 := by
+  cases e <;> simp only [streamEvent] <;> (repeat' split) <;> first
+    | facts_tac
+    | exact facts_classifyPrefix _ _ _ _
+    | exact facts_controlFrame _ _ _ _ found (by assumption)
+    | exact facts_requestFrame _ _ _ _ _ _ found
+    | exact facts_finishRequest _ _ _ found
+    | exact facts_answer _ _ _ _ _ _ found
+    | exact facts_write _ _ _ _ found
+    | exact facts_finishResponse _ _ _ found
+
+/- RFC 9114 sections 4.1 and 4.1.1: the shape every request row keeps. A
+   live exchange without a final response is waiting for one; once a final
+   response has begun, the request is no longer pending and the response is
+   in progress or complete. -/
+def RowGood (s : Stream) : Prop :=
+  s.kind = .request → s.request.state ≠ .resetting →
+    (s.request.answered = false → s.request.pending = true) ∧
+    (s.request.answered = true → s.request.pending = false ∧
+      (s.request.response = .body ∨ s.request.response = .finished))
+
+def Good (c : Connection) : Prop := ∀ id s, c.streams id = some s → RowGood s
+
+theorem rowNext_good (s s' : Stream) (good : RowGood s) (next : RowNext s s') :
+    RowGood s' := by
+  intro kind' live'
+  have kind : s.kind = .request := next.1 ▸ kind'
+  rcases next.2.2 with reset | ⟨live, ha, hp, hr⟩ | ⟨live, ha, hp, hr⟩ | ⟨_, ha, hp, hr⟩
+  · exact absurd reset live'
+  · have g := good kind live
+    rw [ha, hp, hr]; exact g
+  · have g := good kind live
+    rw [ha, hp, hr]
+    exact ⟨g.1, fun h => ⟨(g.2 h).1, Or.inr rfl⟩⟩
+  · exact ⟨fun h => by simp [ha] at h, fun _ => ⟨hp, hr⟩⟩
+
+/- What a step may leave at one stream identity. -/
+def RowsStep (c a : Connection) (id : Nat) : Prop :=
+  a.state = .closed ∨ a.streams id = c.streams id ∨
+    (∃ s, c.streams id = some s ∧ RowStep s (a.streams id)) ∨
+    (c.streams id = none ∧ ∀ s', a.streams id = some s' → RowGood s')
+
+/- RFC 9114 sections 6.1 and 6.2: what a stream opening does to the rows. -/
+theorem opened_facts (limits : Limits) (c : Connection) (j : Nat) (isLocal : Bool) :
+    (opened limits c j isLocal).1.openControl = c.openControl ∧
+    (opened limits c j isLocal).1.now = c.now ∧
+    (isLocal = false → (opened limits c j isLocal).1.openingControl = c.openingControl) ∧
+    ∀ id, RowsStep c (opened limits c j isLocal).1 id := by
+  simp only [opened]
+  (repeat' split) <;> refine ⟨by simp [put, fail], by simp [put, fail], by simp_all [put, fail],
+    fun id => ?_⟩
+  all_goals first
+    | (left; simp [fail]; done)
+    | (by_cases same : id = j
+       · subst same
+         refine Or.inr (Or.inr (Or.inr ⟨by simp_all, fun s' h => ?_⟩))
+         simp [put] at h
+         subst h
+         simp [RowGood, resetRequest]
+       · exact Or.inr (Or.inl (by simp [put, same])))
+
+/- RFC 9114 sections 4 through 8: what one stream event does to the rows. -/
+theorem stream_rows (limits : Limits) (c : Connection) (j : Nat) (s : Stream) (e : Event)
+    (found : c.streams j = some s) (id : Nat) :
+    RowsStep c (streamEvent limits c j s e).1 id := by
+  have facts := facts_streamEvent limits c j s e found
+  by_cases same : id = j
+  · subst same
+    rcases facts.2.2 with closed | row
+    · exact Or.inl closed
+    · exact Or.inr (Or.inr (Or.inl ⟨s, found, row⟩))
+  · exact Or.inr (Or.inl (facts.2.1 id same))
+
+/- RFC 9114 sections 4 through 8: what one engine step does to the rows. -/
+theorem step_rows (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
+    (live : c.state = .open) (h : step limits c e = some (a, o)) (id : Nat) :
+    RowsStep c a id := by
+  have notClosed : c.state ≠ .closed := by simp [live]
+  cases e <;> simp only [step, notClosed, ↓reduceIte, Option.some.injEq, eventStream] at h <;>
+    have ha := congrArg Prod.fst h <;> simp only at ha <;> subst ha
+  case start => unfold RowsStep; right; left; split <;> rfl
+  case opened j isLocal => exact (opened_facts limits c j isLocal).2.2.2 id
+  case connectionClosed => exact Or.inl (by simp [fail])
+  case tick now => exact Or.inr (Or.inl rfl)
+  all_goals
+    split
+    · exact Or.inr (Or.inl rfl)
+    · rename_i s found
+      exact stream_rows limits c _ s _ found id
+
+/- RFC 9114 sections 4 through 8: what any permitted step does to the rows. -/
+theorem permitted_rows (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
+    (live : c.state = .open) (h : Step limits c e a o) (id : Nat) : RowsStep c a id := by
+  rcases step_after limits c a e o h with ⟨o', engine⟩ | ⟨j, s, e', _, _, found, _, alive, _, rfl⟩
+  · exact step_rows limits c a e o' live engine id
+  · have facts := facts_keepResponding c j s e' alive
+    by_cases same : id = j
+    · subst same
+      rcases facts.2.2 with closed | row
+      · exact Or.inl closed
+      · exact Or.inr (Or.inr (Or.inl ⟨s, found, row⟩))
+    · exact Or.inr (Or.inl (facts.2.1 id same))
+
+/- RFC 9114 sections 4.1 and 4.1.1: every permitted step keeps rows good. -/
+theorem good_step (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
+    (live : c.state = .open) (good : Good c) (h : Step limits c e a o) (closedNot : a.state = .open) :
+    Good a := by
+  intro id s' found'
+  rcases permitted_rows limits c a e o live h id with closed | same | ⟨s, found, row⟩ | ⟨_, fresh⟩
+  · simp [closed] at closedNot
+  · rw [same] at found'; exact good id s' found'
+  · rcases row with none | ⟨s'', slot, next, other⟩
+    · rw [none] at found'; cases found'
+    · rw [slot] at found'
+      have eq : s'' = s' := Option.some.inj found'
+      subst eq
+      by_cases kind : s.kind = .request
+      · exact rowNext_good s s'' (good id s found) (next kind)
+      · intro k; exact absurd k (other kind)
+  · exact fresh s' found'
+
+/- RFC 9114 sections 4.1.1 and 8: a cancelled row is settled. -/
+theorem settled_cancelWith (c : Connection) (id : Nat) (s : Stream) (receiveOpen : Bool)
+    (wire app : Error) : Settled (cancelWith c id s receiveOpen wire app).1 id :=
+  Or.inr (Or.inr ⟨{ s with request := resetRequest s.request wire },
+    by simp [cancelWith, put], Or.inr rfl⟩)
+
+/- RFC 9114 section 4.1.1: servicing a due timer settles the request
+   without depending on application response or peer read/write credit,
+   whichever permitted step the engine takes. -/
+theorem due_timer_settles (limits : Limits) (c a : Connection) (o : List Output) (id : Nat)
+    (s : Stream) (opened : c.state = .open) (found : c.streams id = some s)
+    (kind : s.kind = .request) (pending : s.request.pending = true)
+    (due : s.request.deadline ≤ c.now) (h : Step limits c (.expire id) a o) : Settled a id := by
+  rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩
+  · simp [step, opened, eventStream, found, streamEvent, kind, pending, due] at engine
+    have ha : a = (cancel c id s (Cancellation s.request)).1 := by rw [engine]
+    rw [ha]
+    exact settled_cancelWith _ _ _ _ _ _
+  · cases ev
+
+/- RFC 9114 section 4.1.1: a timer that fires before the request headers
+   were passed on rejects the request with H3_REQUEST_REJECTED. -/
+theorem unprocessed_expiry_rejected (limits : Limits) (c : Connection) (id : Nat)
+    (s : Stream) (kind : s.kind = .request) (pending : s.request.pending = true)
+    (due : s.request.deadline ≤ c.now) (unprocessed : s.request.delivered = false) :
+    streamEvent limits c id s (.expire id) = cancel c id s .requestRejected := by
+  simp [streamEvent, kind, pending, due, Cancellation, unprocessed]
+
+/- RFC 9114 sections 4.1 and 4.1.1: the response obligation is met once the
+   response is complete or the exchange is cancelled or gone. -/
+def Responded (c : Connection) (id : Nat) : Prop :=
+  c.state = .closed ∨ c.streams id = none ∨
+    ∃ next, c.streams id = some next ∧
+      (next.request.response = .finished ∨ next.request.state = .resetting)
+
+/- RFC 9114 section 4.1: "After sending a final response, the server MUST
+   close the stream for sending." Finishing or rejecting a response in
+   progress completes or cancels it, whichever permitted step is taken. -/
+theorem response_service (limits : Limits) (c a : Connection) (o : List Output) (id : Nat)
+    (s : Stream) (e : Event) (opened : c.state = .open) (found : c.streams id = some s)
+    (kind : s.kind = .request) (answered : s.request.answered = true)
+    (body : s.request.response = .body) (alive : s.request.state ≠ .resetting)
+    (taken : e = .finishResponse id ∨ e = .reject id) (h : Step limits c e a o) :
+    Responded a id := by
+  rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩
+  · rcases taken with rfl | rfl
+    · simp only [step, opened, eventStream, found, streamEvent, kind, finishResponse, alive,
+        answered, body, reduceCtorEq, ↓reduceIte, Option.some.injEq,
+        Bool.true_eq_false, ne_eq, not_true_eq_false, or_self] at engine
+      split at engine
+      · have ha := congrArg Prod.fst engine
+        simp only at ha
+        subst ha
+        exact Or.inr (Or.inr ⟨{ s with request := { s.request with
+          response := .finished, writeCredit := 0 } }, by simp [put, kind, answered], Or.inl rfl⟩)
+      · have ha : a = (cancel c id s .internal).1 := by rw [engine]
+        rw [ha]
+        exact Or.inr (Or.inr ⟨{ s with request := resetRequest s.request .internal },
+          by simp [cancel, cancelWith, put], Or.inr rfl⟩)
+    · simp [step, opened, eventStream, found, streamEvent, kind] at engine
+      have ha : a = (cancel c id s (Cancellation s.request)).1 := by rw [engine]
+      rw [ha]
+      exact Or.inr (Or.inr ⟨{ s with request := resetRequest s.request (Cancellation s.request) },
+        by simp [cancel, cancelWith, put], Or.inr rfl⟩)
+  · rcases taken with rfl | rfl <;> cases ev
+
+/- RFC 9114 sections 5.3 and 5.4: a closed connection stays closed. -/
+theorem run_closed {limits : Limits} (run : Run limits) (n : Nat)
+    (h : (run.state n).state = .closed) (k : Nat) : run.state (n + k) = run.state n := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    rw [← Nat.add_assoc, (run.closed (n + k) (by rw [ih]; exact h)).1, ih]
+
+theorem run_open_before {limits : Limits} (run : Run limits) (n m : Nat) (le : n ≤ m)
+    (h : (run.state m).state = .open) : (run.state n).state = .open := by
+  cases hn : (run.state n).state with
+  | «open» => rfl
+  | closed =>
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le le
+    rw [run_closed run n hn k, hn] at h
+    cases h
+
+theorem same_parts (c a : Connection) (P Q R : Prop) (h : Same c a) :
+    c.now ≤ a.now ∧ (P → a.openControl = c.openControl) ∧
+      (Q → R → a.openingControl = c.openingControl) :=
+  ⟨Nat.le_of_eq h.2.2.symm, fun _ => h.1, fun _ _ => h.2.1⟩
+
+/- Fields that only start, opened and tick change, and time never goes back. -/
+theorem step_same (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
+    (live : c.state = .open) (h : Step limits c e a o) :
+    c.now ≤ a.now ∧
+    ((e ≠ .start ∨ c.openControl = false) → a.openControl = c.openControl) ∧
+    ((∀ j, e ≠ .opened j true) → (e ≠ .start ∨ c.openControl = false) →
+      a.openingControl = c.openingControl) := by
+  rcases step_after limits c a e o h with ⟨o', engine⟩ | ⟨j, s, e', _, _, _, _, alive, _, rfl⟩
+  · have notClosed : c.state ≠ .closed := by simp [live]
+    cases e <;> simp only [step, notClosed, ↓reduceIte, Option.some.injEq, eventStream] at engine <;>
+      have ha := congrArg Prod.fst engine <;> simp only at ha <;> subst ha
+    case start =>
+      by_cases hc : c.openControl = true
+      · simp [hc]
+      · simp [hc]
+    case opened j isLocal =>
+      have f := opened_facts limits c j isLocal
+      refine ⟨by rw [f.2.1]; exact Nat.le_refl _, fun _ => f.1, fun hj _ => f.2.2.1 ?_⟩
+      cases isLocal
+      · rfl
+      · exact absurd rfl (hj j)
+    case connectionClosed => simp [fail]
+    case tick now => exact ⟨Nat.le_max_left _ _, fun _ => rfl, fun _ _ => rfl⟩
+    all_goals
+      split
+      · exact ⟨Nat.le_refl _, fun _ => rfl, fun _ _ => rfl⟩
+      · rename_i s found
+        exact same_parts _ _ _ _ _ (facts_streamEvent limits c _ s _ found).1
+  · exact same_parts _ _ _ _ _ (facts_keepResponding c j s e' alive).1
+
+theorem run_now_mono {limits : Limits} (run : Run limits) (n m : Nat) (le : n ≤ m) :
+    (run.state n).now ≤ (run.state m).now := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le le
+  induction k with
+  | zero => exact Nat.le_refl _
+  | succ k ih =>
+    refine Nat.le_trans (ih (Nat.le_add_right _ _)) ?_
+    rw [← Nat.add_assoc]
+    cases hs : (run.state (n + k)).state with
+    | «open» => exact (step_same limits _ _ _ _ hs (run.live _ hs)).1
+    | closed => rw [(run.closed _ hs).1]; exact Nat.le_refl _
+
+/- RFC 9114 sections 4.1 and 4.1.1: every open state of a run is Good. -/
+theorem run_good {limits : Limits} (run : Run limits) (n : Nat)
+    (live : (run.state n).state = .open) : Good (run.state n) := by
+  induction n with
+  | zero =>
+    intro id s h
+    rw [run.initial] at h
+    cases h
+  | succ n ih =>
+    have before := run_open_before run n (n + 1) (Nat.le_succ n) live
+    exact good_step limits _ _ _ _ before (ih before) (run.live n before) live
+
+/- Unfolding a negated Settled. -/
+theorem not_settled (c : Connection) (id : Nat) (h : ¬ Settled c id) :
+    c.state = .open ∧ ∃ s, c.streams id = some s ∧ s.request.answered = false ∧
+      s.request.state ≠ .resetting := by
+  cases hs : c.state with
+  | closed => exact absurd (Or.inl hs) h
+  | «open» =>
+    refine ⟨rfl, ?_⟩
+    cases hr : c.streams id with
+    | none => exact absurd (Or.inr (Or.inl hr)) h
+    | some s =>
+      refine ⟨s, rfl, ?_, fun reset => h (Or.inr (Or.inr ⟨s, hr, Or.inr reset⟩))⟩
+      cases ha : s.request.answered
+      · rfl
+      · exact absurd (Or.inr (Or.inr ⟨s, hr, Or.inl ha⟩)) h
+
+/- RFC 9114 section 4.1.1: until a request is settled its row keeps its kind
+   and its deadline. -/
+theorem row_persists (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
+    (id : Nat) (s : Stream) (live : c.state = .open) (h : Step limits c e a o)
+    (found : c.streams id = some s) (kind : s.kind = .request) (unsettled : ¬ Settled a id) :
+    ∃ s', a.streams id = some s' ∧ s'.kind = .request ∧
+      s'.request.deadline = s.request.deadline := by
+  obtain ⟨_, s', row', _, _⟩ := not_settled a id unsettled
+  rcases permitted_rows limits c a e o live h id with closed | same | ⟨s0, found0, step⟩ |
+      ⟨none, _⟩
+  · exact absurd (Or.inl closed) unsettled
+  · rw [same, found] at row'
+    cases row'
+    exact ⟨s, by rw [same, found], kind, rfl⟩
+  · rw [found] at found0
+    cases found0
+    rcases step with gone | ⟨s'', slot, next, _⟩
+    · exact absurd (Or.inr (Or.inl gone)) unsettled
+    · exact ⟨s'', slot, (next kind).1.trans kind, (next kind).2.1⟩
+  · rw [found] at none; cases none
+
+/- RFC 9114 sections 4.1 and 4.1.1: admitted, delivered requests eventually
+   receive final response headers or an error, under TimerFair. -/
+theorem request_progress (limits : Limits) : RequestProgress limits := by
+  intro run fair start id s found kind _delivered
+  by_cases done : Eventually start (fun n => Settled (run.state n) id)
+  · exact done
+  have stays : ∀ n, start ≤ n → ¬ Settled (run.state n) id := fun n le hs => done ⟨n, le, hs⟩
+  have track : ∀ k, ∃ s', (run.state (start + k)).streams id = some s' ∧
+      s'.kind = .request ∧ s'.request.deadline = s.request.deadline := by
+    intro k
+    induction k with
+    | zero => exact ⟨s, found, kind, rfl⟩
+    | succ k ih =>
+      obtain ⟨s', row, kind', deadline⟩ := ih
+      have live := (not_settled _ _ (stays (start + k) (Nat.le_add_right _ _))).1
+      obtain ⟨s'', row', kind'', deadline'⟩ := row_persists limits _ _ _ _ id s' live
+        (run.live _ live) row kind' (stays (start + (k + 1)) (Nat.le_add_right _ _))
+      exact ⟨s'', row', kind'', deadline'.trans deadline⟩
+  have tracked : ∀ n, start ≤ n → ∃ s', (run.state n).streams id = some s' ∧
+      s'.kind = .request ∧ s'.request.deadline = s.request.deadline ∧
+      s'.request.pending = true := by
+    intro n le
+    obtain ⟨s', row, kind', deadline⟩ := track (n - start)
+    rw [Nat.add_sub_of_le le] at row
+    obtain ⟨live, s0, row0, answered, alive⟩ := not_settled _ _ (stays n le)
+    rw [row] at row0
+    cases row0
+    exact ⟨s', row, kind', deadline, (run_good run n live id s' row kind' alive).1 answered⟩
+  obtain ⟨m, _, hm⟩ := fair.1 s.request.deadline
+  have late : ∀ n, start + m ≤ n → s.request.deadline ≤ (run.state n).now := by
+    intro n le
+    rcases hm with closed | bound
+    · have live := (not_settled _ _ (stays (start + m) (Nat.le_add_right _ _))).1
+      have := run_open_before run m (start + m) (Nat.le_add_left m start) live
+      rw [closed] at this
+      cases this
+    · exact Nat.le_trans bound (run_now_mono run m n (by omega))
+  obtain ⟨k, le, taken⟩ := fair.2 id (start + m) (fun n le => by
+    obtain ⟨s', row, kind', deadline, pending⟩ := tracked n (by omega)
+    exact ⟨(not_settled _ _ (stays n (by omega))).1, s', row, kind', pending,
+      deadline ▸ late n le⟩)
+  obtain ⟨s', row, kind', deadline, pending⟩ := tracked k (by omega)
+  have live := (not_settled _ _ (stays k (by omega))).1
+  have hstep := run.live k live
+  rw [taken] at hstep
+  exact absurd (due_timer_settles limits _ _ _ id s' live row kind' pending
+    (deadline ▸ late k le) hstep) (stays (k + 1) (by omega))
+
+/- RFC 9114 section 4.1: a response in progress stays in progress until it
+   completes or the exchange is cancelled or gone. -/
+theorem response_persists (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
+    (id : Nat) (s : Stream) (live : c.state = .open) (h : Step limits c e a o)
+    (found : c.streams id = some s) (kind : s.kind = .request)
+    (answered : s.request.answered = true) (body : s.request.response = .body)
+    (alive : s.request.state ≠ .resetting) (pending : ¬ Responded a id) :
+    ∃ s', a.streams id = some s' ∧ s'.kind = .request ∧ s'.request.answered = true ∧
+      s'.request.response = .body ∧ s'.request.state ≠ .resetting := by
+  rcases permitted_rows limits c a e o live h id with closed | same | ⟨s0, found0, step⟩ |
+      ⟨none, _⟩
+  · exact absurd (Or.inl closed) pending
+  · exact ⟨s, by rw [same, found], kind, answered, body, alive⟩
+  · rw [found] at found0
+    cases found0
+    rcases step with gone | ⟨s', slot, next, _⟩
+    · exact absurd (Or.inr (Or.inl gone)) pending
+    · obtain ⟨kind', _, shape⟩ := next kind
+      rcases shape with reset | ⟨_, ha, _, hr⟩ | ⟨_, _, _, hr⟩ | ⟨_, ha, _, hr⟩
+      · exact absurd (Or.inr (Or.inr ⟨s', slot, Or.inr reset⟩)) pending
+      · refine ⟨s', slot, kind'.trans kind, ha.trans answered, hr.trans body, fun reset => ?_⟩
+        exact pending (Or.inr (Or.inr ⟨s', slot, Or.inr reset⟩))
+      · exact absurd (Or.inr (Or.inr ⟨s', slot, Or.inl hr⟩)) pending
+      · rcases hr with hr | hr
+        · refine ⟨s', slot, kind'.trans kind, ha, hr, fun reset => ?_⟩
+          exact pending (Or.inr (Or.inr ⟨s', slot, Or.inr reset⟩))
+        · exact absurd (Or.inr (Or.inr ⟨s', slot, Or.inl hr⟩)) pending
+  · rw [found] at none; cases none
+
+/- RFC 9114 section 6.1: a request row stays a request row. -/
+theorem row_kind (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
+    (id : Nat) (s s' : Stream) (live : c.state = .open) (h : Step limits c e a o)
+    (found : c.streams id = some s) (kind : s.kind = .request) (still : a.state = .open)
+    (row : a.streams id = some s') : s'.kind = .request := by
+  rcases permitted_rows limits c a e o live h id with closed | same | ⟨s0, found0, step⟩ |
+      ⟨none, _⟩
+  · rw [still] at closed; cases closed
+  · rw [same, found] at row; cases row; exact kind
+  · rw [found] at found0
+    cases found0
+    rcases step with gone | ⟨s'', slot, next, _⟩
+    · rw [gone] at row; cases row
+    · rw [slot] at row
+      cases row
+      exact (next kind).1.trans kind
+  · rw [found] at none; cases none
+
+/- RFC 9114 sections 4.1, 4.1.1 and 5.3: a request eventually gets an entire
+   response or an error, under TimerFair and ResponseFair. -/
+theorem response_progress (limits : Limits) : ResponseProgress limits := by
+  intro run tfair rfair start id s found kind delivered
+  obtain ⟨m, le, settled⟩ := request_progress limits run tfair start id s found kind delivered
+  by_cases done : Eventually start (fun n => Responded (run.state n) id)
+  · exact done
+  have stays : ∀ n, start ≤ n → ¬ Responded (run.state n) id := fun n le hs => done ⟨n, le, hs⟩
+  have openAt : ∀ n, start ≤ n → (run.state n).state = .open := by
+    intro n le
+    cases hs : (run.state n).state with
+    | «open» => rfl
+    | closed => exact absurd (Or.inl hs) (stays n le)
+  have kinds : ∀ k, ∃ s', (run.state (start + k)).streams id = some s' ∧ s'.kind = .request := by
+    intro k
+    induction k with
+    | zero => exact ⟨s, found, kind⟩
+    | succ k ih =>
+      obtain ⟨s', row, kind'⟩ := ih
+      have live := openAt (start + k) (Nat.le_add_right _ _)
+      cases hr : (run.state (start + (k + 1))).streams id with
+      | none => exact absurd (Or.inr (Or.inl hr)) (stays _ (by omega))
+      | some s'' =>
+        exact ⟨s'', rfl, row_kind limits _ _ _ _ id s' s'' live (run.live _ live) row kind'
+          (openAt _ (by omega)) hr⟩
+  have kindAt : ∀ n, start ≤ n → ∀ s', (run.state n).streams id = some s' →
+      s'.kind = .request := by
+    intro n le s' row
+    obtain ⟨s'', row'', kind''⟩ := kinds (n - start)
+    rw [Nat.add_sub_of_le le, row] at row''
+    cases row''
+    exact kind''
+  obtain ⟨s1, row1, answered1, body1, alive1⟩ : ∃ s1, (run.state m).streams id = some s1 ∧
+      s1.request.answered = true ∧ s1.request.response = .body ∧
+      s1.request.state ≠ .resetting := by
+    rcases settled with closed | gone | ⟨s1, row1, answered | reset⟩
+    · exact absurd (Or.inl closed) (stays m le)
+    · exact absurd (Or.inr (Or.inl gone)) (stays m le)
+    · have alive : s1.request.state ≠ .resetting := fun reset =>
+        stays m le (Or.inr (Or.inr ⟨s1, row1, Or.inr reset⟩))
+      rcases ((run_good run m (openAt m le) id s1 row1 (kindAt m le s1 row1) alive).2
+          answered).2 with b | f
+      · exact ⟨s1, row1, answered, b, alive⟩
+      · exact absurd (Or.inr (Or.inr ⟨s1, row1, Or.inl f⟩)) (stays m le)
+    · exact absurd (Or.inr (Or.inr ⟨s1, row1, Or.inr reset⟩)) (stays m le)
+  have track : ∀ k, ∃ s', (run.state (m + k)).streams id = some s' ∧ s'.kind = .request ∧
+      s'.request.answered = true ∧ s'.request.response = .body ∧
+      s'.request.state ≠ .resetting := by
+    intro k
+    induction k with
+    | zero => exact ⟨s1, row1, kindAt m le s1 row1, answered1, body1, alive1⟩
+    | succ k ih =>
+      obtain ⟨s', row, kind', answered', body', alive'⟩ := ih
+      have live := openAt (m + k) (by omega)
+      exact response_persists limits _ _ _ _ id s' live (run.live _ live) row kind' answered'
+        body' alive' (stays (m + (k + 1)) (by omega))
+  have tracked : ∀ n, m ≤ n → ∃ s', (run.state n).streams id = some s' ∧
+      s'.kind = .request ∧ s'.request.answered = true ∧ s'.request.response = .body ∧
+      s'.request.state ≠ .resetting := by
+    intro n le'
+    have := track (n - m)
+    rwa [Nat.add_sub_of_le le'] at this
+  obtain ⟨k, le', taken⟩ := rfair id m (fun n le' => by
+    obtain ⟨s', row, kind', answered', body', alive'⟩ := tracked n le'
+    exact ⟨openAt n (by omega), s', row, kind', answered', body', alive'⟩)
+  obtain ⟨s', row, kind', answered', body', alive'⟩ := tracked k le'
+  have live := openAt k (by omega)
+  exact absurd (response_service limits _ _ _ id s' _ live row kind' answered' body' alive'
+    taken (run.live k live)) (stays (k + 1) (by omega))
+
+/- RFC 9114 sections 5.3 and 6: servicing a transport acknowledgment or
+   abort removes the particular outstanding prefix on the very next step. -/
+theorem transport_service (limits : Limits) (c after : Connection) (id through : Nat)
+    (event : Event) (outputs : List Output) (outstanding : Outstanding c id through)
+    (taken : (∃ acknowledged, event = .acknowledged id acknowledged ∧ through ≤ acknowledged) ∨
+      event = .transportClosed id ∨ event = .connectionClosed)
+    (h : Step limits c event after outputs) : ¬ Outstanding after id through := by
+  obtain ⟨o', eq⟩ : ∃ o', step limits c event = some (after, o') := by
+    rcases step_after limits c after event outputs h with engine | ⟨_, _, _, ev, _⟩
+    · exact engine
+    · rcases taken with ⟨_, rfl, _⟩ | rfl | rfl <;> cases ev
+  rcases outstanding with ⟨opened, s, found, live, unacknowledged, sent⟩
+  rcases taken with ⟨acknowledged, rfl, covers⟩ | rfl | rfl
+  · by_cases valid : s.request.acknowledged ≤ acknowledged ∧ acknowledged ≤ s.request.sent
+    · simp [step, eventStream, opened, found, streamEvent, valid] at eq
+      rcases eq with ⟨rfl, rfl⟩
+      simp only [Outstanding, put, ite_true] at *
+      rintro ⟨_, next, lookup, _, below, _⟩
+      have same := Option.some.inj lookup
+      subst next
+      simp only at below
+      omega
+    · simp [step, eventStream, opened, found, streamEvent, valid] at eq
+      rcases eq with ⟨rfl, rfl⟩
+      simp [Outstanding]
+  · by_cases critical : Critical s.kind
+    · simp [step, eventStream, opened, found, streamEvent, critical] at eq
+      rcases eq with ⟨rfl, rfl⟩
+      simp [Outstanding]
+    · by_cases request : s.kind = .request
+      · simp [step, eventStream, opened, found, streamEvent, request, Critical] at eq
+        rcases eq with ⟨rfl, rfl⟩
+        simp [Outstanding, put]
+      · simp [step, eventStream, opened, found, streamEvent, critical, request] at eq
+        rcases eq with ⟨rfl, rfl⟩
+        simp [Outstanding, put]
+  · simp [step, opened] at eq
+    rcases eq with ⟨rfl, rfl⟩
+    simp [Outstanding]
+
+/- RFC 9114 section 6: under the explicitly stated QUIC service fairness,
+   every transmitted prefix eventually is acknowledged or aborted. -/
+theorem delivery_progress (limits : Limits) : DeliveryProgress limits := by
+  intro run fair start id through _initial
+  by_cases eventual : Eventually start (fun n => ¬ Outstanding (run.state n) id through)
+  · exact eventual
+  · have remains : ∀ n, start ≤ n → Outstanding (run.state n) id through := by
+      intro n after
+      by_cases outstanding : Outstanding (run.state n) id through
+      · exact outstanding
+      · exact False.elim (eventual ⟨n, after, outstanding⟩)
+    obtain ⟨n, after, taken⟩ := fair id through start remains
+    exact ⟨n + 1, Nat.le_trans after (Nat.le_succ n),
+      transport_service limits _ _ id through _ _ (remains n after) taken
+        (run.live n (remains n after).1)⟩
+
+/- RFC 9114 section 6.2.1: start asks QUIC for the control stream. -/
+theorem start_step (limits : Limits) (c a : Connection) (o : List Output)
+    (live : c.state = .open) (requested : c.openControl = true)
+    (h : Step limits c .start a o) : a.openControl = false ∧ a.openingControl = true := by
+  rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩
+  · simp [step, live, requested] at engine
+    obtain ⟨rfl, _⟩ := engine
+    exact ⟨rfl, rfl⟩
+  · cases ev
+
+/- RFC 9114 sections 6.2.1 and 7.2.4.2: a local stream opening either fails
+   the connection or sends the stream type and SETTINGS as its first frame. -/
+theorem opened_local_shape (limits : Limits) (c : Connection) (j : Nat) :
+    (opened limits c j true).1.state = .closed ∨
+    ((opened limits c j true).2 =
+        [.streamType j 0, .send j (.settings (defaultSettings limits.fields))] ∧
+      (opened limits c j true).1.state = c.state) := by
+  simp only [opened]
+  (repeat' split) <;> simp_all [fail, put]
+
+theorem opened_local_step (limits : Limits) (c a : Connection) (o : List Output) (j : Nat)
+    (live : c.state = .open) (h : Step limits c (.opened j true) a o) :
+    a.state = .closed ∨ ∃ id ss, o = [.streamType id 0, .send id (.settings ss)] := by
+  have notClosed : c.state ≠ .closed := by simp [live]
+  have hs : step limits c (.opened j true) = some (opened limits c j true) := by
+    simp [step, notClosed]
+  cases h with
+  | rule h' =>
+    rw [hs] at h'
+    have h'' := Option.some.inj h'
+    rcases opened_local_shape limits c j with closed | ⟨outs, _⟩
+    · left; rw [h''] at closed; exact closed
+    · right; rw [h''] at outs; exact ⟨j, _, outs⟩
+  | errorResponse _ _ _ _ h' _ =>
+    rw [hs] at h'
+    have h'' := Option.some.inj h'
+    rcases opened_local_shape limits c j with closed | ⟨outs, _⟩
+    · rw [h''] at closed; simp [cancelWith, put, live] at closed
+    · rw [h''] at outs
+      simp only [cancelWith, abortOutputs] at outs
+      split at outs <;> split at outs <;> simp at outs
+  | otherStatus _ h' _ =>
+    rw [hs] at h'
+    have h'' := Option.some.inj h'
+    rcases opened_local_shape limits c j with closed | ⟨outs, _⟩
+    · rw [h''] at closed; simp [respondEarly, put, live] at closed
+    · rw [h''] at outs; simp [respondEarly, responseOutputs] at outs
+  | finishAfterPeerReset ev => cases ev
+  | settings _ _ => exact Or.inr ⟨_, _, rfl⟩
+
+/- RFC 9114 section 6.2.1: once QUIC reports a fresh server-initiated
+   unidirectional stream for the requested control stream, SETTINGS goes out. -/
+theorem opened_fresh_step (limits : Limits) (c a : Connection) (o : List Output) (j : Nat)
+    (live : c.state = .open) (requested : c.openingControl = true) (unused : c.used j = false)
+    (empty : c.streams j = none) (integer : VarInt j) (local3 : j % 4 = 3)
+    (h : Step limits c (.opened j true) a o) :
+    ∃ id ss, o = [.streamType id 0, .send id (.settings ss)] := by
+  rcases opened_local_step limits c a o j live h with closed | sent
+  · exfalso
+    have opens : (opened limits c j true).1.state = c.state := by
+      simp [opened, unused, empty, integer, local3, requested, put]
+    rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩
+    · have notClosed : c.state ≠ .closed := by simp [live]
+      simp only [step, notClosed, ↓reduceIte, Option.some.injEq] at engine
+      have ha := congrArg Prod.fst engine
+      simp only at ha
+      rw [← ha, opens, live] at closed
+      cases closed
+    · cases ev
+  · exact sent
+
+theorem first_flip (f : Nat → Bool) (h0 : f 0 = true) :
+    ∀ n, f n = false → ∃ j, f j = true ∧ f (j + 1) = false := by
+  intro n
+  induction n with
+  | zero => intro h; rw [h0] at h; cases h
+  | succ n ih =>
+    intro h
+    cases hn : f n with
+    | false => exact ih hn
+    | true => exact ⟨n, hn, h⟩
+
+/- RFC 9114 sections 6.2.1 and 7.2.4.2: under SettingsFair the control
+   stream opens and SETTINGS is sent, unless the connection closes first. -/
+theorem settings_progress (limits : Limits) : SettingsProgress limits := by
+  intro run fair
+  by_cases done : Eventually 0 (fun n => (run.state n).state = .closed ∨
+      ∃ id ss, run.outputs n = [.streamType id 0, .send id (.settings ss)])
+  · exact done
+  have openAt : ∀ n, (run.state n).state = .open := fun n => by
+    cases hs : (run.state n).state with
+    | «open» => rfl
+    | closed => exact absurd ⟨n, Nat.zero_le _, Or.inl hs⟩ done
+  have noSettings : ∀ n id ss, run.outputs n ≠ [.streamType id 0, .send id (.settings ss)] :=
+    fun n id ss hx => done ⟨n, Nat.zero_le _, Or.inr ⟨id, ss, hx⟩⟩
+  have init : (run.state 0).openControl = true := by rw [run.initial]
+  obtain ⟨n, flipped⟩ : ∃ n, (run.state n).openControl = false := by
+    by_cases ex : ∃ n, (run.state n).openControl = false
+    · exact ex
+    · have all : ∀ n, (run.state n).openControl = true := fun n => by
+        cases hc : (run.state n).openControl
+        · exact absurd ⟨n, hc⟩ ex
+        · rfl
+      obtain ⟨k, _, taken⟩ := fair.1 0 (fun n _ => ⟨openAt n, all n⟩)
+      have hstep := run.live k (openAt k)
+      rw [taken] at hstep
+      have := (start_step limits _ _ _ (openAt k) (all k) hstep).1
+      rw [all (k + 1)] at this
+      cases this
+  obtain ⟨j, before, after⟩ := first_flip (fun n => (run.state n).openControl) init n flipped
+  have before : (run.state j).openControl = true := before
+  have after : (run.state (j + 1)).openControl = false := after
+  have startAt : run.event j = .start := by
+    by_cases hev : run.event j = .start
+    · exact hev
+    · have := (step_same limits _ _ _ _ (openAt j) (run.live j (openAt j))).2.1 (Or.inl hev)
+      rw [before, after] at this
+      cases this
+  have opening : (run.state (j + 1)).openingControl = true := by
+    have hstep := run.live j (openAt j)
+    rw [startAt] at hstep
+    exact (start_step limits _ _ _ (openAt j) before hstep).2
+  have flag : ∀ k, (run.state (j + 1 + k)).openControl = false := by
+    intro k
+    induction k with
+    | zero => exact after
+    | succ k ih =>
+      have := (step_same limits _ _ _ _ (openAt _) (run.live _ (openAt _))).2.1 (Or.inr ih)
+      rw [← Nat.add_assoc, this, ih]
+  have keep : ∀ k, (run.state (j + 1 + k)).openingControl = true := by
+    intro k
+    induction k with
+    | zero => exact opening
+    | succ k ih =>
+      have live := openAt (j + 1 + k)
+      have hstep := run.live _ live
+      by_cases hev : ∃ id, run.event (j + 1 + k) = .opened id true
+      · obtain ⟨id, hid⟩ := hev
+        rw [hid] at hstep
+        rcases opened_local_step limits _ _ _ id live hstep with closed | ⟨id', ss, outs⟩
+        · rw [openAt] at closed; cases closed
+        · exact absurd outs (noSettings _ id' ss)
+      · have := (step_same limits _ _ _ _ live hstep).2.2 (fun id h => hev ⟨id, h⟩)
+          (Or.inr (flag k))
+        rw [← Nat.add_assoc, this, ih]
+  obtain ⟨k, le, id, hev, local3, integer, unused, empty⟩ := fair.2 (j + 1) (fun n le => by
+    refine ⟨openAt n, ?_⟩
+    have := keep (n - (j + 1))
+    rwa [Nat.add_sub_of_le le] at this)
+  have requested := keep (k - (j + 1))
+  rw [Nat.add_sub_of_le le] at requested
+  have hstep := run.live k (openAt k)
+  rw [hev] at hstep
+  obtain ⟨id', ss, outs⟩ := opened_fresh_step limits _ _ _ id (openAt k) requested unused empty
+    integer local3 hstep
+  exact absurd outs (noSettings k id' ss)
+
+
+#print axioms transition_total
+#print axioms data_only_in_body
+#print axioms no_headers_after_trailers
+#print axioms terminal_accepts_only_reset
+#print axioms put_other
+#print axioms put_same
+#print axioms cancellation_retains_admission
+#print axioms processed_cancellation
+#print axioms admission_bounds
+#print axioms declared_body_complete
+#print axioms settings_unique
+#print axioms defaultSettings_permitted
+#print axioms settings_not_repeated
+#print axioms missing_settings_error
+#print axioms accepted_settings_bounded
+#print axioms oversized_header_answered
+#print axioms data_size_not_excessive
+#print axioms critical_stream_fin_error
+#print axioms unknown_reset_equivalent
+#print axioms unexpected_reset_equivalent
+#print axioms control_stop_sending_error
+#print axioms goaway_nonincreasing
+#print axioms max_push_nondecreasing
+#print axioms control_unique
+#print axioms encoder_unique
+#print axioms decoder_unique
+#print axioms no_encoder_instruction
+#print axioms zero_capacity_is_an_encoder_instruction
+#print axioms decoder_only_cancellation
+#print axioms decoded_prefix_zero
+#print axioms dynamic_index_rejected
+#print axioms literal_roundtrip
+#print axioms write_respects_credit
+#print axioms write_credit_conserved
+#print axioms deliveredData_append
+#print axioms drain_preserves
+#print axioms drain_credit
+#print axioms data_never_lost
+#print axioms data_overrun_rejected
+#print axioms cookies_joined
+#print axioms connect_needs_port
+#print axioms stopped_exactly_closed
+#print axioms step_permitted
+#print axioms open_total
+#print axioms closed_no_step
+#print axioms respondEarly_state
+#print axioms step_after
+#print axioms rowNext_same
+#print axioms rowStep_self
+#print axioms same_put
+#print axioms local_put
+#print axioms facts_fail
+#print axioms facts_rows
+#print axioms facts_self
+#print axioms facts_of
+#print axioms facts_of_kind
+#print axioms facts_none
+#print axioms facts_cancelWith
+#print axioms facts_respondEarly
+#print axioms facts_keepResponding
+#print axioms facts_controlFrame
+#print axioms facts_requestFrame
+#print axioms facts_answer
+#print axioms facts_write
+#print axioms facts_finishRequest
+#print axioms facts_finishResponse
+#print axioms facts_classifyPrefix
+#print axioms facts_streamEvent
+#print axioms rowNext_good
+#print axioms opened_facts
+#print axioms stream_rows
+#print axioms step_rows
+#print axioms permitted_rows
+#print axioms good_step
+#print axioms settled_cancelWith
+#print axioms due_timer_settles
+#print axioms unprocessed_expiry_rejected
+#print axioms response_service
+#print axioms run_closed
+#print axioms run_open_before
+#print axioms same_parts
+#print axioms step_same
+#print axioms run_now_mono
+#print axioms run_good
+#print axioms not_settled
+#print axioms row_persists
+#print axioms request_progress
+#print axioms response_persists
+#print axioms row_kind
+#print axioms response_progress
+#print axioms transport_service
+#print axioms delivery_progress
+#print axioms start_step
+#print axioms opened_local_shape
+#print axioms opened_local_step
+#print axioms opened_fresh_step
+#print axioms first_flip
+#print axioms settings_progress
+
+end
+end Http3Spec
