@@ -227,18 +227,24 @@ structure Stream where
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 4.3 and 6.10. A received field block waiting for
-   CONTINUATION frames: its stream and what the whole block amounts to. -/
+   CONTINUATION frames: its stream, what the whole block amounts to, and the
+   HEADERS priority dependency, checked once the block is whole. -/
 inductive Block where
-  | headers (stream : Nat) (endStream : Bool)
+  | headers (stream : Nat) (endStream : Bool) (depends : Option Nat)
   | promise (stream : Nat) (promised : Nat)
   deriving DecidableEq, Repr
 
 def Block.stream : Block → Nat
-  | .headers id _ | .promise id _ => id
+  | .headers id _ _ | .promise id _ => id
 
 def Block.complete : Block → Message
-  | .headers _ e => .headers e
+  | .headers _ e _ => .headers e
   | .promise _ p => .pushPromise p
+
+/- RFC 9113 section 5.3.1. "A stream cannot depend on itself." -/
+def Block.selfDependent : Block → Bool
+  | .headers id _ dep => dep == some id && id != 0
+  | .promise _ _ => false
 
 /- RFC 9113 sections 5.1.1, 5.1.2, 6.5.2 and 6.9.2. None means the initial
    unlimited concurrent-stream setting; zero is an ordinary finite limit. -/
@@ -719,21 +725,25 @@ noncomputable def Assemble (c : Connection) (d : Direction) (id : Nat) (m : Mess
     if b.stream == id then
       match f with
       | .more => ({}, c)
-      | .done => HandleFrame { c with block := none } .receive id b.complete
+      | .done =>
+        if b.selfDependent then ProtocolFault { c with block := none } id
+        else HandleFrame { c with block := none } .receive id b.complete
       | .informational st =>
-        match b with
-        | .headers _ e => Informational { c with block := none } id e st
+        if b.selfDependent then ProtocolFault { c with block := none } id
+        else match b with
+        | .headers _ e _ => Informational { c with block := none } id e st
         | .promise _ _ => Fail c .protocolError
     else Fail c .protocolError
   | some _, _ => Fail c .protocolError
   | none, .continuation _ => Fail c .protocolError
   | none, .headersFrame e dep f =>
-    if dep == some id && id != 0 then ProtocolFault c id
-    else match f with
-      | .done => HandleFrame c .receive id (.headers e)
-      | .more =>
-        if id == 0 then Fail c .protocolError else ({}, { c with block := some (.headers id e) })
-      | .informational st => Informational c id e st
+    match f with
+    | .more =>
+      if id == 0 then Fail c .protocolError else ({}, { c with block := some (.headers id e dep) })
+    | .done =>
+      if dep == some id && id != 0 then ProtocolFault c id else HandleFrame c .receive id (.headers e)
+    | .informational st =>
+      if dep == some id && id != 0 then ProtocolFault c id else Informational c id e st
   | none, .priority dep =>
     if dep == id && id != 0 then ProtocolFault c id else HandleFrame c .receive id (.priority dep)
   | none, .pushPromiseMore p =>
@@ -1297,16 +1307,16 @@ theorem block_assembles (c : Connection) (id : Nat) (e : Bool) (nz : id ≠ 0)
     Assemble (Assemble c .receive id (.headersFrame e none .more)).2 .receive id
       (.continuation .done) =
       HandleFrame c .receive id (.headers e) := by
-  have back : { { c with block := some (Block.headers id e) } with block := none } = c := by
+  have back : { { c with block := some (Block.headers id e none) } with block := none } = c := by
     cases c; simp_all
-  simp [Assemble, none_, nz, Block.stream, Block.complete, back]
+  simp [Assemble, none_, nz, Block.stream, Block.complete, Block.selfDependent, back]
 
 theorem promise_assembles (c : Connection) (id p : Nat) (nz : id ≠ 0) (none_ : c.block = none) :
     Assemble (Assemble c .receive id (.pushPromiseMore p)).2 .receive id (.continuation .done) =
       HandleFrame c .receive id (.pushPromise p) := by
   have back : { { c with block := some (Block.promise id p) } with block := none } = c := by
     cases c; simp_all
-  simp [Assemble, none_, nz, Block.stream, Block.complete, back]
+  simp [Assemble, none_, nz, Block.stream, Block.complete, Block.selfDependent, back]
 
 /- RFC 9113 section 5.3.2. Priority signals are otherwise ignored: a
    PRIORITY frame with another dependency is the plain PRIORITY step, which
@@ -1324,10 +1334,26 @@ theorem headers_priority_ignored (c : Connection) (id dep : Nat) (e : Bool) (oth
 
 /- RFC 9113 section 5.3.1. A self-dependency on a live stream resets that
    stream with PROTOCOL_ERROR; on any other stream it fails the connection. -/
-theorem self_dependency_errors (c : Connection) (id : Nat) (nz : id ≠ 0) (none_ : c.block = none) :
+theorem self_dependency_errors (c : Connection) (id : Nat) (nz : id ≠ 0) (none_ : c.block = none)
+    (whole : f ≠ .more) :
     Assemble c .receive id (.priority id) = ProtocolFault c id ∧
     Assemble c .receive id (.headersFrame e (some id) f) = ProtocolFault c id := by
-  simp [Assemble, none_, nz]
+  cases f <;> simp_all [Assemble]
+
+/- RFC 9113 sections 4.3, 5.3.1 and 6.10. A self-dependent HEADERS without
+   END_HEADERS still opens its block, so the CONTINUATION frames that must
+   follow are taken, and the stream error comes when the block is whole. -/
+theorem split_self_dependency_errors (c : Connection) (id : Nat) (e : Bool) (nz : id ≠ 0)
+    (none_ : c.block = none) :
+    (Assemble c .receive id (.headersFrame e (some id) .more)).2.block =
+      some (.headers id e (some id)) ∧
+    Assemble (Assemble c .receive id (.headersFrame e (some id) .more)).2 .receive id
+      (.continuation .done) = ProtocolFault c id := by
+  have back : { { c with block := some (Block.headers id e (some id)) } with block := none } = c := by
+    cases c; simp_all
+  constructor
+  · simp [Assemble, none_, nz]
+  · simp [Assemble, none_, nz, Block.stream, Block.selfDependent, back]
 
 theorem self_dependency_scope (c : Connection) (id : Nat) :
     (((Lookup c id).state ≠ .idle ∧ RfcState (Lookup c id).state ≠ .closed) →
@@ -1380,16 +1406,16 @@ theorem informational_delivered (c : Connection) (id st : Nat)
 /- RFC 9113 sections 4.3 and 8.1. A block whose last CONTINUATION carries
    a 1xx head is that informational step; a promised request carrying one is
    a connection error. -/
-theorem informational_block (c : Connection) (id st : Nat) (e : Bool)
-    (open_ : c.block = some (.headers id e)) :
+theorem informational_block (c : Connection) (id st : Nat) (e : Bool) (dep : Option Nat)
+    (open_ : c.block = some (.headers id e dep)) (other : dep ≠ some id) :
     Assemble c .receive id (.continuation (.informational st)) =
       Informational { c with block := none } id e st := by
-  simp [Assemble, open_, Block.stream]
+  simp [Assemble, open_, Block.stream, Block.selfDependent, other]
 
 theorem informational_promise_fails (c : Connection) (id p st : Nat)
     (open_ : c.block = some (.promise id p)) :
     Assemble c .receive id (.continuation (.informational st)) = Fail c .protocolError := by
-  simp [Assemble, open_, Block.stream]
+  simp [Assemble, open_, Block.stream, Block.selfDependent]
 
 /- RFC 9113 sections 5.1 through 5.4. Runs include idle turns, so progress
    is not obtained by excluding stalled executions from the transition system. -/

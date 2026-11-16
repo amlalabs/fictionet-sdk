@@ -1444,6 +1444,32 @@ fn a_stream_opening_with_itself_as_dependency_is_a_connection_error() {
     assert!(matches!(n.error, Some(ErrorCode::ProtocolError)));
 }
 
+#[test]
+fn a_split_self_dependent_block_on_a_live_stream_is_only_a_stream_error() {
+    let mut m = machine::<3>(Role::Server, 2, 10);
+    peer(&mut m, headers(1, false));
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: 1,
+            message: Message::Headers {
+                end_stream: true,
+                priority: Some(Priority {
+                    depends: 1,
+                    exclusive: false,
+                    weight: 16,
+                }),
+                fields: Fields::More,
+            },
+        },
+    );
+    peer(&mut m, continuation(1, Fields::More));
+    peer(&mut m, continuation(1, Fields::End));
+    assert!(m.error.is_none());
+    assert!(matches!(m.state(1), Ok(State::Closed)));
+    assert!(reset_sent(&mut m, 1));
+}
+
 fn head(stream: u32, end_stream: bool, fields: Fields) -> Input {
     Input::Frame {
         stream,

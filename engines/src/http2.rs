@@ -307,7 +307,11 @@ pub enum Wire {
 /// A field block waiting for CONTINUATION frames.
 #[derive(Clone, Copy)]
 enum Block {
-    Headers { stream: u32, end_stream: bool },
+    Headers {
+        stream: u32,
+        end_stream: bool,
+        priority: Option<Priority>,
+    },
     Promise { stream: u32, promised: u32 },
 }
 
@@ -321,9 +325,13 @@ impl Block {
     /// The frame the whole block amounts to.
     fn complete(self, fields: Fields) -> Message {
         match self {
-            Block::Headers { end_stream, .. } => Message::Headers {
+            Block::Headers {
                 end_stream,
-                priority: None,
+                priority,
+                ..
+            } => Message::Headers {
+                end_stream,
+                priority,
                 fields,
             },
             Block::Promise { promised, .. } => Message::PushPromise { promised, fields },
@@ -1190,23 +1198,11 @@ impl<const N: usize> Http2<N> {
     /// connection PROTOCOL_ERROR. The whole block is then one frame.
     fn peer(&mut self, now: Time, input: Input) {
         let Input::Frame { stream, message } = input;
-        let dependent = match &message {
-            Message::Priority(priority)
-            | Message::Headers {
-                priority: Some(priority),
-                ..
-            } => priority.depends == stream,
-            _ => false,
-        };
-        if dependent && self.block.is_none() && stream != 0 {
-            self.protocol_fault(stream);
-            return;
-        }
         match (self.block, message) {
             (Some(block), Message::Continuation { fields }) if block.stream() == stream => {
                 if fields != Fields::More {
                     self.block = None;
-                    self.frame(now, stream, block.complete(fields));
+                    self.whole(now, stream, block.complete(fields));
                 }
             }
             (Some(_), _) | (None, Message::Continuation { .. }) => {
@@ -1216,10 +1212,16 @@ impl<const N: usize> Http2<N> {
                 None,
                 Message::Headers {
                     end_stream,
+                    priority,
                     fields: Fields::More,
-                    ..
                 },
-            ) if stream != 0 => self.block = Some(Block::Headers { stream, end_stream }),
+            ) if stream != 0 => {
+                self.block = Some(Block::Headers {
+                    stream,
+                    end_stream,
+                    priority,
+                })
+            }
             (
                 None,
                 Message::PushPromise {
@@ -1227,7 +1229,26 @@ impl<const N: usize> Http2<N> {
                     fields: Fields::More,
                 },
             ) if stream != 0 => self.block = Some(Block::Promise { stream, promised }),
-            (None, message) => self.frame(now, stream, message),
+            (None, message) => self.whole(now, stream, message),
+        }
+    }
+
+    /// One frame or one whole field block. RFC 9113 section 5.3.1: a stream
+    /// that depends on itself is a stream error, checked once the block is
+    /// whole so that its CONTINUATION frames are still taken.
+    fn whole(&mut self, now: Time, stream: u32, message: Message) {
+        let dependent = match &message {
+            Message::Priority(priority)
+            | Message::Headers {
+                priority: Some(priority),
+                ..
+            } => priority.depends == stream,
+            _ => false,
+        };
+        if dependent && stream != 0 {
+            self.protocol_fault(stream);
+        } else {
+            self.frame(now, stream, message);
         }
     }
 
