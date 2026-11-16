@@ -399,7 +399,7 @@ theorem byte_open {p : Bytes} {k : Usize} {h : parse.Uint parse.Be U32 4#usize}
   have hfeed : (layoutParser TagL).feed h0 (p ++ [b]) = ((layoutParser TagL).byte h b, []) := by
     rw [Parser.feed_append_eq _ p [b] ht.feed]
     simp [Parser.feed, CodecInputProofs.feed, ht.open_]
-  have hn := next_open TagL hR (p ++ [b]) _ hfeed hw
+  have hn := next_open TagL hR.reads_from (p ++ [b]) _ hfeed hw
   refine ⟨k', hstep _ (Or.inl (settle_tag_none k' _ hn)), hfeed, hw, ?_⟩
   simp [hk', ht.count]
 
@@ -646,7 +646,7 @@ theorem disconnect_reason_reads (s : DRP) (hs : ssh.DisconnectReason.Insts.Ficti
     · intro t t' v ht hn
       exfalso
       rcases ht with ⟨p, k, h, rfl, hT⟩ | ⟨hout, hmore⟩
-      · rw [next_tag k h (next_open TagL hR p h hT.feed hT.open_)] at hn
+      · rw [next_tag k h (next_open TagL hR.reads_from p h hT.feed hT.open_)] at hn
         simp at hn
       · obtain ⟨o, ho⟩ := Option.isSome_iff_exists.mp hout
         rw [next_done t o ho] at hn
