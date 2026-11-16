@@ -178,14 +178,12 @@ impl<const PORTS: usize, const ROUTES: usize, const WINDOWS: usize> Config<PORTS
     }
 
     /// Marks `port` as leading outside the world. It changes nothing the
-    /// network does: it names the ports a world's claims are about. Marking
-    /// a port again changes nothing. Refused when the port is not attached.
+    /// network does: it names the ports a world's claims are about. Each
+    /// mark is kept, in order, as the spec's list of gateways is. Refused
+    /// when the port is not attached or `PORTS` marks are taken.
     pub fn mark_gateway(&mut self, port: usize) -> bool {
         if !self.attached(port) {
             return false;
-        }
-        if self.is_gateway(port) {
-            return true;
         }
         match self.gateways.insert(port, ()) {
             Ok(_) => true,
