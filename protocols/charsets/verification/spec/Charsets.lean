@@ -35,8 +35,12 @@ each names its sources and their SHA-256.
 | X.690 8.23.5; ISO/IEC 2022 7.3, 8.3 to 8.5, 14 | reading the octets: designations, shifts, control sets | `Iso2022.read`, `Iso2022.Ber` |
 | ISO-IR 103, T.61 4.1.3.1 and Annex B; ISO-IR 156, ISO/IEC 6937 8.3 | combining characters | `Iso2022.combining` |
 | ISO/IEC 6429 5.4; T.61 4.2.3.1 c) | control sequences | `Iso2022.csiSyntax`, `Iso2022.teletexCsiSyntax` |
+| ISO/IEC 6429 5.4.2, 5.4.3, 8.3; T.61 3.3.3.4 | the control function and parameter values a control sequence represents | `Iso2022.csiDefault`, `Iso2022.csiDefault_agrees`, `Iso2022.csiMeaning` |
+| X.680 3.8.1, 3.8.2, 41; ISO/IEC 6429 4.2.24, 4.2.25 | spellings of one control function are one character | `Iso2022.Character`, `Iso2022.Elem.character`, `Iso2022.Elem.Same`, `Iso2022.Elem.same_equivalence`, `Iso2022.SameString`, `Iso2022.sameString_equivalence` |
+| X.680 51.5.4 | a control function counts as one character in every spelling | `Iso2022.SameString.length_eq` |
 | X.690 11.4, 7.4 | the one DER coding | `Iso2022.derCoding`, `Iso2022.Der`, `Iso2022.read_derCoding`, `Iso2022.held_sound`, `Iso2022.teletex_der_reads` |
 | X.690 8.23.5, 11.4 | whether octets are contents is decidable | `Iso2022.IsBer`, `Iso2022.IsDer`, `Iso2022.isBer_iff`, `Iso2022.isDer_iff` |
+| X.690 7.4, 11.4; ISO/IEC 6429 5.4.2; T.61 3.3.3.4, 4.2.3.1 c) | no clause fixes the parameter string: one coding per spelling, one per string without control sequences, two for SHS | `Iso2022.Der.coding_unique`, `Iso2022.Der.value_unique`, `Iso2022.Der.coding_eq_iff`, `Iso2022.Der.unique_of_plain`, `Iso2022.derStep_same`, `Iso2022.derCoding_same`, `Iso2022.teletex_shs_spellings` |
 
 Preparation is not idempotent in general (`prepare_twice_differs`). It is on
 ISO 646 strings (`prepare_ascii_idempotent`).
