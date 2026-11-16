@@ -1,6 +1,92 @@
 module
 public import Mathlib.Tactic
+public import SshProtoSpec
 @[expose] public section
+
+/-!
+## Mandatory requirements
+
+This is the server role described below. Names without a namespace are in
+`SshSpec`; names beginning `Ssh.` are the imported protocol adapter contract.
+The adapter's wire duties are listed separately so that an engine transition
+is not mistaken for a proof of parsing, encryption, entropy or external policy.
+The protocol table gives each underlying wire requirement in detail.
+
+| RFC section | Mandatory requirement | Existing definition |
+| --- | --- | --- |
+| 4253 4.2 | Send the prescribed 2.0 identification once | `Config.Valid`, `EngineStep.identify`, `ConformingRun` |
+| 4253 4.2 | Preamble lines do not start SSH- | `EngineStep.preamble` |
+| 4253 4.2 | Identification has CR LF, no null, printable version/software without whitespace or minus | `Codec.identificationValid`, `Ssh.Ident.SendValid`, `Ssh.identLine` |
+| 4253 6, 6.4 | Initially use no compression, encryption or MAC, with zero MAC length | `initial`, `Ssh.EpochState.initial`, `Ssh.MacAlg.len` |
+| 4253 6 | At least four padding bytes and enforced block/eight-byte alignment | `Ssh.SendPacket`, `Ssh.RecvPacketForm` |
+| 4253 6.1 | Accept payloads through 32768 bytes and total packets through 35000 bytes | `Codec`, `Config.Valid`, `Ssh.RecvLimits`, `Ssh.RecvDirectionComplete` |
+| 4253 6.2 | Compression and its selection are independent in each direction; support none | `negotiate`, `Algorithms.Valid`, `receiveNewkeys`, `sentEffects`, `Ssh.CompressOk` |
+| 4253 6.3 | Encrypt all packet fields before the MAC; cipher state and selection are independent per direction | `negotiate`, `receiveNewkeys`, `sentEffects`, `Ssh.DirectionWire` |
+| 4253 6.3 | Support 3des-cbc and use outer chaining | `Algorithms.Valid`, `Ssh.CipherAlg.cipher`, `Ssh.des3Enc` |
+| 4253 6.4 | MAC state and selection are independent per direction; transmit MAC unencrypted at packet end | `negotiate`, `deriveMaterial`, `Ssh.DirectionWire`, `Ssh.wireOf` |
+| 4253 6.4 | Support hmac-sha1 | `Algorithms.Valid` |
+| 4253 6.5, 8.1, 8.2 | Support group1-sha1 and group14-sha1 | `Algorithms.Valid`, `groupPrime` |
+| 4253 6.6 | Support ssh-dss; know key type and use the matching signature identifier | `Algorithms.Valid`, `Config.hostKey`, `Crypto.sign`, `Ssh.SignatureVerifies` |
+| 4253 7, 7.1 | Process the correct optimistic guess; silently discard exactly the next packet for a wrong guess | `wrongGuess`, `receiveKexinit`, `receive` |
+| 4253 7, 7.1 | Run the correct exchange after a discarded guess | `receiveDh`, `EngineStep.flushTransport`, `ConformingRun` |
+| 4253 7.1 | Nonempty algorithm lists contain valid names in preference order; first is the guess | `offerValid`, `Codec.messageSendValid`, `Ssh.KexInit.SendValid`, `negotiate` |
+| 4253 7.1 | Generate a random cookie | `Crypto.cookie`, `Config.Valid`, `freshOffer` |
+| 4253 7.1 | Choose the first suitable common client key exchange and host key; disconnect on failure | `negotiate`, `receiveKexinit`, `offerValid` |
+| 4253 7.1 | Choose first common client cipher, MAC and compression separately for both directions; disconnect on failure | `firstCommon`, `negotiate`, `receiveKexinit` |
+| 4253 7.1 | first_kex_packet_follows states whether a guessed packet follows | `freshOffer`, `wrongGuess`, `receiveKexinit` |
+| 4253 7.1 | From own KEXINIT to NEWKEYS send only allowed transport, negotiation and exchange messages | `duringKex`, `transportSendAllowed`, `EngineStep.flushTransport`, `maySendService` |
+| 4253 7.1 | Do not send service request/accept or another KEXINIT in that interval | `duringKex`, `transportSendAllowed` |
+| 4253 7.1 | Continue receiving in-flight service messages before the peer KEXINIT during rekey | `mayReceiveService`, `receive`, `process` |
+| 4253 7.2 | Use the exchange hash for the specified K/H/letter/session-id key derivation | `Crypto.sha1`, `deriveKey`, `deriveMaterial` |
+| 4253 7.2 | Take key bytes from hash beginning; extend long keys | `deriveKey`, `extendKey` |
+| 4253 7.3 | Switch send keys after sending NEWKEYS, receive keys after receiving it | `emit`, `sentEffects`, `receiveNewkeys` |
+| 4253 8 | Do not send or accept DH values outside 1 through p-1 | `receiveDh`, `Crypto.exponent`, `Config.Valid` |
+| 4253 8 | Apply the signature to H, not its unhashed input | `receiveDh`, `exchangeFields`, `Crypto.sign` |
+| 4253 9 | Respond to a new KEXINIT, preserve the server role | `receiveKexinit`, `beginExchange`, `ConformingRun` |
+| 4253 10 | Reject unsupported/forbidden services by disconnecting; otherwise send SERVICE_ACCEPT | `process`, `flushService`, `ConformingRun` |
+| 4253 11.1 | Process DISCONNECT and accept/send no further protocol data | `receive`, `stop`, `disconnect`, `EngineStep` |
+| 4253 11.2 | Understand and ignore IGNORE after identification | `receive` |
+| 4253 11.3 | Understand DEBUG | `receive` |
+| 4253 11.4 | Unrecognized messages receive FIFO UNIMPLEMENTED replies and are otherwise ignored | `process`, `receive`, `flushTransport`, `ConformingRun` |
+| 4252 4, 5.2 | Never advertise none; accept it exactly when no authentication is needed | `canContinue`, `authenticate`, `authComplete` |
+| 4252 5 | Requests use the prescribed fields | `Message.userauthRequest`, `Ssh.decodeMsg`, `Ssh.encodeMsg` |
+| 4252 5 | Check user/service every request, reset accumulated state when either changes | `authenticate` |
+| 4252 5 | Do not accept nonexistent users or services | `authenticate`, `Config.accounts`, `Config.serviceAvailable` |
+| 4252 5 | New requests abandon prior continuation | `authenticate`, `authReply` |
+| 4252 5.1 | Rejections get FAILURE, acceptance gets SUCCESS; partial flag exactly records method success | `authResult`, `authReply`, `flushService`, `ConformingRun` |
+| 4252 5.1 | Complete/acknowledge a failed request before processing the next; do not fail an aborted method | `processEnabled`, `authReply`, `sentEffects`, `authenticate` |
+| 4252 5.1 | Send SUCCESS only once; pass later non-authentication messages to the selected service | `process`, `sentEffects`, `activeService` |
+| 4252 6 | Disconnect for numbers 80 and higher before authentication completion | `process`, `connectionMessage` |
+| 4252 7 | Support publickey; check authorized key and valid signature, succeed exactly when both pass | `authenticate`, `authResult`, `Account.publicKeys`, `Crypto.verify` |
+| 4252 7 | Reject unsupported algorithms; answer unsigned probes with FAILURE or matching PK_OK | `authenticate`, `Config.authAlgorithms` |
+| 4252 7 | Signed request returns SUCCESS if complete or FAILURE with the correct partial flag | `authenticate`, `authResult`, `ConformingRun` |
+| 4252 8 | Convert received UTF-8 passwords to local password encoding | `Config.normalizePassword`, `authenticate` |
+| 4252 8 | Do not authenticate using an expired password | `authenticate` |
+| 4252 9 | Verify host key belongs to named host, user login permission and signature | `authenticate`, `Config.hostKeyBelongs`, `Config.hostLoginAllowed`, `Crypto.verify` |
+| 4254 4 | Respond to global requests appropriately, in request order | `answerGlobal`, `forwardResult`, `flushService`, `ConformingRun` |
+| 4254 4 | Reply in order within each channel | `answerRequest`, `closeChannel`, `State.requestsIn` |
+| 4254 5.1 | Unknown channel type fails with reason three | `receiveOpen` |
+| 4254 5.2 | Support windows through 2^32-1, never increase above it | `windowLimit`, `receiveChannel`, `EngineStep.grantWindow` |
+| 4254 5.2 | Advertised maximum fits receive transport; generated data fits send transport | `Config.Valid`, `Codec.channelAdvertisementFits`, `EngineStep.sendData`, `EngineStep.splitData` |
+| 4254 5.3 | Return CLOSE on receiving CLOSE unless already sent | `receiveClose`, `closeChannel`, `flushService`, `ConformingRun` |
+| 4254 6.2 | Ignore zero terminal dimensions | `dimension`, `applyRequest`, `Notice.terminal` |
+| 4254 6.3.1 | X11 cookie is hexadecimal | `Codec.messageSendValid`, `Ssh.ChanReq.SendValid` |
+| 4254 6.3.2 | Reject X11 opens without requested forwarding | `incomingOpenAllowed`, `receiveOpen` |
+| 4254 6.5 | Prevent execution of unauthorized commands | `answerRequest`, `Config.authorizeRequest` |
+| 4254 7.2 | Reject forwarded-tcpip opens without requested forwarding for that port | `incomingOpenAllowed`, `receiveOpen` |
+
+RFC 4251 sections 5-6's boolean, mpint, name-list and identifier duties
+belong to the adapter: `Ssh.pBool`, `Ssh.encBool`, `Ssh.pMpint`,
+`Ssh.encMpint`, `Ssh.pNameList`, `Ssh.validAlgName`. They are enumerated
+in the protocol table, including every prohibited encoding. Client-only
+preamble handling, 1.99 recognition, authentication request scheduling and
+password encoding are outside this server's role. Both defined DH methods
+use explicit server authentication. IANA registration/assignment procedures
+and ownership of private naming domains are outside endpoint behavior.
+Cryptographic randomness and standards conformance of `Crypto`/`Codec`,
+account normalization and policy checks are external service duties as
+described in the existing interface; `Config.Valid` alone does not prove them.
+-/
 
 namespace SshSpec
 
@@ -17,7 +103,7 @@ notifications for the application. `Transition` is the complete engine relation;
 returns `refused`, not a peer protocol error. Queue insertion commits a send; the
 adapter drains in order.
 
-The protocol adapter implements protocols/ssh/verification/spec/Spec.lean: Ssh.Ident,
+The protocol adapter implements SshProtoSpec: Ssh.Ident,
 Ssh.KexInit, Ssh.Msg, Ssh.AuthMethod, Ssh.GlobalReq, Ssh.ChanType and Ssh.ChanReq
 correspond to the local types documented below. All message fields are retained.
 Identification parsing, message numbers, byte encodings, frame validation, compression
@@ -1841,5 +1927,116 @@ def ConformingRun (c : Config) (states : Nat → State) (inputs : Nat → Input)
   Run c states inputs observations ∧
   ∀ w start, (∀ after, ∃ n, start ≤ n ∧ after ≤ n ∧ workEnabled c (states n) w) →
     ∃ n, start ≤ n ∧ workOf (inputs n) = some w
+
+/-! ## RFC examples and rejection checks
+
+Wire examples are checked by the imported `SshProtoSpec`. These checks
+exercise their engine-facing values and the state rules that accompany them.
+-/
+
+example : dimension 0 0 = none ∧ dimension 80 640 = some (true, 80) ∧
+    dimension 0 640 = some (false, 640) := by decide
+example : firstCommon [name "3des-cbc", name "aes128-cbc"]
+      [name "aes128-cbc", name "3des-cbc"] = some (name "3des-cbc") ∧
+    firstCommon [name "3des-cbc"] [name "aes128-cbc"] = none := by decide
+
+namespace RfcExamples
+
+/-- RFCs 4252, 4253 and 4254 section 3 supply foo and bar as channel data.
+The channel numbers and windows are fixtures, not RFC example values. -/
+private def dataChannel : Channel :=
+  { localId := 4, peer := 7, kind := .session, localSession := false,
+    confirmed := true, sendWindow := 6, receiveWindow := 6, peerMax := 3, ownMax := 3 }
+
+private def dataState : State :=
+  { accounts := fun _ => none, channels := [dataChannel] }
+
+example : (sendData dataState dataChannel none (name "foo")).ready =
+      [.channelData 7 (name "foo")] ∧
+    (sendData dataState dataChannel none (name "bar")).ready =
+      [.channelData 7 (name "bar")] := by decide
+
+example : (receiveData dataState dataChannel none (name "foo")).channels.map
+      (fun ch => (ch.receiveWindow, ch.buffered)) = [(3, [(none, name "foo")])] ∧
+    (receiveData dataState dataChannel (some 1) (name "bar")).channels.map
+      (fun ch => (ch.receiveWindow, ch.buffered)) = [(3, [(some 1, name "bar")])] := by decide
+
+/-- Oversized channel data closes the connection; zero window never grows
+because received bytes arrived. -/
+example : (receiveData dataState dataChannel none (name "four")).closed = true ∧
+    (receiveData { dataState with channels := [{ dataChannel with receiveWindow := 0 }] }
+      { dataChannel with receiveWindow := 0 }
+      none (name "foo")).channels.map (fun ch => (ch.receiveWindow, ch.buffered)) =
+      [(0, [])] := by decide
+
+/-- RFC 4253 sections 4.2 and 11.1: reject an invalid identification,
+drain the close notification, then remain closed with empty transport drains. -/
+private def rejectionStates (c : Config) : Nat → State
+  | 0 => initial c
+  | 1 => disconnect (initial c) 8
+  | _ + 2 => { disconnect (initial c) 8 with output := [] }
+
+private def rejectionInputs : Nat → Input
+  | 0 => .invalidIdentification
+  | _ + 1 => .drainTransport
+
+private def rejectionObservations (c : Config) (n : Nat) : Observation :=
+  observe (rejectionStates c n) (rejectionInputs n)
+
+example (c : Config) (valid : c.Valid) :
+    Run c (rejectionStates c) rejectionInputs (rejectionObservations c) := by
+  refine ⟨rfl, ?_⟩
+  intro n
+  rcases n with _ | n
+  · exact Transition.step _ _ _ valid (EngineStep.invalidIdentification _ rfl)
+  rcases n with _ | n
+  · exact Transition.step _ _ _ valid (EngineStep.drainTransport _ .close [] rfl)
+  · exact Transition.emptyTransport _ valid rfl
+
+example (c : Config) (valid : c.Valid) :
+    ConformingRun c (rejectionStates c) rejectionInputs (rejectionObservations c) := by
+  refine ⟨⟨rfl, ?_⟩, ?_⟩
+  · intro n
+    rcases n with _ | n
+    · exact Transition.step _ _ _ valid (EngineStep.invalidIdentification _ rfl)
+    rcases n with _ | n
+    · exact Transition.step _ _ _ valid (EngineStep.drainTransport _ .close [] rfl)
+    · exact Transition.emptyTransport _ valid rfl
+  · intro w start recurring
+    obtain ⟨n, _, later, enabled⟩ := recurring 2
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le later
+    rw [Nat.add_comm 2 k] at enabled
+    simp only [rejectionStates] at enabled
+    rcases enabled with ⟨_, i, t, work, step⟩
+    cases step <;> simp_all [rejectionStates, initial, disconnect, stop, channel, workOf]
+
+/-- A purported run that identifies again after closure violates the engine
+relation, even though its earlier rejection and drain are unchanged. -/
+private def resumedInputs (n : Nat) : Input := if n = 2 then .identify else rejectionInputs n
+
+example (c : Config) :
+    ¬ Run c (rejectionStates c) resumedInputs
+      (fun n => observe (rejectionStates c n) (resumedInputs n)) := by
+  intro run
+  have bad := run.2 2
+  change Transition c (rejectionStates c 2) .identify .none (rejectionStates c 3) at bad
+  have impossible (s t : State) (o : Observation) (closed : s.closed = true)
+      (transition : Transition c s .identify o t) : False := by
+    cases transition
+    case step =>
+      rename_i step
+      cases step
+      simp_all
+    case refused =>
+      have application : applicationCommand .identify = true := by assumption
+      simp [applicationCommand] at application
+    case silentFailure =>
+      have input : (∃ p, Input.identify = .receive p) ∨ Input.identify = .process ∨
+          (∃ r, Input.identify = .transportError r) ∨ Input.identify = .invalidIdentification := by
+        assumption
+      simp at input
+  exact impossible _ _ _ rfl bad
+
+end RfcExamples
 
 end SshSpec
