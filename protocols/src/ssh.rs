@@ -316,14 +316,16 @@ macro_rules! string_type {
                     return Err(Error::Length);
                 }
                 let mut state = ContentState::new(Content::$kind);
-                let mut result = Ok(());
-                for &byte in data {
-                    if result.is_ok() {
-                        state.step(Time(0), &mut Piece::new([byte]));
-                        result = state.result;
-                    }
+                let mut at = 0usize;
+                while at < data.len() && state.result.is_ok() {
+                    let byte = data.get(at).copied();
+                    state.result = match byte {
+                        Some(byte) => state.advance_byte(byte),
+                        None => Err(Flaw::Short.into()),
+                    };
+                    at = at.saturating_add(1);
                 }
-                result?;
+                state.result?;
                 state.finish()?;
                 let length = u32::try_from(data.len()).map_err(|_| Error::Length)?;
                 Ok(PutOctets {
@@ -344,15 +346,13 @@ macro_rules! string_type {
                     span_at(at, 4),
                     Value::Number(value.len() as u128),
                 );
-                let content = match value.of(bytes) {
-                    Some(data) => Value::Bytes(data),
-                    None => Value::Missing,
+                let span = span_at(at.saturating_add(4), value.len());
+                let place = Place {
+                    input: bytes,
+                    fed: 0,
+                    at: span,
                 };
-                view.field(
-                    Name::Is("data"),
-                    span_at(at.saturating_add(4), value.len()),
-                    content,
-                );
+                view.field(Name::Is("data"), span, place.bytes(*value));
                 view.close();
             }
         }
@@ -640,10 +640,16 @@ impl Parse for ReadPacket {
             span_at(start.saturating_add(4), 1),
             Value::Number(found.padding.len() as u128),
         );
-        for (name, span) in [("payload", found.payload), ("padding", found.padding)] {
-            let span = span_at(start.saturating_add(span.start), span.len());
-            view.field(Name::Is(name), span, place.bytes(span));
-        }
+        let payload = span_at(
+            start.saturating_add(found.payload.start),
+            found.payload.len(),
+        );
+        view.field(Name::Is("payload"), payload, place.bytes(payload));
+        let padding = span_at(
+            start.saturating_add(found.padding.start),
+            found.padding.len(),
+        );
+        view.field(Name::Is("padding"), padding, place.bytes(padding));
         view.close();
     }
 }
@@ -698,10 +704,25 @@ pub struct Lines {
 }
 
 fn version_part(bytes: &[u8]) -> bool {
-    !bytes.is_empty()
-        && bytes
-            .iter()
-            .all(|&byte| byte >= 0x21 && byte <= 0x7e && byte != b'-')
+    let mut at = 0usize;
+    let mut valid = !bytes.is_empty();
+    while at < bytes.len() && valid {
+        let byte = bytes.get(at).copied();
+        valid = matches!(byte, Some(0x21..=0x7e)) && byte != Some(b'-');
+        at = at.saturating_add(1);
+    }
+    valid
+}
+
+fn line_text(bytes: &[u8]) -> bool {
+    let mut at = 0usize;
+    let mut valid = true;
+    while at < bytes.len() && valid {
+        let byte = bytes.get(at).copied();
+        valid = !matches!(byte, None | Some(0 | b'\r' | b'\n'));
+        at = at.saturating_add(1);
+    }
+    valid
 }
 
 impl Default for Lines {
@@ -726,57 +747,59 @@ impl Lines {
     }
 
     pub fn emitter<'a>(value: &Line, input: &'a [u8]) -> Result<PutLine<'a>, Error> {
-        let parts = match value {
-            Line::Banner(text) => {
-                let text = text.of(input).ok_or(Flaw::Short)?;
+        let (protocol, software, comments, prefix_len, separator_len, space_len, skip) = match value
+        {
+            Line::Banner(span) => {
+                let text = span.of(input).ok_or(Flaw::Short)?;
                 if text.starts_with(b"SSH-")
                     || text.len().saturating_add(1) > MAX_BANNER_LINE
-                    || text.iter().any(|byte| matches!(byte, 0 | b'\r' | b'\n'))
+                    || !line_text(text)
                 {
                     return Err(Error::Line);
                 }
-                let ending: &[u8] = if text.len().saturating_add(2) > MAX_BANNER_LINE {
-                    b"\n"
-                } else {
-                    b"\r\n"
-                };
-                [text, b"", b"", b"", b"", b"", ending]
+                let skip = usize::from(text.len().saturating_add(2) > MAX_BANNER_LINE);
+                (*span, Span::EMPTY, Span::EMPTY, 0, 0, 0, skip)
             }
             Line::Version(id) => {
                 let proto = id.protocol.of(input).ok_or(Flaw::Short)?;
                 let software = id.software.of(input).ok_or(Flaw::Short)?;
-                if !matches!(proto, b"2.0" | b"1.99") || !version_part(software) {
+                if !(proto == b"2.0" || proto == b"1.99") || !version_part(software) {
                     return Err(Error::Version);
                 }
-                let (space, comments): (&[u8], &[u8]) = match id.comments {
-                    Some(text) => (b" ", text.of(input).ok_or(Flaw::Short)?),
-                    None => (b"", b""),
+                let span = match id.comments {
+                    Some(span) => span,
+                    None => Span::EMPTY,
                 };
-                if comments
-                    .iter()
-                    .any(|byte| matches!(byte, 0 | b'\r' | b'\n'))
-                {
+                let comments = span.of(input).ok_or(Flaw::Short)?;
+                if !line_text(comments) {
                     return Err(Error::Version);
                 }
-                let mut parts: [&[u8]; 7] =
-                    [b"SSH-", proto, b"-", software, space, comments, b"\r\n"];
-                let size = parts
-                    .iter()
-                    .fold(0usize, |n, part| n.saturating_add(part.len()));
-                if size > MAX_VERSION_LINE {
-                    if size.saturating_sub(1) > MAX_VERSION_LINE {
-                        return Err(Error::Length);
-                    }
-                    if let Some(ending) = parts.last_mut() {
-                        *ending = b"\n";
-                    }
+                let space_len = usize::from(id.comments.is_some());
+                let size = 4usize
+                    .saturating_add(proto.len())
+                    .saturating_add(1)
+                    .saturating_add(software.len())
+                    .saturating_add(space_len)
+                    .saturating_add(comments.len())
+                    .saturating_add(2);
+                if size.saturating_sub(1) > MAX_VERSION_LINE {
+                    return Err(Error::Length);
                 }
-                parts
+                let skip = usize::from(size > MAX_VERSION_LINE);
+                (id.protocol, id.software, span, 4, 1, space_len, skip)
             }
         };
         Ok(PutLine {
-            parts: parts.map(|bytes| PutBytes::new(bytes)),
+            input,
+            protocol,
+            software,
+            comments,
+            prefix_len,
+            separator_len,
+            space_len,
+            skip,
             at: 0,
+            offset: 0,
         })
     }
 }
@@ -915,45 +938,201 @@ impl Parse for Lines {
             Line::Banner(span) => {
                 let at = span_at(place.at.start.saturating_add(span.start), span.len());
                 view.field(Name::Is("banner"), at, place.bytes(at));
+                view.close();
             }
             Line::Version(id) => {
-                for (name, span) in [
-                    ("protocol", Some(id.protocol)),
-                    ("software", Some(id.software)),
-                    ("comments", id.comments),
-                ] {
-                    if let Some(span) = span {
-                        let at = span_at(place.at.start.saturating_add(span.start), span.len());
-                        view.field(Name::Is(name), at, place.bytes(at));
+                let protocol = span_at(
+                    place.at.start.saturating_add(id.protocol.start),
+                    id.protocol.len(),
+                );
+                let software = span_at(
+                    place.at.start.saturating_add(id.software.start),
+                    id.software.len(),
+                );
+                match id.comments {
+                    Some(span) => {
+                        let comments =
+                            span_at(place.at.start.saturating_add(span.start), span.len());
+                        view.field(Name::Is("protocol"), protocol, place.bytes(protocol));
+                        view.field(Name::Is("software"), software, place.bytes(software));
+                        view.field(Name::Is("comments"), comments, place.bytes(comments));
+                        view.close();
+                    }
+                    None => {
+                        view.field(Name::Is("protocol"), protocol, place.bytes(protocol));
+                        view.field(Name::Is("software"), software, place.bytes(software));
+                        view.close();
                     }
                 }
             }
         }
-        view.close();
     }
 }
 
 pub struct PutLine<'a> {
-    parts: [PutBytes<'a>; 7],
+    input: &'a [u8],
+    protocol: Span,
+    software: Span,
+    comments: Span,
+    prefix_len: usize,
+    separator_len: usize,
+    space_len: usize,
+    skip: usize,
     at: usize,
+    offset: usize,
 }
 
 impl Emit for PutLine<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut used = 0usize;
         let mut stopped = false;
-        while self.at < self.parts.len() && !stopped {
-            if let Some(part) = self.parts.get_mut(self.at) {
-                let (count, done) = part.emit(room(out, used));
-                used = used.saturating_add(count);
-                if done {
-                    self.at = self.at.saturating_add(1);
+        while self.at < 7 && !stopped {
+            let (span, literal) = match self.at {
+                0 => (
+                    Span {
+                        start: 0,
+                        end: self.prefix_len,
+                    },
+                    true,
+                ),
+                1 => (self.protocol, false),
+                2 => (
+                    Span {
+                        start: 4,
+                        end: 4usize.saturating_add(self.separator_len),
+                    },
+                    true,
+                ),
+                3 => (self.software, false),
+                4 => (
+                    Span {
+                        start: 5,
+                        end: 5usize.saturating_add(self.space_len),
+                    },
+                    true,
+                ),
+                5 => (self.comments, false),
+                _ => (
+                    Span {
+                        start: 6usize.saturating_add(self.skip),
+                        end: 8,
+                    },
+                    true,
+                ),
+            };
+            let remaining = Span {
+                start: span.start.saturating_add(self.offset),
+                end: span.end,
+            };
+            let (count, done) = if literal {
+                match remaining.of(b"SSH-- \r\n") {
+                    Some(bytes) => PutBytes::new(bytes).emit(room(out, used)),
+                    None => (0, true),
+                }
+            } else {
+                match remaining.of(self.input) {
+                    Some(bytes) => PutBytes::new(bytes).emit(room(out, used)),
+                    None => (0, true),
+                }
+            };
+            used = used.saturating_add(count);
+            if done {
+                self.at = self.at.saturating_add(1);
+                self.offset = 0;
+            } else {
+                self.offset = self.offset.saturating_add(count);
+                stopped = true;
+            }
+        }
+        (used, self.at >= 7)
+    }
+}
+
+impl ContentState {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
+        match self.kind {
+            Content::Binary => {}
+            Content::Utf8 => {
+                if self.continuation > 0 {
+                    if !(self.low..=self.high).contains(&byte) {
+                        return Err(Error::Utf8);
+                    }
+                    self.continuation = self.continuation.saturating_sub(1);
+                    self.low = 0x80;
+                    self.high = 0xbf;
                 } else {
-                    stopped = true;
+                    let (left, low, high) = match byte {
+                        0..=0x7f => (0, 0x80, 0xbf),
+                        0xc2..=0xdf => (1, 0x80, 0xbf),
+                        0xe0 => (2, 0xa0, 0xbf),
+                        0xe1..=0xec | 0xee..=0xef => (2, 0x80, 0xbf),
+                        0xed => (2, 0x80, 0x9f),
+                        0xf0 => (3, 0x90, 0xbf),
+                        0xf1..=0xf3 => (3, 0x80, 0xbf),
+                        0xf4 => (3, 0x80, 0x8f),
+                        _ => return Err(Error::Utf8),
+                    };
+                    self.continuation = left;
+                    self.low = low;
+                    self.high = high;
+                }
+            }
+            Content::Name | Content::Names | Content::Language | Content::Languages => {
+                if byte == b',' && matches!(self.kind, Content::Names | Content::Languages) {
+                    self.finish_name()?;
+                    self.name_len = 0;
+                    self.at = false;
+                    self.subtag = false;
+                    self.part_len = 0;
+                } else {
+                    if !(0x21..=0x7e).contains(&byte) || byte == b',' {
+                        return Err(Error::Name);
+                    }
+                    if matches!(self.kind, Content::Language | Content::Languages) {
+                        if byte == b'-' {
+                            if self.part_len == 0 {
+                                return Err(Error::Name);
+                            }
+                            self.part_len = 0;
+                            self.subtag = true;
+                        } else {
+                            if !(byte.is_ascii_alphabetic()
+                                || (self.subtag && byte.is_ascii_digit()))
+                            {
+                                return Err(Error::Name);
+                            }
+                            self.part_len = self.part_len.saturating_add(1);
+                            if self.part_len > 8 {
+                                return Err(Error::Name);
+                            }
+                        }
+                    } else if byte == b'@' {
+                        if self.at || self.name_len == 0 {
+                            return Err(Error::Name);
+                        }
+                        self.at = true;
+                    }
+                    self.name_len = self.name_len.checked_add(1).ok_or(Error::Length)?;
+                    if matches!(self.kind, Content::Name | Content::Names)
+                        && self.name_len > MAX_NAME
+                    {
+                        return Err(Error::Name);
+                    }
+                }
+            }
+            Content::Mpint => {
+                if self.count == 0 {
+                    self.first = byte;
+                } else if self.count == 1
+                    && ((self.first == 0 && byte < 0x80) || (self.first == 0xff && byte >= 0x80))
+                {
+                    return Err(Error::Mpint);
                 }
             }
         }
-        (used, self.at >= self.parts.len())
+        self.last = byte;
+        self.count = self.count.checked_add(1).ok_or(Error::Length)?;
+        Ok(())
     }
 }
 
@@ -964,93 +1143,7 @@ impl SM<u8> for ContentState {
             let Some(byte) = inputs.next() else {
                 break;
             };
-            self.result = (|| {
-                match self.kind {
-                    Content::Binary => {}
-                    Content::Utf8 => {
-                        if self.continuation > 0 {
-                            if !(self.low..=self.high).contains(&byte) {
-                                return Err(Error::Utf8);
-                            }
-                            self.continuation = self.continuation.saturating_sub(1);
-                            self.low = 0x80;
-                            self.high = 0xbf;
-                        } else {
-                            let (left, low, high) = match byte {
-                                0..=0x7f => (0, 0x80, 0xbf),
-                                0xc2..=0xdf => (1, 0x80, 0xbf),
-                                0xe0 => (2, 0xa0, 0xbf),
-                                0xe1..=0xec | 0xee..=0xef => (2, 0x80, 0xbf),
-                                0xed => (2, 0x80, 0x9f),
-                                0xf0 => (3, 0x90, 0xbf),
-                                0xf1..=0xf3 => (3, 0x80, 0xbf),
-                                0xf4 => (3, 0x80, 0x8f),
-                                _ => return Err(Error::Utf8),
-                            };
-                            self.continuation = left;
-                            self.low = low;
-                            self.high = high;
-                        }
-                    }
-                    Content::Name | Content::Names | Content::Language | Content::Languages => {
-                        if byte == b',' && matches!(self.kind, Content::Names | Content::Languages)
-                        {
-                            self.finish_name()?;
-                            self.name_len = 0;
-                            self.at = false;
-                            self.subtag = false;
-                            self.part_len = 0;
-                        } else {
-                            if !(0x21..=0x7e).contains(&byte) || byte == b',' {
-                                return Err(Error::Name);
-                            }
-                            if matches!(self.kind, Content::Language | Content::Languages) {
-                                if byte == b'-' {
-                                    if self.part_len == 0 {
-                                        return Err(Error::Name);
-                                    }
-                                    self.part_len = 0;
-                                    self.subtag = true;
-                                } else {
-                                    if !(byte.is_ascii_alphabetic()
-                                        || (self.subtag && byte.is_ascii_digit()))
-                                    {
-                                        return Err(Error::Name);
-                                    }
-                                    self.part_len = self.part_len.saturating_add(1);
-                                    if self.part_len > 8 {
-                                        return Err(Error::Name);
-                                    }
-                                }
-                            } else if byte == b'@' {
-                                if self.at || self.name_len == 0 {
-                                    return Err(Error::Name);
-                                }
-                                self.at = true;
-                            }
-                            self.name_len = self.name_len.checked_add(1).ok_or(Error::Length)?;
-                            if matches!(self.kind, Content::Name | Content::Names)
-                                && self.name_len > MAX_NAME
-                            {
-                                return Err(Error::Name);
-                            }
-                        }
-                    }
-                    Content::Mpint => {
-                        if self.count == 0 {
-                            self.first = byte;
-                        } else if self.count == 1
-                            && ((self.first == 0 && byte < 0x80)
-                                || (self.first == 0xff && byte >= 0x80))
-                        {
-                            return Err(Error::Mpint);
-                        }
-                    }
-                }
-                self.last = byte;
-                self.count = self.count.checked_add(1).ok_or(Error::Length)?;
-                Ok(())
-            })();
+            self.result = self.advance_byte(byte);
             did = true;
         }
         if did { Some(now) } else { None }
