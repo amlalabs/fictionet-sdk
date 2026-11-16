@@ -10,8 +10,9 @@ This file states, independently of any implementation:
   with each recognized extension decoded into its section 4.2 type;
 * which inputs a parser must reject, which it may reject (and with which
   `Rejection`), and which it must accept;
-* what an encoder must produce, and which rules a certificate issuer must
-  follow (every MUST and MUST NOT of sections 4.1 and 4.2).
+* what an encoder must produce, and the issuer obligations formalized
+  below. The unresolved dependencies listed below prevent treating this
+  file as a complete conformance specification yet.
 
 Where the RFC leaves a choice, the choice is stated as a set of allowed
 outcomes (`Choice`; the `Recognition` record of which extensions, name
@@ -64,7 +65,10 @@ section 4.1.2.5); the usage restrictions of sections 4.2.1.3, 4.2.1.9 and
 and when a later certificate must be rejected under it (section 4.2.1.10,
 `Within`, `NameConstraintsMustReject`); and the distribution point name,
 reasons and CRL issuer each distribution point denotes (sections 4.2.1.13
-and 4.2.1.15, `DistributionPointMeans`).
+and 4.2.1.15, `DistributionPointMeans`). `KeyUsageAllows` states operation
+restrictions, and `KeyUseAllowed` combines them with EKU restrictions.
+`PathLenAllows`, `InhibitAnyPolicyAllows`, `PolicyMappingAllowed` and
+`ExplicitPolicyRequired` state the path-relative extension meanings.
 
 Scope. In scope: all of section 4.1 (every TBSCertificate field), all
 standard extensions of section 4.2.1 and both private extensions of
@@ -78,21 +82,19 @@ RFC 4514 section 3 distinguished names, RFC 4515 section 3 filters,
 RFC 4511 section 4.5.1.8 attribute selectors and the RFC 4512 sections
 1.4 and 2.5 productions they use).
 
-Left out, with reasons:
+External dependencies and unresolved coverage:
 
 * Signature verification and the algorithm-specific contents of
   AlgorithmIdentifier parameters and subjectPublicKey (sections 4.1.1.2,
   4.1.1.3, 4.1.2.7): the RFC delegates them to RFC 3279, RFC 4055 and
   RFC 4491. Here parameters are any single DER value and keys are bit
   strings.
-* Rules that relate this certificate to other certificates, CRLs or CA
-  state (unique serial numbers per CA, unique subject DN per CA, subject
-  matching the issuer field of certificates and CRLs the subject issues,
-  encoding the subject of a CA like its issued certificates, verification
-  of subjectAltName by the CA, contents of the CRL a distribution point
-  names, the resources an access location points to): a single
-  certificate's bytes cannot show them. Rules that need only facts the
-  issuer knows are kept, as `IssuanceRule` over an `IssuanceContext`.
+* Issuer state is an input, not a scope exclusion. `IssuanceContext`
+  describes actual issued certificates, CRLs, verified names, allocations,
+  retrieved resources and valid paths. `IssuanceRule` checks serial and DN
+  uniqueness, subject/issuer encoding, key identifier linkage, SAN
+  verification, resource contents and retirement after status maintenance.
+  These relations must describe the actual world, not selected subsets.
 * Certification path validation (section 6): outside the sections this
   spec covers. The usage restrictions that sections 4.2.1.3, 4.2.1.9 and
   4.2.1.12 place on a single certificate are kept (`MayVerifyCertSignatures`,
@@ -103,12 +105,14 @@ Left out, with reasons:
 * Section 7 is used where section 4.2.1.10 refers to it for name
   comparison: label-by-label case-insensitive DNS names (7.2), the DN
   matching structure (7.1), domainComponent (7.3), lowercase URI hosts
-  (7.4) and mailbox matching (7.5). Left out: the RFC 4518 string
+  (7.4) and mailbox matching (7.5). Unresolved: the RFC 4518 string
   preparation (with RFC 3454 case folding) under which attribute values
   match, which lies in those documents' Unicode tables; it is the
-  application's `NameMatching.valueMatch`, constrained by what RFC 5280
-  says of it (an equivalence, identical values match, domainComponent
-  case-insensitive). Also left out: the IDN and IRI conversions of 7.2 to
+  application's `NameMatching.valueMatch`. Its current equivalence and
+  domainComponent/emailAddress constraints do not define StringPrep and
+  are insufficient to establish conformance to 4.2.1.10 and 7.1. This is
+  a coverage defect, not an RFC-permitted application choice. Also outside
+  the current definitions: the IDN and IRI conversions of 7.2 to
   7.5, which act on names before they are stored in a certificate.
 * The meaning of name constraints on otherName, ediPartyName and
   registeredID ("not defined by this specification", 4.2.1.10) and on
@@ -131,12 +135,9 @@ Left out, with reasons:
   ORAddress definition of Appendix A.1 with its upper bounds, which "MUST
   be regarded as mandatory" (`ORAddressSyntax`). Which X.400 originator
   or recipient an ORAddress names (X.411 semantics) is outside RFC 5280.
-* "The use of the DNS representation for Internet mail addresses MUST NOT
-  be used" (4.2.1.6): subscriber.example.com is a valid dNSName; whether it
-  stands for a mailbox is not in the bytes.
-* "Object identifiers used to identify key purposes MUST be assigned in
-  accordance with IANA or ITU-T Recommendation X.660" (4.2.1.12): who
-  assigned an OID is not in the bytes.
+* Mailbox identities disguised as DNS names (4.2.1.6) and purpose OID
+  allocation (4.2.1.12) are checked against issuer facts; neither can be
+  inferred from a name's bytes or an OID's arc syntax alone.
 * TeletexString (T.61) repertoire: each octet counts as one character.
   RFC 5280 keeps TeletexString only for backward compatibility and gives
   no rule on its contents.
@@ -146,9 +147,10 @@ Left out, with reasons:
   universal SET the spec accepts either SET ordering (strictly increasing
   tags, X.690 10.3, since SET components have distinct tags) or SET OF
   ordering (by encoding, X.690 11.6), since the open type does not say
-  which it is;
-  REAL, RELATIVE-OID and other universal types RFC 5280 never uses are
-  checked at the TLV level only.
+  which it is. REAL, RELATIVE-OID, EXTERNAL, EMBEDDED PDV and CHARACTER
+  STRING have content/shape checks, and reserved universal tags are
+  excluded using the X.680 (2002) tag assignments. ISO 2022 restricted
+  string repertoires and escape canonicalization remain unresolved.
 * Extensions defined outside RFC 5280: a parser that recognizes one is
   outside this spec; here every extension not in `knownExtensionOids` is
   unrecognized.
@@ -520,6 +522,32 @@ every TLV of a certificate, including open-type (ANY) contents. -/
 /-- X.690 8.1.2.5 and 10.2: universal types whose encoding is constructed. -/
 def universalConstructed (n : Nat) : Prop := n ∈ [8, 11, 16, 17, 29]
 
+/-- X.690 8.5 and 11.3: canonical REAL contents, including the zero and
+special values, minimal binary exponent and odd mantissa with base two
+and scaling zero, or normalized decimal NR3. -/
+def RealContent (c : Bytes) : Prop :=
+  c = [] ∨ c ∈ [[0x40], [0x41]] ∨
+  (∃ (negative : Bool) (exponent : Int) (mantissa : Nat),
+    0 < mantissa ∧ mantissa % 2 = 1 ∧
+    let eb := intContent exponent
+    let k := eb.length
+    k ≤ 255 ∧
+    c = [UInt8.ofNat (128 + (if negative then 64 else 0) + (if k ≤ 3 then k - 1 else 3))] ++
+      (if k ≤ 3 then [] else [UInt8.ofNat k]) ++ eb ++ (be256 mantissa).map UInt8.ofNat) ∨
+  (∃ sign digits expSign expDigits,
+    c.codes = [3] ++ sign ++ digits ++ [46, 69] ++ expSign ++ expDigits ∧
+    (sign = [] ∨ sign = [45]) ∧ digits ≠ [] ∧ (∀ d ∈ digits, isDigit d) ∧
+    digits.head? ≠ some 48 ∧ digits.getLast? ≠ some 48 ∧
+    ((expSign = [43] ∧ expDigits = [48]) ∨
+      ((expSign = [] ∨ expSign = [45]) ∧ expDigits ≠ [] ∧
+        expDigits.head? ≠ some 48 ∧ ∀ d ∈ expDigits, isDigit d)))
+
+/-- X.690 8.20: RELATIVE-OID uses nonempty, minimal base-128 arc
+encodings, without the first-two-arc packing of OBJECT IDENTIFIER. -/
+def RelativeOidContent (c : Bytes) : Prop :=
+  ∃ arcs : List Nat, arcs ≠ [] ∧
+    c = (arcs.flatMap (fun n => setHigh (base128 n))).map UInt8.ofNat
+
 def UniversalPrimOk (n : Nat) (c : Bytes) : Prop :=
   match n with
   | 0 => False                                          -- end-of-contents, BER only
@@ -528,19 +556,56 @@ def UniversalPrimOk (n : Nat) (c : Bytes) : Prop :=
   | 3 => ∃ bs, bitContent bs = c                        -- 8.6, 11.2.1
   | 5 => c = []                                         -- 8.8
   | 6 => ∃ o, OidValid o ∧ oidContent o = c             -- 8.19
+  | 9 => RealContent c                                  -- 8.5, 11.3
   | 10 => ∃ v, intContent v = c                         -- 8.4
+  | 13 => RelativeOidContent c                          -- 8.20
   | 23 => ∃ d, UtcOk d ∧ utcContent d = c               -- 11.8
   | 24 => ∃ d, GenOk d ∧ genContent d = c               -- 11.7
   | n =>
     if universalConstructed n then False
     else match StrKind.ofTagNum n with
       | some k => strChars k c ≠ none
-      | none => True
+      | none => n ∈ [4, 7, 21, 25, 27]
+
+/-- X.690 8.18: EXTERNAL carries optional references and descriptor,
+followed by exactly one encoding alternative. Implicit BIT STRING
+contents obey the same unused-bit rules as a universal BIT STRING. -/
+def ExternalComps (cs : List Der) : Prop :=
+  ∃ direct indirect descriptor encoding,
+    cs = direct ++ indirect ++ descriptor ++ [encoding] ∧
+    (direct ≠ [] ∨ indirect ≠ []) ∧
+    (direct = [] ∨ ∃ o, OidValid o ∧ direct = [.prim (tU 6) (oidContent o)]) ∧
+    (indirect = [] ∨ ∃ i, indirect = [.prim (tU 2) (intContent i)]) ∧
+    (descriptor = [] ∨ ∃ b, descriptor = [.prim (tU 7) b]) ∧
+    ((∃ v, encoding = .cons (tC 0) [v]) ∨
+     (∃ b, encoding = .prim (tC 1) b) ∨
+     (∃ bs, encoding = .prim (tC 2) (bitContent bs)))
+
+/-- X.680 (2002) 33.5 and 40.5, X.690 8.17 and 8.22: the automatically
+tagged identification CHOICE shared by EMBEDDED PDV and CHARACTER STRING.
+The outer identification tag is explicit because it tags a CHOICE. -/
+def PdvIdentification (d : Der) : Prop :=
+  (∃ a b, OidValid a ∧ OidValid b ∧
+    d = .cons (tC 0) [.prim (tC 0) (oidContent a), .prim (tC 1) (oidContent b)]) ∨
+  (∃ o, OidValid o ∧ d = .prim (tC 1) (oidContent o)) ∨
+  (∃ i, d = .prim (tC 2) (intContent i)) ∨
+  (∃ i o, OidValid o ∧
+    d = .cons (tC 3) [.prim (tC 0) (intContent i), .prim (tC 1) (oidContent o)]) ∨
+  (∃ o, OidValid o ∧ d = .prim (tC 4) (oidContent o)) ∨
+  d = .prim (tC 5) []
+
+/-- X.680 (2002) 33.5 and 40.5 prohibit data-value-descriptor in these
+two types; the automatically assigned data/string-value tag is [2]. -/
+def PdvComps (cs : List Der) : Prop :=
+  ∃ identification content,
+    cs = [.cons (tC 0) [identification], .prim (tC 2) content] ∧ PdvIdentification identification
 
 def ConsOk (t : Tag) (cs : List Der) : Prop :=
   t.cls = .universal →
     universalConstructed t.num ∧
-    (t.num = 17 → SetOfOrdered cs ∨ Chain tagLt (cs.map Der.tag))
+    (t.num = 17 → SetOfOrdered cs ∨ Chain tagLt (cs.map Der.tag)) ∧
+    (t.num = 8 → ExternalComps cs) ∧
+    (t.num = 11 ∨ t.num = 29 → PdvComps cs)
 
 inductive Der.WF : Der → Prop
   | prim {t : Tag} {c : Bytes} :
@@ -589,10 +654,22 @@ def DnsSubdomain (s : List Nat) : Prop :=
 /-- "preferred name syntax" (RFC 1034 3.5): <domain> ::= <subdomain> | " ". -/
 def DnsPreferred (s : List Nat) : Prop := s = [32] ∨ DnsSubdomain s
 
-/-- A dNSName whose leftmost label is the wildcard "*". RFC 5280 4.2.1.6
-leaves wildcard semantics to applications ("Applications with specific
-requirements MAY use such names"). -/
-def DnsWildcard (s : List Nat) : Prop := ∃ rest, s = [42, 46] ++ rest ∧ DnsSubdomain rest
+/-- A star may replace a run of characters in a wildcard name. RFC 5280
+4.2.1.6 does not impose TLS's whole-leftmost-label convention. This
+relation describes possible expansions, not application name matching. -/
+inductive StarExpansion : List Nat → List Nat → Prop
+  | nil : StarExpansion [] []
+  | literal {c : Nat} {ps ns : List Nat} :
+      c ≠ 42 → StarExpansion ps ns → StarExpansion (c :: ps) (c :: ns)
+  | star {ps ns run : List Nat} :
+      StarExpansion ps ns → StarExpansion (42 :: ps) (run ++ ns)
+
+/-- RFC 5280 4.2.1.6 permits application-defined wildcard names. A star
+pattern must have a possible DNS-name expansion; stars may occur in any
+label and need not occupy a whole label. Applications may refuse these
+names, and their identity-matching semantics remain application-specific. -/
+def DnsWildcard (s : List Nat) : Prop :=
+  42 ∈ s ∧ ∃ n, StarExpansion s n ∧ DnsSubdomain n
 
 /-! ### RFC 2821 4.1.2 Mailbox (the rfc822Name syntax, RFC 5280 4.2.1.6)
 
@@ -660,7 +737,8 @@ def isDtext (c : Nat) : Prop := (33 ≤ c ∧ c ≤ 90) ∨ (94 ≤ c ∧ c ≤ 
 def AddressLiteral (s : List Nat) : Prop :=
   IPv4AddressLiteral s ∨
   (∃ tag a, s = tag ++ a ∧ CiEq tag [73, 80, 118, 54, 58] ∧ IPv6Addr2821 a) ∨
-  (∃ tag d, s = tag ++ [58] ++ d ∧ LdhStr tag ∧ d ≠ [] ∧ Quoted isDtext d)
+  (∃ tag d, s = tag ++ [58] ++ d ∧ LdhStr tag ∧ ¬ CiEq tag [73, 80, 118, 54] ∧
+    d ≠ [] ∧ Quoted isDtext d)
 
 /-- Domain = (sub-domain 1*("." sub-domain)) / address-literal -/
 def MailDomain (s : List Nat) : Prop :=
@@ -1243,6 +1321,10 @@ structure Recognition where
   MUST be able to interpret this extension (including the optional
   qualifier), or MUST reject the certificate", 4.2.1.4). -/
   interpretsQualifier : QualifierKind → Bool
+  /-- 4.2.1.4 and Appendix A.2 allow additional locally defined policy
+  qualifiers. Recognition of those qualifiers is also an implementation
+  capability, not an unconditional reason to reject a critical policy. -/
+  interpretsOtherQualifier : Oid → Bool
 
 /-- Every extension of sections 4.2.1 and 4.2.2 decoded. A CA's obligations
 come from the certificate's bytes, so conformance (`Conforming`) is judged
@@ -1261,6 +1343,7 @@ def Recognition.full : Recognition where
   processesDirectoryAttribute := fun _ => true
   processesSubtreeBounds := true
   interpretsQualifier := fun _ => true
+  interpretsOtherQualifier := fun _ => true
 
 /-! ### GeneralName (4.2.1.6) -/
 
@@ -1892,6 +1975,9 @@ inductive CertRule where
   | crlIssuerSubjectEmpty
   /-- 4.1.2.8, 4.1 (ASN.1 comments): unique identifiers MUST NOT appear in v1. -/
   | uniqueIdentifierInV1
+  /-- 4.1 ASN.1 and 4.1.2.8: unique identifiers appear only in v2 or v3,
+  including when the INTEGER version is an otherwise unknown value. -/
+  | uniqueIdentifierOutsideV2V3
   /-- 4.1.2.8: CAs MUST NOT generate certificates with unique identifiers. -/
   | uniqueIdentifierPresent
   /-- 4.1.2.1, 4.1.2.9: extensions appear only in v3. -/
@@ -1920,6 +2006,8 @@ inductive CertRule where
   | duplicatePolicy
   /-- 4.2.1.4: qualifiers on anyPolicy are limited to CPS pointer and user notice. -/
   | anyPolicyOtherQualifier
+  /-- 4.2.1.4: a CPS pointer is a URI, with RFC 3986 syntax. -/
+  | cpsPointerNotUri
   /-- 4.2.1.4: explicitText MUST NOT be VisibleString or BMPString. -/
   | explicitTextEncoding
   /-- 4.2.1.4: "The explicitText field is a string with a maximum size of
@@ -1942,6 +2030,12 @@ inductive CertRule where
   /-- 4.2.1.6 (via 4.1.2.4 and Appendix A.1): attribute values have their
   type's syntax; also in issuer and subject. -/
   | attributeValueSyntax
+  /-- 4.2.1.8 and Appendix A.1: AttributeValue is defined by its type,
+  including values in the subjectDirectoryAttributes extension. -/
+  | directoryAttributeValueSyntax
+  /-- 4.2.1.13 and 4.2.2: a URI distribution point or access location
+  contains a URI. LDAP locations may omit the host, unlike SAN URIs. -/
+  | locationUriSyntax
   /-- 4.2.1.8: subject directory attributes MUST be non-critical. -/
   | subjectDirectoryAttributesCritical
   /-- 4.2.1.10: name constraints only in a CA certificate. -/
@@ -1959,6 +2053,9 @@ inductive CertRule where
   /-- 4.2.1.10: a URI constraint MUST be a fully qualified domain name (host) or
   a domain (leading period). -/
   | subtreeUriForm
+  /-- 4.2.1.10: DNS constraints are DNS names, and mail constraints are
+  a complete mailbox, a host, or a domain with a leading period. -/
+  | subtreeDnsOrMailForm
   /-- 4.2.1.11: requireExplicitPolicy or inhibitPolicyMapping MUST be present. -/
   | policyConstraintsEmpty
   /-- 4.2.1.11: policy constraints MUST be critical. -/
@@ -1970,8 +2067,6 @@ inductive CertRule where
   /-- 4.2.1.13: nameRelativeToCRLIssuer MUST NOT be used when cRLIssuer holds
   more than one distinguished name. -/
   | relativeNameWithSeveralCrlIssuers
-  /-- 4.2.1.13: at least one distribution point covers all reasons. -/
-  | noDistributionPointForAllReasons
   /-- 4.2.1.13, 4.2.1.15: an LDAP URI in a DistributionPointName is an RFC
   4516 URL that "MUST include a <dn> field containing the distinguished name
   of the entry holding the CRL, MUST include a single <attrdesc>". The
@@ -2025,6 +2120,9 @@ def Parsed.Violates (p : Parsed) : CertRule → Prop
   | .crlIssuerSubjectEmpty => p.keyUsageBit bitCrlSign ∧ p.tbs.subject = []
   | .uniqueIdentifierInV1 =>
     (p.tbs.issuerUniqueID.isSome ∨ p.tbs.subjectUniqueID.isSome) ∧ p.tbs.version = 0
+  | .uniqueIdentifierOutsideV2V3 =>
+    (p.tbs.issuerUniqueID.isSome ∨ p.tbs.subjectUniqueID.isSome) ∧
+      p.tbs.version ≠ 1 ∧ p.tbs.version ≠ 2
   | .uniqueIdentifierPresent => p.tbs.issuerUniqueID.isSome ∨ p.tbs.subjectUniqueID.isSome
   | .extensionsNotV3 => p.tbs.extensions.isSome ∧ p.tbs.version ≠ 2
   | .duplicateExtension =>
@@ -2046,6 +2144,9 @@ def Parsed.Violates (p : Parsed) : CertRule → Prop
   | .anyPolicyOtherQualifier =>
     ∃ pi qs o q, p.Policy pi ∧ pi.policyIdentifier = oidAnyPolicy ∧ pi.policyQualifiers = some qs ∧
       PolicyQualifier.other o q ∈ qs
+  | .cpsPointerNotUri =>
+    ∃ pi qs u, p.Policy pi ∧ pi.policyQualifiers = some qs ∧
+      PolicyQualifier.cps u ∈ qs ∧ ¬ Uri3986 u.codes
   | .explicitTextEncoding =>
     ∃ pi qs r s, p.Policy pi ∧ pi.policyQualifiers = some qs ∧ PolicyQualifier.userNotice r (some s) ∈ qs ∧
       (s.kind = .visible ∨ s.kind = .bmp)
@@ -2063,6 +2164,12 @@ def Parsed.Violates (p : Parsed) : CertRule → Prop
   | .attributeValueSyntax =>
     (∃ a, p.ATVs a ∧ ¬ AttributeValueOk a.type a.value) ∨
     (∃ n r a, p.AltName (.directoryName n) ∧ r ∈ n ∧ a ∈ r ∧ ¬ AttributeValueOk a.type a.value)
+  | .directoryAttributeValueSyntax =>
+    ∃ attrs a v, p.HasV (.subjectDirectoryAttributes attrs) ∧ a ∈ attrs ∧
+      v ∈ a.values ∧ ¬ AttributeValueOk a.type v
+  | .locationUriSyntax =>
+    ∃ crit site s, (site = NameSite.distributionPoint ∨ site = .accessLocation) ∧
+      p.NameAt crit site (.uniformResourceIdentifier s) ∧ ¬ Uri3986 s.codes
   | .subjectDirectoryAttributesCritical => p.CriticalOid oidSubjectDirectoryAttributes
   | .nameConstraintsNotCA => p.HasOid oidNameConstraints ∧ ¬ p.isCA
   | .nameConstraintsNotCritical =>
@@ -2076,6 +2183,11 @@ def Parsed.Violates (p : Parsed) : CertRule → Prop
   | .subtreeUriForm =>
     ∃ t s, p.Subtree t ∧ t.base = .uniformResourceIdentifier s ∧
       ¬ (DnsSubdomain s.codes ∨ ∃ r, s.codes = 46 :: r ∧ DnsSubdomain r)
+  | .subtreeDnsOrMailForm =>
+    (∃ t s, p.Subtree t ∧ t.base = .dNSName s ∧ ¬ DnsSubdomain s.codes) ∨
+    (∃ t s, p.Subtree t ∧ t.base = .rfc822Name s ∧
+      ¬ (Mailbox s.codes ∨ DnsSubdomain s.codes ∨
+        ∃ r, s.codes = 46 :: r ∧ DnsSubdomain r))
   | .policyConstraintsEmpty => p.HasV (.policyConstraints none none)
   | .policyConstraintsNotCritical =>
     ∃ e ∈ p.extensions, e.extnID = oidPolicyConstraints ∧ e.critical = false
@@ -2087,7 +2199,6 @@ def Parsed.Violates (p : Parsed) : CertRule → Prop
   | .relativeNameWithSeveralCrlIssuers =>
     ∃ ds d r gs, p.DistPoints ds ∧ d ∈ ds ∧ d.distributionPoint = some (.nameRelativeToCRLIssuer r) ∧
       d.cRLIssuer = some gs ∧ 1 < (gs.filter (fun g => match g with | .directoryName _ => true | _ => false)).length
-  | .noDistributionPointForAllReasons => ∃ ds, p.DistPoints ds ∧ ¬ ∃ d ∈ ds, CoversAllReasons d
   | .crlLdapUrl =>
     ∃ ds d gs s, p.DistPoints ds ∧ d ∈ ds ∧ d.distributionPoint = some (.fullName gs) ∧
       GeneralName.uniformResourceIdentifier s ∈ gs ∧ UsesLdapScheme s.codes ∧
@@ -2123,6 +2234,9 @@ def Parsed.ViolatesCaOnly (p : Parsed) : CaOnlyRule → Prop
 
 /-- Forms the RFC lets an application refuse although no MUST forbids them. -/
 inductive Choice where
+  /-- 4.1.2.1: accepting v1 and v2 is a SHOULD; only v3 recognition is
+  mandatory. An application may decline these older certificate versions. -/
+  | legacyVersion
   /-- 4.1.2.1: "Implementations SHOULD be prepared to accept any version
   certificate"; only v3 MUST be recognized. A version other than v1, v2, v3. -/
   | unknownVersion
@@ -2130,8 +2244,8 @@ inductive Choice where
   | leapSecond
   /-- 4.2.1.6: wildcard semantics are left to applications. -/
   | wildcardDnsName
-  /-- 4.2.1.4: qualifiers other than CPS pointer and user notice are
-  discouraged ("strongly recommends"); Appendix A.2 lets the list grow. -/
+  /-- 4.2.1.4: an unrecognized additional policy qualifier may be refused;
+  Appendix A.2 also allows implementations to recognize additional ones. -/
   | otherPolicyQualifier
   /-- 4.2: extnValue "contains the DER encoding of an ASN.1 value"; an
   unrecognized extension whose octets are not one DER value. -/
@@ -2151,10 +2265,13 @@ inductive Choice where
   deriving DecidableEq, Repr
 
 def Parsed.Uses (R : Recognition) (p : Parsed) : Choice → Prop
+  | .legacyVersion => p.tbs.version = 0 ∨ p.tbs.version = 1
   | .unknownVersion => p.tbs.version ≠ 0 ∧ p.tbs.version ≠ 1 ∧ p.tbs.version ≠ 2
   | .leapSecond => ∃ t ∈ [p.tbs.validity.notBefore, p.tbs.validity.notAfter], t.dateTime.second = 60
   | .wildcardDnsName => ∃ s, p.AltName (.dNSName s) ∧ DnsWildcard s.codes
-  | .otherPolicyQualifier => ∃ pi qs o q, p.Policy pi ∧ pi.policyQualifiers = some qs ∧ PolicyQualifier.other o q ∈ qs
+  | .otherPolicyQualifier =>
+    ∃ pi qs o q, p.Policy pi ∧ pi.policyQualifiers = some qs ∧
+      PolicyQualifier.other o q ∈ qs ∧ R.interpretsOtherQualifier o = false
   | .opaqueNotDer => ∃ e, (e, ExtnContent.opaque) ∈ p.pairs ∧ ¬ IsDerValue e.extnValue
   | .unprocessedNameConstraint => ∃ g, p.NameAt true .constraint g ∧ ¬ R.ProcessesName .constraint g
   | .unprocessedSubtreeBounds =>
@@ -2169,9 +2286,8 @@ extension that contains information that it cannot process." -/
 inductive MandatoryReject where
   /-- A critical extension that is not recognized. -/
   | unrecognizedCritical (oid : Oid)
-  /-- A critical certificate policies extension carrying a qualifier this
-  profile does not define, or a CPS pointer or user notice the
-  implementation does not interpret: "If this extension is critical, the
+  /-- A critical certificate policies extension carrying any qualifier
+  the implementation does not interpret: "If this extension is critical, the
   path validation software MUST be able to interpret this extension
   (including the optional qualifier), or MUST reject the certificate"
   (4.2.1.4). -/
@@ -2207,7 +2323,7 @@ def Parsed.Must (R : Recognition) (p : Parsed) : MandatoryReject → Prop
       match q with
       | .cps _ => R.interpretsQualifier .cps = false
       | .userNotice _ _ => R.interpretsQualifier .userNotice = false
-      | .other _ _ => True
+      | .other o _ => R.interpretsOtherQualifier o = false
   | .unprocessableCriticalName site =>
     site ≠ .constraint ∧ ∃ g, p.NameAt true site g ∧ ¬ R.ProcessesName site g
   | .unprocessableCriticalRelativeName =>
@@ -2223,6 +2339,70 @@ def Parsed.Must (R : Recognition) (p : Parsed) : MandatoryReject → Prop
   | .unsupportedInhibitPolicyMapping =>
     R.supportsInhibitPolicyMapping = false ∧ ∃ r n, p.Has true (.policyConstraints r (some n))
 
+/-- The fields of a time in order of significance, the fractional digits
+padded with zeros to `n` digits. Both time types are in Greenwich Mean
+Time ("Z", 4.1.2.5.1, 4.1.2.5.2), and the decoded year of a UTCTime is
+already the year 4.1.2.5.1 assigns to YY (19YY for YY of 50 or more, 20YY
+below 50; `utcContent`, `UtcOk`). -/
+def DateTime.key (d : DateTime) (n : Nat) : List Nat :=
+  [d.year, d.month, d.day, d.hour, d.minute, d.second] ++ d.frac ++ List.replicate (n - d.frac.length) 0
+
+/-- `a` is the same instant as `b` or earlier. -/
+def DateTime.Le (a b : DateTime) : Prop :=
+  let n := max a.frac.length b.frac.length
+  lexLe (a.key n) (b.key n)
+
+/-- The comparisons that RFC 5280 takes from outside sections 4.1 and 4.2,
+or does not define, given by the application with the properties RFC 5280
+states for them. -/
+structure NameMatching where
+  /-- Two attribute values of type `o` match: "the values of the attributes
+  are an exact match after processing with the string preparation
+  algorithm" (7.1, the RFC 4518 LDAP StringPrep profile with case folding
+  and insignificant space handling). Equality after a preparation function
+  is an equivalence, and identical values match ("name restrictions MUST be
+  stated identically to the encoding used in the subject field or
+  subjectAltName extension", 4.2.1.10). -/
+  valueMatch : Oid → Der → Der → Prop
+  refl : ∀ o v, valueMatch o v v
+  symm : ∀ o v w, valueMatch o v w → valueMatch o w v
+  trans : ∀ o u v w, valueMatch o u v → valueMatch o v w → valueMatch o u w
+  /-- "Comparisons of domainComponent attributes MUST be performed as
+  specified in Section 7.3" (7.1): "a case-insensitive exact match" (7.3). -/
+  domainComponent : ∀ a b : Bytes,
+    valueMatch oidDomainComponent (Str.der ⟨.ia5, a⟩) (Str.der ⟨.ia5, b⟩) ↔ CiEq a.codes b.codes
+  /-- 4.1.2.6: emailAddress attribute values are not case-sensitive,
+  including their local parts. This differs from rfc822Name (7.5). -/
+  emailAddress : ∀ a b : Bytes,
+    valueMatch oidEmailAddress (Str.der ⟨.ia5, a⟩) (Str.der ⟨.ia5, b⟩) ↔ CiEq a.codes b.codes
+  /-- Name `g` lies in the subtree of base `c` for the forms whose
+  constraint semantics RFC 5280 does not define: "The syntax and semantics
+  for name constraints for otherName, ediPartyName, and registeredID are
+  not defined by this specification" (4.2.1.10); for x400Address the
+  section requires the restrictions be applied but gives no matching rule. -/
+  otherWithin : GeneralName → GeneralName → Prop
+  /-- Name `g` lies in subtree `t` whose minimum is not zero or whose
+  maximum is present: "the minimum and maximum fields are not used with any
+  name forms" in this profile (4.2.1.10), and their meaning is X.509's. -/
+  boundedWithin : GeneralName → GeneralSubtree → Prop
+
+/-- 7.1: "Two naming attributes match if the attribute types are the same
+and the values of the attributes are an exact match after processing with
+the string preparation algorithm." -/
+def AtvMatch (M : NameMatching) (a b : ATV) : Prop := a.type = b.type ∧ M.valueMatch a.type a.value b.value
+
+/-- 7.1: "Two relative distinguished names RDN1 and RDN2 match if they have
+the same number of naming attributes and for each naming attribute in RDN1
+there is a matching naming attribute in RDN2." -/
+def RdnMatch (M : NameMatching) (r1 r2 : RDN) : Prop :=
+  r1.length = r2.length ∧ ∀ a ∈ r1, ∃ b ∈ r2, AtvMatch M a b
+
+/-- 7.1: "Two distinguished names DN1 and DN2 match if they have the same
+number of RDNs, for each RDN in DN1 there is a matching RDN in DN2, and the
+matching RDNs appear in the same order in both DNs." -/
+def DnMatch (M : NameMatching) (n1 n2 : DName) : Prop :=
+  n1.length = n2.length ∧ ∀ i, i < n1.length → RdnMatch M (n1.getD i []) (n2.getD i [])
+
 /-! ### Rules only the issuer can check -/
 
 /-- The transport behind an access location (4.2.2.1, 4.2.2.2). -/
@@ -2234,8 +2414,110 @@ inductive AccessTransport where
   | other
   deriving DecidableEq, Repr
 
-/-- Facts the issuer knows that are not in the certificate. -/
+/-- An entity is independent of its names and keys: one entity can have
+several certificates, names and keys (4.1.2.2, 4.1.2.6, 4.2.1.1). -/
+abbrev Entity := Nat
+
+/-- Issuance history includes certificates with malformed extension
+values. Every value that decodes to a section 4.2 type has that exact
+decoded content; other values remain opaque. A malformed extension cannot
+erase the certificate's serial number or names from the history. -/
+def HistoryContentsMatch : List Extension → List ExtnContent → Prop
+  | [], [] => True
+  | e :: es, k :: ks =>
+    (if ∃ v, ExtDecodes e.extnID e.extnValue v then
+      ∃ v, k = .known v ∧ ExtDecodes e.extnID e.extnValue v
+    else k = .opaque) ∧ HistoryContentsMatch es ks
+  | _, _ => False
+
+/-- An issued certificate and the real entities and signing key to which
+it belongs. These are observations about issuance, not assertions that the
+certificate conforms to the profile. -/
+structure IssuedCertificate where
+  parsed : Parsed
+  decoded : parsed.cert.Syntax ∧ HistoryContentsMatch parsed.extensions parsed.contents
+  issuer : Entity
+  subject : Entity
+  signingKey : SubjectPublicKeyInfo
+  issuedAt : DateTime
+  issuedAtValid : issuedAt.Valid
+
+/-- The decoded facts about a CRL needed by sections 4.1.2.6 and 4.2.1.13.
+The external CRL decoder supplies these projections of `encoding`; they
+must describe that same CRL, not independently chosen properties. Its
+signature and complete ASN.1 syntax belong to section 5. -/
+structure IssuedCrl where
+  encoding : Bytes
+  issuer : Entity
+  issuerName : DName
+  signingKey : SubjectPublicKeyInfo
+  reasons : Nat → Prop
+  covers : Certificate → Prop
+
+/-- A resource's decoded format. The retrieval observations below refer to
+actual resources; these constructors distinguish the formats required by
+4.2.1.13 and 4.2.2 from other content. -/
+inductive RetrievedResource where
+  | derCrl (crl : IssuedCrl)
+  | decodedCrl (crl : IssuedCrl)
+  | derCertificate (certificate : Certificate)
+  | certsOnlyCms (certificates : List Certificate)
+  | other (content : Bytes)
+
+/-- What an alternative name identifies, independently of its ASN.1 tag. -/
+inductive IdentityKind where
+  | mailbox
+  | host
+  | other
+
+/-- A CA's verification of a particular subject's name (4.2.1.6). -/
+structure VerifiedName where
+  verifier : Entity
+  subject : Entity
+  name : GeneralName
+  identity : IdentityKind
+
+/-- The two allocation procedures permitted for purpose OIDs (4.2.1.12). -/
+inductive OidAllocationAuthority where
+  | iana
+  | x660
+
+structure PurposeAllocation where
+  purpose : Oid
+  authority : OidAllocationAuthority
+
+/-- Facts the issuer knows that are not in the certificate. The issuance,
+verification, allocation, retrieval and path relations describe the actual
+world, including every relevant record; they are not selectable subsets
+for a particular conformance judgment. Visible facts are checked against
+the certificate by `contextFactsInconsistent`. Path validity is supplied
+by section 6; retirement quantifies over its actual paths and times. -/
 structure IssuanceContext where
+  current : IssuedCertificate
+  /-- Extensions the issuing CA supports, whether or not this particular
+  certificate includes them (4.2). -/
+  supportsExtension : Oid → Prop
+  certificates : IssuedCertificate → Prop
+  crls : IssuedCrl → Prop
+  matching : NameMatching
+  /-- CAs in the same naming domain, for the legacy issuer encoding
+  exception in 4.1.2.4. -/
+  namingDomain : Entity → Nat
+  verifiedNames : VerifiedName → Prop
+  purposeAllocations : PurposeAllocation → Prop
+  /-- The current CRL denoted by a distribution point. -/
+  distributionCrl : DistributionPoint → Option IssuedCrl
+  /-- What a named location currently returns. -/
+  retrieves : GeneralName → Option RetrievedResource
+  /-- CRLs stored in a directory entry, independently of its access URI. -/
+  directoryCrls : DName → IssuedCrl → Prop
+  /-- None means status maintenance continues through notAfter. -/
+  statusMaintenanceEnds : Option DateTime
+  statusMaintenanceTimeValid : ∀ t, statusMaintenanceEnds = some t → t.Valid
+  /-- Actual valid paths, ordered from trust anchor toward the target;
+  the last certificate is the target (section 6). -/
+  validPaths : DateTime → List Certificate → Prop
+  pathTimesValid : ∀ t path, validPaths t path → t.Valid
   /-- The certificate is self-signed (signed with its own subject key). -/
   selfSigned : Bool
   /-- The subject key will verify signatures on certificates. -/
@@ -2263,7 +2545,125 @@ structure IssuanceContext where
   4.2.2.2). -/
   ldapCertLocation : AccessDescription → List Nat → List (List Nat) → Prop
 
+/-- The actual signing key and matching issuer and subject names determine
+self-signing; an unchecked Boolean cannot waive the authority identifier
+requirement (4.2.1.1). -/
+def IssuanceContext.SelfSigned (ctx : IssuanceContext) (p : Parsed) : Prop :=
+  ctx.current.issuer = ctx.current.subject ∧
+  ctx.current.signingKey.der.encode = p.tbs.subjectPublicKeyInfo.der.encode ∧
+  DnMatch ctx.matching p.tbs.issuer p.tbs.subject
+
+/-- Actual issued signatures also establish key use, even if a declared
+intention says otherwise (4.2.1.3). -/
+def IssuanceContext.CertSigner (ctx : IssuanceContext) (p : Parsed) : Prop :=
+  ctx.signsCertificates = true ∨
+  ∃ c, ctx.certificates c ∧ c.issuer = ctx.current.subject ∧
+    c.parsed.encode ≠ p.encode ∧
+    c.signingKey.der.encode = p.tbs.subjectPublicKeyInfo.der.encode
+
+def IssuanceContext.CrlSigner (ctx : IssuanceContext) (p : Parsed) : Prop :=
+  ctx.signsCrls = true ∨
+  ∃ c, ctx.crls c ∧ c.issuer = ctx.current.subject ∧
+    c.signingKey.der.encode = p.tbs.subjectPublicKeyInfo.der.encode
+
+/-- Actual issued certificate chains, whether or not path validation
+accepts them. Rejected paths still matter when checking how a CA encoded
+a name restriction (4.2.1.10). -/
+inductive IssuanceContext.Follows (ctx : IssuanceContext) : IssuedCertificate → IssuedCertificate → Prop
+  | direct {ca child : IssuedCertificate} :
+      ctx.certificates ca → ctx.certificates child → child.issuer = ca.subject →
+      child.signingKey.der.encode = ca.parsed.tbs.subjectPublicKeyInfo.der.encode →
+      ctx.Follows ca child
+  | trans {ca middle child : IssuedCertificate} :
+      ctx.Follows ca middle → ctx.Follows middle child → ctx.Follows ca child
+
+/-- Historical evidence for a legacy encoding (4.1.2.4, 4.1.2.6).
+An existing issuer can continue a string encoding without keeping the old
+attribute value. A new CA inheriting an encoding from its naming domain
+shares the established attribute; subject history also establishes the
+attribute value. -/
+def IssuanceContext.LegacyAttribute (ctx : IssuanceContext) (issuerField : Bool) (a : ATV) : Prop :=
+  ∃ c, ctx.certificates c ∧ DateTime.Le c.issuedAt ctx.current.issuedAt ∧
+    ¬ DateTime.Le ctx.current.issuedAt c.issuedAt ∧
+    if issuerField then
+      ∃ r ∈ c.parsed.tbs.issuer, ∃ b ∈ r,
+        (c.issuer = ctx.current.issuer ∧ a.type = b.type ∧
+          ∃ old current : Str, a.value = current.der ∧ b.value = old.der ∧ current.kind = old.kind) ∨
+        (ctx.namingDomain c.issuer = ctx.namingDomain ctx.current.issuer ∧ a.der.encode = b.der.encode)
+    else
+      ∃ r ∈ c.parsed.tbs.subject, ∃ b ∈ r, a.der.encode = b.der.encode
+
+/-- A subject can preserve an established encoding, and a CA or CRL
+issuer must preserve the encoding of its own issuer names (4.1.2.6). -/
+def IssuanceContext.SubjectLegacyAttribute (ctx : IssuanceContext) (a : ATV) : Prop :=
+  ctx.LegacyAttribute false a ∨
+  (∃ c r b, ctx.certificates c ∧ c.issuer = ctx.current.subject ∧
+    r ∈ c.parsed.tbs.issuer ∧ b ∈ r ∧ a.der.encode = b.der.encode) ∨
+  (∃ c r b, ctx.crls c ∧ c.issuer = ctx.current.subject ∧
+    r ∈ c.issuerName ∧ b ∈ r ∧ a.der.encode = b.der.encode)
+
+/-- HTTP and FTP URI schemes, independent of a caller's transport hint. -/
+def HttpOrFtpUri (s : Bytes) : Prop :=
+  ∃ sch rest, s.codes = sch ++ 58 :: rest ∧
+    (CiEq sch [104, 116, 116, 112] ∨ CiEq sch [102, 116, 112])
+
+/-- The certificate formats allowed at an HTTP or FTP CA information
+location (4.2.2.1, 4.2.2.2). -/
+def RetrievedResource.CertificateFormat : RetrievedResource → Prop
+  | .derCertificate c => c.Syntax
+  | .certsOnlyCms cs => ∀ c ∈ cs, c.Syntax
+  | _ => False
+
+/-- Other transports may expose a decoded CRL without the single DER
+object transfer format required specifically for HTTP and FTP. -/
+def RetrievedResource.ContainsCrl (resource : RetrievedResource) (crl : IssuedCrl) : Prop :=
+  match resource with
+  | .derCrl actual | .decodedCrl actual => actual.encoding = crl.encoding
+  | _ => False
+
 inductive IssuanceRule where
+  /-- 4.2: all CAs support key identifiers, basic constraints, key usage
+  and policies; issuing an empty subject also requires SAN support. -/
+  | caExtensionSupport
+  /-- Contextual facts agree with the certificate being issued. -/
+  | contextFactsInconsistent
+  /-- 4.1.2.2: a CA never assigns one serial number to distinct certificates. -/
+  | serialNumberReused
+  /-- 4.1.2.6, 4.2.1.6: one issuing CA never assigns the same subject DN
+  to different entities, including directoryName alternative names. -/
+  | subjectNameReused
+  /-- 4.1.2.6: a CA's subject name matches and has the identical encoding
+  in the issuer fields of certificates and CRLs it issues. -/
+  | subjectIssuerNameMismatch
+  /-- 4.2.1.2: a CA's subject key identifier is the authority key
+  identifier used in certificates signed with that key. -/
+  | subjectKeyIdentifierMismatch
+  /-- 4.2.1.10: directoryName restrictions use the identical encoding
+  employed in the subject names they constrain. -/
+  | directoryNameConstraintEncoding
+  /-- 4.2.1.6: the CA verifies every subject alternative name. -/
+  | subjectAlternativeNameUnverified
+  /-- 4.2.1.6: DNS names must not represent Internet mail addresses. -/
+  | dnsNameRepresentsMailbox
+  /-- 4.2.1.6: every Internet mail address in SAN uses rfc822Name,
+  including identities otherwise placed in URI or otherName fields. -/
+  | mailboxIdentityWrongForm
+  /-- 4.2.1.12: purpose identifiers are assigned by IANA or under X.660. -/
+  | keyPurposeUnallocated
+  /-- 4.1.2.5: no valid path remains after early status maintenance ends. -/
+  | statusMaintenanceEndedWithValidPath
+  /-- 4.2.1.13: the distribution point denotes a current CRL with the
+  stated issuer, reasons and certificate coverage. -/
+  | distributionCrlMismatch
+  /-- 4.2.1.13: at least one referenced CRL covers this certificate for
+  all revocation reasons, independently of the distribution point mask. -/
+  | distributionCrlForAllReasons
+  /-- 4.2.1.13: all fullName alternatives obtain the same current CRL;
+  an HTTP or FTP URI returns a single DER encoded CRL. -/
+  | distributionCrlResource
+  /-- 4.2.2.1, 4.2.2.2: an HTTP or FTP CA information location returns
+  a DER certificate or a BER/DER certs-only CMS message. -/
+  | accessCertificateResource
   /-- 4.2.1.1: keyIdentifier MUST be included except in self-signed certificates. -/
   | authorityKeyIdentifierMissing
   /-- 4.1.2.4, 4.1.2.6, 4.2.1.6: DirectoryString attributes MUST be
@@ -2310,20 +2710,117 @@ def GeneralName.isRfc822 : GeneralName → Prop
   | .rfc822Name _ => True
   | _ => False
 
+/-- Subject distinguished names carried in either allowed place. -/
+def Parsed.SubjectDirectoryName (p : Parsed) (n : DName) : Prop :=
+  (p.tbs.subject ≠ [] ∧ n = p.tbs.subject) ∨
+  ∃ gs, p.HasV (.subjectAltName gs) ∧ GeneralName.directoryName n ∈ gs
+
 def Parsed.ViolatesIssuance (ctx : IssuanceContext) (p : Parsed) : IssuanceRule → Prop
+  | .caExtensionSupport =>
+    (∃ oid ∈ [oidAuthorityKeyIdentifier, oidSubjectKeyIdentifier, oidBasicConstraints,
+      oidKeyUsage, oidCertificatePolicies], ¬ ctx.supportsExtension oid) ∨
+    (p.tbs.subject = [] ∧ ¬ ctx.supportsExtension oidSubjectAltName)
+  | .contextFactsInconsistent =>
+    ctx.current.parsed.encode ≠ p.encode ∨ ¬ ctx.certificates ctx.current ∨
+    (ctx.selfSigned = true ∧ ¬ ctx.SelfSigned p) ∨
+    (ctx.selfSigned = false ∧ ctx.SelfSigned p) ∨
+    (∃ ds d crl, p.DistPoints ds ∧ d ∈ ds ∧ ctx.distributionCrl d = some crl ∧
+      ((ctx.crlIssuedByCertIssuer d ∧ crl.issuer ≠ ctx.current.issuer) ∨
+       (¬ ctx.crlIssuedByCertIssuer d ∧ crl.issuer = ctx.current.issuer) ∨
+       (ctx.crlIssuerIsDirectoryEntry d ∧
+         ¬ ∃ gs n, d.cRLIssuer = some gs ∧ GeneralName.directoryName n ∈ gs ∧ ctx.directoryCrls n crl)))
+  | .serialNumberReused =>
+    ∃ c, ctx.certificates c ∧ c.issuer = ctx.current.issuer ∧
+      c.parsed.tbs.serialNumber = p.tbs.serialNumber ∧ c.parsed.encode ≠ p.encode
+  | .subjectNameReused =>
+    ∃ c n m, ctx.certificates c ∧ c.issuer = ctx.current.issuer ∧
+      c.subject ≠ ctx.current.subject ∧ p.SubjectDirectoryName n ∧
+      c.parsed.SubjectDirectoryName m ∧ DnMatch ctx.matching n m
+  | .subjectIssuerNameMismatch =>
+    (∃ c, ctx.certificates c ∧ c.issuer = ctx.current.subject ∧
+      (p.isCA ∨ c.parsed.encode ≠ p.encode) ∧
+      p.tbs.subject.der.encode ≠ c.parsed.tbs.issuer.der.encode) ∨
+    (∃ c, ctx.crls c ∧ c.issuer = ctx.current.subject ∧
+      p.tbs.subject.der.encode ≠ c.issuerName.der.encode)
+  | .subjectKeyIdentifierMismatch =>
+    (p.isCA ∧ ∃ ski c aki i s, p.HasV (.subjectKeyIdentifier ski) ∧
+      ctx.certificates c ∧ c.issuer = ctx.current.subject ∧
+      c.signingKey.der.encode = p.tbs.subjectPublicKeyInfo.der.encode ∧
+      c.parsed.HasV (.authorityKeyIdentifier (some aki) i s) ∧ ski ≠ aki) ∨
+    (∃ ski c aki i s, ctx.certificates c ∧ c.subject = ctx.current.issuer ∧ c.parsed.isCA ∧
+      c.parsed.tbs.subjectPublicKeyInfo.der.encode = ctx.current.signingKey.der.encode ∧
+      c.parsed.HasV (.subjectKeyIdentifier ski) ∧ p.HasV (.authorityKeyIdentifier (some aki) i s) ∧ ski ≠ aki)
+  | .directoryNameConstraintEncoding =>
+    ∃ t base c name, p.Subtree t ∧ t.base = .directoryName base ∧
+      ctx.Follows ctx.current c ∧ c.parsed.SubjectDirectoryName name ∧
+      base.length ≤ name.length ∧ DnMatch ctx.matching (name.take base.length) base ∧
+      (DName.der (name.take base.length)).encode ≠ base.der.encode
+  | .subjectAlternativeNameUnverified =>
+    ∃ gs g, p.HasV (.subjectAltName gs) ∧ g ∈ gs ∧
+      ¬ ∃ v, ctx.verifiedNames v ∧ v.verifier = ctx.current.issuer ∧
+        v.subject = ctx.current.subject ∧ v.name.der.encode = g.der.encode
+  | .dnsNameRepresentsMailbox =>
+    ∃ gs s v, p.HasV (.subjectAltName gs) ∧ GeneralName.dNSName s ∈ gs ∧
+      ctx.verifiedNames v ∧ v.subject = ctx.current.subject ∧
+      v.name.der.encode = (GeneralName.dNSName s).der.encode ∧ v.identity = .mailbox
+  | .mailboxIdentityWrongForm =>
+    ∃ gs g v, p.HasV (.subjectAltName gs) ∧ g ∈ gs ∧
+      ctx.verifiedNames v ∧ v.subject = ctx.current.subject ∧
+      v.name.der.encode = g.der.encode ∧ v.identity = .mailbox ∧ g.form ≠ .rfc822Name
+  | .keyPurposeUnallocated =>
+    ∃ ps o, p.HasV (.extKeyUsage ps) ∧ o ∈ ps ∧
+      ¬ ∃ allocation, ctx.purposeAllocations allocation ∧ allocation.purpose = o
+  | .statusMaintenanceEndedWithValidPath =>
+    ∃ cutoff t path, ctx.statusMaintenanceEnds = some cutoff ∧
+      DateTime.Le cutoff p.tbs.validity.notAfter.dateTime ∧
+      ¬ DateTime.Le p.tbs.validity.notAfter.dateTime cutoff ∧
+      DateTime.Le cutoff t ∧ ¬ DateTime.Le t cutoff ∧
+      ctx.validPaths t path ∧ path.getLast? = some p.cert
+  | .distributionCrlMismatch =>
+    ∃ ds d, p.DistPoints ds ∧ d ∈ ds ∧
+      ¬ ∃ crl, ctx.distributionCrl d = some crl ∧ ctx.crls crl ∧ crl.covers p.cert ∧
+        (d.cRLIssuer = none → crl.issuer = ctx.current.issuer ∧
+          crl.issuerName.der.encode = p.tbs.issuer.der.encode) ∧
+        (∀ gs, d.cRLIssuer = some gs →
+          ∀ g ∈ gs, ∃ n, g = .directoryName n ∧ n.der.encode = crl.issuerName.der.encode) ∧
+        (∀ i, 1 ≤ i → i ≤ 8 →
+          (d.reasons = none ∨ ∃ r, d.reasons = some r ∧ r.getD i false = true) → crl.reasons i)
+  | .distributionCrlForAllReasons =>
+    ∃ ds, p.DistPoints ds ∧ ¬ ∃ d ∈ ds, ∃ crl,
+      ctx.distributionCrl d = some crl ∧ crl.covers p.cert ∧
+      ∀ i, 1 ≤ i → i ≤ 8 → crl.reasons i
+  | .distributionCrlResource =>
+    ∃ ds d crl, p.DistPoints ds ∧ d ∈ ds ∧ ctx.distributionCrl d = some crl ∧
+      ((∃ gs s, d.distributionPoint = some (.fullName gs) ∧
+          GeneralName.uniformResourceIdentifier s ∈ gs ∧
+          ¬ ∃ resource, ctx.retrieves (.uniformResourceIdentifier s) = some resource ∧
+            resource.ContainsCrl crl ∧ (HttpOrFtpUri s →
+              ∃ actual, resource = .derCrl actual ∧ actual.encoding = crl.encoding)) ∨
+       (∃ gs n, d.distributionPoint = some (.fullName gs) ∧
+          GeneralName.directoryName n ∈ gs ∧ ¬ ctx.directoryCrls n crl) ∨
+       (∃ r, d.distributionPoint = some (.nameRelativeToCRLIssuer r) ∧
+          ¬ ctx.directoryCrls (crl.issuerName ++ [r]) crl))
+  | .accessCertificateResource =>
+    ∃ ads a, (p.HasV (.authorityInfoAccess ads) ∨ p.HasV (.subjectInfoAccess ads)) ∧ a ∈ ads ∧
+      (a.accessMethod = oidAdCaIssuers ∨ a.accessMethod = oidAdCaRepository) ∧
+      (ctx.accessVia a = .http ∨ ctx.accessVia a = .ftp ∨
+        ∃ s, a.accessLocation = .uniformResourceIdentifier s ∧ HttpOrFtpUri s) ∧
+      ¬ ∃ resource, ctx.retrieves a.accessLocation = some resource ∧ resource.CertificateFormat
   | .authorityKeyIdentifierMissing =>
-    ctx.selfSigned = false ∧ ¬ ∃ k i s, p.HasV (.authorityKeyIdentifier (some k) i s)
+    ¬ ctx.SelfSigned p ∧ ¬ ∃ k i s, p.HasV (.authorityKeyIdentifier (some k) i s)
   | .directoryStringEncoding =>
-    ∃ (a : ATV) (s : Str), (p.ATVs a ∨ ∃ n r, p.AltName (.directoryName n) ∧ r ∈ n ∧ a ∈ r) ∧
-      (directoryStringBound a.type).isSome ∧ a.value = s.der ∧
-      s.kind ≠ .printable ∧ s.kind ≠ .utf8 ∧ ¬ ctx.legacyEncoding a
+    ∃ (a : ATV) (s : Str), (directoryStringBound a.type).isSome ∧ a.value = s.der ∧
+      s.kind ≠ .printable ∧ s.kind ≠ .utf8 ∧
+      (((∃ r ∈ p.tbs.issuer, a ∈ r) ∧ ¬ ctx.LegacyAttribute true a) ∨
+       ((∃ r ∈ p.tbs.subject, a ∈ r) ∧ ¬ ctx.SubjectLegacyAttribute a) ∨
+       ((∃ n r, p.AltName (.directoryName n) ∧ r ∈ n ∧ a ∈ r) ∧ ¬ ctx.LegacyAttribute true a))
   | .signerWithoutKeyUsage =>
-    (ctx.signsCertificates = true ∨ ctx.signsCrls = true) ∧ ¬ p.keyUsagePresent
+    (ctx.CertSigner p ∨ ctx.CrlSigner p) ∧ ¬ p.keyUsagePresent
   | .signerKeyUsageBit =>
-    (ctx.signsCertificates = true ∧ ¬ p.keyUsageBit bitKeyCertSign) ∨
-    (ctx.signsCrls = true ∧ ¬ p.keyUsageBit bitCrlSign)
+    (ctx.CertSigner p ∧ ¬ p.keyUsageBit bitKeyCertSign) ∨
+    (ctx.CrlSigner p ∧ ¬ p.keyUsageBit bitCrlSign)
   | .certSignerWithoutBasicConstraints =>
-    ctx.signsCertificates = true ∧ ¬ ∃ pl, p.Has true (.basicConstraints true pl)
+    ctx.CertSigner p ∧ ¬ ∃ pl, p.Has true (.basicConstraints true pl)
   | .versionUndefined => p.tbs.version ≠ 0 ∧ p.tbs.version ≠ 1 ∧ p.tbs.version ≠ 2
   | .extensionValueNotDer => ∃ e ∈ p.extensions, ¬ IsDerValue e.extnValue
   | .crlIssuerField =>
@@ -2335,7 +2832,7 @@ def Parsed.ViolatesIssuance (ctx : IssuanceContext) (p : Parsed) : IssuanceRule 
       d.distributionPoint.isNone
   | .emailAddressNotInAltName =>
     ∃ r ∈ p.tbs.subject, ∃ a ∈ r, ∃ c, a.type = oidEmailAddress ∧ a.value = Str.der ⟨.ia5, c⟩ ∧
-      ¬ ∃ gs, p.HasV (.subjectAltName gs) ∧ GeneralName.rfc822Name c ∈ gs
+      ¬ ∃ gs email, p.HasV (.subjectAltName gs) ∧ GeneralName.rfc822Name email ∈ gs ∧ CiEq c.codes email.codes
   | .accessLocationForm =>
     ∃ ads a, (p.HasV (.authorityInfoAccess ads) ∨ p.HasV (.subjectInfoAccess ads)) ∧ a ∈ ads ∧
       (((a.accessMethod = oidAdCaIssuers ∨ a.accessMethod = oidAdCaRepository ∨
@@ -2366,6 +2863,7 @@ extension (listed, or covered by anyExtendedKeyUsage) and, under the
 application's relation, with the key usage extension. Each extension is
 "processed independently". -/
 def ConsistentWithBoth (C : PurposeConsistency) (p : Parsed) (purpose : Oid) : Prop :=
+  OidValid purpose ∧
   (∀ ps, p.HasV (.extKeyUsage ps) → purpose ∈ ps ∨ oidAnyExtendedKeyUsage ∈ ps) ∧
   (∀ bs, p.HasV (.keyUsage bs) → C.consistentWithKeyUsage purpose bs)
 
@@ -2416,6 +2914,46 @@ list the purpose itself. -/
 def PurposeMayBeRefused (C : PurposeConsistency) (p : Parsed) (purpose : Oid) : Prop :=
   PurposeMustBeRefused C p purpose ∨ ¬ p.extKeyUsagePresent ∨
   ∃ ps, p.HasV (.extKeyUsage ps) ∧ purpose ∉ ps
+
+/-- Operations distinguished by the key usage bits (4.2.1.3). The two
+agreement directions make encipherOnly and decipherOnly restrictions
+observable independently of an application's EKU purpose vocabulary. -/
+inductive KeyOperation where
+  | digitalSignature
+  | nonRepudiation
+  | keyEncipherment
+  | dataEncipherment
+  | agreementEncipher
+  | agreementDecipher
+  | certificateSignature
+  | crlSignature
+  deriving DecidableEq, Repr
+
+/-- 4.2.1.3: each operation uses its designated bit. When keyAgreement is
+asserted, encipherOnly excludes deciphering and decipherOnly excludes
+enciphering. Their meaning without keyAgreement is undefined, so neither
+bit grants key agreement use by itself. Absence of keyUsage imposes no
+restriction from that extension. This is a usage predicate, not an extra
+restriction on which bit combinations may be issued. -/
+def KeyUsageAllows (p : Parsed) (op : KeyOperation) : Prop :=
+  ∀ bs, p.HasV (.keyUsage bs) →
+    match op with
+    | .digitalSignature => bs.getD 0 false = true
+    | .nonRepudiation => bs.getD 1 false = true
+    | .keyEncipherment => bs.getD 2 false = true
+    | .dataEncipherment => bs.getD 3 false = true
+    | .agreementEncipher => bs.getD 4 false = true ∧ bs.getD 8 false = false
+    | .agreementDecipher => bs.getD 4 false = true ∧ bs.getD 7 false = false
+    | .certificateSignature => bs.getD 5 false = true
+    | .crlSignature => bs.getD 6 false = true
+
+/-- 4.2.1.3, 4.2.1.9, 4.2.1.12: permission for a particular operation
+and application purpose requires both independent restrictions, including
+basic constraints when verifying certificate signatures. -/
+def KeyUseAllowed (C : PurposeConsistency) (p : Parsed) (op : KeyOperation) (purpose : Oid) : Prop :=
+  OidValid purpose ∧ KeyUsageAllows p op ∧ ConsistentWithBoth C p purpose ∧
+    (op = .certificateSignature → MayVerifyCertSignatures C p) ∧
+    (op = .crlSignature → MayVerifyCrlSignatures C p)
 
 /-! ### What a name constraint permits and excludes (4.2.1.10)
 
@@ -2477,53 +3015,6 @@ def IpWithin (n c : Bytes) : Prop :=
   (n.length = 4 ∨ n.length = 16) ∧ c.length = 2 * n.length ∧
   ∀ i, i < n.length →
     n.getD i 0 &&& c.getD (n.length + i) 0 = c.getD i 0 &&& c.getD (n.length + i) 0
-
-/-- The comparisons that RFC 5280 takes from outside sections 4.1 and 4.2,
-or does not define, given by the application with the properties RFC 5280
-states for them. -/
-structure NameMatching where
-  /-- Two attribute values of type `o` match: "the values of the attributes
-  are an exact match after processing with the string preparation
-  algorithm" (7.1, the RFC 4518 LDAP StringPrep profile with case folding
-  and insignificant space handling). Equality after a preparation function
-  is an equivalence, and identical values match ("name restrictions MUST be
-  stated identically to the encoding used in the subject field or
-  subjectAltName extension", 4.2.1.10). -/
-  valueMatch : Oid → Der → Der → Prop
-  refl : ∀ o v, valueMatch o v v
-  symm : ∀ o v w, valueMatch o v w → valueMatch o w v
-  trans : ∀ o u v w, valueMatch o u v → valueMatch o v w → valueMatch o u w
-  /-- "Comparisons of domainComponent attributes MUST be performed as
-  specified in Section 7.3" (7.1): "a case-insensitive exact match" (7.3). -/
-  domainComponent : ∀ a b : Bytes,
-    valueMatch oidDomainComponent (Str.der ⟨.ia5, a⟩) (Str.der ⟨.ia5, b⟩) ↔ CiEq a.codes b.codes
-  /-- Name `g` lies in the subtree of base `c` for the forms whose
-  constraint semantics RFC 5280 does not define: "The syntax and semantics
-  for name constraints for otherName, ediPartyName, and registeredID are
-  not defined by this specification" (4.2.1.10); for x400Address the
-  section requires the restrictions be applied but gives no matching rule. -/
-  otherWithin : GeneralName → GeneralName → Prop
-  /-- Name `g` lies in subtree `t` whose minimum is not zero or whose
-  maximum is present: "the minimum and maximum fields are not used with any
-  name forms" in this profile (4.2.1.10), and their meaning is X.509's. -/
-  boundedWithin : GeneralName → GeneralSubtree → Prop
-
-/-- 7.1: "Two naming attributes match if the attribute types are the same
-and the values of the attributes are an exact match after processing with
-the string preparation algorithm." -/
-def AtvMatch (M : NameMatching) (a b : ATV) : Prop := a.type = b.type ∧ M.valueMatch a.type a.value b.value
-
-/-- 7.1: "Two relative distinguished names RDN1 and RDN2 match if they have
-the same number of naming attributes and for each naming attribute in RDN1
-there is a matching naming attribute in RDN2." -/
-def RdnMatch (M : NameMatching) (r1 r2 : RDN) : Prop :=
-  r1.length = r2.length ∧ ∀ a ∈ r1, ∃ b ∈ r2, AtvMatch M a b
-
-/-- 7.1: "Two distinguished names DN1 and DN2 match if they have the same
-number of RDNs, for each RDN in DN1 there is a matching RDN in DN2, and the
-matching RDNs appear in the same order in both DNs." -/
-def DnMatch (M : NameMatching) (n1 n2 : DName) : Prop :=
-  n1.length = n2.length ∧ ∀ i, i < n1.length → RdnMatch M (n1.getD i []) (n2.getD i [])
 
 /-- 7.1: "A distinguished name DN1 is within the subtree defined by the
 distinguished name DN2 if DN1 contains at least as many RDNs as DN2, and DN1
@@ -2591,6 +3082,39 @@ def Parsed.HasConstrainedForm (q : Parsed) (f : NameForm) : Prop :=
 and issuer fields (the two DNs are the same if they match according to the
 rules specified in Section 7.1)." -/
 def Parsed.SelfIssued (M : NameMatching) (q : Parsed) : Prop := DnMatch M q.tbs.issuer q.tbs.subject
+
+/-- 4.2.1.9: the path length limit counts non-self-issued intermediate
+certificates after this CA, excluding the final certificate even when it
+is itself a CA. `following` is the actual suffix of the path in order;
+an empty suffix has no intermediate certificates. Absence of a limit
+imposes no bound. -/
+def PathLenAllows (M : NameMatching) (ca : Parsed) (following : List Parsed) : Prop :=
+  ∀ n, ca.HasV (.basicConstraints true (some n)) →
+    (¬ ca.keyUsagePresent ∨ ca.keyUsageBit bitKeyCertSign) →
+      ((following.take (following.length - 1)).filter (fun q => ¬ q.SelfIssued M)).length ≤ n
+
+/-- 4.2.1.14: a value n permits anyPolicy in the first n additional
+non-self-issued certificates. Intermediate self-issued CA certificates
+do not consume this allowance and are exempt from inhibition. `before`
+is the path segment after the constraining CA and before `q`. -/
+def InhibitAnyPolicyAllows (M : NameMatching) (ca : Parsed) (before : List Parsed)
+    (q : Parsed) (final : Bool) : Prop :=
+  (q.isCA ∧ q.SelfIssued M ∧ final = false) ∨
+    ∀ n, ca.HasV (.inhibitAnyPolicy n) →
+      (before.filter (fun p => ¬ p.SelfIssued M)).length < n
+
+/-- 4.2.1.11: inhibitPolicyMapping counts additional certificates before
+policy mappings cease to be permitted. This states the field's meaning
+for a position in the path; the full policy-tree algorithm is section 6. -/
+def PolicyMappingAllowed (ca : Parsed) (additionalBefore : Nat) : Prop :=
+  ∀ req n, ca.HasV (.policyConstraints req (some n)) → additionalBefore < n
+
+/-- 4.2.1.11: requireExplicitPolicy requires an acceptable policy for the
+entire path once its allowance of additional certificates is exhausted.
+Acceptability is a user requirement or equivalence through policy
+mapping, not a discretionary permission to ignore the field. -/
+def ExplicitPolicyRequired (ca : Parsed) (additionalCertificates : Nat) : Prop :=
+  ∃ n inh, ca.HasV (.policyConstraints (some n) inh) ∧ n ≤ additionalCertificates
 
 /-- The subtrees of name constraints with permitted `pe` and excluded `ex`,
 in an extension of criticality `crit`, require rejecting certificate `q`
@@ -2705,19 +3229,6 @@ def Parsed.DistributionPointMeans (p : Parsed) (d : DistributionPoint) (m : CrlS
 
 /-! ### The validity period (4.1.2.5) -/
 
-/-- The fields of a time in order of significance, the fractional digits
-padded with zeros to `n` digits. Both time types are in Greenwich Mean
-Time ("Z", 4.1.2.5.1, 4.1.2.5.2), and the decoded year of a UTCTime is
-already the year 4.1.2.5.1 assigns to YY (19YY for YY of 50 or more, 20YY
-below 50; `utcContent`, `UtcOk`). -/
-def DateTime.key (d : DateTime) (n : Nat) : List Nat :=
-  [d.year, d.month, d.day, d.hour, d.minute, d.second] ++ d.frac ++ List.replicate (n - d.frac.length) 0
-
-/-- `a` is the same instant as `b` or earlier. -/
-def DateTime.Le (a b : DateTime) : Prop :=
-  let n := max a.frac.length b.frac.length
-  lexLe (a.key n) (b.key n)
-
 /-- "The validity period for a certificate is the period of time from
 notBefore through notAfter, inclusive" (4.1.2.5): the certificate is
 within its validity period at time `t` (Greenwich Mean Time). -/
@@ -2745,6 +3256,16 @@ inductive Rejection where
 /-- The input is the encoding of the certificate `c`. -/
 def Denotes (input : Bytes) (c : Certificate) : Prop := c.Syntax ∧ c.der.encode = input
 
+/-- 4.2.2.1 and 4.2.2.2: applications supporting HTTP or FTP certificate
+retrieval must accept individual DER certificates as a transfer format.
+This decodes the transferred certificate; trust and profile acceptance
+remain separate (`ParserSpec` and path validation). CMS support is a
+SHOULD, so this contract does not require it. -/
+def CertificateRetrievalSpec (supports : AccessTransport → Prop)
+    (read : AccessTransport → Bytes → Option Certificate) : Prop :=
+  ∀ transport, (transport = .http ∨ transport = .ftp) → supports transport →
+    ∀ c, c.Syntax → read transport c.der.encode = some c
+
 /-- When a rejection is allowed. -/
 def Justified (R : Recognition) (input : Bytes) : Rejection → Prop
   | .notDer => ¬ ∃ c, Denotes input c
@@ -2762,13 +3283,15 @@ def Justified (R : Recognition) (input : Bytes) : Rejection → Prop
   valid and triggers no mandatory rejection;
 * every rejection is justified;
 * every certificate that is valid, triggers no mandatory rejection, breaks
-  no `CertRule` and uses no refusable form is accepted with exactly its
+  no `CertRule` under either the local or full decoding and uses no refusable form is accepted with exactly its
   value. A `CaOnlyRule` is not among the conditions: a certificate that
   breaks only a CA-only rule must be accepted. -/
 def ParserSpec (R : Recognition) (parse : Bytes → Except Rejection Parsed) : Prop :=
   (∀ input p, parse input = .ok p → p.Valid R ∧ p.encode = input ∧ ∀ m, ¬ p.Must R m) ∧
   (∀ input r, parse input = .error r → Justified R input r) ∧
-  (∀ p, p.Valid R → (∀ m, ¬ p.Must R m) → (∀ r, ¬ p.Violates r) → (∀ ch, ¬ p.Uses R ch) →
+  (∀ p, p.Valid R → (∀ m, ¬ p.Must R m) →
+    (∀ q : Parsed, (q.Valid R ∨ q.Valid Recognition.full) → q.encode = p.encode → ∀ r, ¬ q.Violates r) →
+    (∀ ch, ¬ p.Uses R ch) →
     parse p.encode = .ok p)
 
 /-- A certificate a conforming CA may issue: every section 4.2 extension

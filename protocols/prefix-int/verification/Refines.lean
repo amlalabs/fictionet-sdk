@@ -1,6 +1,7 @@
 import FictionetProtoPrefixInt
 import Driver
 import Spec
+import SpecFacts
 
 /-! # The translated reader and writer meet RFC 7541 Section 5.1
 
@@ -16,267 +17,20 @@ used as written:
 * `encode_refines`: what `PutInteger::new` followed by any sequence of
   `emit` calls writes is allowed by `EncoderMay`, and is the RFC's own
   minimal encoding. `Integer::new`'s limits meet `QpackLimits`.
+* `end_spec`, `reset_spec` and `size_spec`: the rest of the interface.
+
+Each translated function has one theorem; a caller's proof uses its
+callees' theorems. Lemmas about the spec alone are in `SpecFacts.lean`,
+which does not import the translation.
 -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_prefix_int
 open CodecInputProofs
 open PrefixInt
+open PrefixIntFacts
 
 namespace PrefixIntRefines
-
-/-! ## Facts about the spec's octet lists -/
-
-theorem isContList_cons {a : UInt8} {m : List UInt8} (h : m ≠ []) :
-    isContList (a :: m) = (contFlag a && isContList m) := by
-  cases m with
-  | nil => exact absurd rfl h
-  | cons d r => rfl
-
-theorem isContList_snoc (l : List UInt8) (c : UInt8) :
-    isContList (l ++ [c]) = true ↔ (∀ x ∈ l, contFlag x = true) ∧ contFlag c = false := by
-  induction l with
-  | nil => simp [isContList]
-  | cons a l ih =>
-    rw [List.cons_append, isContList_cons (by simp), Bool.and_eq_true, ih]
-    simp [and_assoc]
-
-theorem isContList_split {es : List UInt8} (h : isContList es = true) :
-    ∃ l c, es = l ++ [c] ∧ (∀ x ∈ l, contFlag x = true) ∧ contFlag c = false := by
-  rcases List.eq_nil_or_concat es with rfl | ⟨l, c, rfl⟩
-  · simp [isContList] at h
-  · rw [List.concat_eq_append] at h ⊢
-    exact ⟨l, c, rfl, (isContList_snoc l c).mp h⟩
-
-theorem contValue_append (l m : List UInt8) :
-    contValue (l ++ m) = contValue l + 128 ^ l.length * contValue m := by
-  induction l with
-  | nil => simp [contValue]
-  | cons a l ih =>
-    simp only [List.cons_append, contValue, ih, List.length_cons, Nat.pow_succ]
-    rw [Nat.mul_add, ← Nat.mul_assoc, Nat.mul_comm 128 (128 ^ l.length)]
-    omega
-
-theorem contValue_le_append (l m : List UInt8) : contValue l ≤ contValue (l ++ m) := by
-  rw [contValue_append]; omega
-
-/-- A continuation list that is a prefix of `cs ++ t`, where every octet of
-`cs` has its flag set and `t` has at most one octet, is all of `cs ++ t`. -/
-theorem contList_no_strict (es u cs t : List UInt8) (h : isContList es = true)
-    (he : es ++ u = cs ++ t) (hcs : ∀ x ∈ cs, contFlag x = true) (ht : t.length ≤ 1) :
-    u = [] := by
-  induction es generalizing cs with
-  | nil => simp [isContList] at h
-  | cons a es ih =>
-    cases es with
-    | nil =>
-      have ha : contFlag a = false := by simpa [isContList] using h
-      cases cs with
-      | nil =>
-        simp only [List.cons_append, List.nil_append] at he
-        rw [← he] at ht
-        simp only [List.length_cons] at ht
-        exact List.eq_nil_of_length_eq_zero (by omega)
-      | cons c cs =>
-        simp only [List.cons_append, List.nil_append, List.cons.injEq] at he
-        have := hcs c (by simp)
-        rw [← he.1, ha] at this
-        exact absurd this (by simp)
-    | cons d r =>
-      rw [isContList_cons (by simp), Bool.and_eq_true] at h
-      cases cs with
-      | nil =>
-        simp only [List.cons_append, List.nil_append] at he
-        rw [← he] at ht
-        simp at ht
-      | cons c cs =>
-        simp only [List.cons_append, List.cons.injEq] at he
-        exact ih cs h.2 (by simpa using he.2) (fun x hx => hcs x (by simp [hx]))
-
-/-- Two octet lists either of which is a prefix of the other. -/
-def Compat (a b : List UInt8) : Prop := a <+: b ∨ b <+: a
-
-theorem compat_head {a b : UInt8} {x y : List UInt8} (h : Compat (a :: x) (b :: y)) :
-    a = b := by
-  rcases h with ⟨u, hu⟩ | ⟨u, hu⟩
-  · simp only [List.cons_append, List.cons.injEq] at hu; exact hu.1
-  · simp only [List.cons_append, List.cons.injEq] at hu; exact hu.1.symm
-
-/-- A representation that agrees with `b :: (cs ++ t)` as far as either
-goes, where `b` has an all-ones prefix, every octet of `cs` has its flag set
-and `t` has at most one octet, extends it. -/
-theorem compat_form {N : PrefixSize} {b : UInt8} {cs t rep : List UInt8} {v : Nat}
-    (hb : prefixBits N b = N.maxPrefix) (hcs : ∀ x ∈ cs, contFlag x = true)
-    (ht : t.length ≤ 1) (hr : Represents N rep v) (hc : Compat rep (b :: (cs ++ t))) :
-    ∃ ext, rep = b :: (cs ++ t ++ ext) ∧ v = N.maxPrefix + contValue (cs ++ t ++ ext) ∧
-      isContList (cs ++ t ++ ext) = true := by
-  cases hr with
-  | inPrefix b' h =>
-    have : b' = b := compat_head hc
-    subst this; omega
-  | extended b' es h hes =>
-    have : b' = b := compat_head hc
-    subst this
-    rcases hc with ⟨u, hu⟩ | ⟨u, hu⟩
-    · simp only [List.cons_append, List.cons.injEq] at hu
-      have hu0 := contList_no_strict es u cs t hes hu.2 hcs ht
-      subst hu0
-      simp only [List.append_nil] at hu
-      rw [← hu.2]
-      exact ⟨[], by simp, by simp, by simpa using hes⟩
-    · simp only [List.cons_append, List.cons.injEq] at hu
-      rw [← hu.2]
-      exact ⟨u, rfl, rfl, by rw [hu.2]; exact hes⟩
-
-theorem rep_ne_nil {N : PrefixSize} {rep : List UInt8} {v : Nat} (h : Represents N rep v) :
-    rep ≠ [] := by
-  cases h <;> simp
-
-
-/-! ## What a decided or undecided prefix of the input means -/
-
-/-- Every representation that agrees with `done` as far as either goes is
-over a limit: whatever octets follow `done`, the decoder rule requires the
-decoding error. -/
-def Doomed (N : PrefixSize) (L : Limits) (done : List UInt8) : Prop :=
-  ∀ rep v, Represents N rep v → Compat rep done → ¬ Within L rep v
-
-theorem doomed_empty (N : PrefixSize) (L : Limits) (h : L.maxOctets = 0) : Doomed N L [] := by
-  intro rep v hr _ hw
-  have := hw.2
-  rw [h] at this
-  exact rep_ne_nil hr (List.eq_nil_of_length_eq_zero (by omega))
-
-theorem doomed_first_value {N : PrefixSize} {L : Limits} {b : UInt8}
-    (hb : L.maxValue < prefixBits N b) : Doomed N L [b] := by
-  intro rep v hr hc hw
-  have hv := hw.1
-  cases hr with
-  | inPrefix b' h =>
-    have : b' = b := compat_head (x := []) hc
-    subst this; omega
-  | extended b' cs h _ =>
-    have : b' = b := compat_head hc
-    subst this; omega
-
-theorem doomed_first_len {N : PrefixSize} {L : Limits} {b : UInt8}
-    (hb : prefixBits N b = N.maxPrefix) (hL : L.maxOctets < 2) : Doomed N L [b] := by
-  intro rep v hr hc hw
-  have hl := hw.2
-  cases hr with
-  | inPrefix b' h =>
-    have : b' = b := compat_head (x := []) hc
-    subst this; omega
-  | extended b' cs h hcs =>
-    have hne : cs ≠ [] := by rintro rfl; simp [isContList] at hcs
-    have : cs.length ≠ 0 := fun h0 => hne (List.eq_nil_of_length_eq_zero h0)
-    simp only [List.length_cons] at hl
-    omega
-
-theorem doomed_rest_value {N : PrefixSize} {L : Limits} {b c : UInt8} {cs : List UInt8}
-    (hb : prefixBits N b = N.maxPrefix) (hcs : ∀ x ∈ cs, contFlag x = true)
-    (hv : L.maxValue < N.maxPrefix + contValue (cs ++ [c])) :
-    Doomed N L (b :: (cs ++ [c])) := by
-  intro rep v hr hc hw
-  obtain ⟨ext, _, hve, _⟩ := compat_form (t := [c]) hb hcs (by simp) hr hc
-  have := contValue_le_append (cs ++ [c]) ext
-  have := hw.1
-  omega
-
-theorem doomed_rest_len {N : PrefixSize} {L : Limits} {b c : UInt8} {cs : List UInt8}
-    (hb : prefixBits N b = N.maxPrefix) (hcs : ∀ x ∈ cs, contFlag x = true)
-    (hc : contFlag c = true) (hL : L.maxOctets ≤ cs.length + 2) :
-    Doomed N L (b :: (cs ++ [c])) := by
-  intro rep v hr hcm hw
-  obtain ⟨ext, hre, _, hl⟩ := compat_form (t := [c]) hb hcs (by simp) hr hcm
-  have hne : ext ≠ [] := by
-    rintro rfl
-    rw [List.append_nil, isContList_snoc] at hl
-    rw [hc] at hl
-    exact absurd hl.2 (by simp)
-  have : ext.length ≠ 0 := fun h0 => hne (List.eq_nil_of_length_eq_zero h0)
-  have hw2 := hw.2
-  rw [hre] at hw2
-  simp only [List.length_cons, List.length_append] at hw2
-  omega
-
-theorem no_rep_nil (N : PrefixSize) : ¬ HasRep N [] := by
-  rintro ⟨rep, v, rest, he, hr⟩
-  exact rep_ne_nil hr (List.append_eq_nil_iff.mp he.symm).1
-
-theorem no_rep_rest {N : PrefixSize} {b : UInt8} {cs : List UInt8}
-    (hb : prefixBits N b = N.maxPrefix) (hcs : ∀ x ∈ cs, contFlag x = true) :
-    ¬ HasRep N (b :: cs) := by
-  rintro ⟨rep, v, rest, he, hr⟩
-  have hc : Compat rep (b :: (cs ++ [])) := Or.inl ⟨rest, by simpa using he.symm⟩
-  obtain ⟨ext, hre, _, hl⟩ := compat_form (t := []) hb hcs (by simp) hr hc
-  have hlen := congrArg List.length he
-  rw [hre] at hlen
-  simp only [List.length_cons, List.length_append, List.length_nil] at hlen
-  have hext : ext = [] := List.eq_nil_of_length_eq_zero (by omega)
-  subst hext
-  simp only [List.append_nil] at hl
-  obtain ⟨l, c, rfl, _, hcf⟩ := isContList_split hl
-  have := hcs c (by simp)
-  rw [hcf] at this
-  exact absurd this (by simp)
-
-theorem contValue_zero : contValue [0] = 0 := by decide
-
-theorem open_rest {N : PrefixSize} {L : Limits} {b : UInt8} {cs : List UInt8}
-    (hb : prefixBits N b = N.maxPrefix) (hcs : ∀ x ∈ cs, contFlag x = true)
-    (hv : N.maxPrefix + contValue cs ≤ L.maxValue) (hl : cs.length + 2 ≤ L.maxOctets) :
-    ∃ ext v, Represents N (b :: cs ++ ext) v ∧ Within L (b :: cs ++ ext) v := by
-  have hr := Represents.extended (N := N) b (cs ++ [0]) hb
-    ((isContList_snoc cs 0).mpr ⟨hcs, by decide⟩)
-  rw [contValue_append, contValue_zero, Nat.mul_zero, Nat.add_zero] at hr
-  refine ⟨[0], _, by simpa using hr, hv, ?_⟩
-  simp only [List.cons_append, List.length_cons, List.length_append]
-  omega
-
-theorem open_nil {N : PrefixSize} {L : Limits} (h : 1 ≤ L.maxOctets) :
-    ∃ ext v, Represents N ([] ++ ext) v ∧ Within L ([] ++ ext) v := by
-  have hp : prefixBits N 0 = 0 := by simp [prefixBits]
-  have h2 : 2 ^ 1 ≤ 2 ^ N.n := Nat.pow_le_pow_right (by decide) N.one_le
-  have hr := Represents.inPrefix (N := N) 0 (by rw [hp]; unfold PrefixSize.maxPrefix; omega)
-  rw [hp] at hr
-  exact ⟨[0], 0, by simpa using hr, Nat.zero_le _, by simpa using h⟩
-
-/-! ## From the reader's state to the decoder rule -/
-
-theorem must_of_good {N : PrefixSize} {L : Limits} {used rest : List UInt8} {v : Nat}
-    (hr : Represents N used v) (hw : Within L used v) :
-    DecoderMust N L (used ++ rest) (.value v used.length) := by
-  constructor
-  · intro rep v' rest' he hr'
-    obtain ⟨h1, h2⟩ := represents_prefix_unique N hr hr' he
-    subst h1; subst h2
-    exact ⟨fun _ => rfl, fun hn => absurd hw hn⟩
-  · intro hn
-    exact absurd ⟨used, v, rest, rfl, hr⟩ hn
-
-theorem must_of_doomed {N : PrefixSize} {L : Limits} {used rest : List UInt8}
-    (hd : Doomed N L used) : DecoderMust N L (used ++ rest) .decodingError := by
-  constructor
-  · intro rep v rest' he hr
-    have hc : Compat rep used :=
-      List.prefix_or_prefix_of_prefix ⟨rest', he.symm⟩ (List.prefix_append used rest)
-    exact ⟨fun hw => absurd hw (hd rep v hr hc), fun _ => rfl⟩
-  · intro _
-    refine ⟨fun ⟨ext, v, hr, hw⟩ => ?_, fun _ => rfl⟩
-    exact absurd hw (hd _ v hr (Or.inr ⟨rest ++ ext, by simp⟩))
-
-theorem must_of_open {N : PrefixSize} {L : Limits} {used : List UInt8}
-    (hn : ¬ HasRep N used)
-    (hx : ∃ ext v, Represents N (used ++ ext) v ∧ Within L (used ++ ext) v) :
-    DecoderMust N L used .needMore := by
-  constructor
-  · intro rep v rest he hr
-    exact absurd ⟨rep, v, rest, he, hr⟩ hn
-  · intro _
-    refine ⟨fun _ => rfl, fun hall => ?_⟩
-    obtain ⟨ext, v, hr, hw⟩ := hx
-    exact absurd hw (hall ext v hr)
 
 
 /-! ## Octets: the translation's `U8` and the spec's `UInt8` -/
@@ -1014,43 +768,6 @@ theorem step_refines {I : Type} (src : fictionet_core.Source I U8) (held : I →
 
 /-! ## The writer -/
 
-theorem contEncodeFuel_fuel : ∀ (f g i : Nat), i ≤ f → i ≤ g →
-    contEncodeFuel f i = contEncodeFuel g i
-  | 0, 0, _, _, _ => rfl
-  | 0, g + 1, i, hf, _ => by
-    have : i = 0 := by omega
-    subst this
-    simp [contEncodeFuel]
-  | f + 1, 0, i, _, hg => by
-    have : i = 0 := by omega
-    subst this
-    simp [contEncodeFuel]
-  | f + 1, g + 1, i, hf, hg => by
-    simp only [contEncodeFuel]
-    split
-    · rfl
-    · rename_i h
-      rw [contEncodeFuel_fuel f g (i / 128) (by omega) (by omega)]
-
-theorem contEncode_small {r : Nat} (h : r < 128) : contEncode r = [UInt8.ofNat r] := by
-  unfold contEncode
-  cases r with
-  | zero => rfl
-  | succ r => simp [contEncodeFuel, h]
-
-theorem contEncode_big {r : Nat} (h : 128 ≤ r) :
-    contEncode r = UInt8.ofNat (r % 128 + 128) :: contEncode (r / 128) := by
-  unfold contEncode
-  obtain ⟨r', rfl⟩ : ∃ r', r = r' + 1 := ⟨r - 1, by omega⟩
-  simp only [contEncodeFuel]
-  have : ¬ r' + 1 < 128 := by omega
-  simp only [this, ↓reduceIte, List.cons.injEq, true_and]
-  exact contEncodeFuel_fuel _ _ _ (by omega) (Nat.le_refl _)
-
-theorem contEncode_ne_nil (r : Nat) : contEncode r ≠ [] := by
-  by_cases h : r < 128
-  · rw [contEncode_small h]; simp
-  · rw [contEncode_big (by omega)]; simp
 
 /-- The octets a writer still has to write. -/
 def bytesOf (e : prefix_int.PutInteger) : List UInt8 :=
@@ -1336,6 +1053,148 @@ theorem new_qpack (N : PrefixSize) (p : U8) :
     have : n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 8 := by omega
     rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (revert h1 h8; decide)
 
+/-! ## The rest of the reader's and writer's interface -/
+
+/-- `end`, called when the input stops: it reports `Cut` exactly when the
+reader has taken octets but not decided, which is when `decode_refines`
+says the decoder rule asks for more octets of a representation already
+begun. Otherwise it reports success, and it never changes the reader. -/
+theorem end_spec (N : PrefixSize) (p : U8) (mv : U64) (mo : Usize) (s : prefix_int.Integer)
+    (done : List UInt8) (hs : Inv N p mv mo s done) :
+    ∃ r, prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.end s = ok (r, s) ∧
+      (r = .Ok () ∨ r = .Err .Cut) ∧
+      (r = .Err .Cut ↔ (fullF s = false ∧ done ≠ [])) := by
+  obtain ⟨_, _, _, hph⟩ := hs
+  unfold Phased at hph
+  unfold prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.end
+  cases hphase : s.phase with
+  | Prefix =>
+    rw [hphase] at hph
+    obtain ⟨rfl, _, _⟩ := hph
+    exact ⟨_, rfl, Or.inl rfl, by simp⟩
+  | Rest =>
+    rw [hphase] at hph
+    obtain ⟨_, b, cs, rfl, _⟩ := hph
+    exact ⟨_, rfl, Or.inr rfl, by simp [fullF, hphase]⟩
+  | Done =>
+    exact ⟨_, rfl, Or.inl rfl, by simp [fullF, hphase]⟩
+
+/-- `reset` gives a fresh reader with the same prefix size and limits: the
+state `decode_refines` starts from. -/
+theorem reset_spec (N : PrefixSize) (p : U8) (hp : p.val = N.n) (mv : U64) (mo : Usize)
+    (s : prefix_int.Integer) (done : List UInt8) (hs : Inv N p mv mo s done) :
+    prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.reset s =
+        prefix_int.Integer.with_limits p mv mo ∧
+      ∃ s0, prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.reset s = ok s0 ∧
+        Inv N p mv mo s0 [] := by
+  obtain ⟨hpre, hmv, hmo, _⟩ := hs
+  have he : prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.reset s =
+      prefix_int.Integer.with_limits p mv mo := by
+    unfold prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.reset
+    rw [hpre, hmv, hmo]
+  rw [he]
+  exact ⟨rfl, with_limits_spec N p hp mv mo⟩
+
+theorem size_loop_spec : ∀ (m : Nat) (r : U64) (k : Usize), r.val < 128 ^ (m + 1) →
+    k.val + m ≤ Usize.max →
+    ∃ n, prefix_int.PutInteger.size_loop r k = ok n ∧
+      n.val + 1 = k.val + (contEncode r.val).length
+  | 0, r, k, h, _ => by
+    rw [prefix_int.PutInteger.size_loop]
+    have hlt : ¬ r ≥ 128#u64 := by
+      intro hge
+      have := (UScalar.le_equiv _ _).mp hge
+      simp at this h
+      omega
+    simp only [hlt, ↓reduceIte]
+    refine ⟨k, rfl, ?_⟩
+    rw [contEncode_small (by simpa using h)]
+    simp
+  | m + 1, r, k, h, hk => by
+    rw [prefix_int.PutInteger.size_loop]
+    by_cases hr : r.val < 128
+    · have hlt : ¬ r ≥ 128#u64 := by
+        intro hge
+        have := (UScalar.le_equiv _ _).mp hge
+        simp at this
+        omega
+      simp only [hlt, ↓reduceIte]
+      refine ⟨k, rfl, ?_⟩
+      rw [contEncode_small hr]
+      simp
+    · have hge : r ≥ 128#u64 := by
+        apply (UScalar.le_equiv _ _).mpr
+        simp
+        omega
+      simp only [hge, ↓reduceIte]
+      obtain ⟨i, hi, hiv, _⟩ := ok_of_spec (U64.ShiftRight_IScalar_spec r 7#i32
+        (by decide) (by decide))
+      have h7 : (7#i32).toNat = 7 := rfl
+      rw [h7, Nat.shiftRight_eq_div_pow] at hiv
+      obtain ⟨k1, hk1, hk1v⟩ := ok_of_spec (Usize.add_spec (x := k) (y := 1#usize)
+        (by scalar_tac))
+      have h1 : (1#usize).val = 1 := rfl
+      rw [h1] at hk1v
+      simp only [hi, hk1, bind_ok]
+      obtain ⟨n, hn, hnv⟩ := size_loop_spec m i k1 (by
+          rw [hiv, show (2 : Nat) ^ 7 = 128 from rfl, Nat.div_lt_iff_lt_mul (by decide)]
+          rw [Nat.pow_succ] at h
+          exact h)
+        (by omega)
+      refine ⟨n, hn, ?_⟩
+      rw [contEncode_big (by omega), hnv, hk1v, hiv]
+      simp only [List.length_cons, show (2 : Nat) ^ 7 = 128 from rfl]
+      omega
+
+/-- `PutInteger::size p value` is the length of the representation `new`
+writes for `value`: the length of the RFC's encoding of `value`. -/
+theorem size_spec (N : PrefixSize) (p : U8) (hp : p.val = N.n) (value : U64) :
+    ∃ n, prefix_int.PutInteger.size p value = ok n ∧
+      n.val = (rfcEncode N 0 value.val).length := by
+  obtain ⟨m, q, hm, hqp, hmval⟩ := mask_spec p
+  have hqq : q = p := hqp (by have := N.one_le; omega) (by have := N.le_eight; omega)
+  have hmv : m.val = 2 ^ N.n - 1 := by rw [hmval, hqq, hp]
+  have hn8 : 2 ^ N.n ≤ 2 ^ 8 := Nat.pow_le_pow_right (by decide) N.le_eight
+  have hm64 : (UScalar.cast .U64 m).val = 2 ^ N.n - 1 := by
+    rw [UScalar.cast_val_eq, hmv]
+    exact Nat.mod_eq_of_lt (by
+      have : (2 : Nat) ^ UScalarTy.U64.numBits = 2 ^ 64 := rfl
+      rw [this]
+      have : (2 : Nat) ^ 8 < 2 ^ 64 := by decide
+      omega)
+  have hmax : N.maxPrefix = 2 ^ N.n - 1 := rfl
+  unfold prefix_int.PutInteger.size
+  simp only [hm, bind_ok, lift]
+  split
+  · rename_i hlt
+    have hlt' : value.val < 2 ^ N.n - 1 := by
+      have := (UScalar.lt_equiv _ _).mp hlt; rwa [hm64] at this
+    refine ⟨_, rfl, ?_⟩
+    simp [rfcEncode, hmax, hlt']
+  · rename_i hlt
+    have hge : 2 ^ N.n - 1 ≤ value.val := by
+      rw [← hm64]; exact Nat.le_of_not_lt (fun h => hlt ((UScalar.lt_equiv _ _).mpr h))
+    obtain ⟨r, hr, hrv⟩ := ok_of_spec (U64.sub_spec (x := value) (y := UScalar.cast .U64 m)
+      (by rw [hm64]; exact hge))
+    simp only [hr, bind_ok]
+    have hv := value.hmax
+    obtain ⟨n, hn, hnv⟩ := size_loop_spec 9 r 2#usize (by
+        have : r.val ≤ value.val := by rw [hrv.1]; omega
+        have h64 : value.val < 2 ^ 64 := by scalar_tac
+        have : (2 : Nat) ^ 64 < 128 ^ 10 := by decide
+        omega)
+      (by have : (2#usize).val = 2 := rfl; rw [this]; scalar_tac)
+    refine ⟨n, hn, ?_⟩
+    have hnlt : ¬ value.val < 2 ^ N.n - 1 := by omega
+    simp only [rfcEncode, hmax, hnlt, ↓reduceIte, List.length_cons]
+    rw [hrv.1, hm64] at hnv
+    have : (2#usize).val = 2 := rfl
+    rw [this] at hnv
+    omega
+
+#print axioms end_spec
+#print axioms reset_spec
+#print axioms size_spec
 #print axioms decode_refines
 #print axioms step_refines
 #print axioms encode_refines
