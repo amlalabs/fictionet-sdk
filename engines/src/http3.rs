@@ -373,10 +373,15 @@ fn fields_valid(fields: &[Field], trailers: bool, response: bool) -> Result<Opti
     }
     let mut forbidden_length = false;
     if response && state.length.is_some() {
-        for field in fields {
-            if field.name == b":status" && field.value == b"204" {
+        let mut at = 0usize;
+        while at < fields.len() {
+            if let Some(field) = fields.get(at)
+                && field.name == b":status"
+                && field.value == b"204"
+            {
                 forbidden_length = true;
             }
+            at = at.saturating_add(1);
         }
     }
     if forbidden_length {
@@ -387,16 +392,20 @@ fn fields_valid(fields: &[Field], trailers: bool, response: bool) -> Result<Opti
 
 fn field_size(fields: &[Field]) -> Result<u64, u64> {
     let mut size = Some(0u64);
-    for field in fields {
-        if let Some(total) = size {
-            size = total.checked_add(field.name.len() as u64);
+    let mut at = 0usize;
+    while at < fields.len() {
+        if let Some(field) = fields.get(at) {
+            if let Some(total) = size {
+                size = total.checked_add(field.name.len() as u64);
+            }
+            if let Some(total) = size {
+                size = total.checked_add(field.value.len() as u64);
+            }
+            if let Some(total) = size {
+                size = total.checked_add(32);
+            }
         }
-        if let Some(total) = size {
-            size = total.checked_add(field.value.len() as u64);
-        }
-        if let Some(total) = size {
-            size = total.checked_add(32);
-        }
+        at = at.saturating_add(1);
     }
     size.ok_or(code::EXCESSIVE_LOAD)
 }
