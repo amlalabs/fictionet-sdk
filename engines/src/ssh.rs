@@ -841,7 +841,7 @@ where
 
     fn channel(&self, id: u32) -> Option<usize> {
         let mut found = None;
-        for (i, slot) in self.channels.iter().copied().enumerate() {
+        for (i, slot) in self.channels.iter().enumerate() {
             if slot.open && slot.id == id {
                 found = Some(i);
             }
@@ -851,7 +851,7 @@ where
 
     fn insert(&mut self, question: Question) -> Result<usize, Error> {
         let mut vacant = None;
-        for (i, slot) in self.pending.iter().copied().enumerate() {
+        for (i, slot) in self.pending.iter().enumerate() {
             if vacant.is_none() && matches!(slot.question, Question::Empty) {
                 vacant = Some(i);
             }
@@ -944,7 +944,7 @@ where
             channel::Message::ChannelOpen(open) => {
                 let mut vacant = None;
                 let mut duplicate = false;
-                for (i, slot) in self.channels.iter().copied().enumerate() {
+                for (i, slot) in self.channels.iter().enumerate() {
                     if slot.open && slot.peer == open.head.sender {
                         duplicate = true;
                     }
@@ -1094,7 +1094,7 @@ where
             | Command::RequestResult { pending, accepted } => {
                 let password = matches!(command, Command::Authenticate { .. });
                 let mut found = None;
-                for (i, slot) in self.pending.iter().copied().enumerate() {
+                for (i, slot) in self.pending.iter().enumerate() {
                     if slot.id == pending
                         && slot.reported
                         && slot.answer.is_none()
@@ -1200,10 +1200,10 @@ where
 
     fn answer(&mut self) -> Result<bool, Error> {
         let mut ready = None;
-        for (i, slot) in self.pending.iter().copied().enumerate() {
+        for (i, slot) in self.pending.iter().enumerate() {
             if slot.answer.is_some() {
                 let mut blocked = false;
-                for older in self.pending.iter().copied() {
+                for older in &self.pending {
                     let same = match (slot.question, older.question) {
                         (Question::Password { .. }, Question::Password { .. }) => true,
                         (
@@ -1280,7 +1280,7 @@ where
         }
         let mut pending = None;
         let mut oldest = u64::MAX;
-        for (i, slot) in self.pending.iter().copied().enumerate() {
+        for (i, slot) in self.pending.iter().enumerate() {
             if !matches!(slot.question, Question::Empty) && !slot.reported && slot.id < oldest {
                 pending = Some(i);
                 oldest = slot.id;
