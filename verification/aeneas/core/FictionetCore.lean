@@ -1221,26 +1221,46 @@ def Time.Insts.CoreHashHash : core.hash.Hash Time := {
 }
 
 /-- Trait declaration: [fictionet_core::Source]
-    Source: 'core/src/lib.rs', lines 19:0-21:1
+    Source: 'core/src/lib.rs', lines 19:0-31:1
     Visibility: public -/
 structure Source (Self : Type _) (T : Type _) where
   next : Self → Result ((Option T) × Self)
+  ready : Self → Result (Slice T)
+  skip : Self → Std.Usize → Result Self
+
+/-- [fictionet_core::Source::ready]:
+    Source: 'core/src/lib.rs', lines 23:4-25:5
+    Visibility: public -/
+@[trait_default]
+def Source.ready.default
+  {Self : Type _} (T : Type _) (self : Self) : Result (Slice T) := do
+  ok (Array.to_slice (Std.Array.empty T))
+
+/-- [fictionet_core::Source::skip]:
+    Source: 'core/src/lib.rs', lines 28:4-30:5
+    Visibility: public -/
+@[trait_default]
+def Source.skip.default
+  {Self : Type _} (T : Type _) (self : Self) (n : Std.Usize) :
+  Result Self
+  := do
+  ok self
 
 /-- Trait declaration: [fictionet_core::SM]
-    Source: 'core/src/lib.rs', lines 24:0-29:1
+    Source: 'core/src/lib.rs', lines 34:0-39:1
     Visibility: public -/
 structure SM (Self : Type _) (T : Type _) where
   step : forall {I : Type} (SourceInst : Source I T), Self → Time → I →
     Result ((Option Time) × Self × I)
 
 /-- [fictionet_core::FromIter]
-    Source: 'core/src/lib.rs', lines 32:0-32:30
+    Source: 'core/src/lib.rs', lines 42:0-42:30
     Visibility: public -/
 @[reducible]
 def FromIter (I : Type _) := I
 
 /-- [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}::next]:
-    Source: 'core/src/lib.rs', lines 35:4-37:5
+    Source: 'core/src/lib.rs', lines 45:4-47:5
     Visibility: public -/
 def FromIter.Insts.Fictionet_coreSource.next
   {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
@@ -1251,13 +1271,15 @@ def FromIter.Insts.Fictionet_coreSource.next
   ok (o, t)
 
 /-- Trait implementation: [fictionet_core::{impl fictionet_core::Source<Clause0_Item> for fictionet_core::FromIter<I>}]
-    Source: 'core/src/lib.rs', lines 34:0-38:1 -/
+    Source: 'core/src/lib.rs', lines 44:0-48:1 -/
 @[reducible]
 def FromIter.Insts.Fictionet_coreSource {I : Type _} {Clause0_Item : Type _}
   (coreitertraitsiteratorIteratorInst : core.iter.traits.iterator.Iterator I
   Clause0_Item) : Source (FromIter I) Clause0_Item := {
   next := FromIter.Insts.Fictionet_coreSource.next
     coreitertraitsiteratorIteratorInst
+  ready := Source.ready.default Clause0_Item
+  skip := Source.skip.default Clause0_Item
 }
 
 /-- [fictionet_core::piece::Piece]
@@ -1444,6 +1466,30 @@ def piece.Piece.Insts.CoreConvertAsMutSliceU8 {B : Type _}
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
 }
 
+/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::skip]:
+    Source: 'core/src/piece.rs', lines 87:4-89:5
+    Visibility: public -/
+def piece.Piece.Insts.Fictionet_coreSourceU8.skip
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) (n : Std.Usize) :
+  Result (piece.Piece B)
+  := do
+  let i ← piece.Piece.len coreconvertAsRefBSliceU8Inst self
+  let i1 ← lift (core.cmp.impls.OrdUsize.min n i)
+  let i2 ← lift (core.num.Usize.saturating_add self.start i1)
+  ok { self with start := i2 }
+
+/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::ready]:
+    Source: 'core/src/piece.rs', lines 83:4-85:5
+    Visibility: public -/
+def piece.Piece.Insts.Fictionet_coreSourceU8.ready
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) :
+  Result (Slice Std.U8)
+  := do
+  piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref coreconvertAsRefBSliceU8Inst
+    self
+
 /-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::next]:
     Source: 'core/src/piece.rs', lines 74:4-81:5
     Visibility: public -/
@@ -1480,17 +1526,21 @@ def piece.Piece.Insts.Fictionet_coreSourceU8.next
       ok (o1, self)
 
 /-- Trait implementation: [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs', lines 73:0-82:1 -/
+    Source: 'core/src/piece.rs', lines 73:0-90:1 -/
 @[reducible]
 def piece.Piece.Insts.Fictionet_coreSourceU8 {B : Type _}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) : Source
   (piece.Piece B) Std.U8 := {
   next := piece.Piece.Insts.Fictionet_coreSourceU8.next
     coreconvertAsRefBSliceU8Inst
+  ready := piece.Piece.Insts.Fictionet_coreSourceU8.ready
+    coreconvertAsRefBSliceU8Inst
+  skip := piece.Piece.Insts.Fictionet_coreSourceU8.skip
+    coreconvertAsRefBSliceU8Inst
 }
 
 /-- [fictionet_core::piece::take]:
-    Source: 'core/src/piece.rs', lines 86:0-100:1
+    Source: 'core/src/piece.rs', lines 94:0-108:1
     Visibility: public -/
 def piece.take
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
