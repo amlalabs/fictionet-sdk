@@ -7,6 +7,12 @@ open Aeneas Aeneas.Std Result
 
 namespace SshProofs
 
+theorem extension_signal_has_one_complete_domain (name : String)
+    (valid : SshSpec.SignalName name) (extension : name ∉ SshSpec.signalNames) :
+    ∃ pre domain : List Char, name.toList = pre ++ '@' :: domain ∧
+      '@' ∉ pre ∧ '@' ∉ domain ∧ domain ≠ [] ∧ pre ≠ [] := by
+  exact valid.2.2.resolve_left extension
+
 def phase : fictionet_engines.ssh.state.State → SshSpec.Phase
   | .Version => .version
   | .Algorithms => .algorithms
@@ -223,7 +229,7 @@ theorem a_decision_has_only_one_answer (before middle after : SshSpec.State)
   case staleDecision.decision =>
     rename_i q kind₂ accepted₂ port₂ stale hp hq hr ha ht ho
     have bad := stale q hq rfl
-    rcases bad with bad | bad | bad | bad | bad
+    rcases bad with bad | bad | bad | bad
     · exact (bad ho).elim
     · exact (bad hr).elim
     · exact (bad ha).elim
@@ -265,7 +271,8 @@ theorem timeouts_do_not_grow_the_table (now : Nat) (before : SshSpec.State) :
   unfold SshSpec.tickState
   split
   · simp [SshSpec.terminated]
-  · exact List.length_filter_le _ _
+  · simpa only [List.length_map] using List.length_filter_le
+      (fun q => !SshSpec.ownerExpired before.pending now q.owner) before.pending
 
 theorem open_uses_a_fresh_name (before after : SshSpec.State) (c old : SshSpec.Channel)
     (kind : SshSpec.OpenKind) (peer window packet bytes : Nat) (outputs deliveries)
