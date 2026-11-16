@@ -24,7 +24,7 @@ type Runs<'a, const N: usize> = Each<array::IntoIter<PutBytes<'a>, N>>;
 /// Writes a request line: the method, the target and the version, then
 /// CRLF.
 #[derive(Clone, Debug)]
-pub struct PutRequestLine<'a>(Runs<'a, 6>);
+pub struct PutRequestLine<'a>(Seq<Runs<'a, 3>, PutArray<11>>);
 
 impl<'a> PutRequestLine<'a> {
     /// An emitter with all of the line left to write. The method must be a
@@ -33,16 +33,17 @@ impl<'a> PutRequestLine<'a> {
         if !token(method) || !valid_target(method, target) {
             return Err(Error::StartLine);
         }
-        Ok(PutRequestLine(Each::new(
-            [
-                PutBytes::new(method),
-                PutBytes::new(b" "),
-                PutBytes::new(target),
-                PutBytes::new(b" "),
-                PutBytes::new(version.as_bytes()),
-                PutBytes::new(b"\r\n"),
-            ]
-            .into_iter(),
+        let [a, b, c, d, e, f, g, h] = version.as_bytes();
+        Ok(PutRequestLine(Seq::new(
+            Each::new(
+                [
+                    PutBytes::new(method),
+                    PutBytes::new(b" "),
+                    PutBytes::new(target),
+                ]
+                .into_iter(),
+            ),
+            PutArray::new([b' ', a, b, c, d, e, f, g, h, b'\r', b'\n']),
         )))
     }
 }
@@ -57,7 +58,7 @@ impl Emit for PutRequestLine<'_> {
 /// Writes a status line: the version, the status code and the reason
 /// phrase, then CRLF.
 #[derive(Clone, Debug)]
-pub struct PutStatusLine<'a>(Seq<Runs<'a, 2>, Seq<PutArray<3>, Runs<'a, 3>>>);
+pub struct PutStatusLine<'a>(Seq<PutArray<9>, Seq<PutArray<3>, Runs<'a, 3>>>);
 
 impl<'a> PutStatusLine<'a> {
     /// An emitter with all of the line left to write. The status must be
@@ -67,9 +68,10 @@ impl<'a> PutStatusLine<'a> {
         if !(100..=599).contains(&status) || !reason.iter().all(|&byte| field_byte(byte)) {
             return Err(Error::StartLine);
         }
+        let [a, b, c, d, e, f, g, h] = version.as_bytes();
         let digit = |place: u16| b'0'.saturating_add((status / place % 10) as u8);
         Ok(PutStatusLine(Seq::new(
-            Each::new([PutBytes::new(version.as_bytes()), PutBytes::new(b" ")].into_iter()),
+            PutArray::new([a, b, c, d, e, f, g, h, b' ']),
             Seq::new(
                 PutArray::new([digit(100), digit(10), digit(1)]),
                 Each::new(
@@ -141,13 +143,14 @@ impl Size {
     fn new(mut size: u64) -> Self {
         let mut digits = [b'0'; 16];
         let mut at = digits.len();
-        for digit in digits.iter_mut().rev() {
-            *digit = hex_upper((size & 15) as u8);
+        let mut more = true;
+        while at != 0 && more {
             at = at.saturating_sub(1);
-            size >>= 4;
-            if size == 0 {
-                break;
+            if let Some(digit) = digits.get_mut(at) {
+                *digit = hex_upper((size & 15) as u8);
             }
+            size >>= 4;
+            more = size != 0;
         }
         Size { digits, at }
     }
@@ -157,13 +160,14 @@ impl Emit for Size {
     #[inline]
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        for slot in out {
-            let Some(&digit) = self.digits.get(self.at) else {
-                break;
-            };
-            *slot = digit;
-            self.at = self.at.saturating_add(1);
-            written = written.saturating_add(1);
+        while written < out.len() && self.at < self.digits.len() {
+            if let Some(digit) = self.digits.get(self.at).copied() {
+                if let Some(slot) = out.get_mut(written) {
+                    *slot = digit;
+                    self.at = self.at.saturating_add(1);
+                    written = written.saturating_add(1);
+                }
+            }
         }
         (written, self.at >= self.digits.len())
     }

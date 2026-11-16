@@ -22,10 +22,9 @@ pub trait Emit {
 /// The room in `out` after its first `used` bytes.
 #[inline]
 pub fn room(out: &mut [u8], used: usize) -> &mut [u8] {
-    match out.get_mut(used..) {
-        Some(rest) => rest,
-        None => &mut [],
-    }
+    let used = used.min(out.len());
+    let (_, rest) = out.split_at_mut(used);
+    rest
 }
 
 /// A number written in `N` bytes, from 1 to 8, in byte order `E`: the low
@@ -56,13 +55,12 @@ impl<const N: usize, E: Endian> Emit for PutUint<N, E> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let width = N.min(8) as u32;
         let mut written = 0usize;
-        for slot in out {
-            if usize::from(self.at) >= N {
-                break;
+        while written < out.len() && usize::from(self.at) < N {
+            if let Some(slot) = out.get_mut(written) {
+                *slot = E::byte(self.value, u32::from(self.at), width);
+                self.at = self.at.saturating_add(1);
+                written = written.saturating_add(1);
             }
-            *slot = E::byte(self.value, u32::from(self.at), width);
-            self.at = self.at.saturating_add(1);
-            written = written.saturating_add(1);
         }
         (written, usize::from(self.at) >= N)
     }
@@ -212,19 +210,28 @@ where
     #[inline]
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        loop {
+        let mut stopped = false;
+        let mut finished = false;
+        while !stopped {
             if self.now.is_none() {
                 self.now = self.rest.next();
             }
-            let Some(emitter) = &mut self.now else {
-                return (written, true);
-            };
-            let (count, done) = emitter.emit(room(out, written));
-            written = written.saturating_add(count);
-            if !done {
-                return (written, false);
+            match &mut self.now {
+                Some(emitter) => {
+                    let (count, done) = emitter.emit(room(out, written));
+                    written = written.saturating_add(count);
+                    if done {
+                        self.now = None;
+                    } else {
+                        stopped = true;
+                    }
+                }
+                None => {
+                    stopped = true;
+                    finished = true;
+                }
             }
-            self.now = None;
         }
+        (written, finished)
     }
 }

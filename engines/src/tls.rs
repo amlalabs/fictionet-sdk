@@ -104,7 +104,7 @@ pub struct Tls<B, A: Aead, H: Hash> {
     handshake_writing: bool,
 }
 
-fn read<L: Layout>(bytes: &[u8]) -> Result<L::Value, Error> {
+fn read<'wire, L: Layout<'wire>>(bytes: &[u8]) -> Result<L::Value, Error> {
     let mut parser = L::parser();
     let mut piece = Piece::new(bytes);
     parser.step(Time(0), &mut piece);

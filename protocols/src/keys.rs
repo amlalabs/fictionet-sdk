@@ -1,6 +1,8 @@
 //! DER private keys following RFC 5208, RFC 5958, RFC 5915, RFC 8017
 //! and RFC 8410. Messages retain spans, including each field's DER header.
 
+use core::fmt;
+
 use crate::asn1::{self, Header, Length, Rules, Tag};
 use crate::x509::oid;
 use fictionet_codec::emit::{PutBytes, room};
@@ -56,7 +58,7 @@ pub enum Kind {
     ImplicitBits,
     Raw,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Eq)]
 pub enum Event {
     Open {
         kind: Kind,
@@ -74,6 +76,98 @@ pub enum Event {
         fields: [Span; 10],
     },
 }
+impl PartialEq for Event {
+    fn eq(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (
+                Self::Open {
+                    kind: a_kind,
+                    name: a_name,
+                    header: a_header,
+                    span: a_span,
+                },
+                Self::Open {
+                    kind: b_kind,
+                    name: b_name,
+                    header: b_header,
+                    span: b_span,
+                },
+            ) => {
+                a_kind == b_kind
+                    && <str as PartialEq>::eq(a_name, b_name)
+                    && a_header == b_header
+                    && a_span == b_span
+            }
+            (
+                Self::Contents {
+                    kind: a_kind,
+                    span: a_span,
+                },
+                Self::Contents {
+                    kind: b_kind,
+                    span: b_span,
+                },
+            ) => a_kind == b_kind && a_span == b_span,
+            (
+                Self::Close {
+                    kind: a_kind,
+                    span: a_span,
+                    fields: a_fields,
+                },
+                Self::Close {
+                    kind: b_kind,
+                    span: b_span,
+                    fields: b_fields,
+                },
+            ) => a_kind == b_kind && a_span == b_span && a_fields == b_fields,
+            _ => false,
+        }
+    }
+}
+
+impl fmt::Debug for Event {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        debug_event(*self, out)
+    }
+}
+
+fn debug_event(event: Event, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match event {
+        Event::Open {
+            kind,
+            name,
+            header,
+            span,
+        } => {
+            out.write_str("Open { kind: ")?;
+            fmt::Debug::fmt(&kind, out)?;
+            out.write_str(", name: ")?;
+            fmt::Debug::fmt(&name, out)?;
+            out.write_str(", header: ")?;
+            fmt::Debug::fmt(&header, out)?;
+            out.write_str(", span: ")?;
+            fmt::Debug::fmt(&span, out)?;
+            out.write_str(" }")
+        }
+        Event::Contents { kind, span } => {
+            out.write_str("Contents { kind: ")?;
+            fmt::Debug::fmt(&kind, out)?;
+            out.write_str(", span: ")?;
+            fmt::Debug::fmt(&span, out)?;
+            out.write_str(" }")
+        }
+        Event::Close { kind, span, fields } => {
+            out.write_str("Close { kind: ")?;
+            fmt::Debug::fmt(&kind, out)?;
+            out.write_str(", span: ")?;
+            fmt::Debug::fmt(&span, out)?;
+            out.write_str(", fields: ")?;
+            fmt::Debug::fmt(&fields, out)?;
+            out.write_str(" }")
+        }
+    }
+}
+
 macro_rules! message {
     ($name:ident, $tag:expr, $($field:ident : $slot:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,8 +179,15 @@ macro_rules! message {
             }
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
                 let mut parts = [&[][..]; 10]; let mut count = 0usize;
-                $( *parts.get_mut(count).ok_or(Error::Length)? = self.$field.of(source).ok_or(Error::Shape)?;
-                   count = count.checked_add(1).ok_or(Error::Length)?; )+
+                $(
+                    let part = self.$field.of(source).ok_or(Error::Shape)?;
+                    let slot = match parts.get_mut(count) {
+                        Some(slot) => slot,
+                        None => return Err(Error::Length),
+                    };
+                    *slot = part;
+                    count = count.checked_add(1).ok_or(Error::Length)?;
+                )+
                 Put::new(Kind::$name, $tag, parts, count)
             }
         }
@@ -255,11 +356,13 @@ impl Frame {
         Ok(())
     }
     fn is_oid(&self, expected: &[u8]) -> bool {
-        self.length == expected.len()
-            && self.oid
-                == expected.iter().try_fold(0u128, |n, b| {
-                    n.checked_mul(256)?.checked_add(u128::from(*b))
-                })
+        let mut oid = Some(0u128);
+        for &byte in expected {
+            oid = oid
+                .and_then(|n| n.checked_mul(256))
+                .and_then(|n| n.checked_add(u128::from(byte)));
+        }
+        self.length == expected.len() && self.oid == oid
     }
     fn finish(&self) -> Result<(), Error> {
         use Kind::*;
@@ -275,9 +378,10 @@ impl Frame {
             }
             EcPrivateKey => {
                 let size = self.fields.get(1).ok_or(Error::Shape)?.len();
-                if !matches!(size, 34 | 50)
-                    || self.curve_len != 0 && size != self.curve_len.saturating_add(2)
-                {
+                let allowed = (size == 34) | (size == 50);
+                let constrained = self.curve_len != 0;
+                let matching = size == self.curve_len.saturating_add(2);
+                if !allowed | (constrained & !matching) {
                     return Err(Error::Length);
                 }
             }
@@ -315,7 +419,7 @@ pub struct Get {
     frames: [Frame; asn1::MAX_DEPTH + 1],
     depth: usize,
     done: bool,
-    out: Option<Result<Fed<Event>, Error>>,
+    out: Option<Result<Fed<asn1::Event>, Error>>,
 }
 impl Get {
     fn new(root: Kind) -> Self {
@@ -401,65 +505,43 @@ impl Get {
         }
         Ok(frame)
     }
-    fn event(&mut self, event: Fed<asn1::Event>, byte: Option<u8>) -> Result<Fed<Event>, Error> {
+    fn event(
+        &mut self,
+        event: Fed<asn1::Event>,
+        byte: Option<u8>,
+    ) -> Result<Fed<asn1::Event>, Error> {
         let last = event.is_last();
-        let event = match event.found() {
-            asn1::Event::Header {
-                header,
-                span,
-                depth,
-            } => {
+        let event = event.found();
+        match event {
+            asn1::Event::Header { header, depth, .. } => {
                 if depth != self.depth {
                     return Err(Error::Shape);
                 }
-                let (kind, slot, name) = if let Some(parent) =
+                let (kind, slot) = if let Some(parent) =
                     depth.checked_sub(1).and_then(|n| self.frames.get_mut(n))
                 {
-                    let (kind, slot) = parent.child(header.tag)?;
-                    (
-                        kind,
-                        slot,
-                        if matches!(parent.kind, Kind::Attributes | Kind::OtherPrimeInfos) {
-                            kind.name()
-                        } else {
-                            parent.kind.field(slot)
-                        },
-                    )
+                    parent.child(header.tag)?
                 } else {
                     if self.root.tag().is_some_and(|t| t != header.tag) {
                         return Err(Error::Shape);
                     }
-                    (self.root, 0, self.root.name())
+                    (self.root, 0)
                 };
                 *self.frames.get_mut(depth).ok_or(Error::Shape)? = Frame::new(kind, slot);
                 self.depth = self.depth.checked_add(1).ok_or(Error::Length)?;
-                Event::Open {
-                    kind,
-                    name,
-                    header,
-                    span,
-                }
             }
-            asn1::Event::Contents(span) => {
+            asn1::Event::Contents(_) => {
                 let frame = self
                     .frames
                     .get_mut(self.depth.checked_sub(1).ok_or(Error::Shape)?)
                     .ok_or(Error::Shape)?;
                 frame.byte(byte.ok_or(Error::Shape)?)?;
-                Event::Contents {
-                    kind: frame.kind,
-                    span,
-                }
             }
             asn1::Event::End { span, depth, .. } => {
                 let frame = self.close(span, depth)?;
-                Event::Close {
-                    kind: frame.kind,
-                    span,
-                    fields: frame.fields,
-                }
+                *self.frames.get_mut(depth).ok_or(Error::Shape)? = frame;
             }
-        };
+        }
         self.done = last;
         Ok(if last {
             Fed::Last(event)
@@ -469,20 +551,17 @@ impl Get {
     }
     fn validate(&mut self, input: &[u8]) -> Result<(), Error> {
         let mut piece = Piece::new(input);
-        loop {
-            if self.done {
-                return if piece.is_empty() {
-                    Ok(())
-                } else {
-                    Err(Error::Shape)
-                };
+        let mut result = Ok(());
+        while result.is_ok() && self.step(Time(0), &mut piece).is_some() {
+            if let Some(Err(error)) = self.out.take() {
+                result = Err(error);
             }
-            if self.step(Time(0), &mut piece).is_none() {
-                return Ok(());
-            }
-            if let Some(out) = self.next() {
-                out?;
-            }
+        }
+        result?;
+        if self.done && !piece.is_empty() {
+            Err(Error::Shape)
+        } else {
+            Ok(())
         }
     }
 }
@@ -492,36 +571,106 @@ impl SM<u8> for Get {
             return None;
         }
         let mut did = false;
-        loop {
+        let mut exhausted = false;
+        while !exhausted && self.out.is_none() {
             let (event, byte) = match self.der.pending() {
                 Err(e) => (Err(e), None),
                 Ok(Some(e)) => (Ok(Some(e)), None),
-                Ok(None) => {
-                    let Some(b) = inputs.next() else {
-                        return if did { Some(now) } else { None };
-                    };
-                    did = true;
-                    (self.der.byte(b), Some(b))
-                }
+                Ok(None) => match inputs.next() {
+                    Some(b) => {
+                        did = true;
+                        (self.der.byte(b), Some(b))
+                    }
+                    None => {
+                        exhausted = true;
+                        (Ok(None), None)
+                    }
+                },
             };
             let out = match event {
-                Ok(None) => continue,
-                Ok(Some(e)) => self.event(e, byte),
-                Err(e) => Err(e.into()),
+                Ok(None) => None,
+                Ok(Some(e)) => Some(self.event(e, byte)),
+                Err(e) => Some(Err(e.into())),
             };
-            if out.is_err() {
-                self.done = true;
+            if let Some(out) = out {
+                if out.is_err() {
+                    self.done = true;
+                }
+                self.out = Some(out);
+                did = true;
             }
-            self.out = Some(out);
-            return Some(now);
         }
+        if did { Some(now) } else { None }
     }
 }
 impl Source<Result<Fed<Event>, Error>> for Get {
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
-        self.out.take()
+        let out = match self.out.take()? {
+            Ok(out) => out,
+            Err(error) => return Some(Err(error)),
+        };
+        let last = out.is_last();
+        let event = match out.found() {
+            asn1::Event::Header {
+                header,
+                span,
+                depth,
+            } => {
+                let Some(frame) = self.frames.get(depth) else {
+                    return Some(Err(Error::Shape));
+                };
+                let kind = frame.kind;
+                let slot = frame.slot;
+                let name = if let Some(top) = depth.checked_sub(1) {
+                    let Some(parent) = self.frames.get(top) else {
+                        return Some(Err(Error::Shape));
+                    };
+                    if matches!(parent.kind, Kind::Attributes | Kind::OtherPrimeInfos) {
+                        kind.name()
+                    } else {
+                        parent.kind.field(slot)
+                    }
+                } else {
+                    self.root.name()
+                };
+                Event::Open {
+                    kind,
+                    name,
+                    header,
+                    span,
+                }
+            }
+            asn1::Event::Contents(span) => {
+                let Some(top) = self.depth.checked_sub(1) else {
+                    return Some(Err(Error::Shape));
+                };
+                let Some(frame) = self.frames.get(top) else {
+                    return Some(Err(Error::Shape));
+                };
+                Event::Contents {
+                    kind: frame.kind,
+                    span,
+                }
+            }
+            asn1::Event::End { span, depth, .. } => {
+                let Some(frame) = self.frames.get(depth) else {
+                    return Some(Err(Error::Shape));
+                };
+                Event::Close {
+                    kind: frame.kind,
+                    span,
+                    fields: frame.fields,
+                }
+            }
+        };
+        Some(Ok(if last {
+            Fed::Last(event)
+        } else {
+            Fed::More(event)
+        }))
     }
 }
+
 impl Parse for Get {
     type Out = Event;
     type Error = Error;
@@ -570,11 +719,11 @@ pub struct Put<'a> {
 }
 impl<'a> Put<'a> {
     fn new(kind: Kind, tag: Tag, parts: [&'a [u8]; 10], count: usize) -> Result<Self, Error> {
-        let length = parts
-            .get(..count)
-            .ok_or(Error::Length)?
-            .iter()
-            .try_fold(0usize, |n, p| n.checked_add(p.len()).ok_or(Error::Length))?;
+        let mut length = Some(0usize);
+        for part in parts.get(..count).ok_or(Error::Length)? {
+            length = length.and_then(|n| n.checked_add(part.len()));
+        }
+        let length = length.ok_or(Error::Length)?;
         let header = Header {
             tag,
             length: Length::Definite(length),
@@ -588,9 +737,13 @@ impl<'a> Put<'a> {
         }
         let mut parser = Get::new(kind);
         parser.validate(encoded.get(..used).ok_or(Error::Length)?)?;
+        let mut result = Ok(());
         for part in parts.get(..count).ok_or(Error::Length)? {
-            parser.validate(part)?;
+            if result.is_ok() {
+                result = parser.validate(part);
+            }
         }
+        result?;
         parser.end()?;
         if !parser.done {
             return Err(Error::Shape);
@@ -610,20 +763,29 @@ impl Emit for Put<'_> {
         if !done {
             return (used, false);
         }
-        while self.next < self.count {
-            let Some(part) = self.parts.get(self.next) else {
-                return (used, true);
-            };
-            let (written, done) = PutBytes::new(rest(part, self.offset)).emit(room(out, used));
-            used = used.saturating_add(written);
-            self.offset = self.offset.saturating_add(written);
-            if !done {
-                return (used, false);
+        let mut stopped = false;
+        let mut exhausted = false;
+        while self.next < self.count && !stopped {
+            match self.parts.get(self.next) {
+                Some(part) => {
+                    let (written, done) =
+                        PutBytes::new(rest(part, self.offset)).emit(room(out, used));
+                    used = used.saturating_add(written);
+                    self.offset = self.offset.saturating_add(written);
+                    if done {
+                        self.next = self.next.saturating_add(1);
+                        self.offset = 0;
+                    } else {
+                        stopped = true;
+                    }
+                }
+                None => {
+                    stopped = true;
+                    exhausted = true;
+                }
             }
-            self.next = self.next.saturating_add(1);
-            self.offset = 0;
         }
-        (used, true)
+        (used, exhausted || self.next >= self.count)
     }
 }
 

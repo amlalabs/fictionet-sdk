@@ -193,14 +193,16 @@ impl Header {
                 } else {
                     let width = (usize::BITS - n.leading_zeros()).div_ceil(8);
                     put(&mut bytes, &mut used, 128 | width as u8)?;
-                    for shift in (0..width).rev() {
-                        put(
-                            &mut bytes,
-                            &mut used,
-                            n.checked_shr(shift.saturating_mul(8))
-                                .ok_or(Error::Length)? as u8,
-                        )?;
+                    let mut remaining = width;
+                    let mut result = Ok(());
+                    while remaining != 0 && result.is_ok() {
+                        remaining = remaining.saturating_sub(1);
+                        result = match n.checked_shr(remaining.saturating_mul(8)) {
+                            Some(byte) => put(&mut bytes, &mut used, byte as u8),
+                            None => Err(Error::Length),
+                        };
                     }
+                    result?;
                 }
             }
         }
@@ -368,16 +370,18 @@ pub struct PutHeader {
 impl Emit for PutHeader {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        for slot in out {
-            if self.at >= self.len {
-                break;
+        let mut exhausted = false;
+        while written < out.len() && self.at < self.len && !exhausted {
+            match self.bytes.get(self.at).copied() {
+                Some(byte) => {
+                    if let Some(slot) = out.get_mut(written) {
+                        *slot = byte;
+                        self.at = self.at.saturating_add(1);
+                        written = written.saturating_add(1);
+                    }
+                }
+                None => exhausted = true,
             }
-            let Some(&byte) = self.bytes.get(self.at) else {
-                break;
-            };
-            *slot = byte;
-            self.at = self.at.saturating_add(1);
-            written = written.saturating_add(1);
         }
         (written, self.at >= self.len)
     }
@@ -733,7 +737,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             .iter()
             .take(self.depth)
             .filter_map(|f| f.end)
-            .fold(MAX_INPUT, usize::min)
+            .fold(MAX_INPUT, |bound, end| bound.min(end))
     }
     fn close(&mut self) -> Result<Fed<Event>, Error> {
         self.depth = self.depth.checked_sub(1).ok_or(Error::Eoc)?;
@@ -798,11 +802,17 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             let frame = self.open.get_mut(top).ok_or(Error::TooDeep)?;
             if !frame.tag.constructed {
                 frame.check.byte(byte, self.rules)?;
-                for parent in self.open.iter_mut().take(top) {
-                    if parent.tag.string() && parent.tag.number != 3 {
-                        parent.check.byte(byte, self.rules)?;
+                let mut at = 0usize;
+                let mut result = Ok(());
+                while at < top && result.is_ok() {
+                    if let Some(parent) = self.open.get_mut(at) {
+                        if parent.tag.string() && parent.tag.number != 3 {
+                            result = parent.check.byte(byte, self.rules);
+                        }
                     }
+                    at = at.saturating_add(1);
                 }
+                result?;
                 return Ok(Some(Fed::More(Event::Contents(Span {
                     start: start_byte,
                     end: self.position,
@@ -876,15 +886,18 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             }
             parent.previous = Some(header.tag);
         }
-        *self.open.get_mut(self.depth).ok_or(Error::TooDeep)? = Open {
+        let ordered = (self.depth == 0) & ORDERED;
+        let check = Check::new(header.tag);
+        let open = Open {
             tag: header.tag,
             start,
             end,
-            check: Check::new(header.tag),
-            ordered: self.depth == 0 && ORDERED,
+            check,
+            ordered,
             previous: None,
             unused: 0,
         };
+        *self.open.get_mut(self.depth).ok_or(Error::TooDeep)? = open;
         let event = Event::Header {
             header,
             span: Span {
@@ -898,21 +911,23 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
     }
     fn validate(&mut self, input: &[u8]) -> Result<(), Error> {
         let mut piece = Piece::new(input);
-        loop {
+        let mut done = false;
+        let mut result = Ok(());
+        while !done && result.is_ok() {
             if self.given {
-                return if piece.is_empty() {
+                result = if piece.is_empty() {
                     Ok(())
                 } else {
                     Err(Error::Unexpected)
                 };
-            }
-            if self.step(Time(0), &mut piece).is_none() {
-                return Ok(());
-            }
-            if let Some(out) = self.next() {
-                out?;
+                done = true;
+            } else if self.step(Time(0), &mut piece).is_none() {
+                done = true;
+            } else if let Some(out) = self.next() {
+                result = out.map(|_| ());
             }
         }
+        result
     }
     pub fn emitter(element: Element<'_>, rules: Rules) -> Result<PutElement<'_>, Error> {
         let header = Header {
@@ -947,28 +962,35 @@ impl<const U: u32, const O: bool> SM<u8> for Value<U, O> {
             return None;
         }
         let mut did = false;
-        loop {
+        let mut exhausted = false;
+        while !exhausted && self.out.is_none() {
             let event = match self.pending() {
                 Ok(Some(event)) => Ok(Some(event)),
                 Err(e) => Err(e),
-                Ok(None) => {
-                    let Some(byte) = inputs.next() else {
-                        return if did { Some(now) } else { None };
-                    };
-                    did = true;
-                    self.byte(byte)
-                }
+                Ok(None) => match inputs.next() {
+                    Some(byte) => {
+                        did = true;
+                        self.byte(byte)
+                    }
+                    None => {
+                        exhausted = true;
+                        Ok(None)
+                    }
+                },
             };
             self.out = match event {
-                Ok(None) => continue,
+                Ok(None) => None,
                 Ok(Some(event)) => Some(Ok(event)),
                 Err(e) => {
                     self.given = true;
                     Some(Err(e))
                 }
             };
-            return Some(now);
+            if self.out.is_some() {
+                did = true;
+            }
         }
+        if did { Some(now) } else { None }
     }
 }
 impl<const U: u32, const O: bool> Source<Result<Fed<Event>, Error>> for Value<U, O> {

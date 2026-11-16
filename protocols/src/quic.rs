@@ -301,11 +301,11 @@ mod varint {
         }
     }
 
-    impl Layout for VarInt {
+    impl<'a> Layout<'a> for VarInt {
         type Value = Self;
         type Error = Flaw;
         type Parser = Integer;
-        type Emitter<'a> = PutInteger;
+        type Emitter = PutInteger;
         const EMPTY: Self = Self { value: 0, width: 1 };
         fn parser() -> Integer {
             Integer::default()
@@ -417,14 +417,20 @@ impl Parse for ReadOctets {
         *self = Self::default();
     }
     fn show<V: View>(&self, found: &Octets, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<Octets, V>(found, Name::Is("octets"), place, view);
+        Octets::show_fields(
+            found,
+            Name::Is("octets"),
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
+            view,
+        );
     }
 }
-impl Layout for Octets {
+impl<'a> Layout<'a> for Octets {
     type Value = Self;
     type Error = Flaw;
     type Parser = ReadOctets;
-    type Emitter<'a> = Seq<PutInteger, PutBytes<'a>>;
+    type Emitter = Seq<PutInteger, PutBytes<'a>>;
     const EMPTY: Self = Self {
         data: Span::EMPTY,
         width: 1,
@@ -432,7 +438,7 @@ impl Layout for Octets {
     fn parser() -> ReadOctets {
         ReadOctets::default()
     }
-    fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Flaw> {
+    fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter, Flaw> {
         let data = value.data.of(bytes).ok_or(Flaw::Span)?;
         let length = VarInt {
             value: u64::try_from(data.len()).map_err(|_| Flaw::Size)?,
@@ -444,7 +450,7 @@ impl Layout for Octets {
         ))
     }
     fn size(value: &Self) -> usize {
-        usize::from(value.width).saturating_add(value.data.len())
+        Self::wire_size(value)
     }
     fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
         Ok(Self {
@@ -453,7 +459,15 @@ impl Layout for Octets {
         })
     }
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl Octets {
+    fn wire_size(value: &Self) -> usize {
+        usize::from(value.width).saturating_add(value.data.len())
+    }
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         view.field(
             Name::Is("length"),
             span_at(at, usize::from(value.width)),
@@ -465,7 +479,10 @@ impl Layout for Octets {
                 at.saturating_add(usize::from(value.width)),
                 value.data.len(),
             ),
-            value.data.of(bytes).map_or(Value::Missing, Value::Bytes),
+            value
+                .data
+                .of(bytes)
+                .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
         );
         view.close();
     }
@@ -509,8 +526,8 @@ pub struct Ack {
 }
 
 pub struct ReadAck {
-    header: <AckHead as Layout>::Parser,
-    range: <AckRange as Layout>::Parser,
+    header: <AckHead as Layout<'static>>::Parser,
+    range: <AckRange as Layout<'static>>::Parser,
     head: Option<AckHead>,
     used: usize,
     start: usize,
@@ -608,14 +625,20 @@ impl Parse for ReadAck {
         *self = Ack::parser();
     }
     fn show<V: View>(&self, found: &Ack, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<Ack, V>(found, Name::Is("acknowledgment"), place, view);
+        Ack::show_fields(
+            found,
+            Name::Is("acknowledgment"),
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
+            view,
+        );
     }
 }
-impl Layout for Ack {
+impl<'a> Layout<'a> for Ack {
     type Value = Self;
     type Error = Error;
     type Parser = ReadAck;
-    type Emitter<'a> = Seq<<AckHead as Layout>::Emitter<'a>, PutBytes<'a>>;
+    type Emitter = Seq<<AckHead as Layout<'a>>::Emitter, PutBytes<'a>>;
     const EMPTY: Self = Self {
         head: AckHead::EMPTY,
         ranges: List::EMPTY,
@@ -633,7 +656,7 @@ impl Layout for Ack {
             out: None,
         }
     }
-    fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+    fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
         let header = AckHead::emitter(&value.head, bytes)?;
         if value.head.count.value != value.ranges.count as u64 {
             return Err(Error::Range);
@@ -645,13 +668,20 @@ impl Layout for Ack {
             .value
             .checked_sub(value.head.first_range.value)
             .ok_or(Error::Range)?;
+        let mut result = Ok(());
         for range in value.ranges.items(bytes) {
-            low = range_low(low, range)?;
+            if result.is_ok() {
+                match range_low(low, range) {
+                    Ok(next) => low = next,
+                    Err(error) => result = Err(error),
+                }
+            }
         }
+        result?;
         Ok(Seq::new(header, ranges))
     }
     fn size(value: &Self) -> usize {
-        AckHead::size(&value.head).saturating_add(value.ranges.span.len())
+        Self::wire_size(value)
     }
     fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
         Ok(Self {
@@ -663,7 +693,15 @@ impl Layout for Ack {
         })
     }
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl Ack {
+    fn wire_size(value: &Self) -> usize {
+        AckHead::size(&value.head).saturating_add(value.ranges.span.len())
+    }
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         AckHead::show(&value.head, Name::Is("header"), at, bytes, view);
         ListOf::<AckRange>::show(
             &value.ranges,
@@ -779,7 +817,9 @@ pub struct PacketNumber {
 
 impl PacketNumber {
     fn valid(self) -> bool {
-        (1..=4).contains(&self.len) && u64::from(self.value) < (1u64 << (u32::from(self.len) * 8))
+        self.len >= 1
+            && self.len <= 4
+            && u64::from(self.value) < (1u64 << u32::from(self.len).saturating_mul(8))
     }
     pub fn parser(len: u8) -> Result<ReadPacketNumber, Error> {
         if len == 0 || len > 4 {
@@ -881,12 +921,12 @@ pub struct PutPacketNumber {
 impl Emit for PutPacketNumber {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut used = 0usize;
-        for slot in out {
+        while used < out.len() {
             if self.at >= self.value.len {
                 break;
             }
             let shift = u32::from(self.value.len.saturating_sub(self.at).saturating_sub(1)) * 8;
-            *slot = self.value.value.checked_shr(shift).map_or(0, |n| n as u8);
+            out[used] = self.value.value.checked_shr(shift).map_or(0, |n| n as u8);
             self.at = self.at.saturating_add(1);
             used = used.saturating_add(1);
         }
@@ -992,7 +1032,7 @@ pub struct ReadPacket {
     kind: PacketKind,
     first: u8,
     short_len: usize,
-    header_parser: <LongFields as Layout>::Parser,
+    header_parser: <LongFields as Layout<'static>>::Parser,
     header: LongFields,
     token_parser: ReadOctets,
     token: Octets,
@@ -1285,14 +1325,13 @@ impl Parse for ReadPacket {
     }
     fn show<V: View>(&self, found: &Packet, place: Place<'_>, view: &mut V) {
         let message = place.at.of(place.input).map_or(&[][..], |bytes| bytes);
-        let mut moved = fictionet_codec::view::Moved::new(view, place.at.start);
-        found.show(message, &mut moved);
+        found.show(message, place.at.start, view);
     }
 }
-type LongWrite<'a> = Seq<PutArray<1>, <LongFields as Layout>::Emitter<'a>>;
+type LongWrite<'a> = Seq<PutArray<1>, <LongFields as Layout<'a>>::Emitter>;
 type BodyWrite<'a> = Seq<PutInteger, Seq<PutPacketNumber, PutBytes<'a>>>;
 pub enum PutPacket<'a> {
-    Initial(Seq<LongWrite<'a>, Seq<<Octets as Layout>::Emitter<'a>, BodyWrite<'a>>>),
+    Initial(Seq<LongWrite<'a>, Seq<<Octets as Layout<'a>>::Emitter, BodyWrite<'a>>>),
     Protected(Seq<LongWrite<'a>, BodyWrite<'a>>),
     Short(Seq<PutArray<1>, Seq<PutBytes<'a>, Seq<PutPacketNumber, PutBytes<'a>>>>),
     Unnumbered(Seq<LongWrite<'a>, PutBytes<'a>>),
@@ -1609,21 +1648,22 @@ impl Parse for ReadPreferredAddress {
         *self = PreferredAddress::parser();
     }
     fn show<V: View>(&self, found: &PreferredAddress, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<PreferredAddress, V>(
+        PreferredAddress::show_fields(
             found,
             Name::Is("preferred address"),
-            place,
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
             view,
         );
     }
 }
 type Address4Write = Seq<PutArray<4>, PutUint<2, Be>>;
 type Address6Write = Seq<PutArray<16>, PutUint<2, Be>>;
-impl Layout for PreferredAddress {
+impl<'a> Layout<'a> for PreferredAddress {
     type Value = Self;
     type Error = Error;
     type Parser = ReadPreferredAddress;
-    type Emitter<'a> =
+    type Emitter =
         Seq<Address4Write, Seq<Address6Write, Seq<PutArray<1>, Seq<PutBytes<'a>, PutArray<16>>>>>;
     const EMPTY: Self = Self {
         ipv4: [0; 4],
@@ -1642,7 +1682,7 @@ impl Layout for PreferredAddress {
             done: false,
         }
     }
-    fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+    fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
         let cid = value.connection_id.of(bytes).ok_or(Flaw::Span)?;
         if cid.is_empty() || cid.len() > MAX_CID_LEN {
             return Err(Error::ConnectionId);
@@ -1665,7 +1705,7 @@ impl Layout for PreferredAddress {
         ))
     }
     fn size(value: &Self) -> usize {
-        41usize.saturating_add(value.connection_id.len())
+        Self::wire_size(value)
     }
     fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
         Ok(Self {
@@ -1674,7 +1714,15 @@ impl Layout for PreferredAddress {
         })
     }
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl PreferredAddress {
+    fn wire_size(value: &Self) -> usize {
+        41usize.saturating_add(value.connection_id.len())
+    }
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         view.field(Name::Is("ipv4"), span_at(at, 4), Value::Bytes(&value.ipv4));
         view.field(
             Name::Is("ipv4 port"),
@@ -1702,7 +1750,7 @@ impl Layout for PreferredAddress {
             value
                 .connection_id
                 .of(bytes)
-                .map_or(Value::Missing, Value::Bytes),
+                .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
         );
         view.field(
             Name::Is("reset token"),
@@ -1768,7 +1816,7 @@ pub struct TransportParameter {
 
 enum ParameterBody {
     Number(Integer),
-    Preferred(<PreferredAddress as Layout>::Parser),
+    Preferred(<PreferredAddress as Layout<'static>>::Parser),
     Bytes,
 }
 pub struct ReadTransportParameter {
@@ -1890,17 +1938,18 @@ impl Parse for ReadTransportParameter {
         *self = TransportParameter::parser();
     }
     fn show<V: View>(&self, found: &TransportParameter, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<TransportParameter, V>(
+        TransportParameter::show_fields(
             found,
             Name::Is("transport parameter"),
-            place,
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
             view,
         );
     }
 }
 pub enum PutParameterValue<'a> {
     Number(PutInteger),
-    Preferred(<PreferredAddress as Layout>::Emitter<'a>),
+    Preferred(<PreferredAddress as Layout<'a>>::Emitter),
     Bytes(PutBytes<'a>),
 }
 impl Emit for PutParameterValue<'_> {
@@ -1912,11 +1961,11 @@ impl Emit for PutParameterValue<'_> {
         }
     }
 }
-impl Layout for TransportParameter {
+impl<'a> Layout<'a> for TransportParameter {
     type Value = Self;
     type Error = Error;
     type Parser = ReadTransportParameter;
-    type Emitter<'a> = Seq<PutInteger, Seq<PutInteger, PutParameterValue<'a>>>;
+    type Emitter = Seq<PutInteger, Seq<PutInteger, PutParameterValue<'a>>>;
     const EMPTY: Self = Self {
         id: VarInt::EMPTY,
         width: 1,
@@ -1936,7 +1985,7 @@ impl Layout for TransportParameter {
             done: false,
         }
     }
-    fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+    fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
         if !value.value.valid(value.id.value) {
             return Err(Error::Parameter);
         }
@@ -1959,9 +2008,7 @@ impl Layout for TransportParameter {
         ))
     }
     fn size(value: &Self) -> usize {
-        VarInt::size(&value.id)
-            .saturating_add(usize::from(value.width))
-            .saturating_add(value.value.size())
+        Self::wire_size(value)
     }
     fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
         Ok(Self {
@@ -1970,7 +2017,17 @@ impl Layout for TransportParameter {
         })
     }
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl TransportParameter {
+    fn wire_size(value: &Self) -> usize {
+        VarInt::size(&value.id)
+            .saturating_add(usize::from(value.width))
+            .saturating_add(value.value.size())
+    }
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         VarInt::show(&value.id, Name::Is("identifier"), at, bytes, view);
         let at = at.saturating_add(VarInt::size(&value.id));
         view.field(
@@ -1987,7 +2044,8 @@ impl Layout for TransportParameter {
             ParameterValue::Bytes(data) => view.field(
                 Name::Is("value"),
                 span_at(at, data.len()),
-                data.of(bytes).map_or(Value::Missing, Value::Bytes),
+                data.of(bytes)
+                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
             ),
         }
         view.close();
@@ -1995,8 +2053,8 @@ impl Layout for TransportParameter {
 }
 
 impl Packet {
-    pub fn show<V: View>(&self, bytes: &[u8], view: &mut V) {
-        view.open(Name::Is("packet"), span_at(0, self.size()));
+    pub fn show<V: View>(&self, bytes: &[u8], base: usize, view: &mut V) {
+        view.open(Name::Is("packet"), span_at(base, self.size()));
         let (first, header, number, body, token, length) = match self {
             Self::Initial {
                 header,
@@ -2089,10 +2147,10 @@ impl Packet {
         };
         view.field(
             Name::Is("flags"),
-            span_at(0, 1),
+            span_at(base, 1),
             first.map_or(Value::Missing, |n| Value::Number(u128::from(n))),
         );
-        let mut at = 1usize;
+        let mut at = base.saturating_add(1);
         if let Some(header) = header {
             LongFields::show(header, Name::Is("header"), at, bytes, view);
             at = at.saturating_add(LongFields::size(header));
@@ -2100,7 +2158,8 @@ impl Packet {
             view.field(
                 Name::Is("destination connection id"),
                 span_at(at, dcid.len()),
-                dcid.of(bytes).map_or(Value::Missing, Value::Bytes),
+                dcid.of(bytes)
+                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
             );
             at = at.saturating_add(dcid.len());
         }
@@ -2128,18 +2187,22 @@ impl Packet {
                 view.field(
                     Name::Is("token"),
                     span_at(at, token.len()),
-                    token.of(bytes).map_or(Value::Missing, Value::Bytes),
+                    token
+                        .of(bytes)
+                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
                 );
                 view.field(
                     Name::Is("integrity tag"),
                     span_at(at.saturating_add(token.len()), tag.len()),
-                    tag.of(bytes).map_or(Value::Missing, Value::Bytes),
+                    tag.of(bytes)
+                        .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
                 );
             }
             _ => view.field(
                 Name::Is("payload"),
                 span_at(at, body.len()),
-                body.of(bytes).map_or(Value::Missing, Value::Bytes),
+                body.of(bytes)
+                    .map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
             ),
         }
         view.close();
@@ -2182,7 +2245,10 @@ mod tests {
         }
         Ok(found)
     }
-    fn check<L: Layout>(value: L::Value, bytes: &[u8]) -> Result<Vec<u8>, L::Error>
+    fn check<'wire, L: Layout<'wire>>(
+        value: L::Value,
+        bytes: &'wire [u8],
+    ) -> Result<Vec<u8>, L::Error>
     where
         L::Value: PartialEq + core::fmt::Debug,
         L::Error: From<Flaw>,
@@ -2193,7 +2259,7 @@ mod tests {
         let mut first = None;
         for cut in 0..=wire.len() {
             let found = read(L::parser(), &wire, cut)
-                .map_err(Into::into)?
+                .map_err(|error| Into::into(error))?
                 .ok_or(Flaw::Short)?;
             if let Some(expected) = &first {
                 assert!(&found == expected);
@@ -2611,7 +2677,7 @@ mod tests {
             let found = read(ReadPacket::new(short_len)?, &wire, cut)?.ok_or(Flaw::Short)?;
             assert!(packet_at_zero(found) == packet_at_zero(packet));
             let mut tree = Tree::default();
-            found.show(&wire, &mut tree);
+            found.show(&wire, 0, &mut tree);
             tree.closed();
         }
         Ok(wire)

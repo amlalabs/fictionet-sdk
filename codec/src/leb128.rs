@@ -111,18 +111,17 @@ impl Emit for PutLeb128 {
     #[inline]
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        for slot in out {
-            if self.done {
-                break;
+        while written < out.len() && !self.done {
+            if let Some(slot) = out.get_mut(written) {
+                if self.value >= 0x80 {
+                    *slot = self.value as u8 | 0x80;
+                    self.value >>= 7;
+                } else {
+                    *slot = self.value as u8;
+                    self.done = true;
+                }
+                written = written.saturating_add(1);
             }
-            if self.value >= 0x80 {
-                *slot = self.value as u8 | 0x80;
-                self.value >>= 7;
-            } else {
-                *slot = self.value as u8;
-                self.done = true;
-            }
-            written = written.saturating_add(1);
         }
         (written, self.done)
     }

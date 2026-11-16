@@ -381,50 +381,62 @@ impl Parse for ReadMessage {
 
     fn show<V: View>(&self, found: &Message, place: Place<'_>, view: &mut V) {
         view.open(Name::Is("dhcp"), place.at);
-        for (name, start, end, number) in [
-            ("op", 0, 1, u128::from(found.op)),
-            ("htype", 1, 2, u128::from(found.htype)),
-            ("hlen", 2, 3, u128::from(found.hlen)),
-            ("hops", 3, 4, u128::from(found.hops)),
-            ("xid", 4, 8, u128::from(found.xid)),
-            ("secs", 8, 10, u128::from(found.secs)),
-        ] {
-            view.field(
-                Name::Is(name),
-                place.span(Span { start, end }),
-                Value::Number(number),
-            );
-        }
+        view.field(
+            Name::Is("op"),
+            place.span(Span { start: 0, end: 1 }),
+            Value::Number(u128::from(found.op)),
+        );
+        view.field(
+            Name::Is("htype"),
+            place.span(Span { start: 1, end: 2 }),
+            Value::Number(u128::from(found.htype)),
+        );
+        view.field(
+            Name::Is("hlen"),
+            place.span(Span { start: 2, end: 3 }),
+            Value::Number(u128::from(found.hlen)),
+        );
+        view.field(
+            Name::Is("hops"),
+            place.span(Span { start: 3, end: 4 }),
+            Value::Number(u128::from(found.hops)),
+        );
+        view.field(
+            Name::Is("xid"),
+            place.span(Span { start: 4, end: 8 }),
+            Value::Number(u128::from(found.xid)),
+        );
+        view.field(
+            Name::Is("secs"),
+            place.span(Span { start: 8, end: 10 }),
+            Value::Number(u128::from(found.secs)),
+        );
         view.field(
             Name::Is("broadcast"),
             place.span(Span { start: 10, end: 12 }),
             Value::Flag(found.broadcast),
         );
-        for (name, start, end) in [
-            ("ciaddr", 12, 16),
-            ("yiaddr", 16, 20),
-            ("siaddr", 20, 24),
-            ("giaddr", 24, 28),
-            ("chaddr", 28, 44),
-        ] {
-            let span = place.span(Span { start, end });
-            view.field(Name::Is(name), span, place.bytes(span));
-        }
-        for (name, span) in [
-            ("sname", found.sname),
-            ("file", found.file),
-            (
-                "magic",
-                Span {
-                    start: 236,
-                    end: 240,
-                },
-            ),
-            ("options", found.options),
-        ] {
-            let span = place.span(span);
-            view.field(Name::Is(name), span, place.bytes(span));
-        }
+        let span = place.span(Span { start: 12, end: 16 });
+        view.field(Name::Is("ciaddr"), span, place.bytes(span));
+        let span = place.span(Span { start: 16, end: 20 });
+        view.field(Name::Is("yiaddr"), span, place.bytes(span));
+        let span = place.span(Span { start: 20, end: 24 });
+        view.field(Name::Is("siaddr"), span, place.bytes(span));
+        let span = place.span(Span { start: 24, end: 28 });
+        view.field(Name::Is("giaddr"), span, place.bytes(span));
+        let span = place.span(Span { start: 28, end: 44 });
+        view.field(Name::Is("chaddr"), span, place.bytes(span));
+        let span = place.span(found.sname);
+        view.field(Name::Is("sname"), span, place.bytes(span));
+        let span = place.span(found.file);
+        view.field(Name::Is("file"), span, place.bytes(span));
+        let span = place.span(Span {
+            start: 236,
+            end: 240,
+        });
+        view.field(Name::Is("magic"), span, place.bytes(span));
+        let span = place.span(found.options);
+        view.field(Name::Is("options"), span, place.bytes(span));
         view.close();
     }
 }

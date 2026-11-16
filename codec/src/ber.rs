@@ -223,7 +223,7 @@ impl PutBase128 {
         if value > most {
             return Err(Base128Error::Large);
         }
-        let bits = 128 - value.leading_zeros();
+        let bits = 128u32.saturating_sub(value.leading_zeros());
         let left = bits.div_ceil(7).max(1) as u8;
         Ok(PutBase128 { value, left })
     }
@@ -232,17 +232,19 @@ impl PutBase128 {
 impl Emit for PutBase128 {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        for slot in out {
-            if self.left == 0 {
-                break;
-            }
-            self.left = self.left.min(MOST_DIGITS as u8) - 1;
-            let digit = match self.value.checked_shr(u32::from(self.left) * 7) {
+        while written < out.len() && self.left != 0 {
+            self.left = self.left.min(MOST_DIGITS as u8).saturating_sub(1);
+            let digit = match self
+                .value
+                .checked_shr(u32::from(self.left).saturating_mul(7))
+            {
                 Some(shifted) => shifted as u8 & 0x7f,
                 None => 0,
             };
-            *slot = if self.left == 0 { digit } else { digit | 0x80 };
-            written = written.saturating_add(1);
+            if let Some(slot) = out.get_mut(written) {
+                *slot = if self.left == 0 { digit } else { digit | 0x80 };
+                written = written.saturating_add(1);
+            }
         }
         (written, self.left == 0)
     }

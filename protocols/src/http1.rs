@@ -68,11 +68,12 @@ pub enum Version {
     Http11,
 }
 impl Version {
-    pub const fn as_bytes(self) -> &'static [u8] {
-        match self {
-            Self::Http10 => b"HTTP/1.0",
-            Self::Http11 => b"HTTP/1.1",
-        }
+    pub const fn as_bytes(self) -> [u8; 8] {
+        let minor = match self {
+            Self::Http10 => b'0',
+            Self::Http11 => b'1',
+        };
+        [b'H', b'T', b'T', b'P', b'/', b'1', b'.', minor]
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
