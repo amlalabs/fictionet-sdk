@@ -33,7 +33,7 @@ from the hardware address.
 | RFC 4861 4.6.2, 6.3.4 | L clear never withdraws on-link information | `onLinkPrefix` |
 | RFC 4861 6.3.5 | Removing an expired router forces next-hop determination for all dependent destinations | `expireCaches`, `removeRouter` |
 | RFC 4861 6.3.7 | After sending RS, a nonzero-lifetime RA stops further RS until reinitialization | `receiveRa`, `serviceRs`, `reinitialize` |
-| RFC 4861 7.2 | Messages without link address options do not create or change cache entries except the specified IsRouter update | `sourceMac`, `targetMac`, `receiveRa`, `receiveNs`, `receiveRedirect` |
+| RFC 4861 7.2 | Solicitations, Router Advertisements and Redirects without link address options do not create or change cache entries except the specified IsRouter update | `sourceMac`, `targetMac`, `receiveRa`, `receiveNs`, `receiveRedirect` |
 | RFC 4861 7.2.1 | Join all-nodes and each assigned address's solicited-node group; join and leave as addresses change | `initial`, `installAddress`, `serviceDad`, `removeAddress`, `reinitialize` |
 | RFC 4861 7.2.1 | Do not leave a solicited-node group still used by another assigned address | `removeAddress` |
 | RFC 4861 7.2.2 | Multicast resolution NS includes SLLA | `nsPacket`, `serviceNeighbor` |
@@ -56,6 +56,7 @@ from the hardware address.
 | RFC 4861 8.1 | Reject Redirect not from the current first hop; do not require the target to match an advertised prefix | `receiveRedirect`, `currentHop` |
 | RFC 4861 8.3 | Redirect's new or changed target MAC is STALE | `receiveRedirect`, `learn` |
 | RFC 4861 8.3 | Target equal to destination is on-link; otherwise set target IsRouter | `receiveRedirect`, `determineHop` |
+| RFC 4861 Appendix D | Redirect with target equal to destination must preserve an existing IsRouter flag | `receiveRedirect`, `learn` |
 | RFC 4861 9 | Unknown options do not suppress recognized options; option absence does not erase old state; process independently in received order | `receiveRa`, `raOption`, `sourceMac`, `targetMac`, `onLinkPrefix` |
 | RFC 4862 5.1 | Permit per-interface DAD transmit configuration | `Config.dupAddrDetectTransmits` |
 | RFC 4862 5.4 | Perform DAD before assigning each unicast address unless disabled; never DAD anycast; do not skip DAD based on a shared identifier | `installAddress`, `serviceDad`, `Action.install`, `initial`, `reinitialize` |
@@ -1403,6 +1404,36 @@ def stale : State := { reachable with
   neighbors := [{
     address := peer, source := localAddress, mac := some Link.Examples.yMac, nud := .stale }],
   addresses := [{ address := localAddress, status := .preferred, joined := true }] }
+
+/-- RFC 4861 section 7.2.5 allows a solicited NA without TLLA to confirm
+an existing resolved neighbor while preserving its cached link address. -/
+example : (neighbor (receiveNa { stale with now := 1000 }
+    { advertisement with options := [] } false true false peer choices) peer).map
+    (fun n => (n.nud, n.mac, n.due, n.confirmedAt)) =
+    some (.reachable, some Link.Examples.yMac, 1000 + stale.reachableTime, 1000) := by decide
+
+/-- RFC 4861 Appendix D preserves either value of an existing IsRouter
+flag for an on-link Redirect, including when a changed TLLA is supplied. -/
+def redirectIp : IpFields :=
+  ⟨#v[0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+   localAddress, 255, [], 0, none⟩
+def beforeRedirect (isRouter : Bool) : State := { stale with
+  neighbors := stale.neighbors.map (fun n => { n with isRouter }),
+  destinations := [{ address := peer, nextHop := redirectIp.src, lastUsed := 0 }] }
+
+example : ∀ isRouter : Bool,
+    let s := receiveRedirect (beforeRedirect isRouter) redirectIp
+      ⟨.redirect peer peer, []⟩ peer peer choices
+    s.neighbors = (beforeRedirect isRouter).neighbors ∧
+    s.destinations = [{ address := peer, nextHop := peer, lastUsed := s.now }] := by decide
+
+example : ∀ isRouter : Bool,
+    let s := receiveRedirect (beforeRedirect isRouter) redirectIp
+      ⟨.redirect peer peer, [.targetLinkAddr config.mac.toList]⟩ peer peer choices
+    (neighbor s peer).map (fun n => (n.isRouter, n.mac, n.nud)) =
+      some (isRouter, some config.mac, .stale) ∧
+    s.destinations = [{ address := peer, nextHop := peer, lastUsed := s.now }] := by decide
+
 def delayed : State := sendToHop stale data6 peer
 def failedResolution : State := { incomplete with
   neighbors := [{
