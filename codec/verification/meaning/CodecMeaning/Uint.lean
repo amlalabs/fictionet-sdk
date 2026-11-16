@@ -552,4 +552,42 @@ theorem u64_le_reads (s : parse.Uint parse.Le U64 8#usize)
 #print axioms u64_be_reads
 #print axioms u64_le_reads
 
+section Parts
+
+variable {E T : Type} (N : Usize) (endian : parse.Endian E) (number : parse.Number T)
+
+/-- Ending the input never completes a `Uint` value, for every width, byte
+order and number type. -/
+theorem uint_no_end_value (wire : Bytes → Nat) (max : Nat) (ofNat : Nat → T) (l : Bytes) :
+    (uintReads N wire max ofNat l).NoEndValue := by
+  unfold uintReads
+  split
+  · trivial
+  · split
+    · split <;> trivial
+    · split <;> trivial
+
+/-- `Uint`'s `end` changes nothing, so ending it again is fine, for every
+width, byte order and number type. -/
+theorem uint_ends_again : (uintParser N endian number).EndsAgain := by
+  intro s s2 h
+  simp only [uintParser, parse.Uint.Insts.Fictionet_codecParseParseTUintError.end] at h ⊢
+  split at h
+  · simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, rfl⟩ := h
+    simp [*]
+  · split at h
+    · simp only [ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      simp [*]
+    · simp at h
+
+/-- `Uint`'s `reset` gives its start state. -/
+theorem uint_reset (s : parse.Uint E T N) :
+    parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset endian number s =
+      parse.Uint.new E T N :=
+  rfl
+
+end Parts
+
 end CodecMeaning
