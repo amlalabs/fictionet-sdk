@@ -337,8 +337,43 @@ theorem validate_wire (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   | Err e =>
     exact UdpBridge.validate_rejects _ (datagram bytes p) (reason e) hrv.symm addrs ha
 
+/-- A datagram is delivered to at most one endpoint, the one the spec's
+`lookup` names for its specific destination and Destination Port; every
+other endpoint's deliveries are unchanged. -/
+theorem receive_isolation (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
+    (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a) (p : Datagram B) (c : Binding)
+    (hc : ∀ hd, UdpSpec.validate a.requireChecksum (datagram bytes p) = .ok hd →
+      UdpSpec.lookup a (addr p.specific_destination) hd.destinationPort ≠ some (binding c)) :
+    ∃ s', Udp.receive ipI asRef s p = ok s' ∧ Holding bytes s' c (a.inbox (binding c)) := by
+  obtain ⟨s', hs', hrel⟩ := receive_refines bytes ipI asRef hasRef s a h p
+  refine ⟨s', hs', ?_⟩
+  have := holding_of_rel bytes s' _ hrel c
+  suffices he : (UdpSpec.receive a (datagram bytes p)).inbox (binding c) = a.inbox (binding c) by
+    rwa [he] at this
+  unfold UdpSpec.receive
+  split
+  · rfl
+  · rename_i hd hv
+    have hl := hc hd hv
+    split
+    · rename_i k hk
+      dsimp only
+      split
+      · rfl
+      · simp only [UdpSpec.enqueue]
+        have : binding c ≠ k := fun e' => hl (by
+          have hk' : UdpSpec.lookup a (addr p.specific_destination) hd.destinationPort = some k := hk
+          rw [hk', e'])
+        simp [this]
+    · unfold UdpSpec.unreachable
+      split
+      · split <;> rfl
+      · rfl
+
 #print axioms validate_refines
 #print axioms validate_wire
+#print axioms receive_isolation
 #print axioms receive_refines
 
 end UdpValidate

@@ -360,31 +360,9 @@ theorem length_next_full {D : Bytes → Verdict V C} {s0 : R}
     (hR : (layoutParser L).ReadsFrom s0 D) (hD : ∀ l, (D l).Single) (p : Bytes) (σ : R)
     (h : (layoutParser L).feed s0 p = (σ, [])) (hf : (layoutParser L).full σ = true) :
     (∃ v t, (layoutParser L).next σ = ok (some (.Ok (.Last v)), t)) ∨
-      ∃ e t, (layoutParser L).next σ = ok (some (.Err e), t) := by
-  have hm := hR.meets p
-  have hs := hD p
-  cases hDp : D p with
-  | last v n =>
-    rw [hDp] at hm
-    obtain ⟨_, s1, s2, hfeed, _, hnext⟩ := hm
-    rw [h] at hfeed
-    rw [(Prod.mk.inj hfeed).1]
-    exact Or.inl ⟨v, s2, hnext⟩
-  | more v n rest =>
-    rw [hDp] at hs
-    exact hs.elim
-  | refuse e n =>
-    rw [hDp] at hm
-    obtain ⟨_, s1, s2, hfeed, _, hnext⟩ := hm
-    rw [h] at hfeed
-    rw [(Prod.mk.inj hfeed).1]
-    exact Or.inr ⟨e, s2, hnext⟩
-  | short e =>
-    rw [hDp] at hm
-    obtain ⟨s1, hfeed, hfull, _⟩ := hm
-    rw [h] at hfeed
-    rw [← (Prod.mk.inj hfeed).1, hf] at hfull
-    cases hfull
+      ∃ e t, (layoutParser L).next σ = ok (some (.Err e), t) :=
+  (layoutParser L).next_of_full hR.meets
+    (fun l v n rest hl => by have := hD l; rw [hl] at this; exact this) p h hf
 
 /-- Settling while the length is read, at the state some bytes leave the
 length parser from `s0`, stays among the states `Counted` reaches. -/
