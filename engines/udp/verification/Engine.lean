@@ -537,4 +537,103 @@ theorem read_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           exact ⟨some (.IcmpError ee), _, by simp [hget, hpop, hu], hout,
             finish u (by rw [huv'.1, header_len_val, hc])⟩
 
+/-! ## unbind -/
+
+/-- Unbinding, as the spec's `unbind`: the endpoint's row is emptied and
+what it held is discarded; an endpoint that is not bound changes nothing. -/
+theorem unbind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M) (a : UdpSpec.State)
+    (h : Rel bytes s a) (b : Binding) :
+    ∃ s', Udp.unbind ipI asRef s b = ok s' ∧ Rel bytes s' (UdpSpec.unbind a (binding b)) := by
+  obtain ⟨r, hr, hs, hn⟩ := find_exact s.bindings b
+  unfold Udp.unbind
+  simp only [hr, bind_ok]
+  obtain ⟨⟨hmem, hdist⟩, hnd, hrows, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, ha, hip, hdr⟩ := h
+  cases r with
+  | none =>
+    have hnb : binding b ∉ a.bound := by
+      intro hm
+      obtain ⟨i, hi, hk⟩ := (hmem b).mpr hm
+      exact hn rfl i hi hk
+    have hsame : UdpSpec.unbind a (binding b) = a := by
+      have hf' : a.bound.filter (fun x => x != binding b) = a.bound := by
+        rw [List.filter_eq_self]
+        intro x hx
+        simp only [bne_iff_ne, ne_eq]
+        intro e; exact hnb (e ▸ hx)
+      have hi' : (fun x => if x = binding b then [] else a.inbox x) = a.inbox := by
+        funext x; split <;> simp_all
+      unfold UdpSpec.unbind
+      rw [hf', hi']
+    refine ⟨s, rfl, ?_⟩
+    rw [hsame]
+    exact ⟨⟨hmem, hdist⟩, hnd, hrows, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, ha, hip, hdr⟩
+  | some i =>
+    obtain ⟨hi, hk⟩ := hs i rfl
+    obtain ⟨t', hrem, ht'⟩ := TableProofs.remove_spec s.bindings i
+    refine ⟨{ s with bindings := t' }, by simp [hrem], ?_⟩
+    have hkb : binding b ∈ a.bound := (hmem b).mp ⟨i.val, hi, hk⟩
+    have hl : t'.rows.val.length = s.bindings.rows.val.length := by rw [ht']; simp
+    have hrow' : ∀ j (hj : j < t'.rows.val.length), t'.rows.val[j] =
+        if i.val = j then none else s.bindings.rows.val[j]'(hl ▸ hj) := by
+      intro j hj; simp only [ht', List.getElem_set]
+    have hothers : ∀ x, x ≠ binding b → (UdpSpec.unbind a (binding b)).inbox x = a.inbox x := by
+      intro x hx; simp [UdpSpec.unbind, hx]
+    have hused : ∀ x, x ≠ binding b →
+        UdpSpec.used (UdpSpec.unbind a (binding b)) x = UdpSpec.used a x := by
+      intro x hx; simp [UdpSpec.used, hothers x hx]
+    have hbound : (UdpSpec.unbind a (binding b)).bound = a.bound.filter (fun x => x != binding b) :=
+      rfl
+    refine ⟨⟨fun x => ?_, ?_⟩, ?_, fun o ho => ?_, fun x hx => ?_, hc, hbuf, hf,
+      fun x hx => ?_, hlo, hhi, hrep, hch, ha, hip, hdr⟩
+    · rw [hbound, List.mem_filter, ← hmem x]
+      simp only [bne_iff_ne, ne_eq]
+      constructor
+      · rintro ⟨j, hj, hkj⟩
+        rw [hrow' j hj] at hkj
+        split at hkj
+        · cases hkj
+        · refine ⟨⟨j, hl ▸ hj, hkj⟩, fun e => ?_⟩
+          have := hdist j i.val (hl ▸ hj) hi x hkj (by rw [binding_inj e]; exact hk)
+          omega
+      · rintro ⟨⟨j, hj, hkj⟩, hne⟩
+        refine ⟨j, hl.symm ▸ hj, ?_⟩
+        rw [hrow' j _]
+        split
+        · rename_i hij
+          subst hij
+          rw [hk] at hkj
+          exact absurd (congrArg binding (Option.some.inj hkj)).symm hne
+        · exact hkj
+    · rw [ht']; exact TableProofs.distinct_remove _ hdist _
+    · exact hnd.filter _
+    · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ho
+      rw [hrow' j hj]
+      split
+      · trivial
+      · rename_i hij
+        have hro := hrows _ (List.getElem_mem (hl ▸ hj))
+        cases hrw : s.bindings.rows.val[j]'(hl ▸ hj) with
+        | none => trivial
+        | some e =>
+          rw [hrw] at hro
+          obtain ⟨xs, hq, hm, huv, hd⟩ := hro
+          have hne : binding e.1 ≠ binding b := by
+            intro he
+            have := hdist j i.val (hl ▸ hj) hi b (by rw [hrw, ← binding_inj he]; rfl) hk
+            exact hij this.symm
+          exact ⟨xs, hq, by rw [hothers _ hne]; exact hm, by rw [hused _ hne]; exact huv, hd⟩
+    · by_cases hxb : x = binding b
+      · subst hxb; simp [UdpSpec.unbind]
+      · rw [hothers x hxb]
+        apply hu
+        intro hm
+        apply hx
+        rw [hbound, List.mem_filter]
+        exact ⟨hm, by simpa using hxb⟩
+    · rw [hbound, List.mem_filter] at hx
+      have hxb : x ≠ binding b := by simpa using hx.2
+      rw [hused x hxb]
+      exact hw x hx.1
+
 end UdpEngine
