@@ -1,5 +1,5 @@
 use fictionet_codec::emit::Emit;
-use fictionet_proto_modbus::modbus::{encode_adu, frame};
+use fictionet_proto_modbus::modbus::{encode_adu, encode_exception, frame};
 use std::hint::black_box;
 
 // Linux reports the running thread's scheduled CPU time in nanoseconds.
@@ -52,6 +52,18 @@ fn adu_cost(name: &str, pdu: &[u8]) {
     });
 }
 
+fn exception_cost(name: &str, function: u8, code: u8) {
+    let mut room = [0; 2];
+    measure(name, 2, || {
+        let written = match encode_exception(black_box(function), black_box(code)) {
+            Some(mut emitter) => emitter.emit(black_box(&mut room)),
+            None => (0, true),
+        };
+        black_box(&room);
+        written
+    });
+}
+
 fn main() {
     let read = [0x15, 1, 0, 0, 0, 6, 255, 3, 0, 4, 0, 1];
     let mut maximum = [255; 260];
@@ -71,4 +83,7 @@ fn main() {
     adu_cost("emit maximum ADU", &maximum[7..]);
     adu_cost("refuse empty ADU", &[]);
     adu_cost("refuse oversized ADU", &trailing);
+    exception_cost("emit busy exception", 0x83, 6);
+    exception_cost("emit high function exception", 255, 255);
+    exception_cost("refuse low exception function", 127, 6);
 }

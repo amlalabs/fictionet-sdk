@@ -50,7 +50,7 @@ an interface contract is not a proof about an implementation.
 | 3597 3, 4 | Preserve opaque RDATA and use decompressed relocatable known RDATA | `RData.unknown`, `RData.fields`; codec boundary `Dns.ReceiverDecodes`, `Dns.RDataTransparent` |
 | 2874 3.1.1 | Loaded A6 partial-octet padding is zero | `A6PadsOnLoad`, `Zone.Valid` |
 | 5452 9.1 | Match addresses, ports, transaction ID and complete question; reject mismatches | `Matches`, `ReplyMatches`, `Receive.unrelated` |
-| 5452 9.2, 10 | Unpredictable IDs over 0-65535 and unpredictable source ports from the largest practicable range of 53 and 1024 and above | `SendAllowed` requires `Drawn`: each sent ID and UDP source port is the next `Input.entropy` draw, held in `State.draws` and used up by `sentState`; colliding draws are dropped by `ServiceOne.discardDraw`. `IdealEntropy` and `EntropyFrom` make the draws uniform over every ID and every `UsablePort` (53 and 1024-65535 minus `Config.excludedPorts`), independent of all earlier inputs |
+| 5452 9.2, 10 | Unpredictable IDs over 0-65535 and unpredictable source ports from the largest practicable range of 53 and 1024 and above | `SendAllowed` requires `Drawn`: each sent ID and UDP source port is the next `Input.entropy` draw, held in `State.draws` and used up by `sentState`; colliding draws are dropped by `ServiceOne.discardDraw`. `IdealEntropy` and `EntropyFrom` make the draws uniform over every ID and every `UsablePort` (53 and 1024-65535 minus `Config.excludedPorts`), independent of all earlier inputs. The range is only as large as the configured exclusions allow; `PortExclusionsUnavailable` states the rule on them: each excluded port is one the platform cannot use |
 | 5452 9.2 | Outstanding UDP queries of different lookups use different source ports at once | `FreshAttempt` (second clause), required by `SendAllowed` |
 | 6891 6.1.1 | Every request OPT gets response OPT; OPT is transaction control, never zone data | `responseOpt`, `queryOpt`, `Zone.Valid`, `Pending` |
 | 6891 6.1.1, 7 | Duplicate/malformed OPT produces FORMERR and preserves OPT evidence | Codec boundary `Dns.MustReplyFormErr`; `DecodeFailure`, `failureMessage`, `Transition.malformed` |
@@ -790,6 +790,16 @@ def UsablePort (cfg : Config) (port : Fin (2^16)) : Prop :=
 instance (cfg : Config) (port : Fin (2^16)) : Decidable (UsablePort cfg port) := by
   unfold UsablePort
   infer_instance
+
+/-- RFC 5452 section 9.2: the range is "as large as possible and
+practicable". Which ports are practicable is the platform's fact, not the
+engine's: `unavailable port` says the platform cannot use `port` for
+queries (another service holds it, or the administrator reserved it). The
+configuration excludes only such ports, so `UsablePort` is every legal
+port the platform can use. A configuration that excludes a port the
+platform could use breaks this rule. -/
+def PortExclusionsUnavailable (cfg : Config) (unavailable : Fin (2^16) → Prop) : Prop :=
+  ∀ port ∈ cfg.excludedPorts, unavailable port
 
 /-- RFC 1035 section 7.2: timeout 50-100% above predicted RTT, no less than
 the recommended minimum. Integer milliseconds round the lower bound up. -/
@@ -1798,6 +1808,25 @@ the ports the platform excludes. -/
 example : UsablePort exampleConfig 53 ∧ UsablePort exampleConfig 65535 ∧
     ¬ UsablePort exampleConfig 1023 ∧ ¬ UsablePort exampleConfig 0 ∧
     ¬ UsablePort { exampleConfig with excludedPorts := [5353] } 5353 := by decide
+
+/-- Excluding every port above 1023 leaves only port 53, which breaks the
+rule on a platform where port 2000 is free; excluding a port another
+service holds keeps it. -/
+example (cfg : Config)
+    (above : cfg.excludedPorts = (List.range 64512).map fun n => Fin.ofNat (2^16) (n + 1024)) :
+    ¬ PortExclusionsUnavailable cfg (fun port => port.val ≠ 2000) ∧
+    PortExclusionsUnavailable { exampleConfig with excludedPorts := [5353] }
+      (fun port => port.val = 5353) := by
+  constructor
+  · intro h
+    have mem : (⟨2000, by omega⟩ : Fin (2^16)) ∈ cfg.excludedPorts := by
+      rw [above]
+      exact List.mem_map.mpr ⟨976, List.mem_range.mpr (by omega), Fin.ext (by decide)⟩
+    exact h _ mem rfl
+  · intro port mem
+    simp at mem
+    subst mem
+    rfl
 
 /-- A uniform source over every ID and usable port is ideal. -/
 example : IdealEntropy exampleConfig

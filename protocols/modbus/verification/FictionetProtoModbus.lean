@@ -949,4 +949,628 @@ def modbus.encode_adu
         ok (some s)
       | core.result.Result.Err _ => ok none
 
+/-- [fictionet_proto_modbus::modbus::ExceptionPdu]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+structure modbus.ExceptionPdu where
+  function : Std.U8
+  code : Std.U8
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::At]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[discriminant isize]
+inductive modbus.ExceptionPdu.CODEC.At where
+| function : modbus.ExceptionPdu.CODEC.At
+| code : modbus.ExceptionPdu.CODEC.At
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+structure modbus.ExceptionPdu.CODEC.Seen where
+  function : Std.U8
+  code : Std.U8
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[reducible]
+def modbus.ExceptionPdu.CODEC.Parts :=
+  ((fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U8 1#usize) ×
+  ((fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U8 1#usize) ×
+  Unit))
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ExceptionPdu}::clone]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ExceptionPdu.Insts.CoreCloneClone.clone
+  (self : modbus.ExceptionPdu) : Result modbus.ExceptionPdu := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ExceptionPdu}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ExceptionPdu.Insts.CoreCloneClone : core.clone.Clone
+  modbus.ExceptionPdu := {
+  clone := modbus.ExceptionPdu.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::ExceptionPdu}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ExceptionPdu.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.ExceptionPdu := {
+  cloneInst := modbus.ExceptionPdu.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::ExceptionPdu}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ExceptionPdu.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq modbus.ExceptionPdu := {
+}
+
+/-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ExceptionPdu> for fictionet_proto_modbus::modbus::ExceptionPdu}::eq]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu.eq
+  (self : modbus.ExceptionPdu) (other : modbus.ExceptionPdu) :
+  Result Bool
+  := do
+  if self.function = other.function
+  then ok (self.code = other.code)
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ExceptionPdu> for fictionet_proto_modbus::modbus::ExceptionPdu}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu : core.cmp.PartialEq
+  modbus.ExceptionPdu modbus.ExceptionPdu := {
+  eq := modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu.eq
+}
+
+/-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ExceptionPdu}::assert_fields_are_eq]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ExceptionPdu.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : modbus.ExceptionPdu) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ExceptionPdu}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ExceptionPdu.Insts.CoreCmpEq : core.cmp.Eq modbus.ExceptionPdu := {
+  partialEqInst := modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu
+  assert_fields_are_eq :=
+    modbus.ExceptionPdu.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::ExceptionPdu}::EMPTY]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.EMPTY
+  : modbus.ExceptionPdu :=
+  {
+    function :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    code :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ExceptionPdu}::NAMES]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.NAMES
+  : Slice Str :=
+  Array.to_slice (Array.make 2#usize [ toStr "function", toStr "code" ])
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ExceptionPdu}::NAME]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.NAME
+  : Str :=
+  toStr "ExceptionPdu"
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ExceptionPdu}::OPENS]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ExceptionPdu}::from_values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.from_values
+  (values : (Std.U8 × (Std.U8 × Unit))) : Result modbus.ExceptionPdu := do
+  let (function, (code, _)) := values
+  ok { function, code }
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ExceptionPdu}::values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.values
+  (value : modbus.ExceptionPdu) : Result (Std.U8 × (Std.U8 × Unit)) := do
+  ok (value.function, (value.code, ()))
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts> for fictionet_proto_modbus::modbus::ExceptionPdu}::NOTHING]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+  : modbus.ExceptionPdu.CODEC.Seen :=
+  {
+    function :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    code :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts> for fictionet_proto_modbus::modbus::ExceptionPdu}::COVERED]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts> for fictionet_proto_modbus::modbus::ExceptionPdu}::DONE]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
+  : Result Std.Usize := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 1#isize)
+  let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
+  ok (Slice.len s)
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts> for fictionet_proto_modbus::modbus::ExceptionPdu}::value]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+  (seen : modbus.ExceptionPdu.CODEC.Seen) : Result modbus.ExceptionPdu := do
+  ok { function := seen.function, code := seen.code }
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts> for fictionet_proto_modbus::modbus::ExceptionPdu}::settle_field]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
+  (this : fictionet_codec.layout.Record modbus.ExceptionPdu
+  fictionet_codec.error.Flaw modbus.ExceptionPdu.CODEC.Seen
+  modbus.ExceptionPdu.CODEC.Parts) (ending : Bool) :
+  Result ((core.result.Result Bool fictionet_codec.error.Flaw) ×
+    (fictionet_codec.layout.Record modbus.ExceptionPdu
+    fictionet_codec.error.Flaw modbus.ExceptionPdu.CODEC.Seen
+    modbus.ExceptionPdu.CODEC.Parts))
+  := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  if this.at = i
+  then
+    let (u, p) := this.parts
+    let (r, u1) ←
+      fictionet_codec.layout.field
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        (core.convert.FromSame fictionet_codec.error.Flaw)
+        (core.convert.FromSame fictionet_codec.error.Flaw) u ending false
+        ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none =>
+        ok (core.result.Result.Ok false, { this with parts := (u1, p) })
+      | some found =>
+        if found >= 128#u8
+        then
+          let i1 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i1,
+                base := this.used,
+                seen := { this.seen with function := found },
+                parts := (u1, p)
+            })
+        else
+          ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag,
+            {
+              this
+                with
+                seen := { this.seen with function := found }, parts := (u1, p)
+            })
+    | core.result.Result.Err error =>
+      ok (core.result.Result.Err error, { this with parts := (u1, p) })
+  else
+    let i1 ← lift (IScalar.hcast .Usize 1#isize)
+    if this.at = i1
+    then
+      let (u, (u1, _)) := this.parts
+      let (r, u2) ←
+        fictionet_codec.layout.field
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (core.convert.FromSame fictionet_codec.error.Flaw)
+          (core.convert.FromSame fictionet_codec.error.Flaw) u1 ending false
+          ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+      match r with
+      | core.result.Result.Ok o =>
+        match o with
+        | none =>
+          ok (core.result.Result.Ok false,
+            { this with parts := (u, (u2, ())) })
+        | some found =>
+          let i2 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i2,
+                base := this.used,
+                seen := { this.seen with code := found },
+                parts := (u, (u2, ()))
+            })
+      | core.result.Result.Err error =>
+        ok (core.result.Result.Err error, { this with parts := (u, (u2, ())) })
+    else ok (core.result.Result.Ok false, this)
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts> for fictionet_proto_modbus::modbus::ExceptionPdu}::parts]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
+  : Result modbus.ExceptionPdu.CODEC.Parts := do
+  let u ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+  ok (u, (u, ()))
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts}::reset]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+  (self : modbus.ExceptionPdu.CODEC.Parts) :
+  Result modbus.ExceptionPdu.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
+  ok p
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts}::run_at]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  (self : modbus.ExceptionPdu.CODEC.Parts) («at» : Std.Usize)
+  (bytes : Slice Std.U8) (used : Std.Usize) (limit : Std.Usize) :
+  Result (Std.Usize × modbus.ExceptionPdu.CODEC.Parts)
+  := do
+  let (i, p) ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
+      used limit
+  ok (i, p)
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts}::byte_at]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  (self : modbus.ExceptionPdu.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8)
+  :
+  Result modbus.ExceptionPdu.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
+  ok p
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts}::full_at]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  (self : modbus.ExceptionPdu.CODEC.Parts) («at» : Std.Usize) :
+  Result Bool
+  := do
+  fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
+  fictionet_codec.layout.Parts modbus.ExceptionPdu.CODEC.Parts := {
+  full_at :=
+    modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  byte_at :=
+    modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  run_at :=
+    modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  reset :=
+    modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+}
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen}::clone]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ExceptionPdu.CODEC.Seen.Insts.CoreCloneClone.clone
+  (self : modbus.ExceptionPdu.CODEC.Seen) :
+  Result modbus.ExceptionPdu.CODEC.Seen
+  := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl core::clone::Clone for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ExceptionPdu.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
+  modbus.ExceptionPdu.CODEC.Seen := {
+  clone := modbus.ExceptionPdu.CODEC.Seen.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl core::marker::Copy for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ExceptionPdu.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.ExceptionPdu.CODEC.Seen := {
+  cloneInst := modbus.ExceptionPdu.CODEC.Seen.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts> for fictionet_proto_modbus::modbus::ExceptionPdu}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
+  fictionet_codec.layout.Fields modbus.ExceptionPdu fictionet_codec.error.Flaw
+  modbus.ExceptionPdu.CODEC.Seen modbus.ExceptionPdu.CODEC.Parts := {
+  DONE :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
+  COVERED :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
+  NOTHING := ok
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
+    fictionet_codec.error.Flaw
+  coremarkerCopyInst := modbus.ExceptionPdu.CODEC.Seen.Insts.CoreMarkerCopy
+  PartsInst := modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts
+  parts :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
+  settle_field :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
+  value :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_modbus::modbus::ExceptionPdu}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple
+  : fictionet_codec.layout.Writes modbus.ExceptionPdu (Std.U8 × (Std.U8 ×
+  Unit)) fictionet_codec.error.Flaw modbus.ExceptionPdu.CODEC.Seen
+  modbus.ExceptionPdu.CODEC.Parts (Std.U8 × (Std.U8 × Unit)) := {
+  OPENS :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.OPENS
+  NAME := ok
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.NAME
+  NAMES := ok
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.NAMES
+  FieldsInst :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+  WiresInst := fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)
+  from_values :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.from_values
+  values :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.values
+}
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::ExceptionPdu}::show]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.show
+  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
+  (value : modbus.ExceptionPdu) («name» : fictionet_codec.view.Name)
+  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  fictionet_codec.layout.record_show
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple
+    fictionet_codecviewViewInst value «name» «at» bytes output
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::ExceptionPdu}::shifted]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.shifted
+  (value : modbus.ExceptionPdu) («by» : Std.Usize) :
+  Result (core.result.Result modbus.ExceptionPdu fictionet_codec.error.Flaw)
+  := do
+  fictionet_codec.layout.record_shifted
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple
+    value «by»
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::ExceptionPdu}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.size
+  (value : modbus.ExceptionPdu) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple
+    value
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::ExceptionPdu}::parser]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.parser
+  :
+  Result (fictionet_codec.layout.Record modbus.ExceptionPdu
+    fictionet_codec.error.Flaw modbus.ExceptionPdu.CODEC.Seen
+    modbus.ExceptionPdu.CODEC.Parts)
+  := do
+  fictionet_codec.layout.Record.new
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::ExceptionPdu}::emitter]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.emitter
+  (value : modbus.ExceptionPdu) (bytes : Slice Std.U8) :
+  Result (core.result.Result (fictionet_codec.parse.Seq
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize))
+    fictionet_codec.error.Flaw)
+  := do
+  let (function, (code, _)) ←
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.values
+      value
+  if function >= 128#u8
+  then
+    fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+      (core.convert.FromSame fictionet_codec.error.Flaw)
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+      (core.convert.FromSame fictionet_codec.error.Flaw)
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError)
+      (function, (code, ())) bytes
+  else ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag)
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::ExceptionPdu, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::ExceptionPdu}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw
+  : fictionet_codec.layout.Layout modbus.ExceptionPdu modbus.ExceptionPdu
+  fictionet_codec.error.Flaw (fictionet_codec.layout.Record modbus.ExceptionPdu
+  fictionet_codec.error.Flaw modbus.ExceptionPdu.CODEC.Seen
+  modbus.ExceptionPdu.CODEC.Parts) (fictionet_codec.parse.Seq
+  (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
+  (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize))
+  fictionet_codec.error.Flaw := {
+  EMPTY := ok
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.EMPTY
+  coremarkerCopyInst := modbus.ExceptionPdu.Insts.CoreMarkerCopy
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
+    fictionet_codec.error.Flaw
+  parseParseInst :=
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple
+  coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
+    fictionet_codec.error.Flaw)
+  parseBytewiseInst :=
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+  emitEmitInst := fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
+    (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  parser :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.parser
+  emitter :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.emitter
+  size :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.size
+  shifted :=
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.shifted
+  «show» := fun {V : Type} (fictionet_codecviewViewInst :
+    fictionet_codec.view.View V) =>
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.show
+    fictionet_codecviewViewInst
+}
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::CODEC]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+@[global_simps, irreducible] def modbus.ExceptionPdu.CODEC : Unit := ()
+
+/-- [fictionet_proto_modbus::modbus::encode_exception]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.encode_exception
+  (function : Std.U8) (code : Std.U8) :
+  Result (Option (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
+    fictionet_codec.parse.Be 1#usize) (fictionet_codec.emit.PutUint
+    fictionet_codec.parse.Be 1#usize)))
+  := do
+  let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+  let r ←
+    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.emitter
+      { function, code } s
+  match r with
+  | core.result.Result.Ok emitter => ok (some emitter)
+  | core.result.Result.Err _ => ok none
+
 end fictionet_proto_modbus
