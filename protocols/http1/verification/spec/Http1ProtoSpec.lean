@@ -1,6 +1,109 @@
 /-!
 # HTTP/1.1 messaging: the RFC 9112 rules, in Lean
 
+## MUST and MUST NOT coverage
+
+The table indexes the endpoint messaging scope described below. Each row
+paraphrases the mandatory requirement and names its existing definition in
+`Http1Spec`. Alternatives permitted by the RFC remain alternatives. Connection
+requirements currently stated here are indexed too; moving them is separate work.
+
+| RFC section | Mandatory requirement | Definition |
+| --- | --- | --- |
+| 9112 2.2 | Parse messages as octets in an ASCII-compatible encoding. | `Bytes`, `RecvRequest`, `RecvResponse` |
+| 9112 2.2 | Do not generate bare CR outside content; reject it or replace it with SP on receipt. | `RequestSendOk`, `ResponseSendOk`, `NormCR` |
+| 9112 2.2 | Do not add CRLF before or after a request; any content CRLF counts toward its length. | `RequestSendOk`, `SendBody` |
+| 9112 2.2 | Do not send whitespace between start-line and first field; reject or remove whitespace-prefixed lines there. | `SendFields`, `DropLeadingWs`, `RecvFieldSection` |
+| 9112 3 | Answer an overlong request-target with 414. | `RequestErrorAt`, `ErrorStatusOk`, `ServerAllowed` |
+| 9112 3.2 | Send Host in every HTTP/1.1 request, including absolute-form; use target authority without userinfo, or the empty value when absent. | `RequestSendOk` |
+| 9112 3.2 | Answer missing HTTP/1.1 Host, multiple Host lines, or invalid Host with 400. | `HostOk`, `RequestErrorAt`, `ErrorStatusOk`, `ServerAllowed` |
+| 9112 3.2.1 | Direct requests use path and query only; send slash for an empty path. | `RequestSendOk` |
+| 9112 3.2.2 | A client addressing a proxy uses absolute-form. | `RequestSendOk` |
+| 9112 3.2.2 | An origin server accepts absolute-form and uses its host information instead of Host. | `Target.Valid`, `hostInfoOf`, `RecvRequest` |
+| 9112 3.2.3 | CONNECT sends only destination host and port, supplying the default port if omitted from the URI. | `Target.fitsMethod`, `RequestSendOk` |
+| 9112 3.2.4 | Server-wide OPTIONS uses asterisk-form. | `Target.fitsMethod`, `RequestSendOk` |
+| 9112 4 | Send the space after status-code even without a reason phrase. | `StatusLine.render`, `ResponseSendOk` |
+| 9112 5.1 | Reject request field-name/colon whitespace with 400. | `RequestErrorAt`, `ErrorStatusOk`, `ServerAllowed` |
+| 9112 5.2 | Do not generate obs-fold in endpoint messages. | `FieldLine`, `SendFields` |
+| 9112 5.2 | A server rejects request obs-fold with 400 or replaces it with SP; a user agent replaces response obs-fold with SP. | `Unfold`, `RecvFieldSection`, `ServerAllowed`, `ClientAllowedUnder` |
+| 9112 6.1 | Parse chunked; never apply it twice; use it last for transfer-coded requests. | `RecvChunked`, `ReadBody`, `RequestSendOk` |
+| 9112 6.1 | Transfer-coded responses end in chunked or connection closure. | `ResponseSendOk` |
+| 9112 6.1 | No Transfer-Encoding in 1xx, 204, or successful CONNECT responses. | `ResponseSendOk` |
+| 9112 6.1 | Send Transfer-Encoding only with knowledge of HTTP/1.1 peer support; responses require an HTTP/1.1 request. | `RequestSendOk`, `ResponseSendOk` |
+| 9112 6.1 | Close after responding to a request containing both Transfer-Encoding and Content-Length. | `closeRequired`, `AnswersError`, `RecvRequest` |
+| 9112 6.1 | Treat HTTP/1.0 Transfer-Encoding as faulty framing and close after processing. | `closeRequired`, `RecvResponse` |
+| 9112 6.2 | Do not send Content-Length with Transfer-Encoding. | `RequestSendOk`, `ResponseSendOk` |
+| 9112 6.3 item 2 | Successful CONNECT switches to a tunnel; ignore its length and coding fields. | `Framing`, `ReadBody.tunnel`, `RecvResponse` |
+| 9112 6.3 item 4 | Request Transfer-Encoding without final chunked requires 400 and closure. | `Framing`, `ErrorStatusOk`, `ErrorMustClose`, `AnswersError` |
+| 9112 6.3 item 5 | Invalid Content-Length without Transfer-Encoding is unrecoverable, except a list of identical valid values. | `ContentLength`, `Framing`, `NormalizeContentLength` |
+| 9112 6.3 item 5 | Such a request requires 400 and closure; a user agent closes and discards such a response. | `AnswersError`, `ClientAllowedUnder` |
+| 9112 6.3 item 6 | Short fixed-length messages are incomplete and require closure. | `ReadBody.length`, `ClientAllowedUnder` |
+| 9112 6.3 | Requests with content use valid Content-Length or chunked; chunked requires known HTTP/1.1 support. | `RequestSendOk` |
+| 9112 6.3 | Extra bytes after the last response cannot become a separate response. | `ClientAllowed`, `ClientTraceOk` |
+| 9112 7.1 | Parse and decode chunked; hexadecimal chunk sizes cannot overflow or lose precision. | `ChunkSizeLine`, `hexValue`, `RecvChunked`, `ReadBody.chunked` |
+| 9112 7.1.1 | Ignore unrecognized chunk extensions. | `ReadBody.chunked`, `ChunkedBody.content` |
+| 9112 7.1.2 | Retained trailers stay separate or are merged only as their field definitions explicitly permit. | `FieldsDelivered`, `TrailerPartition` |
+| 9112 7.4 | Do not name chunked in TE; accompany TE with a TE connection option. | `RequestSendOk` |
+| 9112 8 | A client records premature closure or failed chunked decoding as incomplete. | `ClientAllowedUnder` |
+| 9112 9.2 | Retain outstanding request order and associate responses with the first request awaiting a final response. | `ClientTraceOk`, `ClientAllowed` |
+| 9112 9.2 | Without outstanding requests, data cannot be a valid response. | `ClientAllowed`, `ClientTraceOk` |
+| 9112 9.3 | Nonpersistent clients send close in every request; nonpersistent servers send it in every non-1xx response. | `RequestSendOk`, `ResponseSendOk`, `ClientTraceOk`, `ServerTraceOk` |
+| 9112 9.3 | Read the entire request or close after responding; read the entire response before reusing the connection. | `ClientTraceOk`, `ServerTraceOk`, `RecvRequest`, `RecvResponse` |
+| 9112 9.3.2 | Send pipelined responses in request order; do not immediately pipeline retries of a failed pipeline. | `ServerTraceOk`, `ClientTraceOk` |
+| 9112 9.6 | A client sending close sends no further requests and closes after the final response. | `ClientTraceOk` |
+| 9112 9.6 | A server receiving close closes after the corresponding final response and processes no further requests. | `ServerTraceOk` |
+| 9112 9.6 | A server sending close closes after that response and processes no further requests. | `ResponseSendOk`, `ServerTraceOk` |
+| 9112 9.6 | A client receiving close stops sending and closes after that response. | `ClientTraceOk`, `RecvResponse` |
+| 9112 9.7 | HTTP over TLS is TLS application data. | `TlsTraceOk` |
+| 9112 9.8 | Clients send a closure alert before closing; servers attempt a closure-alert exchange. | `TlsTraceOk` |
+| 9110 2.2 | Do not generate elements that violate their grammar or syntax reserved for another role. | `RequestSendOk`, `ResponseSendOk`, `KnownFieldsGrammar` |
+| 9110 4.2.1, 4.2.2 | Do not generate or accept http or https targets with empty hosts. | `AbsUri.httpHostOk`, `RequestSendOk`, `ReconstructedTarget` |
+| 9110 4.2.4 | Do not generate userinfo in http or https request targets. | `RequestSendOk` |
+| 9110 5.3 | Do not repeat field lines unless the field permits list recombination, with the Set-Cookie exception. | `NoForbiddenRepeats` |
+| 9110 5.3 | Do not apply a request before its complete header section. | `HeadSplit`, `RecvRequestHead`, `ServerAllowed` |
+| 9110 5.4 | Oversized request fields require an appropriate 4xx response. | `RequestErrorAt`, `ErrorStatusOk`, `ServerAllowed` |
+| 9110 5.5 | Exclude leading and trailing whitespace from parsed values; reject or replace CR, LF and NUL with SP. | `RecvFieldLine`, `RecvFieldValue`, `NormCR` |
+| 9110 5.6.1.1 | Send no empty list elements. | `SenderList`, `KnownFieldsGrammar` |
+| 9110 5.6.1.2 | Parse and ignore empty list elements without counting them. | `RecipientList`, `RecipientListTail` |
+| 9110 5.6.3 | Do not generate BWS; parse and remove received BWS. | `TransferCodingParseB`, `ChunkExtItem`, `SenderTransferEncoding`, `ChunkedStrict` |
+| 9110 5.6.4 | Interpret quoted-pair as the octet after the backslash. | `QuotedBody.pair`, `QuotedString` |
+| 9110 5.6.7 | Receive all three HTTP-date formats; send only IMF-fixdate without additional whitespace. | `HttpDateRecv`, `ImfFixdate`, `KnownFieldsGrammar` |
+| 9110 5.6.7 | Interpret an RFC 850 date more than fifty years ahead as the most recent matching year in the past. | `HttpDateRecv` |
+| 9110 6.1 | Retain request knowledge while interpreting its response. | `FramingCtx`, `ClientAllowed`, `ClientTraceOk` |
+| 9110 6.2 | A client or server sends only a version to which it conforms. | `RequestSendOk`, `ResponseSendOk` |
+| 9110 6.5.1 | Do not merge trailers unless the field definition permits and defines merging. | `FieldsDelivered` |
+| 9110 6.5.1 | Generate trailers only when their field definitions permit trailers. | `headerOnlyField`, `RequestSendOk`, `ResponseSendOk` |
+| 9110 6.6.1 | Origins with clocks send Date in 2xx, 3xx and 4xx; origins without clocks do not send Date. | `ResponseSendOk` |
+| 9110 7.1 | Authority-form is restricted to CONNECT and asterisk-form to OPTIONS. | `Target.fitsMethod` |
+| 9110 7.2 | A user agent generates Host. | `RequestSendOk` |
+| 9110 7.6.1 | Name connection-specific fields in Connection; never name end-to-end fields as connection options. | `ConnectionOptionsOk` |
+| 9110 7.8 | A 101 names offered protocols in Upgrade and orders switched layers from lower to higher. | `ResponseSendOk`, `ProtocolMatches` |
+| 9110 7.8 | A 426 names acceptable protocols in descending preference. | `ResponseSendOk` |
+| 9110 7.8 | Switch only if the new protocol honors the request semantics. | `ResponseSendOk` |
+| 9110 7.8 | Upgrade requires its Connection option; ignore Upgrade in HTTP/1.0 requests. | `RequestSendOk`, `ResponseSendOk` |
+| 9110 7.8 | With both Upgrade and Expect, send 100 before 101. | `ServerTraceOk` |
+| 9110 8.6 | HEAD and 304 Content-Length must equal the corresponding GET representation length. | `ResponseSendOk` |
+| 9110 8.6 | No Content-Length in 1xx, 204 or successful CONNECT responses. | `ResponseSendOk` |
+| 9110 8.6 | Decimal lengths cannot overflow or lose precision. | `decValue`, `ContentLength` |
+| 9110 9.3.6 | Always send a nonempty valid CONNECT port; successful CONNECT ignores framing fields. | `connectPortValid`, `RequestSendOk`, `Framing` |
+| 9110 9.3.7 | OPTIONS with content includes valid Content-Type. | `RequestSendOk` |
+| 9110 9.3.8 | TRACE carries neither sensitive fields nor content. | `RequestSendOk` |
+| 9110 10.1.1 | No 100-continue without content; a client waiting for 100 sends that expectation. | `RequestSendOk` |
+| 9110 10.1.1 | Ignore HTTP/1.0 expectations. | `ServerAllowed` |
+| 9110 10.1.1 | After 100, ultimately send a final response once content is processed unless the connection closes. | engine `HttpSpec.FinalLive`; message prefixes use `Progress`, `ServerAllowed` |
+| 9110 10.1.1 | An origin sends an immediate final response or 100; it does not wait for content before 100. | `ServerAllowed`, `Progress` |
+| 9110 10.1.4, 12.4.2 | No chunked in TE; include its Connection option; generate at most three fractional quality digits. | `RequestSendOk`, `QValue` |
+| 9110 15 | Understand status classes and treat an unknown valid status as its class's x00. | `StatusTreatment` |
+| 9110 15.2 | No 1xx to HTTP/1.0 clients; clients parse informational responses preceding a final response. | `ResponseSendOk`, `RecvResponse`, `ClientTraceOk`, `ServerTraceOk` |
+| 9110 15.2.2, 15.5.22 | 101 and 426 include Upgrade. | `ResponseSendOk` |
+| 9110 15.3.6 | Do not generate content in a 205 response. | `ResponseSendOk` |
+| 5322 3.3 via 9110 5.6.7 | Calendar dates, weekday and time-of-day are semantically valid. | `HttpDate.Valid` |
+
+RFC 3986 and RFC 5234 supply the grammar, rather than additional uppercase
+MUST requirements in this scope. Registration, forwarding,
+caching, resource execution and TLS authentication duties remain with the
+owners identified in the scope below; this table does not claim their proofs.
+
 This file states RFC 9112 (HTTP/1.1) and the parts of RFC 9110 (HTTP
 Semantics) that RFC 9112's wire format uses, together with the RFC 3986 URI
 grammar and the RFC 5234 core rules those grammars are built from. It is
@@ -3248,5 +3351,326 @@ theorem ex_recv :
     refine ⟨.absent, ?_, ?_⟩
     · simp only [ContentLength, hcl]
     · simp
+
+/-! ## RFC examples
+
+These checks use the grammar and message relations above, with the RFC's
+literal octets. Rejection checks below exercise the same relations.
+-/
+
+private theorem rep_mono {p q : Lang} (h : ∀ s, p s → q s) :
+    ∀ n s, rep n p s → rep n q s
+  | 0, _, hs => hs
+  | n + 1, _, ⟨a, b, hs, ha, hb⟩ => ⟨a, b, hs, h a ha, rep_mono h n b hb⟩
+
+private theorem plain_segment (s : Bytes) (h : s.all isUnreserved = true) : segment s := by
+  refine ⟨s.length, rep_mono ?_ _ _ (rep_oneOf _ s h)⟩
+  rintro _ ⟨x, rfl, hx⟩
+  exact Or.inl ⟨x, rfl, by simp [hx]⟩
+
+private theorem plain_query (s : Bytes) (h : s.all
+    (fun x => isUnreserved x || isSubDelim x) = true) : query s := by
+  refine ⟨s.length, rep_mono ?_ _ _ (rep_oneOf _ s h)⟩
+  rintro _ ⟨x, rfl, hx⟩
+  exact Or.inl (Or.inl ⟨x, rfl, by simp [hx]⟩)
+
+private theorem named_host (s : Bytes) (h : s.all isUnreserved = true) : host s := by
+  refine Or.inr (Or.inr (Or.inl ⟨s.length, rep_mono ?_ _ _ (rep_oneOf _ s h)⟩))
+  rintro _ ⟨x, rfl, hx⟩
+  exact Or.inl ⟨x, rfl, by simp [hx]⟩
+
+private theorem plain_path : ∀ parts : List Bytes,
+    (∀ p ∈ parts, p.all isUnreserved = true) →
+    rep parts.length (cat (lit [bSlash]) segment)
+      (concat (parts.map (fun p => bSlash :: p)))
+  | [], _ => rfl
+  | p :: ps, h =>
+    ⟨bSlash :: p, concat (ps.map (fun p => bSlash :: p)), rfl,
+      ⟨[bSlash], p, rfl, rfl, plain_segment p (h p (by simp))⟩,
+      plain_path ps (fun p hp => h p (by simp [hp]))⟩
+
+private theorem example_authority :
+    (Authority.mk none (str "www.example.org") none).Valid :=
+  ⟨by simp, named_host _ (by decide), by simp⟩
+
+private theorem example_path : absolutePath (str "/pub/WWW/TheProject.html") := by
+  exact ⟨3, by decide, plain_path
+    [str "pub", str "WWW", str "TheProject.html"] (by decide)⟩
+
+private theorem example_uri (secure : Bool) :
+    (AbsUri.mk (if secure then str "https" else str "http")
+      (some ⟨none, str "www.example.org", none⟩)
+      (str "/pub/WWW/TheProject.html") none).Valid := by
+  refine ⟨?_, ⟨example_authority, ⟨3, plain_path
+    [str "pub", str "WWW", str "TheProject.html"] (by decide)⟩⟩, by simp⟩
+  cases secure
+  · exact ⟨str "h", str "ttp", rfl, ⟨chr 'h', rfl, by decide⟩,
+      star_oneOf _ _ (by decide)⟩
+  · exact ⟨str "h", str "ttps", rfl, ⟨chr 'h', rfl, by decide⟩,
+      star_oneOf _ _ (by decide)⟩
+
+/-- RFC 9112 3.2.1: the origin-form request for the example resource. -/
+example :
+    let r : RequestLine := ⟨str "GET", .origin (str "/where") (some (str "q=now")), http11⟩
+    r.Valid ∧ r.render = str "GET /where?q=now HTTP/1.1" := by
+  refine ⟨⟨token_of _ (by decide) (by decide), ⟨?_, ?_⟩, ⟨by decide, by decide⟩,
+    by dsimp [Target.fitsMethod]; decide⟩, by decide⟩
+  · exact ⟨1, by decide, plain_path [str "where"] (by decide)⟩
+  · intro q h; cases h
+    exact plain_query _ (by decide)
+
+/-- RFC 9112 3.2.2: absolute-form is valid even at an origin server. -/
+example :
+    let u : AbsUri := ⟨str "http", some ⟨none, str "www.example.org", none⟩,
+      str "/pub/WWW/TheProject.html", none⟩
+    let r : RequestLine := ⟨str "GET", .absolute u, http11⟩
+    r.Valid ∧ r.render = str "GET http://www.example.org/pub/WWW/TheProject.html HTTP/1.1" ∧
+      hostInfoOf r.target [⟨str "Host", str "other.example"⟩] = some (str "www.example.org") := by
+  exact ⟨⟨token_of _ (by decide) (by decide), example_uri false,
+    ⟨by decide, by decide⟩, by dsimp [Target.fitsMethod]; decide⟩, by decide, by decide⟩
+
+/-- RFC 9112 3.2.3: CONNECT supplies port 80 for the example http URI. -/
+example :
+    let r : RequestLine := ⟨str "CONNECT", .authority (str "www.example.com") (str "80"), http11⟩
+    r.Valid ∧ connectPortValid (str "80") ∧
+      defaultPortOf (fun _ => none) (str "http") = some (str "80") ∧
+      r.render = str "CONNECT www.example.com:80 HTTP/1.1" := by
+  exact ⟨⟨token_of _ (by decide) (by decide),
+    ⟨named_host _ (by decide), star_oneOf _ _ (by decide)⟩,
+    ⟨by decide, by decide⟩, rfl⟩, by dsimp [connectPortValid]; decide, by decide, by decide⟩
+
+/-- RFC 9112 3.2.4: server-wide OPTIONS uses the asterisk. -/
+example :
+    let r : RequestLine := ⟨str "OPTIONS", .asterisk, http11⟩
+    r.Valid ∧ r.render = str "OPTIONS * HTTP/1.1" := by
+  exact ⟨⟨token_of _ (by decide) (by decide), trivial, ⟨by decide, by decide⟩, rfl⟩, by decide⟩
+
+/-- RFC 9112 3.3: secure origin-form reconstructs an https target URI. -/
+example :
+    ReconstructedTarget ⟨none, true, none⟩
+      { exRequest with
+        target := .origin (str "/pub/WWW/TheProject.html") none
+        headers := [⟨str "Host", str "www.example.org"⟩] }
+      ⟨str "https", some ⟨none, str "www.example.org", none⟩,
+        str "/pub/WWW/TheProject.html", none⟩ := by
+  refine ⟨⟨none, str "www.example.org", none⟩, example_authority, rfl,
+    Or.inl ⟨by decide, ?_, by decide⟩, rfl, example_uri true, ?_⟩
+  · exact ⟨str "www.example.org", [], rfl, named_host _ (by decide), Or.inl rfl⟩
+  · exact fun _ => ⟨_, rfl, by decide⟩
+
+/-- RFC 9112 3.3: insecure server-wide OPTIONS reconstructs no path. -/
+example :
+    ReconstructedTarget ⟨none, false, none⟩
+      { exRequest with
+        method := str "OPTIONS", target := .asterisk
+        headers := [⟨str "Host", str "www.example.org:8080"⟩] }
+      ⟨str "http", some ⟨none, str "www.example.org", some (str "8080")⟩, [], none⟩ := by
+  have ha : (Authority.mk none (str "www.example.org") (some (str "8080"))).Valid := by
+    refine ⟨by simp, named_host _ (by decide), ?_⟩
+    intro p hp; cases hp
+    exact star_oneOf _ _ (by decide)
+  refine ⟨_, ha, rfl, Or.inl ⟨by decide, ?_, by decide⟩, rfl, ?_, ?_⟩
+  · exact ⟨str "www.example.org", str ":8080", rfl, named_host _ (by decide),
+      Or.inr ⟨str ":", str "8080", rfl, rfl, star_oneOf _ _ (by decide)⟩⟩
+  · exact ⟨⟨str "h", str "ttp", rfl, ⟨chr 'h', rfl, by decide⟩,
+      star_oneOf _ _ (by decide)⟩, ⟨ha, ⟨0, rfl⟩⟩, by simp⟩
+  · exact fun _ => ⟨_, rfl, by decide⟩
+
+private theorem coding_token (s : Bytes) (h : token s) :
+    TransferCodingParseB BWS s ⟨s, []⟩ := ⟨[], by simp, h, TransferParams.nil⟩
+
+private theorem encoding_example :
+    TransferEncodingValue (str "gzip, chunked")
+      [⟨str "gzip", []⟩, ⟨str "chunked", []⟩] := by
+  have hg := coding_token _ (token_of (str "gzip") (by decide) (by decide))
+  have hc := coding_token _ (token_of (str "chunked") (by decide) (by decide))
+  refine ⟨[str "gzip", str "chunked"], ?_, Each2.cons hg (Each2.cons hc Each2.nil)⟩
+  refine ⟨str "gzip", str ", chunked", some (str "gzip"), [str "chunked"], rfl,
+    Or.inr ⟨by decide, ⟨_, hg⟩, rfl⟩, ?_, rfl⟩
+  exact RecipientListTail.cons (w1 := []) (w2 := [bSP]) (x := str "chunked") (rest := [])
+    ⟨0, rfl⟩ (star_oneOf _ _ (by decide)) (Or.inr ⟨by decide, ⟨_, hc⟩, rfl⟩) RecipientListTail.nil
+
+/-- RFC 9112 6.1: remove final chunked, retaining gzip on the content. -/
+example : Framing strictChoices
+    ⟨true, str "POST", 0, [⟨str "Transfer-Encoding", str "gzip, chunked"⟩]⟩
+    (.ok (.chunked [⟨str "gzip", []⟩])) := by
+  simp only [Framing, combinedValue, valuesOf, ciEq, lowerBytes, str]
+  exact Or.inr ⟨Or.inl (by decide), Or.inr ⟨_, encoding_example, rfl⟩⟩
+
+/-- RFC 9112 7.4: the empty TE example is a valid empty list. -/
+example : TEValue [] [] :=
+  ⟨[], ⟨[], [], none, [], rfl, Or.inl ⟨rfl, rfl⟩, RecipientListTail.nil, rfl⟩, Each2.nil⟩
+
+private theorem recipient_single {p : Lang} {s : Bytes} (hne : s ≠ []) (h : p s) :
+    RecipientList p s [s] :=
+  ⟨s, [], some s, [], by simp, Or.inr ⟨hne, h, rfl⟩, RecipientListTail.nil, rfl⟩
+
+/-- RFC 9110 5.6.1.2: list examples ignore empty elements and preserve order. -/
+example :
+    RecipientList token (str "foo,bar") [str "foo", str "bar"] ∧
+    RecipientList token (str "foo ,bar,") [str "foo", str "bar"] ∧
+    RecipientList token (str "foo , ,bar,charlie") [str "foo", str "bar", str "charlie"] := by
+  have hf : OptElem token (str "foo") (some (str "foo")) :=
+    Or.inr ⟨by decide, token_of _ (by decide) (by decide), rfl⟩
+  have hb : OptElem token (str "bar") (some (str "bar")) :=
+    Or.inr ⟨by decide, token_of _ (by decide) (by decide), rfl⟩
+  have hc : OptElem token (str "charlie") (some (str "charlie")) :=
+    Or.inr ⟨by decide, token_of _ (by decide) (by decide), rfl⟩
+  have he : OptElem token [] none := Or.inl ⟨rfl, rfl⟩
+  have ws : OWS [bSP] := star_oneOf _ _ (by decide)
+  have empty : OWS [] := ⟨0, rfl⟩
+  refine ⟨⟨str "foo", str ",bar", some (str "foo"), [str "bar"], rfl, hf, ?_, rfl⟩,
+    ⟨str "foo", str " ,bar,", some (str "foo"), [str "bar"], rfl, hf, ?_, rfl⟩,
+    ⟨str "foo", str " , ,bar,charlie", some (str "foo"), [str "bar", str "charlie"], rfl, hf, ?_, rfl⟩⟩
+  · exact RecipientListTail.cons (w1 := []) (w2 := []) (rest := []) empty empty hb
+      RecipientListTail.nil
+  · exact RecipientListTail.cons (w1 := [bSP]) (w2 := []) ws empty hb
+      (RecipientListTail.cons (w1 := []) (w2 := []) (rest := []) empty empty he
+        RecipientListTail.nil)
+  · exact RecipientListTail.cons (w1 := [bSP]) (w2 := [bSP]) ws ws he
+      (RecipientListTail.cons (w1 := []) (w2 := []) empty empty hb
+        (RecipientListTail.cons (w1 := []) (w2 := []) (rest := []) empty empty hc
+          RecipientListTail.nil))
+
+private theorem te_deflate : TEMemberParse (str "deflate")
+    (.coding ⟨str "deflate", []⟩ none) := by
+  refine Or.inr ⟨by dsimp [litCI]; decide, str "deflate", [], ⟨str "deflate", []⟩, none, by simp,
+    coding_token _ (token_of _ (by decide) (by decide)), ?_, Or.inl ⟨rfl, rfl⟩, rfl⟩
+  intro p hp; cases hp
+
+private theorem te_weighted : TEMemberParse (str "deflate;q=0.5")
+    (.coding ⟨str "deflate", []⟩ (some 500)) := by
+  refine Or.inr ⟨by dsimp [litCI]; decide, str "deflate", str ";q=0.5", ⟨str "deflate", []⟩, some 500,
+    rfl, coding_token _ (token_of _ (by decide) (by decide)), ?_, Or.inr ?_, rfl⟩
+  · intro p hp; cases hp
+  · refine ⟨500, ⟨[], [], str "q=", str "0.5", rfl, ⟨0, rfl⟩, ⟨0, rfl⟩,
+      by dsimp [litCI]; decide, Or.inl ?_⟩, rfl⟩
+    exact ⟨str "5", Or.inr rfl, by decide, by decide, by decide⟩
+
+/-- RFC 9112 7.4: the nonempty TE examples preserve coding and weight. -/
+example :
+    TEValue (str "deflate") [.coding ⟨str "deflate", []⟩ none] ∧
+    TEValue (str "trailers, deflate;q=0.5") [.trailers, .coding ⟨str "deflate", []⟩ (some 500)] := by
+  refine ⟨⟨[str "deflate"], recipient_single (by decide) ⟨_, te_deflate⟩,
+    Each2.cons te_deflate Each2.nil⟩, ?_⟩
+  have ht : TEMemberParse (str "trailers") .trailers :=
+    Or.inl ⟨by dsimp [litCI]; decide, rfl⟩
+  refine ⟨[str "trailers", str "deflate;q=0.5"], ?_,
+    Each2.cons ht (Each2.cons te_weighted Each2.nil)⟩
+  refine ⟨str "trailers", str ", deflate;q=0.5", some (str "trailers"),
+    [str "deflate;q=0.5"], rfl, Or.inr ⟨by decide, ⟨_, ht⟩, rfl⟩, ?_, rfl⟩
+  exact RecipientListTail.cons (w1 := []) (w2 := [bSP]) (x := str "deflate;q=0.5")
+    (rest := []) ⟨0, rfl⟩ (star_oneOf _ _ (by decide))
+    (Or.inr ⟨by decide, ⟨_, te_weighted⟩, rfl⟩) RecipientListTail.nil
+
+/-- RFC 9112 9.6: Connection close is a parsed connection option. -/
+example : ConnectionValue (str "close") [str "close"] :=
+  recipient_single (by decide) (token_of _ (by decide) (by decide))
+
+/-- RFC 9110 12.4.2: fractional quality has at most three digits. -/
+example : QValue (str "0.5") 500 ∧ QValue (str "1.000") 1000 := by
+  exact ⟨Or.inl ⟨str "5", Or.inr rfl, by decide, by decide, by decide⟩,
+    Or.inr ⟨str "000", Or.inr rfl, by decide, by decide, rfl⟩⟩
+
+private theorem rep_oneOf_all (p : Byte → Bool) :
+    ∀ n s, rep n (oneOf p) s → s.all p = true
+  | 0, _, rfl => rfl
+  | n + 1, _, ⟨_, rest, rfl, ⟨x, rfl, hx⟩, hr⟩ => by
+    simpa [hx] using rep_oneOf_all p n rest hr
+
+private theorem repeated_length_list : RecipientList contentLengthValue (str "42, 42")
+    [str "42", str "42"] := by
+  have ht : contentLengthValue (str "42") := repMin1_oneOf _ _ (by decide) (by decide)
+  refine ⟨str "42", str ", 42", some (str "42"), [str "42"], rfl,
+    Or.inr ⟨by decide, ht, rfl⟩, ?_, rfl⟩
+  exact RecipientListTail.cons (w1 := []) (w2 := [bSP]) (x := str "42") (rest := [])
+    ⟨0, rfl⟩ (star_oneOf _ _ (by decide)) (Or.inr ⟨by decide, ht, rfl⟩) RecipientListTail.nil
+
+/-- RFC 9110 8.6: a repeated length can be accepted as a single value or rejected. -/
+example :
+    ContentLength { strictChoices with repeatedCl := .accept }
+      [⟨str "Content-Length", str "42, 42"⟩] (.value 42) ∧
+    ContentLength strictChoices [⟨str "Content-Length", str "42, 42"⟩] .rejected := by
+  have hn : ¬ contentLengthValue (str "42, 42") := by
+    rintro ⟨n, _, h⟩
+    have := rep_oneOf_all isDigit n _ h
+    contradiction
+  have hall : ∀ e ∈ [str "42", str "42"], decValue e = 42 := by decide
+  constructor
+  · exact Or.inr ⟨hn, Or.inl ⟨_, 42, repeated_length_list, by decide, hall,
+      Or.inl ⟨rfl, rfl⟩⟩⟩
+  · exact Or.inr ⟨hn, Or.inl ⟨_, 42, repeated_length_list, by decide, hall,
+      Or.inr ⟨rfl, rfl⟩⟩⟩
+
+/-- RFC 9110 8.6: the example Content-Length is a valid decimal numeral. -/
+example : contentLengthValue (str "3495") ∧ decValue (str "3495") = 3495 :=
+  ⟨repMin1_oneOf _ _ (by decide) (by decide), by decide⟩
+
+/-- RFC 9110 5.6.7: all three date examples denote the same instant. -/
+example :
+    let d : HttpDate := ⟨6, 6, 11, 1994, 8, 49, 37⟩
+    ImfFixdate (str "Sun, 06 Nov 1994 08:49:37 GMT") d ∧
+    HttpDateRecv d (str "Sunday, 06-Nov-94 08:49:37 GMT") d ∧
+    HttpDateRecv d (str "Sun Nov  6 08:49:37 1994") d := by
+  have hd : HttpDate.Valid ⟨6, 6, 11, 1994, 8, 49, 37⟩ := by dsimp [HttpDate.Valid]; decide
+  refine ⟨⟨hd, by decide⟩, ⟨hd, Or.inr (Or.inl ?_)⟩,
+    ⟨hd, Or.inr (Or.inr ?_)⟩⟩
+  · exact ⟨94, by decide, by decide, by decide, by decide, by decide⟩
+  · exact ⟨str " 6", Or.inr ⟨by decide, by decide⟩, by decide⟩
+
+/-- RFC 9110 15: the unknown status example is treated as its class's 400. -/
+example : StatusTreatment (fun _ => false) 471 400 := by
+  intro _
+  decide
+
+/-- RFC 9112 7.1: chunk sizes use exact hexadecimal arithmetic. -/
+example : ChunkSizeLine BWS (str "A") 10 [] ∧
+    hexValue (str "10000000000000000") = 18446744073709551616 := by
+  exact ⟨⟨str "A", [], by simp, repMin1_oneOf _ _ (by decide) (by decide),
+    by decide, ⟨[], rfl, Each2.nil⟩⟩, by decide⟩
+
+/-! Rejected inputs: missing and repeated Host, invalid method/target
+combinations, empty http hosts, invalid dates, NUL in a field, and short bodies. -/
+
+example : ¬ HostOk http11 [] := by
+  intro h
+  have := h.1 (by decide)
+  contradiction
+
+example : ¬ HostOk http11 [⟨str "Host", str "a"⟩, ⟨str "Host", str "b"⟩] := by
+  intro h
+  have := h.2.1
+  contradiction
+
+example : ¬ Target.fitsMethod (str "GET") (.authority (str "www.example.com") (str "80")) ∧
+    ¬ Target.fitsMethod (str "GET") .asterisk ∧ ¬ connectPortValid [] := by
+  dsimp [Target.fitsMethod, connectPortValid]
+  decide
+
+example : ¬ (AbsUri.mk (str "http") (some ⟨none, [], none⟩) [] none).httpHostOk := by
+  intro h
+  rcases h (by decide) with ⟨a, ha, hn⟩
+  cases ha
+  exact hn rfl
+
+example : ¬ HttpDate.Valid ⟨6, 30, 2, 1994, 8, 49, 37⟩ := by
+  dsimp [HttpDate.Valid]
+  decide
+
+example : ¬ RecvFieldValue strictChoices [bNUL] [bNUL] := by
+  simp [RecvFieldValue, strictChoices]
+
+private theorem fixed_body_length {ch : Choices} {fold : Bool} {conn : ConnEnd}
+    {n : Nat} {input content : Bytes} {trailers : List Field} {after : Option Bytes} {tlen : Nat}
+    (h : ReadBody ch fold conn (.length n) input content trailers after tlen) :
+    content.length = n := by
+  cases h with
+  | length hn => exact hn
+
+example : ¬ ReadBody strictChoices false .closed (.length 5) (str "four")
+    (str "four") [] (some []) 0 := by
+  intro h
+  have := fixed_body_length h
+  contradiction
 
 end Http1Spec
