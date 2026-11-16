@@ -65,7 +65,7 @@ are outside this endpoint's scope.
 | 3.4.2 | Close functioning subflows with FIN | `removeLocal`, `closePaths` |
 | 3.7 | Include mapping until a Data ACK confirms the path | `DispatchAllowed` |
 | 3.7 | Reset a new subflow that cannot pass Data ACKs | `missingDataAck`, `receive` |
-| 3.7 | Fall back when payload cannot be parsed and no new subflows exist | `receiveInfinite`, `checksumFailure`, `receiveFail` |
+| 3.7 | Drop out of MPTCP and fall back to regular TCP when data is ACKed without a DSS Data ACK on the first subflow before any additional subflow is added | `missingDataAck`, `receive` |
 | 3.7 | Discard data at and beyond MP_FAIL and never Data ACK it | `checksumFailure`, `receiveFail`, `commitMapping` |
 | 3.7 | Respond to MP_FAIL with MP_FAIL and revert to TCP | `receiveFail`, `dispatch` |
 | 3.7 | Noncontiguous failed data causes RST with MP_FAIL and discard | `checksumFailure`, `receiveFail` |
