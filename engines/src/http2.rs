@@ -1930,7 +1930,7 @@ impl<const N: usize> Takes<Command> for Http2<N> {
     }
 
     fn take(&mut self, _now: Time, item: Command) {
-        if self.error.is_none() {
+        if self.error.is_none() && !self.closed {
             self.command(item);
         }
     }
@@ -1985,6 +1985,10 @@ impl<const N: usize> Source<Wire> for Http2<N> {
             self.prefaced = true;
             return self.write_settings();
         }
+        // RFC 9113 section 6.8: nothing follows the transport close.
+        if self.closed {
+            return None;
+        }
         if self.goaway_out {
             self.goaway_out = false;
             return Some(Wire::Frame {
@@ -1994,9 +1998,6 @@ impl<const N: usize> Source<Wire> for Http2<N> {
                     error: self.error.unwrap_or(ErrorCode::NoError),
                 },
             });
-        }
-        if self.closed {
-            return None;
         }
         if self.error.is_some() {
             self.closed = true;
