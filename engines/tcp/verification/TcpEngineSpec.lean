@@ -14,8 +14,9 @@ The ISN secret and IP discovery services still require separate implementations.
 | RFC section | MUST or MUST NOT requirement | Definition |
 | --- | --- | --- |
 | 9293 §3.4 | Process reset and urgent controls at zero window | `receiveSynchronized`, `receiveUrgent` |
-| 9293 §3.4.1 | Use a clock and externally unpredictable ISNs | `IssSource`, `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
-| 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `crossedSynAck`, `receiveSynchronized` complete it |
+| 9293 §3.4.1 | Use a clock-driven ISN generator (MUST-8) | `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
+| 9293 §3.4.1 | F() is not computable from outside (MUST-9) | `IssSource.KeyDependent`, required by `Conforms` and `HostConforms`: F() at a socket pair is never fixed by F() at any finite set of other pairs |
+| 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `receiveSynchronized` challenges the crossed SYN-ACK (§3.10.7.4 fourth step) and `receiveAccepted` completes the handshake on the peer's challenge ACK |
 | 9293 §3.5 | Remember whether opening was active or passive | `Tcb.passive`, `startSyn`, `receiveReset` |
 | 9293 §3.6 | Report normal versus aborted termination | `takeFin`, `ackFin`, `abort`, `receiveReset`, `poll` |
 | 9293 §3.6 | Keep active closes in TIME-WAIT for twice MSL | `enterTimeWait`, `poll`, `TimerAdvance` |
@@ -46,6 +47,7 @@ The ISN secret and IP discovery services still require separate implementations.
 | 9293 §3.8.6.2.2 | Implement receiver silly-window avoidance | `receiveWindow`, `deliver` |
 | 9293 §3.8.6.3 | Limit acknowledgment delay to less than half a second | `Allowed`, `acknowledge`, `finalize`, `TimerAdvance` |
 | 9293 §3.9.1.1 | Passive OPEN cannot modify an existing record | `Host.open`, `Host.nameUsed` |
+| 9293 §3.9.1.1 | Allow LISTEN on a port while a record with the same local port is in SYN-SENT or SYN-RECEIVED (MUST-42) | `Host` (separate `listeners` and `connections`), `Host.open` (passive OPEN checks only `Host.nameUsed`, never the ports of `connections`) |
 | 9293 §3.9.1.1 | Permit SEND during either synchronization state | `writable`, `stepCore` |
 | 9293 §3.9.1.1 | Support explicit local addresses | `Binding.address`, `Host.open` |
 | 9293 §3.9.1.1 | Obtain the local address from IP before active synchronization | `IpServices.source`, `Host.open` |
@@ -1597,22 +1599,11 @@ def receiveAccepted (t : Tcb) (c : Choice) (p : Segment) : Tcb × List Effect ×
     else if liftSeq t.sndUna a > t.sndNext then (t, [acknowledgment t], false)
     else completeAck t c p (liftSeq t.sndUna a)
 
-/-- RFC 9293 section 3.5, figure 7 (MUST-10, support simultaneous open): in an
-    active SYN-RECEIVED the peer's SYN-ACK repeats its SYN at the position just
-    before RCV.NXT, carries nothing else, and acknowledges our SYN
-    (SND.UNA < SEG.ACK =< SND.NXT). Its SYN is trimmed (section 3.10.7.4, first
-    step) and its ACK completes the handshake. -/
-abbrev crossedSynAck (t : Tcb) (p : Segment) : Prop :=
-  t.state = .synReceived ∧ ¬t.passive ∧ p.syn ∧ segmentLength p = 1 ∧
-    liftSeq t.rcvNext p.seq + 1 = t.rcvNext ∧
-    p.ack.any (fun a => decide (t.sndUna < liftSeq t.sndUna a ∧ liftSeq t.sndUna a ≤ t.sndNext))
-
 /-- RFC 9293 section 3.10.7.4: sequence check, RST, SYN, ACK, then urgent
     pointer, text and FIN, in that order. An unacceptable segment gets an ACK
     and is dropped. An in-window RST that is not exact, and any SYN in a
     synchronized state other than a passive SYN-RECEIVED, get a throttled
-    challenge ACK (RFC 5961 sections 3 and 4), except the crossed SYN-ACK of a
-    simultaneous open (`crossedSynAck`, RFC 9293 section 3.5). In a passive SYN-RECEIVED an
+    challenge ACK (RFC 5961 sections 3 and 4). In a passive SYN-RECEIVED an
     acceptable segment whose SYN lies in the window returns the connection to
     LISTEN; a SYN before the window is trimmed off and the rest is processed. -/
 def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) (ce : Bool := false) : Tcb × List Effect × Bool :=
@@ -1623,7 +1614,6 @@ def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) (ce : Bool := false
     if liftSeq t.rcvNext p.seq = t.rcvNext then quiet (receiveReset t)
     else if inWindow t.rcvNext t.rcvWindow (liftSeq t.rcvNext p.seq) then quiet (challenge t)
     else (t, [], false)
-  else if crossedSynAck t p then receiveAccepted (updateRecent t p) c (trimSyn t p)
   else if p.syn ∧ ¬(t.state = .synReceived ∧ t.passive) then quiet (challenge t)
   else if t.state = .timeWait ∧ p.fin ∧ liftSeq t.rcvNext p.seq + segmentLength p = t.rcvNext then
     let u := enterTimeWait (updateRecent t p)
@@ -2263,13 +2253,22 @@ def initial (c : Tcb) (recovery : Bool := false) : Tcb :=
 
 /-- RFC 9293 section 3.4.1: the ISS is a 32-bit clock ticking every four
     microseconds plus a keyed function of the socket pair (MUST-8, SHLD-1).
-    The key is secret and never leaves the engine, so F() is not computable
-    from outside (MUST-9). That is a cryptographic obligation on how the key
-    and the keyed function are chosen; this file cannot state it as a theorem. -/
+    The key is secret and never leaves the engine. -/
 structure IssSource where
   key : Nat
   pair : Nat
   keyed : Nat → Nat → Nat
+
+/-- RFC 9293 section 3.4.1, MUST-9: "F() MUST NOT be computable from the
+    outside". An outside observer knows the socket pair but not the secret
+    key, and may learn F() at any finite set of other pairs (from their ISSs,
+    since the clock is public). For every pair and every such set, two keys
+    agree on F() at all the other pairs but differ at this one, so what the
+    observer learned never fixes F() here. -/
+def IssSource.KeyDependent (src : IssSource) : Prop :=
+  ∀ pair (seen : List Nat), ∃ key₁ key₂,
+    (∀ other ∈ seen, other ≠ pair → src.keyed key₁ other = src.keyed key₂ other) ∧
+    src.keyed key₁ pair ≠ src.keyed key₂ pair
 
 /-- RFC 9293 section 3.4.1: the ISS the source gives at a time. -/
 def IssSource.at (src : IssSource) (now : Rat) : Int :=
@@ -2523,9 +2522,10 @@ def DeliveryPrompt {src : IssSource} (r : Run src) : Prop :=
     to the actual public trace. ISS drawing, timer servicing and batch
     ordering are enforced by EngineStep; dispatch and delivery are internal
     engine duties. Unbounded passage of time and output draining are
-    environment assumptions needed for wall-clock progress. -/
+    environment assumptions needed for wall-clock progress. The ISS source's
+    F() depends on its secret key (MUST-9). -/
 def Conforms {src : IssSource} (r : Run src) : Prop :=
-  DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
+  src.KeyDependent ∧ DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
 
 /-! ## Host records and local address selection -/
 
@@ -2851,9 +2851,10 @@ def HostDeliveryPrompt {src : IssSource} (r : HostRun src) : Prop :=
            current.engine.tcb.delivered < next.engine.tcb.delivered ∨
            (current.engine.tcb.endSent = false ∧ next.engine.tcb.endSent = true)))
 
-/-- RFC 9293 sections 3.9 and 3.10: every named record meets its service duties. -/
+/-- RFC 9293 sections 3.4.1, 3.9 and 3.10: the ISS source's F() depends on
+    its secret key (MUST-9) and every named record meets its service duties. -/
 def HostConforms {src : IssSource} (r : HostRun src) : Prop :=
-  HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
+  src.KeyDependent ∧ HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
 
 /-! ## Checked consequences and concrete transition examples
 
@@ -3253,26 +3254,28 @@ private def rfcCrossA := step rfcOpenA.1 {} 0
 private def rfcCrossB := step (step rfcConfig {} 0 (.activeOpen 300 false)).1 {} 0
   (.segment { segment := message (seq := 100) (syn := true) } 0)
 
-/-- RFC 9293 figure 7: both active peers pass through SYN-RECEIVED. -/
+private def rfcCrossSynAckA := step rfcCrossA.1 {} 0
+  (.segment { segment := message (seq := 300) (ack := some 101) (syn := true) } 0)
+private def rfcCrossSynAckB := step rfcCrossB.1 {} 0
+  (.segment { segment := message (seq := 100) (ack := some 301) (syn := true) } 0)
+
+/-- RFC 9293 figure 7: both active peers pass through SYN-RECEIVED. Each then
+    receives the other's SYN-ACK, which section 3.10.7.4 (fourth step) and
+    RFC 5961 section 4.2 answer with a challenge ACK. That ACK completes the
+    other peer's handshake, so both reach ESTABLISHED. -/
 example :
     rfcCrossA.1.state = .synReceived ∧ rfcCrossB.1.state = .synReceived ∧
     (rfcSegments rfcCrossA.2).map (fun p => (p.seq, p.ack)) = [(100, some 301)] ∧
     (rfcSegments rfcCrossB.2).map (fun p => (p.seq, p.ack)) = [(300, some 101)] ∧
-    (step rfcCrossA.1 {} 0 (.segment
-      { segment := message (seq := 300) (ack := some 101) (syn := true) } 0)).1.state = .established ∧
-    (step rfcCrossB.1 {} 0 (.segment
-      { segment := message (seq := 100) (ack := some 301) (syn := true) } 0)).1.state = .established := by
+    rfcCrossSynAckA.1.state = .synReceived ∧ rfcCrossSynAckB.1.state = .synReceived ∧
+    (rfcSegments rfcCrossSynAckA.2).map (fun p => (p.seq, p.ack, p.syn)) = [(101, some 301, false)] ∧
+    (rfcSegments rfcCrossSynAckB.2).map (fun p => (p.seq, p.ack, p.syn)) = [(301, some 101, false)] ∧
+    (step rfcCrossSynAckA.1 {} 0 (.segment
+      { segment := message (seq := 301) (ack := some 101) } 0)).1.state = .established ∧
+    (step rfcCrossSynAckB.1 {} 0 (.segment
+      { segment := message (seq := 101) (ack := some 301) } 0)).1.state = .established := by
   cbv
   decide
-
-/-- RFC 5961 section 4 and RFC 9293 section 3.10.7.4: in an active SYN-RECEIVED
-    a SYN-ACK that does not acknowledge our SYN still draws a challenge ACK. -/
-example :
-    let t : Tcb := {
-      state := .synReceived, passive := false, sndUna := 100, sndNext := 101, rcvNext := 301 }
-    let r := receiveSynchronized t {} (message (seq := 300) (ack := some 100) (syn := true))
-    r.1.state = .synReceived ∧ r.2.1 = [acknowledgment t] := by
-  decide +kernel
 
 private def rfcOldSyn := step { rfcConfig with state := .listen, passive := true } {} 0
   (.segment { segment := message (seq := 90) (syn := true) } 300)
@@ -3667,5 +3670,33 @@ example (source : IssSource) :
   · exact .event rfcBefore .passiveOpen {} (by simp [Allowed]) (by trivial) (Or.inl rfl)
   · intro forged
     cases forged
+
+/-- MUST-9 is satisfiable: a key read as a table, where `key / 2` names one
+    pair and `key % 2` is F() there, with F() = 0 at every other pair. -/
+example : IssSource.KeyDependent
+    { key := 0, pair := 0, keyed := fun key pair => if key / 2 = pair then key % 2 else 0 } := by
+  intro pair seen
+  refine ⟨2 * pair, 2 * pair + 1, ?_, ?_⟩
+  · intro other _ hne
+    simp only
+    split <;> split <;> omega
+  · simp only
+    split <;> split <;> omega
+
+/-- F() = key fails MUST-9: the ISS of one other pair gives the key. -/
+example : ¬IssSource.KeyDependent { key := 0, pair := 0, keyed := fun key _ => key } := by
+  intro h
+  obtain ⟨k₁, k₂, hseen, hne⟩ := h 0 [1]
+  exact hne (hseen 1 (List.mem_singleton_self _) (by decide))
+
+/-- MUST-42: passive OPEN of an unused name with a valid local address adds a
+    listener whatever the host's connections are, so LISTEN on a port
+    coexists with SYN-SENT or SYN-RECEIVED records on the same local port. -/
+example (h : Host) (name : Nat) (binding : Binding) (config : Tcb) (src : IssSource)
+    (choice : Choice) (unused : h.nameUsed name = false)
+    (valid : binding.address.any (fun a => decide (a ∉ h.addresses) || a.group) = false) :
+    (h.open name binding false config src choice).listeners = h.listeners ++
+      [⟨name, binding, { (initial config) with state := .listen, passive := true, now := h.now }⟩] := by
+  simp only [Host.open, unused, valid, Bool.false_eq_true, Bool.false_and, Bool.not_false, ↓reduceIte]
 
 end TcpSpec
