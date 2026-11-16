@@ -1,6 +1,20 @@
 import Lake
 open Lake DSL
 
-package udpProofs
+require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
+require coreProofs from "../../../core/verification"
+require codecProofs from "../../../codec/verification"
+require protoUdp from "../../../protocols/udp/verification"
+require protoUdpSpec from "../../../protocols/udp/verification/spec"
 
-@[default_target] lean_lib Spec
+package udpProofs where
+  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+  leanOptions := #[⟨`warningAsError, true⟩]
+
+@[default_target] lean_lib UdpEngineSpec
+
+@[default_target] lean_lib FictionetEngineUdp
+
+@[default_target] lean_lib Refines
+
+@[default_target] lean_lib Engine

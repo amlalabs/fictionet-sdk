@@ -1,3 +1,6 @@
+import Charsets.PrepFacts
+import Charsets.Iso2022
+
 /-
 X.509 certificate specification, written from RFC 5280 sections 4.1 and 4.2.
 
@@ -105,14 +108,14 @@ External dependencies and unresolved coverage:
 * Section 7 is used where section 4.2.1.10 refers to it for name
   comparison: label-by-label case-insensitive DNS names (7.2), the DN
   matching structure (7.1), domainComponent (7.3), lowercase URI hosts
-  (7.4) and mailbox matching (7.5). Unresolved: the RFC 4518 string
-  preparation (with RFC 3454 case folding) under which attribute values
-  match, which lies in those documents' Unicode tables; it is the
-  application's `NameMatching.valueMatch`. Its current equivalence and
-  domainComponent/emailAddress constraints do not define StringPrep and
-  are insufficient to establish conformance to 4.2.1.10 and 7.1. This is
-  a coverage defect, not an RFC-permitted application choice. Also outside
-  the current definitions: the IDN and IRI conversions of 7.2 to
+  (7.4) and mailbox matching (7.5). Attribute values match under the
+  RFC 4518 string preparation with RFC 3454 case folding
+  (`NameMatching.valueMatch`); the preparation, its tables and its
+  theorems are the `Charsets` package. What 7.1 makes optional stays a
+  choice of the implementation: comparing TeletexString, BMPString and
+  UniversalString values, the TeletexString transcoding RFC 4518 2.1
+  leaves "a local matter", and attribute types with other matching rules.
+  Outside the current definitions: the IDN and IRI conversions of 7.2 to
   7.5, which act on names before they are stored in a certificate.
 * The meaning of name constraints on otherName, ediPartyName and
   registeredID ("not defined by this specification", 4.2.1.10) and on
@@ -138,9 +141,12 @@ External dependencies and unresolved coverage:
 * Mailbox identities disguised as DNS names (4.2.1.6) and purpose OID
   allocation (4.2.1.12) are checked against issuer facts; neither can be
   inferred from a name's bytes or an OID's arc syntax alone.
-* TeletexString (T.61) repertoire: each octet counts as one character.
-  RFC 5280 keeps TeletexString only for backward compatibility and gives
-  no rule on its contents.
+* VideotexString, GraphicString, GeneralString and ObjectDescriptor
+  contents inside open types: any octets are taken. Entries of the
+  International Register that `Charsets.Iso2022` does not hold define
+  these types, so reading them takes the register as a parameter, which
+  this spec does not have. No field of RFC 5280 has one of these types.
+  TeletexString is read in full (`teletexChars`).
 * Inside open types (ANY: algorithm parameters, attribute values of
   unknown types, otherName values, unknown policy qualifiers): the DER
   value rules are enforced for every universal type RFC 5280 uses; for a
@@ -149,8 +155,7 @@ External dependencies and unresolved coverage:
   ordering (by encoding, X.690 11.6), since the open type does not say
   which it is. REAL, RELATIVE-OID, EXTERNAL, EMBEDDED PDV and CHARACTER
   STRING have content/shape checks, and reserved universal tags are
-  excluded using the X.680 (2002) tag assignments. ISO 2022 restricted
-  string repertoires and escape canonicalization remain unresolved.
+  excluded using the X.680 (2002) tag assignments.
 * Extensions defined outside RFC 5280: a parser that recognizes one is
   outside this spec; here every extension not in `knownExtensionOids` is
   unrecognized.
@@ -370,60 +375,127 @@ def isPrintableChar (c : Nat) : Prop :=
 
 abbrev utf8Tail (t : Nat) : Prop := 0x80 ≤ t ∧ t ≤ 0xBF
 
-/-- Number of characters of a well-formed UTF-8 string (RFC 3629 section 4:
-no overlong forms, no surrogates, nothing above U+10FFFF), or none. -/
-def utf8Count : List Nat → Option Nat
-  | [] => some 0
+/-- The characters of a well-formed UTF-8 string (RFC 3629 section 4: no
+overlong forms, no surrogates, nothing above U+10FFFF), or none. Every scalar
+value is accepted, whichever version of Unicode assigned it: the UTF8String
+of DirectoryString (RFC 5280 4.1.2.4) is defined in Appendix A.1 with "The
+content of this type conforms to RFC 3629", and RFC 3629 section 3 defines
+UTF-8 for U+0000 to U+10FFFF without the surrogates. -/
+def utf8Decode : List Nat → Option (List Nat)
+  | [] => some []
   | b :: rest =>
-    if b < 0x80 then (utf8Count rest).map (· + 1)
+    if b < 0x80 then (utf8Decode rest).map (b :: ·)
     else match rest with
       | [] => none
       | t1 :: r1 =>
-        if 0xC2 ≤ b ∧ b ≤ 0xDF ∧ utf8Tail t1 then (utf8Count r1).map (· + 1)
+        if 0xC2 ≤ b ∧ b ≤ 0xDF ∧ utf8Tail t1 then
+          (utf8Decode r1).map (((b - 0xC0) * 64 + (t1 - 0x80)) :: ·)
         else match r1 with
           | [] => none
           | t2 :: r2 =>
             if ((b = 0xE0 ∧ 0xA0 ≤ t1 ∧ t1 ≤ 0xBF) ∨ (0xE1 ≤ b ∧ b ≤ 0xEC ∧ utf8Tail t1) ∨
                 (b = 0xED ∧ 0x80 ≤ t1 ∧ t1 ≤ 0x9F) ∨ (0xEE ≤ b ∧ b ≤ 0xEF ∧ utf8Tail t1)) ∧
-               utf8Tail t2 then (utf8Count r2).map (· + 1)
+               utf8Tail t2 then
+              (utf8Decode r2).map
+                (((b - 0xE0) * 4096 + (t1 - 0x80) * 64 + (t2 - 0x80)) :: ·)
             else match r2 with
               | [] => none
               | t3 :: r3 =>
                 if ((b = 0xF0 ∧ 0x90 ≤ t1 ∧ t1 ≤ 0xBF) ∨ (0xF1 ≤ b ∧ b ≤ 0xF3 ∧ utf8Tail t1) ∨
                     (b = 0xF4 ∧ 0x80 ≤ t1 ∧ t1 ≤ 0x8F)) ∧ utf8Tail t2 ∧ utf8Tail t3
-                then (utf8Count r3).map (· + 1)
+                then
+                  (utf8Decode r3).map
+                    (((b - 0xF0) * 262144 + (t1 - 0x80) * 4096 + (t2 - 0x80) * 64 +
+                      (t3 - 0x80)) :: ·)
                 else none
+
+/-- Number of characters of a well-formed UTF-8 string, or none. -/
+def utf8Count (s : List Nat) : Option Nat := (utf8Decode s).map List.length
 
 /-- BMPString: UCS-2 code units, big-endian, each a BMP character (no
 surrogate code points). -/
-def ucs2Count : List Nat → Option Nat
-  | [] => some 0
+def ucs2Decode : List Nat → Option (List Nat)
+  | [] => some []
   | a :: b :: r =>
-    if 0xD800 ≤ a * 256 + b ∧ a * 256 + b ≤ 0xDFFF then none else (ucs2Count r).map (· + 1)
+    if 0xD800 ≤ a * 256 + b ∧ a * 256 + b ≤ 0xDFFF then none
+    else (ucs2Decode r).map ((a * 256 + b) :: ·)
   | _ => none
 
 /-- UniversalString: UCS-4 code points, big-endian, each at most U+10FFFF
 and not a surrogate. -/
-def ucs4Count : List Nat → Option Nat
-  | [] => some 0
+def ucs4Decode : List Nat → Option (List Nat)
+  | [] => some []
   | a :: b :: c :: d :: r =>
     let u := ((a * 256 + b) * 256 + c) * 256 + d
-    if u > 0x10FFFF ∨ (0xD800 ≤ u ∧ u ≤ 0xDFFF) then none else (ucs4Count r).map (· + 1)
+    if u > 0x10FFFF ∨ (0xD800 ≤ u ∧ u ≤ 0xDFFF) then none else (ucs4Decode r).map (u :: ·)
   | _ => none
+
+/-- TeletexString (X.690 8.23.5 and 11.4; 8.21.5 and 11.4 in the 2002
+edition): the characters the contents code in DER, or none when the contents
+are not the DER coding of a TeletexString value. The contents are read with
+the ISO/IEC 2022 reader of `Charsets.Iso2022`, over the register entries
+that define the type (X.680 Table 8) and from the assumed designations of
+X.690 Table 3. A character is SPACE, DELETE, a graphic character of one of
+the sets, a control function or a control sequence; designations and shifts
+are not characters. The characters meet the T.61 and ISO/IEC 6937
+combination rules, and the contents are the one coding X.690 11.4 leaves. -/
+def teletexChars (c : Bytes) : Option (List Charsets.Iso2022.Elem) :=
+  match Charsets.Iso2022.teletex.reads Charsets.Iso2022.held .gl c.codes with
+  | some es =>
+    if Charsets.Iso2022.combining es = true ∧
+        Charsets.Iso2022.derCoding Charsets.Iso2022.held Charsets.Iso2022.teletex
+          Charsets.Iso2022.teletex.initial es = some c.codes
+    then some es else none
+  | none => none
+
+/-- `teletexChars` gives the value that the contents code in DER. -/
+theorem teletexChars_eq_some_iff (c : Bytes) (es : List Charsets.Iso2022.Elem) :
+    teletexChars c = some es ↔
+      Charsets.Iso2022.Der Charsets.Iso2022.held Charsets.Iso2022.teletex c.codes es := by
+  unfold teletexChars Charsets.Iso2022.Der
+  constructor
+  · intro h
+    split at h
+    · next es' he =>
+      split at h
+      · next hc =>
+        cases h
+        exact ⟨he, hc.1, hc.2⟩
+      · cases h
+    · cases h
+  · rintro ⟨he, hcomb, hder⟩
+    rw [he]
+    simp [hcomb, hder]
+
+/-- The characters of a string of the given kind as numbers, or none when
+the content is not in the type's repertoire. The characters of a
+TeletexString are not numbers; they are `teletexChars`. -/
+noncomputable def strCodes (k : StrKind) (c : Bytes) : Option (List Nat) :=
+  let n := c.codes
+  match k with
+  | .utf8 => utf8Decode n
+  | .numeric => if ∀ x ∈ n, isDigit x ∨ x = 32 then some n else none
+  | .printable => if ∀ x ∈ n, isPrintableChar x then some n else none
+  | .teletex => none
+  | .ia5 => if ∀ x ∈ n, x < 128 then some n else none
+  | .visible => if ∀ x ∈ n, 32 ≤ x ∧ x ≤ 126 then some n else none
+  | .universal => ucs4Decode n
+  | .bmp => ucs2Decode n
 
 /-- Character count of a string of the given kind, or none when the content
 is not in the type's repertoire. SIZE constraints count characters. -/
 noncomputable def strChars (k : StrKind) (c : Bytes) : Option Nat :=
-  let n := c.codes
   match k with
-  | .utf8 => utf8Count n
-  | .numeric => if ∀ x ∈ n, isDigit x ∨ x = 32 then some n.length else none
-  | .printable => if ∀ x ∈ n, isPrintableChar x then some n.length else none
-  | .teletex => some n.length
-  | .ia5 => if ∀ x ∈ n, x < 128 then some n.length else none
-  | .visible => if ∀ x ∈ n, 32 ≤ x ∧ x ≤ 126 then some n.length else none
-  | .universal => ucs4Count n
-  | .bmp => ucs2Count n
+  | .teletex => (teletexChars c).map List.length
+  | _ => (strCodes k c).map List.length
+
+/-- A TeletexString of four octets with one character: ESC 2/8 7/6
+designates entry 103 as G0, and 2/1 is its inverted exclamation mark. The
+same octets after a designation of entry 102, which is G0 from the start
+(X.690 Table 3), are not DER (X.690 11.4), so they are not TeletexString
+contents in a certificate. -/
+example : (teletexChars [0x1B, 0x28, 0x76, 0x21]).map List.length = some 1 ∧
+    teletexChars [0x1B, 0x28, 0x75, 0x1B, 0x28, 0x76, 0x21] = none := by decide +kernel
 
 /-- A character string value: its type and its content octets. -/
 structure Str where
@@ -2352,29 +2424,27 @@ def DateTime.Le (a b : DateTime) : Prop :=
   let n := max a.frac.length b.frac.length
   lexLe (a.key n) (b.key n)
 
-/-- The comparisons that RFC 5280 takes from outside sections 4.1 and 4.2,
-or does not define, given by the application with the properties RFC 5280
-states for them. -/
+/-- The comparisons that RFC 5280 makes optional, leaves to the
+implementation, or does not define. -/
 structure NameMatching where
-  /-- Two attribute values of type `o` match: "the values of the attributes
-  are an exact match after processing with the string preparation
-  algorithm" (7.1, the RFC 4518 LDAP StringPrep profile with case folding
-  and insignificant space handling). Equality after a preparation function
-  is an equivalence, and identical values match ("name restrictions MUST be
-  stated identically to the encoding used in the subject field or
-  subjectAltName extension", 4.2.1.10). -/
-  valueMatch : Oid → Der → Der → Prop
-  refl : ∀ o v, valueMatch o v v
-  symm : ∀ o v w, valueMatch o v w → valueMatch o w v
-  trans : ∀ o u v w, valueMatch o u v → valueMatch o v w → valueMatch o u w
-  /-- "Comparisons of domainComponent attributes MUST be performed as
-  specified in Section 7.3" (7.1): "a case-insensitive exact match" (7.3). -/
-  domainComponent : ∀ a b : Bytes,
-    valueMatch oidDomainComponent (Str.der ⟨.ia5, a⟩) (Str.der ⟨.ia5, b⟩) ↔ CiEq a.codes b.codes
-  /-- 4.1.2.6: emailAddress attribute values are not case-sensitive,
-  including their local parts. This differs from rfc822Name (7.5). -/
-  emailAddress : ∀ a b : Bytes,
-    valueMatch oidEmailAddress (Str.der ⟨.ia5, a⟩) (Str.der ⟨.ia5, b⟩) ↔ CiEq a.codes b.codes
+  /-- 7.1: "Implementations may encounter certificates and CRLs with names
+  encoded using TeletexString, BMPString, or UniversalString, but support
+  for these is OPTIONAL." Whether the implementation compares values of the
+  kind. PrintableString and UTF8String are always compared: "Conforming
+  implementations MUST support UTF8String and PrintableString." -/
+  comparesLegacy : StrKind → Bool
+  /-- RFC 4518 2.1: "TeletexString values are transcoded to Unicode. As
+  there is no standard for mapping TeletexString values to Unicode, the
+  mapping is left a local matter." The implementation's mapping, used when
+  it compares TeletexString. -/
+  teletexToUnicode : Bytes → Option (List Nat)
+  /-- 7.1: "Support for attribute types that use other equality matching
+  rules is optional." The comparison of two values neither of which is a
+  DirectoryString kind of string, for attribute types other than
+  domainComponent and emailAddress. It is symmetric and transitive. -/
+  otherMatch : Oid → Der → Der → Prop
+  otherSymm : ∀ o v w, otherMatch o v w → otherMatch o w v
+  otherTrans : ∀ o u v w, otherMatch o u v → otherMatch o v w → otherMatch o u w
   /-- Name `g` lies in the subtree of base `c` for the forms whose
   constraint semantics RFC 5280 does not define: "The syntax and semantics
   for name constraints for otherName, ediPartyName, and registeredID are
@@ -2385,6 +2455,139 @@ structure NameMatching where
   maximum is present: "the minimum and maximum fields are not used with any
   name forms" in this profile (4.2.1.10), and their meaning is X.509's. -/
   boundedWithin : GeneralName → GeneralSubtree → Prop
+
+/-- RFC 4518 2.1, Transcode: the Unicode code points of a string value.
+"PrintableString values are transcoded directly to Unicode. UniversalString,
+UTF8String, and bmpString values need not be transcoded as they are
+Unicode-based strings". `none` when the content is not in the type's
+repertoire, when the implementation does not compare the kind (7.1), and for
+the kinds that are not DirectoryString. -/
+def NameMatching.transcode (M : NameMatching) (s : Str) : Option (List Nat) :=
+  match s.kind with
+  | .printable => strCodes .printable s.content
+  | .utf8 => strCodes .utf8 s.content
+  | .universal => if M.comparesLegacy .universal = true then strCodes .universal s.content else none
+  | .bmp => if M.comparesLegacy .bmp = true then strCodes .bmp s.content else none
+  | .teletex => if M.comparesLegacy .teletex = true then M.teletexToUnicode s.content else none
+  | _ => none
+
+/-- caseIgnoreMatch on two string values (7.1): "Before comparing names
+using the caseIgnoreMatch matching rule, conforming implementations MUST
+perform the six-step string preparation algorithm described in [RFC4518] for
+each attribute of type DirectoryString, with the following clarifications:
+In step 2, Map, the mapping shall include case folding as specified in
+Appendix B.2 of [RFC3454]. In step 6, Insignificant Character Removal,
+perform white space compression as specified in Section 2.6.1 ... When
+performing the string preparation algorithm, attributes MUST be treated as
+stored values." The preparation and its tables are `Charsets.prepare` with
+`Charsets.Profile.caseIgnore`; the values match when both prepare, to the
+same string (`Charsets.Match`). A value that fails a step matches nothing,
+itself included: RFC 4518 2 makes such an assertion Undefined. -/
+def NameMatching.stringMatch (M : NameMatching) (s t : Str) : Prop :=
+  ∃ a b, M.transcode s = some a ∧ M.transcode t = some b ∧ Charsets.Match .caseIgnore a b
+
+/-- A DER value that is a string of one of the DirectoryString kinds. -/
+def IsDirectoryStringValue (v : Der) : Prop := ∃ s : Str, v = s.der ∧ s.kind.isDirectoryString
+
+/-- Two attribute values of type `o` match (7.1): "the values of the
+attributes are an exact match after processing with the string preparation
+algorithm."
+* domainComponent: "Comparisons of domainComponent attributes MUST be
+  performed as specified in Section 7.3" (7.1), "a case-insensitive exact
+  match" (7.3). emailAddress: its values "are not case-sensitive" (4.1.2.6),
+  local part included, unlike rfc822Name (7.5). Both are IA5String.
+* A value encoded as PrintableString, UTF8String, TeletexString, BMPString
+  or UniversalString: `stringMatch`. "Conforming implementations MUST use the
+  LDAP StringPrep profile (including insignificant space handling), as
+  specified in [RFC4518], as the basis for comparison of distinguished name
+  attributes encoded in either PrintableString or UTF8String." The two
+  values may use different kinds; they are compared after transcoding.
+* Any other pair: the implementation's `otherMatch`. -/
+def NameMatching.valueMatch (M : NameMatching) (o : Oid) (v w : Der) : Prop :=
+  if o = oidDomainComponent ∨ o = oidEmailAddress then
+    ∃ a b : Bytes, v = Str.der ⟨.ia5, a⟩ ∧ w = Str.der ⟨.ia5, b⟩ ∧ CiEq a.codes b.codes
+  else if IsDirectoryStringValue v ∨ IsDirectoryStringValue w then
+    ∃ s t : Str, v = s.der ∧ w = t.der ∧ M.stringMatch s t
+  else M.otherMatch o v w
+
+/-- Matching of attribute values is symmetric. -/
+theorem NameMatching.valueMatch_symm (M : NameMatching) (o : Oid) (v w : Der)
+    (h : M.valueMatch o v w) : M.valueMatch o w v := by
+  unfold NameMatching.valueMatch at h ⊢
+  by_cases ho : o = oidDomainComponent ∨ o = oidEmailAddress
+  · simp only [ho, ↓reduceIte] at h ⊢
+    obtain ⟨a, b, hv, hw, hab⟩ := h
+    exact ⟨b, a, hw, hv, hab.symm⟩
+  · have hswap : (IsDirectoryStringValue w ∨ IsDirectoryStringValue v) ↔
+        (IsDirectoryStringValue v ∨ IsDirectoryStringValue w) := Or.comm
+    simp only [ho, ↓reduceIte, hswap] at h ⊢
+    by_cases hd : IsDirectoryStringValue v ∨ IsDirectoryStringValue w
+    · simp only [hd, ↓reduceIte] at h ⊢
+      obtain ⟨s, t, hv, hw, a, b, ha, hb, hm⟩ := h
+      exact ⟨t, s, hw, hv, b, a, hb, ha, hm.symm⟩
+    · simp only [hd, ↓reduceIte] at h ⊢
+      exact M.otherSymm o v w h
+
+/-- A string value has one kind and one content. -/
+theorem Str.der_injective {s t : Str} (h : s.der = t.der) : s = t := by
+  obtain ⟨k, c⟩ := s
+  obtain ⟨k', c'⟩ := t
+  unfold Str.der tU at h
+  injection h with htag hcontent
+  injection htag with _ hnum
+  have hk : k = k' := by
+    cases k <;> cases k' <;> first | rfl | (simp [StrKind.tagNum] at hnum)
+  subst hk
+  subst hcontent
+  rfl
+
+/-- Only the DirectoryString kinds transcode. -/
+theorem NameMatching.transcode_kind (M : NameMatching) {s : Str} {a : List Nat}
+    (h : M.transcode s = some a) : s.kind.isDirectoryString := by
+  unfold NameMatching.transcode at h
+  cases hk : s.kind <;> simp only [hk, reduceCtorEq] at h <;>
+    simp only [StrKind.isDirectoryString]
+
+/-- Matching of attribute values is transitive. -/
+theorem NameMatching.valueMatch_trans (M : NameMatching) (o : Oid) (u v w : Der)
+    (huv : M.valueMatch o u v) (hvw : M.valueMatch o v w) : M.valueMatch o u w := by
+  unfold NameMatching.valueMatch at huv hvw ⊢
+  by_cases ho : o = oidDomainComponent ∨ o = oidEmailAddress
+  · simp only [ho, ↓reduceIte] at huv hvw ⊢
+    obtain ⟨a, b, hu, hv, hab⟩ := huv
+    obtain ⟨b', c, hv', hw, hbc⟩ := hvw
+    have hb : b = b' := by
+      have := Str.der_injective (hv.symm.trans hv')
+      injection this
+    subst hb
+    exact ⟨a, c, hu, hw, hab.trans hbc⟩
+  · simp only [ho, ↓reduceIte] at huv hvw ⊢
+    have strings : ∀ {x y : Der}, (∃ s t : Str, x = s.der ∧ y = t.der ∧ M.stringMatch s t) →
+        IsDirectoryStringValue x ∧ IsDirectoryStringValue y := by
+      rintro x y ⟨s, t, hx, hy, a, b, ha, hb, _⟩
+      exact ⟨⟨s, hx, M.transcode_kind ha⟩, ⟨t, hy, M.transcode_kind hb⟩⟩
+    by_cases hd : IsDirectoryStringValue u ∨ IsDirectoryStringValue v
+    · simp only [hd, ↓reduceIte] at huv
+      have hdv := (strings huv).2
+      have hdu := (strings huv).1
+      simp only [hdv, true_or, ↓reduceIte] at hvw
+      simp only [hdu, true_or, ↓reduceIte]
+      obtain ⟨s, t, hu, hv, a, b, ha, hb, hab⟩ := huv
+      obtain ⟨t', r, hv', hw, b', c, hb', hc, hbc⟩ := hvw
+      have ht : t = t' := Str.der_injective (hv.symm.trans hv')
+      subst ht
+      rw [hb] at hb'
+      cases hb'
+      exact ⟨s, r, hu, hw, a, c, ha, hc, hab.trans hbc⟩
+    · simp only [hd, ↓reduceIte] at huv
+      have hnu : ¬ IsDirectoryStringValue u := fun h => hd (.inl h)
+      have hnv : ¬ IsDirectoryStringValue v := fun h => hd (.inr h)
+      by_cases hdw : IsDirectoryStringValue w
+      · simp only [hdw, or_true, ↓reduceIte] at hvw
+        exact absurd (strings hvw).1 hnv
+      · simp only [hnv, hdw, or_self, ↓reduceIte] at hvw
+        simp only [hnu, hdw, or_self, ↓reduceIte]
+        exact M.otherTrans o u v w huv hvw
 
 /-- 7.1: "Two naming attributes match if the attribute types are the same
 and the values of the attributes are an exact match after processing with

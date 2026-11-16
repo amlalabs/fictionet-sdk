@@ -1,7 +1,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::hash::{DefaultHasher, Hasher};
 use std::io::{self, BufRead, BufReader, Error, ErrorKind, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
@@ -45,15 +46,17 @@ fn run() -> io::Result<()> {
             translate(root, &target()?, check, force, &crates)
         }
         Some("verify") => {
+            let mut force = false;
             let mut chosen = Vec::new();
             for argument in arguments {
                 match argument.to_str() {
+                    Some("--force") if !force => force = true,
                     Some("--help" | "-h") => return help(),
                     _ => chosen.push(argument),
                 }
             }
             let crates = chosen_translations(root, chosen)?;
-            verify(root, &target()?, &crates)
+            verify(root, &target()?, force, &crates)
         }
         _ => Err(Error::other(
             "expected aeneas or verify; use --help for usage",
@@ -96,26 +99,33 @@ fn target() -> io::Result<PathBuf> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "cargo xtask aeneas [--check] [--force] [core] [codec] [proto-<name>]...\n\
-        Translate fictionet-core, fictionet-codec and every crate under protocols/ whole,\n\
+        "cargo xtask aeneas [--check] [--force] [core] [codec] [proto-<name>] [engine-<name>]...\n\
+        Translate fictionet-core, fictionet-codec and every crate under protocols/ and engines/ whole,\n\
         each once, or only the crates named. A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Four crates translate at a time.\n\
         --check  Regenerate beside the build output and fail on differences.\n\
-        --force  Run Aeneas for every crate, even an unchanged one.\n\
-        Charon always runs. Aeneas is skipped, and its last module used, when the LLBC\n\
+        --force  Run Charon and Aeneas for every crate, even an unchanged one.\n\
+        Charon is skipped, and the LLBC it last wrote used, when that file is unchanged\n\
+        and so is everything Charon read for it: the crate's folder and the folders of\n\
+        the crates it uses (all files but verification/, hidden folders and target),\n\
+        the workspace's Cargo.toml, Cargo.lock and rust-toolchain files, Cargo's\n\
+        configuration, the Cargo and rustc environment variables that change flags,\n\
+        Charon's arguments, and charon and charon-driver (path, size, modification\n\
+        time). Each successful Charon run is recorded in $CARGO_TARGET_DIR/charon-cache/.\n\
+        Aeneas is skipped, and its last module used, when the LLBC\n\
         is byte for byte the one it last translated and the Aeneas executable (path,\n\
         size, modification time), its arguments, and the modules of the crates this one\n\
         uses are the same too. Each successful Aeneas run is kept for this in\n\
         $CARGO_TARGET_DIR/aeneas-cache/<crate>/.\n\
         Each successful crate is updated or checked even if another crate fails.\n\
         Failures identify the crate and first diagnostic, including its source span when supplied.\n\
-        CHARON defaults to /home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon\n\
+        CHARON defaults to /home/souvik/tools/aeneas-xcrate/bin/charon\n\
         AENEAS defaults to /home/souvik/tools/aeneas-xcrate (installation directory or executable),\n\
         the build that has -external-crate.\n\
         Set CARGO_TARGET_DIR to the build directory; scratch files and bounded log tails stay there.\n\
         Every translator runs detached in fictionet-build.slice under 8 GB.\n\
         \n\
-        cargo xtask verify [core] [codec] [proto-<name>]...\n\
+        cargo xtask verify [--force] [core] [codec] [proto-<name>]...\n\
         The merge bar for the crates named, or for every crate. It checks each crate's\n\
         translation as aeneas --check does, runs lake build --wfail in the crate's\n\
         verification folder, then in every Lean package that requires one of those\n\
@@ -123,6 +133,14 @@ fn help() -> io::Result<()> {
         say. A package is built after the packages it requires, and is not built when\n\
         one of them failed. Warnings fail a build, so a sorry does too. Each translation\n\
         and package prints one line; any failure makes the command exit nonzero.\n\
+        A package is not built again when, since its last passing build, nothing has\n\
+        changed in its folder (all files but hidden folders and target), in the folders\n\
+        outside the workspace it requires (the Aeneas library: its sources, lakefile,\n\
+        lean-toolchain and lake-manifest.json, which fixes Mathlib's revision), in the\n\
+        lake command, or in any workspace package it requires, checked the same way.\n\
+        Each passing build is recorded in $CARGO_TARGET_DIR/lake-passed/.\n\
+        --force  Run Charon, Aeneas and every lake build regardless (Lake still\n\
+        reuses its own up-to-date output).\n\
         LAKE defaults to $HOME/.elan/bin/lake. Every build runs in fictionet-build.slice\n\
         under 16 GB, its log tail in $CARGO_TARGET_DIR/lake-logs/."
     )
@@ -242,16 +260,21 @@ fn dependencies(manifest: &str) -> Vec<String> {
         .collect()
 }
 
-/// Core, codec and every crate under `protocols/`, each with the crates it
-/// uses, read from the manifests.
+/// Core, codec and every crate under `protocols/` and `engines/`, each with
+/// the crates it uses, read from the manifests.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
     let mut folders = vec![PathBuf::from("core"), PathBuf::from("codec")];
-    let mut protocols = Vec::new();
-    for entry in fs::read_dir(root.join("protocols"))? {
-        protocols.push(Path::new("protocols").join(entry?.file_name()));
+    for parent in ["protocols", "engines"] {
+        let mut children = Vec::new();
+        for entry in fs::read_dir(root.join(parent))? {
+            let child = Path::new(parent).join(entry?.file_name());
+            if root.join(&child).join("Cargo.toml").is_file() {
+                children.push(child);
+            }
+        }
+        children.sort();
+        folders.extend(children);
     }
-    protocols.sort();
-    folders.extend(protocols);
     let mut crates = Vec::new();
     for folder in folders {
         let manifest = fs::read_to_string(root.join(&folder).join("Cargo.toml"))?;
@@ -301,6 +324,9 @@ struct Run<'a> {
     force: bool,
     /// The crates this invocation translates.
     crates: &'a [Translation],
+    /// The folder of every translated crate, by name, whether this
+    /// invocation translates it or not.
+    folders: HashMap<String, PathBuf>,
     /// The module each finished crate's run gave, or `None` for a crate
     /// that failed, so a crate can wait for the crates it uses.
     finished: Mutex<HashMap<String, Option<Vec<u8>>>>,
@@ -346,6 +372,104 @@ fn optional(read: io::Result<Vec<u8>>) -> io::Result<Option<Vec<u8>>> {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
+    }
+}
+
+/// A digest of everything a skipped step would have read. Each piece goes in
+/// after its length, so two different lists of pieces never feed the same
+/// bytes.
+struct Digest(DefaultHasher);
+
+impl Digest {
+    fn new() -> Self {
+        Self(DefaultHasher::new())
+    }
+
+    fn bytes(&mut self, bytes: &[u8]) {
+        self.0.write_usize(bytes.len());
+        self.0.write(bytes);
+    }
+
+    fn text(&mut self, text: impl AsRef<OsStr>) {
+        self.bytes(text.as_ref().as_encoded_bytes());
+    }
+
+    /// A command's executable and arguments; not its environment, which
+    /// holds the scratch directory.
+    fn command(&mut self, command: &Command) {
+        self.text(command.get_program());
+        for argument in command.get_args() {
+            self.text(argument);
+        }
+        self.text(command.get_current_dir().unwrap_or(Path::new("")));
+    }
+
+    /// An executable by path, size and modification time, as the Aeneas
+    /// cache records it.
+    fn executable(&mut self, path: &Path) -> io::Result<()> {
+        let metadata = fs::metadata(path)?;
+        let modified = metadata
+            .modified()?
+            .duration_since(UNIX_EPOCH)
+            .map_err(Error::other)?;
+        self.text(path);
+        self.0.write_u64(metadata.len());
+        self.0.write_u128(modified.as_nanos());
+        Ok(())
+    }
+
+    /// A file's path and contents, or its path and that it is missing.
+    fn file(&mut self, path: &Path) -> io::Result<()> {
+        self.text(path);
+        match optional(fs::read(path))? {
+            Some(contents) => {
+                self.bytes(b"file");
+                self.bytes(&contents);
+            }
+            None => self.bytes(b"missing"),
+        }
+        Ok(())
+    }
+
+    /// Every file under `folder`, by its path from there and its contents,
+    /// in sorted order. Hidden folders and `target` are left out (they hold
+    /// build output such as `.lake`), and so are the top-level entries named
+    /// in `leave_out`.
+    fn tree(&mut self, folder: &Path, leave_out: &[&str]) -> io::Result<()> {
+        self.text(folder);
+        let mut pending = vec![PathBuf::new()];
+        while let Some(relative) = pending.pop() {
+            let mut entries = Vec::new();
+            for entry in fs::read_dir(folder.join(&relative))? {
+                entries.push(entry?.file_name());
+            }
+            entries.sort();
+            // Folders are walked after this one's files, in sorted order.
+            let mut folders = Vec::new();
+            for name in entries {
+                let path = relative.join(&name);
+                if relative.as_os_str().is_empty()
+                    && leave_out.iter().any(|left| OsStr::new(left) == name)
+                {
+                    continue;
+                }
+                let metadata = fs::metadata(folder.join(&path))?;
+                if metadata.is_dir() {
+                    if !name.as_encoded_bytes().starts_with(b".") && name != "target" {
+                        folders.push(path);
+                    }
+                } else {
+                    self.text(&path);
+                    self.bytes(&fs::read(folder.join(&path))?);
+                }
+            }
+            pending.extend(folders.into_iter().rev());
+        }
+        Ok(())
+    }
+
+    fn finish(&self) -> String {
+        format!("{:016x}", self.0.finish())
     }
 }
 
@@ -457,7 +581,7 @@ fn translate_in(
     crates: &[Translation],
 ) -> io::Result<()> {
     let charon = env::var_os("CHARON").map_or_else(
-        || PathBuf::from("/home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon"),
+        || PathBuf::from("/home/souvik/tools/aeneas-xcrate/bin/charon"),
         PathBuf::from,
     );
     let aeneas = env::var_os("AENEAS").map_or_else(
@@ -476,6 +600,10 @@ fn translate_in(
         aeneas,
         force,
         crates,
+        folders: translations(root)?
+            .into_iter()
+            .map(|translation| (translation.name, translation.folder))
+            .collect(),
         finished: Mutex::new(HashMap::new()),
         changed: Condvar::new(),
     };
@@ -493,19 +621,18 @@ fn translate_in(
                     let name = &translation.name;
                     let result = translate_crate(&run, &temporary.join(name), translation);
                     run.finish(name, result.as_ref().ok().map(|(module, _)| module.clone()));
-                    let result = result.and_then(|(module, skipped)| {
-                        deliver(root, translation, module, check).map(|()| skipped)
+                    let result = result.and_then(|(module, reused)| {
+                        deliver(root, translation, module, check).map(|()| reused)
                     });
                     let _ = match result {
-                        Ok(skipped) => writeln!(
+                        Ok(reused) => writeln!(
                             io::stdout().lock(),
                             "fictionet-{name}: {}",
-                            if skipped {
-                                "unchanged, Aeneas skipped"
-                            } else if check {
-                                "up to date"
-                            } else {
-                                "generated"
+                            match reused {
+                                Reused::CharonAndAeneas => "unchanged, Charon and Aeneas skipped",
+                                Reused::Aeneas => "unchanged, Aeneas skipped",
+                                Reused::Nothing if check => "up to date",
+                                Reused::Nothing => "generated",
                             }
                         ),
                         Err(error) => {
@@ -549,12 +676,36 @@ fn deliver(
     }
 }
 
-/// The crate's Lean module, and whether Aeneas was skipped for it.
+/// The items of a crate that no translation includes. They only format or
+/// compare text: Aeneas's library models no `str` or `fmt` operation, so each
+/// would translate to axioms that the crate's proofs cannot reason about.
+/// No parse or emit path uses them. Every `Debug` and `Display` impl of the
+/// crate's types is left out (a `Display` impl may write with `{:?}`), with
+/// the `core::error::Error` impls that require both, and in
+/// codec the `view::text` module (name and value equality, the text
+/// printer) and `ascii::trim_ows_str` (the `str` twin of `trim_ows`). A
+/// caller of a left-out item must be left out too: Aeneas stops on a call to
+/// an item it does not have.
+fn left_out(name: &str) -> Vec<String> {
+    let krate = identifier(name);
+    let mut items = vec![
+        format!("{{impl core::fmt::Debug for {krate}}}"),
+        format!("{{impl core::fmt::Display for {krate}}}"),
+        format!("{{impl core::error::Error for {krate}}}"),
+    ];
+    if name == "codec" {
+        items.push(format!("{krate}::view::text"));
+        items.push(format!("{krate}::ascii::trim_ows_str"));
+    }
+    items
+}
+
+/// The crate's Lean module, and the steps reused to get it.
 fn translate_crate(
     run: &Run,
     output: &Path,
     translation: &Translation,
-) -> io::Result<(Vec<u8>, bool)> {
+) -> io::Result<(Vec<u8>, Reused)> {
     let Translation { name, folder, uses } = translation;
     let root = run.root;
     fs::create_dir(output)?;
@@ -579,15 +730,20 @@ fn translate_crate(
     if name != "core" {
         extract.args(["--opaque", "core::cmp"]);
     }
+    for item in left_out(name) {
+        extract.args(["--exclude", &item]);
+    }
     // Charon shapes each signature from its body (it drops trait clauses the
     // body never uses), so it reads the bodies of the crates this one uses.
     // Aeneas then keeps only their signatures: `-external-crate` below.
     for used in uses {
         extract.args(["--include", &identifier(used)]);
+        for item in left_out(used) {
+            extract.args(["--exclude", &item]);
+        }
     }
     extract.args(["--", "--lib"]);
-    execute(&mut extract, &run.target.join(format!("{name}-charon.log")))
-        .map_err(|error| Error::other(format!("Charon failed: {error}")))?;
+    let (extracted, charon_skipped) = extract_llbc(run, translation, &mut extract, &llbc)?;
     // `-no-source-lines`: doc comments name the Rust file but not the lines,
     // so a line added in Rust leaves the Lean of later functions unchanged
     // and Lake does not re-check them.
@@ -634,7 +790,6 @@ fn translate_crate(
         })
     };
     let cache = run.cache(name);
-    let extracted = fs::read(&llbc)?;
     let cached = if run.force {
         None
     } else {
@@ -646,7 +801,12 @@ fn translate_crate(
     if let Some(cached) = cached.filter(|cached| cached.llbc == extracted) {
         let new = inputs()?;
         if unchanged(&cached.inputs, &new) {
-            return Ok((cached.module, true));
+            let reused = if charon_skipped {
+                Reused::CharonAndAeneas
+            } else {
+                Reused::Aeneas
+            };
+            return Ok((cached.module, reused));
         }
         known = Some(new);
     }
@@ -674,7 +834,129 @@ fn translate_crate(
         None => inputs()?,
     };
     Cached::store(&cache, name, &extracted, &generated, &inputs)?;
-    Ok((generated, false))
+    Ok((generated, Reused::Nothing))
+}
+
+/// The steps a crate's translation reused from an earlier run.
+#[derive(Clone, Copy)]
+enum Reused {
+    Nothing,
+    Aeneas,
+    CharonAndAeneas,
+}
+
+/// The crate's LLBC, and whether Charon was skipped for it: it is, and the
+/// LLBC it last wrote is used, when every input `charon_inputs` lists is the
+/// same as on that run and the LLBC file is still the one it wrote.
+fn extract_llbc(
+    run: &Run,
+    translation: &Translation,
+    extract: &mut Command,
+    llbc: &Path,
+) -> io::Result<(Vec<u8>, bool)> {
+    let record = run.target.join("charon-cache").join(&translation.name);
+    let inputs = charon_inputs(run, translation, extract, &|name| env::var_os(name))?;
+    let recorded = |extracted: &[u8]| {
+        let mut digest = Digest::new();
+        digest.bytes(extracted);
+        format!("{inputs}\n{}\n", digest.finish())
+    };
+    if !run.force
+        && let (Some(stored), Some(extracted)) =
+            (optional(fs::read(&record))?, optional(fs::read(llbc))?)
+        && stored == recorded(&extracted).as_bytes()
+    {
+        return Ok((extracted, true));
+    }
+    match fs::remove_file(&record) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let name = &translation.name;
+    execute(extract, &run.target.join(format!("{name}-charon.log")))
+        .map_err(|error| Error::other(format!("Charon failed: {error}")))?;
+    let extracted = fs::read(llbc)?;
+    fs::create_dir_all(run.target.join("charon-cache"))?;
+    fs::write(&record, recorded(&extracted))?;
+    Ok((extracted, false))
+}
+
+/// Environment variables through which Cargo or rustc change what Charon
+/// compiles.
+const CARGO_ENVIRONMENT: [&str; 9] = [
+    "RUSTFLAGS",
+    "CARGO_ENCODED_RUSTFLAGS",
+    "CARGO_BUILD_RUSTFLAGS",
+    "CARGO_BUILD_TARGET",
+    "CARGO_HOME",
+    "RUSTC",
+    "RUSTC_WRAPPER",
+    "RUSTC_WORKSPACE_WRAPPER",
+    "RUSTUP_TOOLCHAIN",
+];
+
+/// A digest of everything that decides the LLBC Charon writes for a crate:
+/// - its command line and working folder, which hold the LLBC's path;
+/// - `charon`, and `charon-driver` beside it, by path, size and modification
+///   time. The driver links one build of rustc's driver library, so it also
+///   fixes the toolchain Charon compiles with;
+/// - every file in the crate's folder and in the folder of each crate it
+///   uses, except `verification/`, hidden folders and `target`
+///   (`a_crate_reads_only_its_folder_and_the_crates_it_uses` checks that no
+///   source reaches past them);
+/// - the workspace's `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and
+///   `rust-toolchain`; Cargo's configuration in `.cargo/` of the crate's
+///   folder and every folder above it and in `$CARGO_HOME`; and the
+///   environment variables in `CARGO_ENVIRONMENT`.
+///
+/// Registry crates are fixed by `Cargo.lock`, whose checksums Cargo checks.
+/// `variable` reads the environment.
+fn charon_inputs(
+    run: &Run,
+    translation: &Translation,
+    extract: &Command,
+    variable: &dyn Fn(&str) -> Option<OsString>,
+) -> io::Result<String> {
+    let mut digest = Digest::new();
+    digest.command(extract);
+    digest.executable(&run.charon)?;
+    digest.executable(&run.charon.with_file_name("charon-driver"))?;
+    digest.tree(&run.root.join(&translation.folder), &["verification"])?;
+    for used in &translation.uses {
+        let folder = run
+            .folders
+            .get(used)
+            .ok_or_else(|| Error::other(format!("fictionet-{used} is not translated")))?;
+        digest.tree(&run.root.join(folder), &["verification"])?;
+    }
+    for file in [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "rust-toolchain",
+    ] {
+        digest.file(&run.root.join(file))?;
+    }
+    for folder in run.root.join(&translation.folder).ancestors() {
+        digest.file(&folder.join(".cargo/config.toml"))?;
+        digest.file(&folder.join(".cargo/config"))?;
+    }
+    let home = variable("HOME").unwrap_or_default();
+    let cargo_home =
+        variable("CARGO_HOME").map_or_else(|| Path::new(&home).join(".cargo"), PathBuf::from);
+    digest.file(&cargo_home.join("config.toml"))?;
+    digest.file(&cargo_home.join("config"))?;
+    for name in CARGO_ENVIRONMENT {
+        digest.text(name);
+        match variable(name) {
+            Some(value) => {
+                digest.bytes(b"set");
+                digest.text(value);
+            }
+            None => digest.bytes(b"unset"),
+        }
+    }
+    Ok(digest.finish())
 }
 
 /// A Lean package: a folder in the workspace with a `lakefile.lean`.
@@ -683,27 +965,35 @@ struct Package {
     folder: PathBuf,
     /// The workspace packages its lakefile requires, by folder.
     requires: Vec<PathBuf>,
+    /// The packages outside the workspace it requires, such as the Aeneas
+    /// library, by absolute folder.
+    outside: Vec<PathBuf>,
 }
 
-/// The workspace folders named by a lakefile's `require <name> from "<path>"`
-/// lines, for a lakefile in `folder`. An absolute path, such as the Aeneas
-/// library's, is outside the workspace and left out.
-fn requires(lakefile: &str, folder: &Path) -> Vec<PathBuf> {
-    lakefile
-        .lines()
-        .filter_map(|line| {
-            let (_, path) = line
-                .trim_start()
-                .strip_prefix("require ")?
-                .split_once(" from \"")?;
-            let (path, _) = path.split_once('"')?;
-            let path = Path::new(path);
-            if path.is_absolute() {
-                return None;
-            }
-            normal(&folder.join(path))
-        })
-        .collect()
+/// The folders named by a lakefile's `require <name> from "<path>"` lines,
+/// for a lakefile in `folder`: those in the workspace relative to `root`,
+/// then the others, such as the Aeneas library's, joined to `root`.
+fn requires(lakefile: &str, root: &Path, folder: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let mut inside = Vec::new();
+    let mut outside = Vec::new();
+    for line in lakefile.lines() {
+        let Some((_, path)) = line
+            .trim_start()
+            .strip_prefix("require ")
+            .and_then(|rest| rest.split_once(" from \""))
+        else {
+            continue;
+        };
+        let Some((path, _)) = path.split_once('"') else {
+            continue;
+        };
+        let path = folder.join(path);
+        match normal(&path) {
+            Some(path) => inside.push(path),
+            None => outside.push(root.join(path)),
+        }
+    }
+    (inside, outside)
 }
 
 /// A relative path with `.` and `..` folded away, or `None` if it climbs
@@ -735,8 +1025,10 @@ fn packages(root: &Path) -> io::Result<Vec<Package>> {
                 }
             } else if name == "lakefile.lean" {
                 let lakefile = fs::read_to_string(entry.path())?;
+                let (requires, outside) = requires(&lakefile, root, &folder);
                 found.push(Package {
-                    requires: requires(&lakefile, &folder),
+                    requires,
+                    outside,
                     folder: folder.clone(),
                 });
             }
@@ -777,11 +1069,90 @@ fn dependents<'a>(packages: &'a [Package], crates: &[Translation]) -> io::Result
     }
 }
 
+/// The digests of what each package's `lake build` reads, computed once per
+/// package and per folder outside the workspace.
+struct LakeInputs<'a> {
+    root: &'a Path,
+    packages: &'a [Package],
+    lake: &'a Path,
+    found: HashMap<PathBuf, String>,
+    outside: HashMap<PathBuf, String>,
+}
+
+impl LakeInputs<'_> {
+    /// The command that builds the package in `folder`.
+    fn build(&self, folder: &Path) -> Command {
+        let mut build = scoped(self.lake, "16G");
+        build
+            .current_dir(self.root.join(folder))
+            .args(["build", "--wfail"]);
+        build
+    }
+
+    /// A digest of everything that decides whether the package in `folder`
+    /// builds:
+    /// - the build's command line (the path to `lake`, `build --wfail`) and
+    ///   the package's folder;
+    /// - every file in the package's folder: its Lean files, the checked-in
+    ///   translation, `lakefile.lean`, `lean-toolchain` (the toolchain, which
+    ///   elan never changes once installed) and `lake-manifest.json`. Hidden
+    ///   folders, which hold Lake's output in `.lake`, and `target` are left
+    ///   out;
+    /// - every file in each folder outside the workspace it requires, hidden
+    ///   folders left out: for the Aeneas library, its Lean files,
+    ///   `lakefile.lean`, `lean-toolchain`, and `lake-manifest.json`, which
+    ///   fixes the revision of each package Lake fetched into its
+    ///   `.lake/packages` (Mathlib and the rest);
+    /// - the digest of each workspace package it requires, found the same
+    ///   way, so a change in any of them changes this one too.
+    fn digest(&mut self, folder: &Path) -> io::Result<String> {
+        self.digest_within(folder, self.packages.len())
+    }
+
+    /// `digest`, giving up after `depth` levels of requires: deeper means a
+    /// cycle, which Lake rejects too.
+    fn digest_within(&mut self, folder: &Path, depth: usize) -> io::Result<String> {
+        if let Some(found) = self.found.get(folder) {
+            return Ok(found.clone());
+        }
+        let package = self
+            .packages
+            .iter()
+            .find(|package| package.folder == folder)
+            .ok_or_else(|| Error::other(format!("{} has no lakefile.lean", folder.display())))?;
+        let Some(depth) = depth.checked_sub(1) else {
+            return Err(Error::other("the lakefiles require each other"));
+        };
+        let mut digest = Digest::new();
+        digest.command(&self.build(folder));
+        digest.tree(&self.root.join(folder), &[])?;
+        for outside in &package.outside {
+            if !self.outside.contains_key(outside) {
+                let mut library = Digest::new();
+                library.tree(outside, &[])?;
+                self.outside.insert(outside.clone(), library.finish());
+            }
+            digest.text(outside);
+            digest.text(&self.outside[outside]);
+        }
+        for required in &package.requires {
+            digest.text(required);
+            digest.text(self.digest_within(required, depth)?);
+        }
+        let found = digest.finish();
+        self.found.insert(folder.to_owned(), found.clone());
+        Ok(found)
+    }
+}
+
 /// The merge bar for the crates: each translation checked, each crate's Lean
-/// package built, then every package that requires one of them.
-fn verify(root: &Path, target: &Path, crates: &[Translation]) -> io::Result<()> {
+/// package built, then every package that requires one of them. A package
+/// is not built again when every input its `LakeInputs::digest` covers is
+/// the same as on its last passing build; `force` builds every package and
+/// translates every crate.
+fn verify(root: &Path, target: &Path, force: bool, crates: &[Translation]) -> io::Result<()> {
     // The translations print their own lines.
-    let mut failed = translate(root, target, true, false, crates).is_err();
+    let mut failed = translate(root, target, true, force, crates).is_err();
     let packages = packages(root)?;
     let chosen = dependents(&packages, crates)?;
     let lake = env::var_os("LAKE").map_or_else(
@@ -791,8 +1162,18 @@ fn verify(root: &Path, target: &Path, crates: &[Translation]) -> io::Result<()> 
         },
         PathBuf::from,
     );
+    let mut inputs = LakeInputs {
+        root,
+        packages: &packages,
+        lake: &lake,
+        found: HashMap::new(),
+        outside: HashMap::new(),
+    };
     let logs = target.join("lake-logs");
     fs::create_dir_all(&logs)?;
+    // The digest of each package's last passing build.
+    let passed = target.join("lake-passed");
+    fs::create_dir_all(&passed)?;
     // Each chosen package's folder and whether it built, in build order.
     let mut built: Vec<(&Path, bool)> = Vec::new();
     while built.len() < chosen.len() {
@@ -815,16 +1196,35 @@ fn verify(root: &Path, target: &Path, crates: &[Translation]) -> io::Result<()> 
                 required.display()
             ))),
             None => {
-                let mut build = scoped(&lake, "16G");
-                build
-                    .current_dir(root.join(folder))
-                    .args(["build", "--wfail"]);
-                let log = format!("{}.log", folder.to_string_lossy().replace('/', "-"));
-                execute(&mut build, &logs.join(log))
+                let name = folder.to_string_lossy().replace('/', "-");
+                let record = passed.join(&name);
+                let digest = inputs.digest(folder)?;
+                let stored = if force {
+                    None
+                } else {
+                    optional(fs::read(&record))?
+                };
+                if stored.is_some_and(|stored| stored == digest.as_bytes()) {
+                    Ok(true)
+                } else {
+                    match fs::remove_file(&record) {
+                        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+                        _ => {}
+                    }
+                    let built = execute(&mut inputs.build(folder), &logs.join(name + ".log"));
+                    built
+                        .and_then(|()| fs::write(&record, &digest))
+                        .map(|()| false)
+                }
             }
         };
         let _ = match &result {
-            Ok(()) => writeln!(io::stdout().lock(), "{}: builds", folder.display()),
+            Ok(true) => writeln!(
+                io::stdout().lock(),
+                "{}: builds, unchanged since it last built",
+                folder.display()
+            ),
+            Ok(false) => writeln!(io::stdout().lock(), "{}: builds", folder.display()),
             Err(error) => writeln!(io::stderr().lock(), "{}: {error}", folder.display()),
         };
         failed |= result.is_err();
@@ -944,11 +1344,30 @@ mod tests {
         Ok(())
     }
 
+    /// `LakeInputs::digest` covers a package's own folder, so no lakefile
+    /// may take sources from elsewhere.
+    #[test]
+    fn a_package_reads_sources_only_from_its_folder() -> io::Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
+        for package in packages(root)? {
+            let lakefile = fs::read_to_string(root.join(&package.folder).join("lakefile.lean"))?;
+            assert!(
+                !lakefile.contains("srcDir"),
+                "{} sets srcDir, which the build cache does not follow",
+                package.folder.display()
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn dependents_come_through_other_packages() {
         let package = |folder: &str, requires: &[&str]| Package {
             folder: PathBuf::from(folder),
             requires: requires.iter().map(PathBuf::from).collect(),
+            outside: Vec::new(),
         };
         let packages = [
             package("codec/verification", &["core/verification"]),
@@ -960,8 +1379,15 @@ mod tests {
         let lakefile = "require aeneas from \"/opt/aeneas/backends/lean\"\n\
             require protoA from \"../../a/verification\"\n";
         assert_eq!(
-            requires(lakefile, Path::new("protocols/b/verification")),
-            [PathBuf::from("protocols/a/verification")]
+            requires(
+                lakefile,
+                Path::new("/w"),
+                Path::new("protocols/b/verification")
+            ),
+            (
+                vec![PathBuf::from("protocols/a/verification")],
+                vec![PathBuf::from("/opt/aeneas/backends/lean")]
+            )
         );
         let codec = Translation {
             name: "codec".to_owned(),
@@ -982,6 +1408,270 @@ mod tests {
                 Path::new("protocols/b/verification")
             ]
         );
+    }
+
+    /// A fresh, empty folder for one test under `$CARGO_TARGET_DIR`.
+    fn scratch(test: &str) -> io::Result<PathBuf> {
+        let folder = target()?
+            .join("xtask-tests")
+            .join(format!("{test}-{}", std::process::id()));
+        match fs::remove_dir_all(&folder) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        fs::create_dir_all(&folder)?;
+        Ok(folder)
+    }
+
+    fn write(path: &Path, contents: &str) -> io::Result<()> {
+        fs::create_dir_all(path.parent().ok_or_else(|| Error::other("no parent"))?)?;
+        fs::write(path, contents)
+    }
+
+    #[test]
+    fn charon_reruns_when_any_input_changes() -> io::Result<()> {
+        let root = scratch("charon")?;
+        // Everything Charon reads for proto-a, which uses codec.
+        let inputs = [
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+            "rust-toolchain",
+            ".cargo/config.toml",
+            "protocols/.cargo/config",
+            "protocols/a/Cargo.toml",
+            "protocols/a/src/lib.rs",
+            "protocols/a/src/inner/mod.rs",
+            "protocols/a/data/table.bin",
+            "codec/Cargo.toml",
+            "codec/src/lib.rs",
+            "codec/tests/drive/mod.rs",
+            "home/.cargo/config.toml",
+            "tools/charon",
+            "tools/charon-driver",
+        ];
+        // What it does not read: Lean, build output, a crate it does not use.
+        let others = [
+            "protocols/a/verification/FictionetProtoA.lean",
+            "protocols/a/target/debug/out",
+            "protocols/a/.hidden/note",
+            "codec/verification/FictionetCodec.lean",
+            "protocols/b/src/lib.rs",
+        ];
+        for file in inputs.iter().chain(&others) {
+            write(&root.join(file), "first")?;
+        }
+        let crates = [Translation {
+            name: "proto-a".to_owned(),
+            folder: PathBuf::from("protocols/a"),
+            uses: vec!["codec".to_owned()],
+        }];
+        let run = Run {
+            root: &root,
+            target: &root,
+            charon: root.join("tools/charon"),
+            aeneas: root.join("tools/aeneas"),
+            force: false,
+            crates: &crates,
+            folders: [("proto-a", "protocols/a"), ("codec", "codec")]
+                .map(|(name, folder)| (name.to_owned(), PathBuf::from(folder)))
+                .into(),
+            finished: Mutex::new(HashMap::new()),
+            changed: Condvar::new(),
+        };
+        let mut environment = HashMap::from([("HOME", root.join("home").into_os_string())]);
+        let digest = |argument: &str, environment: &HashMap<&str, OsString>| {
+            let mut extract = scoped(&run.charon, "8G");
+            extract
+                .current_dir(root.join("protocols/a"))
+                .args(["cargo", argument]);
+            charon_inputs(&run, &crates[0], &extract, &|name| {
+                environment.get(name).cloned()
+            })
+        };
+        let mut last = digest("--lib", &environment)?;
+        for file in others {
+            write(&root.join(file), "second")?;
+        }
+        assert_eq!(
+            digest("--lib", &environment)?,
+            last,
+            "a file Charon never reads"
+        );
+        for file in inputs {
+            write(&root.join(file), "second")?;
+            let new = digest("--lib", &environment)?;
+            assert_ne!(new, last, "{file} changed");
+            last = new;
+        }
+        write(&root.join("protocols/a/src/added.rs"), "")?;
+        let added = digest("--lib", &environment)?;
+        assert_ne!(added, last, "a file was added");
+        fs::rename(
+            root.join("protocols/a/src/added.rs"),
+            root.join("protocols/a/src/renamed.rs"),
+        )?;
+        let renamed = digest("--lib", &environment)?;
+        assert_ne!(renamed, added, "a file was renamed");
+        fs::remove_file(root.join("codec/src/lib.rs"))?;
+        let removed = digest("--lib", &environment)?;
+        assert_ne!(removed, renamed, "a used crate's file was removed");
+        assert_ne!(digest("--bins", &environment)?, removed, "an argument");
+        environment.insert("RUSTFLAGS", OsString::new());
+        let set = digest("--lib", &environment)?;
+        assert_ne!(set, removed, "RUSTFLAGS was set, to nothing");
+        environment.insert("RUSTFLAGS", OsString::from("-Copt-level=1"));
+        assert_ne!(digest("--lib", &environment)?, set, "RUSTFLAGS changed");
+        fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn a_package_builds_again_when_any_input_changes() -> io::Result<()> {
+        let root = scratch("lake")?;
+        let library = scratch("lake-library")?;
+        let lakefile = format!(
+            "require aeneas from \"{}\"\nrequire q from \"../../q/verification\"\n",
+            library.display()
+        );
+        write(&root.join("p/verification/lakefile.lean"), &lakefile)?;
+        write(&root.join("q/verification/lakefile.lean"), "")?;
+        // Everything p's build reads, its lakefile above included.
+        let inputs = [
+            "p/verification/lean-toolchain",
+            "p/verification/lake-manifest.json",
+            "p/verification/FictionetP.lean",
+            "p/verification/Refines/Proof.lean",
+            "p/verification/spec/Spec.lean",
+            "q/verification/lakefile.lean",
+            "q/verification/Q.lean",
+        ];
+        let outside = [
+            "lakefile.lean",
+            "lean-toolchain",
+            "lake-manifest.json",
+            "Aeneas/Std.lean",
+        ];
+        // Lake's own output.
+        let others = [
+            "p/verification/.lake/build/lib/P.olean",
+            "q/verification/.lake/build/lib/Q.olean",
+        ];
+        for file in inputs.iter().chain(&others) {
+            write(&root.join(file), "first")?;
+        }
+        for file in outside {
+            write(&library.join(file), "first")?;
+        }
+        write(
+            &library.join(".lake/packages/mathlib/Mathlib.lean"),
+            "first",
+        )?;
+        let packages = packages(&root)?;
+        let folder = Path::new("p/verification");
+        let digest = |lake: &Path| {
+            LakeInputs {
+                root: &root,
+                packages: &packages,
+                lake,
+                found: HashMap::new(),
+                outside: HashMap::new(),
+            }
+            .digest(folder)
+        };
+        let lake = Path::new("/elan/bin/lake");
+        let mut last = digest(lake)?;
+        for file in others {
+            write(&root.join(file), "second")?;
+        }
+        assert_eq!(digest(lake)?, last, "Lake's own output");
+        for file in inputs {
+            write(&root.join(file), "second")?;
+            let new = digest(lake)?;
+            assert_ne!(new, last, "{file} changed");
+            last = new;
+        }
+        write(
+            &root.join("p/verification/lakefile.lean"),
+            &(lakefile + "\n"),
+        )?;
+        let new = digest(lake)?;
+        assert_ne!(new, last, "the lakefile changed");
+        last = new;
+        for file in outside {
+            write(&library.join(file), "second")?;
+            let new = digest(lake)?;
+            assert_ne!(new, last, "the library's {file} changed");
+            last = new;
+        }
+        assert_ne!(digest(Path::new("/other/lake"))?, last, "another lake");
+        fs::remove_dir_all(root)?;
+        fs::remove_dir_all(library)
+    }
+
+    /// Every `#[path]` and `include*!` file a translated crate's Rust names,
+    /// as a path from the workspace root, or `None` when it climbs out.
+    fn named_files(root: &Path, folder: &Path) -> io::Result<Vec<Option<PathBuf>>> {
+        let mut named = Vec::new();
+        let mut pending = vec![folder.to_owned()];
+        while let Some(current) = pending.pop() {
+            for entry in fs::read_dir(root.join(&current))? {
+                let entry = entry?;
+                let name = entry.file_name();
+                let path = current.join(&name);
+                if entry.file_type()?.is_dir() {
+                    if !name.as_encoded_bytes().starts_with(b".")
+                        && name != "target"
+                        && path != folder.join("verification")
+                    {
+                        pending.push(path);
+                    }
+                } else if name.as_encoded_bytes().ends_with(b".rs") {
+                    let source = fs::read_to_string(root.join(&path))?;
+                    for marker in [
+                        "#[path = \"",
+                        "include_str!(\"",
+                        "include_bytes!(\"",
+                        "include!(\"",
+                    ] {
+                        for (_, rest) in source
+                            .match_indices(marker)
+                            .map(|(at, _)| source.split_at(at + marker.len()))
+                        {
+                            let file = rest.split('"').next().unwrap_or_default();
+                            named.push(normal(&current.join(file)));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(named)
+    }
+
+    #[test]
+    fn a_crate_reads_only_its_folder_and_the_crates_it_uses() -> io::Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
+        let crates = translations(root)?;
+        for translation in &crates {
+            let mut folders = vec![translation.folder.clone()];
+            for used in &translation.uses {
+                let found = crates.iter().find(|known| known.name == *used);
+                folders.extend(found.map(|found| found.folder.clone()));
+            }
+            for file in named_files(root, &translation.folder)? {
+                assert!(
+                    file.as_ref()
+                        .is_some_and(|file| folders.iter().any(|folder| {
+                            file.starts_with(folder)
+                                && !file.starts_with(folder.join("verification"))
+                        })),
+                    "fictionet-{} reads {file:?}, which Charon's cache does not cover",
+                    translation.name
+                );
+            }
+        }
+        Ok(())
     }
 
     #[test]

@@ -1,3 +1,6 @@
+import Charsets.Repertoire
+import Charsets.Iso2022
+
 /-!
 # DER for the types X.509 and private keys use
 
@@ -27,8 +30,10 @@ definition names its source.
 * `Encodes` states the sender's strict DER obligation. It closes opaque
   extension tails recursively, so the sender must list every component it
   emits and resolve every open field's assigned type. DER allows no
-  alternative encodings of a value (X.690 7.4). An absent DEFAULT component
-  decodes to its default value, and a default value is left out of encoding.
+  alternative encodings of a value (X.690 7.4); the one place where the
+  standards leave two is the parameter string of a control function in a
+  TeletexString, stated below. An absent DEFAULT component decodes to its
+  default value, and a default value is left out of encoding.
 * `Fails` states which errors a decoder may report for an input that is not a
   valid encoding. Where several rules are broken at once, each of the matching
   errors is allowed; X.690 defines no error codes and fixes no checking order.
@@ -53,16 +58,58 @@ application protocols to specify the manner of any permitted use.
 
 ## Remaining character-standard precision requirements
 
-The UCS predicates reject surrogates and permanent noncharacters, but do
-not yet restrict graphic characters to the assigned repertoire of the
-dated ISO/IEC 10646:2003 reference (X.680 41.6, 41.7; ISO/IEC 10646 7 b)).
 The external identifier collections referenced by some ISO/IEC 6429 control
-parameters are not checked by `csiParameters`. Its decimal separator form
+parameters are not checked by `Charsets.Iso2022.csiParameters`. Its decimal separator form
 does not specify other application-defined separator conventions (5.4.2 b)).
-The abstract identity and SIZE of Teletex control sequences across their
-permitted spellings still require reconciliation with X.680 3.8.2, 39 and
-51.5.4. These are unresolved precision requirements, not scope exclusions;
+These are unresolved precision requirements, not scope exclusions;
 the current character clauses must not be treated as a complete DER oracle.
+
+## Control functions with parameters in a TeletexString
+
+Registration 107 has CONTROL SEQUENCE INTRODUCER, so a TeletexString can
+hold a control function with parameters, coded as a control sequence
+(T.61 4.2.3.1 c), ISO/IEC 6429 5.4).
+
+* The character. X.680 41: a value is a sequence of "characters from some
+  specified collection of characters". X.680 3.8.1: an abstract character
+  is "An abstract value which is used for the organization, control or
+  representation of textual data." ISO/IEC 6429 4.2.24 makes a control
+  function "An element of a character set", and 4.2.25 a control sequence
+  its "coded representation". So the character is the control function with
+  its parameter values, not the bytes of the sequence. X.680 3.8.2: an
+  abstract value is defined "independently of how it is represented in any
+  encoding".
+* Its identity. ISO/IEC 6429 5.4.2 lets one function with the same
+  parameter values be written in several ways: a parameter that takes its
+  default (8.3) written out or left empty (5.4.2 e)), with or without
+  leading zeros (f)), and with or without the trailing separators and
+  defaults (h)). T.61 3.3.3.4 names the pair for SHS: `9B 20 4B` and
+  `9B 30 20 4B`. `Charsets.Iso2022.csiMeaning` gives the parameter values of
+  a spelling, `Charsets.Iso2022.Elem.Same` says two spellings are the same
+  character, and `SameValue.teletex` makes them the same ASN.1 value.
+* SIZE. X.680 51.5.4 counts characters, "interpreted according to the
+  definition of the collection of characters used in the type, in
+  particular, in relation to references to the standards, tables or
+  registration numbers in a register". A control function with its
+  parameters is one character of that collection, so it counts as one in
+  every spelling (`Schema.SizeOk`, `Charsets.Iso2022.SameString.length_eq`).
+* DER. No clause fixes one spelling. X.690 7.4 allows no alternative
+  encodings, but clause 11 restricts only designation and invocation
+  (11.4). T.61 4.2.3.1 c) forbids leading zeros and nothing more: 3.3.3.4
+  has SHS both with its parameter and without, and 4.2.4.2 gives its coding
+  as "CSI P1 . . . Pn 2/0 4/11". ISO/IEC 6429 5.4.2 says only what "may be
+  omitted", and 2.3.3 has receivers take a default "both in explicit and in
+  implicit representations". So this spec does not choose one, and a
+  decoder accepts each spelling the type allows as the value with that
+  spelling. What holds: a `Value` has at most one encoding; a TeletexString
+  without control sequences has one encoding as an abstract value
+  (`Charsets.Iso2022.Der.unique_of_plain`); two encodings of the same
+  abstract TeletexString differ only in the parameter bytes of its control
+  sequences (`Charsets.Iso2022.Der.coding_eq_iff`,
+  `Charsets.Iso2022.derStep_same`). What does not hold: an abstract value
+  with a control function that has two spellings has two encodings
+  (`teletex_spellings_encode`), so an encoder is unique only once the
+  spelling is given, as it is in a `Value`.
 
 ## Left out, with reasons
 
@@ -82,7 +129,7 @@ the current character clauses must not be treated as a complete DER oracle.
   (`leftOutUniversal`, `OpenContentFails.leftOut`), and its contents are never
   passed on unchecked. X.690 11.4 is in scope: it covers every restricted
   character string type defined by reference to the International Register,
-  TeletexString among them, and is stated in `teletexDerCoding`.
+  TeletexString among them, and is stated in `Charsets.Iso2022.derCoding`.
 * Extension markers on SET and CHOICE (X.680 27, 29, 52): no SET or CHOICE type
   in RFC 5280, RFC 5208, RFC 5958, RFC 8017 or RFC 5915 has one. SEQUENCE
   extension markers are in scope (RFC 5958 OneAsymmetricKey has one).
@@ -101,7 +148,9 @@ the current character clauses must not be treated as a complete DER oracle.
   Escape Sequences (ISO-IR), entries 6, 87, 102, 103, 106, 107, 126, 144,
   150, 153, 156, 164, 165 and 168: the sets that define TeletexString
   (X.680 41 Table 8). Each entry gives the set's escape sequences and its code
-  table; positions marked "shall not be used" are not characters.
+  table; positions marked "shall not be used" are not characters. The
+  entries are held in `Charsets.Iso2022`, with the code structure and the
+  rules of the four sources below.
 * ECMA-35 6th edition (= ISO/IEC 2022:1994): the 8-bit code structure that
   X.690 8.23.5 refers to (designation, locking and single shifts, 8.1 to 8.5).
 * ECMA-48 5th edition (= ISO/IEC 6429:1992): control sequence syntax (5.4)
@@ -509,32 +558,6 @@ structure GenTime where
   fraction : List Nat
   deriving DecidableEq, Repr
 
-/-- One element of a TeletexString value. X.680 41 Table 8 defines the type
-by registrations of the ISO International Register. Combining graphic
-characters remain separate characters of those collections (ISO/IEC 2022
-6.3.1 and 6.3.3), including for SIZE (X.680 51.5.4).
-The ISO/IEC 2022 code extension
-functions (designating escape sequences, LS0, LS1, SS2, SS3) select tables
-and are not characters. -/
-inductive TeletexElem where
-  /-- SPACE, 2/0 while a 94 or 94×94 set is in GL (X.680 Table 8 "+ SPACE";
-  ECMA-35 8.3.1). -/
-  | space
-  /-- DELETE, 7/15 while a 94 or 94×94 set is in GL (X.680 Table 8
-  "+ DELETE"; ECMA-35 8.3.1). -/
-  | delete
-  /-- A graphic character: the registration of its set and its cell, as one
-  column/row value 0x20 to 0x7F per byte (one for a 94 or 96 set, two for a
-  94×94 set: row then cell, each 0x21 to 0x7E). -/
-  | graphic (reg : Nat) (cell : List Nat)
-  /-- A control function that is a cell of registration 106 (C0, the octet
-  value) or 107 (C1, the octet value 0x80 to 0x9F). -/
-  | control (reg : Nat) (cell : Nat)
-  /-- A control sequence introduced by CSI of registration 107: parameter
-  bytes, intermediate bytes and the final byte (ECMA-48 5.4). -/
-  | controlSequence (params : List Nat) (intermediates : List Nat) (final : Nat)
-  deriving DecidableEq, Repr
-
 /-- Decoded values. -/
 inductive Value where
   | boolean (b : Bool)
@@ -553,7 +576,7 @@ inductive Value where
   values are `teletex`. -/
   | string (kind : StringKind) (chars : List Nat)
   /-- A TeletexString value: its characters in order. -/
-  | teletex (chars : List TeletexElem)
+  | teletex (chars : List Charsets.Iso2022.Elem)
   | utcTime (t : UtcTime)
   | generalizedTime (t : GenTime)
   /-- An open type value: one complete encoding (X.690 8.15). -/
@@ -774,15 +797,6 @@ def OidContent (c : Bytes) (arcs : List Nat) : Prop :=
   ∃ g gs, c = (g :: gs).flatten ∧ (∀ x, x ∈ g :: gs → SubidGroup x) ∧
     arcs = firstArcs (base128Value g) ++ gs.map base128Value
 
-/-- ISO/IEC 10646 scalar values: code points up to 10FFFF, surrogates
-excluded (ISO/IEC 10646 clause 9 code space; Annex D for UTF-8). -/
-def IsScalar (ch : Nat) : Prop := ch ≤ 0x10FFFF ∧ ¬ (0xD800 ≤ ch ∧ ch ≤ 0xDFFF)
-
-/-- ISO/IEC 10646:2003 7 a) and 8 permanently reserve the last two code
-positions of every plane and FDD0 to FDEF. These are not coded characters. -/
-def IsNoncharacter (ch : Nat) : Prop :=
-  ch % 0x10000 = 0xFFFE ∨ ch % 0x10000 = 0xFFFF ∨ (0xFDD0 ≤ ch ∧ ch ≤ 0xFDEF)
-
 /-- The UTF-8 octets of a scalar value in the smallest number of octets
 (X.690 8.23.10; ISO/IEC 10646 Annex D, the same form as RFC 3629 3). -/
 def utf8Encode (ch : Nat) : List Nat :=
@@ -790,194 +804,6 @@ def utf8Encode (ch : Nat) : List Nat :=
   else if ch < 0x800 then [0xC0 + ch / 64, 0x80 + ch % 64]
   else if ch < 0x10000 then [0xE0 + ch / 4096, 0x80 + ch / 64 % 64, 0x80 + ch % 64]
   else [0xF0 + ch / 262144, 0x80 + ch / 4096 % 64, 0x80 + ch / 64 % 64, 0x80 + ch % 64]
-
-/-- ECMA-48 5.4.2: semicolons separate parameter substrings, including
-empty substrings that select defaults. -/
-def csiFields : List Nat → List (List Nat)
-  | [] => [[]]
-  | p :: ps =>
-    let fields := csiFields ps
-    if p = 0x3B then [] :: fields else
-      match fields with
-      | [] => [[p]]
-      | f :: fs => (p :: f) :: fs
-
-/-- The decimal notation of ECMA-48 5.4.2 a) and the colon-separated
-fraction expressly described in 5.4.2 b). Both parts contain decimal digits.
-Other separator conventions are not defined by that clause and are not
-modeled here. Leading zeros are permitted (5.4.2 f)). -/
-def csiDecimalParts (field : List Nat) : Option (Nat × List Nat) :=
-  let whole := field.takeWhile (· != 0x3A)
-  if whole.isEmpty || !whole.all (fun p => 0x30 ≤ p && p ≤ 0x39) then none
-  else
-    let n := whole.foldl (fun n p => 10 * n + (p - 0x30)) 0
-    match field.dropWhile (· != 0x3A) with
-    | [] => some (n, [])
-    | _ :: fraction =>
-        if !fraction.isEmpty && fraction.all (fun p => 0x30 ≤ p && p ≤ 0x39)
-        then some (n, fraction) else none
-
-/-- A decimal parameter with an integer value. Fractional digits must all
-be zero when selecting an integer-numbered action (ECMA-48 5.4.3). -/
-def csiInteger (field : List Nat) : Option Nat := do
-  let (n, fraction) ← csiDecimalParts field
-  if fraction.all (· == 0x30) then some n else none
-
-/-- The general numeric substring syntax of ECMA-48 5.4.2 b). A colon
-is permitted as an internal separator, including for fractional values.
-Whether an omitted value is allowed is specified by the control function. -/
-def csiNumber (hasDefault : Bool) (field : List Nat) : Bool :=
-  if field.isEmpty then hasDefault
-  else (csiDecimalParts field).isSome
-
-/-- A selective parameter names an assigned action in the function's
-numbered list (ECMA-48 5.4.3); an empty field uses its specified default. -/
-def csiSelection (default : Option Nat) (assigned : Nat → Bool)
-    (field : List Nat) : Bool :=
-  (if field.isEmpty then default else csiInteger field).any assigned
-
-/-- Fixed arity, with omitted trailing fields interpreted as defaults,
-as permitted by ECMA-48 5.4.2 h). Extra fields are not permitted. -/
-def csiArguments : List (List Nat → Bool) → List (List Nat) → Bool
-  | [], [] => true
-  | [], _ :: _ => false
-  | rule :: rules, [] => rule [] && csiArguments rules []
-  | rule :: rules, field :: fields => rule field && csiArguments rules fields
-
-/-- Parameter counts, defaults and assigned selective values of the
-control functions in ECMA-48 8.3. Private parameter strings and private
-finals retain their application-defined meaning (5.4 and 5.4.1).
-
-DA device identifiers and FNT font identifiers depend on external registers;
-this predicate checks their parameter shape, not membership in those
-collections. STAB identifiers refer to application-defined tabulation tables
-(8.3.144). No public IGS identifier exists: 8.3.66 requires ISO 7350
-registration, and the registration authority reported that none had ever
-been registered (Unicode liaison report to JTC1/SC2, July 2021, page 2).
-SGR 26 and 50 are included by T.416 11.1.8 note 4; they are not reserved for
-future standardization. Colon-separated numbers use the decimal fractional
-convention described in 5.4.2 b); other conventions are not modeled. -/
-def csiParameters (params intermediates : List Nat) (final : Nat) : Bool :=
-  let fields := csiFields params
-  let bounded (max : Nat) := csiSelection (some 0) (· ≤ max)
-  let number := csiNumber true
-  let required := csiNumber false
-  let count := csiSelection (some 1) (fun _ => true)
-  let requiredCount := csiSelection none (fun _ => true)
-  let fixed := fun rules => csiArguments rules fields
-  if (0x70 ≤ final && final ≤ 0x7E) || params.head?.any (· ≥ 0x3C) then true
-  else match intermediates, final with
-  -- ICH, CNL, CPL, CHA, CHT, IL, DL, DCH, SU, SD, NP, PP, ECH,
-  -- CVT, CBT and REP count characters, lines, pages or tabulation stops.
-  | [], 0x40 | [], 0x45 | [], 0x46 | [], 0x47 | [], 0x49 | [], 0x4C
-  | [], 0x4D | [], 0x50 | [], 0x53 | [], 0x54 | [], 0x55
-  | [], 0x56 | [], 0x58 | [], 0x59 | [], 0x5A | [], 0x62 => fixed [count]
-  -- CUU, CUD, CUF, CUB, HPA, HPR, VPA, VPR, HPB and VPB may
-  -- use size units under positioning unit mode (F.4.1).
-  | [], 0x41 | [], 0x42 | [], 0x43 | [], 0x44 | [], 0x60
-  | [], 0x61 | [], 0x64 | [], 0x65 | [], 0x6A
-  | [], 0x6B => fixed [number]
-  | [], 0x48 | [], 0x52 => fixed [count, count]         -- CUP, CPR
-  | [], 0x66 => fixed [number, number]                 -- HVP, including PUM
-  -- ED, EL, EF and EA; SDS.
-  | [], 0x4A | [], 0x4B | [], 0x4E | [], 0x4F
-  | [], 0x5D => fixed [bounded 2]
-  | [], 0x51 => fixed [bounded 4]                       -- SEE
-  | [], 0x57 => fields.all (bounded 6)                  -- CTC
-  | [], 0x5B | [], 0x5E => fixed [bounded 1]            -- SRS, SIMD
-  | [], 0x5C => fixed [bounded 5]                       -- PTX
-  | [], 0x63 => fixed [csiSelection (some 0) (fun _ => true)] -- DA
-  | [], 0x67 => fixed [bounded 5]                       -- TBC
-  -- SM and RM: 19 and 20 shall not be used; no default parameter.
-  | [], 0x68 | [], 0x6C =>
-      fields.all (csiSelection none (fun n =>
-        (1 ≤ n && n ≤ 18) || n == 21 || n == 22))
-  | [], 0x69 => fixed [bounded 7]                       -- MC
-  -- SGR: 38, 48 and 56 to 59 are reserved for future standardization.
-  -- 26 and 50 refer to proportional spacing and its cancellation in T.61.
-  | [], 0x6D => fields.all (csiSelection (some 0) (fun n =>
-      (n ≤ 55 && n != 38 && n != 48) || (60 ≤ n && n ≤ 65)))
-  | [], 0x6E => fixed [bounded 6]                       -- DSR
-  | [], 0x6F => fields.all (bounded 11)                 -- DAQ
-  -- SL, SR, PPA, PPR and PPB count positions or pages.
-  | [0x20], 0x40 | [0x20], 0x41 | [0x20], 0x50
-  | [0x20], 0x51 | [0x20], 0x52 => fixed [count]
-  | [0x20], 0x5C | [0x20], 0x66 => fixed [number]       -- SACS, SRCS
-  | [0x20], 0x42 => fixed [number, number]              -- GSM
-  -- GSS, TSS, SLH, SLL, SSW, SCS and SLS use size units and have
-  -- one numeric parameter with no default.
-  | [0x20], 0x43 | [0x20], 0x45 | [0x20], 0x55
-  | [0x20], 0x56 | [0x20], 0x5B
-  | [0x20], 0x67 | [0x20], 0x68 => fixed [required]
-  -- FNK identifies a key; TATE, TALE, TAC, TSR, SPH and SPL identify
-  -- a position. None has a default parameter.
-  | [0x20], 0x57
-  | [0x20], 0x60 | [0x20], 0x61 | [0x20], 0x62
-  | [0x20], 0x64 | [0x20], 0x69 | [0x20], 0x6A => fixed [requiredCount]
-  | [0x20], 0x44 => fixed [bounded 9,
-      csiSelection (some 0) (fun _ => true)]            -- FNT
-  | [0x20], 0x46 => fields.all (bounded 8)              -- JFY
-  | [0x20], 0x47 | [0x20], 0x54 => fixed [required, required] -- SPI, DTA
-  | [0x20], 0x48 => fields.all (bounded 6)              -- QUAD
-  | [0x20], 0x49 => fixed [bounded 8]                  -- SSU
-  | [0x20], 0x4A => fixed [bounded 15]                 -- PFS
-  | [0x20], 0x4B => fixed [bounded 6]                  -- SHS
-  | [0x20], 0x4C => fixed [bounded 9]                  -- SVS
-  | [0x20], 0x4D => false                             -- IGS: no registered repertoire
-  | [0x20], 0x4F => fixed [csiSelection none (fun n => n == 1 || n == 2)] -- IDCS
-  | [0x20], 0x53 => fixed [bounded 7, bounded 2]        -- SPD
-  | [0x20], 0x58 | [0x20], 0x5A | [0x20], 0x5F => fixed [bounded 2] -- SPQR, PEC, GCC
-  | [0x20], 0x59 => fixed [csiSelection (some 0) (fun _ => true),
-      csiSelection (some 0) (fun _ => true)]            -- SEF
-  | [0x20], 0x5D => fields.all (bounded 22)             -- SAPV
-  | [0x20], 0x5E => fixed [csiSelection none (fun _ => true)] -- STAB
-  -- TCC requires a position; its target character defaults to SPACE.
-  | [0x20], 0x63 => fixed [requiredCount, csiSelection (some 32) (fun n =>
-      (32 ≤ n && n ≤ 127) || (160 ≤ n && n ≤ 255))]
-  | [0x20], 0x65 => fixed [bounded 7]                  -- SCO
-  | [0x20], 0x6B => fixed [csiSelection none (fun n => n == 1 || n == 2),
-      csiSelection none (· ≤ 2)]                       -- SCP
-  | _, _ => false
-
-/-- ECMA-48 5.4 and Tables 3 and 4: a control sequence uses an allocated
-intermediate/final combination, or a final from 07/00 to 07/14 reserved for
-private use. Section 5.4.1 permits private parameter strings only when the
-first parameter byte is 03/12 to 03/15; otherwise 5.4.2 permits only digits,
-the fractional separator and the parameter separator. Section 9 also permits
-the corresponding bytes in columns 10 to 15 in an eight-bit environment;
-their high bits do not change the control syntax. The raw characters remain
-part of the string value. The individual definitions of SPH and SPL in
-8.3.131 and 8.3.133 allocate SPACE 06/09 and SPACE 06/10, despite their
-omission from the summary in Table 4. -/
-def csiSyntax (params intermediates : List Nat) (final : Nat) : Bool :=
-  params.all (fun p => p < 0x100 && 0x30 ≤ p % 0x80 && p % 0x80 ≤ 0x3F) &&
-  intermediates.all (fun i => i < 0x100 && 0x20 ≤ i % 0x80 && i % 0x80 ≤ 0x2F) &&
-  (match params with
-   | [] => true
-   | p :: _ => p % 0x80 ≥ 0x3C || params.all (fun q => q % 0x80 ≤ 0x3B)) &&
-  final < 0x100 &&
-  (let f := final % 0x80
-   (0x70 ≤ f && f ≤ 0x7E) ||
-   (intermediates == [] && 0x40 ≤ f && f ≤ 0x6F && f != 0x5F) ||
-   (intermediates.map (· % 0x80) == [0x20] &&
-     (0x40 ≤ f && f ≤ 0x6B && f != 0x4E))) &&
-  csiParameters (params.map (· % 0x80)) (intermediates.map (· % 0x80)) (final % 0x80)
-
-/-- Teletex control-sequence coding (T.61 4.2.3.1 c)): parameter,
-intermediate and final bytes use columns 3, 2 and 4 to 7 respectively.
-Its note forbids leading zeros in numeric parameter representations;
-a single zero before a fractional separator is not a leading zero.
-Optional control functions and parameter values retain their ISO definitions
-(T.61 E.3.2). Private parameter strings have no standardized numeric meaning
-(ISO/IEC 6429 5.4.1 b)). The wider high-bit aliases of ISO/IEC 6429 clause 9
-remain available to UCS strings through `csiSyntax`. -/
-def teletexCsiSyntax (params intermediates : List Nat) (final : Nat) : Bool :=
-  csiSyntax params intermediates final &&
-  params.all (· < 0x80) && intermediates.all (· < 0x80) && final < 0x80 &&
-  (params.head?.any (· ≥ 0x3C) ||
-    (csiFields params).all (fun field => match field with
-      | 0x30 :: d :: _ => !(0x30 ≤ d && d ≤ 0x39)
-      | _ => true))
 
 /-- ISO/IEC 2022 13.1 (ECMA-35): an escape sequence consists of ESC,
 zero or more intermediate octets 02/00 to 02/15, and a final octet 03/00
@@ -1028,7 +854,8 @@ inductive UcsControlContent : List Nat → Prop where
       C1Representation ch repr → UcsControlContent rest →
       UcsControlContent (repr ++ rest)
   | sequence {repr params intermediates final rest} :
-      C1Representation 0x9B repr → csiSyntax params intermediates final = true →
+      C1Representation 0x9B repr →
+      Charsets.Iso2022.csiSyntax params intermediates final = true →
       UcsControlContent rest →
       UcsControlContent (repr ++ params ++ intermediates ++ [final] ++ rest)
   | single {repr ch rest} :
@@ -1052,13 +879,21 @@ inductive UcsControlContent : List Nat → Prop where
   | fill {pre post} : UcsControlContent (pre ++ post) →
       UcsControlContent (pre ++ [0] ++ post)
 
-/-- PrintableString characters (X.680 41.4 Table 10). -/
-def IsPrintable (ch : Nat) : Prop :=
-  (0x41 ≤ ch ∧ ch ≤ 0x5A) ∨ (0x61 ≤ ch ∧ ch ≤ 0x7A) ∨ (0x30 ≤ ch ∧ ch ≤ 0x39) ∨
-  ch ∈ [0x20, 0x27, 0x28, 0x29, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x3A, 0x3D, 0x3F]
-
 /-- Contents of each restricted string type and the characters they carry.
-All are primitive in DER (X.690 10.2). -/
+All are primitive in DER (X.690 10.2). The repertoires are those of the
+`Charsets` package: the tables of X.680 41, and for UniversalString and
+BMPString the code positions ISO/IEC 10646:2003 allocates (`Charsets.IsUcs`;
+X.680 41.6, 41.7 and ISO/IEC 10646:2003 7 b)). An allocated position is a
+scalar value and is not one of the permanently reserved positions
+(`Charsets.IsUcs.scalar`).
+
+UTF8String follows the formats this spec serves, not the dated reference:
+RFC 5280 defines the UTF8String of DirectoryString (4.1.2.4) with "The
+content of this type conforms to RFC 3629" (Appendix A.1), and RFC 3629
+section 3 defines UTF-8 for every Unicode scalar
+value, U+0000 to U+10FFFF without the surrogates D800 to DFFF. So a
+UTF8String holds any scalar value (`Charsets.IsScalar`), whichever version
+of Unicode assigned it. -/
 def StringContent : StringKind → Bytes → List Nat → Prop
   -- X.690 8.23.10: ISO/IEC 10646 Annex D in the fewest octets, with no
   -- announcers or escape sequences. Unlike 8.23.9, this clause does not
@@ -1067,492 +902,62 @@ def StringContent : StringKind → Bytes → List Nat → Prop
   -- select the meaning or grammar of such control functions.
   | .utf8, c, chars =>
     c.map UInt8.toNat = chars.flatMap utf8Encode ∧
-    (∀ ch, ch ∈ chars → IsScalar ch ∧ ¬ IsNoncharacter ch) ∧ NoEscapeSequence chars
+    (∀ ch, ch ∈ chars → Charsets.IsScalar ch) ∧ NoEscapeSequence chars
   -- X.680 41.2 Table 9: digits and SPACE; X.690 8.23.4: coded as in
   -- VisibleString; Table 3: no escape sequences.
   | .numeric, c, chars =>
-    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → (0x30 ≤ ch ∧ ch ≤ 0x39) ∨ ch = 0x20
+    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → Charsets.IsNumeric ch
   -- X.680 41.4 Table 10; X.690 8.23.4; Table 3: no escape sequences.
   | .printable, c, chars =>
-    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → IsPrintable ch
+    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → Charsets.IsPrintable ch
   -- TeletexString values are not lists of numbers; see `TeletexContent`.
   | .teletex, _, _ => False
   -- X.680 41 Table 8: registrations 1 and 6, SPACE and DELETE, so 00 to 7F;
   -- X.690 Table 3: explicit escape sequences not allowed.
   | .ia5, c, chars =>
-    chars = c.map UInt8.toNat ∧ (∀ ch, ch ∈ chars → ch < 0x80) ∧ NoEscapeSequence chars
+    chars = c.map UInt8.toNat ∧ (∀ ch, ch ∈ chars → Charsets.IsIa5 ch) ∧ NoEscapeSequence chars
   -- X.680 41 Table 8: registration 6 and SPACE, so 20 to 7E; Table 3.
   | .visible, c, chars =>
-    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → 0x20 ≤ ch ∧ ch ≤ 0x7E
+    chars = c.map UInt8.toNat ∧ ∀ ch, ch ∈ chars → Charsets.IsVisible ch
   -- X.690 8.23.7: four-octet canonical form, no added signature, 8.23.9.
   -- FEFF, including at the start, is a character (ISO/IEC 10646:2003 H).
   | .universal, c, chars =>
     c.map UInt8.toNat =
       chars.flatMap (fun ch => [ch / 16777216, ch / 65536 % 256, ch / 256 % 256, ch % 256]) ∧
-    (∀ ch, ch ∈ chars → IsScalar ch ∧ ¬ IsNoncharacter ch) ∧
+    (∀ ch, ch ∈ chars → Charsets.IsUcs ch) ∧
     UcsControlContent chars
-  -- X.690 8.23.8: two-octet BMP form, no signature, 8.23.9.
+  -- X.690 8.23.8: two-octet BMP form, no signature, 8.23.9; X.680 41.15.
   | .bmp, c, chars =>
     c.map UInt8.toNat = chars.flatMap (fun ch => [ch / 256, ch % 256]) ∧
-    (∀ ch, ch ∈ chars → ch < 0x10000 ∧ IsScalar ch ∧ ¬ IsNoncharacter ch) ∧
+    (∀ ch, ch ∈ chars → Charsets.IsBmp ch) ∧
     UcsControlContent chars
 
-/-! ## TeletexString contents (X.690 8.23.5)
+/-! ## TeletexString contents (X.690 8.23.5, 11.4)
 
 X.690 8.23.5: the octets ISO/IEC 2022 specifies for an 8-bit environment,
 using the escape sequences and codings of the registrations that define the
 type. X.680 41 Table 8 lists them: 6, 87, 102, 103, 106, 107, 126, 144, 150,
-153, 156, 164, 165, 168, SPACE and DELETE.
-* 8.23.5.1: an escape sequence is used only if one of those registrations
-  specifies it. That admits the designations in `teletexDesignations` and
-  `teletexControlDesignations` and no other escape sequence: no announcer
-  (also 8.23.5.4), and none of the escape-sequence shift functions LS2, LS3,
-  LS1R, LS2R, LS3R or the ESC Fe form of C1 controls, since no registration
-  of Table 8 specifies them. Nothing is ever invoked in GR, so octets 10/0 to
-  15/15 occur only after a single shift with GR as the single-shift area.
-* 8.23.5.2 and Table 3: every string starts with registration 102 as G0
-  invoked in GL (ESC 2/8 7/5 LS0), 106 as C0 (ESC 2/1 4/5) and 107 as C1
-  (ESC 2/2 4/8). G1, G2 and G3 start undesignated.
-* 8.23.5.3 and Table 3: explicit escape sequences are allowed, at any point.
-The code structure is ECMA-35 clause 8: LS0 and LS1 invoke G0 or G1 in GL
-(8.3.1), SS2 and SS3 take one character from G2 or G3 (8.4), C0 is in CL
-(8.5.1) and C1 in CR (8.5.2: 107 is designated by its ESC 2/2 F sequence, and
-its ESC Fe form is not an escape sequence any registration specifies).
-ECMA-35 8.4 leaves the choice of the single-shift area, GL or GR, to the
-specification of the code version, and X.690 does not make it; `teletexParse`
-reads either.
+153, 156, 164, 165, 168, SPACE and DELETE. The code structure, the entries,
+their cells and the reader are in `Charsets.Iso2022`, which the X.509 and
+private key specifications use too:
+* `Charsets.Iso2022.held` has every entry that defines the type, and
+  `Charsets.Iso2022.teletex` the type's row of X.680 Table 8 and X.690
+  Table 3 (102 as G0, 106 as C0, 107 as C1);
+* `Charsets.Iso2022.read` reads the octets (X.690 8.23.5.1 to 8.23.5.4);
+* `Charsets.Iso2022.combining` is the T.61 and ISO/IEC 6937 combination
+  rules that ISO-IR 103 and 156 refer to;
+* `Charsets.Iso2022.derCoding` is the one coding X.690 11.4 and 7.4 leave.
+-/
 
-That is the coding the basic encoding rules allow, with many codings of one
-value (X.690 7.3 and the Table 3 NOTE). DER allows exactly one (X.690 7.4),
-and X.690 11.4 fixes it: an escape sequence designates a register entry only
-when the entry of the character is not designated as G0, G1, G2, G3, C0 or
-C1, and every designation and invocation is into the smallest numbered G or
-C set for which the entry has an escape sequence (NOTE 1: G0, G1, G2, G3; C0,
-C1). `teletexDerCoding` states the one coding this leaves. -/
-
-/-- Set sizes (ECMA-35 6.3). -/
-inductive SetSize where
-  | s94
-  | s96
-  | s94x94
-  deriving DecidableEq, Repr
-
-/-- `n` lies in the closed range from `a` to `b`. -/
-def inRange (a b n : Nat) : Bool := a ≤ n && n ≤ b
-
-/-- The cells of a 94×94 set, by rows: first row, last row, and the ranges of
-cell numbers (1 to 94) that are characters in each of those rows. -/
-abbrev RowTable := List (Nat × Nat × List (Nat × Nat))
-
-def RowTable.has (t : RowTable) (row cell : Nat) : Bool :=
-  t.any (fun (r1, r2, cs) => inRange r1 r2 row && cs.any (fun (a, b) => inRange a b cell))
-
-/-- ISO-IR 168 (JIS X 0208-1990), 6879 characters. -/
-def jis168Rows : RowTable :=
-  [ (1, 1, [(1, 94)]),
-    (2, 2, [(1, 14), (26, 33), (42, 48), (60, 74), (82, 89), (94, 94)]),
-    (3, 3, [(16, 25), (33, 58), (65, 90)]),
-    (4, 4, [(1, 83)]),
-    (5, 5, [(1, 86)]),
-    (6, 6, [(1, 24), (33, 56)]),
-    (7, 7, [(1, 33), (49, 81)]),
-    (8, 8, [(1, 32)]),
-    (16, 46, [(1, 94)]),
-    (47, 47, [(1, 51)]),
-    (48, 83, [(1, 94)]),
-    (84, 84, [(1, 6)]) ]
-
-/-- ISO-IR 87 (JIS C 6226-1983), 6877 characters: ISO-IR 168 without 84/05
-and 84/06, which 168 adds (its description). -/
-def jis87Rows : RowTable :=
-  [ (1, 1, [(1, 94)]),
-    (2, 2, [(1, 14), (26, 33), (42, 48), (60, 74), (82, 89), (94, 94)]),
-    (3, 3, [(16, 25), (33, 58), (65, 90)]),
-    (4, 4, [(1, 83)]),
-    (5, 5, [(1, 86)]),
-    (6, 6, [(1, 24), (33, 56)]),
-    (7, 7, [(1, 33), (49, 81)]),
-    (8, 8, [(1, 32)]),
-    (16, 46, [(1, 94)]),
-    (47, 47, [(1, 51)]),
-    (48, 83, [(1, 94)]),
-    (84, 84, [(1, 4)]) ]
-
-/-- ISO-IR 165 (GB 2312 with GB 6345.1 and GB 8565.2): the 8444 cells in
-ITU-T T.52 8.3, with the total specified in 7.2.2. Row 11 cells 33 to 94
-are empty in that complete chart. Row 6 adds Greek final sigma at 6/57 and 22 background
-characters at 6/60 to 6/81; row 8 has the six special syllable characters
-8/27 to 8/32; rows 10 and 11 are the half-width characters; rows 12 to 15
-and 90 to 94 are the added Chinese characters (row 14 ends at 92); rows 88
-and 89 are empty (its 1.12). -/
-def ir165Rows : RowTable :=
-  [ (1, 1, [(1, 94)]),
-    (2, 2, [(17, 66), (69, 78), (81, 92)]),
-    (3, 3, [(1, 94)]),
-    (4, 4, [(1, 83)]),
-    (5, 5, [(1, 86)]),
-    (6, 6, [(1, 24), (33, 57), (60, 81)]),
-    (7, 7, [(1, 33), (49, 81)]),
-    (8, 8, [(1, 32), (37, 73)]),
-    (9, 9, [(4, 79)]),
-    (10, 10, [(1, 94)]),
-    (11, 11, [(1, 32)]),
-    (12, 13, [(1, 94)]),
-    (14, 14, [(1, 92)]),
-    (15, 54, [(1, 94)]),
-    (55, 55, [(1, 89)]),
-    (56, 87, [(1, 94)]),
-    (90, 94, [(1, 94)]) ]
-
-/-- The size of each graphic set of X.680 Table 8 for TeletexString (the TYPE
-of each ISO-IR entry). -/
-def teletexGraphicSet : Nat → Option SetSize
-  | 6 => some .s94
-  | 102 => some .s94
-  | 103 => some .s94
-  | 150 => some .s94
-  | 126 => some .s96
-  | 144 => some .s96
-  | 153 => some .s96
-  | 156 => some .s96
-  | 164 => some .s96
-  | 87 => some .s94x94
-  | 165 => some .s94x94
-  | 168 => some .s94x94
-  | _ => none
-
-/-- A 94×94 cell: two octet values 0x21 to 0x7E, row and cell 1 to 94. -/
-def cell94x94 (t : RowTable) (r c : Nat) : Bool :=
-  inRange 0x21 0x7E r && inRange 0x21 0x7E c && t.has (r - 0x20) (c - 0x20)
-
-/-- The cells that are characters, from each ISO-IR entry's code table:
-cells marked "This position shall not be used" (crossed in the table) are
-not characters. Cells are column/row values; a 94 set uses 2/1 to 7/14, a 96
-set 2/0 to 7/15. -/
-def teletexCellAssigned : Nat → List Nat → Bool
-  -- ISO-IR 6 (ASCII graphics): all 94.
-  | 6, [p] => inRange 0x21 0x7E p
-  -- ISO-IR 102 (T.61 primary set), 88: not 5/12, 5/14, 6/0, 7/11, 7/13, 7/14.
-  | 102, [p] => inRange 0x21 0x7E p && !([0x5C, 0x5E, 0x60, 0x7B, 0x7D, 0x7E].contains p)
-  -- ISO-IR 103 (T.61 supplementary set), 67: not 2/9, 2/10, 2/12 to 2/15,
-  -- 3/9, 3/10, 4/0, 4/9, column 5, 6/5.
-  | 103, [p] =>
-    inRange 0x21 0x7E p && !inRange 0x50 0x5F p &&
-      !([0x29, 0x2A, 0x2C, 0x2D, 0x2E, 0x2F, 0x39, 0x3A, 0x40, 0x49, 0x65].contains p)
-  -- ISO-IR 150 (Greek primary set): not 5/2, 5/10, 6/0, 7/10.
-  | 150, [p] => inRange 0x21 0x7E p && !([0x52, 0x5A, 0x60, 0x7A].contains p)
-  -- ISO-IR 126 (Latin/Greek right-hand part), 90: not 2/4, 2/5, 2/10, 2/14,
-  -- 5/2, 7/15.
-  | 126, [p] => inRange 0x20 0x7F p && !([0x24, 0x25, 0x2A, 0x2E, 0x52, 0x7F].contains p)
-  -- ISO-IR 144 (Latin/Cyrillic right-hand part): every cell of its table and
-  -- listing names a character.
-  | 144, [p] => inRange 0x20 0x7F p
-  -- ISO-IR 153 (basic Cyrillic), 68: 2/0, 2/1, 2/13, columns 3 to 6, 7/1.
-  | 153, [p] => p == 0x20 || p == 0x21 || p == 0x2D || inRange 0x30 0x6F p || p == 0x71
-  -- ISO-IR 156 (ISO/IEC 6937 supplementary set): not 2/4, 2/6, 4/0, 4/9,
-  -- 4/12, 5/8 to 5/11, 6/5 (its listing; the entry's description says 87
-  -- characters, while its table and listing name 86).
-  | 156, [p] =>
-    inRange 0x20 0x7F p && !inRange 0x58 0x5B p &&
-      !([0x24, 0x26, 0x40, 0x49, 0x4C, 0x65].contains p)
-  -- ISO-IR 164 (Hebrew supplementary set), 27: 6/0 to 7/10.
-  | 164, [p] => inRange 0x60 0x7A p
-  | 87, [r, c] => cell94x94 jis87Rows r c
-  | 165, [r, c] => cell94x94 ir165Rows r c
-  | 168, [r, c] => cell94x94 jis168Rows r c
-  | _, _ => false
-
-/-- The designating escape sequences of the graphic sets, as the octets after
-ESC, with the element they designate (0 to 3 for G0 to G3) and the
-registration, exactly as each ISO-IR entry lists them. -/
-def teletexDesignations : List (List Nat × Nat × Nat) :=
-  [ ([0x28, 0x42], 0, 6), ([0x29, 0x42], 1, 6),
-    ([0x24, 0x42], 0, 87), ([0x24, 0x29, 0x42], 1, 87),
-    ([0x24, 0x2A, 0x42], 2, 87), ([0x24, 0x2B, 0x42], 3, 87),
-    ([0x28, 0x75], 0, 102), ([0x29, 0x75], 1, 102), ([0x2A, 0x75], 2, 102), ([0x2B, 0x75], 3, 102),
-    ([0x28, 0x76], 0, 103), ([0x29, 0x76], 1, 103), ([0x2A, 0x76], 2, 103), ([0x2B, 0x76], 3, 103),
-    ([0x2D, 0x46], 1, 126), ([0x2E, 0x46], 2, 126), ([0x2F, 0x46], 3, 126),
-    ([0x2D, 0x4C], 1, 144), ([0x2E, 0x4C], 2, 144), ([0x2F, 0x4C], 3, 144),
-    ([0x28, 0x21, 0x40], 0, 150), ([0x29, 0x21, 0x40], 1, 150),
-    ([0x2A, 0x21, 0x40], 2, 150), ([0x2B, 0x21, 0x40], 3, 150),
-    ([0x2D, 0x4F], 1, 153), ([0x2E, 0x4F], 2, 153), ([0x2F, 0x4F], 3, 153),
-    ([0x2D, 0x52], 1, 156), ([0x2E, 0x52], 2, 156), ([0x2F, 0x52], 3, 156),
-    ([0x2D, 0x53], 1, 164), ([0x2E, 0x53], 2, 164), ([0x2F, 0x53], 3, 164),
-    ([0x24, 0x28, 0x45], 0, 165), ([0x24, 0x29, 0x45], 1, 165),
-    ([0x24, 0x2A, 0x45], 2, 165), ([0x24, 0x2B, 0x45], 3, 165),
-    ([0x26, 0x40, 0x1B, 0x24, 0x42], 0, 168), ([0x26, 0x40, 0x1B, 0x24, 0x29, 0x42], 1, 168),
-    ([0x26, 0x40, 0x1B, 0x24, 0x2A, 0x42], 2, 168), ([0x26, 0x40, 0x1B, 0x24, 0x2B, 0x42], 3, 168) ]
-
-/-- The control set designations, ESC 2/1 4/5 (106 as C0) and ESC 2/2 4/8
-(107 as C1). They are the only control sets of X.680 Table 8, so these
-designate again the sets already in place, and X.690 11.4 keeps them out of
-every DER coding (`teletexDerCoding` never emits them). -/
-def teletexControlDesignations : List (List Nat) := [[0x21, 0x45], [0x22, 0x48]]
-
-/-- The single-shift area (ECMA-35 8.4). -/
-inductive SsArea where
-  | gl
-  | gr
-  deriving DecidableEq, Repr
-
-/-- The cell an octet in the single-shift area denotes for a set of size
-`sz` (ECMA-35 8.4: 2/1 to 7/14 or 10/1 to 15/14 for 94 and 94×94 sets, 2/0
-to 7/15 or 10/0 to 15/15 for 96 sets). -/
-def ssCell (area : SsArea) (sz : SetSize) (b : Nat) : Option Nat :=
-  let lo := if sz == .s96 then 0x20 else 0x21
-  let hi := if sz == .s96 then 0x7F else 0x7E
-  match area with
-  | .gl => if inRange lo hi b then some b else none
-  | .gr => if inRange (lo + 0x80) (hi + 0x80) b then some (b - 0x80) else none
-
-/-- The code state while reading: the registrations designated as G0 to G3,
-and the element invoked in GL (0 or 1; LS0 and LS1 are the only locking
-shifts of registration 106). -/
-structure TeletexState where
-  g : List (Option Nat)
-  gl : Nat
-
-/-- X.690 8.23.5.2, Table 3: 102 as G0, invoked in GL. -/
-def TeletexState.initial : TeletexState := ⟨[some 102, none, none, none], 0⟩
-
-/-- The registration and size of the set designated as element `i`. -/
-def TeletexState.set? (st : TeletexState) (i : Nat) : Option (Nat × SetSize) :=
-  match st.g[i]? with
-  | some (some r) => (teletexGraphicSet r).map (fun sz => (r, sz))
-  | _ => none
-
-/-- Read TeletexString octets into characters, or `none` when they are not a
-valid coding. `fuel` bounds the steps; every step reads at least one octet,
-so `bs.length + 1` is always enough.
-* CL: the cells of registration 106 (BS 0/8, LF 0/10, FF 0/12, CR 0/13,
-  LS1 0/14, LS0 0/15, SS2 1/9, SUB 1/10, ESC 1/11, SS3 1/13); every other CL
-  octet is a cell 106 does not have.
-* CR: the cells of registration 107 (PLD 8/11, PLU 8/12, CSI 9/11). CSI
-  starts a control sequence (ECMA-48 5.4): parameter bytes 3/0 to 3/15,
-  intermediate bytes 2/0 to 2/15, final byte 4/0 to 7/14.
-* ESC starts one of the designations the registrations specify.
-* GL: the set invoked there. With a 94 or 94×94 set, 2/0 is SPACE and 7/15
-  is DELETE (ECMA-35 8.3.1); a 94×94 character takes two octets.
-* GR: only after SS2 or SS3 when GR is the single-shift area. -/
-def teletexParse (area : SsArea) : Nat → TeletexState → List Nat → Option (List TeletexElem)
-  | _, _, [] => some []
-  | 0, _, _ :: _ => none
-  | fuel + 1, st, b :: rest =>
-    if [0x08, 0x0A, 0x0C, 0x0D, 0x1A].contains b then
-      (teletexParse area fuel st rest).map (.control 106 b :: ·)
-    else if b == 0x0E then teletexParse area fuel { st with gl := 1 } rest
-    else if b == 0x0F then teletexParse area fuel { st with gl := 0 } rest
-    else if b == 0x19 || b == 0x1D then
-      match st.set? (if b == 0x19 then 2 else 3) with
-      | none => none
-      | some (r, sz) =>
-        let n := if sz == .s94x94 then 2 else 1
-        let cells := (rest.take n).filterMap (ssCell area sz)
-        if cells.length == n && teletexCellAssigned r cells then
-          (teletexParse area fuel st (rest.drop n)).map (.graphic r cells :: ·)
-        else none
-    else if b == 0x1B then
-      match teletexDesignations.find? (fun (s, _, _) => rest.take s.length == s) with
-      | some (s, i, r) => teletexParse area fuel { st with g := st.g.set i (some r) } (rest.drop s.length)
-      | none =>
-        match teletexControlDesignations.find? (fun s => rest.take s.length == s) with
-        | some s => teletexParse area fuel st (rest.drop s.length)
-        | none => none
-    else if b == 0x8B || b == 0x8C then
-      (teletexParse area fuel st rest).map (.control 107 b :: ·)
-    else if b == 0x9B then
-      let ps := rest.takeWhile (inRange 0x30 0x3F)
-      let r1 := rest.drop ps.length
-      let is := r1.takeWhile (inRange 0x20 0x2F)
-      match r1.drop is.length with
-      | f :: r2 =>
-        if teletexCsiSyntax ps is f then
-          (teletexParse area fuel st r2).map (.controlSequence ps is f :: ·)
-        else none
-      | [] => none
-    else if inRange 0x20 0x7F b then
-      match st.set? st.gl with
-      | none => none
-      | some (r, sz) =>
-        if sz != .s96 && b == 0x20 then (teletexParse area fuel st rest).map (.space :: ·)
-        else if sz != .s96 && b == 0x7F then (teletexParse area fuel st rest).map (.delete :: ·)
-        else if sz != .s94x94 then
-          if teletexCellAssigned r [b] then
-            (teletexParse area fuel st rest).map (.graphic r [b] :: ·)
-          else none
-        else
-          match rest with
-          | b2 :: r2 =>
-            if teletexCellAssigned r [b, b2] then
-              (teletexParse area fuel st r2).map (.graphic r [b, b2] :: ·)
-            else none
-          | [] => none
-    else none
-
-/-- The combinations of diacritical marks (ISO-IR 103 cells) and basic Latin
-letters that T.61 defines (Annex B, Figure B-1): each mark with the letters
-it takes in both cases, and the letters it takes in one case only (small g
-with acute, capital I with dot above, capital G with cedilla). -/
-def t61Combinations : List (Nat × String × List Nat) :=
-  [ (0x41, "aeiou", []),              -- grave accent
-    (0x42, "aceilnorsuyz", [0x67]),   -- acute accent
-    (0x43, "aceghijosuwy", []),       -- circumflex accent
-    (0x44, "ainou", []),              -- tilde
-    (0x45, "aeiou", []),              -- macron
-    (0x46, "agu", []),                -- breve
-    (0x47, "cegz", [0x49]),           -- dot above
-    (0x48, "aeiouy", []),             -- diaeresis or umlaut mark
-    (0x4A, "au", []),                 -- ring
-    (0x4B, "cklnrst", [0x47]),        -- cedilla
-    (0x4D, "ou", []),                 -- double acute accent
-    (0x4E, "aeiu", []),               -- ogonek
-    (0x4F, "cdelnrstz", []) ]         -- caron
-
-/-- Diacritical mark `d` combines with the letter at cell `l`. The pairs in
-T.61 Annex B also give the coded pairs of ISO/IEC 6937:1994 Table 4. In the
-latter, small g with cedilla retains its acute-mark coding (8.3 Note 11). -/
-def t61Combines (d l : Nat) : Bool :=
-  t61Combinations.any (fun (d', both, single) =>
-    d' == d &&
-      (let small := both.toList.map Char.toNat
-       small.contains l || (inRange 0x41 0x5A l && small.contains (l + 0x20)) || single.contains l))
-
-/-- The ISO-IR 103 cells that are non-spacing diacritical marks (its note 3:
-4/1 to 4/8, 4/10, 4/11, 4/13 to 4/15). ISO-IR 156 has the same mark cells
-(ISO/IEC 6937:1994 Tables 3 and 4). -/
-def t61Diacritic (p : Nat) : Bool :=
-  inRange 0x41 0x48 p || p == 0x4A || p == 0x4B || inRange 0x4D 0x4F p
-
-def TeletexElem.isControl : TeletexElem → Bool
-  | .control _ _ => true
-  | .controlSequence _ _ _ => true
-  | _ => false
-
-/-- ISO-IR 103 notes 3 and 4, with T.61 4.1.3.1:
-* a diacritical mark is used only with SPACE (b) and d)) or with a basic
-  Latin letter it combines with (Annex B), which comes next; the letter is a
-  primary set character, so of registration 102 or, by X.680 Table 8 Note 2,
-  of registration 6;
-* the non-spacing underline 4/12 is never used alone: a graphic character
-  or SPACE follows it, possibly after control functions (e)).
-ISO-IR 156 identifies ISO/IEC 6937 as its rules of use (ISO/IEC 2375:2003
-1.6). ISO/IEC 6937:1994 8.1, 8.3 and Table 4 require the same letter pairs,
-with a primary-set letter (registration 6, by 10.3). Its 8.3(b) permits only
-the other ten marks with SPACE: grave, circumflex and tilde use their
-single primary-set characters instead.
-Code extension functions (designations and shifts) are not characters and
-may come between. -/
-def T61Combining : List TeletexElem → Prop
-  | [] => True
-  | .graphic 103 [p] :: rest =>
-    (t61Diacritic p = true →
-      rest.head? = some .space ∨
-      ∃ r l tl, rest = .graphic r [l] :: tl ∧ (r = 6 ∨ r = 102) ∧ t61Combines p l = true) ∧
-    (p = 0x4C →
-      (rest.dropWhile TeletexElem.isControl).head? = some .space ∨
-      ∃ r cs tl, rest.dropWhile TeletexElem.isControl = .graphic r cs :: tl) ∧
-    T61Combining rest
-  | .graphic 156 [p] :: rest =>
-    (t61Diacritic p = true →
-      (p ≠ 0x41 ∧ p ≠ 0x43 ∧ p ≠ 0x44 ∧ rest.head? = some .space) ∨
-      ∃ l tl, rest = .graphic 6 [l] :: tl ∧ t61Combines p l = true) ∧
-    T61Combining rest
-  | _ :: rest => T61Combining rest
-
-/-! ### The DER coding of a TeletexString (X.690 11.4, 7.4)
-
-X.690 11.4 NOTE 2: each character is associated with one register entry, so
-a value (`TeletexElem` list) names the entry of every graphic character, and
-11.4 then leaves one coding:
-* A character whose entry is designated as some G element is coded with no
-  escape sequence. If that element is not in GL it is invoked (LS0 0/15 for
-  G0, LS1 0/14 for G1, ECMA-35 8.3.1).
-* A character whose entry is not designated is preceded by the entry's
-  escape sequence for the smallest numbered G element it has one for, then
-  by the locking shift that invokes that element, if it is not in GL. The
-  designation comes before the shift, as in the assumed sequences of Table 3
-  (ESC 2/8 7/5 LS0).
-Every entry of X.680 Table 8 has a G0 or a G1 sequence (the 94 and 94×94
-sets G0, the 96 sets G1), so G2 and G3 are never designated and no single
-shift occurs. Table 3 initially invokes only G0 through LS0: designation of
-G1 does not establish a GR shift status (ISO/IEC 2022 8.3.3). Invoking G1
-in GR would require LS1R, an escape sequence not specified by the defining
-registrations and therefore forbidden by X.690 8.23.5.1. Registration 106
-supplies LS1, which invokes G1 in GL. 106 and 107 are C0 and C1 from the start and no other control
-set is allowed, so no control set designation occurs. X.690 7.4 allows no
-alternative encoding, so nothing else occurs either: no escape sequence or
-shift a character does not need, none at the end, and no shift that invokes
-the element already in GL. -/
-
-/-- The element (0 to 3) where registration `r` is designated, if any. -/
-def TeletexState.find? (st : TeletexState) (r : Nat) : Option Nat :=
-  [0, 1, 2, 3].find? (fun i => st.g[i]? == some (some r))
-
-/-- X.690 11.4: the escape sequence (octets after ESC) that designates
-registration `r` into the smallest numbered G element for which its entry
-has one, and that element. -/
-def teletexLowestDesignation (r : Nat) : Option (List Nat × Nat) :=
-  [0, 1, 2, 3].findSome? (fun i =>
-    (teletexDesignations.find? (fun (_, j, r') => j == i && r' == r)).map (fun (s, _, _) => (s, i)))
-
-/-- Invoke element `i` in GL: nothing when it is there already, else LS0
-(0/15) for G0 or LS1 (0/14) for G1 (ECMA-35 8.3.1; the only locking shifts of
-registration 106). -/
-def TeletexState.invoke (st : TeletexState) (i : Nat) : Option (List Nat × TeletexState) :=
-  if st.gl == i then some ([], st)
-  else if i == 0 then some ([0x0F], { st with gl := 0 })
-  else if i == 1 then some ([0x0E], { st with gl := 1 })
-  else none
-
-/-- SPACE 2/0 or DELETE 7/15 (`b`): coded in GL while a 94 or 94×94 set is
-there (ECMA-35 8.3.1). While a 96 set is in GL, where 2/0 and 7/15 are its
-own characters, G0 (always a 94 or 94×94 set) is invoked first. -/
-def teletexSpaceDelete (st : TeletexState) (b : Nat) : Option (List Nat × TeletexState) :=
-  match st.set? st.gl with
-  | some (_, sz) =>
-    if sz != .s96 then some ([b], st)
-    else (st.invoke 0).map (fun (pre, st') => (pre ++ [b], st'))
-  | none => none
-
-/-- The DER octets for one element in state `st`, and the state after. -/
-def teletexDerStep (st : TeletexState) : TeletexElem → Option (List Nat × TeletexState)
-  | .space => teletexSpaceDelete st 0x20
-  | .delete => teletexSpaceDelete st 0x7F
-  | .graphic r cells =>
-    match st.find? r with
-    | some i => (st.invoke i).map (fun (pre, st') => (pre ++ cells, st'))
-    | none =>
-      match teletexLowestDesignation r with
-      | none => none
-      | some (s, i) =>
-        let st1 : TeletexState := { st with g := st.g.set i (some r) }
-        (st1.invoke i).map (fun (pre, st') => (0x1B :: s ++ pre ++ cells, st'))
-  -- 106 is C0 and 107 is C1 throughout: the control is its own octet.
-  | .control r b => if r == 106 || r == 107 then some ([b], st) else none
-  -- CSI 9/11, then the sequence (ECMA-48 5.4).
-  | .controlSequence ps is f => some (0x9B :: ps ++ is ++ [f], st)
-
-/-- The one DER coding of the elements `es` from state `st` (X.690 11.4,
-7.4). -/
-def teletexDerCoding : TeletexState → List TeletexElem → Option (List Nat)
-  | _, [] => some []
-  | st, e :: rest =>
-    match teletexDerStep st e with
-    | none => none
-    | some (out, st') => (teletexDerCoding st' rest).map (out ++ ·)
-
-/-- TeletexString contents `c` code the characters `chars` in DER:
+/-- TeletexString contents `c` code the characters `chars` in DER
+(`Charsets.Iso2022.Der`):
 * they read as a valid coding of `chars` from the initial state of Table 3
-  (X.690 8.23.5). The DER coding has no single shift, so the single-shift
-  area plays no part; GL is used;
+  (X.690 8.23.5);
 * `chars` meet the T.61 and ISO/IEC 6937 combination rules referenced by
   ISO-IR 103 and 156;
-* `c` is exactly the coding X.690 11.4 and 7.4 leave (`teletexDerCoding`).
--/
-def TeletexContent (c : Bytes) (chars : List TeletexElem) : Prop :=
-  teletexParse .gl (c.length + 1) TeletexState.initial (c.map UInt8.toNat) = some chars ∧
-    T61Combining chars ∧
-    teletexDerCoding TeletexState.initial chars = some (c.map UInt8.toNat)
+* `c` is exactly the coding X.690 11.4 and 7.4 leave. -/
+def TeletexContent (c : Bytes) (chars : List Charsets.Iso2022.Elem) : Prop :=
+  Charsets.Iso2022.Der Charsets.Iso2022.held Charsets.Iso2022.teletex (c.map UInt8.toNat) chars
 
 /-- Two decimal digits as characters. -/
 def digits2 (n : Nat) : List Nat := [0x30 + n / 10 % 10, 0x30 + n % 10]
@@ -1661,7 +1066,10 @@ def PrimError : PrimKind → Bytes → Error → Prop
 /-- The SIZE constraint of a schema holds for a value (X.680 51.5.4: bits,
 octets, characters). For a BIT STRING with named bits the constraint is
 checked on the value the decoder delivers, not on the transmitted bits; see
-`Enc.namedBits`. -/
+`Enc.namedBits`. A control function with parameters in a TeletexString is
+one character, whatever its parameter string (51.5.4 NOTE; ISO/IEC 6429
+4.2.24), so values that are the same (`SameValue.teletex`) have the same
+size. -/
 def Schema.SizeOk : Schema → Value → Prop
   | .bitString _ sz, .bitString bits => sz.Contains bits.length
   | .octetString sz, .octetString o => sz.Contains o.length
@@ -1755,8 +1163,11 @@ The sender's `Encodes` relation closes those opaque tails recursively.
 For fully assigned values DER permits no alternative encoding (X.690 7.4).
 Several `Value` terms can denote one abstract value
 (`SameValue`): SET OF items in any order (X.690 8.12.3), a named-bit BIT
-STRING with any number of trailing 0 bits (X.680 22.7), and a DEFAULT
-component given as any of its default's terms. -/
+STRING with any number of trailing 0 bits (X.680 22.7), a DEFAULT
+component given as any of its default's terms, and a TeletexString whose
+control functions are spelled in different ways (ISO/IEC 6429 5.4.2). For
+the last, each term has its own encoding; see "Control functions with
+parameters in a TeletexString" at the top of this file. -/
 
 mutual
 
@@ -1768,6 +1179,10 @@ abstract value when:
   trailing 0 bits (X.680 22.7);
 * they are SET OF values whose items match in some order (X.690 8.12.3: the
   order of SET OF items carries no meaning);
+* they are TeletexString values with the same characters in the same order,
+  where control sequences that represent one control function with the
+  same parameter values are the same character (X.680 3.8.2; ISO/IEC 6429
+  4.2.24, 5.4.2; `Charsets.Iso2022.SameString`);
 * their parts are the same, component by component (including a DEFAULT
   component, which always has a value). -/
 inductive SameValue : Schema → Value → Value → Prop where
@@ -1775,6 +1190,9 @@ inductive SameValue : Schema → Value → Value → Prop where
   | namedBits {sz : SizeRange} {b : List Bool} {i j : Nat} :
       SameValue (.bitString true sz) (.bitString (b ++ List.replicate i false))
         (.bitString (b ++ List.replicate j false))
+  | teletex {sz : SizeRange} {a b : List Charsets.Iso2022.Elem} :
+      Charsets.Iso2022.SameString a b →
+      SameValue (.string .teletex sz) (.teletex a) (.teletex b)
   | sequence {fs : List (Schema × Presence)} {ext : Bool} {vs ws : List (Option Value)}
       {xs : List Node} :
       SameFields fs vs ws → SameValue (.sequence fs ext) (.sequence vs xs) (.sequence ws xs)
@@ -2278,14 +1696,6 @@ def EncoderCorrect (enc : Schema → Value → Option Bytes) : Prop :=
 
 /-! ## Boundary examples -/
 
-/-- UCS permits high-bit CSI aliases that Teletex coding excludes. -/
-example : teletexCsiSyntax [0xB0] [0xA0] 0xCB = false ∧
-    csiSyntax [0xB0] [0xA0] 0xCB = true := by decide
-
-/-- T.61 excludes a leading zero even when the parameter value is valid. -/
-example : teletexCsiSyntax [0x30, 0x30] [0x20] 0x4B = false ∧
-    csiSyntax [0x30, 0x30] [0x20] 0x4B = true := by decide
-
 /-- An extensible type can be encoded when all its emitted fields are known. -/
 example : Encodes (.sequence [] true) (.sequence [] []) [0x30, 0] := by
   refine ⟨.cons (Tag.univ 16) [], ?_, ?_, rfl⟩
@@ -2349,6 +1759,30 @@ example : ¬ WellFormed (.tagged (Tag.univ 0) .implicit .integer) := by
   cases h with
   | prim hk _ => simp [Schema.primKind] at hk
   | tagged _ ht _ => exact ht rfl
+
+/-- T.61 3.3.3.4: SHS without a parameter value (`9B 20 4B`) and with
+parameter value 0 (`9B 30 20 4B`) are the same TeletexString value, of SIZE
+1, and each is a DER encoding. No clause of X.690, X.680, ISO/IEC 6429 or
+T.61 leaves only one of them. -/
+theorem teletex_spellings_encode :
+    let s := Schema.string .teletex ⟨1, some 1⟩
+    let omitted := Value.teletex [.controlSequence 107 [] [0x20] 0x4B]
+    let written := Value.teletex [.controlSequence 107 [0x30] [0x20] 0x4B]
+    SameValue s omitted written ∧
+      Encodes s omitted [0x14, 3, 0x9B, 0x20, 0x4B] ∧
+      Encodes s written [0x14, 4, 0x9B, 0x30, 0x20, 0x4B] := by
+  have h := Charsets.Iso2022.teletex_shs_spellings
+  refine ⟨SameValue.teletex h.2.2.1, ?_, ?_⟩
+  · refine ⟨.prim (Tag.univ 20) [0x9B, 0x20, 0x4B], ?_, ?_, rfl⟩
+    · simp only [Schema.closed]
+      exact Enc.prim (k := .string .teletex) rfl (by simp [Schema.IsNamedBits])
+        ⟨_, h.1, rfl⟩ (by simp [Schema.SizeOk, SizeRange.Contains]) (by simp [Schema.ValueOk])
+    · exact LengthsOk.prim (by simp [LengthEncodable, base256])
+  · refine ⟨.prim (Tag.univ 20) [0x9B, 0x30, 0x20, 0x4B], ?_, ?_, rfl⟩
+    · simp only [Schema.closed]
+      exact Enc.prim (k := .string .teletex) rfl (by simp [Schema.IsNamedBits])
+        ⟨_, h.2.1, rfl⟩ (by simp [Schema.SizeOk, SizeRange.Contains]) (by simp [Schema.ValueOk])
+    · exact LengthsOk.prim (by simp [LengthEncodable, base256])
 
 /-- A reversed SIZE range has no legal subtype declaration. -/
 example : ¬ SizeRange.Nonempty ⟨2, some 1⟩ := by
