@@ -1595,3 +1595,141 @@ fn a_many_connection_grant_stays_and_a_refused_request_grants_nothing() -> Resul
     assert!(refused.recipient == 9 && refused.reason == PROHIBITED);
     Ok(())
 }
+
+#[test]
+fn an_exit_status_follows_queued_data_and_precedes_eof_and_close() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (id, _) = open(&mut server, &mut peer, 4, 64)?;
+    command(&mut server, data_command(id, b"out")?)?;
+    command(
+        &mut server,
+        Command::ExitStatus {
+            channel: id,
+            status: 3,
+        },
+    )?;
+    command(&mut server, Command::Eof { channel: id })?;
+    command(&mut server, Command::Close { channel: id })?;
+    assert!(matches!(
+        message(&mut server, &mut peer)?.2,
+        channel::Message::Data(_)
+    ));
+    let channel::Message::ChannelRequest(exit) = message(&mut server, &mut peer)?.2 else {
+        return Err(Error::State);
+    };
+    assert!(exit.recipient == 4 && exit.request.head.want_reply.value == 0);
+    assert!(matches!(
+        exit.request.request,
+        channel::SessionRequest::ExitStatus(channel::ExitStatus { status: 3 })
+    ));
+    assert!(matches!(
+        message(&mut server, &mut peer)?.2,
+        channel::Message::Eof(_)
+    ));
+    assert!(matches!(
+        message(&mut server, &mut peer)?.2,
+        channel::Message::Close(_)
+    ));
+    Ok(())
+}
+
+fn exit_signal_command(id: u32, signal: &[u8]) -> Result<Command<Vec<u8>>, Error> {
+    Ok(Command::ExitSignal {
+        channel: id,
+        signal: piece(signal)?,
+        core_dumped: true,
+        message: piece("terminated π".as_bytes())?,
+        language: piece(b"en")?,
+    })
+}
+
+#[test]
+fn an_exit_signal_carries_its_fields_and_ends_the_channel_output() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (id, _) = open(&mut server, &mut peer, 4, 64)?;
+    command(&mut server, exit_signal_command(id, b"TERM")?)?;
+    let (bytes, payload, sent) = message(&mut server, &mut peer)?;
+    let channel::Message::ChannelRequest(channel::ChannelRequest {
+        request:
+            channel::Request {
+                request: channel::SessionRequest::ExitSignal(exit),
+                ..
+            },
+        ..
+    }) = sent
+    else {
+        return Err(Error::State);
+    };
+    assert!(field(&bytes, payload, exit.signal)? == b"TERM" && exit.core_dumped.value != 0);
+    assert!(field(&bytes, payload, exit.message)? == "terminated π".as_bytes());
+    assert!(field(&bytes, payload, exit.language)? == b"en");
+    // One exit per channel.
+    command(
+        &mut server,
+        Command::ExitStatus {
+            channel: id,
+            status: 0,
+        },
+    )?;
+    assert!(Source::<u8>::next(&mut server).is_none());
+    // The program has ended: a later write closes the channel.
+    command(&mut server, data_command(id, b"late")?)?;
+    assert!(matches!(
+        message(&mut server, &mut peer)?.2,
+        channel::Message::Close(_)
+    ));
+    assert!(matches!(server.state(), State::Connection));
+    Ok(())
+}
+
+#[test]
+fn an_exit_signal_name_outside_the_rfc_closes_only_its_channel() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (id, _) = open(&mut server, &mut peer, 4, 64)?;
+    let (other, _) = open(&mut server, &mut peer, 5, 64)?;
+    command(&mut server, exit_signal_command(id, b"SIGTERM")?)?;
+    let channel::Message::Close(closed) = message(&mut server, &mut peer)?.2 else {
+        return Err(Error::State);
+    };
+    assert!(closed.recipient == 4);
+    assert!(server.channel(other).is_some());
+    assert!(matches!(server.state(), State::Connection));
+    Ok(())
+}
+
+#[test]
+fn exit_notices_from_the_peer_are_reported_without_a_decision() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (id, _) = open(&mut server, &mut peer, 4, 64)?;
+    peer.send::<channel::Message, _, 2>(
+        &mut server,
+        &channel::Message::ChannelRequest(channel::ChannelRequest {
+            recipient: id,
+            request: channel::Request {
+                head: channel::RequestHead {
+                    want_reply: wire::Boolean { value: 0 },
+                },
+                request: channel::SessionRequest::ExitStatus(channel::ExitStatus { status: 7 }),
+            },
+        }),
+        &[],
+    )?;
+    assert!(matches!(
+        event(&mut server)?,
+        Event::Notice {
+            channel,
+            request: channel::SessionRequest::ExitStatus(channel::ExitStatus { status: 7 })
+        } if channel == id
+    ));
+    // No answer is owed: the deadline passes without closing the channel,
+    // and nothing is sent.
+    let mut empty = FromIter(core::iter::empty::<Command<Vec<u8>>>());
+    server.step(Time(1_000), &mut empty);
+    assert!(Source::<u8>::next(&mut server).is_none());
+    assert!(server.channel(id).is_some());
+    // The notice left the decision table.
+    let first = request(&mut server, &mut peer, id)?;
+    let second = request(&mut server, &mut peer, id)?;
+    assert!(second > first);
+    Ok(())
+}

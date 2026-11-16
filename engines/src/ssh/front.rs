@@ -569,6 +569,39 @@ where
             let buffer = self.sending.get_mut(index).ok_or(Error::Channel)?;
             shift(buffer, count, slot.outgoing)?;
             self.channel_signal(index, ChannelSignal::SentData(count))?;
+        } else if slot.exit != Exit::None {
+            // RFC 4254 section 6.10: after the data, before EOF and CLOSE.
+            let bytes = *self.exits.get(index).ok_or(Error::Channel)?;
+            let request = match slot.exit {
+                Exit::Status(status) => {
+                    channel::SessionRequest::ExitStatus(channel::ExitStatus { status })
+                }
+                Exit::Signal {
+                    core_dumped,
+                    signal,
+                    message,
+                    language,
+                } => channel::SessionRequest::ExitSignal(exit_signal(
+                    core_dumped,
+                    signal,
+                    message,
+                    language,
+                )?),
+                Exit::None => return Err(Error::State),
+            };
+            self.encode::<channel::Message>(
+                &channel::Message::ChannelRequest(channel::ChannelRequest {
+                    recipient: slot.peer,
+                    request: channel::Request {
+                        head: channel::RequestHead {
+                            want_reply: wire::Boolean { value: 0 },
+                        },
+                        request,
+                    },
+                }),
+                &bytes,
+            )?;
+            self.channel_signal(index, ChannelSignal::SentExit)?;
         } else if slot.emit_eof {
             self.encode::<channel::Message>(
                 &channel::Message::Eof(channel::Channel {
