@@ -92,75 +92,69 @@ fn answer(kind: u16, bytes: &[u8]) -> Option<Address> {
     }
 }
 
-pub(crate) fn parse<B: AsRef<[u8]>>(piece: Piece<B>) -> Result<Message, Failure> {
+fn read_event<P: Parse, B: AsRef<[u8]>>(
+    parser: &mut P,
+    piece: &mut Piece<B>,
+) -> Result<fictionet_codec::Fed<P::Out>, Failure> {
+    parser.step(Time(0), piece);
+    match parser.next() {
+        Some(Ok(event)) => Ok(event),
+        _ => Err(Failure::Message),
+    }
+}
+
+pub(crate) fn parse<B: AsRef<[u8]>>(mut piece: Piece<B>) -> Result<Message, Failure> {
     if piece.start() != 0 || piece.len() > 512 {
         return Err(Failure::Message);
     }
-    read_message(wire::Message::parser(), piece)
-}
-
-fn read_message<P: Parse<Out = WireEvent>, B: AsRef<[u8]>>(
-    mut parser: P,
-    mut piece: Piece<B>,
-) -> Result<Message, Failure> {
-    let mut header = None;
-    let mut question = None;
+    let mut parser = wire::Message::parser();
+    let first = read_event(&mut parser, &mut piece)?;
+    if first.is_last() {
+        return Err(Failure::Message);
+    }
+    let WireEvent::Header(header) = first.found() else {
+        return Err(Failure::Message);
+    };
+    if header.questions != 1 || header.flags & 0x7800 != 0 {
+        return Err(Failure::Message);
+    }
+    let question = read_event(&mut parser, &mut piece)?;
+    let mut complete = question.is_last();
+    let WireEvent::Question(question) = question.found() else {
+        return Err(Failure::Message);
+    };
+    if question.class != 1 {
+        return Err(Failure::Message);
+    }
+    let name = Name::read(question.name, piece.buffer().as_ref()).or(Err(Failure::Message))?;
+    let kind = question.kind;
     let mut address = None;
-    let mut complete = false;
-    let mut valid = true;
-    let mut running = true;
-    while running {
-        parser.step(Time(0), &mut piece);
-        match parser.next() {
-            Some(Ok(event)) => {
-                complete = event.is_last();
-                let bytes = piece.buffer().as_ref();
-                match event.found() {
-                    WireEvent::Header(value) => {
-                        valid = value.questions == 1 && value.flags & 0x7800 == 0;
-                        header = Some(value);
-                    }
-                    WireEvent::Question(value) => match Name::read(value.name, bytes) {
-                        Ok(name) if value.class == 1 => question = Some((name, value.kind)),
-                        _ => valid = false,
-                    },
-                    WireEvent::Record(Section::Answer, value) => {
-                        if let (Some((name, kind)), Ok(owner)) =
-                            (question, Name::read(value.name, bytes))
-                            && owner == name
-                            && value.kind == kind
-                            && value.class == 1
-                        {
-                            if let Some(data) = value.data.of(bytes)
-                                && let Some(found) = answer(kind, data)
-                            {
-                                address = Some(found);
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-                running = valid && !complete;
-            }
-            _ => {
-                valid = false;
-                running = false;
+    while !complete {
+        let event = read_event(&mut parser, &mut piece)?;
+        complete = event.is_last();
+        if let WireEvent::Record(Section::Answer, record) = event.found() {
+            let bytes = piece.buffer().as_ref();
+            if let Ok(owner) = Name::read(record.name, bytes)
+                && owner == name
+                && record.kind == kind
+                && record.class == 1
+                && let Some(data) = record.data.of(bytes)
+                && let Some(found) = answer(kind, data)
+            {
+                address = Some(found);
             }
         }
     }
-    if !valid || !complete || !piece.is_empty() || parser.end().is_err() {
+    if !piece.is_empty() || parser.end().is_err() {
         return Err(Failure::Message);
     }
-    match (header, question) {
-        (Some(header), Some((name, kind))) => Ok(Message {
-            id: header.id,
-            flags: header.flags,
-            name,
-            kind,
-            address,
-        }),
-        _ => Err(Failure::Message),
-    }
+    Ok(Message {
+        id: header.id,
+        flags: header.flags,
+        name,
+        kind,
+        address,
+    })
 }
 
 fn write(out: &mut [u8], at: usize, bytes: &[u8]) -> Result<usize, Failure> {
