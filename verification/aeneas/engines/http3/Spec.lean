@@ -971,6 +971,10 @@ theorem decoder_unique (c : Connection) (id : Nat) (s : Stream)
 theorem no_encoder_instruction (i : Instruction) :
     encoderInstruction i = .error .qpackEncoder := rfl
 
+theorem zero_capacity_is_an_encoder_instruction :
+    encoderInstruction (.setCapacity 0) = .error .qpackEncoder :=
+  no_encoder_instruction _
+
 /- RFC 9204 sections 4.4.1 through 4.4.3: accepted decoder feedback has
    to be cancellation, never acknowledgment of nonexistent dynamic entries. -/
 theorem decoder_only_cancellation (i : Instruction) (h : decoderInstruction i = .ok ()) :

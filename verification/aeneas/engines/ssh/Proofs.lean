@@ -7,6 +7,12 @@ open Aeneas Aeneas.Std Result
 
 namespace SshProofs
 
+theorem extension_signal_has_one_complete_domain (name : String)
+    (valid : SshSpec.SignalName name) (extension : name ∉ SshSpec.signalNames) :
+    ∃ pre domain : List Char, name.toList = pre ++ '@' :: domain ∧
+      '@' ∉ pre ∧ '@' ∉ domain ∧ domain ≠ [] ∧ pre ≠ [] := by
+  exact valid.2.2.resolve_left extension
+
 def phase : fictionet_engines.ssh.state.State → SshSpec.Phase
   | .Version => .version
   | .Algorithms => .algorithms
@@ -206,11 +212,11 @@ theorem delivered_data_requires_read_credit (before after : SshSpec.Channel)
   omega
 
 theorem a_decision_has_only_one_answer (before middle after : SshSpec.State)
-    (password : Bool) (id : Nat) (first second : Bool) (o₁ a₁ o₂ a₂)
-    (one : SshSpec.Step before (.decision password id first) middle o₁ a₁)
-    (two : SshSpec.Step middle (.decision password id second) after o₂ a₂) :
+    (kind : SshSpec.Decision) (id port : Nat) (first second : Bool) (o₁ a₁ o₂ a₂)
+    (one : SshSpec.Step before (.decision kind id first port) middle o₁ a₁)
+    (two : SshSpec.Step middle (.decision kind id second port) after o₂ a₂) :
     after = middle := by
-  generalize hi : SshSpec.Input.decision password id second = input at two
+  generalize hi : SshSpec.Input.decision kind id second port = input at two
   cases one <;> cases two <;> simp_all
   case decision.decision =>
     rename_i hp hq hr ha ht ho
@@ -221,7 +227,7 @@ theorem a_decision_has_only_one_answer (before middle after : SshSpec.State)
       cases impossible
     · exact (h (congrArg SshSpec.Pending.id equal)).elim
   case staleDecision.decision =>
-    rename_i q password₂ accepted₂ stale hp hq hr ha ht ho
+    rename_i q kind₂ accepted₂ port₂ stale hp hq hr ha ht ho
     have bad := stale q hq rfl
     rcases bad with bad | bad | bad | bad
     · exact (bad ho).elim
@@ -230,33 +236,33 @@ theorem a_decision_has_only_one_answer (before middle after : SshSpec.State)
     · omega
 
 theorem a_late_answer_does_nothing (before after : SshSpec.State)
-    (password : Bool) (id : Nat) (accepted : Bool) (outputs deliveries)
+    (kind : SshSpec.Decision) (id port : Nat) (accepted : Bool) (outputs deliveries)
     (late : ∀ q ∈ before.pending, q.id = id → q.deadline ≤ before.now)
-    (step : SshSpec.Step before (.decision password id accepted) after outputs deliveries) :
+    (step : SshSpec.Step before (.decision kind id accepted port) after outputs deliveries) :
     after = before := by
   cases step <;> simp_all
   have bound := late _ (by assumption) rfl
   omega
 
 theorem a_dead_name_does_nothing (before after : SshSpec.State)
-    (password : Bool) (id : Nat) (accepted : Bool) (outputs deliveries)
+    (kind : SshSpec.Decision) (id port : Nat) (accepted : Bool) (outputs deliveries)
     (dead : ∀ q ∈ before.pending, q.id ≠ id)
-    (step : SshSpec.Step before (.decision password id accepted) after outputs deliveries) :
+    (step : SshSpec.Step before (.decision kind id accepted port) after outputs deliveries) :
     after = before := by
   cases step <;> simp_all
   have impossible := dead _ (by assumption)
   exact (impossible rfl).elim
 
 theorem a_wrong_answer_kind_does_nothing (before after : SshSpec.State)
-    (password : Bool) (id : Nat) (accepted : Bool) (outputs deliveries)
-    (wrong : ∀ q ∈ before.pending, q.id = id → q.owner.isNone ≠ password)
-    (step : SshSpec.Step before (.decision password id accepted) after outputs deliveries) :
+    (kind : SshSpec.Decision) (id port : Nat) (accepted : Bool) (outputs deliveries)
+    (wrong : ∀ q ∈ before.pending, q.id = id → q.question.decision ≠ kind)
+    (step : SshSpec.Step before (.decision kind id accepted port) after outputs deliveries) :
     after = before := by
   cases step <;> simp_all
 
 theorem decisions_do_not_grow_the_table (before after : SshSpec.State)
-    (password : Bool) (id : Nat) (accepted : Bool) (outputs deliveries)
-    (step : SshSpec.Step before (.decision password id accepted) after outputs deliveries) :
+    (kind : SshSpec.Decision) (id port : Nat) (accepted : Bool) (outputs deliveries)
+    (step : SshSpec.Step before (.decision kind id accepted port) after outputs deliveries) :
     after.pending.length = before.pending.length := by
   cases step <;> simp
 
@@ -265,16 +271,17 @@ theorem timeouts_do_not_grow_the_table (now : Nat) (before : SshSpec.State) :
   unfold SshSpec.tickState
   split
   · simp [SshSpec.terminated]
-  · exact List.length_filter_le _ _
+  · simpa only [List.length_map] using List.length_filter_le
+      (fun q => !SshSpec.ownerExpired before.pending now q.owner) before.pending
 
 theorem open_uses_a_fresh_name (before after : SshSpec.State) (c old : SshSpec.Channel)
-    (peer window packet : Nat) (outputs deliveries)
+    (kind : SshSpec.OpenKind) (peer window packet bytes : Nat) (outputs deliveries)
     (valid : SshSpec.Invariant before) (member : old ∈ before.channels)
     (created : c ∈ after.channels) (fresh : c ∉ before.channels)
-    (step : SshSpec.Step before (.«open» true peer window packet) after outputs deliveries) :
+    (step : SshSpec.Step before (.«open» kind peer window packet bytes) after outputs deliveries) :
     old.localId < c.localId ∧ c.localId < after.nextChannel := by
   cases step <;> simp_all [SshSpec.openedChannel]
-  have bound := valid.2.2.2.2.2.1 old member
+  have bound := (valid.2.2.2.2.2.2.1 old member).2
   omega
 
 end SshProofs

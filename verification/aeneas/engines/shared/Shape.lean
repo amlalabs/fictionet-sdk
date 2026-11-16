@@ -90,10 +90,12 @@ end Meaning
 functions are `tick`, `wake`, `room` and `take`. They never fail on a good
 state and keep it good. `view` may be the identity, or it may map the engine
 to the state of its specification; then `take` is the specification's
-answer to one input. -/
+answer to one input. The unapplied predicate identifies input retained
+without taking its state transition, rather than an output obligation. -/
 structure Lawful {M V T : Type} (TI : shape.Takes M T) (good : M → Prop) (view : M → V)
     (tick : V → fictionet_core.Time → Bool × V) (wake : V → Option fictionet_core.Time)
-    (room : V → Bool) (take : V → fictionet_core.Time → T → V) : Prop where
+    (room : V → Bool) (take : V → fictionet_core.Time → T → V)
+    (unapplied : M → T → Prop) : Prop where
   tick_eq : ∀ s now, good s → ∃ s1,
     TI.TimedInst.tick s now = ok ((tick (view s) now).1, s1) ∧
       view s1 = (tick (view s) now).2 ∧ good s1
@@ -101,6 +103,8 @@ structure Lawful {M V T : Type} (TI : shape.Takes M T) (good : M → Prop) (view
   room_eq : ∀ s, good s → TI.room s = ok (room (view s))
   take_eq : ∀ s now x, good s → room (view s) = true → ∃ s1,
     TI.take s now x = ok s1 ∧ view s1 = take (view s) now x ∧ good s1
+  take_applied : ∀ s now x s1, good s → room (view s) = true →
+    TI.take s now x = ok s1 → ¬ unapplied s1 x
 
 /-- An input holds items in order: `next` gives the first. -/
 structure Fifo {I T : Type} (src : fictionet_core.Source I T) (held : I → List T)

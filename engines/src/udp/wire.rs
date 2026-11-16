@@ -97,31 +97,30 @@ impl<B: AsRef<[u8]>> Source<Event<B>> for Udp<B> {
 
 impl<B: AsRef<[u8]>> Source<IpOutput<B>> for Udp<B> {
     fn next(&mut self) -> Option<IpOutput<B>> {
-        match self.take_pending()? {
-            Pending::Unreachable(datagram) => Some(IpOutput::PortUnreachable(datagram)),
-            Pending::Send {
-                source,
-                destination,
-                source_port,
-                destination_port,
-                payload,
-                length,
-            } => {
-                let [s0, s1] = source_port.to_be_bytes();
-                let [d0, d1] = destination_port.to_be_bytes();
-                let [l0, l1] = length.to_be_bytes();
-                let mut sum = pseudo(&source, &destination, [l0, l1]);
-                sum.run(&[s0, s1, d0, d1, l0, l1, 0, 0]);
-                sum.run(payload.as_ref());
-                let checksum = sum.value();
-                let [c0, c1] = if checksum == 0 { u16::MAX } else { checksum }.to_be_bytes();
-                Some(IpOutput::Send {
-                    source,
-                    destination,
-                    header: [s0, s1, d0, d1, l0, l1, c0, c1],
-                    payload,
-                })
-            }
-        }
+        let Some(pending) = self.take_pending() else {
+            return self.report.take().map(IpOutput::PortUnreachable);
+        };
+        let Pending {
+            source,
+            destination,
+            source_port,
+            destination_port,
+            payload,
+            length,
+        } = pending;
+        let [s0, s1] = source_port.to_be_bytes();
+        let [d0, d1] = destination_port.to_be_bytes();
+        let [l0, l1] = length.to_be_bytes();
+        let mut sum = pseudo(&source, &destination, [l0, l1]);
+        sum.run(&[s0, s1, d0, d1, l0, l1, 0, 0]);
+        sum.run(payload.as_ref());
+        let checksum = sum.value();
+        let [c0, c1] = if checksum == 0 { u16::MAX } else { checksum }.to_be_bytes();
+        Some(IpOutput::Send {
+            source,
+            destination,
+            header: [s0, s1, d0, d1, l0, l1, c0, c1],
+            payload,
+        })
     }
 }

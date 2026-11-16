@@ -33,6 +33,10 @@ open Aeneas Aeneas.Std Result fictionet_engines
 
 namespace Http3Proofs
 
+theorem capacity_zero_requires_connection_error :
+    Http3Spec.encoderInstruction (.setCapacity 0) = .error .qpackEncoder :=
+  Http3Spec.no_encoder_instruction _
+
 private def phase : http3.State → Http3Spec.State
   | .Headers => .headers
   | .Body => .body
@@ -61,4 +65,3 @@ theorem transition_refines (before after : http3.State) (message : http3.Signal)
 #print axioms transition_refines
 
 end Http3Proofs
-
