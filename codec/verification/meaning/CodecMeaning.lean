@@ -94,6 +94,78 @@ structure Reads (s : P) (D : Bytes → Verdict α ε) : Prop where
   lawful : Lawful m.bytes m.full m.byte
   meets : ∀ l, m.MeetsAt s l (D l)
 
+/-- The states the parser reaches from `s`: by bytes, and past a part that
+`next` gives with more to follow. -/
+inductive Reach (s : P) : P → Prop where
+  | start : Reach s s
+  | byte {t : P} (b : U8) : Reach s t → Reach s (m.byte t b)
+  | more {t t' : P} {v : α} : Reach s t →
+      m.next t = ok (some (.Ok (.More v)), t') → Reach s t'
+
+/-- `Lawful`, on the states the parser reaches from `s`. A parser that
+settles its parts as they fill (a `Record`) keeps the law only there: on a
+state no input leads to, a part's `next` can give a value before the part
+is full, and taking bytes one at a time then differs from `run`. -/
+structure LawfulFrom (s : P) : Prop where
+  full_eq : ∀ t, m.Reach s t → m.bytes.full t = ok (m.full t)
+  byte_eq : ∀ t, m.Reach s t → ∀ b, m.bytes.byte t b = ok (m.byte t b)
+  run_eq : ∀ t, m.Reach s t → m.full t = false → ∀ r : Slice U8,
+    ∃ n t1, m.bytes.run t r = ok (n, t1) ∧ n.val ≤ r.val.length ∧
+      m.feed t (r.val.take n.val) = (t1, [])
+
+/-- The parser at state `s` reads `D`: on every input it does what `D`
+says, and its transitions are lawful on every state it reaches. -/
+structure ReadsFrom (s : P) (D : Bytes → Verdict α ε) : Prop where
+  lawful : m.LawfulFrom s
+  meets : ∀ l, m.MeetsAt s l (D l)
+
+theorem Reads.reads_from {s : P} {D : Bytes → Verdict α ε} (h : m.Reads s D) :
+    m.ReadsFrom s D :=
+  ⟨⟨fun t _ => h.lawful.full_eq t, fun t _ => h.lawful.byte_eq t,
+    fun t _ hf r => h.lawful.run_eq t r hf⟩, h.meets⟩
+
+/-- Every state that feeding leaves is reached. -/
+theorem feed_reach {s t : P} (ht : m.Reach s t) (l : Bytes) : m.Reach s (m.feed t l).1 := by
+  induction l generalizing t with
+  | nil => simpa [Parser.feed, CodecInputProofs.feed] using ht
+  | cons b l ih =>
+    by_cases hf : m.full t = true
+    · simpa [Parser.feed, CodecInputProofs.feed, hf] using ht
+    · have := ih (ht.byte b)
+      simpa [Parser.feed, CodecInputProofs.feed, hf] using this
+
+/-- The state that feeding a reached state leaves is reached. -/
+theorem reach_of_feed {s0 s s1 : P} {l rest : Bytes} (hr : m.Reach s0 s)
+    (h : m.feed s l = (s1, rest)) : m.Reach s0 s1 := by
+  have := m.feed_reach hr l
+  rw [h] at this
+  exact this
+
+/-- A first piece taken whole leaves the rest to the state it left. -/
+theorem feed_append_eq {s s1 : P} (a b : Bytes) (h : m.feed s a = (s1, [])) :
+    m.feed s (a ++ b) = m.feed s1 b :=
+  CodecInputProofs.feed_append _ _ s s1 a b h
+
+/-- `LawfulFrom s` from a set of states that holds `s`, that bytes and
+parts with more to follow stay in, and where the laws hold. -/
+theorem lawfulFrom_of_inv {s : P} (inv : P → Prop) (hs : inv s)
+    (hbyte : ∀ t b, inv t → inv (m.byte t b))
+    (hmore : ∀ t t' (v : α), inv t → m.next t = ok (some (.Ok (.More v)), t') → inv t')
+    (full_eq : ∀ t, inv t → m.bytes.full t = ok (m.full t))
+    (byte_eq : ∀ t, inv t → ∀ b, m.bytes.byte t b = ok (m.byte t b))
+    (run_eq : ∀ t, inv t → m.full t = false → ∀ r : Slice U8,
+      ∃ n t1, m.bytes.run t r = ok (n, t1) ∧ n.val ≤ r.val.length ∧
+        m.feed t (r.val.take n.val) = (t1, [])) :
+    m.LawfulFrom s := by
+  have hinv : ∀ t, m.Reach s t → inv t := by
+    intro t ht
+    induction ht with
+    | start => exact hs
+    | byte b _ ih => exact hbyte _ b ih
+    | more _ hn ih => exact hmore _ _ _ ih hn
+  exact ⟨fun t ht => full_eq t (hinv t ht), fun t ht => byte_eq t (hinv t ht),
+    fun t ht => run_eq t (hinv t ht)⟩
+
 /-- Ending the input again, after `end` was fine, is fine and changes
 nothing. `Seq` calls its second part's `end` a second time from `next`. -/
 def EndsAgain : Prop :=
@@ -135,5 +207,12 @@ theorem set_opt_some {α : Type} (l : List α) (i : Nat) (b : α) :
     cases i with
     | zero => simp [List.set_opt]
     | succ i => simp [List.set_opt, ih]
+
+theorem bind_eq_ok {α β : Type} {x : Result α} {f : α → Result β} {t : β}
+    (h : (x >>= f) = ok t) : ∃ a, x = ok a ∧ f a = ok t := by
+  cases x with
+  | ret r => exact ⟨r, rfl, by simpa using h⟩
+  | vis i k => simp [vis_not_ok] at h
+  | div => simp at h
 
 end CodecMeaning

@@ -18,3 +18,17 @@ package udpProofs where
 @[default_target] lean_lib Refines
 
 @[default_target] lean_lib Engine
+
+@[default_target] lean_lib Initial
+
+@[default_target] lean_lib Outputs
+
+@[default_target] lean_lib Commands
+
+@[default_target] lean_lib Checksum
+
+@[default_target] lean_lib IcmpSteps
+
+@[default_target] lean_lib ChecksumSpec
+
+@[default_target] lean_lib Send

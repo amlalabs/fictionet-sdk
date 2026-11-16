@@ -1,8 +1,65 @@
-import HostDefaults
+import DhcpEngineSpec.Behavior
 
 namespace DhcpEngineSpec
 
 /-! # DHCP engine behavior
+
+## MUST and MUST NOT coverage
+
+Wire validation and serialization use imported `DhcpProtoSpec`; its table
+covers the cookie, option lengths, overload and ordered concatenation.
+The table here names the semantic and state obligations. Subnet-wide
+identifier uniqueness is an external population obligation, stated by
+`Dhcp.ClientIdentifiersMust`, rather than a local client check.
+
+| RFC section | Mandatory requirement | Definition |
+| --- | --- | --- |
+| 2131 §2, 2132 §9.14 | Unique client identifiers within each subnet | `Dhcp.ClientIdentifiersMust` |
+| 2131 §2, §3.1 step 6, §3.2 step 1, §4.2, §4.3.2 | Client retains the configured identifier across messages and release | `ClientConfig.clientId`, `clientMessage` |
+| 2131 §2 | Reserved wire flags are zero on client sends and ignored by server behavior | `Dhcp.ClientSendMust`, `Dhcp.ServerImplOk` in the protocol layer; `Message` omits reserved bits |
+| 2131 §3.1 step 3 | Selecting REQUEST uses offered server and address, original secs and destination | `chooseOffer`, `clientMessage`, `clientDestination` |
+| 2131 §3.1 step 5, §3.2 step 3, §4.4.1 | Conflict sends DECLINE and restarts | `ClientOperation.conflict`, `declineClient` |
+| 2131 §3.2 step 1 | Reboot REQUEST leaves ciaddr zero | `clientMessage` |
+| 2131 §3.2 step 3, §4.3.2 | Direct NAK broadcasts; relayed NAK goes to relay | `serverDestination`, `ReplyRoute` |
+| 2131 §3.4 | INFORM does not check existing leases | `ServerReceive.inform`, `InformReply`, `selectParameters` |
+| 2131 §3.5, §4.3.2, §4.4.1 | Subsequent permitted messages retain the configured request list | `ClientConfig.prl`, `clientMessage`, `emitClient`, `ClientState.discoverSent`; the protocol rule is `Dhcp.ClientSessionMust` |
+| 2131 §4.1 | Accept all own server identifiers | `selectedOther`, `mayAcknowledge`, `ServerReceive.decline`, `ServerReceive.release` |
+| 2131 §4.1 | Select a known-reachable own server identifier | `ServerConfig.Sound`, `serverIdentifiers`, `LeaseReply`, `InformReply` |
+| 2131 §4.1 | Unicast client requests target the server identifier | `clientDestination`, `beginRenewal` |
+| 2131 §4.1 | Randomized exponential retransmission backoff | `BackoffSound`, `scheduleRetry`, `ClientTimer.retry` |
+| 2131 §4.1 | Choose transaction identifiers to minimize collisions | `Entropy`, `ClientConfig.Sound`, `newTransaction` |
+| 2131 §4.2 | Prefer opaque client identifier, otherwise hardware address | `clientKey` |
+| 2131 §4.3.1 Table 3 | Replies exclude requested address, request list and maximum message size | `replyBase`, `LeaseReply`, `InformReply`, `nakMessage` |
+| 2131 §4.3.1 Table 3 | OFFER and request ACK include lease time and server identifier | `LeaseReply` |
+| 2131 §4.3.1 Table 3 | NAK includes server identifier and excludes lease time and other parameters | `nakMessage`; overload exclusion is `Dhcp.serverOptionRule` at serialization |
+| 2131 §4.3.1 | Select parameters in the stated priority order | `firstParameters`, `selectParameters` |
+| 2131 §4.3.1 | Return selected address and lease expiration | `offerAddresses`, `offerDuration`, `AckDuration`, `LeaseReply` |
+| 2131 §4.3.1 | Requested parameters use explicit defaults, else recognized Host Requirements defaults, else are omitted | `ServerConfig.hostDefaults`, `selectParameters` |
+| 2131 §4.3.1 | Supply as many requested parameters as fit and omit unavailable ones | `Packed`, `Subselection`, `Fits` |
+| 2131 §4.3.1 | Requested parameters occur once as semantic values | `firstParameters`, `Packed`; wire portions use `Dhcp.collect` |
+| 2131 §4.3.1 | Return existing-binding, client, class and subnet parameters under ordered selection | `selectParameters`, `Packed` |
+| 2131 §4.3.1 | Vendor class selection uses exact matching | `lookupParameters`, `selectParameters` |
+| 2131 §4.3.2, Table 4 | SELECTING: zero ciaddr, offered requested address, selected server identifier | `clientMessage`, `requestKind` |
+| 2131 §4.3.2, Table 4, §4.4.2 | INIT-REBOOT: zero ciaddr, remembered requested address, no server identifier | `clientMessage`, `requestKind` |
+| 2131 §4.3.2 | Unknown INIT-REBOOT client on correct subnet receives silence | `mayAcknowledge`, `shouldNak`, `ServerReceive.requestSilent` |
+| 2131 §4.3.2 | Relayed INIT-REBOOT NAK sets broadcast flag | `nakMessage` |
+| 2131 §4.3.2, Table 4, §4.4.5 | RENEWING and REBINDING use current ciaddr, no requested address or server identifier | `clientMessage`, `requestKind` |
+| 2131 §4.3.2 | REBINDING REQUEST broadcasts to the limited address | `clientDestination`, `beginRenewal` |
+| 2131 §4.3.3 | DECLINE marks the address unavailable | `ServerReceive.decline`, `quarantine` |
+| 2131 §4.3.5 | INFORM ACK excludes lease expiration | `InformReply` |
+| 2131 §4.4.1, Table 5 | Client supplies hardware address for reply delivery | `clientMessage` |
+| 2131 Table 5 | INFORM excludes requested address and lease time | `clientMessage` |
+| 2131 Table 5 | DECLINE includes requested address; RELEASE excludes it; both identify server | `clientMessage` |
+| 2131 Table 5 | DISCOVER and INFORM exclude server identifier | `clientMessage` |
+| 2131 Table 5 | DECLINE and RELEASE exclude lease time, vendor class, request list, maximum size, site-specific and other parameters | `clientMessage` |
+| 2131 §4.4.3 | INFORM targets server UDP port | `clientDestination` |
+| 2131 §4.4.5 | T1 precedes T2, which precedes expiry | `Dhcp.ltT`, `leaseFrom`, `serverTimers` |
+| 2131 §4.4.5 | Expiry immediately stops address use; replacement cannot retain old address | `timerKind`, `ClientTimer.expire`, `expireClient`, `bindClient` |
+| 2132 §3.3 | Subnet mask precedes router | `optionOrder` in `Packed`; byte obligation is `Dhcp.ServerBytesMust` |
+| 2132 §8.4, §9.13 | Ignore unrecognized vendor data and class information | `selectParameters`, `configured`, `vendorNotices` |
+| 2132 §9.8 | Try requested option order | `optionOrder`, `Packed` |
+| 6842 §3 | Echo supplied identifier unchanged in every reply; omit when absent | `replyBase`, `LeaseReply`, `InformReply`, `nakMessage` |
+| 6842 §3 | Compare reply identifier to configured value and silently discard mismatch | `replyMatches`, `actionable`, `ClientInputStep.discard` |
 
 RFC 2131 sections 2 through 4, RFC 2132 sections 2 through 9, and the
 client-identifier correction in RFC 6842 section 3.
@@ -81,17 +138,10 @@ conflict handling, lease expiry, identifier matching, or commit ordering.
 Permitted MAY choices are relation constructors with concrete premises.
 -/
 
-/-- RFC 2131 section 2 and protocol `Dhcp.Bytes`. -/
-abbrev Bytes := List UInt8
-
-/-- RFC 2131 section 2 and protocol `Dhcp.IPv4`. -/
-abbrev IPv4 := UInt32
-
-/-- RFC 2131 section 3.3; finite values are protocol seconds. -/
-inductive Duration where
-  | seconds (n : Nat)
-  | infinity
-  deriving DecidableEq, Repr
+/-! Octets, addresses, durations (RFC 2131 section 3.3, ordered by `durLe`),
+NetBIOS node types, message types and strict deadline order (`ltT`) are
+the protocol's. -/
+open Dhcp (Bytes IPv4 Duration NodeType MessageType durLe ltT)
 
 /-- RFC 2131 section 3.3: `none` denotes an infinite local deadline. -/
 def deadline (origin : Nat) : Duration → Option Nat
@@ -102,26 +152,11 @@ def deadline (origin : Nat) : Duration → Option Nat
 def reached (now : Nat) (target : Option Nat) : Bool :=
   target.any (fun t => t ≤ now)
 
-/-- RFC 2131 section 3.3: infinity is greater than every finite duration. -/
-def Duration.le : Duration → Duration → Prop
-  | _, .infinity => True
-  | .infinity, .seconds _ => False
-  | .seconds a, .seconds b => a ≤ b
-
-/-- RFC 2131 section 3.3: lease policy comparison is decidable. -/
-instance (a b : Duration) : Decidable (a.le b) := by
-  cases a <;> cases b <;> simp [Duration.le] <;> infer_instance
-
-/-- RFC 2132 section 8.7 and protocol `Dhcp.NodeType`. -/
-inductive NodeType where
-  | b | p | m | h
-  deriving DecidableEq, Repr
-
 /-- RFC 2132 sections 3 through 9: decoded configuration data. Constructors
 match the corresponding protocol `Value` projections. -/
 inductive Value where
   | addr (a : IPv4)
-  | addrs (as : List IPv4)
+  | addrs («as» : List IPv4)
   | addrPairs (pairs : List (IPv4 × IPv4))
   | i32 (n : Int)
   | u32 (n : UInt32)
@@ -165,11 +200,6 @@ structure Configuration where
   bootServer : IPv4
   serverName : Bytes
   bootFile : Bytes
-  deriving DecidableEq, Repr
-
-/-- RFC 2131 section 3, message-type option in RFC 2132 section 9.6. -/
-inductive MessageType where
-  | discover | offer | request | decline | ack | nak | release | inform
   deriving DecidableEq, Repr
 
 /-- RFC 2131 Tables 1, 3, 4, 5 and RFC 2132 sections 9.1 through 9.14.
@@ -350,14 +380,6 @@ def relativeTimer (lease : Duration) (explicit : Option Duration)
   | none, .seconds n => some (1000 * n * numerator / denominator)
   | none, .infinity => none
 
-/-- RFC 2131 section 4.4.5: strict timer ordering, including infinity. -/
-def before (a b : Option Nat) : Bool :=
-  match a, b with
-  | some x, some y => x < y
-  | some _, none => true
-  | none, none => false
-  | none, some _ => false
-
 /-- RFC 2131 sections 3.3, 4.4.1, 4.4.2, 4.4.5: build only coherent leases.
 `origin` is the first send of this outstanding REQUEST, not ACK receipt. -/
 def leaseFrom (origin : Nat) (m : Message) : Option Lease := do
@@ -366,7 +388,7 @@ def leaseFrom (origin : Nat) (m : Message) : Option Lease := do
   let rel1 := relativeTimer duration m.renewalTime 1 2
   let rel2 := relativeTimer duration m.rebindingTime 7 8
   let relEnd := deadline 0 duration
-  let ordered := before rel1 rel2 && before rel2 relEnd
+  let ordered := ltT rel1 rel2 && ltT rel2 relEnd
   let infinite := duration == .infinity && rel1.isNone && rel2.isNone
   if m.yiaddr = 0 || !(ordered || infinite) then none
   else return {
@@ -420,6 +442,9 @@ structure ClientState where
   remembered : Option Lease := none
   candidate : Option Candidate := none
   informAddress : Option IPv4 := none
+  /-- RFC 2131 sections 4.3.2 and 4.4.1: a DHCPDISCOVER has been sent, so
+  every later message carries the configured request list unchanged. -/
+  discoverSent : Bool := false
   previousAddress : Option IPv4 := none
   forbiddenRemembered : List IPv4 := []
   outputs : List ClientOutput := []
@@ -459,7 +484,9 @@ inductive ClientSend where
   deriving DecidableEq, Repr
 
 /-- RFC 2131 sections 3.1, 3.2, 4.1, 4.4, Tables 4 and 5: exact semantic
-messages. Consistent client identity and PRL follow from fixed config. -/
+messages. INFORM leaves lease time codes 51, 58 and 59 out of the
+configured PRL (section 4.4.3, SHOULD NOT) only before any DISCOVER; after
+one it sends the list unchanged (sections 4.3.2 and 4.4.1, MUST). -/
 def clientMessage (c : ClientConfig) (s : ClientState) (kind : ClientSend) : Message :=
   let base : Message := {
     msgType := .request, htype := c.htype, hwAddr := c.hwAddr, xid := s.xid
@@ -472,7 +499,7 @@ def clientMessage (c : ClientConfig) (s : ClientState) (kind : ClientSend) : Mes
   | .reboot a => { base with requestedIp := some a, leaseTime := c.requestedLease }
   | .renew l | .rebind l =>
       { base with ciaddr := l.configuration.address, broadcast := false, leaseTime := c.requestedLease }
-  | .inform a => { base with msgType := .inform, ciaddr := a, broadcast := false, prl := c.prl.map (fun ps => ps.filter (fun p => p != 51 && p != 58 && p != 59)) }
+  | .inform a => { base with msgType := .inform, ciaddr := a, broadcast := false, prl := if s.discoverSent then c.prl else c.prl.map (fun ps => ps.filter (fun p => p != 51 && p != 58 && p != 59)) }
   | .decline l =>
       { base with msgType := .decline, secs := 0, broadcast := false, serverId := some l.server, requestedIp := some l.configuration.address, prl := none, maximumSize := none, vendorClass := none, diagnostic := some [65, 100, 100, 114, 101, 115, 115, 32, 105, 110, 32, 117, 115, 101] }
   | .release l =>
@@ -494,7 +521,7 @@ def clientDestination (c : ClientConfig) (s : ClientState) (kind : ClientSend) :
 
 /-- RFC 2131 section 4.1: sending appends one immutable transport request. -/
 def emitClient (c : ClientConfig) (s : ClientState) (kind : ClientSend) : ClientState :=
-  { s with outputs := s.outputs ++
+  { s with discoverSent := s.discoverSent || kind == .discover, outputs := s.outputs ++
       [.send ⟨clientMessage c s kind, clientDestination c s kind⟩] }
 
 /-- RFC 2131 section 4.1: exponential retry is sampled when scheduling. -/
@@ -623,7 +650,7 @@ def acceptableOffer (c : ClientConfig) (m : Message) : Bool :=
   (match c.acceptableServers with
    | none => true
    | some servers => m.serverId.any servers.contains) &&
-  (m.leaseTime.any (fun d => decide (c.minimumOfferLease.le d))) &&
+  (m.leaseTime.any (fun d => durLe c.minimumOfferLease d)) &&
   c.requiredOfferParameters.all (fun code => m.parameters.any (fun p => p.code == code))
 
 /-- RFC 2131 section 4.4.5: renew/rebind records the first send of the new
@@ -1052,14 +1079,14 @@ known-reachable addresses, and pool addresses really belong to their subnet. -/
 def ServerConfig.Sound (c : ServerConfig) : Prop :=
   0 < c.offerMilliseconds ∧ c.addresses ≠ [] ∧
   (∀ p ∈ c.pools, ∀ a ∈ p.addresses, a ≠ 0 ∧ onSubnet p a = true) ∧
-  (∀ p ∈ c.pools, p.defaultLease.le p.maximumLease ∧
+  (∀ p ∈ c.pools, durLe p.defaultLease p.maximumLease ∧
     (∀ n, p.defaultLease = .seconds n → 0 < n) ∧
     (∀ n, p.maximumLease = .seconds n → 0 < n)) ∧
   (∀ entry ∈ c.clientLeaseDurations, ∀ n, entry.2 = .seconds n → 0 < n) ∧
   (∀ entry ∈ c.interfacePools ++ c.relayPools, entry.2 < c.pools.length) ∧
   (∀ entry ∈ c.reachableIdentifiers, entry.2 ≠ [] ∧
     ∀ a ∈ entry.2, a ∈ c.addresses) ∧
-  (∀ i, i < c.pools.length → ∃ as, (i, as) ∈ c.reachableIdentifiers) ∧
+  (∀ i, i < c.pools.length → ∃ «as», (i, «as») ∈ c.reachableIdentifiers) ∧
   (∀ p ∈ c.explicitDefaults, configurationCode p.code = true)
 
 /-- RFC 2131 sections 4.1 and 4.3.1: lower-layer packet context. The actual
@@ -1136,7 +1163,7 @@ def policyDuration (c : ServerConfig) (m : Message) (p : Pool) : Duration :=
   | none => match m.leaseTime with
     | none => p.defaultLease
     | some wanted => if !c.honorRequestedLease || wanted = .seconds 0 then p.defaultLease
-        else if wanted.le p.maximumLease then wanted else p.maximumLease
+        else if durLe wanted p.maximumLease then wanted else p.maximumLease
 
 /-- RFC 2131 section 4.3.1: default, current remaining, or administratively
 bounded requested lease. Only DISCOVER needs an explicit extension request. -/
@@ -1202,7 +1229,7 @@ example (c : ServerConfig) :
 configuration value; framing and overload remain protocol-layer work. -/
 def valueLength : Value → Nat
   | .addr _ | .i32 _ | .u32 _ => 4
-  | .addrs as => 4 * as.length
+  | .addrs «as» => 4 * «as».length
   | .addrPairs ps => 8 * ps.length
   | .u16 _ => 2
   | .u8 _ | .flag _ | .nodeType _ => 1
@@ -1285,8 +1312,8 @@ def optionOrder (ps : List Parameter) : List Parameter :=
 /-- RFC 2131 section 4.1: select only an own reachable server identifier.
 The receiving interface is preferred if it is among those known reachable. -/
 def serverIdentifiers (c : ServerConfig) (pool : Nat) (r : Received) : List IPv4 :=
-  let as := (c.reachableIdentifiers.find? (fun x => x.1 == pool)).map (·.2) |>.getD []
-  if as.contains r.interfaceAddress then [r.interfaceAddress] else as
+  let «as» := (c.reachableIdentifiers.find? (fun x => x.1 == pool)).map (·.2) |>.getD []
+  if «as».contains r.interfaceAddress then [r.interfaceAddress] else «as»
 
 /-- RFC 2131 section 4.4.5: server timer defaults in seconds, with a small
 entropy-driven fuzz for sufficiently long finite leases, preserving order. -/
@@ -1302,7 +1329,7 @@ def serverTimers (duration : Duration) (configuredT1 configuredT2 : Option Durat
         configuredT2.getD (.seconds (7 * n / 8 + fuzz)))
       let first := relativeTimer duration (some preferred.1) 1 2
       let second := relativeTimer duration (some preferred.2) 7 8
-      if before first second && before second (deadline 0 duration) then
+      if ltT first second && ltT second (deadline 0 duration) then
         (some preferred.1, some preferred.2)
       else (some (.seconds (n / 2 + fuzz)), some (.seconds (7 * n / 8 + fuzz)))
 
@@ -1450,7 +1477,7 @@ def requestAddress (m : Message) : IPv4 :=
 configured policy; no-extension MAY retains the existing expiration. -/
 def AckDuration (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat)
     (advertised committed : Duration) : Prop :=
-  advertised.le committed ∧
+  durLe advertised committed ∧
   (∀ a, requestKind m = some (.extending a) → pool ∉ c.renewalAuthority →
     ∃ b, bindingFor s (clientKey m) = some b ∧ b.active = true ∧
       b.address = a ∧ committed = remaining s.now b.expires) ∧
@@ -1663,5 +1690,183 @@ def ServerCorrect (c : ServerConfig) (now : Nat) (committed : List Binding)
     ServerRun c entropy now committed unavailable actions observations s →
     (∃ o t, ServerTransition c entropy s a o t) →
     ServerTransition c entropy s a (step entropy s a).1 (step entropy s a).2
+
+/-! ## RFC examples and rejected executions
+
+The retry values instantiate RFC 2131 section 4.1's Ethernet example in
+milliseconds. The conflict execution instantiates sections 3.1 and 4.3.3:
+an address reported in use is quarantined, its mark is persisted, and the
+notice follows durable completion. The rejected execution tries to emit
+that notice without receiving any conflict or completing any write.
+-/
+
+namespace Examples
+
+-- RFC 2131 section 4.4.3: before any DISCOVER, INFORM requests no lease
+-- time parameters.
+example (c : ClientConfig) :
+    (clientMessage { c with prl := some [1, 51, 58, 59] } {} (.inform 0xc000020a)).prl =
+      some [1] := by
+  change (some ([1, 51, 58, 59].filter (fun p => p != 51 && p != 58 && p != 59)) : Option Bytes) =
+    some [1]
+  decide
+
+-- RFC 2131 sections 4.3.2 and 4.4.1: after a DISCOVER carrying [1, 51],
+-- the next INFORM carries the same list.
+example (c : ClientConfig) :
+    let c' := { c with prl := some [1, 51] }
+    let s := emitClient c' {} .discover
+    s.discoverSent = true ∧
+    (clientMessage c' {} .discover).prl = some [1, 51] ∧
+    (clientMessage c' s (.inform 0xc000020a)).prl = some [1, 51] := by
+  exact ⟨rfl, rfl, rfl⟩
+
+example : ([0, 1, 2, 3, 4, 5] : List Nat).map
+    (fun k => recommendedBackoff k ⟨1000, by decide⟩) =
+    [4000, 8000, 16000, 32000, 64000, 64000] := by decide
+example : recommendedBackoff 0 ⟨0, by decide⟩ = 3000 ∧
+    recommendedBackoff 0 ⟨2000, by decide⟩ = 5000 := by decide
+example : recommendedBackoff 1 ⟨0, by decide⟩ = 7000 ∧
+    recommendedBackoff 1 ⟨2000, by decide⟩ = 9000 := by decide
+
+private def server : ServerConfig := {
+  addresses := [0xc0000201]
+  pools := [{
+    network := 0xc0000200
+    mask := 0xffffff00
+    addresses := [0xc000020a]
+    defaultLease := .seconds 3600
+    maximumLease := .seconds 7200 }]
+  interfacePools := [(0xc0000201, 0)]
+  relayPools := []
+  reachableIdentifiers := [(0, [0xc0000201])]
+  registeredClients := none
+  addressOverrides := []
+  probesDisabled := []
+  renewalAuthority := [0]
+  offerMilliseconds := 60000
+  explicitDefaults := []
+  recognizesHostParameter := fun _ => true
+  clientParameters := []
+  classParameters := []
+  subnetParameters := [] }
+
+private def entropy : Entropy := {
+  word := fun _ => 0x12345678
+  bounded := fun _ n => ⟨0, Nat.zero_lt_succ n⟩ }
+
+private def decline : Received := {
+  message := {
+    msgType := .decline
+    htype := 1
+    hwAddr := [2, 0, 0, 0, 0, 1]
+    xid := 0x12345678
+    serverId := some 0xc0000201
+    requestedIp := some 0xc000020a }
+  interfaceAddress := 0xc0000201 }
+
+private theorem serverSound : server.Sound := by
+  simp [ServerConfig.Sound, server, durLe, onSubnet]
+
+private def conflictActions : List ServerAction :=
+  [.receive decline, .drain, .stored, .drain]
+
+private def conflictObservations : List ServerObservation :=
+  [.consumed, .output (some (.persist [] [0xc000020a])),
+   .consumed, .output (some (.conflict 0xc000020a))]
+
+private def quarantined : ServerState := quarantine {} 0xc000020a
+
+private def waiting : ServerState := { quarantined with outputs := [], storage := .waiting }
+
+private def completed : ServerState :=
+  { waiting with
+    outputs := waiting.outputs ++ waiting.afterStored
+    storage := .ready
+    afterStored := [] }
+
+-- A complete nonempty run includes the packet, storage handshake and FIFO drain.
+example : ServerRun server entropy 0 [] [] conflictActions conflictObservations
+    { completed with outputs := [] } := by
+  have initial : ServerRun server entropy 0 [] [] [] [] {} :=
+    .nil serverSound (by simp [DatabaseSound])
+  have received : ServerTransition server entropy {} (.receive decline) .consumed quarantined := by
+    apply ServerTransition.receive
+    · exact ServerReceive.decline {} decline 0xc000020a 0xc0000201 rfl rfl (by decide) rfl
+    · rfl
+  have drained : ServerTransition server entropy quarantined .drain
+      (.output (some (.persist [] [0xc000020a]))) waiting :=
+    .drainStore quarantined [] [0xc000020a] [] rfl rfl
+  have stored : ServerTransition server entropy waiting .stored .consumed completed :=
+    .stored waiting rfl
+  have notice : ServerTransition server entropy completed .drain
+      (.output (some (.conflict 0xc000020a))) { completed with outputs := [] } :=
+    .drain completed (.conflict 0xc000020a) [] rfl (by intro bs unavailable h; cases h)
+  exact .append (.append (.append (.append initial received) drained) stored) notice
+
+private def prematureActions : List ServerAction := [.drain]
+private def prematureObservations : List ServerObservation :=
+  [.output (some (.conflict 0xc000020a))]
+
+private theorem emptyRun {actions observations state}
+    (run : ServerRun server entropy 0 [] [] actions observations state) :
+    actions = [] → observations = [] ∧ state = {} := by
+  cases run with
+  | nil => intro; exact ⟨rfl, rfl⟩
+  | append => simp
+
+example : ¬ ServerRun server entropy 0 [] [] prematureActions prematureObservations {} := by
+  intro run
+  generalize ha : prematureActions = actions at run
+  generalize ho : prematureObservations = observations at run
+  cases run with
+  | nil => simp [prematureActions] at ha
+  | append before transition =>
+    have shape := List.append_eq_singleton_iff.mp ha.symm
+    rcases shape with ⟨left, right⟩ | ⟨_, right⟩
+    · obtain ⟨empty, initial⟩ := emptyRun before left
+      simp only [List.singleton_inj] at right
+      subst_vars
+      cases transition <;> simp_all [prematureObservations]
+    · cases right
+
+-- RFC 2131 section 4.3.2: relayed reboot NAK must set the broadcast bit.
+example : (nakMessage server
+    { decline.message with
+      msgType := .request
+      serverId := none
+      giaddr := 0xc00002fe
+      broadcast := false } 0xc0000201).broadcast = true := by decide
+
+-- RFC 6842 section 3: NAK echoes a supplied identifier, including with no hardware address.
+example : (nakMessage server
+    { decline.message with msgType := .request, hwAddr := [], clientId := some [0, 102, 111, 111] }
+    0xc0000201).clientId = some [0, 102, 111, 111] := by decide
+example : (nakMessage server decline.message 0xc0000201).clientId = none := by decide
+
+-- RFC 6842 section 3: a mismatching identifier is silently discarded even
+-- when the transaction identifier matches and no hardware address is available.
+example (c : ClientConfig) :
+    ClientInputStep { c with clientId := some [0, 1] } entropy
+      { phase := .selecting, xid := 0x12345678 }
+      { decline.message with msgType := .offer, hwAddr := [], clientId := some [0, 2] }
+      { phase := .selecting, xid := 0x12345678 } := by
+  apply ClientInputStep.discard
+  rfl
+
+-- RFC 2131 section 4.1: random initial identifier followed by sequential identifiers.
+example (c : ClientConfig) :
+    (newTransaction { c with transactionIdentifiers := .sequential } entropy {}).xid =
+      0x12345678 := by rfl
+example (c : ClientConfig) :
+    (newTransaction { c with transactionIdentifiers := .sequential } entropy
+      { lastXid := some 0x12345678 }).xid = 0x12345679 := by rfl
+
+-- RFC 2131 section 4.4.5: lease ordering cannot collapse or run backwards.
+example : ltT (some 4000) (some 7000) = true := by decide
+example : ltT (some 7000) (some 7000) = false := by decide
+example : ltT (some 8000) (some 7000) = false := by decide
+
+end Examples
 
 end DhcpEngineSpec

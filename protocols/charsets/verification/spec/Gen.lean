@@ -8,9 +8,9 @@ from this directory as
 
 The source directory holds these files, unchanged from their publishers:
 
-* `UnicodeData-3.2.0.txt`, `UnicodeData-4.0.0.txt`,
+* `UnicodeData-3.0.0.txt`, `UnicodeData-3.2.0.txt`, `UnicodeData-4.0.0.txt`,
   `CompositionExclusions-3.2.0.txt` and `NormalizationTest-3.2.0.txt`, from
-  `https://www.unicode.org/Public/3.2-Update/` and `4.0-Update/`;
+  `https://www.unicode.org/Public/3.0-Update/`, `3.2-Update/` and `4.0-Update/`;
 * `rfc3454.txt` and `rfc4518.txt`, from `https://www.rfc-editor.org/rfc/`.
 
 Each generated file names its sources with their SHA-256, computed here from
@@ -313,6 +313,7 @@ def main (args : List String) : IO UInt32 := do
     | IO.eprintln "usage: charsetsgen <source directory>"; return 1
   let unicode := "https://www.unicode.org/Public/"
   let rfc := "https://www.rfc-editor.org/rfc/"
+  let ud30 ← readSource dir "UnicodeData-3.0.0.txt" (unicode ++ "3.0-Update/")
   let ud32 ← readSource dir "UnicodeData-3.2.0.txt" (unicode ++ "3.2-Update/")
   let ud40 ← readSource dir "UnicodeData-4.0.0.txt" (unicode ++ "4.0-Update/")
   let ce32 ← readSource dir "CompositionExclusions-3.2.0.txt" (unicode ++ "3.2-Update/")
@@ -320,6 +321,7 @@ def main (args : List String) : IO UInt32 := do
   let r3454 ← readSource dir "rfc3454.txt" rfc
   let r4518 ← readSource dir "rfc4518.txt" rfc
   let result : Except String (List (String × String)) := do
+    let rows30 ← readUcd ud30
     let rows32 ← readUcd ud32
     let rows40 ← readUcd ud40
     let decomp ← decompositions ud32.name rows32
@@ -336,8 +338,10 @@ def main (args : List String) : IO UInt32 := do
          "version whose repertoire the edition of ISO/IEC 10646 shares, as closed\n" ++
          "ranges in ascending order. Surrogate positions are left out. Control,\n" ++
          "format and private use positions have entries and are included.")
-        [ud32, ud40] ++
+        [ud30, ud32, ud40] ++
       "\nnamespace Charsets.Data\n" ++
+      definition "Unicode 3.0.0, the repertoire of ISO/IEC 10646-1:2000."
+        "assigned30" "Ranges" (rangesLiteral (assigned rows30)) ++
       definition "Unicode 3.2.0, the repertoire RFC 3454 and RFC 4518 use."
         "assigned32" "Ranges" (rangesLiteral (assigned rows32)) ++
       definition "Unicode 4.0.0, the repertoire of ISO/IEC 10646:2003."

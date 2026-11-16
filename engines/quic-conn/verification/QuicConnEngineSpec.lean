@@ -3,6 +3,130 @@ import Std.Tactic
 /-!
 Connection obligations from RFC 9000, RFC 9001, RFC 9002, RFC 9368 and RFC 9369.
 
+## MUST and MUST NOT coverage
+
+Names below are in this module's `QuicSpec` namespace unless marked
+"protocol" (`QuicSpec` in protocols/quic/verification/spec/QuicProtoSpec.lean)
+or "endpoint" (engines/quic-endpoint/verification/QuicEndpointEngineSpec.lean).
+TLS obligations are `TlsContract`; the security of cryptographic sources is
+assumed, not proved.
+
+| RFC section | Mandatory obligation | Definition |
+| --- | --- | --- |
+| 9000 5.1 | Never issue a connection ID twice; issued IDs carry nothing an observer can correlate | `Step.issue`; endpoint `QuicEndpointSpec.Crypto.idsUncorrelated` |
+| 9000 5.1.1 | Increment issued sequence; retain routing until retirement; respect peer active limit | `Step.issue`, `AcceptsDestination`, `SendFrame` |
+| 9000 5.1.1 | Excess active peer IDs closes with CONNECTION_ID_LIMIT_ERROR | `FrameFail.idLimit`, `FrameStep.newConnectionId` |
+| 9000 5.1.2 | Stop using IDs below cutoff; retain and transmit retirement obligations | `addPeerId`, `UsableDestination`, `QueueDuty` |
+| 9000 5.2 | Failed provisional Initial processing either rolls back or closes | `Step.discardPacket`, `Step.badPacket` |
+| 9000 5.2.1; 9369 4.1 | Discard wrong-version packets with the negotiated original-Initial exception | `PacketVersionAllowed`, `Routable` |
+| 9000 6.2; 9368 2.1, 4 | Ignore VN after processed traffic or containing original version; otherwise restart or abandon | `VersionIgnored`, `Step.versionAbandon`, `Restart` |
+| 9000 7, 7.4 | Explicit application negotiation; reject invalid peer parameters | `Step.noProtocol`, `ParameterValues`, `Step.badParameters` |
+| 9000 7.2 | First destination ID at least eight bytes; preserve until first Initial or Retry; reject changed peer source IDs afterward | `InitialChoice`, `ChosenId`, `recordReceive`, `Routable`, `Step.retry` |
+| 9000 7.3 | Authenticate matching Initial, original and Retry connection IDs; reject missing or inconsistent values | `IdsMatch`, `ParameterValues`, `Step.badParameters` |
+| 9000 7.4 | Never send a parameter more than once in one transport parameters extension | protocol `TransportParametersEnc`, `TransportParametersSendOk` |
+| 9000 7.4.2 | Ignore unsupported transport parameters | `Parameters.identifiers`, `ParameterValues` (no condition on unknown identifiers) |
+| 9000 7.5 | Buffer at least four kilobytes of out-of-order CRYPTO; handshake overflow closes unless expanded | `initial`, `BeyondWindow`, `FrameFail.crypto` |
+| 9000 7.5 | Acknowledge packets even when CRYPTO is discarded after completion | `FrameStep.cryptoDiscard`, `Step.receive`, `AckDuty` |
+| 9000 8, 8.1 | Three-times anti-amplification bound; count all uniquely attributed datagram bytes before processing | `Step.datagram`, `SendPermit`, `Step.flush` |
+| 9000 8.1 | Client PTO sends Handshake if keys exist, otherwise a padded Initial | `RecoveryContract.antiDeadlock`, `ProbeDuty`, `Step.probe`, `Step.flush` |
+| 9000 8.2.1 | Unpredictable challenge bytes; pad challenge datagrams unless allowance prevents it | `SendFrame`, `ExpansionBlocked`, `Step.flush` |
+| 9000 8.2.1 | Do not discard a valid PATH_CHALLENGE or PATH_RESPONSE because its datagram is small | `SmallInitial`, `MayDiscard`, `Step.receive` |
+| 9000 8.2.2 | Prompt single response with identical challenge bytes on the incoming path | `FrameStep.pathChallenge`, `SendFrame`, `sendFrameState`, `PathResponseDuty`, `PromptDuty` |
+| 9000 8.2.2 | Pad responses to twelve hundred bytes only within amplification allowance | `Step.flush`, `ExpansionBlocked` |
+| 9000 8.2.3 | Match challenge bytes and validate its path, independent of response arrival path; repeat validation if first exchange was small | `FrameStep.pathValidated`, `validatePath`, `ChallengeDuty` |
+| 9000 9 | No deliberate migration before handshake confirmation | `MigrationAllowed`, `Step.preferred` |
+| 9000 9.1, 9.3 | Validate new paths and obey per-path amplification; no fresh non-probing migration while disabled | `MigrationAllowed`, `observePath`, `SendPermit`, `ChallengeDuty` |
+| 9000 9.3 | Migrate only on fresh authenticated non-probing traffic; keep path identity and validation | `observePath`, `Step.receive` |
+| 9000 9.3.2 | Revert to last validated address on validation failure; retain that address as recovery state | `Step.abandon`, `expirePaths`, `Machine.lastValidated` |
+| 9000 9.3.3 | Revalidate the previously active path on apparent migration | `observePath`, `ChallengeDuty` |
+| 9000 9.4 | Old-path packets do not affect new congestion accounting; reset congestion and RTT except allowed same-IP port changes | `CurrentBytes`, `ResetChoice`, `validatePath`, `RecoveryContract.reset` |
+| 9000 9.4 | Path-validation timers no more aggressive than PTO | `SendFrame`, `ChallengeDuty`, `expirePaths` |
+| 9000 9.5 | Never reuse destination ID across paths except authenticated NAT rebinding | `IdOnPath`, `SendFrame`, `Step.send` |
+| 9000 9.6.1, 9.6.2; 21.5.3 | Validate preferred address before non-probing migration; retain original path on failure | `Step.preferred`, `validatePath`, `expirePaths`, `SendFrame` |
+| 9000 9.6.3 | Successful preferred-path validation supersedes original-address validation | `validatePath` |
+| 9000 9.7 | Flow label generation minimizes linkability with previously used labels | endpoint `QuicEndpointSpec.Crypto.flowLabel`, `QuicEndpointSpec.Crypto.flowLabelsUnlinkable`, `QuicEndpointSpec.UdpSendOk` |
+| 9000 10.1 | Idle timeout at least three current PTOs | `EffectiveIdle`, `IdleDue`, `Step.idle` |
+| 9000 10.2.1 | Closing output remains amplification limited even after key discard and on new addresses | `Step.send`, `Step.replayClose`, `SendPermit` |
+| 9000 10.2.2 | Draining sends no further packets beyond the single response allowed before entering it | `draining`, `Step.drainingPacket`, `Step.send`, `Step.flush` |
+| 9000 10.2.3 | Confirmed close uses one-RTT; early application close becomes transport close with empty reason | `CloseFrame`, `Step.send` |
+| 9000 10.3, 11, 11.1 | Stateful fatal errors use close frames, not reset; queued closes actually transmit when possible | `Step.close`, `Step.badPacket`, `CloseDuty` |
+| 9000 10.3.1 | Only compare used, unretired tokens; a match enters draining and stops output | `ResetMatches`, `Step.reset` |
+| 9000 10.3.2 | Tokens unguessable and unique per issued ID | `Local.resetTokenSource`, `Step.issue` |
+| 9000 12.2 | Individually process coalesced packets; continue after authentication failure; one destination ID in each outgoing datagram | `Step.forged`, `Step.receive`, `Step.send`, `BoundaryContract.flush`, `BoundaryContract.flushed` |
+| 9000 12.3 | Start number spaces independently; strictly increase without reuse; exhaust silently | `initial`, `Reserve`, `recordSend`, `Step.exhaust` |
+| 9000 12.3 | Suppress duplicates only after authentication; never process an uncertain duplicate | `Fresh`, `Step.duplicate`, `Step.receive` |
+| 9000 12.4 | Nonempty payload; reject forbidden frame types, malformed fields and reserved bits | `PacketError`, `FrameAllowed`, `WellFormedFrame`, `Step.badPacket` |
+| 9000 12.5, 13.2.6 | ACK only within its number space; application close only at application level | `FrameAllowed`, `TruthfulAck`, `FrameStep.ack`, `CloseFrame` |
+| 9000 13.1 | Acknowledge only authenticated, completely processed packets, including synchronous stream validation | `recordReceive`, `TruthfulAck`, `Step.streamProcessed`, `BoundaryContract.streams` |
+| 9000 13.2.1 | ACK Initial and Handshake promptly; application packets within advertised delay | `ImmediateAck`, `ackDue`, `AckDuty` |
+| 9000 13.2.1 | No ACK-only response to non-eliciting traffic or more than one per eliciting packet; no unconditional eliciting ACK loop | `SendPermit`, `recordSend` |
+| 9000 13.2.3 | Retain ACK ranges until covered numbers cannot be accepted; always retain largest processed number | `Step.forget`, `recordReceive`, `Expected` |
+| 9000 13.2.5 | Exclude uncontrolled host delay from ACK Delay | `AckDelay`, `SendFrame` |
+| 9000 13.3 | Retransmit HANDSHAKE_DONE until ACK; retransmit outstanding CRYPTO, ID and token information | `DoneDuty`, `CryptoDuty`, `QueueDuty`, `lose`, `acknowledge` |
+| 9000 13.3 | Accept stale control frames; stream reset retransmission is immutable at stream boundary | `FrameStep`, `StreamFrame`, `BoundaryContract.streams` |
+| 9000 13.3; 9002 7 | Loss invokes congestion control | `RecoveryContract`, `Step.lost`, `Effect.recoveryReset` |
+| 9000 13.4.1 | ECN feedback even when not sending ECN; counts per successfully processed packet and number space | `countEcn`, `recordReceive`, `SendFrame` |
+| 9000 14 | Stop ordinary traffic on paths below twelve hundred bytes; do not close merely on undersized received datagram | `Step.minimumMtuFailed`, `SendPermit`, `MayDiscard` |
+| 9000 14 | Datagrams never fragmented at the IP layer; IPv4 DF set where possible | endpoint `QuicEndpointSpec.UdpSendOk` |
+| 9000 14.1 | Pad client Initial and ack-eliciting server Initial; server discards small Initial, optionally closes | `Step.flush`, `SmallInitial`, `MayDiscard`, `Step.badPacket` |
+| 9000 14.2, 14.2.1 | Validate ICMP quote and tuple; ignore subminimum MTU and ICMP increases; stop on unusable route | `BoundaryContract`, `Step.mtu`, `Step.routeMtu`, `Step.minimumMtuFailed` |
+| 9000 17.1 | Encode full number before ACK, then sufficient range; recover against largest plus one | `NumberEncoding`, `Expected`, `DecodeNumber` |
+| 9000 17.2.2 | Server Initial token empty; client discards or closes on token-bearing server Initial | `Step.send`, `ClientToken`, `MayDiscard`, `PacketError.token` |
+| 9000 17.2.5.2, 17.2.5.3 | Only first Retry before authenticated traffic; preserve source ID, handshake and packet numbers; update Initial keys | `Step.retry`, `Restart` |
+| 9000 17.4 | Disabled spin ignores incoming values; administrative and random disabling belongs to wire sender | `Packet`, `Step.send`; protocol `SpinPolicyOk`, `SpinUseAllowed`, `SpinBitOk` |
+| 9000 18.2 | No client server-only parameters; active ID limit at least two; validate bounds and preferred address IDs | `ParameterValues`, `LocalValid`, `Step.badParameters` |
+| 9000 19.3.1 | Reject ACK arithmetic underflow | `AckTailValid`, `WellFormedFrame`, `PacketError.encoding` |
+| 9000 19.6 | Reject CRYPTO extent overflow | `WellFormedFrame`, `PacketError.encoding`, `FrameFail.cryptoLimit` |
+| 9000 19.7 | Clients never send NEW_TOKEN; reject empty tokens and server reception | `FrameAllowed`, `SendFrame`, `FrameFail.emptyToken` |
+| 9000 19.15 | Reject zero-ID NEW_CONNECTION_ID, invalid cutoff and excessive active IDs; ignore stale cutoff | `WellFormedFrame`, `FrameFail.idZero`, `FrameFail.idLimit`, `addPeerId` |
+| 9000 19.16 | Reject retirement of unsent sequence or zero-length local ID; do not retire current packet's destination | `FrameFail.retireUnsent`, `FrameFail.retireZero`, `SendFrame` |
+| 9000 19.17 | Echo PATH_CHALLENGE data | `FrameStep.pathChallenge`, `SendFrame`, `PathResponseDuty` |
+| 9000 19.20; 9001 4.1.2 | Server sends HANDSHAKE_DONE only after completion and retransmits; server rejects receipt | `FrameAllowed`, `Step.completeServer`, `DoneDuty`, `PromptDuty` |
+| 9001 4, 4.1.3 | CRYPTO retransmits at original encryption level with the same keys; reject extension of an old receive level and unconsumed old data on level change | `OldLevelFrame`, `FrameFail.oldLevel`, `Step.unreadRead`, `Step.unreadWrite` |
+| 9001 4.8 | Every TLS alert is fatal | `Step.alert` |
+| 9001 4.9 | New CRYPTO at highest available level; old level only ACK, PADDING and CRYPTO retransmission | `OldLevelFrame`, `Step.write`, `Step.send` |
+| 9001 4.9.1 | Client discards Initial keys on first Handshake send; server on Handshake success; no later Initial sends | `recordSend`, `recordReceive`, `discard` |
+| 9001 4.9.2 | Discard Handshake keys on confirmation | `Step.completeServer`, `FrameStep.handshakeDone`, `FrameStep.ackConfirms` |
+| 9001 5.6, 5.7 | Never decrypt zero-RTT or decrypt one-RTT before completion | `Routable` |
+| 9001 4.6.2, 4.9.3, 9.2 | No 0-RTT is offered, accepted or processed, so no 0-RTT keys are held and its replay and stream-reset duties never arise | `Space` (no 0-RTT space), `Routable`, `Step.send` |
+| 9001 6 | No TLS KeyUpdate sent; a received one is CRYPTO_ERROR | `TlsSendOk`, `PacketError.encoding`; protocol `FrameViolation.tlsKeyUpdate`, `TlsMsgWhole` |
+| 9001 6.1 | No update before confirmation or ACK of current phase; retain old keys until new-key success | `UpdatePermitted`, `Step.keyUpdate`, `Step.dropOldKeys` |
+| 9001 6.2 | Update send keys before acknowledging next-generation success | `applyGeneration`, `SendFrame` |
+| 9001 6.3 | Current and next receive generations remain available | `Routable`, `Step.dropOldKeys` |
+| 9001 6.4 | Packet numbers increase with same or newer keys; old keys on higher numbers close with KEY_UPDATE_ERROR | `recordSend`, `OldKeysAfterNew`, `PacketError.oldKeys` |
+| 9001 5.3, 6.6 | Only cipher suites with header protection (never TLS_AES_128_CCM_8_SHA256); count sends per key; update before confidentiality exhaustion; stop if update impossible | `Aead`, `recordSend`, `KeysSpent`, `Unusable`, `Step.keysExhausted` |
+| 9001 6.6 | Count authentication failures over connection; close immediately on integrity excess | `recordFailure`, `AuthenticationLimit`, `Step.integrityLimit` |
+| 9001 4.2 | Client offers no TLS version below one point three; terminate if one is negotiated | `TlsSendOk`, `TlsContract.completeVersion`, `TlsContract.oldVersion` |
+| 9001 4.4 | Client authenticates the server; no post-handshake CertificateRequest; client rejects it as PROTOCOL_VIOLATION | `TlsContract.completeAuthenticated`, `TlsSendOk`, `TlsReceiveViolation`, `TlsContract.violation` |
+| 9001 4.6.1 | NEW_SESSION_TICKET early-data limit is the full four-byte unsigned maximum; reject other values | `TlsSendOk`, `TlsReceiveViolation`, `TlsContract.violation` |
+| 9001 8.1 | Negotiate compatible ALPN or close with no_application_protocol at either role | `Step.noProtocol`, `Step.completeClient`, `Step.completeServer`, `LocalValid` |
+| 9001 8.2 | Send transport parameter extension; close on its absence | `Step.configure`, `Step.missingParameters`, `BoundaryContract.configured`, `BoundaryContract.configuredSecrets` |
+| 9001 8.3 | Client never sends EndOfEarlyData; server rejects CRYPTO in 0-RTT | `TlsSendOk`; protocol `FrameViolation.notPermitted` |
+| 9001 8.4 | Client never requests TLS middlebox compatibility mode | `TlsSendOk` |
+| 9002 5.1 | RTT sample only for newly ACKed eliciting packets, using largest ACKed send time | `RttSample`, `RecoveryContract.estimator` |
+| 9002 5.2 | First min RTT equals sample; every later minimum is the lesser of old minimum and sample | `RttUpdate.first`, `RttUpdate.later`, `RttUpdate.skip` |
+| 9002 5.3 | Cap confirmed ACK Delay; never subtract below min RTT; initialize and update estimator in prescribed order | `RttUpdate`, `RecoveryContract.initialEstimate`, `RecoveryContract.estimator` |
+| 9002 6.1 | Loss needs a later ACK in same number space; use packet or time threshold | `LossAllowed`, `RecoveryContract.loss` |
+| 9002 6.1.2 | Time loss threshold no smaller than local granularity | `LossDelay` |
+| 9002 6.2 | PTO expiry alone marks nothing lost, except the section 6.2.4 alternative of declaring in-flight packets lost instead of probing | `RecoveryContract.loss`, `RecoveryContract.fires` |
+| 9002 6.2.1 | PTO at least granularity; exponential backoff doubles periods; application ACK Delay only after confirmation | `PtoPeriod` |
+| 9002 6.2.1 | Arm eligible PTO, omit application delay before confirmation; exponential backoff persists until ACK | `PtoPeriod`, `RecoveryContract.pto`, `RecoveryContract.ptoArmed`, `RecoveryContract` |
+| 9002 6.2.1 | Never arm application PTO before confirmation; ACK-only traffic does not start PTO | `ElicitingInFlight`, `RecoveryContract` |
+| 9002 6.2.2 | Reset PTO and loss timers when Initial or Handshake keys are discarded | `RecoveryContract.discardReset`, `discard` |
+| 9002 6.2.2.1 | Server PTO unarmed when amplification prevents sending; client anti-deadlock probe until validated | `RecoveryContract.ptoAmplification`, `RecoveryContract.ptoArmed`, `RecoveryContract` |
+| 9002 6.2.4 | Expired PTO sends an eliciting probe in the indicated space, or the explicitly allowed loss alternative; PTO alone never closes | `ProbeDuty`, `PromptDuty`, `RecoveryContract.loss`, `RecoveryContract` |
+| 9002 6.4 | Key discard removes recovery and flight state | `discard`, `OutstandingBytes`, `SpaceFlight` |
+| 9002 7, 7.5 | Congestion controls in-flight bytes except PTO probes; probes still count and obey amplification | `SendPermit`, `FlightBytes`, `Step.probe`, `Step.send`, `RecoveryContract` |
+| 9002 7.3.1, 7.3.2, 7.3.3 | Reference NewReno: leave slow start on loss, halve on recovery entry, additive increase; section 7 permits other controllers | `RenoAckWindow`, `RenoLossWindow` |
+| 9002 7.4 | Never ignore loss of packets sent after the earliest acknowledged one in their space | `RecoveryContract.unignored`, `LossAllowed` |
+| 9002 7.6.2 | Persistent congestion reduces window to minimum | `PersistentCongestion`, `PersistentWindow`, `RecoveryContract.persistent` |
+| 9002 7.7 | Pace or limit bursts | `SendPermit` (bytes in flight never exceed the congestion window) |
+| 9368 2.2, 2.3 | Explicitly compatible supported offered selection; convert entire actual first flight and abort if conversion fails | `CompatibleSelection`, `CompatibleFirstFlight`, `Step.convert`, `Step.conversionFailed` |
+| 9368 3, 4, 8; 9369 4 | Send and validate authenticated version information, malformed and downgrade errors, and legacy fallback | `LocalVersionInformation`, `PeerVersionError`, `Step.parameters`, `Step.badParameters` |
+| 9368 6; 9369 7 | Compatible ALPN; fresh application negotiation on incompatible restart | `LocalValid`, `Restart`, `VersionNegotiatedExecution` |
+| 9369 4.1 | Original-version Retry and continuation; authenticated Retry IDs; negotiated CRYPTO, Handshake and one-RTT; retain original Initial keys until negotiated Handshake success | `PacketVersionAllowed`, `recordReceive`, `Step.send`, `Step.retry`, `IdsMatch` |
+| 9369 5 | Session tickets resume only in their originating QUIC version; servers accept no other | `TlsSendOk`, `TlsContract.sends`, `Restart` |
+
 Version negotiation obligations:
 | RFC section | Obligation | Definition |
 | --- | --- | --- |
@@ -29,19 +153,21 @@ queues of packets and UDP datagrams, TLS byte deliveries, stream frames,
 application notifications, endpoint token requests and recovery notifications.
 `Step` appends its effect list to the output queue; consuming that queue does
 not change protocol state. `Run` together with `EngineDuties`,
-`RecoveryContract` and `BoundaryContract` defines a conforming connection.
+`RecoveryContract`, `BoundaryContract` and `TlsContract` defines a conforming
+connection.
 `VersionNegotiatedExecution` also requires every requested incompatible restart
 to start a fresh connection and TLS/ALPN negotiation.
 
 Protocol correspondence: Frame constructors correspond to QuicSpec.Frame in
-protocols/quic/verification/spec/Spec.lean; ACK fields retain the same shape; recovery receives their expanded
+protocols/quic/verification/spec/QuicProtoSpec.lean; ACK fields retain the same shape; recovery receives their expanded
 closed intervals. Packet/Header are the connection metadata projection of
 QuicSpec.Packet and PacketSendCtx, not another wire codec. The protocol layer
 performs parsing, packet protection, Retry integrity, reserved-bit checks after
 authentication and constant-time reset token comparison. It must use the keys,
 packet number spaces and generations prescribed here, and never decrypt 1-RTT
 before TLS completion. TLS implements RFC 9001 sections 4.2, 4.4, 4.6.1,
-8.1 to 8.4:
+8.1 to 8.4 and RFC 9369 section 5 (`TlsContract`; ALPN and the parameter
+extension are `Step.noProtocol` and `Step.missingParameters`):
 TLS 1.3 or later, server identity authentication, version-compatible ALPN,
 transport parameter extension, no post-handshake CertificateRequest,
 EndOfEarlyData, compatibility records or TLS KeyUpdate. NewSessionTicket's
@@ -50,9 +176,10 @@ any other value is reported through close as PROTOCOL_VIOLATION. Other peer viol
 are delivered as fatal alerts, including unexpected_message for KeyUpdate.
 Streams owns RFC 9000 sections 2 to 4 and the associated frame semantics;
 it must accept or reject a frame before its enclosing packet is acknowledged.
-UDP/IP never fragments outgoing datagrams and sets IPv4 DF where available.
-If available, IP supplies an unlinkable IPv6 flow label as required by
-RFC 9000 section 9.7, changing its input when addresses or connection IDs change.
+UDP/IP never fragments outgoing datagrams and sets IPv4 DF where available
+(endpoint `QuicEndpointSpec.NetworkHandoff`).
+If available, IP applies the endpoint's unlinkable IPv6 flow label as required by
+RFC 9000 section 9.7 (endpoint `QuicEndpointSpec.Crypto.flowLabel`).
 The endpoint supplies unlinkable connection IDs, unpredictable challenge data,
 unique protected address-bound NEW_TOKEN values with expiry and replay limits,
 and validates Retry and connection attribution. These are source obligations,
@@ -3533,6 +3660,92 @@ structure BoundaryContract (run : Run) : Prop where
       (∃ payload, run.event m = .routeMtu address payload) ∨
       run.event m = .minimumMtuFailed address ∨ ¬ Live (run.state m).phase)
 
+/-- RFC 9001 sections 4.2, 4.4, 4.6.1, 6, 8.3 and 8.4, and RFC 9369 section 5:
+the TLS handshake messages carried in this connection's CRYPTO streams,
+reduced to the fields those sections constrain. `clientHello` carries the
+supported_versions entries, legacy_session_id, and the QUIC version of the
+connection that issued the session ticket it offers for resumption, if any.
+`serverHello` carries the QUIC version of the connection that issued the
+ticket whose resumption it accepts, if any. `certificateRequest` says whether
+it came after the handshake (RFC 8446 section 4.6.2); `newSessionTicket`
+carries the max_early_data_size of its early_data extension, if any. -/
+inductive TlsMessage where
+  | clientHello (versions : List Nat) (legacySessionId : List UInt8) (ticketVersion : Option Nat)
+  | serverHello (resumedTicketVersion : Option Nat)
+  | certificateRequest (postHandshake : Bool)
+  | newSessionTicket (maxEarlyData : Option Nat)
+  | endOfEarlyData
+  | keyUpdate
+  | other
+  deriving DecidableEq
+
+/-- What an endpoint's TLS stack may send over QUIC, given the QUIC version of
+the connection when TLS produces the message.
+RFC 9001 4.2: "Clients MUST NOT offer TLS versions older than 1.3" (0x0304).
+4.4: "servers MUST NOT send post-handshake TLS CertificateRequest messages".
+4.6.1: "Servers MUST NOT send the early_data extension with a
+max_early_data_size field set to any value other than 0xffffffff".
+6: "Endpoints MUST NOT send a TLS KeyUpdate message".
+8.3: "Clients MUST NOT send the EndOfEarlyData message".
+8.4: "A client MUST NOT request the use of the TLS 1.3 compatibility mode",
+which a client requests with a nonempty legacy_session_id (RFC 8446 Appendix
+D.4).
+RFC 9369 5: "Clients MUST NOT use a session ticket or token from a QUIC version
+1 connection to initiate a QUIC version 2 connection, and vice versa";
+"Servers MUST validate the originating version of any session ticket or token
+and not accept one issued from a different version". A ticket issued after
+compatible negotiation originates from the negotiated version, which is the
+connection's version when TLS sends the NewSessionTicket. -/
+def TlsSendOk : Role → Nat → TlsMessage → Prop
+  | .client, quic, .clientHello versions session ticket =>
+      (∀ v ∈ versions, 0x0304 ≤ v) ∧ session = [] ∧ ∀ t, ticket = some t → t = quic
+  | .server, quic, .serverHello resumed => ∀ t, resumed = some t → t = quic
+  | .server, _, .certificateRequest postHandshake => postHandshake = false
+  | .server, _, .newSessionTicket limit => ∀ n, limit = some n → n = 0xffffffff
+  | .client, _, .endOfEarlyData => False
+  | _, _, .keyUpdate => False
+  | _, _, _ => True
+
+/-- RFC 9001 sections 4.4 and 4.6.1: received messages that are a connection
+error of type PROTOCOL_VIOLATION: "clients MUST treat receipt of such
+messages [post-handshake CertificateRequest] as a connection error of type
+PROTOCOL_VIOLATION"; "A client MUST treat receipt of a NewSessionTicket that
+contains an early_data extension with any other value as a connection error of
+type PROTOCOL_VIOLATION". A received KeyUpdate is the protocol layer's
+`QuicSpec.FrameViolation.tlsKeyUpdate`, and a CRYPTO frame in a 0-RTT packet
+(section 8.3) is its `QuicSpec.FrameViolation.notPermitted`. -/
+def TlsReceiveViolation : Role → TlsMessage → Prop
+  | .client, .certificateRequest postHandshake => postHandshake = true
+  | .client, .newSessionTicket limit => ∃ n, limit = some n ∧ n ≠ 0xffffffff
+  | _, _ => False
+
+/-- RFC 9001 sections 4.2, 4.4, 4.6.1, 6, 8.3 and 8.4, and RFC 9369 section 5:
+the obligations of the TLS stack and of the connection toward it. `sent` lists
+each message TLS sent with the QUIC version of the connection at that time;
+`received` lists the messages TLS received; `negotiated` is the TLS version
+TLS negotiated, if any; `serverAuthenticated` says whether TLS authenticated
+the server's identity. Like packet protection, these are facts reported by
+TLS, not computed here. TLS reports completion only for TLS 1.3 or later and,
+at a client, only after authenticating the server (4.4: "A client MUST
+authenticate the identity of the server"). An older negotiated version
+terminates the connection (4.2: "An endpoint MUST terminate the connection if
+a version of TLS older than 1.3 is negotiated"), and a received violation
+closes it with PROTOCOL_VIOLATION, unless the connection has already ended. -/
+structure TlsContract (run : Run) (sent : List (Nat × TlsMessage)) (received : List TlsMessage)
+    (negotiated : Option Nat) (serverAuthenticated : Bool) : Prop where
+  sends : ∀ quic m, (quic, m) ∈ sent → TlsSendOk (run.state 0).role quic m
+  sentVersion : ∀ quic m, (quic, m) ∈ sent → ∃ n, (run.state n).version = quic
+  completeVersion : ∀ n mine theirs protocol, run.event n = .complete mine theirs protocol →
+    ∃ v, negotiated = some v ∧ 0x0304 ≤ v
+  completeAuthenticated : (run.state 0).role = .client →
+    ∀ n mine theirs protocol, run.event n = .complete mine theirs protocol →
+      serverAuthenticated = true
+  oldVersion : ∀ v, negotiated = some v → v < 0x0304 →
+    ∃ n, (∃ alert, run.event n = .alert alert) ∨ (∃ error reason, run.event n = .close error reason) ∨
+      ¬ Live (run.state n).phase
+  violation : ∀ m ∈ received, TlsReceiveViolation (run.state 0).role m →
+    ∃ n, (∃ reason, run.event n = .close .protocolViolation reason) ∨ ¬ Live (run.state n).phase
+
 /-- RFC 9002 section 6.2.4: a PTO probe admits a full-sized ack-eliciting
 packet whatever the congestion window: "Probe packets MUST NOT be blocked by
 the congestion controller" (section 7.5), and the step owes the probe. -/
@@ -4018,7 +4231,10 @@ unclamped before confirmation (the SHOULD to ignore max_ack_delay), is clamped
 to max_ack_delay after confirmation, and is never subtracted below min_rtt.
 The order follows the section 5.3 text: smoothed_rtt first, then rttvar from
 the new smoothed_rtt. Before confirmation a sample MAY be ignored when the
-adjustment would undercut min_rtt (`skip`). -/
+adjustment would undercut min_rtt (`skip`): the skip leaves smoothed_rtt and
+rttvar unchanged, but min_rtt still takes the sample, since section 5.2 says
+"min_rtt MUST be set to the lesser of min_rtt and latest_rtt (Section 5.1) on
+all other samples" and the section 5.3 permission covers only the estimator. -/
 inductive RttUpdate : Rtt → Space → Nat → Nat → Nat → Bool → Rtt → Prop where
   | first (fresh : rtt.sampled = false) :
       RttUpdate rtt space sample delay maxAckDelay confirmed ⟨true, sample, sample, sample, sample / 2⟩
@@ -4033,7 +4249,8 @@ inductive RttUpdate : Rtt → Space → Nat → Nat → Nat → Bool → Rtt →
            variance := (3 * rtt.variance + (rtt.smoothed - adjusted) + (adjusted - rtt.smoothed)) / 4 })
   | skip (sampled : rtt.sampled = true) (unconfirmed : confirmed = false)
       (undercut : sample < min rtt.minimum sample + delay) :
-      RttUpdate rtt space sample delay maxAckDelay confirmed { rtt with latest := sample }
+      RttUpdate rtt space sample delay maxAckDelay confirmed
+        { rtt with latest := sample, minimum := min rtt.minimum sample }
 
 /-- RFC 9002 section 5.1: an ACK frame whose ranges this connection passed to
 recovery yields an RTT sample when "the largest acknowledged packet number is
@@ -4251,10 +4468,31 @@ structure RecoveryContract (run : Run) (estimates : Nat → Rtt) : Prop where
   /- RFC 9000 section 9.4: on a congestion reset the RTT estimator returns to
   its initial values (RFC 9002 Appendix A.3). -/
   reset : ∀ n, Effect.recoveryReset ∈ run.output n → estimates (n + 1) = initialRtt
+  /- RFC 9002 section 6.2.2: "When Initial or Handshake keys are discarded,
+  the PTO and loss detection timers MUST be reset, because discarding keys
+  indicates forward progress and the loss detection timer might have been set
+  for a now-discarded packet number space". Every reported PTO period is
+  computed for a packet number space whose keys are not discarded. -/
+  discardReset : ∀ n deadline window flight pto entering,
+    run.event n = .recovery deadline window flight pto entering →
+    ∃ space, (run.state n).discarded space = false ∧ pto = PtoPeriod (estimates n) space
+      (decide ((run.state n).phase = .confirmed))
+      (((run.state n).parameters.map (·.maxAckDelay)).getD 25) 0
+  /- RFC 9002 section 7.4: "Endpoints MUST NOT ignore the loss of packets
+  that were sent after the earliest acknowledged packet in a given packet
+  number space." A packet above an acknowledged one in its space that meets a
+  loss threshold is declared lost, unless it is acknowledged first, its space
+  is discarded, or the connection ends. -/
+  unignored : ∀ n space number record, (run.state n).sent space number = some record →
+    (∃ earlier, earlier < number ∧ (run.state n).peerAcked space earlier = true) →
+    LossAllowed (run.state n) (estimates n) space number record →
+    ∃ m, n ≤ m ∧ (run.event m = .lost space number ∨
+      ((run.state m).sent space number).any (·.acknowledged) = true ∨
+      (run.state m).sent space number = none ∨ ¬ Live (run.state m).phase)
 
 /-- RFC 9368 sections 2 to 4, 6 and 8; RFC 9369 section 4: complete
 connection-attempt execution. Every attempt obeys the existing connection,
-send, scheduler, boundary and recovery rules. A restart request cannot be
+send, scheduler, boundary, recovery and TLS rules. A restart request cannot be
 dropped, and no extra attempt can appear without one. The next attempt sends
 a new first flight; it cannot merely construct fresh state and do nothing.
 TLS events in each attempt are produced by a fresh TLS handshake on Restart;
@@ -4268,6 +4506,8 @@ structure VersionNegotiatedExecution where
   duties : ∀ run ∈ attempts, EngineDuties run
   boundary : ∀ run ∈ attempts, BoundaryContract run
   recovery : ∀ run ∈ attempts, ∃ estimates, RecoveryContract run estimates
+  tls : ∀ run ∈ attempts, ∃ sent received negotiated authenticated,
+    TlsContract run sent received negotiated authenticated
   linked : ∀ i previous next, attempts[i]? = some previous → attempts[i + 1]? = some next →
     ∃ n version offered, Effect.restartVersion version offered ∈ previous.output n ∧
       Restart (previous.state n) (next.state 0) version offered
@@ -4305,7 +4545,8 @@ theorem rtt_confirmed_clamp (h : RttUpdate rtt space sample delay maxAckDelay tr
 theorem rtt_ignore_initial_only (h : RttUpdate rtt space sample delay maxAckDelay confirmed next)
     (sampled : rtt.sampled = true) (notInitial : space ≠ .initial)
     (adjusts : min rtt.minimum sample + delay ≤ sample) (unconfirmed : confirmed = false) :
-    next.smoothed = (7 * rtt.smoothed + (sample - delay)) / 8 ∨ next = { rtt with latest := sample } := by
+    next.smoothed = (7 * rtt.smoothed + (sample - delay)) / 8 ∨
+      next = { rtt with latest := sample, minimum := min rtt.minimum sample } := by
   cases h with
   | first fresh => simp_all
   | later _ ignore choice =>
@@ -4459,5 +4700,113 @@ theorem confirmation_ends (run : Run) (fair : ConfirmationFair run) (time : Time
     ∃ n, start ≤ n ∧ ((run.state n).phase = .confirmed ∨ ¬ Live (run.state n).phase) :=
   confirmation_progress run fair time limit
     (fun silent => recovery_pto_bounded run contract (rtt silent)) client active
+
+/-! ## RFC examples and rejected runs -/
+
+/-- RFC 9002 sections 5.2 and 5.3: before confirmation, a later sample of 50
+with a reported delay of 10 against a minimum of 100 may skip the estimator
+(50 < 50 + 10), and min_rtt still falls to 50. -/
+private def lowerSampleBefore : Rtt := ⟨true, 100, 100, 100, 50⟩
+
+private def lowerSampleAfter : Rtt := ⟨true, 50, 50, 100, 50⟩
+
+private def lowerSampleStale : Rtt := ⟨true, 50, 100, 100, 50⟩
+
+example : RttUpdate lowerSampleBefore .handshake 50 10 25 false lowerSampleAfter :=
+  .skip rfl rfl (by decide)
+
+example : lowerSampleAfter.minimum = min lowerSampleBefore.minimum 50 := by decide
+
+/-- RFC 9002 section 5.2: no update, skipped or not, keeps the old minimum of
+100 after the sample of 50. -/
+example : ¬ RttUpdate lowerSampleBefore .handshake 50 10 25 false lowerSampleStale := by
+  intro h
+  have keeps : ∀ next, RttUpdate lowerSampleBefore .handshake 50 10 25 false next →
+      next.minimum = 50 := by
+    intro next update
+    cases update with
+    | first fresh => simp [lowerSampleBefore] at fresh
+    | later => simp [lowerSampleBefore]
+    | skip => simp [lowerSampleBefore]
+  have := keeps _ h
+  simp [lowerSampleStale] at this
+
+/-- RFC 9001 sections 4.2 and 8.4: a client offering only TLS 1.3 with an
+empty legacy_session_id is allowed; offering TLS 1.2 (0x0303) or a 32-byte
+compatibility session ID is not. -/
+example : TlsSendOk .client 1 (.clientHello [0x0304] [] none) := by
+  simp [TlsSendOk]
+example : ¬ TlsSendOk .client 1 (.clientHello [0x0304, 0x0303] [] none) := by
+  simp [TlsSendOk]
+example : ¬ TlsSendOk .client 1 (.clientHello [0x0304] (List.replicate 32 0) none) := by
+  simp [TlsSendOk]
+
+/-- RFC 9369 section 5: a version 1 ticket can start a version 1 connection,
+not a version 2 one, and a version 2 server cannot accept it. -/
+example : TlsSendOk .client 1 (.clientHello [0x0304] [] (some 1)) := by
+  simp [TlsSendOk]
+example : ¬ TlsSendOk .client 0x6b3343cf (.clientHello [0x0304] [] (some 1)) := by
+  simp [TlsSendOk]
+example : ¬ TlsSendOk .server 0x6b3343cf (.serverHello (some 1)) := by
+  simp [TlsSendOk]
+
+/-- RFC 9001 section 4.6.1: a ticket allowing early data must carry
+0xffffffff; a client receiving 16384 instead has a PROTOCOL_VIOLATION. -/
+example : TlsSendOk .server 1 (.newSessionTicket (some 0xffffffff)) := by
+  simp [TlsSendOk]
+example : ¬ TlsSendOk .server 1 (.newSessionTicket (some 16384)) := by
+  simp [TlsSendOk]
+example : TlsReceiveViolation .client (.newSessionTicket (some 16384)) := by
+  simp [TlsReceiveViolation]
+example : ¬ TlsReceiveViolation .client (.newSessionTicket none) := by
+  simp [TlsReceiveViolation]
+
+/-- RFC 9001 sections 4.4, 6 and 8.3: forbidden sends. -/
+example : ¬ TlsSendOk .server 1 (.certificateRequest true) ∧
+    TlsSendOk .server 1 (.certificateRequest false) ∧
+    ¬ TlsSendOk .client 1 .keyUpdate ∧ ¬ TlsSendOk .client 1 .endOfEarlyData := by
+  simp [TlsSendOk]
+
+/-- RFC 9000 Appendix A.3: the connection reconstructs the published number. -/
+example : DecodeNumber 0x9b32 16 (0xa82f30ea + 1) = 0xa82f9b32 := by decide
+
+/-- RFC 9000 Appendix A.2: the smaller gap fits sixteen bits and the
+larger gap needs twenty-four bits, just as the protocol spec checks. -/
+example : 2 * (0xac5c02 - 0xabe8b3) < 2 ^ 16 ∧
+    ¬ 2 * (0xace8fe - 0xabe8b3) < 2 ^ 16 ∧
+    2 * (0xace8fe - 0xabe8b3) < 2 ^ 24 := by decide
+
+/-- RFC 9002 section 7.6.3: the example PTO base is two time units and
+the congestion threshold is three periods. The lost span from one to eight
+is strictly greater than six; a span ending at seven is not. -/
+example : PtoPeriod ⟨true, 1, 1, 1, 0⟩ .application true 0 0 = 2 ∧
+    3 * PtoPeriod ⟨true, 1, 1, 1, 0⟩ .application true 0 0 < 8 - 1 ∧
+    ¬ 3 * PtoPeriod ⟨true, 1, 1, 1, 0⟩ .application true 0 0 < 7 - 1 := by
+  decide
+
+/-- RFC 9000 sections 7 and 10: a named run retains an idle handshaking
+connection without inventing packets. This checks the relational Run, not Rust. -/
+private def bufferedRun : Run where
+  state := fun _ => versionExampleStart .client
+  event := fun _ => .buffer
+  output := fun _ => []
+  start := ⟨.client, .aes128Gcm, versionExampleConfig, [], List.replicate 8 0,
+    List.replicate 8 0, [], versionExampleAddress, false, by
+      simp [InitialChoice, LocalValid, KnownVersion, versionExampleConfig], rfl⟩
+  valid := fun _ => .inl (.buffer (by decide))
+
+example : bufferedRun.output 0 = [] ∧ bufferedRun.state 1 = bufferedRun.state 0 :=
+  ⟨rfl, rfl⟩
+
+/-- RFC 9000 section 10: the same input cannot fabricate a close notification. -/
+private def fabricatedCloseRun : Nat → List Effect := fun _ => [.streamClosed]
+
+example : ¬ (∀ n, Step (bufferedRun.state n) (bufferedRun.event n)
+    (fabricatedCloseRun n) (bufferedRun.state (n + 1))) := by
+  intro valid
+  have bad := valid 0
+  change Step (versionExampleStart .client) .buffer [.streamClosed]
+    (versionExampleStart .client) at bad
+  cases bad
 
 end QuicSpec

@@ -186,6 +186,15 @@ theorem pop_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
       rw [hp, List.getElem?_set_ne hne, hslots (k + 1) hk']
       simp
 
+/-- A queue holds one list. -/
+theorem holds_unique (q : queue.Queue T N) (xs ys : List T) (hx : Holds q xs) (hy : Holds q ys) :
+    xs = ys := by
+  have hl : xs.length = ys.length := by rw [← hx.1, ← hy.1]
+  apply List.ext_getElem hl
+  intro k h1 h2
+  have := (hx.2.2.2 k h1).symm.trans (hy.2.2.2 k h2)
+  simpa using this
+
 #print axioms push_spec
 #print axioms pop_spec
 

@@ -19,45 +19,7 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_codec
-
-/-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
-axiom Shared0T.Insts.CoreConvertAsRef.as_ref
-  {T : Type _} {U : Type _} (AsRefInst : core.convert.AsRef T U) :
-  T → Result U
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
-def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
-  core.convert.AsRef T U) : core.convert.AsRef T U := {
-  as_ref := Shared0T.Insts.CoreConvertAsRef.as_ref AsRefInst
-}
-
-/-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
-axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
-  {T : Type _} : Slice T → Result (Slice T)
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
-def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
-  T) (Slice T) := {
-  as_ref := Slice.Insts.CoreConvertAsRefSlice.as_ref
-}
 
 /-- [core::marker::PhantomData]
     Source: '/rustc/library/core/src/marker.rs'
@@ -65,35 +27,6 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
-
-/-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch"]
-axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
-  {T : Type _} :
-  Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
-
-/-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual"]
-axiom
-  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-  (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::slice::{[T]}::as_chunks]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::as_chunks]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::as_chunks"]
-axiom core.slice.Slice.as_chunks
-  {T : Type _} (N : Std.Usize) :
-  Slice T → Result ((Slice (Array T N)) × (Slice T))
 
 /-- [fictionet_codec::ascii::BadEscape]
     Source: 'codec/src/ascii.rs'
@@ -3312,25 +3245,32 @@ def checksum.Internet.Insts.CoreDefaultDefault : core.default.Default
   default := checksum.Internet.Insts.CoreDefaultDefault.default
 }
 
+/-- [fictionet_codec::checksum::span_at]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.span_at
+  (bytes : Slice Std.U8) («at» : Std.Usize) (count : Std.Usize) :
+  Result (Option (Slice Std.U8))
+  := do
+  let o ← lift (Usize.checked_add «at» count)
+  match o with
+  | none => ok none
+  | some «end» =>
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+      bytes { start := «at», «end» }
+
 /-- [fictionet_codec::checksum::word_at]:
     Source: 'codec/src/checksum.rs' -/
 def checksum.word_at
   (bytes : Slice Std.U8) («at» : Std.Usize) :
   Result (Option (Array Std.U8 4#usize))
   := do
-  let o ← lift (Usize.checked_add «at» 4#usize)
-  let part ←
-    match o with
-    | none => ok none
-    | some «end» =>
-      core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
-        bytes { start := «at», «end» }
-  match part with
+  let o ← checksum.span_at bytes «at» 4#usize
+  match o with
   | none => ok none
-  | some part1 =>
+  | some part =>
     let word := Array.repeat 4#usize 0#u8
     let (s, to_slice_mut_back) ← lift (Array.to_slice_mut word)
-    let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s part1
+    let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s part
     let word1 := to_slice_mut_back s1
     ok (some word1)
 
@@ -3495,19 +3435,39 @@ def checksum.Internet.Insts.Fictionet_coreSMU8 : fictionet_core.SM
     fictionet_coreSourcePU8Inst
 }
 
+/-- [fictionet_codec::parse::Borrowed]
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+@[reducible]
+def parse.Borrowed := Slice Std.U8
+
+/-- [fictionet_codec::parse::{impl core::convert::AsRef<[u8]> for fictionet_codec::parse::Borrowed<'_0>}::as_ref]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref
+  (self : parse.Borrowed) : Result (Slice Std.U8) := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::convert::AsRef<[u8]> for fictionet_codec::parse::Borrowed<'_0>}]
+    Source: 'codec/src/parse.rs' -/
+@[reducible]
+def parse.Borrowed.Insts.CoreConvertAsRefSliceU8 : core.convert.AsRef
+  parse.Borrowed (Slice Std.U8) := {
+  as_ref := parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref
+}
+
 /-- [fictionet_codec::checksum::internet]:
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
 def checksum.internet (bytes : Slice Std.U8) : Result Std.U16 := do
   let state ← checksum.Internet.new
   let p ←
-    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) bytes
+    fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
+      bytes
   let (_, state1, _) ←
     checksum.Internet.Insts.Fictionet_coreSMU8.step
       (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-      Std.U8))) state 0#u64 p
+      parse.Borrowed.Insts.CoreConvertAsRefSliceU8) state 0#u64 p
   checksum.Internet.value state1
 
 /-- [fictionet_codec::checksum::Crc]
@@ -3662,6 +3622,17 @@ def checksum.Crc.Insts.CoreDefaultDefault (POLY : Std.U32) :
   default := checksum.Crc.Insts.CoreDefaultDefault.default POLY
 }
 
+/-- [fictionet_codec::checksum::byte_in]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.byte_in
+  (span : Slice Std.U8) («at» : Std.Usize) : Result Std.U8 := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) span
+      «at»
+  match o with
+  | none => ok 0#u8
+  | some byte => ok byte
+
 /-- [fictionet_codec::checksum::entry]:
     Source: 'codec/src/checksum.rs' -/
 def checksum.entry
@@ -3696,54 +3667,54 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise.byte
     Visibility: public -/
 @[rust_loop]
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0
-  (iter : core.slice.iter.Iter (Array Std.U8 8#usize))
-  (t0 : Array Std.U32 256#usize) (t1 : Array Std.U32 256#usize)
-  (t2 : Array Std.U32 256#usize) (t3 : Array Std.U32 256#usize)
-  (t4 : Array Std.U32 256#usize) (t5 : Array Std.U32 256#usize)
-  (t6 : Array Std.U32 256#usize) (t7 : Array Std.U32 256#usize)
-  (state : Std.U32) :
-  Result Std.U32
+  (bytes : Slice Std.U8) (t0 : Array Std.U32 256#usize)
+  (t1 : Array Std.U32 256#usize) (t2 : Array Std.U32 256#usize)
+  (t3 : Array Std.U32 256#usize) (t4 : Array Std.U32 256#usize)
+  (t5 : Array Std.U32 256#usize) (t6 : Array Std.U32 256#usize)
+  (t7 : Array Std.U32 256#usize) (state : Std.U32) («at» : Std.Usize) :
+  Result (Std.U32 × Std.Usize)
   := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  let o ← checksum.span_at bytes «at» 8#usize
   match o with
-  | none => ok state
-  | some a =>
-    let a1 ← Array.index_usize a 0#usize
-    let b ← Array.index_usize a 1#usize
-    let c ← Array.index_usize a 2#usize
-    let d ← Array.index_usize a 3#usize
-    let e ← Array.index_usize a 4#usize
-    let f ← Array.index_usize a 5#usize
-    let g ← Array.index_usize a 6#usize
-    let h ← Array.index_usize a 7#usize
-    let i ←
-      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ a1, b, c, d ]))
-    let low ← lift (i ^^^ state)
+  | none => ok (state, «at»)
+  | some block =>
+    let i ← checksum.byte_in block 0#usize
+    let i1 ← checksum.byte_in block 1#usize
+    let i2 ← checksum.byte_in block 2#usize
+    let i3 ← checksum.byte_in block 3#usize
+    let i4 ←
+      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ i, i1, i2, i3 ]))
+    let low ← lift (i4 ^^^ state)
+    let i5 ← checksum.byte_in block 4#usize
+    let i6 ← checksum.byte_in block 5#usize
+    let i7 ← checksum.byte_in block 6#usize
+    let i8 ← checksum.byte_in block 7#usize
     let high ←
-      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ e, f, g, h ]))
-    let i1 ← checksum.entry t7 low
-    let i2 ← low >>> 8#i32
-    let i3 ← checksum.entry t6 i2
-    let i4 ← lift (i1 ^^^ i3)
-    let i5 ← low >>> 16#i32
-    let i6 ← checksum.entry t5 i5
-    let i7 ← lift (i4 ^^^ i6)
-    let i8 ← low >>> 24#i32
-    let i9 ← checksum.entry t4 i8
-    let i10 ← lift (i7 ^^^ i9)
-    let i11 ← checksum.entry t3 high
-    let i12 ← lift (i10 ^^^ i11)
-    let i13 ← high >>> 8#i32
-    let i14 ← checksum.entry t2 i13
+      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ i5, i6, i7, i8 ]))
+    let i9 ← checksum.entry t7 low
+    let i10 ← low >>> 8#i32
+    let i11 ← checksum.entry t6 i10
+    let i12 ← lift (i9 ^^^ i11)
+    let i13 ← low >>> 16#i32
+    let i14 ← checksum.entry t5 i13
     let i15 ← lift (i12 ^^^ i14)
-    let i16 ← high >>> 16#i32
-    let i17 ← checksum.entry t1 i16
+    let i16 ← low >>> 24#i32
+    let i17 ← checksum.entry t4 i16
     let i18 ← lift (i15 ^^^ i17)
-    let i19 ← high >>> 24#i32
-    let i20 ← checksum.entry t0 i19
-    let state1 ← lift (i18 ^^^ i20)
-    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0 iter1 t0 t1 t2 t3
-      t4 t5 t6 t7 state1
+    let i19 ← checksum.entry t3 high
+    let i20 ← lift (i18 ^^^ i19)
+    let i21 ← high >>> 8#i32
+    let i22 ← checksum.entry t2 i21
+    let i23 ← lift (i20 ^^^ i22)
+    let i24 ← high >>> 16#i32
+    let i25 ← checksum.entry t1 i24
+    let i26 ← lift (i23 ^^^ i25)
+    let i27 ← high >>> 24#i32
+    let i28 ← checksum.entry t0 i27
+    let state1 ← lift (i26 ^^^ i28)
+    let at1 ← lift (core.num.Usize.saturating_add «at» 8#usize)
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0 bytes t0 t1 t2 t3
+      t4 t5 t6 t7 state1 at1
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]: loop 1:
@@ -3751,17 +3722,20 @@ partial_fixpoint
     Visibility: public -/
 @[rust_loop]
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1
-  {POLY : Std.U32} (iter : core.slice.iter.Iter Std.U8)
-  (self : checksum.Crc POLY) :
+  {POLY : Std.U32} («at» : Std.Usize) (self : checksum.Crc POLY)
+  (bytes : Slice Std.U8) :
   Result (checksum.Crc POLY)
   := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+      «at»
   match o with
   | none => ok self
   | some byte =>
     let self1 ←
       checksum.Crc.Insts.Fictionet_codecParseBytewise.byte self byte
-    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1 iter1 self1
+    let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1 at1 self1 bytes
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]:
@@ -3780,18 +3754,12 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise.run
   let t5 ← Array.index_usize a 5#usize
   let t6 ← Array.index_usize a 6#usize
   let t7 ← Array.index_usize a 7#usize
-  let (words, tail) ← core.slice.Slice.as_chunks 8#usize bytes
-  let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-      words
-  let state ←
-    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0 iter t0 t1 t2 t3
-      t4 t5 t6 t7 self.state
-  let iter1 ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-      tail
+  let (state, «at») ←
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0 bytes t0 t1 t2 t3
+      t4 t5 t6 t7 self.state 0#usize
   let self1 ←
-    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1 iter1 { state }
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1 «at» 
+      { state } bytes
   let i := Slice.len bytes
   ok (i, self1)
 
@@ -3840,13 +3808,12 @@ def checksum.Crc.Insts.Fictionet_coreSMU8 (POLY : Std.U32) : fictionet_core.SM
 def checksum.crc32 (bytes : Slice Std.U8) : Result Std.U32 := do
   let state ← checksum.Crc.new 3988292384#u32
   let p ←
-    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) bytes
+    fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
+      bytes
   let (_, state1, _) ←
     checksum.Crc.Insts.Fictionet_coreSMU8.step
       (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-      Std.U8))) state 0#u64 p
+      parse.Borrowed.Insts.CoreConvertAsRefSliceU8) state 0#u64 p
   checksum.Crc.value state1
 
 /-- [fictionet_codec::checksum::crc32c]:
@@ -3855,13 +3822,12 @@ def checksum.crc32 (bytes : Slice Std.U8) : Result Std.U32 := do
 def checksum.crc32c (bytes : Slice Std.U8) : Result Std.U32 := do
   let state ← checksum.Crc.new 2197175160#u32
   let p ←
-    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) bytes
+    fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
+      bytes
   let (_, state1, _) ←
     checksum.Crc.Insts.Fictionet_coreSMU8.step
       (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-      Std.U8))) state 0#u64 p
+      parse.Borrowed.Insts.CoreConvertAsRefSliceU8) state 0#u64 p
   checksum.Crc.value state1
 
 /-- [fictionet_codec::emit::room]:
@@ -7030,27 +6996,6 @@ impl_def layout.List.Insts.CoreCmpEq (T : Type _) : core.cmp.Eq (layout.List T)
   partialEqInst := layout.List.Insts.CoreCmpPartialEqList T
   assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
     (layout.List.Insts.CoreCmpEq T)
-}
-
-/-- [fictionet_codec::parse::Borrowed]
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-@[reducible]
-def parse.Borrowed := Slice Std.U8
-
-/-- [fictionet_codec::parse::{impl core::convert::AsRef<[u8]> for fictionet_codec::parse::Borrowed<'_0>}::as_ref]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref
-  (self : parse.Borrowed) : Result (Slice Std.U8) := do
-  ok self
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::convert::AsRef<[u8]> for fictionet_codec::parse::Borrowed<'_0>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.Borrowed.Insts.CoreConvertAsRefSliceU8 : core.convert.AsRef
-  parse.Borrowed (Slice Std.U8) := {
-  as_ref := parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref
 }
 
 /-- [fictionet_codec::layout::{impl core::iter::traits::iterator::Iterator<Clause0_Value> for fictionet_codec::layout::Items<'_0, T, Clause0_Parser>}::next]:

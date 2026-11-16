@@ -1,7 +1,5 @@
-module
-public import Mathlib.Tactic
-public import SshProtoSpec
-@[expose] public section
+import SshEngineSpec.Connection
+
 
 /-!
 ## Mandatory requirements
@@ -49,7 +47,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 11.3 | Understand DEBUG | `receive` |
 | 4253 11.4 | Unrecognized messages receive FIFO UNIMPLEMENTED replies and are otherwise ignored | `process`, `receive`, `flushTransport`, `ConformingRun` |
 | 4252 4, 5.2 | Never advertise none; accept it exactly when no authentication is needed | `canContinue`, `authenticate`, `authComplete` |
-| 4252 5 | Requests use the prescribed fields | `Message.userauthRequest`, `Ssh.decodeMsg`, `Ssh.encodeMsg` |
+| 4252 5 | Requests use the prescribed fields | `Ssh.Msg.userauthRequest`, `Ssh.decodeMsg`, `Ssh.encodeMsg` |
 | 4252 5 | Check user/service every request, reset accumulated state when either changes | `authenticate` |
 | 4252 5 | Do not accept nonexistent users or services | `authenticate`, `Config.accounts`, `Config.serviceAvailable` |
 | 4252 5 | New requests abandon prior continuation | `authenticate`, `authReply` |
@@ -69,7 +67,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4254 5.2 | Support windows through 2^32-1, never increase above it | `windowLimit`, `receiveChannel`, `EngineStep.grantWindow` |
 | 4254 5.2 | Advertised maximum fits receive transport; generated data fits send transport | `Config.Valid`, `Codec.channelAdvertisementFits`, `EngineStep.sendData`, `EngineStep.splitData` |
 | 4254 5.3 | Return CLOSE on receiving CLOSE unless already sent | `receiveClose`, `closeChannel`, `flushService`, `ConformingRun` |
-| 4254 6.2 | Ignore zero terminal dimensions | `dimension`, `applyRequest`, `Notice.terminal` |
+| 4254 6.2 | Ignore zero terminal dimensions | `Ssh.terminalDimension`, `applyRequest`, `Notice.terminal` |
 | 4254 6.3.1 | X11 cookie is hexadecimal | `Codec.messageSendValid`, `Ssh.ChanReq.SendValid` |
 | 4254 6.3.2 | Reject X11 opens without requested forwarding | `incomingOpenAllowed`, `receiveOpen` |
 | 4254 6.5 | Prevent execution of unauthorized commands | `answerRequest`, `Config.authorizeRequest` |
@@ -104,8 +102,8 @@ returns `refused`, not a peer protocol error. Queue insertion commits a send; th
 adapter drains in order.
 
 The protocol adapter implements SshProtoSpec: Ssh.Ident,
-Ssh.KexInit, Ssh.Msg, Ssh.AuthMethod, Ssh.GlobalReq, Ssh.ChanType and Ssh.ChanReq
-correspond to the local types documented below. All message fields are retained.
+Ssh.KexInit, Ssh.Msg, Ssh.AuthMethod, Ssh.GlobalReq, Ssh.ChanType and Ssh.ChanReq.
+The local wire type names below are aliases for these types. All fields are retained.
 Identification parsing, message numbers, byte encodings, frame validation, compression
 and encryption belong to that adapter. Its receive events preserve the original KEXINIT
 payload, including its reserved field. It supplies actual transmitted packet sizes for
@@ -157,130 +155,28 @@ configuration, not invented protocol limits. In particular, local refusal never
 authorizes rejecting an otherwise valid received packet. -/
 
 /-- RFC 4251 section 5, through all three assigned RFCs. -/
-abbrev Bytes := List UInt8
+abbrev Bytes := Ssh.Bytes
 
 /-- ASCII constants in RFC 4253 sections 7 and 10, RFC 4252 sections 4-9. -/
-def name (s : String) : Bytes := s.toUTF8.data.toList
+def «name» (s : String) : Bytes := s.toUTF8.data.toList
 
-/-- RFC 4253 section 4.2. Duplicates protocol type `Ssh.Ident`, with the same fields; retain
-this local name until the protocol-type deduplication. -/
-structure Identification where
-  proto : Bytes
-  software : Bytes
-  comments : Option Bytes
-  deriving DecidableEq, Repr
+abbrev Identification := Ssh.Ident
 
-/-- RFC 4253 section 7.1. Duplicates protocol type `Ssh.KexInit`, field for field. The
-adapter validates sender syntax and preserves received reserved. -/
-structure KexInit where
-  cookie : Bytes
-  kexAlgs : List Bytes
-  hostKeyAlgs : List Bytes
-  encC2S : List Bytes
-  encS2C : List Bytes
-  macC2S : List Bytes
-  macS2C : List Bytes
-  compC2S : List Bytes
-  compS2C : List Bytes
-  langC2S : List Bytes
-  langS2C : List Bytes
-  firstKexFollows : Bool
-  reserved : UInt32
-  deriving DecidableEq, Repr
+abbrev KexInit := Ssh.KexInit
 
-/-- RFC 4252 sections 5, 7-9. Duplicates `Ssh.AuthMethod`. -/
-inductive AuthMethod where
-  | methodNone
-  | publickeyQuery (alg blob : Bytes)
-  | publickeySigned (alg key sig : Bytes)
-  | password (pw : Bytes)
-  | passwordChange (old new : Bytes)
-  | hostbased (alg hostKey hostName clientUser sig : Bytes)
-  | other (name fields : Bytes)
-  deriving DecidableEq, Repr
+abbrev AuthMethod := Ssh.AuthMethod
 
-/-- RFC 4254 sections 4, 7.1. Duplicates `Ssh.GlobalReq`. -/
-inductive GlobalReq where
-  | tcpipForward (addr : Bytes) (port : UInt32)
-  | cancelTcpipForward (addr : Bytes) (port : UInt32)
-  | other (name data : Bytes)
-  deriving DecidableEq, Repr
+abbrev GlobalReq := Ssh.GlobalReq
 
-/-- RFC 4254 sections 5.1, 6.1, 6.3.2, 7.2. Duplicates `Ssh.ChanType`. -/
-inductive ChanType where
-  | session
-  | x11 (origAddr : Bytes) (origPort : UInt32)
-  | forwardedTcpip (connAddr : Bytes) (connPort : UInt32) (origAddr : Bytes) (origPort : UInt32)
-  | directTcpip (host : Bytes) (port : UInt32) (origAddr : Bytes) (origPort : UInt32)
-  | other (name data : Bytes)
-  deriving DecidableEq, Repr
+abbrev ChanType := Ssh.ChanType
 
-/-- RFC 4254 sections 5.4, 6.2-6.10. Duplicates `Ssh.ChanReq`. -/
-inductive ChanReq where
-  | ptyReq (term : Bytes) (cols rows widthPx heightPx : UInt32) (modes : Bytes)
-  | x11Req (single : Bool) (authProto authCookie : Bytes) (screen : UInt32)
-  | env (name value : Bytes)
-  | shell
-  | exec (command : Bytes)
-  | subsystem (name : Bytes)
-  | windowChange (cols rows widthPx heightPx : UInt32)
-  | xonXoff (clientCanDo : Bool)
-  | signal (name : Bytes)
-  | exitStatus (status : UInt32)
-  | exitSignal (name : Bytes) (coreDumped : Bool) (msg lang : Bytes)
-  | other (name data : Bytes)
-  deriving DecidableEq, Repr
+abbrev ChanReq := Ssh.ChanReq
 
-/-- RFC 4253 sections 7-11, RFC 4252 sections 5-9, RFC 4254 sections 4-7. Duplicates
-protocol type `Ssh.Msg`, with matching constructor names and fields. Identification is
-separate, since it is not a binary protocol message. -/
-inductive Message where
-  | disconnect (reason : UInt32) (desc lang : Bytes)
-  | ignore (data : Bytes)
-  | unimplemented (seq : UInt32)
-  | debug (alwaysDisplay : Bool) (msg lang : Bytes)
-  | serviceRequest (name : Bytes)
-  | serviceAccept (name : Bytes)
-  | kexinit (k : KexInit)
-  | newkeys
-  | kexdhInit (e : Int)
-  | kexdhReply (hostKey : Bytes) (f : Int) (sig : Bytes)
-  | userauthRequest (user service : Bytes) (method : AuthMethod)
-  | userauthFailure (canContinue : List Bytes) (partialSuccess : Bool)
-  | userauthSuccess
-  | userauthBanner (msg lang : Bytes)
-  | userauthPkOk (alg blob : Bytes)
-  | userauthPasswdChangereq (prompt lang : Bytes)
-  | globalRequest (wantReply : Bool) (req : GlobalReq)
-  | requestSuccess (data : Bytes)
-  | requestFailure
-  | channelOpen (sender window maxPacket : UInt32) (t : ChanType)
-  | channelOpenConfirmation (recipient sender window maxPacket : UInt32) (data : Bytes)
-  | channelOpenFailure (recipient reason : UInt32) (desc lang : Bytes)
-  | channelWindowAdjust (recipient bytesToAdd : UInt32)
-  | channelData (recipient : UInt32) (data : Bytes)
-  | channelExtendedData (recipient code : UInt32) (data : Bytes)
-  | channelEof (recipient : UInt32)
-  | channelClose (recipient : UInt32)
-  | channelRequest (recipient : UInt32) (wantReply : Bool) (req : ChanReq)
-  | channelSuccess (recipient : UInt32)
-  | channelFailure (recipient : UInt32)
-  | unrecognized (n : UInt8) (body : Bytes)
-  deriving DecidableEq, Repr
+abbrev Message := Ssh.Msg
 
 /-- RFC 4253 sections 7.1, 12; RFC 4252 section 6; RFC 4254 section 9. Message numbers are
 used here only for state-dependent dispatch. -/
-def Message.number : Message → Nat
-  | .disconnect .. => 1 | .ignore .. => 2 | .unimplemented .. => 3 | .debug .. => 4
-  | .serviceRequest .. => 5 | .serviceAccept .. => 6 | .kexinit .. => 20 | .newkeys => 21
-  | .kexdhInit .. => 30 | .kexdhReply .. => 31
-  | .userauthRequest .. => 50 | .userauthFailure .. => 51 | .userauthSuccess => 52
-  | .userauthBanner .. => 53 | .userauthPkOk .. => 60 | .userauthPasswdChangereq .. => 60
-  | .globalRequest .. => 80 | .requestSuccess .. => 81 | .requestFailure => 82
-  | .channelOpen .. => 90 | .channelOpenConfirmation .. => 91 | .channelOpenFailure .. => 92
-  | .channelWindowAdjust .. => 93 | .channelData .. => 94 | .channelExtendedData .. => 95
-  | .channelEof .. => 96 | .channelClose .. => 97 | .channelRequest .. => 98
-  | .channelSuccess .. => 99 | .channelFailure .. => 100 | .unrecognized n _ => n.toNat
+def Message.number : Message → Nat := Ssh.msgNum
 
 /-- RFC 4253 section 7.1: services are forbidden between our KEXINIT and our NEWKEYS; other
 generic transport and method messages remain possible. -/
@@ -300,67 +196,27 @@ structure Algorithms where
 /-- RFC 4253 required and recommended capabilities; SHOULD is required here. Offers may omit
 disabled algorithms: section 7.1 lists supported (allowed). -/
 def Algorithms.Valid (a : Algorithms) : Prop :=
-  name "diffie-hellman-group1-sha1" ∈ a.kex ∧
-  name "diffie-hellman-group14-sha1" ∈ a.kex ∧
-  name "ssh-dss" ∈ a.host ∧ name "ssh-rsa" ∈ a.host ∧
-  name "3des-cbc" ∈ a.cipher ∧ name "aes128-cbc" ∈ a.cipher ∧
-  name "hmac-sha1" ∈ a.mac ∧ name "hmac-sha1-96" ∈ a.mac ∧
-  name "none" ∈ a.compression
+  «name» "diffie-hellman-group1-sha1" ∈ a.kex ∧
+  «name» "diffie-hellman-group14-sha1" ∈ a.kex ∧
+  «name» "ssh-dss" ∈ a.host ∧ «name» "ssh-rsa" ∈ a.host ∧
+  «name» "3des-cbc" ∈ a.cipher ∧ «name» "aes128-cbc" ∈ a.cipher ∧
+  «name» "hmac-sha1" ∈ a.mac ∧ «name» "hmac-sha1-96" ∈ a.mac ∧
+  «name» "none" ∈ a.compression
 
 /-- RFC 4253 sections 7.1, 8: both assigned DH methods require signatures, so a usable host
 key must exist for the first common DH method selected. -/
-structure Negotiated where
-  kex : Bytes
-  host : Bytes
-  encC2S : Bytes
-  encS2C : Bytes
-  macC2S : Bytes
-  macS2C : Bytes
-  compC2S : Bytes
-  compS2C : Bytes
-  deriving DecidableEq, Repr
+abbrev Negotiated := Ssh.Negotiated
 
 /-- RFC 4253 section 7.1: client preference wins independently per direction. -/
 def firstCommon (client server : List Bytes) : Option Bytes :=
-  client.find? (fun a => a ∈ server)
-
-/-- RFC 4253 section 8: only methods defined by the assigned RFCs run here. -/
-def dhMethod (a : Bytes) : Bool :=
-  a == name "diffie-hellman-group1-sha1" || a == name "diffie-hellman-group14-sha1"
-
-/-- RFC 4253 section 6.6: all host-key algorithms defined there can sign. -/
-def signingHost (a : Bytes) : Bool :=
-  ["ssh-dss", "ssh-rsa", "pgp-sign-rsa", "pgp-sign-dss"].any (fun s => a == name s)
-
-/-- RFC 4253 section 6.3: initial IV length and encryption key length in octets, including
-the twofish alias. None and stream ciphers have no IV. An unrecognized algorithm needs
-its companion specification, not zero keys. -/
-def cipherLengths (a : Bytes) : Option (Nat × Nat) :=
-  if a = name "none" then some (0, 0)
-  else if a = name "3des-cbc" then some (8, 24)
-  else if a = name "arcfour" then some (0, 16)
-  else if ["blowfish-cbc", "idea-cbc", "cast128-cbc"].any (fun n => a == name n) then some (8, 16)
-  else if ["twofish256-cbc", "twofish-cbc", "aes256-cbc", "serpent256-cbc"].any
-      (fun n => a == name n) then some (16, 32)
-  else if ["twofish192-cbc", "aes192-cbc", "serpent192-cbc"].any
-      (fun n => a == name n) then some (16, 24)
-  else if ["twofish128-cbc", "aes128-cbc", "serpent128-cbc"].any
-      (fun n => a == name n) then some (16, 16)
-  else none
-
-/-- RFC 4253 section 6.4: truncation changes the MAC digest size, not its key length.
-Integrity keys E and F are required in addition to A-D. -/
-def macKeyLength (a : Bytes) : Option Nat :=
-  if a = name "none" then some 0
-  else if a = name "hmac-sha1" || a = name "hmac-sha1-96" then some 20
-  else if a = name "hmac-md5" || a = name "hmac-md5-96" then some 16
-  else none
+  Ssh.chooseFirst client server
 
 /-- RFC 4253 section 7.1: fail if any category lacks a common permitted algorithm. Language
-lists are preferences that either side may ignore. -/
+lists are preferences that either side may ignore. Only the DH methods of section 8
+(`Ssh.dhGroupOf`) run here; all host-key algorithms of section 6.6 can sign. -/
 def negotiate (c s : KexInit) : Option Negotiated := do
-  let host ← firstCommon (c.hostKeyAlgs.filter signingHost) s.hostKeyAlgs
-  let kex ← firstCommon (c.kexAlgs.filter dhMethod) s.kexAlgs
+  let host ← firstCommon (c.hostKeyAlgs.filter (· ∈ Ssh.rfc4253KeyAlgs)) s.hostKeyAlgs
+  let kex ← firstCommon (c.kexAlgs.filter (fun a => (Ssh.dhGroupOf a).isSome)) s.kexAlgs
   let ec ← firstCommon c.encC2S s.encC2S
   let es ← firstCommon c.encS2C s.encS2C
   let mc ← firstCommon c.macC2S s.macC2S
@@ -373,15 +229,14 @@ def negotiate (c s : KexInit) : Option Negotiated := do
 def wrongGuess (c s : KexInit) : Bool :=
   c.firstKexFollows && match negotiate c s with
     | none => true
-    | some n => c.kexAlgs.head? != some n.kex || c.hostKeyAlgs.head? != some n.host
+    | some n => c.kexAlgs.head? != some n.kex || c.hostKeyAlgs.head? != some n.hostKey
 
 /-- RFC 4253 sections 8.1-8.2: the actual fixed groups, not caller-chosen primes. Group one
 is Oakley group two despite its SSH name. -/
 def groupPrime (method : Bytes) : Nat :=
-  if method = name "diffie-hellman-group1-sha1" then
-    0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F24117C4B1FE649286651ECE65381FFFFFFFFFFFFFFFF
-  else
-    0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3DC2007CB8A163BF0598DA48361C55D39A69163FA8FD24CF5F83655D23DCA3AD961C62F356208552BB9ED529077096966D670C354E4ABC9804F1746C08CA18217C32905E462E36CE3BE39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF6955817183995497CEA956AE515D2261898FA051015728E5A8AACAA68FFFFFFFFFFFFFFFF
+  if method = «name» "diffie-hellman-group1-sha1" then
+    Ssh.oakleyGroup2Prime
+  else Ssh.oakleyGroup14Prime
 
 /-- RFC 4253 sections 7.2, 8 and RFC 4252 sections 7, 9: concatenated fields are serialized
 by their protocol types before hashing/signing. -/
@@ -458,11 +313,17 @@ prefix, extending with the same SHA-1 used for the exchange. -/
 def deriveKey (crypto : Crypto) (k : Int) (h sid : Bytes) (letter : UInt8) (n : Nat) : Bytes :=
   (extendKey crypto k h n (crypto.sha1 [.mpint k, .raw h, .byte letter, .raw sid])).take n
 
-/-- RFC 4253 section 7.2: A/C/E client to server; B/D/F server to client. -/
+/-- RFC 4253 section 7.2: A/C/E client to server; B/D/F server to client. IV and key
+lengths are those of RFC 4253 sections 6.3-6.4; truncated MACs keep their full key length.
+`offerValid` admits only algorithms whose lengths are known. -/
 def deriveMaterial (c : Crypto) (n : Negotiated) (k : Int) (h sid : Bytes) : Material :=
-  let cs := (cipherLengths n.encC2S).getD (0, 0)
-  let sc := (cipherLengths n.encS2C).getD (0, 0)
-  ⟨n, ⟨deriveKey c k h sid 65 cs.1, deriveKey c k h sid 67 cs.2, deriveKey c k h sid 69 ((macKeyLength n.macC2S).getD 0)⟩, ⟨deriveKey c k h sid 66 sc.1, deriveKey c k h sid 68 sc.2, deriveKey c k h sid 70 ((macKeyLength n.macS2C).getD 0)⟩⟩
+  let iv a := ((Ssh.cipherAlgOf a).map Ssh.CipherAlg.ivLen).getD 0
+  let key a := ((Ssh.cipherAlgOf a).map Ssh.CipherAlg.keyLen).getD 0
+  let mac a := ((Ssh.macAlgOf a).map Ssh.MacAlg.keyLen).getD 0
+  ⟨n, ⟨deriveKey c k h sid 65 (iv n.encC2S), deriveKey c k h sid 67 (key n.encC2S),
+      deriveKey c k h sid 69 (mac n.macC2S)⟩,
+    ⟨deriveKey c k h sid 66 (iv n.encS2C), deriveKey c k h sid 68 (key n.encS2C),
+      deriveKey c k h sid 70 (mac n.macS2C)⟩⟩
 
 /-- RFC 4252 sections 5, 7-9. Account facts are application storage, not peer claims.
 Passwords here are mathematical normalized records, not a required plaintext storage
@@ -472,22 +333,6 @@ structure Account where
   expired : Bool
   publicKeys : List (Bytes × Bytes)
   privileged : Bool
-
-/-- RFC 4254 section 7.1: special bind-address scopes passed to the listener service;
-domain-name resolution and local interface knowledge belong there. -/
-inductive BindScope where
-  | allFamilies | allV4 | allV6 | loopbackFamilies | loopbackV4 | loopbackV6
-  | address (value : Bytes)
-  deriving DecidableEq, Repr
-
-/-- RFC 4254 section 7.1: preserve the distinct wildcard/loopback meanings. -/
-def bindScope (addr : Bytes) : BindScope :=
-  if addr = [] then .allFamilies
-  else if addr = name "0.0.0.0" then .allV4
-  else if addr = name "::" then .allV6
-  else if addr = name "localhost" then .loopbackFamilies
-  else if addr = name "127.0.0.1" then .loopbackV4
-  else if addr = name "::1" then .loopbackV6 else .address addr
 
 /-- RFC 4253 sections 4.2, 7.1, 10; RFC 4252 sections 4-9; RFC 4254 sections 5-8. Local
 choices are explicit services and authorization policies. An authentication plan is an
@@ -525,9 +370,9 @@ structure Config where
   privilegesDropped : Bool
   knownTerminalMode : UInt8 → Bool
   signalsSupported : Bool
-  authorizeForward : Bytes → BindScope → UInt32 → Bool
-  listenerMatches : BindScope → Bytes → Bool
-  portAvailable : List (BindScope × UInt32) → BindScope → UInt32 → Bool
+  authorizeForward : Bytes → Ssh.BindScope → UInt32 → Bool
+  listenerMatches : Ssh.BindScope → Bytes → Bool
+  portAvailable : List (Ssh.BindScope × UInt32) → Ssh.BindScope → UInt32 → Bool
   receiveWindow : UInt32
   receiveMaxPacket : UInt32
 
@@ -541,11 +386,11 @@ def offerValid (c : Config) (epoch : Nat) : Prop :=
   k.encC2S ≠ [] ∧ k.encS2C ≠ [] ∧
   k.macC2S ≠ [] ∧ k.macS2C ≠ [] ∧
   k.compC2S ≠ [] ∧ k.compS2C ≠ [] ∧
-  (∀ a ∈ k.kexAlgs, a ∈ c.algorithms.kex ∧ dhMethod a = true) ∧
-  (∀ a ∈ k.hostKeyAlgs, a ∈ c.algorithms.host ∧ signingHost a = true ∧ c.hostKey epoch a ≠ []) ∧
-  (∀ a ∈ k.encC2S ++ k.encS2C, a ∈ c.algorithms.cipher ∧ (cipherLengths a).isSome = true) ∧
-  (∀ a ∈ k.macC2S ++ k.macS2C, a ∈ c.algorithms.mac ∧ (macKeyLength a).isSome = true) ∧
-  (∀ a ∈ k.compC2S ++ k.compS2C, a ∈ c.algorithms.compression ∧ (a = name "none" ∨ a = name "zlib"))
+  (∀ a ∈ k.kexAlgs, a ∈ c.algorithms.kex ∧ (Ssh.dhGroupOf a).isSome = true) ∧
+  (∀ a ∈ k.hostKeyAlgs, a ∈ c.algorithms.host ∧ a ∈ Ssh.rfc4253KeyAlgs ∧ c.hostKey epoch a ≠ []) ∧
+  (∀ a ∈ k.encC2S ++ k.encS2C, a ∈ c.algorithms.cipher ∧ (Ssh.cipherAlgOf a).isSome = true) ∧
+  (∀ a ∈ k.macC2S ++ k.macS2C, a ∈ c.algorithms.mac ∧ (Ssh.macAlgOf a).isSome = true) ∧
+  (∀ a ∈ k.compC2S ++ k.compS2C, a ∈ c.algorithms.compression ∧ (a = «name» "none" ∨ a = «name» "zlib"))
 
 /-- RFC 4253 sections 4.2, 6-9, RFC 4252 sections 4-9, RFC 4254 section 5.2: every epoch has
 a valid allowed offer; algorithms and host keys may change at rekey, while receive
@@ -554,7 +399,7 @@ advertisements remain valid for live channels. The normalization functions imple
 the storage boundary. -/
 def Config.Valid (c : Config) : Prop :=
   c.algorithms.Valid ∧ c.codec.identificationValid c.identification = true ∧
-  c.identification.proto = name "2.0" ∧ (∀ epoch, offerValid c epoch) ∧
+  c.identification.proto = «name» "2.0" ∧ (∀ epoch, offerValid c epoch) ∧
   (∀ i, (c.crypto.cookie i).length = 16) ∧
   (∀ i q, 1 < q → 0 < c.crypto.exponent i q ∧ c.crypto.exponent i q < q) ∧
   (∀ fields, (c.crypto.sha1 fields).length = 20) ∧
@@ -566,9 +411,9 @@ def Config.Valid (c : Config) : Prop :=
   c.codec.channelAdvertisementFits c.receiveMaxPacket = true ∧
   (∀ user account, c.accounts user = some account → account.expired = true →
     c.passwordChangeSupported = true) ∧
-  (∀ u s plan, plan ∈ c.plans u s → name "none" ∉ plan ∧
-    ∀ m ∈ plan, m = name "publickey" ∨ m = name "password" ∨
-      (m = name "hostbased" ∧ c.hostbasedSupported = true))
+  (∀ u s plan, plan ∈ c.plans u s → «name» "none" ∉ plan ∧
+    ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
+      (m = «name» "hostbased" ∧ c.hostbasedSupported = true))
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -686,7 +531,7 @@ inductive Notice where
   | data (localId : UInt32) (kind : Option UInt32) (bytes : Bytes)
   | eof (localId : UInt32)
   | closed (localId : UInt32)
-  | terminal (localId : UInt32) (width height : Option (Bool × UInt32))
+  | terminal (localId : UInt32) (width height : Option Ssh.TerminalDimension)
       (modes : List (UInt8 × UInt32))
   | display (text : Bytes)
   | disconnected (reason : UInt32)
@@ -785,12 +630,12 @@ def mayReceiveService (s : State) : Bool :=
 explicit local permission, or after USERAUTH_SUCCESS. -/
 def activeService (s : State) : Option Bytes :=
   if s.auth.accepted then some s.auth.service
-  else if s.service = some (name "ssh-userauth") then none else s.service
+  else if s.service = some («name» "ssh-userauth") then none else s.service
 
 /-- RFC 4254 section 4: this endpoint may use the connection protocol only after it has
 actually started, whether authentication is required or waived by the service's
 configured authorization policy. -/
-def connectionActive (s : State) : Bool := activeService s == some (name "ssh-connection")
+def connectionActive (s : State) : Bool := activeService s == some («name» "ssh-connection")
 
 /-- RFC 4253 section 11.1: cease protocol processing and arrange stream close. Previously
 committed output stays ordered; unsent work is canceled. -/
@@ -855,11 +700,11 @@ def receiveDh (c : Config) (s : State) (e : Int) : State :=
         let k := (e.toNat ^ y % p : Nat)
         if e < 1 || (p : Int) ≤ e || f < 1 || p ≤ f then disconnect s 3
         else
-          let host := c.hostKey s.sendEpoch n.host
+          let host := c.hostKey s.sendEpoch n.hostKey
           let h := c.crypto.sha1 (exchangeFields c s x host e f k)
           let sid := s.sessionId.getD h
           { s with sessionId := some sid, randomIndex := s.randomIndex + 1, exchange := some { x with material := some (deriveMaterial c.crypto n k h sid) }, transportReady := s.transportReady ++
-              [.kexdhReply host f (c.crypto.sign n.host host h), .newkeys] }
+              [.kexdhReply host f (c.crypto.sign n.hostKey host h), .newkeys] }
 
 /-- RFC 4253 sections 7.3, 9: end bookkeeping only after both independent switches.
 Authentication and higher protocol state survive unchanged. -/
@@ -915,12 +760,7 @@ def receive (c : Config) (s : State) (p : Received) : State :=
     | _ => { s with inbox := s.inbox ++ [⟨p, seq, mayReceiveService s⟩] }
 
 /-- RFC 4252 sections 5, 7-9: the exact method name, independent of variants. -/
-def methodName : AuthMethod → Bytes
-  | .methodNone => name "none"
-  | .publickeyQuery .. | .publickeySigned .. => name "publickey"
-  | .password .. | .passwordChange .. => name "password"
-  | .hostbased .. => name "hostbased"
-  | .other n _ => n
+def methodName : AuthMethod → Bytes := Ssh.methodName
 
 /-- RFC 4252 section 5.1: completed requirements are removed as a multiset, so methods can
 be performed in any order and repeats remain explicit. -/
@@ -936,7 +776,7 @@ explicit plan requires repeating them. Account camouflage may use the same list 
 accounts, but never changes acceptance checks. -/
 def canContinue (c : Config) (a : Authentication) : List Bytes :=
   (((c.plans a.user a.service).map (fun p => remaining p a.completed)).flatten.filter
-    (fun m => m != name "none")).eraseDups
+    (fun m => m != «name» "none")).eraseDups
 
 /-- RFC 4252 sections 5, 5.1: only one request's response is committed before the next
 request is processed. A continuation is abandoned by the next request with no extra
@@ -956,19 +796,19 @@ changing without confidentiality and integrity in both directions. -/
 def passwordProtected (s : State) (change : Bool) : Bool :=
   match s.sendMaterial, s.receiveMaterial with
   | some a, some b =>
-      a.negotiated.encS2C != name "none" && b.negotiated.encC2S != name "none" &&
-      (!change || (a.negotiated.macS2C != name "none" && b.negotiated.macC2S != name "none"))
+      a.negotiated.encS2C != «name» "none" && b.negotiated.encC2S != «name» "none" &&
+      (!change || (a.negotiated.macS2C != «name» "none" && b.negotiated.macC2S != «name» "none"))
   | _, _ => false
 
 /-- RFC 4252 section 7: a signature is bound to the immutable session id, the exact user and
 service of this request, its key and its algorithm. -/
 def publickeySignedData (sid user service alg key : Bytes) : List Field :=
-  [.string sid, .byte 50, .string user, .string service, .string (name "publickey"), .byte 1, .string alg, .string key]
+  [.string sid, .byte 50, .string user, .string service, .string («name» "publickey"), .byte 1, .string alg, .string key]
 
 /-- RFC 4252 section 9: hostbased additionally signs the claimed client hostname and client
 username, not merely the host key. -/
 def hostbasedSignedData (sid user service alg key host clientUser : Bytes) : List Field :=
-  [.string sid, .byte 50, .string user, .string service, .string (name "hostbased"), .string alg, .string key, .string host, .string clientUser]
+  [.string sid, .byte 50, .string user, .string service, .string («name» "hostbased"), .string alg, .string key, .string host, .string clientUser]
 
 /-- RFC 4252 sections 5, 7-9: check account/service on every request, reset all accumulated
 method state on an exact user/service change, normalize at the database boundary, and
@@ -986,25 +826,25 @@ def authenticate (c : Config) (s : State) (user service : Bytes) (m : AuthMethod
   | some account => match m with
     | .methodNone =>
         if authComplete c s.auth then authReply s .userauthSuccess
-        else authResult c s (name "none") false
+        else authResult c s («name» "none") false
     | .publickeyQuery alg key =>
         if alg ∈ c.authAlgorithms && (alg, key) ∈ account.publicKeys then
           authReply s (.userauthPkOk alg key) true
-        else authResult c s (name "publickey") false
+        else authResult c s («name» "publickey") false
     | .publickeySigned alg key sig =>
         let ok := alg ∈ c.authAlgorithms && (alg, key) ∈ account.publicKeys &&
           c.crypto.verify alg key (publickeySignedData (s.sessionId.getD []) user service alg key) sig
-        authResult c s (name "publickey") ok
+        authResult c s («name» "publickey") ok
     | .password pw =>
         if !passwordProtected s false || account.password != some (c.normalizePassword pw) then
-          authResult c s (name "password") false
+          authResult c s («name» "password") false
         else if account.expired then
           authReply s (.userauthPasswdChangereq c.changePrompt []) true
-        else authResult c s (name "password") true
+        else authResult c s («name» "password") true
     | .passwordChange old new =>
         if !c.passwordChangeSupported || !passwordProtected s true ||
             account.password != some (c.normalizePassword old) then
-          authResult c s (name "password") false
+          authResult c s («name» "password") false
         else if !c.passwordAcceptable (c.normalizePassword new) then
           authReply s (.userauthPasswdChangereq c.changePrompt []) true
         else
@@ -1012,14 +852,14 @@ def authenticate (c : Config) (s : State) (user service : Bytes) (m : AuthMethod
           let s := { s with accounts := (fun u =>
             if u = who then some { account with password := some (c.normalizePassword new), expired := false }
             else s.accounts u) }
-          authResult c s (name "password") true
+          authResult c s («name» "password") true
     | .hostbased alg key host clientUser sig =>
         let ok := c.hostbasedSupported && (alg ∈ c.authAlgorithms) &&
           c.hostKeyBelongs alg key host && c.hostLoginAllowed user host clientUser &&
           (!c.hostAddressCheckPossible || c.hostAddressMatches host) &&
           c.crypto.verify alg key
             (hostbasedSignedData (s.sessionId.getD []) user service alg key host clientUser) sig
-        authResult c s (name "hostbased") ok
+        authResult c s («name» "hostbased") ok
     | .other .. => authResult c s (methodName m) false
 
 /-- RFC 4254 sections 5.1, 5.3: allocate any free number; this deterministic choice searches
@@ -1096,25 +936,15 @@ def isNotice : ChanReq → Bool
   | .windowChange .. | .xonXoff .. | .signal .. | .exitStatus .. | .exitSignal .. => true
   | _ => false
 
-/-- RFC 4254 section 6.5: shell, exec and subsystem share a success budget. -/
-def startsProgram : ChanReq → Bool
-  | .shell | .exec .. | .subsystem .. => true
-  | _ => false
-
-/-- RFC 4254 sections 6.2, 6.7: zero means leave this axis unchanged; nonzero character
-dimensions override pixels without mixing their units. -/
-def dimension (characters pixels : UInt32) : Option (Bool × UInt32) :=
-  if characters ≠ 0 then some (true, characters)
-  else if pixels ≠ 0 then some (false, pixels) else none
-
 /-- RFC 4254 sections 6.2-6.10: supported request directions for a session. Application
 authorization is required for commands, subsystems and resources. Only environment
-variables safe for the current privilege state may succeed. -/
+variables safe for the current privilege state may succeed. Shell, exec and subsystem
+(`Ssh.isProgramReq`) share one success budget (section 6.5). -/
 def requestAllowed (c : Config) (ch : Channel) (r : ChanReq) : Bool :=
   if ch.kind != .session || ch.closing || ch.receivedClose then false
   else match r with
   | .ptyReq .. | .x11Req .. | .env .. | .shell | .exec .. | .subsystem .. =>
-      !ch.localSession && !(startsProgram r && ch.started) &&
+      !ch.localSession && !(Ssh.isProgramReq r && ch.started) &&
         (match r with
          | .env n _ => c.privilegesDropped || c.environmentAllowed n
          | _ => true)
@@ -1124,16 +954,19 @@ def requestAllowed (c : Config) (ch : Channel) (r : ChanReq) : Bool :=
 
 /-- RFC 4254 sections 6.2-6.10: applying an accepted request updates only the session's
 state. Unknown terminal modes are ignored; specified known modes are passed to the
-terminal service, which retains all other defaults. -/
+terminal service, which retains all other defaults. A zero dimension is reported as
+unspecified, and characters take precedence over pixels (sections 6.2, 6.7). -/
 def applyRequest (c : Config) (s : State) (ch : Channel) (r : ChanReq) : State :=
-  let ch := { ch with started := ch.started || startsProgram r }
+  let ch := { ch with started := ch.started || Ssh.isProgramReq r }
   let s := putChannel s ch
   match r with
   | .ptyReq _ cols rows px py modes =>
-      { s with notices := s.notices ++ [.terminal ch.localId (dimension cols px) (dimension rows py)
+      { s with notices := s.notices ++ [.terminal ch.localId (Ssh.terminalDimension none cols px)
+        (Ssh.terminalDimension none rows py)
         ((c.codec.terminalModes modes).filter (fun m => c.knownTerminalMode m.1))] }
   | .windowChange cols rows px py =>
-      { s with notices := s.notices ++ [.terminal ch.localId (dimension cols px) (dimension rows py) []] }
+      { s with notices := s.notices ++ [.terminal ch.localId (Ssh.terminalDimension none cols px)
+        (Ssh.terminalDimension none rows py) []] }
   | .x11Req single _ _ _ => putChannel s { ch with x11 := some single, x11Used := false }
   | .xonXoff canDo => putChannel s { ch with localFlow := canDo }
   | _ => s
@@ -1170,11 +1003,7 @@ def closeChannel (s : State) (ch : Channel) : State :=
   }
 
 /-- RFC 4254 sections 5, 5.4: these messages name a peer channel on output. -/
-def Message.recipient : Message → Option UInt32
-  | .channelOpenConfirmation r .. | .channelOpenFailure r .. | .channelWindowAdjust r ..
-  | .channelData r .. | .channelExtendedData r .. | .channelEof r | .channelClose r
-  | .channelRequest r .. | .channelSuccess r | .channelFailure r => some r
-  | _ => none
+def Message.recipient : Message → Option UInt32 := Ssh.chanRecipient
 
 /-- RFC 4254 sections 5.3, 6.10: on peer close, cancel unsent application data/requests,
 retain replies already owed, echo CLOSE once, and retain input until the application
@@ -1192,7 +1021,7 @@ coded address length limit is imposed by SSH. -/
 def forwardAuthorized (c : Config) (s : State) (addr : Bytes) (port : UInt32) : Bool :=
   let privileged := s.auth.accepted && (s.accounts (c.normalizeUser s.auth.user)).any (·.privileged)
   (port == 0 || 1024 ≤ port.toNat || privileged) &&
-    c.authorizeForward s.auth.user (bindScope addr) port
+    c.authorizeForward s.auth.user (Ssh.bindScope addr) port
 
 /-- RFC 4254 section 7.1: for a reply-wanted zero-port request, allocate an available
 unprivileged TCP port. Other cases have no response-specific data. -/
@@ -1206,7 +1035,7 @@ def forwardResult (c : Config) (s : State) (q : PendingGlobal) (accepted : Bool)
       if !forwardAuthorized c s addr port || actual == 0 || 65536 ≤ actual.toNat ||
           (actual.toNat < 1024 && !privileged) ||
           (port == 0 && q.wantReply && actual.toNat < 1024) ||
-          !c.portAvailable (s.localForwards.map (fun f => (bindScope f.address, f.port))) (bindScope addr) actual ||
+          !c.portAvailable (s.localForwards.map (fun f => (Ssh.bindScope f.address, f.port))) (Ssh.bindScope addr) actual ||
           (⟨addr, actual⟩ : Forward) ∈ s.localForwards then (s, false, [])
       else ({ s with localForwards := s.localForwards ++ [⟨addr, actual⟩] }, true, if port = 0 && q.wantReply then c.codec.boundPortData actual else [])
   | .cancelTcpipForward addr port =>
@@ -1272,7 +1101,7 @@ def receiveRequestReply (c : Config) (s : State) (ch : Channel) (accepted : Bool
   match s.requestsOut ch.localId with
   | [] => disconnect s 2
   | q :: tail =>
-    if accepted && startsProgram q.request && ch.started then disconnect s 2
+    if accepted && Ssh.isProgramReq q.request && ch.started then disconnect s 2
     else
       let s := { s with
         requestsOut := fun id => if id = ch.localId then tail else s.requestsOut id,
@@ -1347,7 +1176,7 @@ def process (c : Config) (s : State) : State :=
     else if s.auth.accepted && 50 ≤ m.number && m.number ≤ 79 then s
     else match m with
     | .unrecognized _ _ =>
-        if 80 ≤ m.number && activeService s != some (name "ssh-connection") then
+        if 80 ≤ m.number && activeService s != some («name» "ssh-connection") then
           { s with notices := s.notices ++ [.serviceMessage ((activeService s).getD []) p.packet.payload] }
         else { s with transportReady := s.transportReady ++ [.unimplemented p.sequence] }
     | .serviceRequest n =>
@@ -1356,11 +1185,11 @@ def process (c : Config) (s : State) : State :=
           { s with
             service := some n,
             ready := s.ready ++ [.serviceAccept n],
-            notices := if n = name "ssh-userauth" then s.notices else s.notices ++ [.serviceStarted n]
+            notices := if n = «name» "ssh-userauth" then s.notices else s.notices ++ [.serviceStarted n]
           }
         else disconnect s 7
     | .userauthRequest user service method =>
-        if !p.serviceAllowed || s.service != some (name "ssh-userauth") then disconnect s 2
+        if !p.serviceAllowed || s.service != some («name» "ssh-userauth") then disconnect s 2
         else authenticate c s user service method
     | .userauthFailure .. | .userauthSuccess | .userauthBanner .. |
         .userauthPkOk .. | .userauthPasswdChangereq .. =>
@@ -1489,7 +1318,7 @@ def answerRequest (c : Config) (s : State) (ch : Channel) (accepted : Bool) : St
 and its address scope, not exact wildcard string equality. -/
 def outgoingOpenAllowed (c : Config) (s : State) : ChanType → Bool
   | .forwardedTcpip addr port _ _ =>
-      s.localForwards.any (fun f => f.port == port && c.listenerMatches (bindScope f.address) addr)
+      s.localForwards.any (fun f => f.port == port && c.listenerMatches (Ssh.bindScope f.address) addr)
   | .x11 .. => (x11Grant s false).isSome
   | .session | .directTcpip .. => true
   | .other .. => false
@@ -1646,12 +1475,12 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
         output := s.output ++ [.identification c.identification]
       }
   | preamble (s text) (live : s.closed = false) (before : s.identificationSent = false)
-      (notSshPrefix : text.take 4 ≠ name "SSH-")
+      (notSshPrefix : text.take 4 ≠ «name» "SSH-")
       (utf8 : (String.fromUTF8? (ByteArray.mk text.toArray)).isSome = true)
       (line : 10 ∉ text ∧ 13 ∉ text) :
       EngineStep c s (.preamble text) { s with output := s.output ++ [.preamble text] }
   | peerIdentification (s v) (live : s.closed = false) (once : s.peerIdentification = none)
-      (valid : c.codec.identificationValid v = true) (version : v.proto = name "2.0") :
+      (valid : c.codec.identificationValid v = true) (version : v.proto = «name» "2.0") :
       EngineStep c s (.peerIdentification v) { s with peerIdentification := some v }
   | invalidIdentification (s) (live : s.closed = false) :
       EngineStep c s .invalidIdentification (disconnect s 8)
@@ -1683,8 +1512,8 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | tick (s elapsed) (live : s.closed = false) :
       EngineStep c s (.tick elapsed) (tick c s elapsed)
   | banner (s text language) (live : s.closed = false)
-      (started : s.service = some (name "ssh-userauth")) (before : s.auth.accepted = false)
-      (noSuccess : Message.userauthSuccess ∉ s.ready)
+      (started : s.service = some («name» "ssh-userauth")) (before : s.auth.accepted = false)
+      (noSuccess : Ssh.Msg.userauthSuccess ∉ s.ready)
       (valid : c.codec.messageSendValid (.userauthBanner text language) = true)
       (fits : c.codec.sendFits s.sendMaterial (.userauthBanner text language) = true) :
       EngineStep c s (.banner text language)
@@ -1718,7 +1547,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (known : channel s ch.localId = some ch) (allowed : outgoingRequestAllowed ch request = true)
       (confirmed : ch.confirmed = true)
       (noReply : isNotice request = true → reply = false)
-      (startReply : startsProgram request = true → reply = true)
+      (startReply : Ssh.isProgramReq request = true → reply = true)
       (valid : c.codec.messageSendValid (.channelRequest ch.peer reply (localRequestValue c s request)) = true)
       (fits : c.codec.sendFits s.sendMaterial (.channelRequest ch.peer reply (localRequestValue c s request)) = true) :
       EngineStep c s (.channelRequest ch.localId reply request)
@@ -1934,11 +1763,12 @@ Wire examples are checked by the imported `SshProtoSpec`. These checks
 exercise their engine-facing values and the state rules that accompany them.
 -/
 
-example : dimension 0 0 = none ∧ dimension 80 640 = some (true, 80) ∧
-    dimension 0 640 = some (false, 640) := by decide
-example : firstCommon [name "3des-cbc", name "aes128-cbc"]
-      [name "aes128-cbc", name "3des-cbc"] = some (name "3des-cbc") ∧
-    firstCommon [name "3des-cbc"] [name "aes128-cbc"] = none := by decide
+example : Ssh.terminalDimension none 0 0 = none ∧
+    Ssh.terminalDimension none 80 640 = some (.characters 80) ∧
+    Ssh.terminalDimension none 0 640 = some (.pixels 640) := by decide
+example : firstCommon [«name» "3des-cbc", «name» "aes128-cbc"]
+      [«name» "aes128-cbc", «name» "3des-cbc"] = some («name» "3des-cbc") ∧
+    firstCommon [«name» "3des-cbc"] [«name» "aes128-cbc"] = none := by decide
 
 namespace RfcExamples
 
@@ -1951,22 +1781,22 @@ private def dataChannel : Channel :=
 private def dataState : State :=
   { accounts := fun _ => none, channels := [dataChannel] }
 
-example : (sendData dataState dataChannel none (name "foo")).ready =
-      [.channelData 7 (name "foo")] ∧
-    (sendData dataState dataChannel none (name "bar")).ready =
-      [.channelData 7 (name "bar")] := by decide
+example : (sendData dataState dataChannel none («name» "foo")).ready =
+      [.channelData 7 («name» "foo")] ∧
+    (sendData dataState dataChannel none («name» "bar")).ready =
+      [.channelData 7 («name» "bar")] := by decide
 
-example : (receiveData dataState dataChannel none (name "foo")).channels.map
-      (fun ch => (ch.receiveWindow, ch.buffered)) = [(3, [(none, name "foo")])] ∧
-    (receiveData dataState dataChannel (some 1) (name "bar")).channels.map
-      (fun ch => (ch.receiveWindow, ch.buffered)) = [(3, [(some 1, name "bar")])] := by decide
+example : (receiveData dataState dataChannel none («name» "foo")).channels.map
+      (fun ch => (ch.receiveWindow, ch.buffered)) = [(3, [(none, «name» "foo")])] ∧
+    (receiveData dataState dataChannel (some 1) («name» "bar")).channels.map
+      (fun ch => (ch.receiveWindow, ch.buffered)) = [(3, [(some 1, «name» "bar")])] := by decide
 
 /-- Oversized channel data closes the connection; zero window never grows
 because received bytes arrived. -/
-example : (receiveData dataState dataChannel none (name "four")).closed = true ∧
+example : (receiveData dataState dataChannel none («name» "four")).closed = true ∧
     (receiveData { dataState with channels := [{ dataChannel with receiveWindow := 0 }] }
       { dataChannel with receiveWindow := 0 }
-      none (name "foo")).channels.map (fun ch => (ch.receiveWindow, ch.buffered)) =
+      none («name» "foo")).channels.map (fun ch => (ch.receiveWindow, ch.buffered)) =
       [(0, [])] := by decide
 
 /-- RFC 4253 sections 4.2 and 11.1: reject an invalid identification,

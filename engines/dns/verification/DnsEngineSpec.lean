@@ -1,21 +1,94 @@
 import Std
+import DnsProtoSpec
 
 /-!
 # DNS endpoint engines
+
+## MUST and MUST NOT coverage
+
+The scope is the stub and primary described below. RFC 2181 section 3
+makes its clarifications mandatory regardless of wording. Codec and
+provisioning obligations name their boundary as well as the protocol rule;
+an interface contract is not a proof about an implementation.
+
+| RFC section | Requirement | Definition or boundary |
+|---|---|---|
+| 1034 3.1; 1035 2.3.3, 3.1 | Compare complete names without ASCII case; other octets match exactly | `foldCase`, `canon`, `sameName` |
+| 1034 3.6.2, 5.2.2 | Follow CNAMEs except for CNAME queries; detect loops and report errors | `answerIn`, `chase`, `classify` |
+| 1034 4.1 | Deploy at least two authoritative servers | `ZoneAvailableOnTwoServers` (external deployment obligation) |
+| 1034 4.2, 4.3.2 | Serve only owned zones, use nearest zone and stop authority at cuts | `bestZone`, `Zone.cutFor`, `Zone.authoritative`, `authorityPlan` |
+| 1034 4.3.2 | Return matching records, referrals, name errors and negative SOAs | `answerIn`, `authorityPlan`, `answerQuestion` |
+| 1034 4.3.3 | Wildcards apply only below the closest existing ancestor, never over an existing name | `Zone.exists`, `ancestors`, `Zone.source`, `answerIn` |
+| 1034 5.2.1 | Distinguish absent names, absent data and temporary failures | `Result`, `Failure`, `classify`, `finish` |
+| 1035 2.3.4, 3.1; 2181 11 | Enforce name lengths without restricting label content | `ValidName`, `Lookup.Valid`, `Zone.Valid`; codec boundary `Dns.decodeName` |
+| 1035 3, 4.1 | Preserve all decoded fields, including unknown RDATA | `RData`, `Message`; codec boundary `Dns.ReceiverDecodes` |
+| 1035 4.1.1 | Copy query ID, OPCODE and RD; set QR; RA reports actual recursion availability | `queryMessage`, `responseMessage`, `immediateError` |
+| 1035 4.1.1 | Unsupported operation returns NOTIMP; invalid standard query returns FORMERR | `immediateError`, `Receive.error`, `Transition.malformed` |
+| 1035 4.2.1 | DNS server port 53; legacy UDP respects 512-byte limit | `Config.Valid`, `listening`, `serverSizeOk`, `responseBudget`, `udpBudget` |
+| 1035 4.2.2; 7766 8 | TCP two-octet framing, body and prefix together | `Output.query`, `Output.respond` transport boundary; `Dns.TcpEncodes`, `Dns.deframe` |
+| 1035 7.1 | Multiplex requests and bound work, including CNAME cycles | `Pending`, `State`, `Config.workLimit`, `ServiceOne`, `canonicalState`, `advance` |
+| 1035 7.1 | QCLASS ANY cannot produce an authoritative answer | `authorityPlan` |
+| 1035 7.2 | Handle addresses without RTT history; identify the sampled transmission | `Config.noHistory`, `RetryDelay`, `Attempt`, `recordRtt` |
+| 1035 7.3 | Delayed responses from previous transmissions can satisfy outstanding work | `Pending.attempts`, `ReplyMatches`, `Receive` |
+| 2181 4.1, 4.2 | Reverse UDP endpoint/port pair, except legal unicast source for group destinations | `ServerRoute`, `Matches`, `Config.unicastAddresses` |
+| 2181 5, 5.5 | Suppress duplicate RRs and repeated RRSets in responses | `distinct`, `serverOutput`; encoder boundary `Dns.ResponseRRSetRules` |
+| 2181 5.1 | Select complete matching RRSets and mark missing required data with TC | `selected`, `authorityPlan`; encoder boundary `Dns.AnswerRRSetsComplete`, `Dns.Truncation` |
+| 2181 5.2 | Uniform sent RRSet TTLs; normalize configured authoritative upstream sets to their minimum | `Zone.Valid`, `normalize`; encoder boundary `Dns.ResponseRRSetRules` |
+| 2181 5.3.1 | Signature RRSet grouping includes covered type | `covered`, `sameSet`, `normalize`; encoder boundary `Dns.AnswerRRSetsComplete` |
+| 2181 5.4.1, 6 | Prefer authoritative local addresses to glue; do not create authority from glue | `localAddresses`, `Zone.exists`, `Zone.authoritative`, `ZonesValid` |
+| 2181 7.1-7.3 | One apex SOA, primary MNAME, negative SOA in authority | `Zone.Valid`, `negativeSoa`, `answerIn` |
+| 2181 8 | High-bit received TTL means zero; no retained alias gains lifetime | `receivedTtl`, `normalize`, `ageRecords`, `Zone.Valid` |
+| 2181 9 | Discard truncated data; retry with greater capacity; never apply UDP limit to TCP | `classify`, `retryTcp`, `responseBudget`; encoder boundary `Dns.UdpTruncation`, `Dns.TcpTruncation` |
+| 2181 10.1 | One CNAME and no coexisting ordinary data | `Zone.Valid`, `cnameTarget`, `answerIn` |
+| 2181 10.2, 10.3 | PTR/NS/MX target is canonical; NS/MX target has address data | `Zone.Valid`, `ZonesValid`; provisioning boundary `Dns.TargetsNotAliases`, `Dns.NsMxTargetsHaveAddresses` |
+| 2181 11 | Binary labels cannot alone cause zone refusal | `ValidName`, `Zone.Valid` |
+| 2308 2, 3 | NXDOMAIN and NODATA, including after CNAMEs, carry terminal-zone SOA | `answerIn`, `authorityPlan`, `classify` |
+| 2308 3, 4 | Negative SOA TTL is min(SOA TTL, MINIMUM), without an ordinary TTL floor | `negativeSoa`, `answerIn` |
+| 3596 2.3, 3 | Return complete AAAA sets; supply local A and AAAA for additional processing | `selected`, `availableAddresses`; encoder boundary `Dns.AdditionalAddresses` |
+| 3596 2.5 | Reverse IPv6 nibbles in IP6.ARPA | `reverseName`, `reverseQuestion` |
+| 3596 4 | DNS data alone is not authenticated | `Result` boundary; authentication excluded below |
+| 3597 3, 4 | Preserve opaque RDATA and use decompressed relocatable known RDATA | `RData.unknown`, `RData.fields`; codec boundary `Dns.ReceiverDecodes`, `Dns.RDataTransparent` |
+| 2874 3.1.1 | Loaded A6 partial-octet padding is zero | `A6PadsOnLoad`, `Zone.Valid` |
+| 5452 9.1 | Match addresses, ports, transaction ID and complete question; reject mismatches | `Matches`, `ReplyMatches`, `Receive.unrelated` |
+| 5452 9.2, 10 | Unpredictable IDs over 0-65535 and unpredictable source ports from the largest practicable range of 53 and 1024 and above | `SendAllowed` requires `Drawn`: each sent ID and UDP source port is the next `Input.entropy` draw, held in `State.draws` and used up by `sentState`; colliding draws are dropped by `ServiceOne.discardDraw`. `IdealEntropy` and `EntropyFrom` make the draws uniform over every ID and every `UsablePort` (53 and 1024-65535 minus `Config.excludedPorts`), independent of all earlier inputs |
+| 5452 9.2 | Outstanding UDP queries of different lookups use different source ports at once | `FreshAttempt` (second clause), required by `SendAllowed` |
+| 6891 6.1.1 | Every request OPT gets response OPT; OPT is transaction control, never zone data | `responseOpt`, `queryOpt`, `Zone.Valid`, `Pending` |
+| 6891 6.1.1, 7 | Duplicate/malformed OPT produces FORMERR and preserves OPT evidence | Codec boundary `Dns.MustReplyFormErr`; `DecodeFailure`, `failureMessage`, `Transition.malformed` |
+| 6891 6.1.2, 6.1.4 | Ignore unknown options/flags; send reserved bits zero | `queryOpt`, `responseOpt`, `immediateError` |
+| 6891 6.1.3 | Unsupported version yields BADVERS in the base EDNS format | `immediateError`, `responseOpt`, `Message.rcode` |
+| 6891 6.2.1, 6.2.3 | Never cache OPT or requestor size beyond the transaction | `Pending`, `Asked`, `finish`, `answerQuestion`; no cache in `State` |
+| 6891 6.2.3, 6.2.5 | UDP advertisements below 512 count as 512 | `udpBudget`, `responseBudget`, `Transition.reduceUdp` |
+| 6891 7 | Without request OPT send no OPT; fall back to legacy DNS where allowed | `responseOpt`, `retryClassic`, `classify`, `Receive.ednsFallback` |
+| 6891 7 | Header, question and OPT survive EDNS error/truncation responses | `failureMessage`, `responseMessage`; encoder boundary `Dns.FormErrReply`, `Dns.Truncation` |
+| 7766 5 | Stub and authority support UDP, TCP first and TCP fallback | `Route`, `Lookup.tcpFirst`, `ServiceOne`, `retryTcp`, `listening` |
+| 7766 5 | Responses use query transport and identical TCP connection | `ServerRoute`, `serverOutput` |
+| 7766 6.2.1 | No in-flight ID reuse on the same TCP connection | `FreshAttempt`, `SendAllowed` |
+| 7766 6.2.1.1 | Accept pipelined queries and retain each independently | `Asked`, `keepQuestion`, `Receive.question`, `AnswerAll` |
+| 7766 6.2.2 | Clients minimize concurrent connections to one server | `ServiceOne.open` opens only when `hasConnection` and `hasOpening` are false; `ServiceOne.waitingOpen` shares a pending open; `Establishment` needs a pending open |
+| 7766 6.2.3 | Clients minimize the idle time of established sessions | `Transition.tick` ends in `closeIdle`, which closes sessions where `idleDue` holds (no `outstanding` work, idle timeout elapsed); a client timeout is zero unless negotiated, and `Establishment` admits none negotiated |
+| 7766 6.2.4 | Never send pending replies after connection loss | `loseConnection`, `Output.uses`, `connected`, `Transition.closed` |
+| 7766 7 | Accept out-of-order replies; match TCP connection/ID and present question fields | `Matches`, `sameQuestion`, `ReplyMatches`, `Receive`, `finish` |
+| 7766 8 | Never close merely because a read is incomplete | `Transition.partialRead` |
+
+The exclusions below remove recursive caches/iteration, secondary zone
+maintenance, signed negative answers and transparent forwarding from this
+engine's scope. The protocol table retains its broader cache and forwarding
+rules. Transport and provisioning rows describe the existing interface;
+their implementation obligations are not discharged by these examples.
 
 ## INTERFACE
 
 Inputs are general lookup requests, decoded DNS messages with their exact octet
 count and UDP endpoint
 pair or TCP connection, codec failures with the recovered header, connection
-open/close notifications, incomplete TCP reads, primary-zone replacements, and
-tick inputs advancing a millisecond clock. Outputs are queues of lookup results,
+open/close notifications, incomplete TCP reads, primary-zone replacements,
+entropy draws, and tick inputs advancing a millisecond clock. Outputs are queues of lookup results,
 TCP connect/close requests, queries, and complete response plans.
 
 The message types below correspond field for field to Dns.Name, Dns.Header,
 Dns.Question, Dns.RData, Dns.RR, Dns.EdnsOption, Dns.Opt,
 Dns.AdditionalRecord, Dns.Message and Dns.Endpoint in
-protocols/dns/verification/spec/Spec.lean.
+protocols/dns/verification/spec/DnsProtoSpec.lean.
 The codec uses ReceiverDecodes true and ReceiverDecompressionRecommended
 true, including all RFC 3597 section 4 legacy layouts. It supplies those
 decoded messages, or a
@@ -48,11 +121,11 @@ An unrepresentable complete TCP response must yield a truncated response within
 that framing limit, never silently disappear.
 
 The driver also supplies local bind addresses, legal reply source selection for
-group destinations, entropy and available source ports. Fresh transaction IDs
-and UDP source ports must be unpredictable, chosen independently of incoming
-traffic from the full available ranges (RFC 5452 sections 9.2 and 10); the
-engine checks collisions. This entropy contract is a property of the source,
-not a Boolean attached to an incoming packet. Zone provisioning supplies the
+group destinations, entropy draws and the ports it cannot use. Each sent
+transaction ID and UDP source port is the next draw, so it is unpredictable,
+independent of incoming traffic and taken from the full available ranges
+when the source meets `IdealEntropy` (RFC 5452 sections 9.2 and 10); the
+engine drops draws that collide. Zone provisioning supplies the
 primary server's name and canonical PTR/NS/MX targets; those are facts about
 administration and external DNS data, not guesses made from a packet.
 
@@ -413,6 +486,17 @@ def Zone.Valid (z : Zone) : Prop :=
       (∃ p, r.rdata = .mx p n)) →
     cnameTarget (atName z.records n z.rclass) = none)
 
+/-- RFC 1034 section 4.1: the zone is available authoritatively on two
+distinct deployed servers. `available` is the deployment's actual service
+relation, indexed by server identity, zone origin and class. Server identities
+are hosts, not NS names or interface addresses; two aliases for one server do
+not establish redundancy. Zone.Valid checks zone contents, not this external
+availability obligation. -/
+def ZoneAvailableOnTwoServers {Server : Type}
+    (available : Server → Name → Fin (2^16) → Prop) (z : Zone) : Prop :=
+  ∃ first second, first ≠ second ∧
+    available first z.origin z.rclass ∧ available second z.origin z.rclass
+
 /-- Conflicting primary zones cannot be installed. Glue differences between
 different zones are allowed; authoritative ownership is selected per class
 (RFC 2181 sections 5.4.1 and 6). -/
@@ -686,16 +770,33 @@ structure Config where
   noHistory : Nat := 5000
   noHistoryRange : 5000 ≤ noHistory ∧ noHistory ≤ 10000 := by decide
   listeners : List Endpoint
+  /-- Bound local endpoints. TCP opens use them as they are; a UDP query
+  uses one of their addresses with a drawn source port (RFC 5452 9.2). -/
   sources : List Endpoint
   /-- IP's legal local unicast source addresses (RFC 2181 section 4.1). -/
   unicastAddresses : List Bytes
+  /-- RFC 5452 section 9.2: ports the platform cannot use for queries
+  (bound by other services or reserved by the administrator). The query
+  port range is every port of 53 and 1024-65535 not listed here, so it is
+  as large as the platform makes practicable. Empty by default. -/
+  excludedPorts : List (Fin (2^16)) := []
+
+/-- RFC 5452 section 9.2: query source ports come "from the range of
+available ports (53, or 1024 and above) that is as large as possible and
+practicable": every legal port the platform has not excluded. -/
+def UsablePort (cfg : Config) (port : Fin (2^16)) : Prop :=
+  (port.val = 53 ∨ 1024 ≤ port.val) ∧ port ∉ cfg.excludedPorts
+
+instance (cfg : Config) (port : Fin (2^16)) : Decidable (UsablePort cfg port) := by
+  unfold UsablePort
+  infer_instance
 
 /-- RFC 1035 section 7.2: timeout 50-100% above predicted RTT, no less than
 the recommended minimum. Integer milliseconds round the lower bound up. -/
 def RetryDelay (cfg : Config) (history : List (Endpoint × Endpoint × Nat))
     (localEndpoint remote : Endpoint) (delay : Nat) : Prop :=
   let prediction := (history.findSome? fun (l, r, value) =>
-    if l = localEndpoint ∧ r = remote then some value else none).getD cfg.noHistory
+    if l.addr = localEndpoint.addr ∧ r = remote then some value else none).getD cfg.noHistory
   max cfg.udpMinimum ((3 * prediction + 1) / 2) ≤ delay ∧
     delay ≤ max cfg.udpMinimum (2 * prediction)
 
@@ -723,9 +824,13 @@ structure State where
   lookups : List Pending := []
   asked : List Asked := []
   connections : List Connection := []
-  /-- Smoothed per endpoint-pair UDP RTT, measured only from unambiguous
-  initial transmissions (RFC 1035 sections 7.2 and 7.3). -/
+  /-- Smoothed UDP RTT per local address and server endpoint, measured only
+  from unambiguous initial transmissions (RFC 1035 sections 7.2 and 7.3).
+  The local port is ignored: each query draws a fresh one (RFC 5452 9.2). -/
   rtts : List (Endpoint × Endpoint × Nat) := []
+  /-- RFC 5452 section 9.2: entropy draws (ID, source port) the driver has
+  supplied and no send has used yet, oldest first. -/
+  draws : List (Fin (2^16) × Fin (2^16)) := []
   /-- Pending opens are shared across lookups to avoid connection storms. -/
   opening : List (Endpoint × Endpoint × Nat) := []
   output : List Output := []
@@ -816,23 +921,44 @@ def FreshAttempt (s : State) (p : Pending) (a : Attempt) : Prop :=
       a.route = .udp l r → old.route = .udp l' r' → l.port ≠ l'.port)
 
 /-- Every send is determined by an actual pending request, a live server and
-an existing connection/bound source. Entropy chooses the ID and source from
-the driver's available set; it cannot choose the answer or skip matching. -/
-def SendAllowed (cfg : Config) (s : State) (p : Pending) (e : Endpoint)
+an existing connection or bound source address. A UDP source port is a
+usable port (RFC 5452 section 9.2). This is the shape of a send before
+entropy picks its ID and port. -/
+def SendShape (cfg : Config) (s : State) (p : Pending) (e : Endpoint)
     (a : Attempt) (delay : Nat) : Prop :=
   p ∈ s.lookups ∧ s.now < p.request.deadline ∧ p.next ≤ s.now ∧
   0 < p.remaining ∧ NextServer cfg p e ∧ a.sent = s.now ∧
   a.question = p.current ∧ a.opt = queryOpt p.udpSize p.edns ∧ FreshAttempt s p a ∧
   match a.route with
-  | .udp l r => p.tcp = false ∧ r = e ∧ l ∈ cfg.sources ∧
-      (l.port.val = 53 ∨ 1024 ≤ l.port.val) ∧ RetryDelay cfg s.rtts l r delay
+  | .udp l r => p.tcp = false ∧ r = e ∧ (∃ src ∈ cfg.sources, src.addr = l.addr) ∧
+      UsablePort cfg l.port ∧ RetryDelay cfg s.rtts l r delay
   | .tcp key => p.tcp = true ∧ delay = cfg.tcpWait ∧
       ∃ c ∈ s.connections, c.key = key ∧ c.client = true ∧ c.remote = e
 
+/-- RFC 5452 section 9.2: resolver implementations "MUST use an
+unpredictable source port for outgoing queries from the range of available
+ports (53, or 1024 and above) that is as large as possible and practicable",
+and "MUST use an unpredictable query ID for outgoing queries, utilizing the
+full range available (0-65535)". The attempt's ID, and for UDP its source
+port, are exactly the oldest unused entropy draw: never a function of state
+or incoming traffic. `IdealEntropy` states what the draws must be. -/
+def Drawn (s : State) (a : Attempt) : Prop :=
+  ∃ port rest, s.draws = (a.id, port) :: rest ∧
+    match a.route with
+    | .udp l _ => l.port = port
+    | .tcp _ => True
+
+/-- A send has a valid shape and takes its ID and UDP port from the next
+draw. Entropy cannot choose the answer or skip matching. -/
+def SendAllowed (cfg : Config) (s : State) (p : Pending) (e : Endpoint)
+    (a : Attempt) (delay : Nat) : Prop :=
+  SendShape cfg s p e a delay ∧ Drawn s a
+
 /-- RFC 1035 sections 7.1-7.3: save the transaction before queuing it,
-charge work, rotate the server round and arm its finite timeout. -/
+charge work, rotate the server round and arm its finite timeout. The draw
+is used up (RFC 5452 section 9.2). -/
 def sentState (cfg : Config) (s : State) (p : Pending) (a : Attempt) (e : Endpoint) (delay : Nat) : State :=
-  enqueue (touch { s with lookups := s.lookups.map fun x =>
+  enqueue (touch { s with draws := s.draws.tail, lookups := s.lookups.map fun x =>
     if x.request.handle = p.request.handle then
       { p with
         attempts := p.attempts ++ [a]
@@ -884,9 +1010,11 @@ def recordRtt (s : State) (p : Pending) (route : Route) : State :=
     match p.attempts.filter (fun a => a.route == route) with
     | [a] =>
       let sample := s.now - a.sent
-      let old := s.rtts.findSome? fun (a, b, v) => if a = l ∧ b = r then some v else none
+      let old := s.rtts.findSome? fun (a, b, v) =>
+        if a.addr = l.addr ∧ b = r then some v else none
       let mean := match old with | none => sample | some value => (value + sample) / 2
-      { s with rtts := (l, r, mean) :: s.rtts.filter (fun (a, b, _) => a != l || b != r) }
+      { s with rtts := (l, r, mean) ::
+          s.rtts.filter (fun (a, b, _) => a.addr != l.addr || b != r) }
     | _ => s
 
 /-- RFC 1034 section 3.6.2: complete data, a continuation, loop or work limit. -/
@@ -1278,6 +1406,17 @@ inductive ServiceOne (cfg : Config) (p : Pending) : State → State → Prop
   | send (s : State) (e : Endpoint) (a : Attempt) (delay : Nat) :
       SendAllowed cfg s p e a delay →
       ServiceOne cfg p s (sentState cfg s p a e delay)
+  /-- A send is possible but no draw is left: wait for `Input.entropy`. -/
+  | awaitEntropy (s : State) :
+      s.draws = [] → (∃ e a d, SendShape cfg s p e a d) → ServiceOne cfg p s s
+  /-- The next draw collides with an in-flight ID or port (or names an
+  unusable port) for every possible send: use it up unsent, so the next
+  send takes the following draw (RFC 5452 section 9.2, FreshAttempt). -/
+  | discardDraw (s : State) (d : Fin (2^16) × Fin (2^16))
+      (rest : List (Fin (2^16) × Fin (2^16))) :
+      s.draws = d :: rest → (∃ e a d', SendShape cfg s p e a d') →
+      (¬ ∃ e a d', SendAllowed cfg s p e a d') →
+      ServiceOne cfg p s { s with draws := rest }
   | open (s : State) (l e : Endpoint) :
       p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
       l ∈ cfg.sources → hasConnection s e = false → hasOpening s e = false →
@@ -1289,13 +1428,13 @@ inductive ServiceOne (cfg : Config) (p : Pending) : State → State → Prop
       (¬ ∃ e, NextServer cfg p e) →
       ServiceOne cfg p s (finish s p (.failed .noServers))
   | resourceFailure (s : State) : p ∈ s.lookups → p.next ≤ s.now →
-      (¬ ∃ e a d, SendAllowed cfg s p e a d) →
+      (¬ ∃ e a d, SendShape cfg s p e a d) →
       (p.tcp = false ∨ cfg.sources = []) →
       ServiceOne cfg p s (finish s p (.failed .exhausted))
   | busyConnection (s : State) (e : Endpoint) :
       p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
       hasConnection s e = true →
-      (¬ ∃ a d, SendAllowed cfg s p e a d) →
+      (¬ ∃ a d, SendShape cfg s p e a d) →
       ServiceOne cfg p s (finish s p (.failed .exhausted))
 
 /-- RFC 1035 section 7.1 and RFC 7766 section 6.2.1.1: independently service
@@ -1369,9 +1508,33 @@ inductive Input where
   | answer (handle : Nat)
   | replaceZones (zones : List Zone)
   | reduceUdp (handle : Nat) (size : Fin (2^16))
+  /-- RFC 5452 section 9.2: one draw from the driver's entropy source, a
+  query ID and a UDP source port (`IdealEntropy`). -/
+  | entropy (id port : Fin (2^16))
   | tick (elapsed : Nat)
   | drain
   deriving DecidableEq, Repr
+
+/-- RFC 5452 section 9.2: the driver's entropy source is ideal. `weight
+history id port` is the source's relative chance that its next draw is
+`(id, port)`, given every earlier input: lookups, messages, ticks and all
+earlier draws. For every history the chance is the same positive count for
+every ID in 0-65535 and every usable port, and zero for any other port. So
+each draw covers the full ID range and the whole practicable port range
+(`UsablePort`), independent of incoming traffic and of earlier draws: no
+observer predicts it better than a uniform guess. Conditioning on earlier
+draws rules out a counter with a random start. `Drawn` makes every sent ID
+and UDP port such a draw. -/
+def IdealEntropy (cfg : Config) (weight : List Input → Fin (2^16) → Fin (2^16) → Nat) :
+    Prop :=
+  ∀ history, ∃ count, 0 < count ∧ ∀ id port,
+    weight history id port = if UsablePort cfg port then count else 0
+
+/-- RFC 5452 section 9.2: every entropy input of the run `inputs` is a draw
+the source `weight` can produce after the inputs before it. -/
+def EntropyFrom (weight : List Input → Fin (2^16) → Fin (2^16) → Nat)
+    (inputs : List Input) : Prop :=
+  ∀ i id port, inputs[i]? = some (.entropy id port) → 0 < weight (inputs.take i) id port
 
 /-- RFC 7766 section 6: establishment is confirmed by TCP, never fabricated
 by a DNS message. An accepted server connection is independent of all others.
@@ -1452,6 +1615,8 @@ inductive Transition (cfg : Config) : State → Input → Option Output → Stat
           if x.request.handle = p.request.handle then
             { p with udpSize := size, remaining := p.remaining - 1 }
           else x }
+  | entropy (s : State) (id port : Fin (2^16)) :
+      Transition cfg s (.entropy id port) none { s with draws := s.draws ++ [(id, port)] }
   | tick (s mid final : State) (elapsed : Nat) :
       Service cfg (advance cfg s elapsed).lookups (advance cfg s elapsed) mid →
       AnswerAll cfg mid final →
@@ -1628,6 +1793,68 @@ example : ¬ FreshAttempt { lookups := [pending] } pending attempt := by
   intro h
   exact h.1 pending (by simp) attempt (by simp [pending]) rfl rfl
 
+/-- RFC 5452 section 9.2: usable query ports are 53 and 1024-65535, less
+the ports the platform excludes. -/
+example : UsablePort exampleConfig 53 ∧ UsablePort exampleConfig 65535 ∧
+    ¬ UsablePort exampleConfig 1023 ∧ ¬ UsablePort exampleConfig 0 ∧
+    ¬ UsablePort { exampleConfig with excludedPorts := [5353] } 5353 := by decide
+
+/-- A uniform source over every ID and usable port is ideal. -/
+example : IdealEntropy exampleConfig
+    (fun _ _ port => if UsablePort exampleConfig port then 1 else 0) :=
+  fun _ => ⟨1, by decide, fun _ _ => rfl⟩
+
+/-- A source that always draws ID 0 and port 53 is not ideal. -/
+example : ¬ IdealEntropy exampleConfig
+    (fun _ id port => if id = 0 ∧ port = 53 then 1 else 0) := by
+  intro h
+  obtain ⟨count, positive, equal⟩ := h []
+  have other := equal 1 53
+  simp only [show ¬ (1 : Fin (2^16)) = 0 by decide, false_and,
+    show UsablePort exampleConfig 53 by decide, ↓reduceIte] at other
+  omega
+
+/-- A counter with a random start is not ideal: given the earlier draw
+`(7, 1024)`, it puts all its weight on ID 8. -/
+example : ¬ IdealEntropy exampleConfig
+    (fun history id port =>
+      if history = [.entropy 7 1024] then (if id = 8 ∧ port = 1024 then 1 else 0) else 1) := by
+  intro h
+  obtain ⟨count, positive, equal⟩ := h [.entropy 7 1024]
+  have other := equal 9 1024
+  simp only [↓reduceIte,
+    show ¬ (9 : Fin (2^16)) = 8 by decide, false_and,
+    show UsablePort exampleConfig 1024 by decide] at other
+  omega
+
+/-- With no draw left, nothing may be sent. -/
+example (e : Endpoint) (a : Attempt) (d : Nat) :
+    ¬ SendAllowed exampleConfig { lookups := [pending] } pending e a d := by
+  rintro ⟨_, port, rest, h, _⟩
+  simp at h
+
+/-- The sent ID is the draw's ID; a UDP source port is the draw's port. -/
+example : Drawn { draws := [(42, 9)] } attempt ∧
+    Drawn { draws := [(42, 40000)] }
+      { attempt with route := .udp ⟨client.addr, 40000⟩ server } :=
+  ⟨⟨9, [], rfl, trivial⟩, ⟨40000, [], rfl, rfl⟩⟩
+
+/-- An ID other than the draw's cannot be sent, nor a UDP port other than
+the draw's. -/
+example : ¬ Drawn { draws := [(7, 9)] } attempt ∧
+    ¬ Drawn { draws := [(42, 40000)] }
+      { attempt with route := .udp ⟨client.addr, 40001⟩ server } := by
+  constructor
+  · rintro ⟨port, rest, h, _⟩
+    simp only [List.cons.injEq, Prod.mk.injEq] at h
+    exact absurd h.1.1 (by decide)
+  · rintro ⟨port, rest, h, same⟩
+    simp only [List.cons.injEq, Prod.mk.injEq] at h
+    obtain ⟨⟨_, drawn⟩, _⟩ := h
+    subst drawn
+    change (40001 : Fin (2^16)) = 40000 at same
+    exact absurd same (by decide)
+
 /-- Exhausting UDP's allowance leaves the independent TCP fallback allowance. -/
 example : let used := List.replicate exampleConfig.retryLimit (server, false)
     eligibleServers exampleConfig { pending with tcp := false, sentTo := used } = [] ∧
@@ -1694,5 +1921,233 @@ example : ¬ ServerRoute exampleConfig (.udp server client)
   decide
 
 end Examples
+
+/-! ## RFC examples
+
+RFC 1034 section 6.1 supplies these owner RRSets and zone cuts. The
+checks below exercise every standard-query example in sections 6.2.1-6.2.8
+against the authoritative planner. Cache-only variants and the iterative
+resolver walkthrough of section 6.3 are outside this non-caching stub.
+RFC 2308 section 3 supersedes the empty negative authority in the older
+NODATA example: the current answer must include the SOA.
+-/
+
+section RfcExamples
+set_option maxRecDepth 8192
+
+private def domain (labels : List String) : Name := labels.map Dns.asciiLabel
+private def nic := domain ["SRI-NIC", "ARPA"]
+private def cisi := domain ["C", "ISI", "EDU"]
+private def aisi := domain ["A", "ISI", "EDU"]
+private def usc := domain ["USC-ISIC", "ARPA"]
+private def isi := domain ["ISI", "EDU"]
+private def mil := domain ["MIL"]
+private def rfcAddress (owner : Name) (value : Fin (2^32)) (ttl : Fin (2^32) := 86400) : RR :=
+  ⟨owner, 1, 1, ttl, .a value⟩
+private def rfcNs (owner target : Name) (ttl : Fin (2^32) := 86400) : RR :=
+  ⟨owner, 2, 1, ttl, .ns target⟩
+private def nicAddresses : List RR :=
+  [rfcAddress nic 0x1a000049, rfcAddress nic 0x0a000033]
+private def nicMail : RR := ⟨nic, 15, 1, 86400, .mx 0 nic⟩
+private def nicInfo : RR :=
+  ⟨nic, 13, 1, 86400, .hinfo (Dns.asciiLabel "DEC-2060") (Dns.asciiLabel "TOPS20")⟩
+private def uscAlias : RR := ⟨usc, 5, 1, 86400, .cname cisi⟩
+private def rootSoa : RR :=
+  ⟨[], 6, 1, 86400, .soa nic (domain ["HOSTMASTER", "SRI-NIC", "ARPA"])
+    870611 1800 300 604800 86400⟩
+private def milServers : List RR := [rfcNs mil nic, rfcNs mil aisi]
+private def rfcRoot : Zone := ⟨[], 1, nic,
+  [rootSoa, rfcNs [] aisi, rfcNs [] cisi, rfcNs [] nic] ++ milServers ++
+  [rfcNs (domain ["EDU"]) nic, rfcNs (domain ["EDU"]) cisi] ++ nicAddresses ++
+  [nicMail, nicInfo, uscAlias, rfcAddress aisi 0x1a030067, rfcAddress cisi 0x0a000034]⟩
+
+example : ZoneAvailableOnTwoServers
+    (fun (server : Nat) origin cls => server ∈ [0, 1] ∧ origin = rfcRoot.origin ∧ cls = 1)
+    rfcRoot := ⟨0, 1, by decide, by decide, by decide⟩
+
+example : ¬ ZoneAvailableOnTwoServers (fun (server : Nat) _ _ => server = 0) rfcRoot := by
+  rintro ⟨first, second, distinct, rfl, rfl⟩
+  exact distinct rfl
+
+/-- RFC 1034 section 6.2.1: both authoritative SRI-NIC addresses. -/
+example : authorityPlan [rfcRoot] 128 ⟨nic, 1, 1⟩ =
+    ⟨true, 0, nicAddresses, []⟩ := by decide
+
+/-- RFC 1034 section 6.2.2: ANY returns A, MX and HINFO together. -/
+example : authorityPlan [rfcRoot] 128 ⟨nic, 255, 1⟩ =
+    ⟨true, 0, nicAddresses ++ [nicMail, nicInfo], []⟩ := by decide
+
+/-- RFC 1034 section 6.2.3: MX answer and both locally available addresses. -/
+example : authorityPlan [rfcRoot] 128 ⟨nic, 15, 1⟩ = ⟨true, 0, [nicMail], []⟩ ∧
+    localAddresses [rfcRoot] nic 1 = nicAddresses := by decide
+
+/-- RFC 1034 section 6.2.4, updated by RFC 2308 section 3: NODATA, not NXDOMAIN. -/
+example : authorityPlan [rfcRoot] 128 ⟨nic, 2, 1⟩ =
+    ⟨true, 0, [], [rootSoa]⟩ := by decide
+
+/-- RFC 1034 section 6.2.5: the misspelling SIR-NIC is NXDOMAIN with root SOA. -/
+example : authorityPlan [rfcRoot] 128 ⟨domain ["SIR-NIC", "ARPA"], 1, 1⟩ =
+    ⟨true, 3, [], [rootSoa]⟩ := by decide
+
+/-- RFC 1034 section 6.2.6: BRL.MIL is a referral with both MIL servers. -/
+example : authorityPlan [rfcRoot] 128 ⟨domain ["BRL", "MIL"], 1, 1⟩ =
+    ⟨false, 0, [], milServers⟩ ∧
+    localAddresses [rfcRoot] aisi 1 = [rfcAddress aisi 0x1a030067] := by decide
+
+private def isiAddress : RR := rfcAddress cisi 0x0a000034
+private def isiZone : Zone := ⟨isi, 1, aisi,
+  [⟨isi, 6, 1, 86400, .soa aisi aisi 1 1800 300 604800 86400⟩,
+   rfcNs isi aisi, isiAddress]⟩
+private def isiServers : List RR :=
+  [rfcNs isi (domain ["VAXA", "ISI", "EDU"]) 172800,
+   rfcNs isi aisi 172800, rfcNs isi (domain ["VENERA", "ISI", "EDU"]) 172800]
+private def isiGlueData : List (Name × Fin (2^32)) :=
+  [(domain ["VAXA", "ISI", "EDU"], 0x0a02001b),
+   (domain ["VAXA", "ISI", "EDU"], 0x80090021),
+   (domain ["VENERA", "ISI", "EDU"], 0x0a010034),
+   (domain ["VENERA", "ISI", "EDU"], 0x80090020),
+   (aisi, 0x1a030067)]
+private def isiGlue : List RR :=
+  isiGlueData.map fun (name, address) => rfcAddress name address 172800
+private def eduZone : Zone := ⟨domain ["EDU"], 1, nic,
+  [⟨domain ["EDU"], 6, 1, 86400, .soa nic nic 870729 1800 300 604800 86400⟩,
+   rfcNs (domain ["EDU"]) nic, rfcNs (domain ["EDU"]) cisi] ++ isiServers ++ isiGlue⟩
+
+/-- RFC 1034 section 6.2.7: complete alias answer with local target authority,
+or an authoritative alias followed by the ISI delegation when only EDU is held. -/
+example : authorityPlan [rfcRoot, isiZone] 128 ⟨usc, 1, 1⟩ =
+    ⟨true, 0, [uscAlias, isiAddress], []⟩ ∧
+    authorityPlan [rfcRoot, eduZone] 128 ⟨usc, 1, 1⟩ =
+    ⟨true, 0, [uscAlias], isiServers⟩ := by decide
+
+/-- RFC 1034 sections 6.1 and 6.2.7: the response output supplies all five
+EDU glue addresses to additional processing, with their exact 172800 TTLs.
+Both primary zones hold A.ISI.EDU glue. The engine chooses the first source,
+so this fixture puts EDU first to select the copy used in the RFC reply. -/
+example :
+    let cfg : Config := { listeners := [], sources := [], unicastAddresses := [] }
+    let query : Message :=
+      ⟨⟨42, false, 0, false, false, false, false, 0, 0⟩, [⟨usc, 1, 1⟩], [], [], []⟩
+    let plan := authorityPlan [eduZone, rfcRoot] 128 ⟨usc, 1, 1⟩
+    serverOutput cfg (.tcp 7) query plan [eduZone, rfcRoot] =
+      .respond (.tcp 7)
+        ⟨⟨42, true, 0, true, false, false, false, 0, 0⟩,
+          query.question, [uscAlias], isiServers, []⟩ 65535
+        ([rfcAddress (domain ["VAXA", "ISI", "EDU"]) 0x0a02001b 172800,
+          rfcAddress (domain ["VAXA", "ISI", "EDU"]) 0x80090021 172800,
+          rfcAddress (domain ["VENERA", "ISI", "EDU"]) 0x0a010034 172800,
+          rfcAddress (domain ["VENERA", "ISI", "EDU"]) 0x80090020 172800,
+          rfcAddress aisi 0x1a030067 172800] ++
+          nicAddresses ++ [rfcAddress cisi 0x0a000034]) := by decide
+
+private def protocolIsiGlue : List Dns.RR :=
+  isiGlueData.map fun (name, address) => ⟨name, 1, 1, 172800, .a address⟩
+private def protocolReferral : Dns.Message :=
+  ⟨⟨42, true, 0, true, false, false, false, 0, 0⟩, [⟨usc, 1, 1⟩],
+    [⟨usc, 5, 1, 86400, .cname cisi⟩],
+    [⟨isi, 2, 1, 172800, .ns (domain ["VAXA", "ISI", "EDU"])⟩,
+     ⟨isi, 2, 1, 172800, .ns aisi⟩,
+     ⟨isi, 2, 1, 172800, .ns (domain ["VENERA", "ISI", "EDU"])⟩],
+    protocolIsiGlue.map Dns.AdditionalRecord.rr⟩
+
+/-- RFC 3596 section 3: all five relevant local A records appear in the
+additional section of the untruncated CNAME-referral reply. No AAAA records
+are held in this RFC 1034 fixture. -/
+example : protocolReferral.additionalRRs = protocolIsiGlue ∧
+    Dns.AdditionalAddresses protocolIsiGlue protocolReferral := by
+  constructor
+  · decide
+  · intro r hr n six target a ha names cls address
+    simp only [protocolIsiGlue, isiGlueData, List.map_cons, List.map_nil,
+      List.mem_cons, List.not_mem_nil, or_false] at ha
+    refine ⟨a, ?_, ?_⟩
+    · rcases ha with rfl | rfl | rfl | rfl | rfl <;> decide
+    · simp [Dns.SameRR, Dns.SameRRSet, Dns.Name.Equiv]
+
+/-- RFC 1034 section 6.2.8: the section's CNAME query does not chase its target. -/
+example : authorityPlan [rfcRoot, isiZone] 128 ⟨usc, 5, 1⟩ =
+    ⟨true, 0, [uscAlias], []⟩ := by decide
+
+/-- RFC 3596 section 2.5: the published IPv6 reverse lookup example. -/
+example : reverseQuestion (.v6 0x432100000001000200030004056789ab) =
+    ⟨domain ["b", "a", "9", "8", "7", "6", "5", "0", "4", "0", "0", "0",
+      "3", "0", "0", "0", "2", "0", "0", "0", "1", "0", "0", "0",
+      "0", "0", "0", "0", "1", "2", "3", "4", "ip6", "arpa"], 12, 1⟩ := by decide
+
+private def rfcConfig : Config := { listeners := [], sources := [], unicastAddresses := [] }
+private def xx := domain ["XX"]
+private def ns1 := domain ["NS1", "XX"]
+private def ns2 := domain ["NS2", "XX"]
+private def negativeQuestion : Question := ⟨domain ["AN", "EXAMPLE"], 1, 1⟩
+private def negativePending : Pending :=
+  { request := ⟨1, negativeQuestion, [], 10000, false, .off⟩,
+    current := negativeQuestion, next := 0, remaining := 128,
+    tcp := false, edns := false, udpSize := 512 }
+private def negativeAlias : RR :=
+  ⟨negativeQuestion.qname, 5, 1, 60, .cname (domain ["TRIPPLE", "XX"])⟩
+private def xxSoa : RR :=
+  ⟨xx, 6, 1, 60, .soa ns1 (domain ["HOSTMASTER", "NS1", "XX"]) 1 1 1 1 60⟩
+private def xxServers := [rfcNs xx ns1 60, rfcNs xx ns2 60]
+private def negativeAdditional : List AdditionalRecord :=
+  [.rr (rfcAddress ns1 0x7f000002 60), .rr (rfcAddress ns2 0x7f000003 60)]
+private def negativeReply (code : Fin 16) (answers authority : List RR)
+    (additional : List AdditionalRecord) : Message :=
+  ⟨⟨0, true, 0, false, false, false, false, 0, code⟩,
+    [negativeQuestion], answers, authority, additional⟩
+
+/-- RFC 2308 section 2.1: all four NXDOMAIN layouts remain name errors,
+including NS authority and a CNAME that names an existing alias. -/
+example : ([negativeReply 3 [negativeAlias] ([xxSoa] ++ xxServers) negativeAdditional,
+      negativeReply 3 [negativeAlias] [xxSoa] [],
+      negativeReply 3 [negativeAlias] [] [],
+      negativeReply 3 [negativeAlias] xxServers negativeAdditional].map
+      (classify rfcConfig 0 negativePending)) =
+    List.replicate 4 (.finish (.failed .nameError)) := by decide
+
+/-- RFC 2308 section 2.1: the comparison referral is not a name error.
+A stub cannot iterate it and treats the configured server as failing. -/
+example : classify rfcConfig 0 negativePending
+    (negativeReply 0 [negativeAlias] xxServers negativeAdditional) = .serverFault := by decide
+
+/-- RFC 2308 section 2.2: all three NODATA layouts and the comparison referral.
+The example leaves SOA timing fields unspecified; those fields are fixed above. -/
+example : let q : Question := ⟨domain ["ANOTHER", "EXAMPLE"], 1, 1⟩
+    let p := { negativePending with current := q, request := { negativePending.request with question := q } }
+    let soa := { xxSoa with name := domain ["EXAMPLE"] }
+    let servers := xxServers.map fun r => { r with name := domain ["EXAMPLE"] }
+    ([negativeReply 0 [] ([soa] ++ servers) negativeAdditional,
+      negativeReply 0 [] [soa] [], negativeReply 0 [] [] [],
+      negativeReply 0 [] servers negativeAdditional].map
+      fun m => classify rfcConfig 0 p { m with question := [q] }) =
+    [.finish (.failed .noData), .finish (.failed .noData),
+     .finish (.failed .noData), .serverFault] := by decide
+
+private def namedQuery : Message :=
+  ⟨⟨42, false, 0, false, false, false, false, 0, 0⟩, [⟨nic, 1, 1⟩], [], [], []⟩
+private def namedRoute : Route := .udp ⟨[127, 0, 0, 1], 53⟩ ⟨[127, 0, 0, 2], 53000⟩
+private def namedAsked : Asked := ⟨0, namedRoute, namedQuery, [rfcRoot], 1000⟩
+private def namedBefore : State := { asked := [namedAsked] }
+private def namedAfter : State := answerQuestion rfcConfig namedBefore namedAsked
+
+/-- A named RFC 1034 section 6.2.1 answer step satisfies the relation and
+queues the expected authoritative response with both addresses. -/
+example : Transition rfcConfig namedBefore (.answer 0) none namedAfter ∧
+    namedAfter.output = [.respond namedRoute
+      ⟨⟨42, true, 0, true, false, false, false, 0, 0⟩,
+        namedQuery.question, nicAddresses, [], []⟩ 512 (availableAddresses [rfcRoot])] := by
+  constructor
+  · exact Transition.answer namedBefore namedAsked (by decide) (by decide) (by decide)
+  · decide
+
+/-- A bad run cannot drain a name-error result after answering that query. -/
+example (final : State) : ¬ Transition rfcConfig namedAfter .drain
+    (some (.result 0 (.failed .nameError))) final := by
+  intro h
+  cases h with
+  | drain _ _ eq =>
+    have head := congrArg List.head? eq
+    exact (by decide : namedAfter.output.head? ≠ some (.result 0 (.failed .nameError))) head
+
+end RfcExamples
 
 end DnsEngine
