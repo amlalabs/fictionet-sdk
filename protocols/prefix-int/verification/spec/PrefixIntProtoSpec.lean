@@ -2,6 +2,14 @@ module
 /-
 # Prefix integers: RFC 7541 Section 5.1
 
+## MUST and MUST NOT coverage
+
+| RFC section | Requirement | Definition |
+| --- | --- | --- |
+| 7541 §5.1 | Reject integer values above the implementation limit. | `Within`, `DecoderMust` |
+| 7541 §5.1 | Reject integer encodings above the implementation octet limit, including redundant zero groups. | `Within`, `DecoderMust` |
+| 9204 §4.1.1 | A QPACK decoder supports integers through 62 bits. | `QpackLimits`, `DecoderMust` |
+
 This file states the HPACK integer representation (RFC 7541, "HPACK: Header
 Compression for HTTP/2", Section 5.1) in Lean, from the RFC text alone. It
 imports no translation of any implementation, so it can judge one.

@@ -1,7 +1,7 @@
 import FictionetEngineUdp
 import Library
 import Table
-import Spec
+import UdpEngineSpec
 
 /-! # The translated UDP engine against its spec
 

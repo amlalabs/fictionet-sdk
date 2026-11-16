@@ -10,12 +10,24 @@ Sources:
   ranking data, TTLs, TC bit, SOA placement, CNAME rules, name syntax).
 * RFC 3596 (AAAA, IP6.ARPA, and AAAA additional section processing).
 * RFC 3597 sections 3, 4 and 6 (unknown RR types: transparency, which RDATA
-  names may be compressed, comparison). This scope decodes every TYPE whose
-  format it does not define as opaque RDATA, and RFC 3597 is the standard
-  for that handling.
+  names may be compressed, comparison), including the legacy formats named
+  in section 4 and their defining RFCs cited at `decodeExtension`.
+* RFC 2308 sections 2 and 3 (negative answer SOA and required authority).
 * RFC 6891 (EDNS(0): the OPT pseudo-RR, middleboxes, transport).
 * RFC 7766 (DNS over TCP: transport support, framing, pipelining, connection
   handling, matching).
+
+## RDATA and truncation requirements
+
+| RFC section | Obligation | Definition |
+|---|---|---|
+| 1035 4.1.4 | Pointers target completed prior name fields, not binary payloads | `decodeName`, `decodeRDataNames` |
+| 3597 3 | Preserve unknown bytes and known non-compressed data exactly | `RDataTransparent`, `Encodes` |
+| 3597 4 | Never compress extension RDATA on emission | `decodeExtension`, `Encodes` |
+| 3597 4 | Decompress the well-known types; recommended legacy reception for all eight named types | `decodeRData`, `ReceiverDecompressionRecommended` |
+| Defining RFCs at `decodeExtension` | Parse actual name boundaries and fixed or length-delimited fields | `decodeExtension` |
+| 2181 5.1, 9; 2308 2, 3 | Derive required authority, and set TC if required data is omitted for size | `AuthorityRequired`, `Truncation` |
+| 2308 3, 4 | Required negative SOA uses the minimum TTL; ordinary TTL has no MINIMUM floor | `NegativeSoaTtl`, `ZoneResponseTtl` |
 
 ## How the spec is organised
 
@@ -30,25 +42,16 @@ Sources:
 2. Compression (RFC 1035 4.1.4: "replaced with a pointer to a prior
    occurance of the same name") is stated through a table of the earlier
    name occurrences in the message: the offsets where an earlier, completed
-   name field of a defined format (the RFC 1035 RRs, questions, owner
-   names, and uncompressed SRV targets) wrote a label, root or pointer
-   in line. RDATA of a TYPE whose format this scope does not define is "unstructured binary
-   data" (RFC 3597 3), and RFC 3597 4 limits compression outside the RFC
-   1035 types to formats defined elsewhere, so `decode` gives such RDATA no
-   name occurrences. This table admits no other offsets, forward pointers
-   or loops.
-   A name inside RDATA of another, opaque format (for example an RRSIG
-   signer) is still an occurrence of a name, and whether a pointer
-   to it is valid depends on that format. A receiver that does not know the
-   format cannot tell where its names sit. So a receiver may decode with
-   `decode`, or with the lenient table `decodeLenient`, which also counts
-   every offset inside such RDATA at which a name reads in place
-   (`ReceiverDecodes`). These are decoding profiles, not a complete
-   conformance result for external formats. Exact name-field provenance for these
-   external formats is not established by either table: the conservative
-   grammar can reject their valid pointer targets, while the lenient
-   receiver can accept coincidental name-shaped octets. No theorem here
-   claims an exact validity decision for formats whose schemas are absent.
+   name field wrote a label, root or pointer in line. `decodeExtension`
+   parses the external name layouts, including the RRSIG signer, NSEC next
+   name, SRV target, NAPTR replacement, SVCB target and TSIG algorithm.
+   Binary prefixes, signatures, bitmaps and other payloads never introduce
+   occurrences. `decode` states the sender grammar; `decodeLenient` adds
+   only the legacy decompression recommended by RFC 3597 section 4, with
+   the same exact field provenance. Neither scans opaque octets for names.
+   Types genuinely unknown to this endpoint remain transparent binary data
+   as required by RFC 3597 sections 2 and 3, rather than pretending that
+   arbitrary future type-specific schemas can be inferred from their bytes.
 3. `Encodes m b` is what an encoder may send for `m`: any `b` that represents
    `m`, allowing case loss only in suffixes replaced by actual pointers,
    and that meets the rules binding senders only
@@ -80,7 +83,10 @@ resolver or forwarder (including a middlebox that only passes queries to a
 recursive resolver), and an authoritative server answering standard queries
 over UDP and TCP. All of RFC 1035 section 3 RR formats (A, NS, MD, MF,
 CNAME, SOA, MB, MG, MR, NULL, WKS, PTR, HINFO, MINFO, MX, TXT), AAAA, OPT,
-and every other TYPE as opaque RDATA (RFC 3597). QTYPE and QCLASS values,
+the legacy RDATA formats of RFC 3597 section 4, KX, DNAME, A6, SIG/RRSIG,
+NXT/NSEC, KEY/DNSKEY/CDNSKEY, DS/CDS, CAA, SVCB/HTTPS and TSIG. Other
+TYPE/CLASS combinations are unknown types under RFC 3597 sections 2 and 3,
+which explicitly require transparent binary handling. QTYPE and QCLASS values,
 header fields, RCODEs including the EDNS extended RCODE and BADVERS, UDP and
 TCP size limits and truncation, TCP framing, pipelining and connection
 closing, server port 53, RRSet rules (with SIG and RRSIG grouped by type
@@ -94,24 +100,29 @@ target field that RFC 3596 3 needs (RFC 2782).
 
 ## Left out, with reasons
 
-* RFC 1035 sections 5-7 (master-file syntax and resolver algorithms): not
-  in the requested sections. The SOA MINIMUM rule of section 3.3.13 and
-  the zone-loading rules explicitly stated in RFC 2181 remain in scope.
+* Master-file text syntax is a provisioning interface, rather than the
+  wire interface. Resolver algorithms, caches and transport state live in
+  engines/dns/verification/Spec.lean. Its Roles and Boundaries distinguish
+  a non-caching stub and primary from recursive resolvers and secondaries
+  (RFC 1034 sections 4.3.1, 4.3.5 and 5.3.1). The zone-loading obligations
+  of RFC 2181 remain stated here. RFC 2308 section 4 supersedes RFC 1035's
+  old SOA MINIMUM floor; section 3 defines the negative SOA TTL instead.
 * NOTIFY (OPCODE 4, RFC 1996) and UPDATE (OPCODE 5, RFC 2136), with the
   RCODEs 6-10 that UPDATE defines: zone maintenance between servers,
-  defined in RFCs outside the requested set and not used by a stub,
-  recursive resolver or authoritative server answering standard queries.
+  separate operations from a stub's lookups and a primary's standard
+  QUERY service (RFC 1034 sections 4.3 and 5.3.1; see the engine's Boundaries).
   RFC 1035 4.1.1, which this file states, marks those values reserved; so
   the stack never originates such queries (`QuerySenderRules`) and never
   sends those RCODEs (`SenderRules`). A query that carries such an OPCODE
   decodes, and the responder answers it with NOTIMP, copying the OPCODE
   (`NotImpResponse`).
-* DNSSEC (RFC 3225, 4033-4035, 6840): the AD and CD bits (header bits 10
+* DNSSEC authentication (RFC 3225, 4033-4035, 6840): the AD and CD bits (header bits 10
   and 11, which RFC 1035 4.1.1 still counts as Z), the obligations attached
-  to the EDNS DO bit (RFC 3225, referenced by RFC 6891 6.1.4), and the RDATA
-  of DS, RRSIG, NSEC, DNSKEY, NSEC3, SIG, NXT and KEY beyond the type
-  covered field of SIG and RRSIG: DNSSEC is a separate protocol in RFCs
-  outside the requested set. Under RFC 1035 the stack sends zero in Z, and
+  to the EDNS DO bit (RFC 3225, referenced by RFC 6891 6.1.4), and signature
+  verification. RFC 4033 section 2 distinguishes security-oblivious
+  endpoints from validators; a non-validating stub or primary need not
+  perform cryptographic validation. This does not exclude DNSSEC RDATA
+  boundaries or name fields: those are parsed below. Under RFC 1035 the stack sends zero in Z, and
   receivers keep whatever Z holds. DO is decoded and kept. What RFC 2181
   5.3 says about RRSet formation is stated: SIG and RRSIG RRs form one group
   per type covered for the TTL, repeat and merge rules (5.3.1 lets the
@@ -122,21 +133,16 @@ target field that RFC 3596 3 needs (RFC 2782).
   (`CacheUpdate`). RFC 2181 5.3.2 (NXT) gives receivers a free choice, and
   the CNAME rule still lets SIG, NXT and KEY sit beside a CNAME (RFC 2181
   10.1).
-* RDATA of other TYPEs a stock stack sees (CAA RFC 8659, SVCB and HTTPS RFC
-  9460, TSIG RFC 8945, and others): defined in RFCs outside the requested
-  set. They decode as opaque RDATA (RFC 1035 3.2.1, RFC 3597 3), names
-  inside them still count as prior occurrences for a receiver, and TSIG and
-  SIG(0) placement is stated by TYPE code. Receiver handling of a misplaced
-  TSIG (RFC 8945) is in that RFC. SRV's target is read both for additional
-  section processing and for prior name occurrences.
-* RFC 3597 4's "SHOULD also decompress RRs of type RP, AFSDB, RT, SIG, PX,
-  NXT, NAPTR, and SRV": decompressing those needs their RDATA formats, which
-  are defined in RFCs outside the requested set (RFC 1183, 2163, 2535, 2915,
-  2782). This scope does not implement that recommended legacy reception.
-  SRV uses the uncompressed format required by RFC 2782; its raw RDATA is
-  preserved. The other listed types stay opaque. RFC 3597 5 (text
-  form, master files) and 7 (DNSSEC canonical form) are outside the scope
-  for the reasons above.
+* CAA certificate issuance policy and SVCB service establishment belong to
+  the consuming application, rather than DNS resolution (RFC 8659 sections
+  1 and 3; RFC 9460 sections 3 and 4.3). Their RDATA field boundaries remain
+  specified. RFC 9460 section 4.3 expressly permits resolvers to convey
+  opaque SvcParam values even if invalid. TSIG authentication is a keyed
+  companion protocol (RFC 8945 sections 1 and 5); its wire layout and
+  uncompressed algorithm name are parsed regardless of authentication.
+  RFC 3597 section 4 legacy decompression is implemented for all eight
+  named types. RFC 3597 section 5 is master-file text syntax; section 7 is
+  the canonical form used by the DNSSEC companion, not normal wire encoding.
 * Payload formats of individual EDNS options: defined in other RFCs. Options
   decode as (code, data) pairs, and unknown codes are ignored as required.
 * IQUERY and STATUS content (RFC 1035 6.4, 4.1.1): their messages use the
@@ -339,6 +345,11 @@ inductive RData where
   | txt (strings : List Bytes)
   /-- RFC 3596 2.2, class IN: a 128-bit address, high-order octet first. -/
   | aaaa (address : Fin (2 ^ 128))
+  /-- Parsed extension RDATA: fixed fields, actual domain-name fields,
+  then remaining binary fields. Names are expanded on reception, never
+  retained as message-relative pointers (RFC 3597 sections 3 and 4).
+  Non-name octets and uncompressed name spelling remain exact. -/
+  | fields (fixed : Bytes) (names : List Name) (suffix : Bytes)
   /-- Any TYPE/CLASS whose format this scope does not define (RFC 1035
   3.2.1: the format varies by TYPE and CLASS). Kept as raw octets. -/
   | unknown (data : Bytes)
@@ -349,7 +360,8 @@ standard RRs have the same format in all classes. 3.4 and RFC 3596 2.1: A,
 WKS and AAAA are specific to class IN. -/
 inductive RDataFormat where
   | a | ns | md | mf | cname | soa | mb | mg | mr | null | wks | ptr | hinfo
-  | minfo | mx | txt | aaaa | srv | unknown
+  | minfo | mx | txt | aaaa | rp | afsdb | rt | sig | px | nxt | naptr | srv
+  | kx | dname | a6 | rrsig | nsec | key | ds | caa | svcb | tsig | unknown
 deriving DecidableEq, Repr
 
 def rdataFormat (type cls : Nat) : RDataFormat :=
@@ -369,10 +381,25 @@ def rdataFormat (type cls : Nat) : RDataFormat :=
   else if type = RRType.minfo then .minfo
   else if type = RRType.mx then .mx
   else if type = RRType.txt then .txt
+  else if type = 17 then .rp
+  else if type = 18 then .afsdb
+  else if type = 21 then .rt
+  else if type = 24 then .sig
+  else if type = 25 ∨ type = 48 ∨ type = 60 then .key
+  else if type = 26 then .px
   else if type = RRType.aaaa then (if cls = RRClass.inet then .aaaa else .unknown)
-  -- RFC 3596 section 3 requires SRV target processing; RFC 2782 defines
-  -- its three 16-bit fields and target. Keep its value as opaque octets.
+  else if type = 30 then .nxt
   else if type = 33 then .srv
+  else if type = 35 then .naptr
+  else if type = 36 then (if cls = RRClass.inet then .kx else .unknown)
+  else if type = 38 then (if cls = RRClass.inet then .a6 else .unknown)
+  else if type = 39 then .dname
+  else if type = 43 ∨ type = 59 then .ds
+  else if type = 46 then .rrsig
+  else if type = 47 then .nsec
+  else if type = 64 ∨ type = 65 then .svcb
+  else if type = 250 then .tsig
+  else if type = 257 then .caa
   else .unknown
 
 /-! ## Records, questions, OPT, messages (RFC 1035 4.1.2, 4.1.3; RFC 6891 6.1) -/
@@ -513,8 +540,8 @@ def DecodeError.isOptProblem : DecodeError → Bool
   | _ => false
 
 /-- Earlier name occurrences: each entry maps an offset to the name (suffix)
-that starts there. Entries come from completed name fields (every label, root
-octet or pointer they wrote in line) and from opaque RDATA (`opaqueNames`). -/
+that starts there. Entries come only from completed name fields (every label,
+root octet or pointer they wrote in line), never from binary payloads. -/
 abbrev Table := List (Nat × Name)
 
 /-- Walk the in-line part of a name field starting at `pos`, inside
@@ -595,32 +622,123 @@ def decodeCharStrings (msg : Bytes) (limit p : Nat) : Except DecodeError (List B
 termination_by limit - p
 decreasing_by omega
 
-/-- The lenient receiver table for RDATA whose format this scope does not
-define (RFC 1035 3.2.1): a domain name such RDATA holds in a format defined
-elsewhere is an occurrence of that name, but a receiver that does not know
-the format cannot know where such names sit. With this table every offset
-`p` in `[s, e)`, taken in order, at which a domain name reads in place and
-ends inside the RDATA counts as an occurrence of that name. Earlier offsets
-of the same RDATA are visible to later ones. The walk runs over `k = e - s`
-offsets. Only `decodeLenient` uses it (see the header). -/
-def opaqueNames (msg : Bytes) (e : Nat) : Nat → Nat → Table → Table
-  | 0, _, tbl => tbl
-  | k + 1, p, tbl =>
-    let tbl' := match decodeName msg tbl e p with
-      | .ok (n, _, _) => (p, n) :: tbl
-      | .error _ => tbl
-    opaqueNames msg e k (p + 1) tbl'
-
 /-- Fail unless the RDATA was consumed exactly. -/
 def expectEnd (p e : Nat) : Except DecodeError Unit :=
   if p = e then pure () else throw .rdataLengthMismatch
 
+/-- RFC 3597 section 4: only these extension formats have recommended
+legacy decompression. This never authorizes compression by senders. -/
+def RDataFormat.legacy : RDataFormat → Bool
+  | .rp | .afsdb | .rt | .sig | .px | .nxt | .naptr | .srv => true
+  | _ => false
+
+/-- Decode exactly the declared number of adjacent name fields, retaining
+only their real wire offsets. An uncompressed field uses an empty lookup
+table, but its literal occurrences become available to subsequent fields
+elsewhere in the message (RFC 1035 section 4.1.4). -/
+def decodeRDataNames (msg : Bytes) (compressed : Bool) (e : Nat) :
+    Nat → Nat → Table → Except DecodeError (List Name × Nat × Table)
+  | 0, p, tbl => pure ([], p, tbl)
+  | k + 1, p, tbl => do
+    let (n, p, entries) ← decodeName msg (if compressed then tbl else []) e p
+    let tbl := if compressed then entries else entries ++ tbl
+    let (ns, p, tbl) ← decodeRDataNames msg compressed e k p tbl
+    pure (n :: ns, p, tbl)
+
+/-- RFC 4034 section 4.1.2: ordered, nonempty bitmap windows of at most
+32 octets, with no trailing zero octet in any window. -/
+def typeBitmaps (msg : Bytes) (e p : Nat) (previous : Option Nat := none) : Bool :=
+  if _h : p < e then
+    let n := octet msg (p + 1)
+    if p + 2 ≤ e ∧ 1 ≤ n ∧ n ≤ 32 ∧ p + 2 + n ≤ e then
+      (previous.all (fun w => w < octet msg p)) &&
+      octet msg (p + 1 + n) != 0 && typeBitmaps msg e (p + 2 + n) (some (octet msg p))
+    else false
+  else p == e
+termination_by e - p
+decreasing_by omega
+
+/-- RFC 9460 section 2.2: parameter envelopes and strictly increasing keys.
+Section 4.3 explicitly permits DNS resolvers to convey opaque parameter
+values even if invalid; service-client value interpretation is separate. -/
+def svcParams (msg : Bytes) (e p : Nat) (previous : Option Nat := none) : Bool :=
+  if _h : p < e then
+    let n := be16 msg (p + 2)
+    if p + 4 ≤ e ∧ p + 4 + n ≤ e then
+      (previous.all (fun k => k < be16 msg p)) &&
+        svcParams msg e (p + 4 + n) (some (be16 msg p))
+    else false
+  else p == e
+termination_by e - p
+decreasing_by omega
+
+/-- RFC 1183 sections 1, 2.2 and 3.3; RFC 2535 sections 4.1 and 5.2;
+RFC 2163 section 4; RFC 3403 section 4.1; RFC 2782 Target;
+RFC 2230 section 3.1; RFC 6672 section 2.1; RFC 2874 section 3.1.1;
+RFC 4034 sections 2.1, 3.1, 4.1 and 5.1; RFC 7344 sections 3.1 and 3.2;
+RFC 8659 section 4.1;
+RFC 9460 section 2.2; RFC 8945 section 4.2.
+Fixed fields precede the indicated actual name fields. Binary tails are
+never searched for names. RDLENGTH is checked against consumed wire bytes,
+not the expanded semantic representation. -/
+def decodeExtension (msg : Bytes) (legacy : Bool) (tbl : Table)
+    (fmt : RDataFormat) (s e : Nat) : Except DecodeError (RData × Table) := do
+  let (prefixLen, count) ← match fmt with
+    | .rp => pure (0, 2)
+    | .afsdb | .rt | .kx => pure (2, 1)
+    | .px => pure (2, 2)
+    | .sig | .rrsig => pure (18, 1)
+    | .nxt | .nsec | .dname | .tsig => pure (0, 1)
+    | .srv => pure (6, 1)
+    | .svcb => pure (2, 1)
+    | .key | .ds => pure (4, 0)
+    | .caa =>
+      if s + 2 > e ∨ octet msg (s + 1) = 0 then throw .rdataLengthMismatch
+      pure (2 + octet msg (s + 1), 0)
+    | .a6 =>
+      -- RFC 2874 section 3.1.1: pad bits are ignored on reception.
+      -- The engine's zone-loading predicate checks their creation value.
+      if s = e ∨ octet msg s > 128 then throw .rdataLengthMismatch
+      pure (1 + (128 - octet msg s + 7) / 8, if octet msg s = 0 then 0 else 1)
+    | .naptr =>
+      if s + 4 > e then throw .rdataLengthMismatch
+      let (_, p) ← decodeCharString msg e (s + 4)
+      let (_, p) ← decodeCharString msg e p
+      let (_, p) ← decodeCharString msg e p
+      pure (p - s, 1)
+    | _ => throw .rdataLengthMismatch
+  if s + prefixLen > e then throw .rdataLengthMismatch
+  let (names, p, tbl) ← decodeRDataNames msg (legacy && fmt.legacy) e count (s + prefixLen) tbl
+  match fmt with
+  | .sig | .rrsig | .key | .ds => pure ()
+  | .nxt =>
+    if p = e then throw .rdataLengthMismatch
+    -- RFC 2535 section 5.2 reserves the high first bit for other formats.
+    if octet msg p < 128 then
+      if e - p < 4 ∨ e - p > 16 ∨ octet msg (e - 1) = 0 ∨
+          octet msg (p + 3) / 2 % 2 ≠ 1 then throw .rdataLengthMismatch
+  | .nsec =>
+    if p = e ∨ !typeBitmaps msg e p then throw .rdataLengthMismatch
+  | .svcb =>
+    if !svcParams msg e p then throw .rdataLengthMismatch
+  | .tsig =>
+    if p + 10 > e then throw .rdataLengthMismatch
+    let afterMac := p + 10 + be16 msg (p + 8)
+    if afterMac + 6 > e then throw .rdataLengthMismatch
+    expectEnd (afterMac + 6 + be16 msg (afterMac + 4)) e
+  | .caa =>
+    if !(slice msg (s + 2) (prefixLen - 2)).all (fun b =>
+      (48 ≤ b.toNat && b.toNat ≤ 57) || (65 ≤ b.toNat && b.toNat ≤ 90) ||
+      (97 ≤ b.toNat && b.toNat ≤ 122)) then throw .rdataLengthMismatch
+  | _ => expectEnd p e
+  pure (.fields (slice msg s prefixLen) names (slice msg p (e - p)), tbl)
+
 /-- Decode RDATA of the given format occupying `[s, e)`. Names in the
 standard RRs may be compressed (RFC 1035 3.3, RFC 3597 4: the RFC 1035 types
 are the "well-known" ones) and their in-line octets count toward RDLENGTH
-(RFC 1035 4.1.4). RDATA of an unknown format is opaque (RFC 3597 3) and
-holds no name occurrences; with `opq` (the lenient receiver table) the names
-that may sit in it become occurrences (`opaqueNames`). -/
+(RFC 1035 4.1.4). `opq` enables RFC 3597 section 4's recommended legacy
+decompression in parsed extension formats. Unknown formats remain opaque
+(RFC 3597 sections 2 and 3) in both profiles. -/
 def decodeRData (msg : Bytes) (opq : Bool) (tbl : Table) (fmt : RDataFormat) (s e : Nat) :
     Except DecodeError (RData × Table) := do
   let oneName (mk : Name → RData) : Except DecodeError (RData × Table) := do
@@ -672,16 +790,9 @@ def decodeRData (msg : Bytes) (opq : Bool) (tbl : Table) (fmt : RDataFormat) (s 
   | .aaaa =>
     expectEnd (s + 16) e
     pure (.aaaa (bits 128 (beNat (slice msg s 16))), tbl)
-  | .srv =>
-    if s + 6 > e then throw .rdataLengthMismatch
-    -- RFC 2782 Target: no compression within this field. Its uncompressed
-    -- occurrences can nevertheless be targets of later pointers.
-    let (_, p, entries) ← decodeName msg [] e (s + 6)
-    expectEnd p e
-    pure (.unknown (slice msg s (e - s)), entries ++ tbl)
   | .null => pure (.null (slice msg s (e - s)), tbl)
-  | .unknown =>
-    pure (.unknown (slice msg s (e - s)), if opq then opaqueNames msg e (e - s) s tbl else tbl)
+  | .unknown => pure (.unknown (slice msg s (e - s)), tbl)
+  | fmt => decodeExtension msg opq tbl fmt s e
 
 /-- EDNS options filling `[p, limit)` exactly (RFC 6891 6.1.2). -/
 def decodeOptions (msg : Bytes) (limit p : Nat) : Except DecodeError (List EdnsOption) :=
@@ -760,8 +871,9 @@ def decodeHeader (msg : Bytes) : Header :=
 /-- The DNS message format: header, QDCOUNT questions, ANCOUNT answer RRs,
 NSCOUNT authority RRs, ARCOUNT additional entries, nothing after
 (RFC 1035 4.1; RFC 6891 6.1.1). `opq` chooses the table of prior
-occurrences: the defined name fields only (false, `decode`) or the lenient
-receiver table (true, `decodeLenient`), see the header. -/
+occurrences are exact in both modes. `opq` enables legacy reception
+(true, `decodeLenient`), while false (`decode`) prohibits compressed
+extension RDATA for outgoing messages (RFC 3597 section 4). -/
 def decodeWith (opq : Bool) (msg : Bytes) : Except DecodeError Message := do
   if msg.length < 12 then throw .headerTooShort
   let (qs, p, tbl) ← decodeQuestions msg (be16 msg 4) [] 12
@@ -780,8 +892,9 @@ name fields of the formats this scope defines (RFC 1035 4.1.4, RFC 3597 3
 and 4). -/
 def decode (msg : Bytes) : Except DecodeError Message := decodeWith false msg
 
-/-- The lenient receiver table: pointers may also target a name that reads
-in place inside RDATA of a format this scope does not define. -/
+/-- RFC 3597 section 4 recommended receiver: accepts legacy compressed
+RP, AFSDB, RT, SIG, PX, NXT, NAPTR and SRV, expanding their names.
+Pointer targets still come only from actual parsed name fields. -/
 def decodeLenient (msg : Bytes) : Except DecodeError Message := decodeWith true msg
 
 /-- Membership in the declared wire grammar (RFC 1035 4.1). This is
@@ -789,11 +902,14 @@ decodability, not sender compliance or validation of opaque external RDATA
 schemas; see the scope discussion above. -/
 def Valid (msg : Bytes) : Prop := ∃ m, decode msg = .ok m
 
-/-- The result of either supplied decoding profile. This does not establish
-complete receiver conformance for opaque external formats whose name-field
-provenance is absent (see the header). `opq` names the profile. -/
+/-- The receiver profile. `opq = true` is the RFC 3597 section 4 recommended
+choice; false declines that SHOULD but still decompresses all RFC 1035
+well-known types. Neither profile invents names inside unknown data. -/
 def ReceiverDecodes (opq : Bool) (msg : Bytes) (res : Except DecodeError Message) : Prop :=
   res = decodeWith opq msg
+
+/-- The recommended legacy receiver profile (RFC 3597 section 4). -/
+def ReceiverDecompressionRecommended (opq : Bool) : Prop := opq = true
 
 /-! ## Meaning of fields -/
 
@@ -844,25 +960,21 @@ def ip6ArpaName (addr : Fin (2 ^ 128)) : Name :=
 
 /-! ## Encoding -/
 
+/-- Exact expanded octets for parsed extension data or unknown binary data.
+Only the former has verified name-field boundaries (RFC 3597 sections 3-4). -/
+def RData.extensionBytes : RData → Option Bytes
+  | .fields fixed names suffix => some (fixed ++ (names.map Name.flat).flatten ++ suffix)
+  | .unknown data => some data
+  | _ => none
+
 /-- TSIG (TYPE 250, RFC 8945) or SIG(0) (TYPE 24 SIG whose type covered,
 the first two RDATA octets, is 0; RFC 2931). Identified by TYPE code and
 those two octets only, for the placement rule of RFC 6891 6.1.1. -/
 def isTsigOrSig0 : AdditionalRecord → Bool
   | .rr r =>
     r.type.val == 250 ||
-      (r.type.val == 24 && match r.rdata with
-        | .unknown d => d.take 2 == [0, 0]
-        | _ => false)
+      (r.type.val == 24 && (r.rdata.extensionBytes.any fun d => d.take 2 == [0, 0]))
   | .opt _ => false
-
-/-- RFC 2782 (named by RFC 3596 3): SRV RDATA is Priority, Weight and Port
-(16 bits each) and then Target, a domain name for which "name compression is
-not to be used". The target, when the opaque RDATA holds one in that form
-filling the rest of the RDATA. -/
-def srvTarget (d : Bytes) : Option Name :=
-  match decodeName d [] d.length 6 with
-  | .ok (n, e, _) => if e = d.length then some n else none
-  | .error _ => none
 
 /-- Sender-only rules: what every sent message, query or response, must also
 satisfy. -/
@@ -877,9 +989,10 @@ def SenderRules (m : Message) : Prop :=
   -- RFC 1035 3.2.3: AXFR, MAILB, MAILA and `*` are QTYPEs, which "appear in
   -- the question part of a query", not TYPEs of RRs.
   (∀ r ∈ m.records, RRType.isQueryOnly r.type.val = false) ∧
-  -- RFC 2782 Target and RFC 3597 section 4: SRV targets are uncompressed.
+  -- RFC 2782 Target and RFC 3597 section 4: parsed SRV has exactly one
+  -- target. Sender decoding independently prohibits compressed emission.
   (∀ r ∈ m.records, r.type.val = 33 →
-    ∃ d, r.rdata = .unknown d ∧ (srvTarget d).isSome = true) ∧
+    ∃ fixed n, r.rdata = .fields fixed [n] [] ∧ fixed.length = 6 ∧ n.Valid) ∧
   -- RFC 1035 3.2.4, 3.2.5: 255 is a QCLASS, not a CLASS. The only RRs sent
   -- with it are the TSIG and SIG(0) meta-RRs that RFC 6891 6.1.1 names.
   (∀ r ∈ m.additional, (∀ x, r = .rr x → x.rclass.val = RRClass.any → isTsigOrSig0 r = true)) ∧
@@ -1000,11 +1113,12 @@ pointers").
   key, a hash or any other opaque octets is not allowed.
 * RFC 3597 4: "servers MUST NOT compress domain names embedded in the RDATA
   of types that are class-specific or not well-known", where only the RFC
-  1035 types are well-known. Here the only RDATA fields that are read as
-  names, and so the only ones that can hold a pointer the encoder writes,
-  are those of the RFC 1035 formats that are the same in all classes (NS,
-  MD, MF, CNAME, SOA, MB, MG, MR, PTR, MINFO, MX); A, WKS and AAAA hold no
-  names, and unknown-type RDATA is written as the octets `m` carries.
+  1035 types are well-known. Only the RFC 1035 class-independent name
+  fields can hold pointers written by the encoder. `decodeExtension`
+  reads every extension name without a compression table in sender mode;
+  its literal occurrences may still be targets of later pointers. Parsed
+  extension fields compare exactly, so uncompressed case cannot be lost.
+  Unknown-type RDATA is written as the octets `m` carries.
   Which octets those must be is `RDataTransparent` (RFC 3597 3).
 * OPT NAME is the zero octet, no binary labels are generated (RFC 6891
   section 5), and RDLENGTH counts compressed lengths, all because `decode`
@@ -1028,6 +1142,7 @@ TYPE this is `none`. -/
 def RR.covered (r : RR) : Option Bytes :=
   if r.type.val = 24 ∨ r.type.val = 46 then
     match r.rdata with
+    | .fields fixed _ _ => some (fixed.take 2)
     | .unknown d => some (d.take 2)
     | _ => none
   else none
@@ -1151,10 +1266,11 @@ def isAlias (rs : List RR) (n : Name) (cls : Fin (2 ^ 16)) : Prop :=
   ∃ c ∈ rs, c.type.val = RRType.cname ∧ Name.Equiv c.name n ∧ c.rclass = cls
 
 /-- RFC 2181 10.1: a name with a CNAME has exactly one CNAME and no other
-data except SIG (24), NXT (30) and KEY (25). -/
+ordinary data. SIG, NXT and KEY are the legacy exceptions; RFC 4035
+section 2.5 adds RRSIG and NSEC, independently of signature verification. -/
 def CnameExclusive (rs : List RR) : Prop :=
   ∀ a ∈ rs, a.type.val = RRType.cname → ∀ b ∈ rs, Name.Equiv b.name a.name → b.rclass = a.rclass →
-    b.type.val = 24 ∨ b.type.val = 25 ∨ b.type.val = 30 ∨
+    b.type.val = 24 ∨ b.type.val = 25 ∨ b.type.val = 30 ∨ b.type.val = 46 ∨ b.type.val = 47 ∨
     (b.type.val = RRType.cname ∧ b.rdata.canon = a.rdata.canon)
 
 /-- RFC 2181 10.2, 10.3: the value of a PTR, NS or MX must not be an alias. -/
@@ -1181,6 +1297,13 @@ def NsMxTargetsHaveAddresses (rs : List RR) : Prop :=
     (∀ n, a.rdata = .ns n → hasAddress rs n a.rclass) ∧
     (∀ p n, a.rdata = .mx p n → hasAddress rs n a.rclass)
 
+/-- RFC 2782 Target: a non-root SRV target is a canonical host with at
+least one address. Root instead means that service is unavailable. These
+are facts about provisioned DNS data, not extra bytes in the SRV packet. -/
+def SrvTargetsValid (rs : List RR) : Prop :=
+  ∀ r ∈ rs, r.type.val = 33 → ∀ fixed n, r.rdata = .fields fixed [n] [] → n ≠ [] →
+    ¬ isAlias rs n r.rclass ∧ hasAddress rs n r.rclass
+
 /-- RFC 1035 section 3.3 and RFC 3596 2.3: whether an RR of this TYPE in a
 response triggers additional section processing. NS (3.3.11), MD (3.3.4),
 MF (3.3.5), MB (3.3.3) and MX (3.3.9) do. CNAME, SOA, MG, MR, NULL, PTR,
@@ -1201,7 +1324,8 @@ RR, and whether AAAA records are looked up as well as A.
   A type" record for MADNAME).
 * RFC 3596 3: NS, SRV and MX "must be redefined to perform both type A and
   type AAAA additional section processing". MB, MD and MF are not
-  redefined, so they stay A only. -/
+  redefined, so they stay A only. RFC 2782 Target uses root as the unavailable
+  service sentinel, rather than a host whose addresses should be added. -/
 def additionalTarget (r : RR) : Option (Name × Bool) :=
   match r.rdata with
   | .ns n => some (n, true)
@@ -1209,7 +1333,7 @@ def additionalTarget (r : RR) : Option (Name × Bool) :=
   | .mb n => some (n, false)
   | .md n => some (n, false)
   | .mf n => some (n, false)
-  | .unknown d => if r.type.val = 33 then (srvTarget d).map (·, true) else none
+  | .fields _ [n] [] => if r.type.val = 33 ∧ n ≠ [] then some (n, true) else none
   | _ => none
 
 /-- RFC 3596 3: "a name server must add any relevant IPv4 addresses and any
@@ -1357,17 +1481,13 @@ def ZoneStructure (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) : Prop 
     ∃ c ∈ z.cuts, Name.AtOrBelow r.name c) ∧
   ZoneNxtUnique configured
 
-/-- RFC 1035 3.3.13: when copying zone data into a response, apply the
-SOA MINIMUM floor then, not at zone loading. RFC 2181 section 8 still
-bounds every transmitted TTL. The unsigned MINIMUM is not silently
-clamped: incompatible zone data cannot satisfy both obligations. Later
-negative-caching redefinitions of MINIMUM are outside these RFCs. -/
+/-- RFC 1035 section 3.2.1, RFC 2181 section 8 and RFC 2308 section 4:
+ordinary zone response TTLs use the configured TTL, without the obsolete
+SOA MINIMUM floor. Negative SOAs instead obey `NegativeSoaTtl` below
+(RFC 2308 section 3). -/
 def ZoneResponseTtl (z : Zone) (configured : List RR) (source sent : RR) : Prop :=
-  source ∈ configured ∧ SameRR source sent ∧
-  ∃ soa ∈ configured, Name.Equiv soa.name z.origin ∧ source.rclass = soa.rclass ∧
-  ∃ mn rn serial refresh retry expire minimum,
-    soa.rdata = .soa mn rn serial refresh retry expire minimum ∧
-    sent.ttlRaw.val = max source.ttl minimum.val ∧ sent.ttlRaw.val ≤ maxTtl
+  source ∈ configured ∧ Name.AtOrBelow source.name z.origin ∧ SameRR source sent ∧
+  sent.ttlRaw.val = source.ttl ∧ sent.ttlRaw.val ≤ maxTtl
 
 /-- RFC 2181 5.1, 6.1 and RFC 3596 2.3: when answering successfully from
 this authoritative zone, every directly selected RR is returned. Unlike
@@ -1462,24 +1582,82 @@ def Truncates (full sent : Message) : Prop :=
 bounded by the two-octet length field. -/
 def tcpMessageLimit : Nat := 2 ^ 16 - 1
 
+/-- RFC 1034 section 4.3.2 step 3: names reached by following answer CNAMEs
+from the actual question, in its class. Unrelated answers cannot make a
+referral or a negative answer look like a completed positive answer. -/
+inductive AnswerName (q : Question) (answer : List RR) (cls : Fin (2 ^ 16)) : Name → Prop
+  | question (n : Name) : Name.Equiv n q.qname → AnswerName q answer cls n
+  | cname (r : RR) (n : Name) : r ∈ answer →
+      r.rclass = cls →
+      r.type.val = RRType.cname → r.rdata = .cname n →
+      AnswerName q answer cls r.name → AnswerName q answer cls n
+
+/-- RFC 1034 section 4.3.2 and RFC 2308 section 2: a positive terminal
+answer has the requested type at a name reached from every question. CNAME-only
+answers to another QTYPE may instead precede a referral or a negative SOA. -/
+def TerminalAnswer (q full : Message) (cls : Fin (2 ^ 16)) : Prop :=
+  ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) → ∃ r ∈ full.answer,
+    r.rclass = cls ∧
+    AnswerName qn full.answer cls r.name ∧ QuestionSelectsType qn.qtype.val r.type.val
+
+/-- RFC 1034 section 4.3.2 step 3b, RFC 2181 sections 5.1 and 9, and
+RFC 2308 sections 2 and 3: derive authority obligations from the actual
+full response. A referral requires its delegation NS RRSets. A negative
+answer requires its SOA, including NODATA and negative answers following
+a CNAME. Optional NS data accompanying a completed positive answer is not
+required. AA is deliberately irrelevant: an authoritative CNAME can precede
+a referral. There is no caller-supplied requirement predicate. -/
+def AuthorityRequired (q full : Message) (r : RR) : Prop :=
+  (r.type.val = RRType.soa ∧
+    (full.rcode = Rcode.nxDomain ∨
+      (full.rcode = Rcode.noError ∧ ¬ TerminalAnswer q full r.rclass))) ∨
+  (r.type.val = RRType.ns ∧ full.rcode = Rcode.noError ∧ ¬ TerminalAnswer q full r.rclass ∧
+    ¬ ∃ soa ∈ full.authority, soa.type.val = RRType.soa ∧ soa.rclass = r.rclass)
+
+/-- Required authority is uniform across an RRSet by construction, rather
+than a condition that a caller must supply (RFC 2181 sections 5.1 and 9). -/
+theorem authorityRequired_sameSet (q full : Message) (a b : RR) (h : SameRRSet a b) :
+    AuthorityRequired q full a ↔ AuthorityRequired q full b := by
+  unfold AuthorityRequired
+  rw [h.2.1, h.2.2.1]
+
+/-- RFC 2308 section 3: the authoritative zone's SOA must accompany an
+authoritative NXDOMAIN or NODATA response, including after a CNAME chain.
+Its transmitted TTL is the minimum of the SOA TTL and SOA.MINIMUM. The
+engine chooses the actual terminal zone; no cache or timer is needed to
+state this per-message encoder obligation. -/
+def NegativeSoaTtl (z : Zone) (configured : List RR) (q full : Message) : Prop :=
+  ∀ source ∈ configured, source.type.val = RRType.soa → Name.Equiv source.name z.origin →
+    (full.rcode = Rcode.nxDomain ∨
+      (full.rcode = Rcode.noError ∧ ¬ TerminalAnswer q full source.rclass)) →
+    -- A CNAME-only answer ending outside this zone is not a negative
+    -- answer from this zone (RFC 1034 section 4.3.2 step 3a).
+    (∃ qn ∈ q.question, (qn.qclass = source.rclass ∨ qn.qclass.val = RRClass.any) ∧
+      ∃ n, AnswerName qn full.answer source.rclass n ∧ z.Contains n ∧
+        ¬ ∃ c ∈ full.answer, c.type.val = RRType.cname ∧ c.rclass = source.rclass ∧
+          Name.Equiv c.name n) →
+    ∃ mn rn serial refresh retry expire minimum,
+      source.rdata = .soa mn rn serial refresh retry expire minimum ∧
+      ∃ sent ∈ full.authority, SameRR source sent ∧ sent.ttlRaw.val = min source.ttl minimum.val
+
 /-- RFC 2181 5.1 and 9: whether the RR `r` of the full response belongs to
 an RRSet "required as a part of the response". Every answer RR is (5.1: a
 query "will always return all records in the associated RRSet"). In the
-authority section, `required` says which RRSets the response needs (for
-example the NS RRSet of a referral). Additional section data is not: 9,
+authority section, `AuthorityRequired` derives which RRSets the response
+needs. Additional section data is not: 9,
 "The TC bit should not be set merely because some extra information could
 have been included, but there was insufficient room. This includes the
 results of additional section processing." -/
-def NeededInResponse (required : RR → Prop) (full : Message) (r : RR) : Prop :=
-  r ∈ full.answer ∨ (r ∈ full.authority ∧ required r)
+def NeededInResponse (q full : Message) (r : RR) : Prop :=
+  r ∈ full.answer ∨ (r ∈ full.authority ∧ AuthorityRequired q full r)
 
 /-- RFC 2181 section 9: remove optional authority and additional data when
 checking whether the required response itself exceeds the channel limit.
 RFC 6891 section 7 keeps OPT. This prevents optional additional data from
 being the sole justification for dropping an answer and setting TC. -/
-noncomputable def RequiredPart (required : RR → Prop) (full : Message) : Message :=
+noncomputable def RequiredPart (q full : Message) : Message :=
   open Classical in
-  { full with authority := full.authority.filter (fun r => decide (required r))
+  { full with authority := full.authority.filter (fun r => decide (AuthorityRequired q full r))
               additional := full.additional.filter (fun a => match a with
                 | .opt _ => true
                 | .rr _ => false) }
@@ -1489,7 +1667,7 @@ octets, stated against the full response `full` the responder built for
 query `q` (with TC clear) and its chosen encoding `fb`; `sent` is what goes
 out, encoded as `rb`. The channel is UDP (`UdpTruncation`, limit
 `udpResponseLimit q`) or TCP (`TcpTruncation`, limit `tcpMessageLimit`).
-`required` is as in `NeededInResponse`.
+Required authority is derived by `AuthorityRequired`.
 * RFC 1035 4.2.1, RFC 6891 7: `rb` fits the limit; with OPT in the query,
   `sent` still holds the header, the question section and an OPT record
   ("This MUST also occur when a truncated response ... is returned"), which
@@ -1510,44 +1688,55 @@ out, encoded as `rb`. The channel is UDP (`UdpTruncation`, limit
   `sent` whole or not at all. The one choice: "Where TC is set, the partial
   RRSet that would not completely fit may be left in the response", for a
   needed RRSet. -/
-def Truncation (required : RR → Prop) (limit : Nat) (q full : Message) (fb : Bytes)
+def Truncation (limit : Nat) (q full : Message) (fb : Bytes)
     (sent : Message) (rb : Bytes) : Prop :=
   ResponseTo q full ∧ full.header.tc = false ∧ Encodes full fb ∧
   ResponseTo q sent ∧ Encodes sent rb ∧ rb.length ≤ limit ∧
-  -- RFC 2181 5.1 and 9: requirement attaches to the RRSet, never an
-  -- arbitrary subset of its records. The supplied response context must
-  -- identify actual authority obligations, such as a referral's NS set;
-  -- NOERROR alone does not distinguish referrals from negative answers.
-  (∀ a ∈ full.authority, ∀ b ∈ full.authority,
-    SameRRSet a b → (required a ↔ required b)) ∧
   (fb.length ≤ limit → sent = full) ∧
   -- RFC 1035 4.1.4 permits avoiding compression. The size witness uses
   -- an actual permitted encoding of required data, not the size of
   -- unrelated optional records or an unconstrained supplied number.
   (sent.header.tc = true →
-    ∃ neededBytes, Encodes (RequiredPart required full) neededBytes ∧ limit < neededBytes.length) ∧
+    ∃ neededBytes, Encodes (RequiredPart q full) neededBytes ∧ limit < neededBytes.length) ∧
   Truncates full sent ∧
   (sent.header.tc = true ↔
-    ∃ r ∈ full.records, NeededInResponse required full r ∧ r ∉ sent.records) ∧
+    ∃ r ∈ full.records, NeededInResponse q full r ∧ r ∉ sent.records) ∧
   (∀ r ∈ full.records, r ∉ sent.records →
     (∀ x ∈ sent.records, ¬ SameRRSet x r) ∨
-    (sent.header.tc = true ∧ NeededInResponse required full r))
+    (sent.header.tc = true ∧ NeededInResponse q full r))
+
+/-- RFC 2181 section 9: omission of derived required data forces TC.
+In particular a caller cannot elect to drop a referral NS or negative SOA
+with TC clear by supplying a different requirement predicate. -/
+theorem truncation_required_tc {limit : Nat} {q full sent : Message} {fb rb : Bytes}
+    (h : Truncation limit q full fb sent rb) (r : RR)
+    (hr : r ∈ full.records) (needed : NeededInResponse q full r) (missing : r ∉ sent.records) :
+    sent.header.tc = true := by
+  rcases h with ⟨_, _, _, _, _, _, _, _, _, tc, _⟩
+  exact tc.mpr ⟨r, hr, needed, missing⟩
 
 /-- A UDP response (RFC 1035 4.2.1, RFC 6891 6.2.3-6.2.5, 7). -/
-def UdpTruncation (required : RR → Prop) (q full : Message) (fb : Bytes) (sent : Message)
+def UdpTruncation (q full : Message) (fb : Bytes) (sent : Message)
     (rb : Bytes) : Prop :=
-  Truncation required (udpResponseLimit q) q full fb sent rb
+  Truncation (udpResponseLimit q) q full fb sent rb
 
 /-- RFC 2181 5.1 and 9: for a referral, its delegation NS RRSets are
 required authority data. This specialization cannot make them optional by
 supplying a constantly false requirement predicate. It applies to the full
-referral produced by the resolver, before section truncation. Negative
-answers with optional authority data use their own response context. -/
+referral produced by the engine, before section truncation, including a
+referral after an authoritative CNAME. It does not force AA clear. -/
 def ReferralTruncation (limit : Nat) (q full : Message) (fb : Bytes)
     (sent : Message) (rb : Bytes) : Prop :=
   full.rcode = Rcode.noError ∧
-  (∃ ns ∈ full.authority, ns.type.val = RRType.ns) ∧
-  Truncation (fun r => r.type.val = RRType.ns) limit q full fb sent rb
+  (∃ ns ∈ full.authority, ns.type.val = RRType.ns ∧ AuthorityRequired q full ns) ∧
+  Truncation limit q full fb sent rb
+
+/-- RFC 2308 sections 2 and 3: a negative response's SOA is required,
+on UDP and TCP alike. A NOERROR positive answer is not a negative answer. -/
+def NegativeTruncation (limit : Nat) (q full : Message) (fb : Bytes)
+    (sent : Message) (rb : Bytes) : Prop :=
+  (∃ soa ∈ full.authority, soa.type.val = RRType.soa ∧ AuthorityRequired q full soa) ∧
+  Truncation limit q full fb sent rb
 
 /-- The question section of a received octet string, when it decodes
 (RFC 1035 4.1.2). -/
@@ -2063,9 +2252,9 @@ written on the connection, the framed encoding of `sent`. A response whose
 encoding fits the length field goes out whole, and then TC is clear (RFC
 1035 4.1.1: TC means "truncated due to length greater than that permitted on
 the transmission channel"). -/
-def TcpTruncation (required : RR → Prop) (q full : Message) (fb : Bytes) (sent : Message)
+def TcpTruncation (q full : Message) (fb : Bytes) (sent : Message)
     (s : Bytes) : Prop :=
-  ∃ rb, Truncation required tcpMessageLimit q full fb sent rb ∧ s = tcpFrame rb
+  ∃ rb, Truncation tcpMessageLimit q full fb sent rb ∧ s = tcpFrame rb
 
 /-- Split a received TCP byte stream into the complete messages it holds and
 the incomplete rest still awaited (RFC 1035 4.2.2: the length field "allows
@@ -2246,6 +2435,197 @@ errors and a later pointer to an SRV target. -/
 
 section
 set_option maxRecDepth 8192
+
+private def sampleHeader : Header := ⟨0, false, 0, false, false, false, false, 0, 0⟩
+private def sampleQuery : Message := ⟨sampleHeader, [⟨[[97]], 1, 1⟩], [], [], []⟩
+private def sampleNs : RR := ⟨[[116]], 2, 1, 60, .ns [[110]]⟩
+private def sampleSoa : RR := ⟨[], 6, 1, 3600, .soa [[110]] [[114]] 1 60 30 3600 90⟩
+private def sampleAlias : RR := ⟨[[97]], 5, 1, 60, .cname [[116]]⟩
+private def sampleFull (answers authority : List RR) (code : Fin 16 := 0)
+    (aa : Bool := false) : Message :=
+  ⟨{ sampleHeader with qr := true, aa := aa, rcode := code },
+    sampleQuery.question, answers, authority, []⟩
+
+/-- RFC 2308 section 2: both ordinary and CNAME-preceded referrals need
+their NS, including the mixed authoritative-CNAME case with AA set. -/
+example : AuthorityRequired sampleQuery (sampleFull [] [sampleNs]) sampleNs ∧
+    AuthorityRequired sampleQuery (sampleFull [sampleAlias] [sampleNs] 0 true) sampleNs := by
+  simp +decide [AuthorityRequired, TerminalAnswer, QuestionSelectsType, sampleQuery,
+    sampleFull, sampleAlias, sampleNs, RRType.any, RRType.mailb, RRType.maila,
+    RRType.mb, RRType.mg, RRType.mr, RRType.md, RRType.mf]
+
+/-- RFC 2308 sections 2 and 3: NXDOMAIN, NODATA and a CNAME followed by
+NODATA all require SOA; accompanying NS data does not become a referral. -/
+example : AuthorityRequired sampleQuery (sampleFull [] [sampleSoa] 3 true) sampleSoa ∧
+    AuthorityRequired sampleQuery (sampleFull [] [sampleSoa] 0 true) sampleSoa ∧
+    AuthorityRequired sampleQuery (sampleFull [sampleAlias] [sampleNs, sampleSoa] 0 true) sampleSoa ∧
+    ¬ AuthorityRequired sampleQuery (sampleFull [sampleAlias] [sampleNs, sampleSoa] 0 true) sampleNs := by
+  simp +decide [AuthorityRequired, TerminalAnswer, QuestionSelectsType, sampleQuery,
+    sampleFull, sampleAlias, sampleNs, sampleSoa, RRType.any, RRType.mailb,
+    RRType.maila, RRType.mb, RRType.mg, RRType.mr, RRType.md, RRType.mf]
+
+/-- RFC 2181 section 9: NS authority beside a completed positive answer
+is optional. Its mere presence must not force TC if it is omitted. -/
+example : let a : RR := ⟨[[97]], 1, 1, 60, .a 1⟩
+    ¬ AuthorityRequired sampleQuery (sampleFull [a] [sampleNs] 0 true) sampleNs := by
+  dsimp
+  have terminal : TerminalAnswer sampleQuery
+      (sampleFull [⟨[[97]], 1, 1, 60, .a 1⟩] [sampleNs] 0 true) 1 := by
+    intro qn hqn
+    have eq : qn = ⟨[[97]], 1, 1⟩ := by simpa [sampleQuery] using hqn
+    subst qn
+    intro _
+    refine ⟨⟨[[97]], 1, 1, 60, .a 1⟩, by simp [sampleFull], rfl, ?_, Or.inl rfl⟩
+    exact AnswerName.question _ (by rfl)
+  intro required
+  rcases required with required | required
+  · exact (by decide : sampleNs.type.val ≠ RRType.soa) required.1
+  · exact required.2.2.1 terminal
+
+/-- CLASS ANY can combine a positive answer in one class and a referral in
+another. Neither that answer nor an SOA in another class makes the NS
+optional (RFC 1035 section 4.1.2; RFC 2181 sections 5.1 and 6). -/
+example : let q := { sampleQuery with question := [⟨[[97]], 1, 255⟩] }
+    let ns := { sampleNs with rclass := 3 }
+    let a : RR := ⟨[[97]], 1, 1, 60, .a 1⟩
+    let full := { sampleFull [a] [ns, sampleSoa] with question := q.question }
+    AuthorityRequired q full ns := by
+  simp +decide [AuthorityRequired, TerminalAnswer, sampleQuery, sampleFull, sampleNs, sampleSoa]
+
+/-- RFC 2308 sections 3 and 4: the ordinary TTL is not raised to MINIMUM;
+the negative SOA instead uses min(3600, 90), as the engine does. -/
+example : ZoneResponseTtl ⟨[], []⟩ [sampleNs]
+      sampleNs sampleNs ∧
+    NegativeSoaTtl ⟨[], []⟩ [sampleSoa] sampleQuery
+      (sampleFull [] [{ sampleSoa with ttlRaw := 90 }] 3 true) := by
+  constructor
+  · simp +decide [ZoneResponseTtl, SameRR, SameRRSet, Name.AtOrBelow, Name.Equiv]
+  · intro source member _ _ _ _
+    have eq : source = sampleSoa := by simpa using member
+    subst source
+    refine ⟨[[110]], [[114]], 1, 60, 30, 3600, 90,
+      rfl, { sampleSoa with ttlRaw := 90 }, by simp [sampleFull], ?_, rfl⟩
+    simp +decide [SameRR, SameRRSet, Name.Equiv]
+
+/-- RFC 2782 Target: root denotes unavailable service and causes no address
+lookups. Other parsed SRV targets retain dual-stack additional processing. -/
+example : additionalTarget ⟨[], 33, 1, 60, .fields [0, 0, 0, 0, 0, 80] [[]] []⟩ = none ∧
+    additionalTarget ⟨[], 33, 1, 60, .fields [0, 0, 0, 0, 0, 80] [[[120]]] []⟩ =
+      some ([[120]], true) := by decide +kernel
+
+/-- A mixed CNAME/referral with its NS omitted and TC clear is forbidden,
+for every channel limit and every pair of encoder byte strings. -/
+example (limit : Nat) (fb rb : Bytes) :
+    ¬ Truncation limit sampleQuery (sampleFull [sampleAlias] [sampleNs] 0 true) fb
+      (sampleFull [sampleAlias] [] 0 true) rb := by
+  intro h
+  have needed : AuthorityRequired sampleQuery
+      (sampleFull [sampleAlias] [sampleNs] 0 true) sampleNs := by
+    simp +decide [AuthorityRequired, TerminalAnswer, QuestionSelectsType, sampleQuery,
+      sampleFull, sampleAlias, sampleNs, RRType.any, RRType.mailb, RRType.maila,
+      RRType.mb, RRType.mg, RRType.mr, RRType.md, RRType.mf]
+  have tc := truncation_required_tc h sampleNs
+    (by simp [Message.records, sampleFull])
+    (Or.inr ⟨by simp [sampleFull], needed⟩)
+    (by decide +kernel)
+  cases tc
+
+/-- The same rejection applies to a negative response that silently drops
+its required SOA. An external authority predicate cannot bypass this rule. -/
+example (limit : Nat) (fb rb : Bytes) :
+    ¬ Truncation limit sampleQuery (sampleFull [] [sampleSoa] 3 true) fb
+      (sampleFull [] [] 3 true) rb := by
+  intro h
+  have needed : AuthorityRequired sampleQuery (sampleFull [] [sampleSoa] 3 true) sampleSoa := by
+    simp +decide [AuthorityRequired, sampleFull, sampleSoa]
+  have tc := truncation_required_tc h sampleSoa
+    (by simp [Message.records, sampleFull])
+    (Or.inr ⟨by simp [sampleFull], needed⟩)
+    (by simp [Message.records, sampleFull, Message.additionalRRs])
+  cases tc
+
+/-- A complete two-answer packet: one extension RR followed by an A RR
+whose owner points into the preceding RDATA. The first RDATA starts at 23. -/
+private def extensionPacket (type : Nat) (data : Bytes) (target : Nat) : Bytes :=
+  [0, 0, 128, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0] ++ beBytes 2 type ++
+  [0, 1, 0, 0, 0, 60] ++ beBytes 2 data.length ++ data ++
+  [192, target.toUInt8, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 1, 2, 3, 4]
+
+/-- RFC 3597 section 3: opaque bytes, even pointer-shaped ones, are retained
+exactly. Unknown RDATA never mutates the table of parsed name fields. -/
+example : decodeRData [192, 12, 1, 120, 0] true [] .unknown 0 5 =
+    .ok (.unknown [192, 12, 1, 120, 0], []) := by rfl
+
+/-- RFC 2230 section 3 and RFC 2874 section 3.1: KX/A6 are IN-specific;
+other classes are unknown formats. A6 reception ignores leading pad bits. -/
+example : rdataFormat 36 3 = .unknown ∧ rdataFormat 38 3 = .unknown ∧
+    (decodeRData [127, 255, 0] true [] .a6 0 3).isOk = true := by decide +kernel
+
+/-- RFC 3597 section 4: every named legacy format is decompressed by the
+recommended receiver, while the same bytes cannot be emitted by a sender.
+The pointer refers to a completed root owner at offset 12. -/
+example : (let cases : List (RDataFormat × Bytes) :=
+    [(.rp, [192, 12, 192, 12]), (.afsdb, [0, 1, 192, 12]),
+     (.rt, [0, 1, 192, 12]), (.sig, List.replicate 18 0 ++ [192, 12, 1]),
+     (.px, [0, 1, 192, 12, 192, 12]), (.nxt, [192, 12, 0, 0, 0, 2]),
+     (.naptr, [0, 1, 0, 1, 0, 0, 0, 192, 12]),
+     (.srv, [0, 1, 0, 2, 0, 80, 192, 12])]
+    cases.all (fun (fmt, data) =>
+      let msg := List.replicate 23 0 ++ data
+      (decodeRData msg true [(12, [])] fmt 23 msg.length).isOk &&
+      !(decodeRData msg false [(12, [])] fmt 23 msg.length).isOk)) = true := by decide +kernel
+
+/-- RFC 3597 sections 3 and 4: legacy SRV is expanded to a relocatable
+target, preserving its fixed fields; the received pointer is not copied. -/
+example : (let wire := extensionPacket 33 [0, 1, 0, 2, 0, 80, 192, 12] 29
+    match decodeLenient wire with
+    | .ok m => (m.answer.map RR.rdata).head? ==
+        some (.fields [0, 1, 0, 2, 0, 80] [[]] [])
+    | .error _ => false) = true := by decide +kernel
+
+/-- RFC 4034 section 3.1.7 and RFC 1035 section 4.1.4: an actual RRSIG
+signer name is available to a later compressed owner. -/
+example : (match decode (extensionPacket 46 (List.replicate 18 0 ++ [1, 120, 0, 7]) 41) with
+    | .ok m => m.answer.map RR.name == [[], [[120]]]
+    | .error _ => false) = true := by decide +kernel
+
+/-- A signature's coincidental name-shaped bytes are not a name field.
+Both profiles reject the pointer, rather than scanning binary payloads. -/
+example : (let wire := extensionPacket 46 (List.replicate 18 0 ++ [1, 120, 0, 1, 121, 0]) 44
+    match decode wire, decodeLenient wire with
+    | .error .pointerNotPrior, .error .pointerNotPrior => true
+    | _, _ => false) = true := by decide +kernel
+
+/-- RFC 1183 section 2.2: both RP names introduce exact occurrences. -/
+example : (match decode (extensionPacket 17 [1, 120, 0, 1, 121, 0] 26) with
+    | .ok m => m.answer.map RR.name == [[], [[121]]]
+    | .error _ => false) = true := by decide +kernel
+
+/-- RFC 3597 sections 2 and 3: unknown binary data stays exact, and its
+name-shaped bytes do not introduce pointer targets in either profile. -/
+example : (let wire := extensionPacket 65400 [1, 120, 0] 23
+    match decode wire, decodeLenient wire with
+    | .error .pointerNotPrior, .error .pointerNotPrior => true
+    | _, _ => false) = true := by decide +kernel
+
+/-- RFC 3403 section 4.1: an overrun character-string cannot swallow the
+NAPTR replacement; RFC 2782 Target: the target must fill RDLENGTH. -/
+example : (match decodeRData [0, 0, 0, 0, 8] true [] .naptr 0 5,
+    decodeRData [0, 0, 0, 0, 0, 80, 0, 0] true [] .srv 0 8 with
+    | .error .characterStringPastEnd, .error .rdataLengthMismatch => true
+    | _, _ => false) = true := by decide +kernel
+
+/-- RFC 3597 section 4: unlike legacy SIG, RRSIG compression is not
+enabled by the recommended compatibility profile. -/
+example : (decodeRData (List.replicate 18 0 ++ [192, 0, 1]) true [(0, [])]
+    .rrsig 0 21).isOk = false := by decide +kernel
+
+/-- RFC 9460 section 2.2: duplicate service parameter keys fail the wire
+envelope grammar, while unknown parameter values are retained. -/
+example : (decodeRData [0, 1, 0, 0, 9, 0, 0, 0, 9, 0, 0] false []
+      .svcb 0 11).isOk = false ∧
+    (decodeRData [0, 1, 0, 0, 9, 0, 1, 255] false [] .svcb 0 8).isOk = true :=
+  by decide +kernel
 
 /-- RFC 1035 4.1.1: the header is mandatory. -/
 example : decode [] = .error .headerTooShort := by rfl

@@ -49,24 +49,6 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
   as_ref := Shared0T.Insts.CoreConvertAsRef.as_ref AsRefInst
 }
 
-/-- [core::convert::{impl core::convert::TryFrom<U, !> for T}::try_from]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from"]
-axiom core.convert.TryFromTUNever.Blanket.try_from
-  {T : Type _} {U : Type _} (IntoInst : core.convert.Into U T) :
-  U → Result (core.result.Result T Never)
-
-/-- Trait implementation: [core::convert::{impl core::convert::TryFrom<U, !> for T}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::TryFrom<@T, @U, !>] -/
-@[reducible, rust_trait_impl "core::convert::TryFrom<@T, @U, !>"]
-def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
-  core.convert.Into U T) : core.convert.TryFrom T U Never := {
-  try_from := core.convert.TryFromTUNever.Blanket.try_from IntoInst
-}
-
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
     Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
@@ -83,90 +65,6 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
   T) (Slice T) := {
   as_ref := Slice.Insts.CoreConvertAsRefSlice.as_ref
 }
-
-/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.U8 core.num.error.TryFromIntError)
-
-/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}]
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>] -/
-@[reducible, rust_trait_impl
-  "core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>"]
-def U8.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom Std.U8
-  Std.U64 core.num.error.TryFromIntError := {
-  try_from := U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-}
-
-/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.U16
-    core.num.error.TryFromIntError)
-
-/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}]
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>] -/
-@[reducible, rust_trait_impl
-  "core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>"]
-def U16.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
-  Std.U16 Std.U64 core.num.error.TryFromIntError := {
-  try_from := U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-}
-
-/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u32}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::{core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::{core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.U32
-    core.num.error.TryFromIntError)
-
-/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u32}]
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>] -/
-@[reducible, rust_trait_impl
-  "core::convert::TryFrom<u32, u64, core::num::error::TryFromIntError>"]
-def U32.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
-  Std.U32 Std.U64 core.num.error.TryFromIntError := {
-  try_from := U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-}
-
-/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u64}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from"]
-axiom U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
-  :
-  Std.Usize → Result (core.result.Result Std.U64
-    core.num.error.TryFromIntError)
-
-/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for usize}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.Usize
-    core.num.error.TryFromIntError)
 
 /-- [core::fmt::{impl core::fmt::Debug for core::fmt::Error}::fmt]:
     Source: '/rustc/library/core/src/fmt/mod.rs'
@@ -309,14 +207,6 @@ axiom core.num.U16.saturating_mul : Std.U16 → Std.U16 → Result Std.U16
     Visibility: public -/
 @[rust_fun "core::num::{u32}::saturating_mul"]
 axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
-
-/-- [core::num::{u64}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u64}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u64}::checked_shr"]
-axiom core.num.U64.checked_shr
-  : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::num::{u64}::checked_shl]:
     Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
@@ -513,14 +403,6 @@ axiom core.slice.Slice.split_first
 @[rust_fun "core::slice::{[@T]}::last"]
 axiom core.slice.Slice.last {T : Type _} : Slice T → Result (Option T)
 
-/-- [core::slice::{[T]}::first_chunk]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first_chunk]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first_chunk"]
-axiom core.slice.Slice.first_chunk
-  {T : Type _} (N : Std.Usize) : Slice T → Result (Option (Array T N))
-
 /-- [core::slice::{[T]}::as_chunks]:
     Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::as_chunks]
@@ -529,15 +411,6 @@ axiom core.slice.Slice.first_chunk
 axiom core.slice.Slice.as_chunks
   {T : Type _} (N : Std.Usize) :
   Slice T → Result ((Slice (Array T N)) × (Slice T))
-
-/-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::split_at_checked]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::split_at_checked"]
-axiom core.slice.Slice.split_at_checked
-  {T : Type _} :
-  Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [core::str::{str}::len]:
     Source: '/rustc/library/core/src/str/mod.rs'
@@ -4349,7 +4222,7 @@ def ber.PutBase128.Insts.Fictionet_codecEmitEmit : emit.Emit ber.PutBase128
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
 structure checksum.Internet where
-  sum : Std.U64
+  sum : Std.U16
   odd : Option Std.U8
 
 /-- [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Internet}::clone]:
@@ -4382,7 +4255,7 @@ def checksum.Internet.Insts.CoreFmtDebug.fmt
   (self : checksum.Internet) (f : core.fmt.Formatter) :
   Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
   := do
-  let dyn := Dyn.mk _ core.fmt.DebugU64 self.sum
+  let dyn := Dyn.mk _ core.fmt.DebugU16 self.sum
   let dyn1 :=
     Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
       core.fmt.DebugU8)) self.odd
@@ -4406,45 +4279,27 @@ def checksum.BLOCK : Result Std.Usize := 1#usize <<< 20#i32
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Internet.new : Result checksum.Internet := do
-  ok { sum := 0#u64, odd := none }
+  ok { sum := 0#u16, odd := none }
 
-/-- [fictionet_codec::checksum::fold_to_33]:
+/-- [fictionet_codec::checksum::add]:
     Source: 'codec/src/checksum.rs' -/
-def checksum.fold_to_33 (sum : Std.U64) : Result Std.U64 := do
-  let i ← lift (sum &&& 4294967295#u64)
-  let i1 ← sum >>> 32#i32
-  ok (core.num.U64.saturating_add i i1)
-
-/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::value]: loop 0:
-    Source: 'codec/src/checksum.rs'
-    Visibility: public -/
-@[rust_loop]
-def checksum.Internet.value_loop (sum : Std.U64) : Result Std.U64 := do
-  let i ← sum >>> 16#i32
-  if i != 0#u64
-  then
-    let i1 ← lift (sum &&& 65535#u64)
-    let sum1 ← lift (core.num.U64.saturating_add i1 i)
-    checksum.Internet.value_loop sum1
-  else ok sum
-partial_fixpoint
+def checksum.add (sum : Std.U16) (word : Std.U16) : Result Std.U16 := do
+  let (total, carry) ← lift (core.num.U16.overflowing_add sum word)
+  if carry
+  then total + 1#u16
+  else ok total
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::value]:
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Internet.value (self : checksum.Internet) : Result Std.U16 := do
-  let sum ← checksum.fold_to_33 self.sum
-  let sum1 ←
-    match self.odd with
-    | none => ok sum
-    | some high =>
-      do
-      let i ← lift (core.convert.num.FromU64U8.from high)
-      let i1 ← i <<< 8#i32
-      ok (core.num.U64.saturating_add sum i1)
-  let sum2 ← checksum.Internet.value_loop sum1
-  let i ← lift (UScalar.cast .U16 sum2)
-  ok (~~~ i)
+  match self.odd with
+  | none => ok (~~~ self.sum)
+  | some high =>
+    let i ← lift (core.convert.num.FromU16U8.from high)
+    let i1 ← i <<< 8#i32
+    let i2 ← checksum.add self.sum i1
+    ok (~~~ i2)
 
 /-- [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}::default]:
     Source: 'codec/src/checksum.rs'
@@ -4467,18 +4322,47 @@ def checksum.word_at
   (bytes : Slice Std.U8) («at» : Std.Usize) :
   Result (Option (Array Std.U8 4#usize))
   := do
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice
-      Std.U8) bytes { start := «at» }
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let o1 ← core.slice.Slice.first_chunk 4#usize val
-    core.option.OptionShared0T.copied (Array.Insts.CoreMarkerCopy 4#usize
-      core.marker.CopyU8) o1
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-      (Array Std.U8 4#usize) residual
+  let o ← lift (Usize.checked_add «at» 4#usize)
+  let part ←
+    match o with
+    | none => ok none
+    | some «end» =>
+      core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+        bytes { start := «at», «end» }
+  match part with
+  | none => ok none
+  | some part1 =>
+    let word := Array.repeat 4#usize 0#u8
+    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut word)
+    let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s part1
+    let word1 := to_slice_mut_back s1
+    ok (some word1)
+
+/-- [fictionet_codec::checksum::fold_to_16]: loop 0:
+    Source: 'codec/src/checksum.rs' -/
+@[rust_loop]
+def checksum.fold_to_16_loop (sum : Std.U64) : Result Std.U64 := do
+  let i ← sum >>> 16#i32
+  if i != 0#u64
+  then
+    let i1 ← lift (sum &&& 65535#u64)
+    let sum1 ← i1 + i
+    checksum.fold_to_16_loop sum1
+  else ok sum
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::fold_to_16]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.fold_to_16 (sum : Std.U64) : Result Std.U16 := do
+  let sum1 ← checksum.fold_to_16_loop sum
+  ok (UScalar.cast .U16 sum1)
+
+/-- [fictionet_codec::checksum::fold_to_33]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.fold_to_33 (sum : Std.U64) : Result Std.U64 := do
+  let i ← lift (sum &&& 4294967295#u64)
+  let i1 ← sum >>> 32#i32
+  ok (core.num.U64.saturating_add i i1)
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::byte]:
     Source: 'codec/src/checksum.rs'
@@ -4489,12 +4373,10 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
   match o with
   | none => ok { self with odd := (some byte) }
   | some high =>
-    let i ← checksum.fold_to_33 self.sum
-    let i1 ←
+    let i ←
       lift (core.num.U16.from_be_bytes (Array.make 2#usize [ high, byte ]))
-    let i2 ← lift (core.convert.num.FromU64U16.from i1)
-    let i3 ← i + i2
-    ok { sum := i3, odd := o1 }
+    let i1 ← checksum.add self.sum i
+    ok { sum := i1, odd := o1 }
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 0:
     Source: 'codec/src/checksum.rs'
@@ -4546,56 +4428,6 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1
       bytes
 partial_fixpoint
 
-/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 2:
-    Source: 'codec/src/checksum.rs'
-    Visibility: public -/
-@[rust_loop]
-def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2
-  («at» : Std.Usize) (bytes : Slice Std.U8) (block : Std.Usize)
-  (sum : Std.U64) :
-  Result (Std.Usize × Std.U64)
-  := do
-  let o ← checksum.word_at bytes «at»
-  match o with
-  | none => ok («at», sum)
-  | some word =>
-    let i ← lift (core.num.U32.from_be_bytes word)
-    let i1 ← lift (core.convert.num.FromU64U32.from i)
-    let sum1 ← lift (core.num.U64.saturating_add sum i1)
-    let at1 ← lift (core.num.Usize.saturating_add «at» 4#usize)
-    let block1 ← lift (core.num.Usize.saturating_add block 4#usize)
-    let i2 ← checksum.BLOCK
-    if block1 >= i2
-    then
-      let sum2 ← checksum.fold_to_33 sum1
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 at1 bytes
-        0#usize sum2
-    else
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 at1 bytes
-        block1 sum1
-partial_fixpoint
-
-/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 3:
-    Source: 'codec/src/checksum.rs'
-    Visibility: public -/
-@[rust_loop]
-def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3
-  («at» : Std.Usize) (self : checksum.Internet) (bytes : Slice Std.U8) :
-  Result checksum.Internet
-  := do
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
-      «at»
-  match o with
-  | none => ok self
-  | some byte =>
-    let self1 ←
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
-    let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
-    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3 at1 self1
-      bytes
-partial_fixpoint
-
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]:
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
@@ -4603,33 +4435,31 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.run
   (self : checksum.Internet) (bytes : Slice Std.U8) :
   Result (Std.Usize × checksum.Internet)
   := do
-  let count := Slice.len bytes
   let b := core.option.Option.is_some self.odd
-  if b
-  then
-    let o ← core.slice.Slice.first bytes
-    match o with
-    | none => ok (count, self)
-    | some byte =>
-      let self1 ←
-        checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
-      let sum ← checksum.fold_to_33 self1.sum
-      let («at», sum1) ←
-        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 1#usize
-          bytes 0#usize sum
-      let self2 ←
-        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 «at»
-          { self1 with sum := sum1 } bytes
-      ok (count, self2)
-  else
-    let sum ← checksum.fold_to_33 self.sum
-    let («at», sum1) ←
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 0#usize
-        bytes 0#usize sum
-    let self1 ←
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3 «at»
-        { self with sum := sum1 } bytes
-    ok (count, self1)
+  let (self1, «at») ←
+    if b
+    then
+      do
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes 0#usize
+      match o with
+      | none => ok (self, 0#usize)
+      | some byte =>
+        let self2 ←
+          checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
+        ok (self2, 1#usize)
+    else ok (self, 0#usize)
+  let sum ← lift (core.convert.num.FromU64U16.from self1.sum)
+  let (at1, sum1) ←
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 «at» bytes
+      0#usize sum
+  let i ← checksum.fold_to_16 sum1
+  let self2 ←
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 at1
+      { self1 with sum := i } bytes
+  let i1 := Slice.len bytes
+  ok (i1, self2)
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::full]:
     Source: 'codec/src/checksum.rs'
@@ -5282,27 +5112,37 @@ def emit.PutBytes.Insts.Fictionet_codecEmitEmit.emit
   let i := Slice.len self.rest
   let i1 := Slice.len out
   let count ← lift (core.cmp.impls.OrdUsize.min i i1)
-  let o ← core.slice.Slice.split_at_checked self.rest count
-  let (o1, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice
-      Std.U8) out { «end» := count }
-  let (s, out1) ←
-    match o with
-    | none => let out2 := get_mut_back o1
-              ok (self.rest, out2)
-    | some p =>
-      let (now, later) := p
-      match o1 with
-      | none => let out2 := get_mut_back none
-                ok (self.rest, out2)
-      | some «to» =>
-        do
-        let to1 ←
-          core.slice.Slice.copy_from_slice core.marker.CopyU8 «to» now
-        let out2 := get_mut_back (some to1)
-        ok (later, out2)
-  let b ← core.slice.Slice.is_empty s
-  ok ((count, b), { rest := s }, out1)
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
+      self.rest { «end» := count }
+  match o with
+  | none =>
+    let b ← core.slice.Slice.is_empty self.rest
+    ok ((0#usize, b), self, out)
+  | some now =>
+    let o1 ←
+      core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice
+        Std.U8) self.rest { start := count }
+    match o1 with
+    | none =>
+      let b ← core.slice.Slice.is_empty self.rest
+      ok ((0#usize, b), self, out)
+    | some later =>
+      let (o2, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice
+          Std.U8) out { «end» := count }
+      let (s, out1) ←
+        match o2 with
+        | none => let out2 := get_mut_back none
+                  ok (self.rest, out2)
+        | some «to» =>
+          do
+          let to1 ←
+            core.slice.Slice.copy_from_slice core.marker.CopyU8 «to» now
+          let out2 := get_mut_back (some to1)
+          ok (later, out2)
+      let b ← core.slice.Slice.is_empty s
+      ok ((count, b), { rest := s }, out1)
 
 /-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutBytes<'_0>}]
     Source: 'codec/src/emit.rs' -/
@@ -6140,25 +5980,28 @@ structure parse.Uint (E : Type _) (T : Type _) (N : Std.Usize) where
   out : Option (core.result.Result (parse.Fed T) parse.UintError)
   kind : core.marker.PhantomData E
 
+/-- Trait declaration: [fictionet_codec::parse::Number]
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+structure parse.Number (Self : Type _) where
+  MAX : Result Std.U64
+  coremarkerCopyInst : core.marker.Copy Self
+  narrow : Std.U64 → Result Self
+  wide : Self → Result Std.U64
+
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}::show]:
     Source: 'codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.Fictionet_codecParseParseTUintError.show
-  {E : Type _} {T : Type _} {V : Type _} {Clause1_Error : Type _}
-  {Clause3_Error : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (coremarkerCopyInst : core.marker.Copy T)
-  (coreconvertTryFromU128TClause3_ErrorInst : core.convert.TryFrom Std.U128 T
-  Clause3_Error) (viewViewInst : view.View V) (self : parse.Uint E T N)
-  (found : T) (place : view.Place) (output : V) :
+  {E : Type _} {T : Type _} {V : Type _} {N : Std.Usize} (EndianInst :
+  parse.Endian E) (NumberInst : parse.Number T) (viewViewInst : view.View V)
+  (self : parse.Uint E T N) (found : T) (place : view.Place) (output : V) :
   Result V
   := do
-  let r ← coreconvertTryFromU128TClause3_ErrorInst.try_from found
-  let value ←
-    match r with
-    | core.result.Result.Ok number => ok (view.Value.Number number)
-    | core.result.Result.Err _ => ok view.Value.Missing
-  viewViewInst.field output (view.Name.Is (toStr "number")) place.at value
+  let i ← NumberInst.wide found
+  let i1 ← lift (core.convert.num.FromU128U64.from i)
+  viewViewInst.field output (view.Name.Is (toStr "number")) place.at
+    (view.Value.Number i1)
 
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Uint<E, T, N>}::new]:
     Source: 'codec/src/parse.rs'
@@ -6178,12 +6021,8 @@ def parse.Uint.new
     Source: 'codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
-  {E : Type _} {T : Type _} {Clause1_Error : Type _} {Clause3_Error : Type _}
-  {N : Std.Usize} (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (coremarkerCopyInst : core.marker.Copy T)
-  (coreconvertTryFromU128TClause3_ErrorInst : core.convert.TryFrom Std.U128 T
-  Clause3_Error) (self : parse.Uint E T N) :
+  {E : Type _} {T : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)
+  (NumberInst : parse.Number T) (self : parse.Uint E T N) :
   Result (parse.Uint E T N)
   := do
   parse.Uint.new E T N
@@ -6192,12 +6031,8 @@ def parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
     Source: 'codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.Fictionet_codecParseParseTUintError.end
-  {E : Type _} {T : Type _} {Clause1_Error : Type _} {Clause3_Error : Type _}
-  {N : Std.Usize} (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (coremarkerCopyInst : core.marker.Copy T)
-  (coreconvertTryFromU128TClause3_ErrorInst : core.convert.TryFrom Std.U128 T
-  Clause3_Error) (self : parse.Uint E T N) :
+  {E : Type _} {T : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)
+  (NumberInst : parse.Number T) (self : parse.Uint E T N) :
   Result ((core.result.Result Unit parse.UintError) × (parse.Uint E T N))
   := do
   if self.given
@@ -6246,48 +6081,12 @@ def parse.Uint.Insts.Fictionet_coreSourceResultFedUintError (E : Type _) (T :
     parse.UintError)
 }
 
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{closure}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.BytewiseUint.byte.closure (E : Type _) (T : Type _) (Clause1_Error :
-  Type _) (N : Std.Usize) :=
-Unit
-
-/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{impl core::ops::function::FnOnce<(Clause1_Error,), fictionet_codec::parse::UintError> for fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{closure}<E, T, Clause1_Error, N>}::call_once]:
-    Source: 'codec/src/parse.rs' -/
-def
-  parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError.call_once
-  {E : Type _} {T : Type _} {Clause1_Error : Type _} {N : Std.Usize}
-  (EndianInst : parse.Endian E) (coreconvertTryFromTU64Clause1_ErrorInst :
-  core.convert.TryFrom T Std.U64 Clause1_Error)
-  (c : parse.BytewiseUint.byte.closure E T Clause1_Error N)
-  (tupled_args : Clause1_Error) :
-  Result parse.UintError
-  := do
-  ok parse.UintError.Large
-
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{impl core::ops::function::FnOnce<(Clause1_Error,), fictionet_codec::parse::UintError> for fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{closure}<E, T, Clause1_Error, N>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def
-  parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError
-  {E : Type _} {T : Type _} {Clause1_Error : Type _} (N : Std.Usize)
-  (EndianInst : parse.Endian E) (coreconvertTryFromTU64Clause1_ErrorInst :
-  core.convert.TryFrom T Std.U64 Clause1_Error) : core.ops.function.FnOnce
-  (parse.BytewiseUint.byte.closure E T Clause1_Error N) Clause1_Error
-  parse.UintError := {
-  call_once :=
-    parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError.call_once
-    EndianInst coreconvertTryFromTU64Clause1_ErrorInst
-}
-
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::full]:
     Source: 'codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.Fictionet_codecParseBytewise.full
-  {E : Type _} {T : Type _} {Clause1_Error : Type _} {N : Std.Usize}
-  (EndianInst : parse.Endian E) (coreconvertTryFromTU64Clause1_ErrorInst :
-  core.convert.TryFrom T Std.U64 Clause1_Error) (self : parse.Uint E T N) :
+  {E : Type _} {T : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)
+  (NumberInst : parse.Number T) (self : parse.Uint E T N) :
   Result Bool
   := do
   if self.given
@@ -6296,41 +6095,30 @@ def parse.Uint.Insts.Fictionet_codecParseBytewise.full
        then ok true
        else ok (N > 8#usize)
 
-/-- [fictionet_codec::parse::Fed::Last]:
-    Source: 'codec/src/parse.rs' -/
-def parse.Fed.Last.constructor
-  {T : Type _} (t : T) : Result (parse.Fed T) := do
-  ok (parse.Fed.Last t)
-
-/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
-    Source: 'codec/src/parse.rs' -/
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
-  {T : Type _} (state : T → Result (parse.Fed T)) (args : T) :
-  Result (parse.Fed T)
+/-- [fictionet_codec::parse::narrow]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.narrow
+  {T : Type _} (NumberInst : parse.Number T) (value : Std.U64) :
+  Result (Option T)
   := do
-  parse.Fed.Last.constructor args
-
-/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
-  core.ops.function.FnOnce (T → Result (parse.Fed T)) T (parse.Fed T) := {
-  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
-}
+  let i ← NumberInst.MAX
+  if value <= i
+  then let t ← NumberInst.narrow value
+       ok (some t)
+  else ok none
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte]:
     Source: 'codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.Fictionet_codecParseBytewise.byte
-  {E : Type _} {T : Type _} {Clause1_Error : Type _} {N : Std.Usize}
-  (EndianInst : parse.Endian E) (coreconvertTryFromTU64Clause1_ErrorInst :
-  core.convert.TryFrom T Std.U64 Clause1_Error) (self : parse.Uint E T N)
-  (byte : Std.U8) :
+  {E : Type _} {T : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)
+  (NumberInst : parse.Number T) (self : parse.Uint E T N) (byte : Std.U8) :
   Result (parse.Uint E T N)
   := do
   let b ←
-    parse.Uint.Insts.Fictionet_codecParseBytewise.full EndianInst
-      coreconvertTryFromTU64Clause1_ErrorInst self
+    parse.Uint.Insts.Fictionet_codecParseBytewise.full EndianInst NumberInst
+      self
   if b
   then ok self
   else
@@ -6339,33 +6127,40 @@ def parse.Uint.Insts.Fictionet_codecParseBytewise.byte
     let i2 ← lift (core.num.Usize.saturating_add self.have 1#usize)
     if i2 >= N
     then
-      let r ← coreconvertTryFromTU64Clause1_ErrorInst.try_from i1
-      let r1 ←
-        core.result.Result.map (P.Insts.CoreOpsFunctionFnOnceTupleTFed T) r
-          (parse.Fed.Last.constructor)
-      let r2 ←
-        core.result.Result.map_err
-          (parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError
-          N EndianInst coreconvertTryFromTU64Clause1_ErrorInst) r1 ()
-      ok
-        {
-          self
-            with
-            so_far := i1, «have» := i2, given := true, out := (some r2)
-        }
+      let o ← parse.narrow NumberInst i1
+      match o with
+      | none =>
+        ok
+          {
+            self
+              with
+              so_far := i1,
+              «have» := i2,
+              given := true,
+              out := (some (core.result.Result.Err parse.UintError.Large))
+          }
+      | some value =>
+        ok
+          {
+            self
+              with
+              so_far := i1,
+              «have» := i2,
+              given := true,
+              out := (some (core.result.Result.Ok (parse.Fed.Last value)))
+          }
     else ok { self with so_far := i1, «have» := i2 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}]
     Source: 'codec/src/parse.rs' -/
 @[reducible]
-def parse.Uint.Insts.Fictionet_codecParseBytewise {E : Type _} {T : Type _}
-  {Clause1_Error : Type _} (N : Std.Usize) (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) : parse.Bytewise (parse.Uint E T N) := {
+def parse.Uint.Insts.Fictionet_codecParseBytewise {E : Type _} {T : Type _} (N
+  : Std.Usize) (EndianInst : parse.Endian E) (NumberInst : parse.Number T) :
+  parse.Bytewise (parse.Uint E T N) := {
   full := parse.Uint.Insts.Fictionet_codecParseBytewise.full EndianInst
-    coreconvertTryFromTU64Clause1_ErrorInst
+    NumberInst
   byte := parse.Uint.Insts.Fictionet_codecParseBytewise.byte EndianInst
-    coreconvertTryFromTU64Clause1_ErrorInst
+    NumberInst
   run := parse.Bytewise.run.default
 }
 
@@ -6373,64 +6168,85 @@ def parse.Uint.Insts.Fictionet_codecParseBytewise {E : Type _} {T : Type _}
     Source: 'codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.Fictionet_coreSMU8.step
-  {E : Type _} {T : Type _} {I : Type _} {Clause1_Error : Type _} {N :
-  Std.Usize} (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : parse.Uint E T N) (now : fictionet_core.Time) (inputs : I) :
+  {E : Type _} {T : Type _} {I : Type _} {N : Std.Usize} (EndianInst :
+  parse.Endian E) (NumberInst : parse.Number T) (fictionet_coreSourceIU8Inst :
+  fictionet_core.Source I Std.U8) (self : parse.Uint E T N)
+  (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (parse.Uint E T N) × I)
   := do
   parse.pull (parse.Uint.Insts.Fictionet_codecParseBytewise N EndianInst
-    coreconvertTryFromTU64Clause1_ErrorInst) fictionet_coreSourceIU8Inst self
-    now inputs
+    NumberInst) fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}]
     Source: 'codec/src/parse.rs' -/
 @[reducible]
-def parse.Uint.Insts.Fictionet_coreSMU8 {E : Type _} {T : Type _}
-  {Clause1_Error : Type _} (N : Std.Usize) (EndianInst : parse.Endian E)
-  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) : fictionet_core.SM (parse.Uint E T N) Std.U8 := {
+def parse.Uint.Insts.Fictionet_coreSMU8 {E : Type _} {T : Type _} (N :
+  Std.Usize) (EndianInst : parse.Endian E) (NumberInst : parse.Number T) :
+  fictionet_core.SM (parse.Uint E T N) Std.U8 := {
   step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
-    Std.U8) => parse.Uint.Insts.Fictionet_coreSMU8.step EndianInst
-    coreconvertTryFromTU64Clause1_ErrorInst fictionet_coreSourcePU8Inst
+    Std.U8) => parse.Uint.Insts.Fictionet_coreSMU8.step EndianInst NumberInst
+    fictionet_coreSourcePU8Inst
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}]
     Source: 'codec/src/parse.rs' -/
 @[reducible]
 def parse.Uint.Insts.Fictionet_codecParseParseTUintError {E : Type _} {T :
-  Type _} {Clause1_Error : Type _} {Clause3_Error : Type _} (N : Std.Usize)
-  (EndianInst : parse.Endian E) (coreconvertTryFromTU64Clause1_ErrorInst :
-  core.convert.TryFrom T Std.U64 Clause1_Error) (coremarkerCopyInst :
-  core.marker.Copy T) (coreconvertTryFromU128TClause3_ErrorInst :
-  core.convert.TryFrom Std.U128 T Clause3_Error) : parse.Parse (parse.Uint E T
-  N) T parse.UintError := {
+  Type _} (N : Std.Usize) (EndianInst : parse.Endian E) (NumberInst :
+  parse.Number T) : parse.Parse (parse.Uint E T N) T parse.UintError := {
   fictionet_coreSMSelfU8Inst := parse.Uint.Insts.Fictionet_coreSMU8 N
-    EndianInst coreconvertTryFromTU64Clause1_ErrorInst
+    EndianInst NumberInst
   fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
     parse.Uint.Insts.Fictionet_coreSourceResultFedUintError E T N
   «end» := parse.Uint.Insts.Fictionet_codecParseParseTUintError.end
-    EndianInst coreconvertTryFromTU64Clause1_ErrorInst coremarkerCopyInst
-    coreconvertTryFromU128TClause3_ErrorInst
+    EndianInst NumberInst
   reset := parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
-    EndianInst coreconvertTryFromTU64Clause1_ErrorInst coremarkerCopyInst
-    coreconvertTryFromU128TClause3_ErrorInst
+    EndianInst NumberInst
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
     parse.Uint.Insts.Fictionet_codecParseParseTUintError.show EndianInst
-    coreconvertTryFromTU64Clause1_ErrorInst coremarkerCopyInst
-    coreconvertTryFromU128TClause3_ErrorInst viewViewInst
+    NumberInst viewViewInst
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u8}::MAX]
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def U8.Insts.Fictionet_codecParseNumber.MAX : Result Std.U64 :=
+  ok (UScalar.cast .U64 core.num.U8.MAX)
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u8}::wide]:
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+def U8.Insts.Fictionet_codecParseNumber.wide
+  (self : Std.U8) : Result Std.U64 := do
+  ok (UScalar.cast .U64 self)
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u8}::narrow]:
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+def U8.Insts.Fictionet_codecParseNumber.narrow
+  (value : Std.U64) : Result Std.U8 := do
+  ok (UScalar.cast .U8 value)
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u8}]
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs' -/
+@[reducible]
+def U8.Insts.Fictionet_codecParseNumber : parse.Number Std.U8 := {
+  MAX := U8.Insts.Fictionet_codecParseNumber.MAX
+  coremarkerCopyInst := core.marker.CopyU8
+  narrow := U8.Insts.Fictionet_codecParseNumber.narrow
+  wide := U8.Insts.Fictionet_codecParseNumber.wide
 }
 
 /-- [fictionet_codec::parse::shifted_down]:
     Source: 'codec/src/parse.rs' -/
 def parse.shifted_down
   (value : Std.U64) (bytes : Std.U32) : Result Std.U8 := do
-  let i ← core.num.U32.saturating_mul bytes 8#u32
-  let o ← core.num.U64.checked_shr value i
-  match o with
-  | none => ok 0#u8
-  | some low => ok (UScalar.cast .U8 low)
+  if bytes < 8#u32
+  then let i ← bytes * 8#u32
+       let i1 ← value >>> i
+       ok (UScalar.cast .U8 i1)
+  else ok 0#u8
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Be}::byte]:
     Source: 'codec/src/parse.rs'
@@ -6536,14 +6352,12 @@ def U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError :
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
   parseParseInst := parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8))
+    U8.Insts.Fictionet_codecParseNumber
   coreconvertIntoInst := core.convert.IntoFrom
     error.Flaw.Insts.CoreConvertFromUintError
   parseBytewiseInst := parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError
+    U8.Insts.Fictionet_codecParseNumber
   emitEmitInst := emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
     parse.Be.Insts.Fictionet_codecParseEndian
   parser :=
@@ -6617,6 +6431,37 @@ def layout.Int.Insts.CoreFmtDebug {T : Type _} {E : Type _} (corefmtDebugInst :
   core.fmt.Debug T) (corefmtDebugInst1 : core.fmt.Debug E) : core.fmt.Debug
   (layout.Int T E) := {
   fmt := layout.Int.Insts.CoreFmtDebug.fmt corefmtDebugInst corefmtDebugInst1
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u16}::MAX]
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def U16.Insts.Fictionet_codecParseNumber.MAX : Result Std.U64 :=
+  ok (UScalar.cast .U64 core.num.U16.MAX)
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u16}::wide]:
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+def U16.Insts.Fictionet_codecParseNumber.wide
+  (self : Std.U16) : Result Std.U64 := do
+  ok (UScalar.cast .U64 self)
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u16}::narrow]:
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+def U16.Insts.Fictionet_codecParseNumber.narrow
+  (value : Std.U64) : Result Std.U16 := do
+  ok (UScalar.cast .U16 value)
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u16}]
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs' -/
+@[reducible]
+def U16.Insts.Fictionet_codecParseNumber : parse.Number Std.U16 := {
+  MAX := U16.Insts.Fictionet_codecParseNumber.MAX
+  coremarkerCopyInst := core.marker.CopyU16
+  narrow := U16.Insts.Fictionet_codecParseNumber.narrow
+  wide := U16.Insts.Fictionet_codecParseNumber.wide
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u16, 2usize>, fictionet_codec::emit::PutUint<E, 2usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u16, E>}::EMPTY]
@@ -6700,13 +6545,11 @@ def
   coremarkerCopyInst := core.marker.CopyU16
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
   parseParseInst := parse.Uint.Insts.Fictionet_codecParseParseTUintError
-    2#usize parseEndianInst U16.Insts.CoreConvertTryFromU64TryFromIntError
-    core.marker.CopyU16 (core.convert.TryFromTUNever.Blanket
-    (core.convert.IntoFrom core.convert.FromU128U16))
+    2#usize parseEndianInst U16.Insts.Fictionet_codecParseNumber
   coreconvertIntoInst := core.convert.IntoFrom
     error.Flaw.Insts.CoreConvertFromUintError
   parseBytewiseInst := parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
-    parseEndianInst U16.Insts.CoreConvertTryFromU64TryFromIntError
+    parseEndianInst U16.Insts.Fictionet_codecParseNumber
   emitEmitInst := emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
     parseEndianInst
   parser :=
@@ -6724,6 +6567,37 @@ def
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
     layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.show
     parseEndianInst viewViewInst
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u32}::MAX]
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def U32.Insts.Fictionet_codecParseNumber.MAX : Result Std.U64 :=
+  ok (UScalar.cast .U64 core.num.U32.MAX)
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u32}::wide]:
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+def U32.Insts.Fictionet_codecParseNumber.wide
+  (self : Std.U32) : Result Std.U64 := do
+  ok (UScalar.cast .U64 self)
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u32}::narrow]:
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+def U32.Insts.Fictionet_codecParseNumber.narrow
+  (value : Std.U64) : Result Std.U32 := do
+  ok (UScalar.cast .U32 value)
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u32}]
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs' -/
+@[reducible]
+def U32.Insts.Fictionet_codecParseNumber : parse.Number Std.U32 := {
+  MAX := U32.Insts.Fictionet_codecParseNumber.MAX
+  coremarkerCopyInst := core.marker.CopyU32
+  narrow := U32.Insts.Fictionet_codecParseNumber.narrow
+  wide := U32.Insts.Fictionet_codecParseNumber.wide
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u32, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u32, 4usize>, fictionet_codec::emit::PutUint<E, 4usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u32, E>}::EMPTY]
@@ -6807,13 +6681,11 @@ def
   coremarkerCopyInst := core.marker.CopyU32
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
   parseParseInst := parse.Uint.Insts.Fictionet_codecParseParseTUintError
-    4#usize parseEndianInst U32.Insts.CoreConvertTryFromU64TryFromIntError
-    core.marker.CopyU32 (core.convert.TryFromTUNever.Blanket
-    (core.convert.IntoFrom core.convert.FromU128U32))
+    4#usize parseEndianInst U32.Insts.Fictionet_codecParseNumber
   coreconvertIntoInst := core.convert.IntoFrom
     error.Flaw.Insts.CoreConvertFromUintError
   parseBytewiseInst := parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
-    parseEndianInst U32.Insts.CoreConvertTryFromU64TryFromIntError
+    parseEndianInst U32.Insts.Fictionet_codecParseNumber
   emitEmitInst := emit.PutUint.Insts.Fictionet_codecEmitEmit 4#usize
     parseEndianInst
   parser :=
@@ -6831,6 +6703,36 @@ def
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
     layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.show
     parseEndianInst viewViewInst
+}
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u64}::MAX]
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def U64.Insts.Fictionet_codecParseNumber.MAX : Std.U64 := core.num.U64.MAX
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u64}::wide]:
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+def U64.Insts.Fictionet_codecParseNumber.wide
+  (self : Std.U64) : Result Std.U64 := do
+  ok self
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u64}::narrow]:
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs'
+    Visibility: public -/
+def U64.Insts.Fictionet_codecParseNumber.narrow
+  (value : Std.U64) : Result Std.U64 := do
+  ok value
+
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u64}]
+    Source: 'codec/src/parse.rs'; this code is generated from a macro invocation in: 'codec/src/parse.rs' -/
+@[reducible]
+def U64.Insts.Fictionet_codecParseNumber : parse.Number Std.U64 := {
+  MAX := ok U64.Insts.Fictionet_codecParseNumber.MAX
+  coremarkerCopyInst := core.marker.CopyU64
+  narrow := U64.Insts.Fictionet_codecParseNumber.narrow
+  wide := U64.Insts.Fictionet_codecParseNumber.wide
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u64, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u64, 8usize>, fictionet_codec::emit::PutUint<E, 8usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u64, E>}::EMPTY]
@@ -6914,15 +6816,11 @@ def
   coremarkerCopyInst := core.marker.CopyU64
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
   parseParseInst := parse.Uint.Insts.Fictionet_codecParseParseTUintError
-    8#usize parseEndianInst (core.convert.TryFromTUNever.Blanket
-    (core.convert.IntoFrom (core.convert.FromSame Std.U64)))
-    core.marker.CopyU64 (core.convert.TryFromTUNever.Blanket
-    (core.convert.IntoFrom core.convert.FromU128U64))
+    8#usize parseEndianInst U64.Insts.Fictionet_codecParseNumber
   coreconvertIntoInst := core.convert.IntoFrom
     error.Flaw.Insts.CoreConvertFromUintError
   parseBytewiseInst := parse.Uint.Insts.Fictionet_codecParseBytewise 8#usize
-    parseEndianInst (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    (core.convert.FromSame Std.U64)))
+    parseEndianInst U64.Insts.Fictionet_codecParseNumber
   emitEmitInst := emit.PutUint.Insts.Fictionet_codecEmitEmit 8#usize
     parseEndianInst
   parser :=
@@ -7222,20 +7120,13 @@ def ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
 def parse.Span.shifted
   (self : parse.Span) («by» : Std.Usize) : Result (Option parse.Span) := do
   let o ← lift (Usize.checked_add self.start «by»)
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let o1 ← lift (Usize.checked_add self.end «by»)
-    let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (some { start := val, «end» := val1 })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        parse.Span residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-      parse.Span residual
+  let o1 ← lift (Usize.checked_add self.end «by»)
+  match o with
+  | none => ok none
+  | some start =>
+    match o1 with
+    | none => ok none
+    | some «end» => ok (some { start, «end» })
 
 /-- [fictionet_codec::layout::shifted_span]:
     Source: 'codec/src/layout.rs' -/
@@ -7312,15 +7203,24 @@ structure layout.Counted (P : Type _) where
   given : Bool
   out : Option (core.result.Result (parse.Fed parse.Span) error.Flaw)
 
+/-- [fictionet_codec::parse::count_of]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.count_of (value : Std.U64) : Result (Option Std.Usize) := do
+  let i ← lift (UScalar.cast .U64 core.num.Usize.MAX)
+  if value <= i
+  then let i1 ← lift (UScalar.cast .Usize value)
+       ok (some i1)
+  else ok none
+
 /-- [fictionet_codec::layout::{fictionet_codec::layout::Counted<P>}::settle]:
     Source: 'codec/src/layout.rs' -/
 def layout.Counted.settle
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst
   : parse.Parse P Clause0_Out Clause0_Error)
   (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into Clause0_Error
-  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (coremarkerCopyInst :
-  core.marker.Copy Clause0_Out) (coreconvertIntoClause0_OutU64Inst :
-  core.convert.Into Clause0_Out Std.U64) (self : layout.Counted P) :
+  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (parseNumberInst :
+  parse.Number Clause0_Out) (self : layout.Counted P) :
   Result (layout.Counted P)
   := do
   if self.given
@@ -7343,17 +7243,15 @@ def layout.Counted.settle
             | parse.Fed.More _ =>
               ok (t1, self.count, self.left, self.given, self.out)
             | parse.Fed.Last length =>
-              let i1 ← coreconvertIntoClause0_OutU64Inst.into length
-              let r ←
-                Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from i1
-              let (i2, o3, b2, o4) ←
-                match r with
-                | core.result.Result.Ok count =>
-                  ok (count, some count, self.given, self.out)
-                | core.result.Result.Err _ =>
+              let i1 ← parseNumberInst.wide length
+              let o3 ← parse.count_of i1
+              let (i2, o4, b2, o5) ←
+                match o3 with
+                | none =>
                   ok (self.count, self.left, true, some (core.result.Result.Err
                     error.Flaw.Long))
-              ok (t1, i2, o3, b2, o4)
+                | some count => ok (count, o3, self.given, self.out)
+              ok (t1, i2, o4, b2, o5)
           | core.result.Result.Err failure =>
             let f ← coreconvertIntoClause0_ErrorFlawInst.into failure
             ok (t1, self.count, self.left, true, some (core.result.Result.Err
@@ -7366,8 +7264,11 @@ def layout.Counted.settle
         }
     else
       let b2 ←
-        core.option.Option.Insts.CoreCmpPartialEqOption.eq
-          core.cmp.PartialEqUsize o (some 0#usize)
+        match o with
+        | none => ok false
+        | some i1 => match i1.val with
+                     | 0 => ok true
+                     | _ => ok false
       if b2
       then
         let o2 ← lift (Usize.checked_add self.head i)
@@ -7407,21 +7308,26 @@ def layout.Counted.Insts.Fictionet_codecParseBytewise.full
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst
   : parse.Parse P Clause0_Out Clause0_Error)
   (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into Clause0_Error
-  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (coremarkerCopyInst :
-  core.marker.Copy Clause0_Out) (coreconvertIntoClause0_OutU64Inst :
-  core.convert.Into Clause0_Out Std.U64) (self : layout.Counted P) :
+  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (parseNumberInst :
+  parse.Number Clause0_Out) (self : layout.Counted P) :
   Result Bool
   := do
   if self.given
   then ok true
   else
-    let b ←
-      core.option.Option.Insts.CoreCmpPartialEqOption.eq
-        core.cmp.PartialEqUsize self.left (some 0#usize)
+    let (o, b) ←
+      match self.left with
+      | none => ok (none, false)
+      | some i =>
+        do
+        let b1 ← match i.val with
+                   | 0 => ok true
+                   | _ => ok false
+        ok (self.left, b1)
     if b
     then ok true
     else
-      let b1 := core.option.Option.is_none self.left
+      let b1 := core.option.Option.is_none o
       if b1
       then parseBytewiseInst.full self.length
       else ok false
@@ -7433,16 +7339,14 @@ def layout.Counted.Insts.Fictionet_codecParseBytewise.run
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst
   : parse.Parse P Clause0_Out Clause0_Error)
   (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into Clause0_Error
-  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (coremarkerCopyInst :
-  core.marker.Copy Clause0_Out) (coreconvertIntoClause0_OutU64Inst :
-  core.convert.Into Clause0_Out Std.U64) (self : layout.Counted P)
-  (bytes : Slice Std.U8) :
+  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (parseNumberInst :
+  parse.Number Clause0_Out) (self : layout.Counted P) (bytes : Slice Std.U8) :
   Result (Std.Usize × (layout.Counted P))
   := do
   let b ←
     layout.Counted.Insts.Fictionet_codecParseBytewise.full parseParseInst
-      coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst coremarkerCopyInst
-      coreconvertIntoClause0_OutU64Inst self
+      coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst parseNumberInst
+      self
   if b
   then ok (0#usize, self)
   else
@@ -7455,8 +7359,7 @@ def layout.Counted.Insts.Fictionet_codecParseBytewise.run
       let self1 ←
         layout.Counted.settle parseParseInst
           coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst
-          coremarkerCopyInst coreconvertIntoClause0_OutU64Inst
-          { self with left := (some i1) }
+          parseNumberInst { self with left := (some i1) }
       ok (count, self1)
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Counted<P>}::byte]:
@@ -7466,16 +7369,14 @@ def layout.Counted.Insts.Fictionet_codecParseBytewise.byte
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst
   : parse.Parse P Clause0_Out Clause0_Error)
   (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into Clause0_Error
-  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (coremarkerCopyInst :
-  core.marker.Copy Clause0_Out) (coreconvertIntoClause0_OutU64Inst :
-  core.convert.Into Clause0_Out Std.U64) (self : layout.Counted P)
-  (byte : Std.U8) :
+  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (parseNumberInst :
+  parse.Number Clause0_Out) (self : layout.Counted P) (byte : Std.U8) :
   Result (layout.Counted P)
   := do
   let b ←
     layout.Counted.Insts.Fictionet_codecParseBytewise.full parseParseInst
-      coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst coremarkerCopyInst
-      coreconvertIntoClause0_OutU64Inst self
+      coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst parseNumberInst
+      self
   if b
   then ok self
   else
@@ -7490,8 +7391,7 @@ def layout.Counted.Insts.Fictionet_codecParseBytewise.byte
         let i ← lift (core.num.Usize.saturating_sub left 1#usize)
         ok (self.length, some i)
     layout.Counted.settle parseParseInst coreconvertIntoClause0_ErrorFlawInst
-      parseBytewiseInst coremarkerCopyInst coreconvertIntoClause0_OutU64Inst
-      { self with length := t, left := o }
+      parseBytewiseInst parseNumberInst { self with length := t, left := o }
 
 /-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Counted<P>}]
     Source: 'codec/src/layout.rs' -/
@@ -7500,18 +7400,14 @@ def layout.Counted.Insts.Fictionet_codecParseBytewise {P : Type _} {Clause0_Out
   : Type _} {Clause0_Error : Type _} (parseParseInst : parse.Parse P
   Clause0_Out Clause0_Error) (coreconvertIntoClause0_ErrorFlawInst :
   core.convert.Into Clause0_Error error.Flaw) (parseBytewiseInst :
-  parse.Bytewise P) (coremarkerCopyInst : core.marker.Copy Clause0_Out)
-  (coreconvertIntoClause0_OutU64Inst : core.convert.Into Clause0_Out Std.U64) :
+  parse.Bytewise P) (parseNumberInst : parse.Number Clause0_Out) :
   parse.Bytewise (layout.Counted P) := {
   full := layout.Counted.Insts.Fictionet_codecParseBytewise.full parseParseInst
-    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst coremarkerCopyInst
-    coreconvertIntoClause0_OutU64Inst
+    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst parseNumberInst
   byte := layout.Counted.Insts.Fictionet_codecParseBytewise.byte parseParseInst
-    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst coremarkerCopyInst
-    coreconvertIntoClause0_OutU64Inst
+    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst parseNumberInst
   run := layout.Counted.Insts.Fictionet_codecParseBytewise.run parseParseInst
-    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst coremarkerCopyInst
-    coreconvertIntoClause0_OutU64Inst
+    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst parseNumberInst
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Counted<P>}::step]:
@@ -7521,17 +7417,15 @@ def layout.Counted.Insts.Fictionet_coreSMU8.step
   {P : Type _} {I : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
   (parseParseInst : parse.Parse P Clause0_Out Clause0_Error)
   (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into Clause0_Error
-  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (coremarkerCopyInst :
-  core.marker.Copy Clause0_Out) (coreconvertIntoClause0_OutU64Inst :
-  core.convert.Into Clause0_Out Std.U64) (fictionet_coreSourceIU8Inst :
+  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (parseNumberInst :
+  parse.Number Clause0_Out) (fictionet_coreSourceIU8Inst :
   fictionet_core.Source I Std.U8) (self : layout.Counted P)
   (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (layout.Counted P) × I)
   := do
   parse.pull (layout.Counted.Insts.Fictionet_codecParseBytewise parseParseInst
-    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst coremarkerCopyInst
-    coreconvertIntoClause0_OutU64Inst) fictionet_coreSourceIU8Inst self now
-    inputs
+    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst parseNumberInst)
+    fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_codec::layout::{impl fictionet_core::SM<u8> for fictionet_codec::layout::Counted<P>}]
     Source: 'codec/src/layout.rs' -/
@@ -7540,13 +7434,12 @@ def layout.Counted.Insts.Fictionet_coreSMU8 {P : Type _} {Clause0_Out : Type _}
   {Clause0_Error : Type _} (parseParseInst : parse.Parse P Clause0_Out
   Clause0_Error) (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into
   Clause0_Error error.Flaw) (parseBytewiseInst : parse.Bytewise P)
-  (coremarkerCopyInst : core.marker.Copy Clause0_Out)
-  (coreconvertIntoClause0_OutU64Inst : core.convert.Into Clause0_Out Std.U64) :
-  fictionet_core.SM (layout.Counted P) Std.U8 := {
+  (parseNumberInst : parse.Number Clause0_Out) : fictionet_core.SM
+  (layout.Counted P) Std.U8 := {
   step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
     Std.U8) => layout.Counted.Insts.Fictionet_coreSMU8.step parseParseInst
-    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst coremarkerCopyInst
-    coreconvertIntoClause0_OutU64Inst fictionet_coreSourcePU8Inst
+    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst parseNumberInst
+    fictionet_coreSourcePU8Inst
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_codec::error::Flaw>> for fictionet_codec::layout::Counted<P>}::next]:
@@ -7556,16 +7449,14 @@ def layout.Counted.Insts.Fictionet_coreSourceResultFedSpanFlaw.next
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst
   : parse.Parse P Clause0_Out Clause0_Error)
   (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into Clause0_Error
-  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (coremarkerCopyInst :
-  core.marker.Copy Clause0_Out) (coreconvertIntoClause0_OutU64Inst :
-  core.convert.Into Clause0_Out Std.U64) (self : layout.Counted P) :
+  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (parseNumberInst :
+  parse.Number Clause0_Out) (self : layout.Counted P) :
   Result ((Option (core.result.Result (parse.Fed parse.Span) error.Flaw)) ×
     (layout.Counted P))
   := do
   let self1 ←
     layout.Counted.settle parseParseInst coreconvertIntoClause0_ErrorFlawInst
-      parseBytewiseInst coremarkerCopyInst coreconvertIntoClause0_OutU64Inst
-      self
+      parseBytewiseInst parseNumberInst self
   let (o, o1) := core.option.Option.take self1.out
   ok (o, { self1 with out := o1 })
 
@@ -7576,13 +7467,12 @@ def layout.Counted.Insts.Fictionet_coreSourceResultFedSpanFlaw {P : Type _}
   {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst : parse.Parse
   P Clause0_Out Clause0_Error) (coreconvertIntoClause0_ErrorFlawInst :
   core.convert.Into Clause0_Error error.Flaw) (parseBytewiseInst :
-  parse.Bytewise P) (coremarkerCopyInst : core.marker.Copy Clause0_Out)
-  (coreconvertIntoClause0_OutU64Inst : core.convert.Into Clause0_Out Std.U64) :
+  parse.Bytewise P) (parseNumberInst : parse.Number Clause0_Out) :
   fictionet_core.Source (layout.Counted P) (core.result.Result (parse.Fed
   parse.Span) error.Flaw) := {
   next := layout.Counted.Insts.Fictionet_coreSourceResultFedSpanFlaw.next
     parseParseInst coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst
-    coremarkerCopyInst coreconvertIntoClause0_OutU64Inst
+    parseNumberInst
   ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
     parse.Span) error.Flaw)
   skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
@@ -7626,9 +7516,8 @@ def layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.show
   {P : Type _} {V : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
   (parseParseInst : parse.Parse P Clause0_Out Clause0_Error)
   (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into Clause0_Error
-  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (coremarkerCopyInst :
-  core.marker.Copy Clause0_Out) (coreconvertIntoClause0_OutU64Inst :
-  core.convert.Into Clause0_Out Std.U64) (viewViewInst : view.View V)
+  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (parseNumberInst :
+  parse.Number Clause0_Out) (viewViewInst : view.View V)
   (self : layout.Counted P) (found : parse.Span) (place : view.Place)
   (output : V) :
   Result V
@@ -7644,9 +7533,8 @@ def layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.reset
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst
   : parse.Parse P Clause0_Out Clause0_Error)
   (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into Clause0_Error
-  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (coremarkerCopyInst :
-  core.marker.Copy Clause0_Out) (coreconvertIntoClause0_OutU64Inst :
-  core.convert.Into Clause0_Out Std.U64) (self : layout.Counted P) :
+  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (parseNumberInst :
+  parse.Number Clause0_Out) (self : layout.Counted P) :
   Result (layout.Counted P)
   := do
   let t ← parseParseInst.reset self.length
@@ -7675,9 +7563,8 @@ def
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst
   : parse.Parse P Clause0_Out Clause0_Error)
   (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into Clause0_Error
-  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (coremarkerCopyInst :
-  core.marker.Copy Clause0_Out) (coreconvertIntoClause0_OutU64Inst :
-  core.convert.Into Clause0_Out Std.U64)
+  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (parseNumberInst :
+  parse.Number Clause0_Out)
   (c : layout.ParseCountedSpanFlaw.end.closure P Clause0_Out Clause0_Error)
   (tupled_args : Clause0_Error) :
   Result error.Flaw
@@ -7692,15 +7579,14 @@ def
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst
   : parse.Parse P Clause0_Out Clause0_Error)
   (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into Clause0_Error
-  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (coremarkerCopyInst :
-  core.marker.Copy Clause0_Out) (coreconvertIntoClause0_OutU64Inst :
-  core.convert.Into Clause0_Out Std.U64) : core.ops.function.FnOnce
+  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (parseNumberInst :
+  parse.Number Clause0_Out) : core.ops.function.FnOnce
   (layout.ParseCountedSpanFlaw.end.closure P Clause0_Out Clause0_Error)
   Clause0_Error error.Flaw := {
   call_once :=
     layout.ParseCountedSpanFlaw.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorFlaw.call_once
     parseParseInst coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst
-    coremarkerCopyInst coreconvertIntoClause0_OutU64Inst
+    parseNumberInst
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Counted<P>}::end]:
@@ -7710,9 +7596,8 @@ def layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.end
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst
   : parse.Parse P Clause0_Out Clause0_Error)
   (coreconvertIntoClause0_ErrorFlawInst : core.convert.Into Clause0_Error
-  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (coremarkerCopyInst :
-  core.marker.Copy Clause0_Out) (coreconvertIntoClause0_OutU64Inst :
-  core.convert.Into Clause0_Out Std.U64) (self : layout.Counted P) :
+  error.Flaw) (parseBytewiseInst : parse.Bytewise P) (parseNumberInst :
+  parse.Number Clause0_Out) (self : layout.Counted P) :
   Result ((core.result.Result Unit error.Flaw) × (layout.Counted P))
   := do
   if self.given
@@ -7727,7 +7612,7 @@ def layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.end
         core.result.Result.map_err
           (layout.ParseCountedSpanFlaw.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorFlaw
           parseParseInst coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst
-          coremarkerCopyInst coreconvertIntoClause0_OutU64Inst) r ()
+          parseNumberInst) r ()
       ok (r1, { self with length := t })
 
 /-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::error::Flaw> for fictionet_codec::layout::Counted<P>}]
@@ -7737,26 +7622,24 @@ def layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw {P : Type _}
   {Clause0_Out : Type _} {Clause0_Error : Type _} (parseParseInst : parse.Parse
   P Clause0_Out Clause0_Error) (coreconvertIntoClause0_ErrorFlawInst :
   core.convert.Into Clause0_Error error.Flaw) (parseBytewiseInst :
-  parse.Bytewise P) (coremarkerCopyInst : core.marker.Copy Clause0_Out)
-  (coreconvertIntoClause0_OutU64Inst : core.convert.Into Clause0_Out Std.U64) :
-  parse.Parse (layout.Counted P) parse.Span error.Flaw := {
+  parse.Bytewise P) (parseNumberInst : parse.Number Clause0_Out) : parse.Parse
+  (layout.Counted P) parse.Span error.Flaw := {
   fictionet_coreSMSelfU8Inst := layout.Counted.Insts.Fictionet_coreSMU8
     parseParseInst coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst
-    coremarkerCopyInst coreconvertIntoClause0_OutU64Inst
+    parseNumberInst
   fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
     layout.Counted.Insts.Fictionet_coreSourceResultFedSpanFlaw parseParseInst
-    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst coremarkerCopyInst
-    coreconvertIntoClause0_OutU64Inst
+    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst parseNumberInst
   «end» := layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.end
     parseParseInst coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst
-    coremarkerCopyInst coreconvertIntoClause0_OutU64Inst
+    parseNumberInst
   reset := layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.reset
     parseParseInst coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst
-    coremarkerCopyInst coreconvertIntoClause0_OutU64Inst
+    parseNumberInst
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
     layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.show parseParseInst
-    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst coremarkerCopyInst
-    coreconvertIntoClause0_OutU64Inst viewViewInst
+    coreconvertIntoClause0_ErrorFlawInst parseBytewiseInst parseNumberInst
+    viewViewInst
 }
 
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Span}::clone]:
@@ -7786,16 +7669,12 @@ def parse.Span.Insts.CoreMarkerCopy : core.marker.Copy parse.Span := {
 def
   layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.show
   {P : Type _} {V : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
-  Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
   (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
   : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
-  core.convert.Into Clause0_Value Std.U64)
-  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
-  Clause0_Value Std.U64 Clause2_Error) (viewViewInst : view.View V)
-  (value : parse.Span) («name» : view.Name) («at» : Std.Usize)
-  (bytes : Slice Std.U8) (output : V) :
+  Clause0_Clause2_Error) (parseNumberInst : parse.Number Clause0_Value)
+  (viewViewInst : view.View V) (value : parse.Span) («name» : view.Name)
+  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
   Result V
   := do
   let t ←
@@ -7811,15 +7690,11 @@ def
 def
   layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
   {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
-  Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
   (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
   : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
-  core.convert.Into Clause0_Value Std.U64)
-  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
-  Clause0_Value Std.U64 Clause2_Error) (value : parse.Span)
-  («by» : Std.Usize) :
+  Clause0_Clause2_Error) (parseNumberInst : parse.Number Clause0_Value)
+  (value : parse.Span) («by» : Std.Usize) :
   Result (core.result.Result parse.Span error.Flaw)
   := do
   layout.shifted_span value «by»
@@ -7830,14 +7705,11 @@ def
 def
   layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
   {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
-  Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
   (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
   : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
-  core.convert.Into Clause0_Value Std.U64)
-  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
-  Clause0_Value Std.U64 Clause2_Error) (value : parse.Span) :
+  Clause0_Clause2_Error) (parseNumberInst : parse.Number Clause0_Value)
+  (value : parse.Span) :
   Result Std.Usize
   := do
   let t ←
@@ -7857,184 +7729,39 @@ def parse.Seq.new
   := do
   ok { first, second, on_second := false, given := false, ended := false }
 
-/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure#1}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure_1
-  (P : Type _) (Clause0_Value : Type _) (Clause0_Parser : Type _)
-  (Clause0_Emitter : Type _) (Clause0_Clause2_Error : Type _) (Clause2_Error :
-  Type _) :=
-Unit
-
-/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{impl core::ops::function::FnOnce<(Clause2_Error,), fictionet_codec::error::Flaw> for fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure#1}<'a, '_1, '_2, P, Clause0_Value, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error, Clause2_Error>}::call_once]:
-    Source: 'codec/src/layout.rs' -/
-def
-  layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleClause2_ErrorFlaw.call_once
-  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
-  Type _}
-  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
-  core.convert.Into Clause0_Value Std.U64)
-  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
-  Clause0_Value Std.U64 Clause2_Error)
-  (c :
-  layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure_1
-  P Clause0_Value Clause0_Parser Clause0_Emitter Clause0_Clause2_Error
-  Clause2_Error) (tupled_args : Clause2_Error) :
-  Result error.Flaw
-  := do
-  ok error.Flaw.Size
-
-/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{impl core::ops::function::FnOnce<(Clause2_Error,), fictionet_codec::error::Flaw> for fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure#1}<'a, '_1, '_2, P, Clause0_Value, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error, Clause2_Error>}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def
-  layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleClause2_ErrorFlaw
-  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
-  Type _}
-  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
-  core.convert.Into Clause0_Value Std.U64)
-  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
-  Clause0_Value Std.U64 Clause2_Error) : core.ops.function.FnOnce
-  (layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure_1
-  P Clause0_Value Clause0_Parser Clause0_Emitter Clause0_Clause2_Error
-  Clause2_Error) Clause2_Error error.Flaw := {
-  call_once :=
-    layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleClause2_ErrorFlaw.call_once
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    coreconvertIntoClause0_ValueU64Inst
-    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
-}
-
-/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure
-  (P : Type _) (Clause0_Value : Type _) (Clause0_Parser : Type _)
-  (Clause0_Emitter : Type _) (Clause0_Clause2_Error : Type _) (Clause2_Error :
-  Type _) :=
-Unit
-
-/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_codec::error::Flaw> for fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure}<'a, '_1, P, Clause0_Value, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error, Clause2_Error>}::call_once]:
-    Source: 'codec/src/layout.rs' -/
-def
-  layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw.call_once
-  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
-  Type _}
-  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
-  core.convert.Into Clause0_Value Std.U64)
-  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
-  Clause0_Value Std.U64 Clause2_Error)
-  (c :
-  layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure
-  P Clause0_Value Clause0_Parser Clause0_Emitter Clause0_Clause2_Error
-  Clause2_Error) (tupled_args : core.num.error.TryFromIntError) :
-  Result error.Flaw
-  := do
-  ok error.Flaw.Size
-
-/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_codec::error::Flaw> for fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter::{closure}<'a, '_1, P, Clause0_Value, Clause0_Parser, Clause0_Emitter, Clause0_Clause2_Error, Clause2_Error>}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def
-  layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw
-  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
-  Type _}
-  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
-  core.convert.Into Clause0_Value Std.U64)
-  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
-  Clause0_Value Std.U64 Clause2_Error) : core.ops.function.FnOnce
-  (layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure
-  P Clause0_Value Clause0_Parser Clause0_Emitter Clause0_Clause2_Error
-  Clause2_Error) core.num.error.TryFromIntError error.Flaw := {
-  call_once :=
-    layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw.call_once
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    coreconvertIntoClause0_ValueU64Inst
-    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
-}
-
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::emitter]:
     Source: 'codec/src/layout.rs'
     Visibility: public -/
 def
   layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
   {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
-  Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
   (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
   : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
-  core.convert.Into Clause0_Value Std.U64)
-  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
-  Clause0_Value Std.U64 Clause2_Error) (value : parse.Span)
-  (bytes : Slice Std.U8) :
+  Clause0_Clause2_Error) (parseNumberInst : parse.Number Clause0_Value)
+  (value : parse.Span) (bytes : Slice Std.U8) :
   Result (core.result.Result (parse.Seq Clause0_Emitter emit.PutBytes)
     error.Flaw)
   := do
   let o ← parse.Span.of value bytes
-  let r ← core.option.Option.ok_or o error.Flaw.Span
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let i := Slice.len val
-    let r1 ← U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i
-    let r2 ←
-      core.result.Result.map_err
-        (layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorFlaw
-        LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-        coreconvertIntoClause0_ValueU64Inst
-        coreconvertTryFromClause0_ValueU64Clause2_ErrorInst) r1 ()
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let r3 ←
-        coreconvertTryFromClause0_ValueU64Clause2_ErrorInst.try_from val1
-      let r4 ←
-        core.result.Result.map_err
-          (layout.LayoutAPrefixedSpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleClause2_ErrorFlaw
-          LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-          coreconvertIntoClause0_ValueU64Inst
-          coreconvertTryFromClause0_ValueU64Clause2_ErrorInst) r3 ()
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r4
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let r5 ←
-          LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.emitter
-            val2 bytes
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r5
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue val3 =>
-          let pb ← emit.PutBytes.new val
-          let s ← parse.Seq.new val3 pb
-          ok (core.result.Result.Ok s)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (parse.Seq Clause0_Emitter emit.PutBytes) (core.convert.FromSame
-            error.Flaw) residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (parse.Seq Clause0_Emitter emit.PutBytes) (core.convert.FromSame
-          error.Flaw) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (parse.Seq Clause0_Emitter emit.PutBytes) (core.convert.FromSame
-        error.Flaw) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (parse.Seq Clause0_Emitter emit.PutBytes) (core.convert.FromSame
-      error.Flaw) residual
+  match o with
+  | none => ok (core.result.Result.Err error.Flaw.Span)
+  | some payload =>
+    let i := Slice.len payload
+    let i1 ← lift (UScalar.cast .U64 i)
+    let o1 ← parse.narrow parseNumberInst i1
+    match o1 with
+    | none => ok (core.result.Result.Err error.Flaw.Size)
+    | some length =>
+      let r ←
+        LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.emitter
+          length bytes
+      match r with
+      | core.result.Result.Ok head =>
+        let pb ← emit.PutBytes.new payload
+        let s ← parse.Seq.new head pb
+        ok (core.result.Result.Ok s)
+      | core.result.Result.Err failure => ok (core.result.Result.Err failure)
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::parser]:
     Source: 'codec/src/layout.rs'
@@ -8042,14 +7769,10 @@ def
 def
   layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
   {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
-  Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
   (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
   : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
-  core.convert.Into Clause0_Value Std.U64)
-  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
-  Clause0_Value Std.U64 Clause2_Error) :
+  Clause0_Clause2_Error) (parseNumberInst : parse.Number Clause0_Value) :
   Result (layout.Counted Clause0_Parser)
   := do
   let t ←
@@ -8082,14 +7805,11 @@ def parse.Span.EMPTY : parse.Span := { start := 0#usize, «end» := 0#usize }
 def
   layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
   {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
-  Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
   (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
   : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
-  core.convert.Into Clause0_Value Std.U64)
-  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
-  Clause0_Value Std.U64 Clause2_Error) : parse.Span :=
+  Clause0_Clause2_Error) (parseNumberInst : parse.Number Clause0_Value)
+  : parse.Span :=
   parse.Span.EMPTY
 
 /-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}]
@@ -8098,65 +7818,53 @@ def
 def
   layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
   {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _} {Clause2_Error :
-  Type _}
+  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
   (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
   : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (coreconvertIntoClause0_ValueU64Inst :
-  core.convert.Into Clause0_Value Std.U64)
-  (coreconvertTryFromClause0_ValueU64Clause2_ErrorInst : core.convert.TryFrom
-  Clause0_Value Std.U64 Clause2_Error) : layout.Layout (layout.Prefixed P)
-  parse.Span error.Flaw (layout.Counted Clause0_Parser) (parse.Seq
-  Clause0_Emitter emit.PutBytes) error.Flaw := {
+  Clause0_Clause2_Error) (parseNumberInst : parse.Number Clause0_Value) :
+  layout.Layout (layout.Prefixed P) parse.Span error.Flaw (layout.Counted
+  Clause0_Parser) (parse.Seq Clause0_Emitter emit.PutBytes) error.Flaw := {
   EMPTY := ok
     (layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    coreconvertIntoClause0_ValueU64Inst
-    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst)
+    parseNumberInst)
   coremarkerCopyInst := parse.Span.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
   parseParseInst := layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseBytewiseInst
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coremarkerCopyInst
-    coreconvertIntoClause0_ValueU64Inst
+    parseNumberInst
   coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
     error.Flaw)
   parseBytewiseInst := layout.Counted.Insts.Fictionet_codecParseBytewise
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseBytewiseInst
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coremarkerCopyInst
-    coreconvertIntoClause0_ValueU64Inst
+    parseNumberInst
   emitEmitInst := parse.Seq.Insts.Fictionet_codecEmitEmit
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.emitEmitInst
     emit.PutBytes.Insts.Fictionet_codecEmitEmit
   parser :=
     layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    coreconvertIntoClause0_ValueU64Inst
-    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+    parseNumberInst
   emitter :=
     layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    coreconvertIntoClause0_ValueU64Inst
-    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+    parseNumberInst
   size :=
     layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    coreconvertIntoClause0_ValueU64Inst
-    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+    parseNumberInst
   shifted :=
     layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    coreconvertIntoClause0_ValueU64Inst
-    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst
+    parseNumberInst
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
     layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.show
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    coreconvertIntoClause0_ValueU64Inst
-    coreconvertTryFromClause0_ValueU64Clause2_ErrorInst viewViewInst
+    parseNumberInst viewViewInst
 }
 
 /-- [fictionet_codec::layout::ToEnd]
@@ -10865,17 +10573,13 @@ def layout.Record.covered
   (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts) :
   Result Bool
   := do
-  let r ←
-    core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from self.at
-  match r with
-  | core.result.Result.Ok «at» =>
+  if self.at < 64#usize
+  then
     let i ← FieldsInst.COVERED
-    let o ← core.num.U64.checked_shr i «at»
-    match o with
-    | none => ok false
-    | some bits => let i1 ← lift (bits &&& 1#u64)
-                   ok (i1 != 0#u64)
-  | core.result.Result.Err _ => ok false
+    let i1 ← i >>> self.at
+    let i2 ← lift (i1 &&& 1#u64)
+    ok (i2 != 0#u64)
+  else ok false
 
 /-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::settle]: loop 0:
     Source: 'codec/src/layout.rs' -/
@@ -11341,20 +11045,19 @@ def layout.choice_show
     Source: 'codec/src/layout.rs'
     Visibility: public -/
 def layout.most_in (width : Std.U32) : Result Std.U64 := do
-  let o ← core.num.U64.checked_shl 1#u64 width
-  match o with
-  | none => ok core.num.U64.MAX
-  | some above => ok (core.num.U64.wrapping_sub above 1#u64)
+  if width < 64#u32
+  then let i ← 1#u64 <<< width
+       ok (core.num.U64.wrapping_sub i 1#u64)
+  else ok core.num.U64.MAX
 
 /-- [fictionet_codec::layout::bits_of]:
     Source: 'codec/src/layout.rs'
     Visibility: public -/
 def layout.bits_of
   (number : Std.U64) (below : Std.U32) (width : Std.U32) : Result Std.U64 := do
-  let o ← core.num.U64.checked_shr number below
-  let field ← match o with
-                | none => ok 0#u64
-                | some field1 => ok field1
+  let field ← if below < 64#u32
+                then number >>> below
+                else ok 0#u64
   let i ← layout.most_in width
   ok (field &&& i)
 
@@ -11362,10 +11065,9 @@ def layout.bits_of
     Source: 'codec/src/layout.rs'
     Visibility: public -/
 def layout.bits_at (field : Std.U64) (below : Std.U32) : Result Std.U64 := do
-  let o ← core.num.U64.checked_shl field below
-  match o with
-  | none => ok 0#u64
-  | some placed => ok placed
+  if below < 64#u32
+  then field <<< below
+  else ok 0#u64
 
 /-- [fictionet_codec::leb128::Leb128Error]
     Source: 'codec/src/leb128.rs'
@@ -12244,12 +11946,13 @@ def parse.Le.Insts.Fictionet_codecParseEndian.push
   (so_far : Std.U64) («have» : Std.U32) (byte : Std.U8) :
   Result Std.U64
   := do
-  let i ← lift (core.convert.num.FromU64U8.from byte)
-  let i1 ← core.num.U32.saturating_mul «have» 8#u32
-  let o ← core.num.U64.checked_shl i i1
-  match o with
-  | none => ok so_far
-  | some placed => ok (so_far ||| placed)
+  if «have» < 8#u32
+  then
+    let i ← lift (core.convert.num.FromU64U8.from byte)
+    let i1 ← «have» * 8#u32
+    let i2 ← i <<< i1
+    ok (so_far ||| i2)
+  else ok so_far
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Le}]
     Source: 'codec/src/parse.rs' -/
@@ -13459,10 +13162,10 @@ def parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next
       let (o, t) ←
         ParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
           self.first
-      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        match val with
+      match o with
+      | none => ok (none, { self with first := t })
+      | some r =>
+        match r with
         | core.result.Result.Ok fed =>
           let b ← parse.Fed.is_last fed
           let t1 ← parse.Fed.found fed
@@ -13471,13 +13174,6 @@ def parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next
         | core.result.Result.Err error =>
           ok (some (core.result.Result.Err (parse.SeqError.First error)),
             { self with first := t, given := true })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o1 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            (core.result.Result (parse.Fed (parse.Part Clause0_Out
-            Clause1_Out)) (parse.SeqError Clause0_Error Clause1_Error))
-            residual
-        ok (o1, { self with first := t })
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Part<Clause0_Out, Clause1_Out>>, fictionet_codec::parse::SeqError<Clause0_Error, Clause1_Error>>> for fictionet_codec::parse::Seq<A, B>}]
     Source: 'codec/src/parse.rs' -/
@@ -14015,10 +13711,10 @@ def parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next
       let (o, t) ←
         ParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
           self.part
-      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        match val with
+      match o with
+      | none => ok (none, { self with part := t })
+      | some r =>
+        match r with
         | core.result.Result.Ok fed =>
           let b ← parse.Fed.is_last fed
           let (t1, i) ←
@@ -14035,12 +13731,6 @@ def parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next
         | core.result.Result.Err error =>
           ok (some (core.result.Result.Err (parse.RepeatError.Item error)),
             { self with part := t, given := true })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o1 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            (core.result.Result (parse.Fed (parse.Item Clause0_Out))
-            (parse.RepeatError Clause0_Error)) residual
-        ok (o1, { self with part := t })
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Item<Clause0_Out>>, fictionet_codec::parse::RepeatError<Clause0_Error>>> for fictionet_codec::parse::Repeat<P>}]
     Source: 'codec/src/parse.rs' -/
