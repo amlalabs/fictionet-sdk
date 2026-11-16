@@ -1,0 +1,27 @@
+# Async Rust inside a world: a host's tasks, clock and sockets as one state
+# machine over the TCP and UDP engines. The sockets implement tokio's I/O
+# traits. No tokio runtime is used, so nothing here reads a thread-local or
+# the real clock.
+[package]
+name = "fictionet-tokio"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Tokio-shaped sockets, timers and tasks that run inside a Fictionet world."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+fictionet-core = { path = "../core" }
+fictionet-engines = { path = "../engines" }
+tokio = { version = "1", default-features = false }
+
+[dev-dependencies]
+smoltcp = { path = "../smoltcp" }
+tokio = { version = "1", default-features = false, features = ["io-util", "macros", "rt", "time"] }
+hyper = { version = "1", default-features = false, features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+http-body-util = "0.1"
