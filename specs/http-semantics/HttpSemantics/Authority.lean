@@ -115,9 +115,15 @@ structure TargetControl where
   deriving DecidableEq, Repr
 /-- RFC 9113 section 8.3.1; RFC 9114 section 4.3.1: required target path spelling. -/
 def targetPath (target : TargetControl) : Bytes :=
-  if target.pathQuery.isEmpty && httpScheme target.scheme then
-    if target.method == ascii "OPTIONS" then ascii "*" else ascii "/"
+  if (splitFirst (Wire.byte 63) target.pathQuery).1.isEmpty && httpScheme target.scheme then
+    if target.method == ascii "OPTIONS" then ascii "*" else ascii "/" ++ target.pathQuery
   else target.pathQuery
+/-- RFC 9114 section 4.3.1: absence of authority in the actual target URI,
+including schemes with optional authority, forbids both authority fields. The
+presence of Host alone does not imply that the target URI lacked authority. -/
+def TargetAuthorityOmitted (v : Version) (original : Option Bytes) (fs : List Field) : Prop :=
+  v = .http3 → original = none →
+    evaluatedValues fs (ascii ":authority") = [] ∧ evaluatedValues fs (ascii "host") = []
 /-- RFC 9113 section 8.3.1; RFC 9114 sections 4.3.1 and 4.4: control fields
 are generated from source control data, never invented from a competing Host.
 HTTP/3 direct authority use is SHOULD, and remains a choice. For HTTP/2, a Host
@@ -141,6 +147,7 @@ def RequestControlSent (v : Version) (otherMandatory : Bytes → Bool)
       evaluatedValues fs (ascii ":authority") = []) ∧
     (v = .http3 → target.source ≠ .http1MethodSpecific →
       ∀ a ∈ evaluatedValues fs (ascii ":authority"), target.authority = some a) ∧
+    TargetAuthorityOmitted v target.authority fs ∧
     (evaluatedValues fs (ascii ":authority") = [] →
       evaluatedValues fs (ascii "host") = target.authority.toList)) ∧
   (v = .http2 → ∀ a ∈ evaluatedValues fs (ascii ":authority"),
