@@ -35,8 +35,9 @@ The formats a Fictionet TLS or SSH stack reads and writes for its keys:
    RSASSA-PSS-params; TLS 1.3 signs with such keys, RFC 8446 Section 4.2.3
    rsa_pss_pss_*); id-ecPublicKey, id-ecDH and id-ecMQV on the
    named curves secp256r1, secp384r1 and secp521r1; id-X25519, id-X448,
-   id-Ed25519 and id-Ed448. Any other algorithm is decoded as opaque key
-   material or rejected (both are allowed, see `OakMay`).
+   id-Ed25519 and id-Ed448. Any other algorithm, and an EC algorithm on
+   any other named curve, is decoded as opaque key material or rejected
+   (both are allowed, see `OakMay`).
 2. AsymmetricKeyPackage.
 3. EncryptedPrivateKeyInfo (the outer syntax; see what is left out below).
 4. ECPrivateKey on its own (RFC 5915 Section 4, the ".der" storage format)
@@ -81,9 +82,14 @@ those sets; it may pick any of them when several rules are broken.
   secp256k1, explicit curve parameters). Reason: a stock TLS 1.3 or SSH
   client or server does not use them; RFC 5480 forbids explicit curve
   parameters (implicitCurve and specifiedCurve MUST NOT be used), which the
-  spec does state (`.algorithmParameters`). A decoder must reject such keys
-  or return them as opaque material (`KeyMaterial.other`) where the RFC
-  allows an unknown algorithm.
+  spec does state (`.algorithmParameters`). RFC 5480 Section 2.1.1 allows
+  any namedCurve OID and puts no receiver rule on unlisted curves, and
+  RFC 5958 leaves PrivateKeyAlgorithms open, so a decoder may reject a key
+  on another named curve or another algorithm (`.unsupportedCurve`,
+  `.unsupportedAlgorithm`, both MAY) or return it as opaque material
+  (`KeyMaterial.other`; a stand-alone ECPrivateKey with no curve,
+  `EcKeyValue.curve = none`). The ECPrivateKey rules that do not depend
+  on the curve (RFC 5915 Section 3) still hold for such keys.
 * The other RFC 8017 Appendix A.2 identifiers used as key algorithms:
   id-RSAES-OAEP and the PKCS #1 v1.5 signature OIDs (md2WithRSAEncryption
   to sha512-256WithRSAEncryption). Reason: RFC 8017 A.2 defines them as
@@ -403,10 +409,10 @@ which value they carry. Tags follow the modules: RFC 5958 Appendix A is
 `DEFINITIONS IMPLICIT TAGS`, so `[0] Attributes` is a constructed `[0]` whose
 contents are the SET OF components, and `[1] PublicKey` is a BIT STRING
 encoding with tag `[1]` (the RFC 8410 Section 10.3 example shows `81 21 00
-...`). RFC 5915 gives no module; its structure comes from SEC 1, whose module
-uses explicit tags, and `[0] ECParameters` is a CHOICE and so always
-explicit (X.680 31.2.7); `[0]` and `[1]` in ECPrivateKey therefore wrap a
-complete inner encoding. -/
+...`). RFC 5915 Appendix A is `DEFINITIONS EXPLICIT TAGS` (module
+`id-mod-ecprivateKey(65)`, importing ECParameters and NamedCurve from
+RFC 5912 PKIXAlgs-2009), so `[0]` and `[1]` in ECPrivateKey wrap a complete
+inner encoding. -/
 
 /-- RFC 5911 (`Attribute{}` imported by RFC 5958 Appendix A):
 `SEQUENCE { attrType OBJECT IDENTIFIER, attrValues SET OF ... }`. The values
@@ -681,6 +687,18 @@ def curveOfParams : Option Tlv → Option Curve
   | some (.prim .universal 6 b) => allCurves.find? (fun c => c.oid.content == b)
   | _ => none
 
+/-- ECParameters that are a namedCurve OID (RFC 5480 Section 2.1.1) naming a
+curve outside the scope. -/
+def OtherNamedCurve (params : Option Tlv) : Prop :=
+  ∃ p o, params = some p ∧ OidTlv p o ∧ ∀ c : Curve, o ≠ c.oid
+
+/-- ECParameters that are a namedCurve OID, any curve. -/
+def NamedCurveParams (params : Option Tlv) : Prop := ∃ p o, params = some p ∧ OidTlv p o
+
+/-- Two ECParameters that name different curves. -/
+def NamedCurvesDiffer (a b : Option Tlv) : Prop :=
+  ∃ p q o o', a = some p ∧ b = some q ∧ OidTlv p o ∧ OidTlv q o' ∧ o ≠ o'
+
 /-- The four algorithms of RFC 8410. -/
 inductive CurveAlg
   | x25519
@@ -763,7 +781,8 @@ inductive Error
   ("Allows for future expansion"), so a receiver may reject or accept; a
   generator of this version must not produce it. -/
   | unsupportedDigest
-  /-- A named curve outside the scope. -/
+  /-- A named curve outside the scope (MAY reject: RFC 5480 Section 2.1.1
+  allows any namedCurve OID). -/
   | unsupportedCurve
   /-- ECPrivateKey without parameters (RFC 5915 Section 3). -/
   | missingParameters
@@ -939,15 +958,16 @@ def AlgMust (r : Rules) (a : AlgId) : Error → Prop
       -- RFC 8410 Section 3: "For all of the OIDs, the parameters MUST be absent."
       | .curve _ => a.parameters ≠ none
       | .unknown => False
-  | .unsupportedCurve =>
-      (∃ x, classify a.algorithm = .ec x) ∧
-      ∃ p o, a.parameters = some p ∧ OidTlv p o ∧ ∀ c : Curve, o ≠ c.oid
   | _ => False
 
 /-- RFC 5958 Appendix A: PrivateKeyAlgorithms is an open set ("for local
-profiles"); a decoder may reject an algorithm it does not support. -/
+profiles"); a decoder may reject an algorithm it does not support. RFC 5480
+Section 2.1.1: namedCurve is any OBJECT IDENTIFIER and Section 2.1.1.1 lists
+more curves than the scope, with no receiver rule on unlisted ones; a decoder
+may reject a curve it does not support. -/
 def AlgMay (r : Rules) (a : AlgId) : Error → Prop
   | .unsupportedAlgorithm => classify a.algorithm = .unknown
+  | .unsupportedCurve => (∃ x, classify a.algorithm = .ec x) ∧ OtherNamedCurve a.parameters
   | .unsupportedDigest =>
       classify a.algorithm = .rsaPss ∧
       ∃ p pp, a.parameters = some p ∧ PssParamsTlv r p pp ∧ PssMay pp .unsupportedDigest
@@ -988,21 +1008,22 @@ def EcPublicMay (km : KeyMath) (curve : Option Curve) (priv : Bytes) (bits : Lis
 
 /-! ### ECPrivateKey (RFC 5915 Section 3) -/
 
-/-- Where an ECPrivateKey is read: on its own, or inside PrivateKeyInfo whose
-privateKeyAlgorithm names the curve (if one in scope). -/
+/-- Where an ECPrivateKey is read: on its own, or inside PrivateKeyInfo with
+the privateKeyAlgorithm parameters (the ECParameters there, if any). -/
 inductive EcCtx
   | standalone
-  | inPkcs8 (outer : Option Curve)
-  deriving DecidableEq
+  | inPkcs8 (outer : Option Tlv)
 
-/-- The curve of the key: its own parameters, else the privateKeyAlgorithm's. -/
-def ecKeyCurve (ctx : EcCtx) (k : EcPrivateKey) : Option Curve :=
-  match k.parameters with
-  | some p => curveOfParams (some p)
-  | none =>
-      match ctx with
-      | .inPkcs8 o => o
-      | .standalone => none
+/-- The ECParameters that name the key's curve: its own, else the
+privateKeyAlgorithm's. -/
+def ecKeyParams (ctx : EcCtx) (k : EcPrivateKey) : Option Tlv :=
+  match k.parameters, ctx with
+  | some p, _ => some p
+  | none, .inPkcs8 o => o
+  | none, .standalone => none
+
+/-- The curve of the key, if it is one in scope. -/
+def ecKeyCurve (ctx : EcCtx) (k : EcPrivateKey) : Option Curve := curveOfParams (ecKeyParams ctx k)
 
 def EcKeyMust (ctx : EcCtx) (k : EcPrivateKey) : Error → Prop
   -- "version ... SHALL be set to ecPrivkeyVer1 ... one (1)"; the type is
@@ -1010,15 +1031,14 @@ def EcKeyMust (ctx : EcCtx) (k : EcPrivateKey) : Error → Prop
   | .unsupportedVersion => k.version ≠ 1
   -- "only the namedCurve CHOICE is permitted".
   | .algorithmParameters => ∃ p, k.parameters = some p ∧ ¬ ∃ o, OidTlv p o
-  | .unsupportedCurve => ∃ p o, k.parameters = some p ∧ OidTlv p o ∧ ∀ c : Curve, o ≠ c.oid
   -- "implementations that conform to this document MUST always include the
-  -- parameters field". Without them and without a curve from the
+  -- parameters field". Without them and without a named curve from the
   -- privateKeyAlgorithm the key has no curve.
-  | .missingParameters => k.parameters = none ∧ (ctx = .standalone ∨ ctx = .inPkcs8 none)
+  | .missingParameters =>
+      k.parameters = none ∧ (ctx = .standalone ∨ ∃ o, ctx = .inPkcs8 o ∧ ¬ NamedCurveParams o)
   -- The parameters are "the elliptic curve domain parameters associated to the
   -- private key"; two different curves for one key cannot both be.
-  | .curveMismatch =>
-      ∃ c c', ctx = .inPkcs8 (some c') ∧ curveOfParams k.parameters = some c ∧ c ≠ c'
+  | .curveMismatch => ∃ o, ctx = .inPkcs8 o ∧ NamedCurvesDiffer k.parameters o
   -- privateKey "is an octet string of length ceiling (log2(n)/8)".
   | .privateKeyLength => ∃ c, ecKeyCurve ctx k = some c ∧ k.privateKey.length ≠ c.privateKeyLength
   | e => ∃ bits, k.publicKey = some bits ∧ EcPublicMust (ecKeyCurve ctx k) bits e
@@ -1027,7 +1047,11 @@ def EcKeyMay (km : KeyMath) (ctx : EcCtx) (k : EcPrivateKey) : Error → Prop
   -- Inside PrivateKeyInfo the curve is known from privateKeyAlgorithm; the
   -- ASN.1 marks parameters OPTIONAL and the MUST binds the generator, so a
   -- receiver may accept or reject.
-  | .missingParameters => k.parameters = none ∧ ∃ c, ctx = .inPkcs8 (some c)
+  | .missingParameters => k.parameters = none ∧ ∃ o, ctx = .inPkcs8 o ∧ NamedCurveParams o
+  -- RFC 5915 Section 3 takes ECParameters from RFC 5480, whose namedCurve is
+  -- any OBJECT IDENTIFIER (Section 2.1.1); a decoder may reject a curve it
+  -- does not support.
+  | .unsupportedCurve => OtherNamedCurve (ecKeyParams ctx k)
   -- The private key is an integer in [1, n - 1] (SEC 1 3.2.1), here as the
   -- I2OSP octets (RFC 5915 Section 3).
   | .invalidKey =>
@@ -1110,7 +1134,7 @@ def OakMust (r : Rules) (k : RawOak) (e : Error) : Prop :=
       (e = .publicKeyFormat ∧ ∃ bits, k.publicKey = some bits ∧ ¬ ∃ pk, RsaPubOfBits bits pk)
   | .ec _ =>
       -- privateKey holds an ECPrivateKey (RFC 5915 Section 1 b).
-      LayerMust .ber (EcPrivateKeyTlv .ber) (EcKeyMust (.inPkcs8 (oakOuterCurve k))) k.privateKey e ∨
+      LayerMust .ber (EcPrivateKeyTlv .ber) (EcKeyMust (.inPkcs8 k.privateKeyAlgorithm.parameters)) k.privateKey e ∨
       (∃ bits, k.publicKey = some bits ∧ EcPublicMust (oakOuterCurve k) bits e)
   | .curve a =>
       -- privateKey holds the octets of a CurvePrivateKey (RFC 8410 Section 7).
@@ -1137,7 +1161,7 @@ def OakMay (km : KeyMath) (r : Rules) (k : RawOak) (e : Error) : Prop :=
         Encodes .ber t k.privateKey ∧ RsaPrivateKeyTlv t rk ∧
         (pk.modulus ≠ rk.modulus ∨ pk.publicExponent ≠ rk.publicExponent))
   | .ec _ =>
-      LayerMay .ber (EcPrivateKeyTlv .ber) (EcKeyMay km (.inPkcs8 (oakOuterCurve k))) k.privateKey e ∨
+      LayerMay .ber (EcPrivateKeyTlv .ber) (EcKeyMay km (.inPkcs8 k.privateKeyAlgorithm.parameters)) k.privateKey e ∨
       ((e = .tlv ∨ e = .asn1) ∧ (∃ t ek, Encodes .ber t k.privateKey ∧ EcPrivateKeyTlv .ber t ek) ∧
         ¬ EcInnerDer k.privateKey) ∨
       (∃ bits t ek, k.publicKey = some bits ∧ Encodes .ber t k.privateKey ∧ EcPrivateKeyTlv .ber t ek ∧
@@ -1164,7 +1188,8 @@ inductive KeyMaterial
   /-- An RFC 8410 algorithm: the CurvePrivateKey octets (the private key), and
   the publicKey octets when present. -/
   | curve (alg : CurveAlg) (privateKey : Bytes) (publicKey : Option Bytes)
-  /-- An algorithm outside the scope, accepted as opaque octets. -/
+  /-- An algorithm outside the scope, or an EC algorithm on a named curve
+  outside the scope, accepted as opaque octets. -/
   | other
 
 /-- The publicKey field read as an RSAPublicKey. -/
@@ -1191,7 +1216,10 @@ def MaterialOf (r : Rules) (k : RawOak) : KeyMaterial → Prop
       classify k.privateKeyAlgorithm.algorithm = .curve a ∧
       (∃ t, Encodes .ber t k.privateKey ∧ OctetStr .ber .universal 4 t priv) ∧
       pub = k.publicKey.map bitsToBytes
-  | .other => classify k.privateKeyAlgorithm.algorithm = .unknown
+  | .other =>
+      classify k.privateKeyAlgorithm.algorithm = .unknown ∨
+      ((∃ x, classify k.privateKeyAlgorithm.algorithm = .ec x) ∧
+        OtherNamedCurve k.privateKeyAlgorithm.parameters)
 
 /-- A OneAsymmetricKey: its fields and the key they carry. -/
 structure OneAsymmetricKey where
@@ -1245,7 +1273,8 @@ structure Format.Decoder {V : Type} (F : Format V) (r : Rules) (dec : Bytes → 
   complete : ∀ b v, F.Valid r b v → ∃ v', dec b = .ok v' ∧ F.equiv v' v
 
 /-- MAY rejections a generator is free to trigger: an algorithm outside the
-scope, the compressed point form (RFC 5480 2.2 allows it), and an inner
+scope, a named curve outside the scope (RFC 5480 2.1.1 allows any
+namedCurve), the compressed point form (RFC 5480 2.2 allows it), and an inner
 ECPrivateKey in BER that is not DER (RFC 5915 Section 4 makes DER a SHOULD;
 `.tlv` and `.asn1` are MAY codes only through that rule). All others mark
 output the RFCs forbid: a missing ECPrivateKey parameters field (RFC 5915
@@ -1256,6 +1285,7 @@ RSASSA-PSS hash or mask generation function outside the sets this version
 of RFC 8017 lists (A.2.1, A.2.3: "SHALL be"). -/
 def generatorMayTrigger : Error → Prop
   | .unsupportedAlgorithm => True
+  | .unsupportedCurve => True
   | .unsupportedPointFormat => True
   | .tlv => True
   | .asn1 => True
@@ -1308,14 +1338,16 @@ def EncryptedHolds (km : KeyMath) (dec : Decryption) (v : EncryptedPrivateKeyInf
   ∃ pt, dec.decrypt v.encryptionAlgorithm v.encryptedData = some pt ∧
     (oneAsymmetricKey km).Acceptable .ber pt k
 
-/-- ECPrivateKey on its own (RFC 5915 Sections 3 and 4) with its curve. -/
+/-- ECPrivateKey on its own (RFC 5915 Sections 3 and 4) with its curve:
+`none` when the key names a curve outside the scope (accepted without
+interpreting the key, see the header). -/
 structure EcKeyValue where
   key : EcPrivateKey
-  curve : Curve
+  curve : Option Curve
 
 def ecPrivateKey (km : KeyMath) : Format EcKeyValue where
   denotes r b v := ∃ t, Encodes r t b ∧ EcPrivateKeyTlv r t v.key ∧
-    ecKeyCurve .standalone v.key = some v.curve
+    ecKeyCurve .standalone v.key = v.curve
   must r b e := LayerMust r (EcPrivateKeyTlv r) (EcKeyMust .standalone) b e
   may r b e := LayerMay r (EcPrivateKeyTlv r) (EcKeyMay km .standalone) b e
   equiv a b := a.key = b.key ∧ a.curve = b.curve
@@ -1344,16 +1376,40 @@ the RSA contents "are a BER encoding"). -/
 def Pkcs8MediaType (km : KeyMath) (v : OneAsymmetricKey) (b : Bytes) : Prop :=
   (oneAsymmetricKey km).Generated .der v b
 
+/-- RFC 8017 Appendix C: "When id-sha1, id-sha224, id-sha256, id-sha384,
+id-sha512, id-sha512-224, and id-sha512-256 are used in an
+AlgorithmIdentifier, the parameters (which are optional) SHOULD be omitted"
+(B.1: "should generally be omitted"). -/
+def HashParamsRecommended (h : AlgId) : Prop := digestOf h ≠ none → h.parameters = none
+
+/-- The SHOULD and RECOMMENDED rules for RSASSA-PSS-params written under DER:
+hashAlgorithm and the HashAlgorithm inside the id-mgf1 parameters without
+parameters (RFC 8017 Appendix C and B.1, as `HashParamsRecommended`); and
+RFC 8017 A.2.3: "For MGF1 ... it is RECOMMENDED that the underlying hash
+function be the same as the one identified by hashAlgorithm". Under DER a
+component equal to its DEFAULT is not written (X.690 11.5), so the defaults
+`sha1` and `mgf1SHA1` (whose hash carries NULL parameters, A.2.1) never
+appear in the output and are exempt from the parameters rule. -/
+def PssRecommended (p : PssParams) : Prop :=
+  (p.hashAlgorithm = sha1Default ∨ HashParamsRecommended p.hashAlgorithm) ∧
+  (p.maskGenAlgorithm = mgf1Sha1Default ∨
+    ∀ h, Mgf1HashOf p.maskGenAlgorithm h → HashParamsRecommended h) ∧
+  (p.maskGenAlgorithm.algorithm = oidMgf1 →
+    ∀ h, Mgf1HashOf p.maskGenAlgorithm h → h.algorithm = p.hashAlgorithm.algorithm)
+
 /-- The SHOULD rules for a generator of OneAsymmetricKey: DER (RFC 5958
 Section 2); version v1 when publicKey is absent (Section 2, "version is set
-to v1"; Appendix A, "else the version should be v1"); and for an EC key, the
-ECPrivateKey publicKey field (RFC 5915 Section 3, "SHOULD always include")
-and DER for the inner ECPrivateKey (RFC 5915 Section 4, "generators SHOULD
-use Distinguished Encoding Rules (DER)"). -/
+to v1"; Appendix A, "else the version should be v1"); for an EC key (any
+named curve), the ECPrivateKey publicKey field (RFC 5915 Section 3, "SHOULD
+always include") and DER for the inner ECPrivateKey (RFC 5915 Section 4,
+"generators SHOULD use Distinguished Encoding Rules (DER)"); and for an
+id-RSASSA-PSS key, `PssRecommended` on its parameters. -/
 def OakRecommended (r : Rules) (v : OneAsymmetricKey) : Prop :=
   r = .der ∧ (v.raw.publicKey = none → v.raw.version = 0) ∧
-  ∀ alg c key, v.material = .ec alg c key →
-    key.publicKey ≠ none ∧ ∃ t, Encodes .der t v.raw.privateKey ∧ EcPrivateKeyTlv .der t key
+  ((∃ x, classify v.raw.privateKeyAlgorithm.algorithm = .ec x) →
+    ∃ t key, Encodes .der t v.raw.privateKey ∧ EcPrivateKeyTlv .der t key ∧
+      key.publicKey ≠ none) ∧
+  ∀ params key pub, v.material = .rsaPss params key pub → PssRecommended params
 
 /-- RFC 5915 Sections 3 and 4 for a stand-alone ECPrivateKey. -/
 def EcRecommended (r : Rules) (v : EcKeyValue) : Prop :=
