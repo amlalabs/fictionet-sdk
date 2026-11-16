@@ -1,4 +1,5 @@
 import CodecMeaning.Counted
+import CodecMeaning.Record
 import Proofs
 
 /-! # `ListOf`: one value after another
@@ -33,23 +34,9 @@ def Verdict.Flat {α ε : Type} : Verdict α ε → Prop
   | .more .. => False
   | _ => True
 
-/-- A verdict on the bytes after the first `k`, as a verdict on all of
-them. -/
-def Verdict.after {α ε : Type} (k : Nat) : Verdict α ε → Verdict α ε
-  | .last v n => .last v (k + n)
-  | .refuse e n => .refuse e (k + n)
-  | v => v
-
 theorem uintOf_usize (u : Usize) : uintOf .Usize u.val = u := by
   cases u with
   | mk bv => simp [uintOf, UScalar.val]
-
-theorem usize_add_one_none (n : Usize) (h : n.val = Usize.max) :
-    Usize.checked_add n 1#usize = none := by
-  have hs := Usize.checked_add_bv_spec n 1#usize
-  cases he : Usize.checked_add n 1#usize with
-  | none => rfl
-  | some m => rw [he] at hs; scalar_tac
 
 section Verdicts
 
@@ -93,7 +80,7 @@ def listGo (D : Bytes → Verdict V C) (into : C → E) (flaw : error.Flaw → E
       if k = 0 then .refuse (flaw .Empty) 0
       else if Usize.max < used + k then .refuse (flaw .Long) (Usize.max + 1 - used)
       else if k ≤ rest.length then
-        (listGo D into flaw cnt (done + 1) (used + k) (rest.drop k)).after k
+        after k (listGo D into flaw cnt (done + 1) (used + k) (rest.drop k))
       -- Not reached: a verdict's bytes are bytes of its input.
       else .refuse (flaw .Empty) 0
     | .refuse e k =>
@@ -137,7 +124,7 @@ theorem listGo_flat {T V C E : Type} (D : Bytes → Verdict V C) (into : C → E
                 (done + 1) (used + k)
               revert this
               cases listGo D into flaw cnt (done + 1) (used + k) (rest.drop k) <;>
-                simp [Verdict.after, Verdict.Flat]
+                simp [after, Verdict.Flat]
             · trivial
       · split <;> trivial
       · split <;> trivial
@@ -221,30 +208,6 @@ theorem feed_prefix (s t : P) (l : Bytes) (k : Nat)
       simp only [List.length_append] at hlen
       have : r.length ≠ 0 := by simpa using hr
       omega
-
-/-- A verdict on the bytes after a first piece the parser takes whole,
-shifted to a verdict on all of them. -/
-theorem meets_after (s s1 : P) (l : Bytes) (k : Nat) (hk : k ≤ l.length)
-    (hf : m.feed s (l.take k) = (s1, [])) (v : Verdict α ε) (hv : v.Flat)
-    (h : m.MeetsAt s1 (l.drop k) v) : m.MeetsAt s l (v.after k) := by
-  have hfeed : m.feed s l = m.feed s1 (l.drop k) := by
-    conv_lhs => rw [← List.take_append_drop k l]
-    exact feed_append m.full m.byte s s1 _ _ hf
-  cases v with
-  | last v n =>
-    obtain ⟨hn, t1, t2, h1, h2, h3⟩ := h
-    simp only [List.length_drop] at hn
-    refine ⟨by omega, t1, t2, ?_, h2, h3⟩
-    rw [hfeed, h1, List.drop_drop, Nat.add_comm]
-  | refuse e n =>
-    obtain ⟨hn, t1, t2, h1, h2, h3⟩ := h
-    simp only [List.length_drop] at hn
-    refine ⟨by omega, t1, t2, ?_, h2, h3⟩
-    rw [hfeed, h1, List.drop_drop, Nat.add_comm]
-  | short e =>
-    obtain ⟨t1, h1, h2⟩ := h
-    exact ⟨t1, by rw [hfeed, h1], h2⟩
-  | more => exact hv.elim
 
 end Feed
 
@@ -886,8 +849,10 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).ReadsFrom s
     have hfeedB : (LM).feed (bnd s0 cnt done used) (rest.take k) = (P, []) := by
       rw [htk, Parser.feed, feed_append _ _ _ S1 _ _ hL1]
       simp [CodecInputProofs.feed, hfS1, hbyteP]
+    have hflatV := listGo_flat (T := T) D into flaw (cnt.map (·.val)) _ (rest.drop k) rfl d.val
+      u.val
     have := meets_after (LM) _ P rest k hkl hfeedB _
-      (listGo_flat D into flaw _ _ _ rfl _ _) hmP
+      (fun v k' r h => by rw [h] at hflatV; exact hflatV) hmP
     rwa [hdv, hu'] at this
   | refuse e k =>
     rw [hD] at hm
