@@ -1,230 +1,57 @@
 //! Bounded UDP address authority and single-lookup resolver.
 //! The world supplies clocks, routing, unpredictable IDs and ports.
 //! Authority decisions arrive as commands for retained, expiring questions.
+//!
+//! This file is the two engines over read messages. It holds no bytes and
+//! calls no parser. `dns/wire.rs` reads and writes the UDP payloads.
 
 mod state;
+pub use crate::dns_wire::Datagram;
 pub use state::{
     Address, AuthorityCommand, AuthorityEvent, Endpoint, Failure, Name, Query, Resolution,
     ResolverCommand, ResolverEvent,
 };
-use state::{Reply, Slot, State};
+use state::{Reply, Signal, Slot, State};
 
-use fictionet_codec::{Emit, Layout, Parse, parse::Span};
-use fictionet_core::{Piece, SM, Source, Time};
-use fictionet_protocols::dns_message::{self as wire, Event as WireEvent, Section};
+use crate::shape::{Gives, Takes, Timed, drive, each, earliest, offer, sweep};
+use fictionet_core::{SM, Source, Time};
 
-/// One UDP payload and its transport endpoints.
-pub enum Datagram<B> {
-    Packet {
+#[cfg(test)]
+use crate::dns_wire::{encode, parse};
+#[cfg(test)]
+use fictionet_core::Piece;
+
+/// The parts of a message these engines use, after syntax.
+#[derive(Clone, Copy)]
+pub(crate) struct Message {
+    pub id: u16,
+    pub flags: u16,
+    pub name: Name,
+    pub kind: u16,
+    pub address: Option<Address>,
+}
+
+/// One arrival from the transport, after syntax.
+pub(crate) enum Heard {
+    Message {
         source: Endpoint,
         destination: Endpoint,
-        bytes: Piece<B>,
+        message: Message,
     },
+    /// A payload that is not a message these engines read.
+    Junk,
 }
 
-impl Name {
-    /// Accepts an uncompressed wire name, including its terminating root.
-    pub fn new(bytes: &[u8]) -> Result<Self, Failure> {
-        if bytes.len() > 255 {
-            return Err(Failure::Name);
-        }
-        Self::read(
-            wire::Name {
-                wire: Span {
-                    start: 0,
-                    end: bytes.len(),
-                },
-            },
-            bytes,
-        )
-    }
-
-    fn read(name: wire::Name, bytes: &[u8]) -> Result<Self, Failure> {
-        let labels = match name.labels(bytes) {
-            Ok(labels) => labels,
-            Err(_) => return Err(Failure::Name),
-        };
-        let mut result = Self {
-            bytes: [0; 255],
-            len: 0,
-        };
-        let mut valid = true;
-        for label in labels {
-            if let (Some(slot), Ok(length)) =
-                (result.bytes.get_mut(result.len), u8::try_from(label.len()))
-            {
-                *slot = length;
-            } else {
-                valid = false;
-            }
-            result.len = result.len.saturating_add(1);
-            for byte in label {
-                if let Some(slot) = result.bytes.get_mut(result.len) {
-                    *slot = byte.to_ascii_lowercase();
-                } else {
-                    valid = false;
-                }
-                result.len = result.len.saturating_add(1);
-            }
-        }
-        result.len = result.len.saturating_add(1);
-        if valid && result.len <= 255 {
-            Ok(result)
-        } else {
-            Err(Failure::Name)
-        }
-    }
-
-    pub fn as_wire(&self) -> &[u8] {
-        match self.bytes.get(..self.len) {
-            Some(bytes) => bytes,
-            None => &[],
-        }
-    }
-}
-
-struct Message {
-    id: u16,
-    flags: u16,
-    name: Name,
-    kind: u16,
-    address: Option<Address>,
-}
-
-fn parse<B: AsRef<[u8]>>(mut piece: Piece<B>) -> Result<Message, Failure> {
-    if piece.start() != 0 || piece.len() > 512 {
-        return Err(Failure::Message);
-    }
-    let mut parser = wire::Message::parser();
-    let mut header = None;
-    let mut question = None;
-    let mut address = None;
-    let mut complete = false;
-    let mut valid = true;
-    let mut running = true;
-    while running {
-        parser.step(Time(0), &mut piece);
-        match parser.next() {
-            Some(Ok(event)) => {
-                complete = event.is_last();
-                let bytes = piece.buffer().as_ref();
-                match event.found() {
-                    WireEvent::Header(value) => {
-                        valid = value.questions == 1 && value.flags & 0x7800 == 0;
-                        header = Some(value);
-                    }
-                    WireEvent::Question(value) => match Name::read(value.name, bytes) {
-                        Ok(name) if value.class == 1 => question = Some((name, value.kind)),
-                        _ => valid = false,
-                    },
-                    WireEvent::Record(Section::Answer, value) => {
-                        if let (Some((name, kind)), Ok(owner)) =
-                            (question, Name::read(value.name, bytes))
-                            && owner == name
-                            && value.kind == kind
-                            && value.class == 1
-                        {
-                            let data = value.data.of(bytes);
-                            match (kind, data) {
-                                (1, Some(data)) => {
-                                    if let Ok(value) = <[u8; 4]>::try_from(data) {
-                                        address = Some(Address::V4(value));
-                                    }
-                                }
-                                (28, Some(data)) => {
-                                    if let Ok(value) = <[u8; 16]>::try_from(data) {
-                                        address = Some(Address::V6(value));
-                                    }
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-                running = valid && !complete;
-            }
-            _ => {
-                valid = false;
-                running = false;
-            }
-        }
-    }
-    if !valid || !complete || !piece.is_empty() || parser.end().is_err() {
-        return Err(Failure::Message);
-    }
-    match (header, question) {
-        (Some(header), Some((name, kind))) => Ok(Message {
-            id: header.id,
-            flags: header.flags,
-            name,
-            kind,
-            address,
-        }),
-        _ => Err(Failure::Message),
-    }
-}
-
-fn write(out: &mut [u8], at: usize, bytes: &[u8]) -> Result<usize, Failure> {
-    let end = at.checked_add(bytes.len()).ok_or(Failure::Message)?;
-    let room = out.get_mut(at..end).ok_or(Failure::Message)?;
-    room.copy_from_slice(bytes);
-    Ok(end)
-}
-
-fn encode(
-    source: Endpoint,
-    destination: Endpoint,
-    message: Message,
-    ttl: u32,
-) -> Result<Datagram<[u8; 512]>, Failure> {
-    let mut bytes = [0; 512];
-    let header = wire::Header {
-        id: message.id,
-        flags: message.flags,
-        questions: 1,
-        answers: u16::from(message.address.is_some()),
-        authorities: 0,
-        additionals: 0,
-    };
-    let mut emitter = match wire::Header::emitter(&header, &[]) {
-        Ok(emitter) => emitter,
-        Err(_) => return Err(Failure::Message),
-    };
-    let (mut at, done) = emitter.emit(&mut bytes);
-    if !done {
-        return Err(Failure::Message);
-    }
-    at = write(&mut bytes, at, message.name.as_wire())?;
-    at = write(&mut bytes, at, &message.kind.to_be_bytes())?;
-    at = write(&mut bytes, at, &1u16.to_be_bytes())?;
-    if let Some(address) = message.address {
-        at = write(&mut bytes, at, &[0xc0, 12])?;
-        at = write(&mut bytes, at, &address.kind().to_be_bytes())?;
-        at = write(&mut bytes, at, &1u16.to_be_bytes())?;
-        at = write(&mut bytes, at, &ttl.to_be_bytes())?;
-        let data = match &address {
-            Address::V4(data) => data.as_slice(),
-            Address::V6(data) => data.as_slice(),
-        };
-        let length = match u16::try_from(data.len()) {
-            Ok(length) => length,
-            Err(_) => return Err(Failure::Message),
-        };
-        at = write(&mut bytes, at, &length.to_be_bytes())?;
-        at = write(&mut bytes, at, data)?;
-    }
-    let mut bytes = Piece::new(bytes);
-    bytes.truncate(at);
-    Ok(Datagram::Packet {
-        source,
-        destination,
-        bytes,
-    })
+/// One message for the transport, before syntax.
+pub(crate) struct Said {
+    pub source: Endpoint,
+    pub destination: Endpoint,
+    pub message: Message,
+    pub ttl: u32,
 }
 
 /// An owned authority table. Capacity and question lifetime are explicit.
-/// Answers are encoded only when the transport pulls them.
+/// Answers are made only when the transport pulls them.
 pub struct Authority<const N: usize> {
     local: Endpoint,
     timeout: u64,
@@ -248,148 +75,166 @@ impl<const N: usize> Authority<N> {
         self.dropped
     }
 
-    fn expire(&mut self, now: Time) -> Option<Time> {
-        let mut wake: Option<Time> = None;
-        for place in &mut self.slots {
-            let slot = *place;
-            *place = slot.expire(now);
-            if !matches!(slot, Slot::Empty) && matches!(*place, Slot::Empty) {
-                self.dropped = self.dropped.saturating_add(1);
-            }
-            if let Some(deadline) = place.deadline() {
-                wake = Some(match wake {
-                    Some(previous) if previous < deadline => previous,
-                    _ => deadline,
-                });
-            }
-        }
-        wake
+    pub(crate) fn drop_one(&mut self) {
+        self.dropped = self.dropped.saturating_add(1);
     }
 
-    fn receive(&mut self, now: Time, source: Endpoint, message: Message) {
-        let (Some(question), Some(deadline)) = (self.serial, now.0.checked_add(self.timeout))
-        else {
-            self.dropped = self.dropped.saturating_add(1);
-            return;
-        };
-        if deadline <= now.0 {
-            self.dropped = self.dropped.saturating_add(1);
-            return;
-        }
-        for place in &mut self.slots {
-            let slot = *place;
-            if matches!(slot, Slot::Empty) {
-                *place = Slot::Question {
-                    question,
-                    query: Query {
-                        id: message.id,
-                        name: message.name,
-                        kind: message.kind,
-                        local: source,
-                        server: self.local,
-                        deadline: Time(deadline),
-                    },
-                    recursion: message.flags & 0x0100 != 0,
-                    announced: false,
-                };
-                self.serial = question.checked_add(1);
-                return;
+    /// Keeps a question in the first free row. False if it was not kept.
+    fn ask(&mut self, now: Time, source: Endpoint, message: Message) -> bool {
+        match (self.serial, now.0.checked_add(self.timeout)) {
+            (Some(question), Some(deadline)) => {
+                if deadline <= now.0 {
+                    false
+                } else {
+                    let kept = offer(
+                        &mut self.slots,
+                        Signal::Ask {
+                            question,
+                            query: Query {
+                                id: message.id,
+                                name: message.name,
+                                kind: message.kind,
+                                local: source,
+                                server: self.local,
+                                deadline: Time(deadline),
+                            },
+                            recursion: message.flags & 0x0100 != 0,
+                        },
+                    );
+                    if kept {
+                        self.serial = question.checked_add(1);
+                    }
+                    kept
+                }
             }
+            _ => false,
         }
-        self.dropped = self.dropped.saturating_add(1);
     }
 }
 
-impl<B: AsRef<[u8]>, const N: usize> SM<Datagram<B>> for Authority<N> {
-    fn step<I: Source<Datagram<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let wake = self.expire(now);
-        let mut taken = false;
-        while let Some(Datagram::Packet {
-            source,
-            destination,
-            bytes,
-        }) = inputs.next()
-        {
-            taken = true;
-            if destination == self.local
-                && let Ok(message) = parse(bytes)
-                && message.flags & 0x8200 == 0
-            {
-                self.receive(now, source, message);
-            } else {
-                self.dropped = self.dropped.saturating_add(1);
+impl<const N: usize> Timed for Authority<N> {
+    fn tick(&mut self, now: Time) -> bool {
+        let expired = each(&mut self.slots, Signal::Expire(now));
+        self.dropped = self.dropped.saturating_add(expired as u64);
+        false
+    }
+
+    fn wake(&self) -> Option<Time> {
+        earliest(&self.slots)
+    }
+}
+
+impl<const N: usize> Takes<Heard> for Authority<N> {
+    fn room(&self) -> bool {
+        true
+    }
+
+    fn take(&mut self, now: Time, item: Heard) {
+        let kept = match item {
+            Heard::Message {
+                source,
+                destination,
+                message,
+            } => {
+                destination == self.local
+                    && message.flags & 0x8200 == 0
+                    && self.ask(now, source, message)
+            }
+            Heard::Junk => false,
+        };
+        if !kept {
+            self.drop_one();
+        }
+    }
+}
+
+impl<const N: usize> Takes<AuthorityCommand> for Authority<N> {
+    fn room(&self) -> bool {
+        true
+    }
+
+    fn take(&mut self, _now: Time, item: AuthorityCommand) {
+        match item {
+            AuthorityCommand::Answer {
+                question,
+                address,
+                ttl,
+            } => {
+                each(
+                    &mut self.slots,
+                    Signal::Answer {
+                        question,
+                        address,
+                        ttl,
+                    },
+                );
             }
         }
-        if taken { Some(now) } else { wake }
+    }
+}
+
+impl<const N: usize> SM<Heard> for Authority<N> {
+    fn step<I: Source<Heard>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
     }
 }
 
 impl<const N: usize> SM<AuthorityCommand> for Authority<N> {
     fn step<I: Source<AuthorityCommand>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let wake = self.expire(now);
-        let mut taken = false;
-        while let Some(AuthorityCommand::Answer {
-            question,
-            address,
-            ttl,
-        }) = inputs.next()
-        {
-            taken = true;
-            for place in &mut self.slots {
-                let slot = *place;
-                *place = slot.answer(question, address, ttl);
+        drive(self, now, inputs)
+    }
+}
+
+impl<const N: usize> Gives<AuthorityEvent> for Authority<N> {
+    fn rows(&self) -> usize {
+        self.slots.len()
+    }
+
+    fn give(&mut self, row: usize) -> Option<AuthorityEvent> {
+        match self.slots.get_mut(row) {
+            Some(place) => {
+                let (next, event) = (*place).announce();
+                *place = next;
+                event
             }
+            None => None,
         }
-        if taken { Some(now) } else { wake }
+    }
+}
+
+impl<const N: usize> Gives<Said> for Authority<N> {
+    fn rows(&self) -> usize {
+        self.slots.len()
+    }
+
+    fn give(&mut self, row: usize) -> Option<Said> {
+        let local = self.local;
+        match self.slots.get_mut(row) {
+            Some(place) => {
+                let (next, reply) = (*place).reply(local);
+                *place = next;
+                reply
+            }
+            None => None,
+        }
     }
 }
 
 impl<const N: usize> Source<AuthorityEvent> for Authority<N> {
     fn next(&mut self) -> Option<AuthorityEvent> {
-        for place in &mut self.slots {
-            let slot = *place;
-            let (next, event) = slot.announce();
-            *place = next;
-            if event.is_some() {
-                return event;
-            }
+        match sweep(self, 0) {
+            Some((_, event)) => Some(event),
+            None => None,
         }
-        None
     }
 }
 
-impl<const N: usize> Source<Datagram<[u8; 512]>> for Authority<N> {
-    fn next(&mut self) -> Option<Datagram<[u8; 512]>> {
-        for place in &mut self.slots {
-            let slot = *place;
-            if let Slot::Answer {
-                query,
-                recursion,
-                address,
-                ttl,
-            } = slot
-            {
-                *place = Slot::Empty;
-                match encode(
-                    self.local,
-                    query.local,
-                    Message {
-                        id: query.id,
-                        flags: 0x8000
-                            | if recursion { 0x0100 } else { 0 }
-                            | if address.is_some() { 0x0400 } else { 5 },
-                        name: query.name,
-                        kind: query.kind,
-                        address,
-                    },
-                    ttl,
-                ) {
-                    Ok(packet) => return Some(packet),
-                    Err(_) => self.dropped = self.dropped.saturating_add(1),
-                }
-            }
+impl<const N: usize> Source<Said> for Authority<N> {
+    fn next(&mut self) -> Option<Said> {
+        match sweep(self, 0) {
+            Some((_, said)) => Some(said),
+            None => None,
         }
-        None
     }
 }
 
@@ -413,7 +258,14 @@ impl Resolver {
         }
     }
 
-    fn expire(&mut self, now: Time) -> bool {
+    /// Ends the lookup when its query cannot be written.
+    pub(crate) fn fail(&mut self, error: Failure) {
+        self.state = self.state.fail(error);
+    }
+}
+
+impl Timed for Resolver {
+    fn tick(&mut self, now: Time) -> bool {
         let waiting = matches!(self.state, State::Waiting(_));
         self.state = self.state.expire(now);
         waiting && matches!(self.state, State::Complete(_))
@@ -427,102 +279,97 @@ impl Resolver {
     }
 }
 
-impl SM<ResolverCommand> for Resolver {
-    fn step<I: Source<ResolverCommand>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.expire(now) {
-            return Some(now);
+impl Takes<ResolverCommand> for Resolver {
+    fn room(&self) -> bool {
+        matches!(self.state, State::Idle)
+    }
+
+    fn take(&mut self, now: Time, item: ResolverCommand) {
+        match item {
+            ResolverCommand::Query(query) => {
+                self.sent = false;
+                self.state = self.state.start(now, query);
+            }
         }
-        if matches!(self.state, State::Idle)
-            && let Some(ResolverCommand::Query(query)) = inputs.next()
-        {
-            self.sent = false;
-            self.state = if query.kind != 1 && query.kind != 28 {
-                State::Complete(Resolution {
-                    query,
-                    result: Err(Failure::Unsupported),
-                })
-            } else if now.0 >= query.deadline.0 {
-                State::Complete(Resolution {
-                    query,
-                    result: Err(Failure::Timeout),
-                })
-            } else {
-                State::Waiting(query)
-            };
-            return Some(now);
-        }
-        self.wake()
     }
 }
 
-impl<B: AsRef<[u8]>> SM<Datagram<B>> for Resolver {
-    fn step<I: Source<Datagram<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.expire(now) {
-            return Some(now);
-        }
-        if matches!(self.state, State::Waiting(_))
-            && let Some(Datagram::Packet {
+impl Takes<Heard> for Resolver {
+    fn room(&self) -> bool {
+        matches!(self.state, State::Waiting(_))
+    }
+
+    fn take(&mut self, now: Time, item: Heard) {
+        match item {
+            Heard::Message {
                 source,
                 destination,
-                bytes,
-            }) = inputs.next()
-        {
-            if let Ok(message) = parse(bytes)
-                && message.flags & 0xfa00 == 0x8000
-            {
-                let code = (message.flags & 15) as u8;
-                let result = if code != 0 {
-                    Err(Failure::Response(code))
-                } else {
-                    message.address.ok_or(Failure::NoAddress)
-                };
-                self.state = self.state.receive(
-                    now,
-                    Reply {
-                        id: message.id,
-                        name: message.name,
-                        kind: message.kind,
-                        source,
-                        destination,
-                        result,
-                    },
-                );
+                message,
+            } => {
+                if message.flags & 0xfa00 == 0x8000 {
+                    let code = (message.flags & 15) as u8;
+                    let result = if code != 0 {
+                        Err(Failure::Response(code))
+                    } else {
+                        match message.address {
+                            Some(address) => Ok(address),
+                            None => Err(Failure::NoAddress),
+                        }
+                    };
+                    self.state = self.state.receive(
+                        now,
+                        Reply {
+                            id: message.id,
+                            name: message.name,
+                            kind: message.kind,
+                            source,
+                            destination,
+                            result,
+                        },
+                    );
+                }
             }
-            return Some(now);
+            Heard::Junk => {}
         }
-        self.wake()
     }
 }
 
-impl Source<Datagram<[u8; 512]>> for Resolver {
-    fn next(&mut self) -> Option<Datagram<[u8; 512]>> {
-        if let State::Waiting(query) = self.state
-            && !self.sent
-        {
-            self.sent = true;
-            return match encode(
-                query.local,
-                query.server,
-                Message {
-                    id: query.id,
-                    flags: 0x0100,
-                    name: query.name,
-                    kind: query.kind,
-                    address: None,
-                },
-                0,
-            ) {
-                Ok(packet) => Some(packet),
-                Err(error) => {
-                    self.state = State::Complete(Resolution {
-                        query,
-                        result: Err(error),
-                    });
+impl SM<ResolverCommand> for Resolver {
+    fn step<I: Source<ResolverCommand>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
+}
+
+impl SM<Heard> for Resolver {
+    fn step<I: Source<Heard>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
+}
+
+impl Source<Said> for Resolver {
+    fn next(&mut self) -> Option<Said> {
+        match self.state {
+            State::Waiting(query) => {
+                if self.sent {
                     None
+                } else {
+                    self.sent = true;
+                    Some(Said {
+                        source: query.local,
+                        destination: query.server,
+                        message: Message {
+                            id: query.id,
+                            flags: 0x0100,
+                            name: query.name,
+                            kind: query.kind,
+                            address: None,
+                        },
+                        ttl: 0,
+                    })
                 }
-            };
+            }
+            _ => None,
         }
-        None
     }
 }
 
