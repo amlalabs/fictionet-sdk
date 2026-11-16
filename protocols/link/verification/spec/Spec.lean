@@ -1,0 +1,1374 @@
+/-
+# Link layer: specification from the standards
+
+Written from the standards' text alone, with no reference to any
+implementation.
+
+Sources:
+* IEEE 802.3 clause 3 (MAC frame and packet format: addresses, Length/Type,
+  MAC client data, pad, frame check sequence, frame size limits) and clause 4
+  (MAC receive checks for frame size and Length/Type consistency).
+* IEEE 802.1Q clause 9 (the C-VLAN tag: TPID 0x8100 and the TCI fields
+  PCP, DEI and VID; reserved VID values).
+* RFC 894 (IPv4 in Ethernet II frames, EtherType 0x0800) and RFC 7042
+  section 3 (the EtherType registry values used here).
+* RFC 826 (ARP: packet format, generation and the reception algorithm).
+* RFC 2464 sections 3, 6 and 7 (IPv6 over Ethernet: EtherType 0x86DD, the
+  Ethernet form of the link-layer address option, multicast mapping).
+* RFC 4861 section 4 (Neighbor Discovery message and option formats), with
+  the validity checks of sections 6.1, 7.1 and 8.1, the option rules of
+  section 9, the field limits of section 6.2.1, the flag rules of sections
+  7.2.4 and 7.2.6, the Redirect rules of sections 8.2 and 8.3 and the
+  link-local prefix rule of section 6.3.4, which say which messages are
+  valid, which options a receiver acts on and what a sender must put in the
+  fields.
+* RFC 4443 section 2.3 and RFC 8200 section 8.1 (the ICMPv6 checksum and
+  pseudo-header), RFC 4291 sections 2.4, 2.5.2, 2.5.6 and 2.7.1 (the address
+  kinds the ND checks name), RFC 8200 section 5 (the 1280-octet minimum MTU
+  the Redirect size rule refers to).
+
+## How the spec is organised
+
+Each protocol has the same four parts.
+
+1. A decoder, a total function from a byte string to the decoded value
+   (every field, with the meaning the standard gives it) or to the reasons
+   it must be rejected. A byte string is a valid message exactly when the
+   decoder accepts it.
+2. Where a receiver rejects for several independent reasons and the
+   standard gives no order (Neighbor Discovery's checks are a list joined by
+   "all of the following"), rejection is stated as the set of broken rules,
+   and a receiver may report any one of them. None of these rejections puts
+   anything on the wire: they are silent discards.
+3. An encoder relation `...Encodes req b`: the byte strings a sender may
+   emit for a request. It is a relation because the standards leave choices
+   (pad contents, ARP's target hardware address in a request, option order
+   and repetition).
+4. Processing rules that the standard states on decoded messages (RFC 826's
+   reception algorithm, ND's "options not used by this message are
+   ignored").
+
+Byte strings are `List UInt8`; multi-octet numbers are big-endian ("high
+byte first", RFC 826; IEEE 802.3 clause 3.2.6 for Length/Type) and read as
+`Nat`.
+
+## Scope
+
+* Ethernet: basic frames and single C-tagged (802.1Q) frames, as a host
+  interface hands them over (destination address to the end of the pad) and,
+  separately, with the frame check sequence. Type frames (Ethernet II) carry
+  their data with the pad, which the upper layer strips. Length frames carry
+  exactly the indicated octets, with the pad rules of clauses 3.2.7 and 3.2.8.
+* ARP: the whole of RFC 826, for every hardware and protocol type (the
+  format is generic), with the Ethernet/IPv4 case named.
+* Neighbor Discovery: all five messages (Router Solicitation, Router
+  Advertisement, Neighbor Solicitation, Neighbor Advertisement, Redirect)
+  and all five options of RFC 4861 section 4.6, their receive validity
+  checks and every MUST and MUST NOT on their fields.
+
+## Left out, with reasons
+
+* The physical layer (preamble, start frame delimiter, inter-packet gap,
+  carrier extension, collisions, the half-duplex slot time): it sits below
+  the frame boundary. A Fictionet link carries whole frames, so the frame
+  starts at the destination address. The receive check that frames shorter
+  than minFrameSize are discarded, which is what collision fragments become,
+  is kept.
+* Envelope frames (IEEE 802.3 clause 3.2.7, maxEnvelopeFrameSize 2000):
+  802.1ad S-tags (0x88A8), stacked tags and MACsec (0x88E5). A stock host
+  sends basic frames and at most one C-tag. Here the outer EtherType of such
+  a frame is an opaque type, and one whose MAC client data exceeds 1500
+  octets is rejected as too long.
+* Contents of MAC Control frames (EtherType 0x8808, PAUSE and PFC, IEEE
+  802.3 clause 31 and annexes 31B and 31D): link flow control between the
+  two ends of one cable, handled by the interface hardware. A Fictionet link
+  has no cable. They decode as an opaque EtherType payload.
+* Contents of length frames (IEEE 802.2 LLC and SNAP, RFC 1042): stock
+  hosts send ARP, IPv4 and IPv6 in Ethernet II frames (RFC 894, RFC 2464
+  section 3). Length frames decode with their LLC payload kept as octets.
+* Bridge behaviour of IEEE 802.1Q (VLAN membership, PVID, ingress
+  filtering, forwarding, priority regeneration): a bridge function, not an
+  end station's. The station-level tag rules (format, reserved VIDs,
+  priority tagging with VID 0) are stated.
+* ARP table aging and timeouts: RFC 826 says "The implementation of these
+  is outside the scope of this protocol". The reception step is stated; the
+  table may also lose entries between packets.
+* RFC 5227 (ARP probes and announcements) and RARP/InARP opcodes: other
+  RFCs, not in the requested set. Their packets are RFC 826 packets and
+  decode here, with the opcode kept as a number.
+* The algorithms of RFC 4861 sections 5 to 8 beyond message validation
+  (neighbor cache states and timers, router and prefix lists, default router
+  selection, randomized timers, what a received option changes in host
+  state, such as section 6.3.4's MTU handling): these relate messages to a
+  node's state over time, which is the job of the ND engine's spec. This
+  file states every rule decidable on one message, its IP fields, and the
+  facts the checks name (the node's role, the interface's assigned
+  addresses and those under Duplicate Address Detection, the host's first
+  hop for a destination, the solicitation being answered, the packet that
+  triggered a Redirect and the target's link-layer address). That includes
+  section 6.3.4's rule that a host ignores an on-link Prefix Information
+  option for the link-local prefix.
+* Options defined in other RFCs (RDNSS, route information, nonce, SEND
+  options): not in RFC 4861. They decode as unrecognized options and are
+  ignored, as section 9 requires.
+* The IPv6 header itself and other ICMPv6 messages: they belong to the IP
+  and ICMPv6 specs. ND here takes the IP source, destination and hop limit
+  and the ICMPv6 message bytes, which is what its checks use.
+* SEND (RFC 3971): not requested, and ND section 11.2 leaves it to that RFC.
+-/
+
+namespace Link
+
+/-! ## Octet strings and numbers -/
+
+/-- A byte string. -/
+abbrev Bytes := List UInt8
+
+/-- The octet at index `i`, or 0 past the end. Used only after a length
+check has shown the index is in range. -/
+def byteAt (b : Bytes) (i : Nat) : Nat := (b.getD i 0).toNat
+
+/-- A 16-bit big-endian number at index `i`. -/
+def be16At (b : Bytes) (i : Nat) : Nat := byteAt b i * 256 + byteAt b (i + 1)
+
+/-- A 32-bit big-endian number at index `i`. -/
+def be32At (b : Bytes) (i : Nat) : Nat :=
+  ((byteAt b i * 256 + byteAt b (i + 1)) * 256 + byteAt b (i + 2)) * 256
+    + byteAt b (i + 3)
+
+/-- `n` as two big-endian octets (`n < 65536`). -/
+def u16 (n : Nat) : Bytes := [UInt8.ofNat (n / 256 % 256), UInt8.ofNat (n % 256)]
+
+/-- `n` as four big-endian octets (`n < 2^32`). -/
+def u32 (n : Nat) : Bytes :=
+  [UInt8.ofNat (n / 16777216 % 256), UInt8.ofNat (n / 65536 % 256),
+   UInt8.ofNat (n / 256 % 256), UInt8.ofNat (n % 256)]
+
+/-- The `n` octets starting at index `i`. -/
+def slice (b : Bytes) (i n : Nat) : Bytes := (b.drop i).take n
+
+/-! ## Part 1. Ethernet frames (IEEE 802.3 clause 3, IEEE 802.1Q clause 9) -/
+
+namespace Eth
+
+/-- A 48-bit MAC address, in the order its octets appear in the frame
+(IEEE 802.3 clause 3.2.3). -/
+abbrev Mac := Vector UInt8 6
+
+/-- The six octets at index `i` as an address. -/
+def macAt (b : Bytes) (i : Nat) : Mac := Vector.ofFn fun j => b.getD (i + j.val) 0
+
+/-- The I/G bit: the first bit transmitted, which is the least significant
+bit of the first octet (IEEE 802.3 clauses 3.2.3 a) and 3.3). Set means a
+group address. -/
+def isGroup (m : Mac) : Bool := m[0].toNat % 2 == 1
+
+/-- The U/L bit, the second bit transmitted (IEEE 802.3 clause 3.2.3 b)).
+Set means a locally administered address. -/
+def isLocal (m : Mac) : Bool := m[0].toNat / 2 % 2 == 1
+
+/-- The broadcast address: all ones (IEEE 802.3 clause 3.2.3 c)). -/
+def broadcast : Mac := Vector.replicate 6 0xFF
+
+/-- IEEE 802.3 clause 3.2.6: Length/Type values up to and including
+maxValidFrame (1500) are a length. -/
+def maxClientData : Nat := 1500
+
+/-- IEEE 802.3 clause 3.2.6: values from 1536 (0x0600) up are a type. -/
+def minType : Nat := 0x0600
+
+/-- The C-VLAN tag protocol identifier (IEEE 802.1Q clause 9.5, table 9-1). -/
+def tpidCTag : Nat := 0x8100
+
+/-- minFrameSize is 64 octets with the 4-octet FCS (IEEE 802.3 clause 4.4.2),
+so 60 octets from the destination address to the end of the pad. -/
+def minFrameNoFcs : Nat := 60
+
+/-- EtherTypes named here (RFC 894, RFC 826, RFC 2464 section 3, RFC 7042
+section 3 and appendix B). -/
+def etherTypeIPv4 : Nat := 0x0800
+def etherTypeArp : Nat := 0x0806
+def etherTypeIPv6 : Nat := 0x86DD
+
+/-- Tag control information (IEEE 802.1Q clause 9.6). -/
+structure Tci where
+  /-- Priority Code Point, 3 bits. -/
+  pcp : Fin 8
+  /-- Drop Eligible Indicator, 1 bit. -/
+  dei : Bool
+  /-- VLAN identifier, 12 bits. VID 0 means the frame carries priority
+  information only and belongs to no VLAN (a priority-tagged frame, table
+  9-2). -/
+  vid : Fin 4096
+deriving DecidableEq, Repr
+
+/-- The reserved VID 0xFFF (IEEE 802.1Q table 9-2): it shall not be
+transmitted in a tag header, and it is in no VID set, so a station's
+ingress discards a frame carrying it. -/
+def reservedVid : Nat := 0xFFF
+
+/-- The two octets of a TCI as a value. -/
+def tciOf (hi lo : Nat) : Tci :=
+  { pcp := ⟨hi / 32 % 8, by omega⟩
+    dei := hi / 16 % 2 == 1
+    vid := ⟨(hi % 16) * 256 + lo % 256, by omega⟩ }
+
+/-- A TCI as two octets (IEEE 802.1Q clause 9.6: PCP in the top 3 bits, then
+DEI, then the 12-bit VID). -/
+def tciBytes (t : Tci) : Bytes :=
+  u16 (t.pcp.val * 8192 + (if t.dei then 4096 else 0) + t.vid.val)
+
+/-- What follows the address (and tag) fields. -/
+inductive Payload where
+  /-- Length/Type is a type (≥ 1536). `data` is the MAC client data with
+  whatever pad the sender added: a receiver cannot tell pad from data in a
+  type frame, and the client protocol determines its own length (IEEE 802.3
+  clause 3.2.8; RFC 894; RFC 2464 section 3). -/
+  | typed (etherType : Nat) (data : Bytes)
+  /-- Length/Type is a length (≤ 1500). `data` is exactly the indicated
+  octets of MAC client data (an LLC frame); the pad is removed (IEEE 802.3
+  clauses 3.2.6 and 3.2.8). -/
+  | llc (data : Bytes)
+deriving DecidableEq, Repr
+
+/-- A decoded frame. -/
+structure Frame where
+  dst : Mac
+  src : Mac
+  /-- The C-tag, if the outer Length/Type was 0x8100. -/
+  tag : Option Tci
+  payload : Payload
+deriving DecidableEq, Repr
+
+/-- Why a frame is rejected. -/
+inductive Error where
+  /-- Shorter than minFrameSize (IEEE 802.3 clauses 4.2.4.2.2 and 4.4.2). -/
+  | tooShort
+  /-- MAC client data longer than 1500 octets (IEEE 802.3 clause 3.2.7:
+  maxBasicFrameSize 1518 and, with a Q-tag, 1522 octets with FCS). -/
+  | tooLong
+  /-- Length/Type between 1501 and 1535: undefined (IEEE 802.3 clause
+  3.2.6). -/
+  | undefinedLengthType
+  /-- A length larger than the MAC client data received, or a length
+  smaller than the data where the excess is not a permitted pad (IEEE 802.3
+  clauses 3.2.7, 3.2.8 and 4.2.4.2.1). -/
+  | lengthMismatch
+  /-- A C-tag with VID 0xFFF (IEEE 802.1Q table 9-2). -/
+  | reservedVid
+  /-- The frame check sequence does not match (IEEE 802.3 clause 3.2.9). -/
+  | badFcs
+deriving DecidableEq, Repr
+
+/-- The pad a length frame may carry beyond its `len` octets of client data,
+given the header length `h` (14, or 18 with a tag) and the total length
+`total` without FCS. Pad exists only to bring a short frame up to
+minFrameSize (IEEE 802.3 clause 3.2.8): the total is then exactly 60. A
+tagged frame may instead keep the pad its untagged form had when the tag was
+inserted, which makes the total 64 (IEEE 802.3 clause 3.2.7, Q-tagged frames;
+IEEE 802.1Q clause 6.9 tag insertion). Both are allowed. -/
+def padAllowed (h len total : Nat) : Prop :=
+  (h + len < minFrameNoFcs ∧ total = minFrameNoFcs)
+    ∨ (h = 18 ∧ h + len < 64 ∧ total = 64)
+
+instance (h len total : Nat) : Decidable (padAllowed h len total) := by
+  unfold padAllowed; exact inferInstance
+
+/-- Decode a frame given from its destination address to the end of the pad
+(no FCS). -/
+def decode (b : Bytes) : Except Error Frame :=
+  if b.length < minFrameNoFcs then .error .tooShort else
+  let dst := macAt b 0
+  let src := macAt b 6
+  let outer := be16At b 12
+  let (tag, h) : Option Tci × Nat :=
+    if outer = tpidCTag then (some (tciOf (byteAt b 14) (byteAt b 15)), 18)
+    else (none, 14)
+  let lt := be16At b (h - 2)
+  let data := b.drop h
+  if data.length > maxClientData then .error .tooLong else
+  if (tag.map (·.vid.val)) = some reservedVid then .error .reservedVid else
+  if lt ≤ maxClientData then
+    if lt > data.length then .error .lengthMismatch
+    else if lt < data.length ∧ ¬ padAllowed h lt b.length then .error .lengthMismatch
+    else .ok { dst, src, tag, payload := .llc (data.take lt) }
+  else if lt < minType then .error .undefinedLengthType
+  else .ok { dst, src, tag, payload := .typed lt data }
+
+/-! ### Frame check sequence (IEEE 802.3 clause 3.2.9) -/
+
+/-- The bits of one octet in transmission order: least significant bit
+first (IEEE 802.3 clause 3.3). -/
+def octetBits (x : UInt8) : List Bool := (List.range 8).map fun i => x.toNat.testBit i
+
+/-- The bits of a byte string in transmission order. -/
+def bitsOf (b : Bytes) : List Bool := b.flatMap octetBits
+
+/-- The generator polynomial G(x) = x^32 + x^26 + x^23 + x^22 + x^16 + x^12
++ x^11 + x^10 + x^8 + x^7 + x^5 + x^4 + x^2 + x + 1, as the coefficients of
+x^31 down to x^0 (the x^32 term is implicit). -/
+def generatorLow : List Bool :=
+  (List.range 32).map fun i => (0x04C11DB7 : Nat).testBit (31 - i)
+
+/-- One step of polynomial long division by G(x): shift the next message
+coefficient into the 32-coefficient remainder (highest degree first) and
+subtract G when a term of degree 32 falls out. -/
+def divStep (r : List Bool) (m : Bool) : List Bool :=
+  let shifted := r.tail ++ [m]
+  if r.headD false then List.zipWith (fun a g => a != g) shifted generatorLow
+  else shifted
+
+/-- The remainder of P(x) divided by G(x), where `p` lists the coefficients
+of P with the highest degree first. -/
+def polyRem (p : List Bool) : List Bool := p.foldl divStep (List.replicate 32 false)
+
+/-- The CRC of the protected fields (destination address to the end of the
+pad), as 32 bits in transmission order, x^31 first (IEEE 802.3 clause 3.2.9
+steps a) to e)):
+a) the first 32 bits are complemented;
+b) the n bits are the coefficients of M(x) of degree n-1, the first bit of
+   the destination address being the x^(n-1) term;
+c) M(x) is multiplied by x^32 and divided by G(x), giving the remainder R(x);
+d) and e) the coefficients of R(x) are complemented and form the CRC. -/
+def crcBits (b : Bytes) : List Bool :=
+  let bits := bitsOf b
+  let m := (bits.take 32).map (! ·) ++ bits.drop 32
+  (polyRem (m ++ List.replicate 32 false)).map (! ·)
+
+/-- The four FCS octets a sender appends: the CRC bits in order, each octet
+sent least significant bit first. -/
+def fcsOctets (b : Bytes) : Bytes :=
+  let c := crcBits b
+  (List.range 4).map fun k =>
+    UInt8.ofNat ((List.range 8).foldl
+      (fun acc i => acc + (if c.getD (8 * k + i) false then 2 ^ i else 0)) 0)
+
+/-- Decode a frame that ends with its 4-octet FCS. The FCS is valid when its
+bits, in transmission order, are the CRC of the fields before it. -/
+def decodeWithFcs (b : Bytes) : Except Error Frame :=
+  if b.length < minFrameNoFcs + 4 then .error .tooShort else
+  let body := b.take (b.length - 4)
+  let fcs := b.drop (b.length - 4)
+  if bitsOf fcs ≠ crcBits body then .error .badFcs else decode body
+
+/-! ### Sending -/
+
+/-- What a MAC client asks to send. -/
+inductive Client where
+  /-- An Ethernet II frame: EtherType and data. -/
+  | typed (etherType : Nat) (data : Bytes)
+  /-- A length frame: LLC data; the Length/Type field is its length. -/
+  | llc (data : Bytes)
+deriving DecidableEq, Repr
+
+/-- A request to send one frame. -/
+structure Request where
+  dst : Mac
+  src : Mac
+  tag : Option Tci
+  body : Client
+deriving DecidableEq, Repr
+
+/-- The Length/Type value a client body puts in the frame. -/
+def Client.lengthType : Client → Nat
+  | .typed et _ => et
+  | .llc d => d.length
+
+/-- The client data. -/
+def Client.data : Client → Bytes
+  | .typed _ d => d
+  | .llc d => d
+
+/-- The header octets: addresses, optional tag, Length/Type (IEEE 802.3
+clause 3.1.1; IEEE 802.1Q clause 9.3). -/
+def header (r : Request) : Bytes :=
+  r.dst.toList ++ r.src.toList
+    ++ (match r.tag with
+        | some t => u16 tpidCTag ++ tciBytes t
+        | none => [])
+    ++ u16 r.body.lengthType
+
+/-- The pad lengths a sender may add after `d` octets of client data with an
+`h`-octet header (IEEE 802.3 clause 3.2.8: pad only up to minFrameSize; a
+tagged frame may keep its untagged pad, totalling 64). Pad contents are not
+specified, so any octets are allowed. -/
+def padLengthOk (h d p : Nat) : Prop :=
+  (minFrameNoFcs ≤ h + d ∧ p = 0) ∨ (h + d < minFrameNoFcs ∧ h + d + p = minFrameNoFcs)
+    ∨ (h = 18 ∧ h + d < 64 ∧ h + d + p = 64)
+
+/-- The frames (without FCS) a sender may emit for request `r`. -/
+def Encodes (r : Request) (b : Bytes) : Prop :=
+  -- The source address is an individual address (IEEE 802.3 clause 3.2.3).
+  isGroup r.src = false
+  -- At most maxValidFrame octets of client data (IEEE 802.3 clause 3.2.7).
+  ∧ r.body.data.length ≤ maxClientData
+  -- A type is in the type range and fits 16 bits (IEEE 802.3 clause 3.2.6).
+  ∧ (∀ et d, r.body = .typed et d → minType ≤ et ∧ et < 65536)
+  -- VID 0xFFF is never transmitted in a tag (IEEE 802.1Q table 9-2).
+  ∧ (∀ t, r.tag = some t → t.vid.val ≠ reservedVid)
+  ∧ ∃ pad : Bytes,
+      padLengthOk (if r.tag.isSome then 18 else 14) r.body.data.length pad.length
+      ∧ b = header r ++ r.body.data ++ pad
+
+/-- The frames with FCS a sender may emit for `r`. -/
+def EncodesWithFcs (r : Request) (b : Bytes) : Prop :=
+  ∃ f, Encodes r f ∧ b = f ++ fcsOctets f
+
+end Eth
+
+/-! ## Part 2. ARP (RFC 826) -/
+
+namespace Arp
+
+/-- ares_op$REQUEST and ares_op$REPLY ("Definitions"). -/
+def opRequest : Nat := 1
+def opReply : Nat := 2
+
+/-- ares_hrd$Ethernet ("Definitions"). -/
+def hrdEthernet : Nat := 1
+
+/-- An ARP packet ("Packet format"). The address lengths are the lengths of
+the address fields: ar$hln is `sha.length` (= `tha.length`) and ar$pln is
+`spa.length` (= `tpa.length`). -/
+structure Packet where
+  /-- ar$hrd, hardware address space, 16 bits. -/
+  hrd : Nat
+  /-- ar$pro, protocol address space, 16 bits; for Ethernet hardware an
+  EtherType. -/
+  pro : Nat
+  /-- ar$op, 16 bits. RFC 826 defines 1 (REQUEST) and 2 (REPLY); the field
+  is kept as received, since reception looks only at whether it is
+  REQUEST. -/
+  op : Nat
+  /-- ar$sha, sender hardware address. -/
+  sha : Bytes
+  /-- ar$spa, sender protocol address. -/
+  spa : Bytes
+  /-- ar$tha, target hardware address. -/
+  tha : Bytes
+  /-- ar$tpa, target protocol address. -/
+  tpa : Bytes
+deriving DecidableEq, Repr
+
+/-- Why an ARP packet is rejected. -/
+inductive Error where
+  /-- Fewer octets than the fixed fields and the four addresses whose
+  lengths ar$hln and ar$pln give. -/
+  | truncated
+deriving DecidableEq, Repr
+
+/-- Decode the Ethernet packet data of an ARP packet ("Packet format"):
+hrd, pro, hln, pln, op, then sha (hln octets), spa (pln), tha (hln), tpa
+(pln), with no padding between addresses ("There are no padding bytes
+between addresses"). Octets after tpa are the frame's pad and are not part
+of the packet. -/
+def decode (b : Bytes) : Except Error Packet :=
+  if b.length < 8 then .error .truncated else
+  let hln := byteAt b 4
+  let pln := byteAt b 5
+  if b.length < 8 + 2 * hln + 2 * pln then .error .truncated else
+  .ok { hrd := be16At b 0, pro := be16At b 2, op := be16At b 6,
+        sha := slice b 8 hln,
+        spa := slice b (8 + hln) pln,
+        tha := slice b (8 + hln + pln) hln,
+        tpa := slice b (8 + 2 * hln + pln) pln }
+
+/-- The packet octets for `p`. -/
+def bytes (p : Packet) : Bytes :=
+  u16 p.hrd ++ u16 p.pro ++ [UInt8.ofNat p.sha.length, UInt8.ofNat p.spa.length]
+    ++ u16 p.op ++ p.sha ++ p.spa ++ p.tha ++ p.tpa
+
+/-- A well-formed packet: the hardware addresses have one length and the
+protocol addresses another, each fitting the 8-bit length fields, and the
+16-bit fields fit. -/
+def WellFormed (p : Packet) : Prop :=
+  p.tha.length = p.sha.length ∧ p.tpa.length = p.spa.length
+  ∧ p.sha.length < 256 ∧ p.spa.length < 256
+  ∧ p.hrd < 65536 ∧ p.pro < 65536 ∧ p.op < 65536
+
+/-- The octets a sender may emit for packet `p`: exactly its fields. -/
+def Encodes (p : Packet) (b : Bytes) : Prop := WellFormed p ∧ b = bytes p
+
+/-- The Ethernet/IPv4 case ("Generalization": for the 10Mbit Ethernet
+<ar$hrd, ar$hln> is <1, 6>; ar$pro is the IP EtherType and ar$pln 4). -/
+def isEthernetIPv4 (p : Packet) : Bool :=
+  p.hrd == hrdEthernet && p.pro == Eth.etherTypeIPv4
+    && p.sha.length == 6 && p.spa.length == 4
+
+/-- A station as reception sees it. -/
+structure Station where
+  /-- The hardware type it has ("Do I have the hardware type in ar$hrd?"). -/
+  hrd : Nat
+  /-- Its own hardware address. -/
+  hw : Bytes
+  /-- The protocols it speaks, each with its own address in that protocol
+  ("Do I speak the protocol in ar$pro?", "Am I the target protocol
+  address?"). -/
+  addrs : List (Nat × Bytes)
+
+/-- A translation table entry: <protocol type, sender protocol address,
+sender hardware address>. -/
+structure Entry where
+  pro : Nat
+  spa : Bytes
+  sha : Bytes
+deriving DecidableEq, Repr
+
+abbrev Table := List Entry
+
+/-- The checks RFC 826 leaves optional: "[optionally check the hardware
+length ar$hln]" and "[optionally check the protocol length ar$pln]". A
+receiver chooses each. -/
+structure OptionalChecks where
+  hln : Bool
+  pln : Bool
+
+/-- A reply the station sends, with the hardware address it goes to. -/
+structure Reply where
+  /-- "Send the packet to the (new) target hardware address on the same
+  hardware on which the request was received." -/
+  toHw : Bytes
+  packet : Packet
+deriving DecidableEq, Repr
+
+/-- The reception algorithm ("Packet Reception"), with the optional checks
+chosen. Every negative answer ends processing and discards the packet.
+The reply is the request with the fields swapped, as the RFC says. If a
+receiver skipped the ar$hln check and ar$hln differs from its own address
+length, the swapped packet's hardware addresses differ in length, so no
+octets satisfy `Encodes` for it: the reply cannot be sent. -/
+def receive (st : Station) (chk : OptionalChecks) (tbl : Table) (p : Packet) :
+    Table × Option Reply :=
+  -- ?Do I have the hardware type in ar$hrd?
+  if p.hrd ≠ st.hrd then (tbl, none) else
+  -- [optionally check the hardware length ar$hln]
+  if chk.hln ∧ p.sha.length ≠ st.hw.length then (tbl, none) else
+  -- ?Do I speak the protocol in ar$pro?
+  match st.addrs.find? (·.1 == p.pro) with
+  | none => (tbl, none)
+  | some (_, myAddr) =>
+    -- [optionally check the protocol length ar$pln]
+    if chk.pln ∧ p.spa.length ≠ myAddr.length then (tbl, none) else
+    -- If <protocol type, sender protocol address> is already in the table,
+    -- update the sender hardware address and set Merge_flag.
+    let merge := tbl.any fun e => e.pro == p.pro && e.spa == p.spa
+    let tbl1 := tbl.map fun e =>
+      if e.pro == p.pro && e.spa == p.spa then { e with sha := p.sha } else e
+    -- ?Am I the target protocol address?
+    if ¬ st.addrs.contains (p.pro, p.tpa) then (tbl1, none) else
+    -- If Merge_flag is false, add the triplet.
+    let tbl2 := if merge then tbl1 else tbl1 ++ [⟨p.pro, p.spa, p.sha⟩]
+    -- ?Is the opcode ares_op$REQUEST? (NOW look at the opcode!!)
+    if p.op ≠ opRequest then (tbl2, none) else
+    -- Swap hardware and protocol fields, putting the local hardware and
+    -- protocol addresses in the sender fields; set ar$op to REPLY.
+    (tbl2, some { toHw := p.sha,
+                  packet := { p with op := opReply,
+                                     sha := st.hw, spa := p.tpa,
+                                     tha := p.sha, tpa := p.spa } })
+
+/-- What a receiver may do with a packet: the algorithm under either choice
+of each optional check. -/
+def Receives (st : Station) (tbl : Table) (p : Packet) (tbl' : Table)
+    (out : Option Reply) : Prop :=
+  ∃ chk, receive st chk tbl p = (tbl', out)
+
+/-- The requests a station may generate to resolve `target` in protocol
+`pro` ("Packet Generation"): ar$hrd its hardware type, ar$pro the protocol,
+ar$hln its hardware address length, ar$pln the protocol address length,
+ar$op REQUEST, ar$sha and ar$spa its own addresses, ar$tpa the target.
+"It does not set ar$tha to anything in particular", so any value of the
+right length is allowed (the broadcast address among them). -/
+def IsRequest (st : Station) (pro : Nat) (target : Bytes) (p : Packet) : Prop :=
+  ∃ myAddr, (pro, myAddr) ∈ st.addrs ∧ target.length = myAddr.length
+  ∧ p.hrd = st.hrd ∧ p.pro = pro ∧ p.op = opRequest
+  ∧ p.sha = st.hw ∧ p.spa = myAddr ∧ p.tha.length = st.hw.length ∧ p.tpa = target
+
+/-- ARP on Ethernet: the frame type is ether_type$ADDRESS_RESOLUTION
+(0x0806, RFC 826 "Packet format"; RFC 7042 appendix B). A request "is
+broadcast to all stations"; a reply goes to the requester's hardware
+address. The frame's source is "48.bit: Ethernet address of sender"
+("Packet format"): the sending station's own hardware address, the same
+address generation and the reply put in ar$sha. -/
+def EthFrameFor (st : Station) (p : Packet) (toHw : Option Bytes) (r : Eth.Request) : Prop :=
+  r.src.toList = st.hw ∧ r.body = .typed Eth.etherTypeArp (bytes p)
+  ∧ (match toHw with
+     | none => r.dst = Eth.broadcast
+     | some hw => r.dst.toList = hw)
+
+/-- An ARP packet received in an Ethernet frame: the frame's type is 0x0806
+and the packet decodes from its data (pad included, ignored after tpa). -/
+def ofFrame (f : Eth.Frame) : Option (Except Error Packet) :=
+  match f.payload with
+  | .typed et d => if et = Eth.etherTypeArp then some (decode d) else none
+  | .llc _ => none
+
+end Arp
+
+/-! ## Part 3. Neighbor Discovery (RFC 4861 section 4) -/
+
+namespace Nd
+
+/-- An IPv6 address. -/
+abbrev Ip6 := Vector UInt8 16
+
+/-- The sixteen octets at index `i`. -/
+def ip6At (b : Bytes) (i : Nat) : Ip6 := Vector.ofFn fun j => b.getD (i + j.val) 0
+
+/-- The unspecified address :: (RFC 4291 section 2.5.2). -/
+def isUnspecified (a : Ip6) : Bool := a.toList.all (· == 0)
+
+/-- Multicast: FF00::/8 (RFC 4291 section 2.7). -/
+def isMulticast (a : Ip6) : Bool := a[0] == 0xFF
+
+/-- Link-local unicast: FE80::/10 (RFC 4291 section 2.5.6). -/
+def isLinkLocal (a : Ip6) : Bool := a[0] == 0xFE && a[1].toNat / 64 == 2
+
+/-- The solicited-node multicast address of `a`: FF02:0:0:0:0:1:FF00::/104
+followed by the low 24 bits of `a` (RFC 4291 section 2.7.1). -/
+def solicitedNode (a : Ip6) : Ip6 :=
+  Vector.ofFn fun j =>
+    if j.val < 13 then
+      [0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0xFF].getD j.val 0
+    else a.toList.getD j.val 0
+
+/-- Is `a` a solicited-node multicast address (of any target)? -/
+def isSolicitedNode (a : Ip6) : Bool := solicitedNode a == a
+
+/-- The all-nodes multicast address FF02::1 (RFC 4291 section 2.7.1). -/
+def allNodes : Ip6 := Vector.ofFn fun j => if j.val = 0 then 0xFF else if j.val = 1 then 0x02
+  else if j.val = 15 then 0x01 else 0
+
+/-- ICMPv6 types (RFC 4861 sections 4.1 to 4.5). -/
+inductive Kind where
+  | routerSolicitation | routerAdvertisement | neighborSolicitation
+  | neighborAdvertisement | redirect
+deriving DecidableEq, Repr
+
+def kindOf : Nat → Option Kind
+  | 133 => some .routerSolicitation
+  | 134 => some .routerAdvertisement
+  | 135 => some .neighborSolicitation
+  | 136 => some .neighborAdvertisement
+  | 137 => some .redirect
+  | _ => none
+
+def Kind.type : Kind → Nat
+  | .routerSolicitation => 133
+  | .routerAdvertisement => 134
+  | .neighborSolicitation => 135
+  | .neighborAdvertisement => 136
+  | .redirect => 137
+
+/-- The fixed part's length, which is also the minimum ICMP length (sections
+6.1.1: 8, 6.1.2: 16, 7.1.1: 24, 7.1.2: 24, 8.1: 40). Options start here. -/
+def Kind.fixedLen : Kind → Nat
+  | .routerSolicitation => 8
+  | .routerAdvertisement => 16
+  | .neighborSolicitation => 24
+  | .neighborAdvertisement => 24
+  | .redirect => 40
+
+/-! ### Options (section 4.6) -/
+
+/-- An option as framed: Type, Length in units of 8 octets (including the
+type and length octets), and the `8 * len - 2` octets after them. -/
+structure RawOption where
+  type : Nat
+  len : Nat
+  body : Bytes
+deriving DecidableEq, Repr
+
+/-- Why the option area cannot be split into options. -/
+inductive OptionError where
+  /-- An option with Length 0: "The value 0 is invalid. Nodes MUST silently
+  discard an ND packet that contains an option with length zero" (4.6). -/
+  | zeroLength
+  /-- The option area ends inside an option: fewer octets remain than the
+  type and length fields, or than the option's Length (4.6). -/
+  | truncated
+deriving DecidableEq, Repr
+
+/-- Split the option area into options (section 4.6). -/
+def parseOptions (b : Bytes) : Except OptionError (List RawOption) :=
+  match b with
+  | [] => .ok []
+  | [_] => .error .truncated
+  | t :: l :: rest =>
+    if l.toNat = 0 then .error .zeroLength
+    else if 8 * l.toNat - 2 > rest.length then .error .truncated
+    else
+      match parseOptions (rest.drop (8 * l.toNat - 2)) with
+      | .ok os => .ok (⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩ :: os)
+      | .error e => .error e
+termination_by b.length
+decreasing_by simp; omega
+
+/-- Option types (section 4.6). -/
+def optSourceLinkAddr : Nat := 1
+def optTargetLinkAddr : Nat := 2
+def optPrefixInfo : Nat := 3
+def optRedirectedHeader : Nat := 4
+def optMtu : Nat := 5
+
+/-- A lifetime of the Prefix Information option: "A value of all one bits
+(0xffffffff) represents infinity" (4.6.2). -/
+inductive Lifetime where
+  | seconds (n : Nat)
+  | infinity
+deriving DecidableEq, Repr
+
+def lifetimeOf (n : Nat) : Lifetime := if n = 0xFFFFFFFF then .infinity else .seconds n
+
+/-- The prefix with the bits after the first `len` cleared: "The bits in the
+prefix after the prefix length are reserved and ... ignored by the
+receiver" (4.6.2). -/
+def maskPrefix (a : Ip6) (len : Nat) : Ip6 :=
+  Vector.ofFn fun j =>
+    let x := a[j].toNat
+    let keep := if len ≥ 8 * (j.val + 1) then 8 else if len ≤ 8 * j.val then 0 else len - 8 * j.val
+    UInt8.ofNat (x / 2 ^ (8 - keep) * 2 ^ (8 - keep))
+
+/-- The Prefix Information option's meaning (4.6.2). Reserved1, Reserved2
+and the prefix bits after the prefix length are ignored. -/
+structure PrefixInfo where
+  /-- Number of leading valid bits, 0 to 128. -/
+  prefixLength : Nat
+  /-- L: on-link flag. -/
+  onLink : Bool
+  /-- A: autonomous address-configuration flag. -/
+  autonomous : Bool
+  validLifetime : Lifetime
+  preferredLifetime : Lifetime
+  /-- The prefix, masked to `prefixLength` bits. -/
+  prefixAddr : Ip6
+deriving DecidableEq, Repr
+
+/-- What one option means. -/
+inductive Option' where
+  /-- Source Link-layer Address (4.6.1): the uninterpreted octets after the
+  type and length fields; their format is the link type's (for Ethernet,
+  `ethLinkAddr`). -/
+  | sourceLinkAddr (addr : Bytes)
+  /-- Target Link-layer Address (4.6.1). -/
+  | targetLinkAddr (addr : Bytes)
+  | prefixInfo (p : PrefixInfo)
+  /-- Redirected Header (4.6.3): the IP header and data after the six
+  reserved octets, padded to the option's 8-octet length by the sender. -/
+  | redirectedHeader (data : Bytes)
+  /-- MTU (4.6.4): the recommended MTU for the link. -/
+  | mtu (value : Nat)
+  /-- An option this document does not define: ignored (sections 4.1 to 4.5
+  "Receivers MUST silently ignore any options they do not recognize", 9). -/
+  | unrecognized (type : Nat) (body : Bytes)
+  /-- A defined option whose Length or contents break its format: a Prefix
+  Information option whose Length is not 4 (4.6.2 "Length 4") or whose
+  Prefix Length exceeds 128 ("ranges from 0 to 128"), or an MTU option whose
+  Length is not 1 (4.6.4 "Length 1"). -/
+  | malformed (type : Nat) (body : Bytes)
+deriving DecidableEq, Repr
+
+/-- The meaning of one framed option. -/
+def interpret (o : RawOption) : Option' :=
+  if o.type = optSourceLinkAddr then .sourceLinkAddr o.body
+  else if o.type = optTargetLinkAddr then .targetLinkAddr o.body
+  else if o.type = optPrefixInfo then
+    let b := o.body
+    -- The body starts at the option's octet 2.
+    if o.len ≠ 4 ∨ byteAt b 0 > 128 then .malformed o.type o.body
+    else .prefixInfo
+      { prefixLength := byteAt b 0
+        onLink := byteAt b 1 / 128 % 2 == 1
+        autonomous := byteAt b 1 / 64 % 2 == 1
+        validLifetime := lifetimeOf (be32At b 2)
+        preferredLifetime := lifetimeOf (be32At b 6)
+        prefixAddr := maskPrefix (ip6At b 14) (byteAt b 0) }
+  else if o.type = optRedirectedHeader then .redirectedHeader (o.body.drop 6)
+  else if o.type = optMtu then
+    if o.len ≠ 1 then .malformed o.type o.body else .mtu (be32At o.body 2)
+  else .unrecognized o.type o.body
+
+/-- On Ethernet the link-layer address option has Length 1 and carries the
+48-bit address (RFC 2464 section 6). Any other length is not an Ethernet
+address. -/
+def ethLinkAddr (addr : Bytes) : Option Eth.Mac :=
+  if addr.length = 6 then some (Eth.macAt addr 0) else none
+
+/-- The option types each message uses (sections 6.1.1, 6.1.2, 7.1.1,
+7.1.2, 8.1: "The only defined option(s) that may appear ..."). The contents
+of other defined options "MUST be ignored and the packet processed as
+normal", and 4.6.1 to 4.6.4 say the same from the option's side. -/
+def Kind.uses : Kind → List Nat
+  | .routerSolicitation => [optSourceLinkAddr]
+  | .routerAdvertisement => [optSourceLinkAddr, optPrefixInfo, optMtu]
+  | .neighborSolicitation => [optSourceLinkAddr]
+  | .neighborAdvertisement => [optTargetLinkAddr]
+  | .redirect => [optTargetLinkAddr, optRedirectedHeader]
+
+/-! ### Messages (sections 4.1 to 4.5) -/
+
+/-- The fixed part of each message, with its meaning. Reserved fields are
+ignored on receipt and are not part of the value. -/
+inductive Body where
+  /-- Router Solicitation (4.1). -/
+  | rs
+  /-- Router Advertisement (4.2). -/
+  -- Cur Hop Limit (`none` when 0: "unspecified (by this router)"); M,
+  -- managed address configuration; O, other configuration; Router Lifetime
+  -- in seconds (0: not a default router); Reachable Time and Retrans Timer
+  -- in milliseconds (`none` when 0: unspecified).
+  | ra (curHopLimit : Option Nat) (managed : Bool) (other : Bool)
+      (routerLifetime : Nat) (reachableTime : Option Nat) (retransTimer : Option Nat)
+  /-- Neighbor Solicitation (4.3). -/
+  | ns (target : Ip6)
+  /-- Neighbor Advertisement (4.4): R (router), S (solicited), O
+  (override). -/
+  | na (router solicited override : Bool) (target : Ip6)
+  /-- Redirect (4.5). -/
+  | redirect (target destination : Ip6)
+deriving DecidableEq, Repr
+
+/-- A decoded ND message: the fixed part and every option, in order, with
+repeats kept ("There can also be multiple instances of the same option",
+9). -/
+structure Message where
+  body : Body
+  options : List Option'
+deriving DecidableEq, Repr
+
+/-- The fixed part of a message of kind `k` (the ICMP length is at least
+`k.fixedLen`). -/
+def bodyOf (k : Kind) (b : Bytes) : Body :=
+  let opt (n : Nat) : Option Nat := if n = 0 then none else some n
+  match k with
+  | .routerSolicitation => .rs
+  | .routerAdvertisement =>
+    .ra (opt (byteAt b 4)) (byteAt b 5 / 128 % 2 == 1) (byteAt b 5 / 64 % 2 == 1)
+      (be16At b 6) (opt (be32At b 8)) (opt (be32At b 12))
+  | .neighborSolicitation => .ns (ip6At b 8)
+  | .neighborAdvertisement =>
+    .na (byteAt b 4 / 128 % 2 == 1) (byteAt b 4 / 64 % 2 == 1) (byteAt b 4 / 32 % 2 == 1)
+      (ip6At b 8)
+  | .redirect => .redirect (ip6At b 8) (ip6At b 24)
+
+/-! ### The ICMPv6 checksum (RFC 4443 section 2.3, RFC 8200 section 8.1) -/
+
+/-- The 16-bit words of a byte string, big-endian; an odd final octet is
+padded with a zero octet. -/
+def words : Bytes → List Nat
+  | a :: b :: r => (a.toNat * 256 + b.toNat) :: words r
+  | [a] => [a.toNat * 256]
+  | [] => []
+
+/-- Fold carries back into 16 bits (one's complement addition). -/
+def fold16 (n : Nat) : Nat :=
+  if n < 65536 then n else fold16 (n % 65536 + n / 65536)
+termination_by n
+decreasing_by omega
+
+/-- The one's complement sum of the 16-bit words. -/
+def onesSum (b : Bytes) : Nat := fold16 (words b).sum
+
+/-- The IPv6 pseudo-header for ICMPv6 (RFC 8200 section 8.1): source,
+destination, the 32-bit upper-layer packet length, three zero octets and
+Next Header 58. -/
+def pseudoHeader (src dst : Ip6) (len : Nat) : Bytes :=
+  src.toList ++ dst.toList ++ u32 len ++ [0, 0, 0, 58]
+
+/-- The IP fields ND rules depend on. -/
+structure IpFields where
+  src : Ip6
+  dst : Ip6
+  hopLimit : Nat
+deriving DecidableEq, Repr
+
+/-- The checksum is valid when the one's complement sum over the
+pseudo-header and the whole ICMPv6 message, checksum included, is all ones
+(RFC 4443 section 2.3; the receiver check of RFC 1071). -/
+def checksumValid (ip : IpFields) (icmp : Bytes) : Bool :=
+  onesSum (pseudoHeader ip.src ip.dst icmp.length ++ icmp) == 0xFFFF
+
+/-- The checksum a sender puts in octets 2 and 3: the one's complement of
+the one's complement sum with the checksum field zero (RFC 4443 section
+2.3). -/
+def checksumFor (ip : IpFields) (icmp : Bytes) : Nat :=
+  let zeroed := icmp.take 2 ++ [0, 0] ++ icmp.drop 4
+  0xFFFF - onesSum (pseudoHeader ip.src ip.dst icmp.length ++ zeroed)
+
+/-! ### Receive validity (sections 6.1, 7.1, 8.1) -/
+
+/-- Reasons a received ND message is silently discarded. -/
+inductive Error where
+  /-- Hosts MUST silently discard any received Router Solicitation (6.1.1). -/
+  | hostReceivedRs
+  /-- IP Hop Limit is not 255. -/
+  | hopLimit
+  /-- ICMP checksum invalid. -/
+  | checksum
+  /-- ICMP Code is not 0. -/
+  | code
+  /-- ICMP length below the message's minimum. -/
+  | tooShort
+  /-- An option with length zero (4.6, and each validity list). -/
+  | zeroLengthOption
+  /-- The options do not fill the message exactly (4.6). -/
+  | truncatedOption
+  /-- NS or NA: the Target Address is multicast (7.1.1, 7.1.2). -/
+  | targetMulticast
+  /-- RS or NS from the unspecified address with a source link-layer
+  address option (6.1.1, 7.1.1). -/
+  | unspecifiedSourceWithSlla
+  /-- NS from the unspecified address not sent to a solicited-node
+  multicast address (7.1.1). -/
+  | unspecifiedSourceNotSolicitedNode
+  /-- NA to a multicast destination with the Solicited flag set (7.1.2). -/
+  | solicitedToMulticast
+  /-- RA or Redirect whose IP source is not link-local (6.1.2, 8.1). -/
+  | sourceNotLinkLocal
+  /-- Redirect whose IP source is not the current first-hop router for the
+  ICMP Destination Address (8.1). -/
+  | notFirstHop
+  /-- Redirect whose ICMP Destination Address is multicast (8.1). -/
+  | destinationMulticast
+  /-- Redirect whose Target Address is neither link-local nor the ICMP
+  Destination Address (8.1). -/
+  | badRedirectTarget
+  /-- A router received a Redirect: "A router MUST NOT update its routing
+  tables upon receipt of a Redirect" (8.2). The validity checks of 8.1 are
+  stated for hosts only ("A host MUST silently discard ..."), so a router
+  acts on no Redirect and applies none of them. -/
+  | routerReceivedRedirect
+deriving DecidableEq, Repr
+
+/-- The node's role (6.1.1 treats hosts and routers differently). -/
+inductive Role where
+  | host
+  | router
+deriving DecidableEq, Repr
+
+/-- The receiving node's view needed by the checks: its role and, for a
+host, its current first-hop router for each destination (8.1). -/
+structure Receiver where
+  role : Role
+  firstHop : Ip6 → Option Ip6
+
+/-- `cond` as a one-element list of the broken rule. -/
+def brokenIf (cond : Bool) (e : Error) : List Error := if cond then [e] else []
+
+/-- Does the option area contain an option of type `t`? -/
+def hasOption (os : List RawOption) (t : Nat) : Bool := os.any (·.type == t)
+
+/-- The validity checks of 6.1.1 (applied by routers), 6.1.2, 7.1.1, 7.1.2
+and 8.1 (applied by hosts) to an ND message of kind `k`, without Redirect's
+first-hop check, which needs the host's state. `broken` applies them only to
+the receivers each section names. The
+message-specific checks need the fixed part and are applied only when the
+message is long enough to have one, and the option checks only when the
+option area can be read. -/
+def commonBroken (k : Kind) (ip : IpFields) (icmp : Bytes) : List Error :=
+  let short := icmp.length < k.fixedLen
+  let opts := parseOptions (icmp.drop k.fixedLen)
+  let optErrs : List Error :=
+    if short then [] else
+    match opts with
+    | .ok _ => []
+    | .error .zeroLength => [.zeroLengthOption]
+    | .error .truncated => [.truncatedOption]
+  let raw : List RawOption := match opts with | .ok os => os | .error _ => []
+  -- Option-dependent checks use the options read; if the area cannot be
+  -- read the message is already rejected.
+  let specific : List Error :=
+    if short then [] else
+    match bodyOf k icmp with
+    | .rs =>
+      brokenIf (isUnspecified ip.src && hasOption raw optSourceLinkAddr) .unspecifiedSourceWithSlla
+    | .ra .. => brokenIf (!isLinkLocal ip.src) .sourceNotLinkLocal
+    | .ns target =>
+      brokenIf (isMulticast target) .targetMulticast
+      ++ brokenIf (isUnspecified ip.src && !isSolicitedNode ip.dst)
+           .unspecifiedSourceNotSolicitedNode
+      ++ brokenIf (isUnspecified ip.src && hasOption raw optSourceLinkAddr)
+           .unspecifiedSourceWithSlla
+    | .na _ solicited _ target =>
+      brokenIf (isMulticast target) .targetMulticast
+      ++ brokenIf (isMulticast ip.dst && solicited) .solicitedToMulticast
+    | .redirect target dest =>
+      brokenIf (!isLinkLocal ip.src) .sourceNotLinkLocal
+      ++ brokenIf (isMulticast dest) .destinationMulticast
+      ++ brokenIf (!(isLinkLocal target || target == dest)) .badRedirectTarget
+  brokenIf (ip.hopLimit != 255) .hopLimit
+  ++ brokenIf (!checksumValid ip icmp) .checksum
+  ++ brokenIf (byteAt icmp 1 != 0) .code
+  ++ brokenIf short .tooShort
+  ++ optErrs ++ specific
+
+/-- Every rule a received message of kind `k` breaks, for receiver `rx`.
+A host discards every Router Solicitation (6.1.1: "Hosts MUST silently
+discard any received Router Solicitation Messages"; the validity list that
+follows is for routers), and a router acts on no Redirect (8.2; the list of
+8.1 is for hosts). -/
+def broken (rx : Receiver) (k : Kind) (ip : IpFields) (icmp : Bytes) : List Error :=
+  if rx.role = .host ∧ k = .routerSolicitation then [.hostReceivedRs] else
+  if rx.role = .router ∧ k = .redirect then [.routerReceivedRedirect] else
+  commonBroken k ip icmp
+  ++ (if icmp.length < k.fixedLen then [] else
+      match bodyOf k icmp with
+      | .redirect _ dest => brokenIf (rx.firstHop dest != some ip.src) .notFirstHop
+      | _ => [])
+
+/-- The decoded message, read from bytes that pass the length and option
+checks. -/
+def decodeFields (k : Kind) (icmp : Bytes) : Option Message :=
+  if icmp.length < k.fixedLen then none else
+  match parseOptions (icmp.drop k.fixedLen) with
+  | .ok os => some { body := bodyOf k icmp, options := os.map interpret }
+  | .error _ => none
+
+/-- The ICMPv6 message `icmp`, carried with IP fields `ip`, is a valid ND
+message `m` for receiver `rx`: its type is an ND type, it breaks no rule,
+and `m` is its decoded value. -/
+def Valid (rx : Receiver) (ip : IpFields) (icmp : Bytes) (m : Message) : Prop :=
+  ∃ k, kindOf (byteAt icmp 0) = some k ∧ broken rx k ip icmp = []
+    ∧ decodeFields k icmp = some m
+
+/-- Receiver `rx` rejects `icmp` with `e`: `e` is one of the rules it
+breaks. The checks are listed with no order, so any broken one may be
+named. The message is silently discarded. -/
+def Rejects (rx : Receiver) (ip : IpFields) (icmp : Bytes) (e : Error) : Prop :=
+  ∃ k, kindOf (byteAt icmp 0) = some k ∧ e ∈ broken rx k ip icmp
+
+/-- The kind of a body. -/
+def Body.kind : Body → Kind
+  | .rs => .routerSolicitation
+  | .ra .. => .routerAdvertisement
+  | .ns _ => .neighborSolicitation
+  | .na .. => .neighborAdvertisement
+  | .redirect .. => .redirect
+
+/-- The type number of an option. -/
+def Option'.type : Option' → Nat
+  | .sourceLinkAddr _ => optSourceLinkAddr
+  | .targetLinkAddr _ => optTargetLinkAddr
+  | .prefixInfo _ => optPrefixInfo
+  | .redirectedHeader _ => optRedirectedHeader
+  | .mtu _ => optMtu
+  | .unrecognized t _ => t
+  | .malformed t _ => t
+
+/-- Is an option malformed? -/
+def Option'.isMalformed : Option' → Bool
+  | .malformed .. => true
+  | _ => false
+
+/-- The options a valid message acts on: those its kind uses. Unrecognized
+options and defined options not used by this kind are ignored (4.1 to 4.6,
+6.1, 7.1, 8.1, 9). Each remaining option is processed independently and in
+any order (9). -/
+def usedOptions (m : Message) : List Option' :=
+  m.options.filter fun o => m.body.kind.uses.contains o.type
+
+/-- What a receiver does with a valid message. A used option that is
+malformed (see `Option'.malformed`) has no defined meaning, and RFC 4861 does
+not say whether the message is then discarded or the option alone is
+skipped: both are allowed. A used link-layer address option whose octets
+are not an Ethernet address (RFC 2464 section 6) is the same case on
+Ethernet. Otherwise the receiver acts on the fixed part and on the used
+options, and "MUST NOT ignore valid options just because the ND message
+contains unrecognized ones" (9). -/
+inductive Outcome where
+  | discard
+  | accept (body : Body) (options : List Option')
+deriving DecidableEq, Repr
+
+/-- Whether a used option is unusable on Ethernet. -/
+def unusableOnEthernet : Option' → Bool
+  | .malformed .. => true
+  | .sourceLinkAddr a => (ethLinkAddr a).isNone
+  | .targetLinkAddr a => (ethLinkAddr a).isNone
+  | _ => false
+
+/-- A prefix inside the link-local prefix FE80::/10 (RFC 4291 section
+2.5.6): at least 10 bits long, with link-local leading bits. -/
+def PrefixInfo.isLinkLocal (p : PrefixInfo) : Bool :=
+  p.prefixLength ≥ 10 && Nd.isLinkLocal p.prefixAddr
+
+/-- Used options a host must not act on: "For each Prefix Information option
+with the on-link flag set, a host does the following: If the prefix is the
+link-local prefix, silently ignore the Prefix Information option" (6.3.4). -/
+def mustIgnore (rx : Receiver) : Option' → Bool
+  | .prefixInfo p => rx.role == .host && p.onLink && p.isLinkLocal
+  | _ => false
+
+/-- Used options a host may choose not to act on: "a host SHOULD ignore such
+a prefix option" (4.6.2), whatever its flags. Ignoring is allowed, not
+required, since it is a SHOULD. -/
+def mayIgnore (rx : Receiver) : Option' → Bool
+  | .prefixInfo p => rx.role == .host && p.isLinkLocal
+  | _ => false
+
+/-- The allowed outcomes for a received ND message on an Ethernet link. -/
+def Receives (rx : Receiver) (ip : IpFields) (icmp : Bytes) (out : Outcome) : Prop :=
+  (¬ ∃ m, Valid rx ip icmp m) ∧ out = .discard
+  ∨ ∃ m, Valid rx ip icmp m ∧
+      let used := usedOptions m
+      let bad := used.any unusableOnEthernet
+      (∃ ign : Option' → Bool, (∀ o, ign o = true → mayIgnore rx o = true)
+        ∧ out = .accept m.body
+            (used.filter fun o => !unusableOnEthernet o && !mustIgnore rx o && !ign o))
+      ∨ (bad ∧ out = .discard)
+
+/-! ### Sending (sections 4.1 to 4.6, 6.2.1, 6.2.4, 9; RFC 2464 section 6) -/
+
+/-- The sender's view needed by the sending rules. -/
+structure Sender where
+  role : Role
+  /-- Addresses assigned to the sending interface. -/
+  assigned : Ip6 → Prop
+  /-- The sending interface's MAC address (RFC 2464 section 6: the address
+  the interface currently responds to). -/
+  mac : Eth.Mac
+  /-- The link MTU (9: an ND packet including the IP header must not exceed
+  it). 1500 on Ethernet. -/
+  linkMtu : Nat
+  /-- MaxRtrAdvInterval in seconds (6.2.1), used by the Router Lifetime
+  limit. `Encodes` requires the 6.2.1 range of 4 to 1800 for any RA. -/
+  maxRtrAdvInterval : Nat
+  /-- Addresses for which Duplicate Address Detection is in progress on the
+  sending interface ([ADDRCONF], RFC 4862): the only case in which an NS may
+  come from the unspecified address (4.3). -/
+  dadInProgress : Ip6 → Prop
+
+/-- Why a message is sent; some rules depend on it. -/
+inductive Cause where
+  /-- RS, RA and NS, and unsolicited NA. -/
+  | none
+  /-- An NA answering a Neighbor Solicitation with these IP source,
+  IP destination and Target Address. -/
+  | answers (nsSrc nsDst nsTarget : Ip6)
+  /-- A Redirect triggered by the IPv6 packet `trigger`, with the target's
+  link-layer address if the router knows it (8.2: "link-layer address of the
+  target, if known"). -/
+  | redirects (trigger : Bytes) (targetMac : Option Eth.Mac)
+
+/-- The framed option octets: type, Length, body. -/
+def RawOption.bytes (o : RawOption) : Bytes := UInt8.ofNat o.type :: UInt8.ofNat o.len :: o.body
+
+/-- The reserved octets of each message's fixed part are zero ("MUST be
+initialized to zero by the sender"): RS octets 4-7 (4.1); RA the low 6 bits
+of octet 5 (4.2); NS octets 4-7 (4.3); NA the low 5 bits of octet 4 and
+octets 5-7 (4.4); Redirect octets 4-7 (4.5). -/
+def fixedReservedZero (k : Kind) (b : Bytes) : Prop :=
+  match k with
+  | .routerSolicitation | .neighborSolicitation | .redirect =>
+    ∀ i, 4 ≤ i → i < 8 → byteAt b i = 0
+  | .routerAdvertisement => byteAt b 5 % 64 = 0
+  | .neighborAdvertisement => byteAt b 4 % 32 = 0 ∧ ∀ i, 5 ≤ i → i < 8 → byteAt b i = 0
+
+/-- The sender rules for one framed option, wherever it appears:
+Prefix Information has Length 4, a Prefix Length of at most 128, zero
+Reserved1 (low 6 bits of its octet 3) and Reserved2, prefix bits after the
+prefix length zero, and a Preferred Lifetime not exceeding the Valid
+Lifetime (4.6.2; 6.2.1 AdvPreferredLifetime); Redirected Header has zero
+reserved octets (4.6.3); MTU has Length 1, zero Reserved, and a nonzero
+value (4.6.4; 6.2.1 AdvLinkMTU zero means no option is sent); on Ethernet a
+link-layer address option has Length 1 and carries a 48-bit address (RFC
+2464 section 6). Which address it carries depends on the message; see
+`linkAddrOk`. -/
+def optionSenderOk (o : RawOption) : Prop :=
+  o.len ≥ 1 ∧ o.len < 256 ∧ o.body.length = 8 * o.len - 2 ∧
+  (o.type = optSourceLinkAddr ∨ o.type = optTargetLinkAddr → o.len = 1 ∧ o.body.length = 6)
+  ∧ (o.type = optPrefixInfo →
+      o.len = 4 ∧ byteAt o.body 0 ≤ 128 ∧ byteAt o.body 1 % 64 = 0
+      ∧ (∀ i, 10 ≤ i → i < 14 → byteAt o.body i = 0)
+      ∧ maskPrefix (ip6At o.body 14) (byteAt o.body 0) = ip6At o.body 14
+      ∧ be32At o.body 6 ≤ be32At o.body 2)
+  ∧ (o.type = optRedirectedHeader → ∀ i, i < 6 → byteAt o.body i = 0)
+  ∧ (o.type = optMtu → o.len = 1 ∧ byteAt o.body 0 = 0 ∧ byteAt o.body 1 = 0
+      ∧ be32At o.body 2 ≠ 0)
+
+/-- The address a link-layer address option carries. Source Link-Layer
+Address "contains the link-layer address of the sender of the packet"
+(4.6.1): the interface's MAC address (RFC 2464 section 6). Target
+Link-Layer Address "contains the link-layer address of the target" (4.6.1):
+in an NA that is "the sender of the advertisement" (4.4), and in a Redirect
+it is the target's address (4.5 "The link-layer address for the target";
+8.2 "link-layer address of the target, if known"), so it appears only when
+the router knows it. 4.6.1 defines no target for RS, RA or NS, where the
+option is ignored; there only its format is fixed. -/
+def linkAddrOk (s : Sender) (cause : Cause) (k : Kind) (o : RawOption) : Prop :=
+  (o.type = optSourceLinkAddr → o.body = s.mac.toList)
+  ∧ (o.type = optTargetLinkAddr →
+      match k with
+      | .neighborAdvertisement => o.body = s.mac.toList
+      | .redirect =>
+        match cause with
+        | .redirects _ (some m) => o.body = m.toList
+        | _ => False
+      | _ => True)
+
+/-- The ICMPv6 bytes and IP fields `s` may send for a message whose fixed
+part is `body` and whose options, in the chosen order, are `opts`. -/
+def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
+    (ip : IpFields) (icmp : Bytes) : Prop :=
+  let k := body.kind
+  let has (t : Nat) := hasOption opts t
+  -- The fixed part decodes to `body`, the options follow it, and the
+  -- message carries type, code 0 and the correct checksum.
+  icmp.length ≥ k.fixedLen
+  ∧ byteAt icmp 0 = k.type ∧ byteAt icmp 1 = 0
+  ∧ bodyOf k icmp = body
+  ∧ icmp.drop k.fixedLen = opts.flatMap RawOption.bytes
+  ∧ fixedReservedZero k icmp
+  ∧ be16At icmp 2 = checksumFor ip icmp
+  ∧ (∀ o ∈ opts, optionSenderOk o ∧ linkAddrOk s cause k o)
+  -- Hop Limit 255 (4.1 to 4.5 IP fields).
+  ∧ ip.hopLimit = 255
+  -- "When adding options to an ND packet, a node MUST NOT exceed the link
+  -- MTU" (9), counting the 40-octet IPv6 header.
+  ∧ 40 + icmp.length ≤ s.linkMtu
+  ∧ match body with
+    | .rs =>
+      -- Source: an assigned address or the unspecified address (4.1).
+      (s.assigned ip.src ∨ isUnspecified ip.src)
+      -- SLLA "MUST NOT be included if the Source Address is the
+      -- unspecified address" (4.1).
+      ∧ (isUnspecified ip.src → has optSourceLinkAddr = false)
+    | .ra _ _ _ lifetime reachable _ =>
+      -- "A host MUST NOT send Router Advertisement messages" (6.2.4).
+      s.role = .router
+      -- Source "MUST be the link-local address assigned to the interface"
+      -- (4.2).
+      ∧ isLinkLocal ip.src ∧ s.assigned ip.src
+      -- MaxRtrAdvInterval "MUST be no less than 4 seconds and no greater
+      -- than 1800 seconds" (6.2.1).
+      ∧ 4 ≤ s.maxRtrAdvInterval ∧ s.maxRtrAdvInterval ≤ 1800
+      -- AdvDefaultLifetime "MUST be either zero or between
+      -- MaxRtrAdvInterval and 9000 seconds" (6.2.1).
+      ∧ (lifetime = 0 ∨ (s.maxRtrAdvInterval ≤ lifetime ∧ lifetime ≤ 9000))
+      -- AdvReachableTime "MUST be no greater than 3,600,000" (6.2.1).
+      ∧ (∀ r, reachable = some r → r ≤ 3600000)
+    | .ns target =>
+      -- Source: an assigned address, or "(if Duplicate Address Detection is
+      -- in progress [ADDRCONF]) the unspecified address" (4.3). A DAD
+      -- solicitation's target is the address being checked (RFC 4862
+      -- section 5.4.2).
+      (s.assigned ip.src ∨ (isUnspecified ip.src ∧ s.dadInProgress target))
+      -- Destination: the solicited-node address of the target, or the
+      -- target (4.3).
+      ∧ (ip.dst = solicitedNode target ∨ ip.dst = target)
+      -- Target "MUST NOT be a multicast address" (4.3).
+      ∧ isMulticast target = false
+      -- From the unspecified address: no SLLA (4.3) and a solicited-node
+      -- destination (7.1.1).
+      ∧ (isUnspecified ip.src → has optSourceLinkAddr = false ∧ isSolicitedNode ip.dst)
+      -- Otherwise, on a link layer with addresses, SLLA "MUST be included in
+      -- multicast solicitations" (4.3).
+      ∧ (isUnspecified ip.src = false → isMulticast ip.dst → has optSourceLinkAddr)
+    | .na router solicited _ target =>
+      -- Source: an address assigned to the interface (4.4).
+      s.assigned ip.src
+      -- "if the node is a router, it MUST set the Router flag to one;
+      -- otherwise, it MUST set the flag to zero" (7.2.4 for solicited, 7.2.6
+      -- for unsolicited advertisements).
+      ∧ (router = true ↔ s.role = .router)
+      -- Target "MUST NOT be a multicast address" (4.4).
+      ∧ isMulticast target = false
+      -- S "MUST NOT be set in multicast advertisements or in unsolicited
+      -- unicast advertisements" (4.4).
+      ∧ (isMulticast ip.dst → solicited = false)
+      ∧ match cause with
+        | .answers nsSrc nsDst nsTarget =>
+          -- Destination: the solicitation's source, or all-nodes if that
+          -- was unspecified; Target: the solicitation's target (4.4).
+          ip.dst = (if isUnspecified nsSrc then allNodes else nsSrc)
+          -- "If the source of the solicitation is the unspecified address,
+          -- the node MUST set the Solicited flag to zero ... Otherwise, the
+          -- node MUST set the Solicited flag to one" (7.2.4).
+          ∧ solicited = !isUnspecified nsSrc
+          ∧ target = nsTarget
+          -- TLLA "MUST be included on link layers that have addresses when
+          -- responding to multicast solicitations" (4.4).
+          ∧ (isMulticast nsDst → has optTargetLinkAddr)
+        | _ => solicited = false
+    | .redirect target dest =>
+      -- "A host MUST NOT send Redirect messages" (8.3).
+      s.role = .router
+      -- Source "MUST be the link-local address assigned to the interface"
+      -- (4.5).
+      ∧ isLinkLocal ip.src ∧ s.assigned ip.src
+      -- Target: the destination itself, or the router's link-local address
+      -- (4.5, 8.2); destination not multicast (8.1, 8.2).
+      ∧ (target = dest ∨ isLinkLocal target)
+      ∧ isMulticast dest = false
+      -- The whole redirect packet does not exceed the minimum IPv6 MTU,
+      -- 1280 octets (4.5, 4.6.3, 9; RFC 8200 section 5).
+      ∧ 40 + icmp.length ≤ 1280
+      ∧ match cause with
+        | .redirects trigger _ =>
+          -- Destination: the source of the triggering packet (4.5).
+          ip.dst = ip6At trigger 8
+          -- "In the Destination Address field: the destination address of
+          -- the invoking IP packet" (8.2). With `isMulticast dest = false`
+          -- above, this states 8.2's condition that the invoking packet's
+          -- destination "is not a multicast address".
+          ∧ dest = ip6At trigger 24
+          -- The Redirected Header carries "as much as possible" of the
+          -- triggering packet without exceeding 1280: a prefix of it, cut
+          -- only where one more octet would push the padded option over
+          -- the limit (4.5, 4.6.3).
+          ∧ ∀ o ∈ opts, o.type = optRedirectedHeader →
+              ∃ n, n ≤ trigger.length
+                ∧ (o.body.drop 6).take n = trigger.take n
+                ∧ o.len = (8 + n + 7) / 8
+                ∧ (n < trigger.length →
+                    40 + icmp.length - 8 * o.len + 8 * ((8 + n + 1 + 7) / 8) > 1280)
+        -- A Redirect is sent only for a packet the router forwards (8.2).
+        | _ => False
+
+/-- A router SHOULD NOT send a prefix option for the
+link-local prefix (4.6.2). -/
+def NoLinkLocalPrefix (o : RawOption) : Prop :=
+  o.type = optPrefixInfo → ¬ (byteAt o.body 0 ≥ 10 ∧ isLinkLocal (ip6At o.body 14))
+
+/-- RFC 4861's SHOULDs on these fields, stated so that a stack can be held
+to them separately. They are not part of `Encodes`. -/
+def Recommended (cause : Cause) (anycastOrProxy : Bool) (body : Body)
+    (opts : List RawOption) (ip : IpFields) : Prop :=
+  let has (t : Nat) := hasOption opts t
+  match body with
+  -- SLLA SHOULD be included when the source is specified (4.1).
+  | .rs => isUnspecified ip.src = false → has optSourceLinkAddr
+  -- Prefix options SHOULD NOT advertise the link-local prefix (4.6.2).
+  | .ra .. => ∀ o ∈ opts, NoLinkLocalPrefix o
+  -- SLLA SHOULD be included in unicast solicitations (4.3).
+  | .ns _ => isUnspecified ip.src = false → has optSourceLinkAddr
+  | .na _ _ override _ =>
+    -- O SHOULD NOT be set in solicited anycast or proxy advertisements and
+    -- SHOULD be set otherwise (4.4); TLLA SHOULD be included when answering
+    -- a unicast solicitation (4.4).
+    match cause with
+    | .answers _ _ _ => override = !anycastOrProxy ∧ has optTargetLinkAddr
+    | _ => override = true
+  -- TLLA SHOULD be included if known (4.5).
+  | .redirect .. =>
+    match cause with
+    | .redirects _ (some _) => has optTargetLinkAddr
+    | _ => True
+
+/-! ### On Ethernet (RFC 2464 sections 3 and 7) -/
+
+/-- The Ethernet address an IPv6 multicast destination maps to: 33-33
+followed by the last four octets of the address (RFC 2464 section 7). -/
+def multicastMac (dst : Ip6) : Eth.Mac :=
+  Vector.ofFn fun j => if j.val < 2 then 0x33 else dst[j.val + 10]'(by have := j.isLt; omega)
+
+/-- An IPv6 packet (ND included) is sent in a frame of type 0x86DD (RFC 2464
+section 3); to a multicast destination, the frame goes to the mapped
+address (section 7). -/
+def EthFrameOk (dst : Ip6) (r : Eth.Request) : Prop :=
+  (∃ d, r.body = .typed Eth.etherTypeIPv6 d)
+  ∧ (isMulticast dst → r.dst = multicastMac dst)
+
+end Nd
+
+end Link
