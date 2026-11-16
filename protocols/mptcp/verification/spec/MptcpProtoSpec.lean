@@ -79,7 +79,7 @@ outside this byte-level specification, as explained below.
 | 8684 3.6 | Clear MP_TCPRST reserved flags when sending and ignore them when receiving | `senderReservedZero`, `decode` |
 | 8684 3.7 | Include mappings until a Data ACK confirms the path | `MappingRequiredUntilDataAck` |
 | 8684 3.7 | Reset a new subflow lacking Data ACK confirmation | `ReactToAckWithoutDataAck` |
-| 8684 3.7 | Stop MPTCP without additional subflows if payload cannot be parsed | `StopMptcpWhenCompromised`, `InfiniteMappingOk`, `InfiniteFallbackOk` |
+| 8684 3.7 | Drop out of MPTCP and fall back to regular TCP when data is ACKed without a DSS Data ACK on the first subflow before any additional subflow is added | `ReactToAckWithoutDataAck` |
 | 8684 3.7 | Discard data at and beyond an MP_FAIL sequence number | `FailedDataDiscarded` |
 | 8684 3.7 | Never Data ACK failed data | `FailedDataDiscarded` |
 | 8684 3.7 | Answer MP_FAIL with MP_FAIL and revert to regular TCP | `MustAnswerFail` |
