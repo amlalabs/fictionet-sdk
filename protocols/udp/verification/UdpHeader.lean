@@ -125,7 +125,7 @@ theorem u16Field_laws (set : Seen → U16 → Seen) (rule : Seen → Option udp.
     (get_put : ∀ pt p, get (put pt p) = p) (put_get : ∀ pt, put pt (get pt) = pt)
     (put_put : ∀ pt p q, put (put pt p) q = put pt q) :
     (u16Field set rule get put).Laws refusals where
-  reads := (u16_be_reads uintStart rfl).reads_from
+  reads := (u16_be_reads uintStart rfl)
   single := uint_single
   opens := ⟨.nothing, by simp [u16Field, uintReads]⟩
   shifted := fun _ _ => rfl

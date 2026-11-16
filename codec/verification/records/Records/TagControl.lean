@@ -116,7 +116,8 @@ def uintStart : parse.Uint parse.Be U16 2#usize :=
 theorem uint_start : (U16Be).parser = ok uintStart := rfl
 
 theorem uint_law : Lawful (U16Be).parseBytewiseInst (UM).full (UM).byte :=
-  (u16_be_reads uintStart uint_start).lawful
+  uint_lawful 2#usize _ _ be_push.total
+    (by obtain ⟨m, hm, _⟩ := u16_number.max_eq; exact ⟨m, hm⟩) u16_number.total
 
 /-- What `TagControl` gives for an output of its number. -/
 def outOf : core.result.Result (parse.Fed U16) parse.UintError →
@@ -214,14 +215,14 @@ theorem tc_next (P : ethernet.TagControl.CODEC.Parser) :
 `u16` split into `priority` (bits 13 to 15), `drop_eligible` (bit 12) and
 `vlan` (bits 0 to 11), a `vlan` of 4095 refusing `Tag`. -/
 theorem tag_control_reads (s : ethernet.TagControl.CODEC.Parser) (hs : (TCL).parser = ok s) :
-    (PT).Reads s tagControlReads := by
+    (PT).ReadsFrom s tagControlReads := by
   have hs' : s = { number := uintStart, out := none, given := false } := by
     simp only [ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw.parser,
       show layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser parse.Be.Insts.Fictionet_codecParseEndian = ok uintStart from rfl, bind_ok, ok.injEq] at hs
     exact hs.symm
   subst hs'
   have hU := u16_be_reads uintStart uint_start
-  refine ⟨tc_lawful, fun l => ?_⟩
+  refine ⟨Parser.lawfulFrom_of_lawful _ tc_lawful _, fun l => ?_⟩
   -- The number's start wants a byte.
   have hstart : (UM).full uintStart = false := by
     have hm := hU.meets []
