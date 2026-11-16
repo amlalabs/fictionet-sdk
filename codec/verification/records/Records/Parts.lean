@@ -83,7 +83,7 @@ theorem array_laws (N : Usize) (hN : 0 < N.val) (set : S → Array U8 N → S)
     (rule : S → Option error.Flaw) (get : PT → parse.ReadArray N)
     (put : PT → parse.ReadArray N → PT) (hl : Lens get put) :
     (arrayField N set rule get put).Laws error.Flaw.Cut where
-  reads := (array_reads N (arrayStart N) rfl).reads_from
+  reads := (array_reads N (arrayStart N) rfl)
   single := fun l v n rest => by simp only [arrayField]; unfold arrayReads; split <;> simp
   opens := ⟨.nothing, by simp [arrayField, arrayReads]; omega⟩
   shifted := fun _ _ => rfl
@@ -98,7 +98,7 @@ theorem array_laws (N : Usize) (hN : 0 < N.val) (set : S → Array U8 N → S)
 theorem u8_laws (set : S → U8 → S) (rule : S → Option error.Flaw)
     (get : PT → parse.Uint parse.Be U8 1#usize) (put : PT → parse.Uint parse.Be U8 1#usize → PT)
     (hl : Lens get put) : (u8Field set rule get put).Laws error.Flaw.Cut where
-  reads := (u8_reads (uintStart U8 1#usize) rfl).reads_from
+  reads := (u8_reads (uintStart U8 1#usize) rfl)
   single := fun l v n rest => by
     simp only [u8Field]; unfold uintReads; repeat' split
     all_goals simp
@@ -115,7 +115,7 @@ theorem u8_laws (set : S → U8 → S) (rule : S → Option error.Flaw)
 theorem u16_laws (set : S → U16 → S) (rule : S → Option error.Flaw)
     (get : PT → parse.Uint parse.Be U16 2#usize) (put : PT → parse.Uint parse.Be U16 2#usize → PT)
     (hl : Lens get put) : (u16Field set rule get put).Laws error.Flaw.Cut where
-  reads := (u16_be_reads (uintStart U16 2#usize) rfl).reads_from
+  reads := (u16_be_reads (uintStart U16 2#usize) rfl)
   single := fun l v n rest => by
     simp only [u16Field]; unfold uintReads; repeat' split
     all_goals simp

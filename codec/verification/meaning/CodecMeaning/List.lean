@@ -1205,7 +1205,7 @@ theorem list_u16_be_reads (s : layout.Listed _ _ error.Flaw) (hs : layout.ListOf
     (listedParser U16BE).ReadsFrom s
       (listReads (uintReads 2#usize beNat 65535 (uintOf .U16)) uintFlaw id none) :=
   listed_reads U16BE (fun e => by cases e <;> rfl) (fun _ => rfl) _ u16_be_start
-    (u16_be_reads _ u16_be_start).reads_from (uint_flat _ _ _ _) _
+    (u16_be_reads _ u16_be_start) (uint_flat _ _ _ _) _
     (Keeps.always _ _ _ (fun _ => rfl)) s hs
 
 /-- `list(u16 be; count)` reads `count` big-endian `u16`s, then gives
@@ -1215,7 +1215,7 @@ theorem list_u16_be_count_reads (count : Usize) (s1 s : layout.Listed _ _ error.
     (listedParser U16BE).ReadsFrom s
       (listReads (uintReads 2#usize beNat 65535 (uintOf .U16)) uintFlaw id (some count.val)) :=
   listed_count_reads U16BE (fun e => by cases e <;> rfl) (fun _ => rfl) _ u16_be_start
-    (u16_be_reads _ u16_be_start).reads_from (uint_flat _ _ _ _) _
+    (u16_be_reads _ u16_be_start) (uint_flat _ _ _ _) _
     (Keeps.always _ _ _ (fun _ => rfl)) count
     s1 s hs1 hs
 
