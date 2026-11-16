@@ -984,10 +984,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
 }
 impl<const U: u32, const O: bool> fictionet_codec::parse::Bytewise for Value<U, O> {
     fn full(&self) -> bool {
-        self.given
-            || self.out.is_some()
-            || self.ends_here()
-            || self.position >= self.bound()
+        self.given || self.out.is_some() || self.ends_here() || self.position >= self.bound()
     }
 
     fn byte(&mut self, byte: u8) {
