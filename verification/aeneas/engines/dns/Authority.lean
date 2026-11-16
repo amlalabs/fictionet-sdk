@@ -350,9 +350,12 @@ theorem step_heard {I : Type} (src : fictionet_core.Source I dns.Heard)
       (dns.Authority.Insts.Fictionet_coreSMHeard N).step src a now i =
         ok (answered tickT wakeT (fun _ => true) heardT now (view a) (held i), a1, i1) ∧
       view a1 = (held i).foldl (heardT · now) (tickT (view a) now).2 ∧ held i1 = [] := by
-  obtain ⟨a1, i1, hv, hstep, hview, hheld, _⟩ :=
+  have hM := (heard_lawful (N := N))
+  obtain ⟨a0, htick, hview0, hgood⟩ := hM.tick_eq a now trivial
+  obtain ⟨a1, i1, hv, hstep, hview, hheld, _, _⟩ :=
     drive_refines (TakesHeard N) src (fun _ => True) view tickT wakeT (fun _ => true) heardT
-      held valid heard_lawful hI now a i trivial hi
+      held valid hM.room_eq hM.take_eq hM.wake_eq now a a0 i
+      htick hview0 hgood (fun _ => hI) hi
   refine ⟨a1, i1, hv, hstep, ?_, ?_⟩
   · rw [hview, stepped, feed_always]
   · rw [hheld, stepped, feed_always]
@@ -366,9 +369,12 @@ theorem step_command {I : Type} (src : fictionet_core.Source I AuthorityCommand)
       (dns.Authority.Insts.Fictionet_coreSMAuthorityCommand N).step src a now i =
         ok (answered tickT wakeT (fun _ => true) commandT now (view a) (held i), a1, i1) ∧
       view a1 = (held i).foldl (commandT · now) (tickT (view a) now).2 ∧ held i1 = [] := by
-  obtain ⟨a1, i1, hv, hstep, hview, hheld, _⟩ :=
+  have hM := (command_lawful (N := N))
+  obtain ⟨a0, htick, hview0, hgood⟩ := hM.tick_eq a now trivial
+  obtain ⟨a1, i1, hv, hstep, hview, hheld, _, _⟩ :=
     drive_refines (TakesCommand N) src (fun _ => True) view tickT wakeT (fun _ => true)
-      commandT held valid command_lawful hI now a i trivial hi
+      commandT held valid hM.room_eq hM.take_eq hM.wake_eq now a a0 i
+      htick hview0 hgood (fun _ => hI) hi
   refine ⟨a1, i1, hv, hstep, ?_, ?_⟩
   · rw [hview, stepped, feed_always]
   · rw [hheld, stepped, feed_always]

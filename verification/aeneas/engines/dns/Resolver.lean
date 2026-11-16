@@ -120,9 +120,12 @@ theorem step_query {I : Type} (src : fictionet_core.Source I ResolverCommand)
         (match roomR (tickR r now).2, held i with
           | true, c :: rest => (takeR (tickR r now).2 now c, rest)
           | _, items => ((tickR r now).2, items)) := by
-  obtain ⟨r1, i1, hv, hstep, hview, hheld, _⟩ :=
+  have hM := query_lawful
+  obtain ⟨r0, htick, hview0, hgood⟩ := hM.tick_eq r now trivial
+  obtain ⟨r1, i1, hv, hstep, hview, hheld, _, _⟩ :=
     drive_refines TakesQuery src (fun _ => True) id tickR wakeR roomR takeR held valid
-      query_lawful hI now r i trivial hi
+      hM.room_eq hM.take_eq hM.wake_eq now r r0 i
+      htick hview0 hgood (fun _ => hI) hi
   refine ⟨r1, i1, hv, hstep, ?_⟩
   simp only [id, stepped] at hview hheld
   rw [hview, hheld]

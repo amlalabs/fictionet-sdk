@@ -134,7 +134,10 @@ theorem drive_loop_turn (now : fictionet_core.Time) (s : M) (i : I) (did : Bool)
   conv_lhs => rw [loop]
   simp [h]
 
-theorem drive_loop_refines (hM : Lawful TI good view tick wake room take)
+theorem drive_loop_refines
+    (room_eq : ∀ s, good s → TI.room s = ok (room (view s)))
+    (take_eq : ∀ s now x, good s → room (view s) = true → ∃ s1,
+      TI.take s now x = ok s1 ∧ view s1 = take (view s) now x ∧ good s1)
     (hI : Fifo src held valid) (now : fictionet_core.Time) (l : List T)
     (s : M) (i : I) (did going : Bool) (hs : good s) (hi : valid i)
     (hg : going = room (view s)) (hl : held i = l) :
@@ -171,8 +174,8 @@ theorem drive_loop_refines (hM : Lawful TI good view tick wake room take)
       have hn := hI.next_eq i hi
       rw [hl] at hn
       obtain ⟨i3, hn, hv3, hh3⟩ := hn
-      obtain ⟨s2, htake, hview, hgood⟩ := hM.take_eq s now x hs hr
-      have hroom := hM.room_eq s2 hgood
+      obtain ⟨s2, htake, hview, hgood⟩ := take_eq s now x hs hr
+      have hroom := room_eq s2 hgood
       obtain ⟨s1, i1, hv1, hloop, hs1, hh1, hg1⟩ :=
         ih s2 i3 true (room (view s2)) hgood hv3 rfl hh3
       rw [hview] at hs1 hh1 hloop hroom
@@ -195,25 +198,44 @@ def answered (now : fictionet_core.Time) (v : V) (items : List T) : Option ficti
   if (tick v now).1 = true ∨ (stepped tick room take now v items).2.length < items.length
   then some now else wake (stepped tick room take now v items).1
 
-/-- The shared driver, for any lawful machine and any first-in, first-out
-input: a step brings the machine to `now`, gives it the input's items one at
-a time while it has room, and leaves the rest in the input. -/
-theorem drive_refines (hM : Lawful TI good view tick wake room take)
-    (hI : Fifo src held valid) (now : fictionet_core.Time)
-    (s : M) (i : I) (hs : good s) (hi : valid i) :
+/-- Time passes once, then inputs are fed while room remains. A source
+that is not queried needs no FIFO law and is unchanged. -/
+theorem drive_refines
+    (room_eq : ∀ s, good s → TI.room s = ok (room (view s)))
+    (take_eq : ∀ s now x, good s → room (view s) = true → ∃ s1,
+      TI.take s now x = ok s1 ∧ view s1 = take (view s) now x ∧ good s1)
+    (wake_eq : ∀ s, good s → TI.TimedInst.wake s = ok (wake (view s)))
+    (now : fictionet_core.Time) (s s0 : M) (i : I)
+    (htick : TI.TimedInst.tick s now = ok ((tick (view s) now).1, s0))
+    (hview : view s0 = (tick (view s) now).2) (hgood : good s0)
+    (hI : room (view s0) = true → Fifo src held valid) (hi : valid i) :
     ∃ s1 i1, valid i1 ∧
       shape.drive TI src s now i =
         ok (answered tick wake room take now (view s) (held i), s1, i1) ∧
       view s1 = (stepped tick room take now (view s) (held i)).1 ∧
-      held i1 = (stepped tick room take now (view s) (held i)).2 ∧ good s1 := by
-  obtain ⟨s0, htick, hview, hgood⟩ := hM.tick_eq s now hs
-  have hroom := hM.room_eq s0 hgood
-  obtain ⟨s1, i1, hv1, hloop, hs1, hh1, hg1⟩ :=
-    drive_loop_refines TI src good view tick wake room take held valid hM hI now (held i)
-      s0 i (tick (view s) now).1 (room (view s0)) hgood hi rfl rfl
+      held i1 = (stepped tick room take now (view s) (held i)).2 ∧ good s1 ∧
+      (room (view s0) = false → i1 = i) := by
+  have hroom := room_eq s0 hgood
+  have hrun : ∃ s1 i1, valid i1 ∧
+      shape.drive_loop TI src s0 now i (tick (view s) now).1 (room (view s0)) =
+        ok (s1, i1, (tick (view s) now).1 ||
+          decide ((feed room (take · now) (view s0) (held i)).2.length < (held i).length)) ∧
+      view s1 = (feed room (take · now) (view s0) (held i)).1 ∧
+      held i1 = (feed room (take · now) (view s0) (held i)).2 ∧ good s1 ∧
+      (room (view s0) = false → i1 = i) := by
+    by_cases h : room (view s0) = true
+    · obtain ⟨s1, i1, hv, hloop, hs, hh, hg⟩ :=
+        drive_loop_refines TI src good view room take held valid room_eq take_eq (hI h)
+          now (held i) s0 i (tick (view s) now).1 (room (view s0)) hgood hi rfl rfl
+      exact ⟨s1, i1, hv, hloop, hs, hh, hg, by simp [h]⟩
+    · have hr : room (view s0) = false := Bool.eq_false_of_not_eq_true h
+      have hf := feed_no_room room (take · now) (view s0) (held i) hr
+      refine ⟨s0, i, hi, ?_, ?_, ?_, hgood, ?_⟩ <;>
+        simp [hr, hf, drive_loop_stop]
+  obtain ⟨s1, i1, hv1, hloop, hs1, hh1, hg1, hiEq⟩ := hrun
   rw [hview] at hloop hs1 hh1 hroom
-  refine ⟨s1, i1, hv1, ?_, hs1, hh1, hg1⟩
-  have hwake := hM.wake_eq s1 hg1
+  refine ⟨s1, i1, hv1, ?_, hs1, hh1, hg1, hiEq⟩
+  have hwake := wake_eq s1 hg1
   rw [hs1] at hwake
   unfold shape.drive
   simp only [stepped, answered]
