@@ -279,15 +279,32 @@ def listedPost (x : Result (core.result.Result Unit E × layout.Listed T R E)) :
     | .Ok _ => ok p.2
     | .Err e => ok { p.2 with given := true, out := some (.Err e) }
 
-variable (lawP : Lawful L.parseBytewiseInst (layoutParser L).full (layoutParser L).byte)
+variable {s0 : R} (hlaw : (layoutParser L).LawfulFrom s0)
   {into : C → E} {flaw : error.Flaw → E}
   (hi : ∀ e, L.coreconvertIntoInst.into e = ok (into e))
   (hf : ∀ f, L.coreconvertFromSelf_ErrorFlawInst.from f = ok (flaw f))
 
-include lawP in
-theorem listed_full (s : layout.Listed T R E) :
+include hlaw in
+/-- The item parser's laws on the states it reaches from `s0`, as
+`Proofs`' `Listed` lemmas take them. -/
+theorem item_steps : StepsOn L.parseBytewiseInst (PM).full (PM).byte ((PM).Reach s0) :=
+  ⟨fun t ht => hlaw.full_eq t ht, fun t ht => hlaw.byte_eq t ht, fun _ b ht => ht.byte b⟩
+
+include hlaw in
+theorem listed_full (s : layout.Listed T R E) (hq : (PM).Reach s0 s.part) :
     (LM).full s = (s.given || reached s || (PM).full s.part) :=
-  fullMeaning_of_eq _ _ _ (by simp only [reached, Bool.or_assoc]; exact listed_full_eq L (PM).full (PM).byte lawP s)
+  fullMeaning_of_eq _ _ _ (by
+    simp only [reached, Bool.or_assoc]
+    exact listed_full_eq L (PM).full s (hlaw.full_eq _ hq))
+
+/-- A `Listed` that has given its value or refusal is full. -/
+theorem listed_full_given_eq (s : layout.Listed T R E) (hg : s.given = true) :
+    layout.Listed.Insts.Fictionet_codecParseBytewise.full L s = ok true := by
+  simp [layout.Listed.Insts.Fictionet_codecParseBytewise.full, hg]
+
+theorem listed_full_given (s : layout.Listed T R E) (hg : s.given = true) :
+    (LM).full s = true :=
+  fullMeaning_of_eq _ _ _ (listed_full_given_eq L s hg)
 
 theorem listed_settle_reached (s : layout.Listed T R E) (hc : reached s = true) :
     layout.Listed.settle_loop L s true (.Ok ()) = ok (.Ok (), finished s) := by
@@ -302,14 +319,16 @@ theorem listed_settle_reached (s : layout.Listed T R E) (hc : reached s = true) 
         layout.Listed.settle.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once, hc,
         layout.Listed.finish, layout.List.new, listed_loop_stop, finished]
 
-include lawP in
-theorem listed_settle_open2 (s : layout.Listed T R E) (hc : reached s = false)
+include hlaw in
+theorem listed_settle_open2 (s : layout.Listed T R E) (hq : (PM).Reach s0 s.part)
+    (hc : reached s = false)
     (hfp : (PM).full s.part = false) :
     layout.Listed.settle_loop L s true (.Ok ()) = ok (.Ok (), s) :=
-  listed_settle_open L (PM).full (PM).byte lawP s hc hfp
+  listed_settle_open L (PM).full s hc ((item_steps L hlaw).full_eq _ hq) hfp
 
-include lawP in
-theorem listed_settle_step (s : layout.Listed T R E) (hc : reached s = false)
+include hlaw in
+theorem listed_settle_step (s : layout.Listed T R E) (hq : (PM).Reach s0 s.part)
+    (hc : reached s = false)
     (hfp : (PM).full s.part = true) :
     layout.Listed.settle_loop L s true (.Ok ()) = (do
       let (o, t) ← (PM).next s.part
@@ -348,43 +367,47 @@ theorem listed_settle_step (s : layout.Listed T R E) (hc : reached s = false)
       simp [core.option.Option.is_some_and,
         layout.Listed.settle.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once, hc]
   simp only [core.result.Result.is_ok, bind_ok, ↓reduceIte, hc', Bool.false_eq_true,
-    lawP.full_eq, hfp]
+    (item_steps L hlaw).full_eq _ hq, hfp]
   rfl
 
-include lawP in
+include hlaw in
 /-- A byte into a `Listed` that is reading a value: the item parser takes
 it, and `settle` runs. -/
-theorem listed_byte_open (s : layout.Listed T R E) (b : U8) (hg : s.given = false)
+theorem listed_byte_open (s : layout.Listed T R E) (hq : (PM).Reach s0 s.part)
+    (b : U8) (hg : s.given = false)
     (hc : reached s = false) (hfp : (PM).full s.part = false) (u i : Usize)
     (hu : Usize.checked_add s.used 1#usize = some u)
     (hin : Usize.checked_add s.inside 1#usize = some i) :
     (LM).bytes.byte s b = listedPost (layout.Listed.settle_loop L
       { s with part := (PM).byte s.part b, used := u, inside := i } true (.Ok ())) := by
   have hfull : layout.Listed.Insts.Fictionet_codecParseBytewise.full L s = ok false := by
-    have := listed_full_eq L (PM).full (PM).byte lawP s
+    have := listed_full_eq L (PM).full s ((item_steps L hlaw).full_eq _ hq)
     simp only [reached] at hc
     rw [this, hg, hc, hfp]
     rfl
   show layout.Listed.Insts.Fictionet_codecParseBytewise.byte L s b = _
   rw [layout.Listed.Insts.Fictionet_codecParseBytewise.byte, hfull]
-  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, lawP.byte_eq, hu, hin, lift, listedPost,
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, (item_steps L hlaw).byte_eq _ hq, hu, hin,
+    lift, listedPost,
     layout.Listed.settle]
   rfl
 
-include lawP hf in
+include hlaw hf in
 /-- A byte past `usize::MAX` bytes: the list refuses `Long`. -/
-theorem listed_byte_long (s : layout.Listed T R E) (b : U8) (hg : s.given = false)
+theorem listed_byte_long (s : layout.Listed T R E) (hq : (PM).Reach s0 s.part)
+    (b : U8) (hg : s.given = false)
     (hc : reached s = false) (hfp : (PM).full s.part = false) (hu : s.used.val = Usize.max) :
     (LM).bytes.byte s b =
       ok { s with part := (PM).byte s.part b, given := true, out := some (.Err (flaw .Long)) } := by
   have hfull : layout.Listed.Insts.Fictionet_codecParseBytewise.full L s = ok false := by
-    have := listed_full_eq L (PM).full (PM).byte lawP s
+    have := listed_full_eq L (PM).full s ((item_steps L hlaw).full_eq _ hq)
     simp only [reached] at hc
     rw [this, hg, hc, hfp]
     rfl
   show layout.Listed.Insts.Fictionet_codecParseBytewise.byte L s b = _
   rw [layout.Listed.Insts.Fictionet_codecParseBytewise.byte, hfull]
-  simp [lawP.byte_eq, usize_add_one_none s.used hu, lift, core.convert.IntoFrom.into, hf]
+  simp [(item_steps L hlaw).byte_eq _ hq, usize_add_one_none s.used hu, lift,
+    core.convert.IntoFrom.into, hf]
 
 /-- `next` on a `Listed` that has given its value or refusal. -/
 theorem listed_next_given (s : layout.Listed T R E) (hg : s.given = true) :
@@ -402,26 +425,29 @@ theorem listed_next_open (s : layout.Listed T R E) (hg : s.given = false) :
     Bool.false_eq_true, ↓reduceIte, listedPost, layout.Listed.settle, core.option.Option.take]
   rfl
 
-include lawP in
+include hlaw in
 /-- `next` on a `Listed` reading a value that wants more: nothing. -/
-theorem listed_next_wait (s : layout.Listed T R E) (hg : s.given = false)
+theorem listed_next_wait (s : layout.Listed T R E) (hq : (PM).Reach s0 s.part)
+    (hg : s.given = false)
     (hc : reached s = false) (hfp : (PM).full s.part = false) (ho : s.out = none) :
     (LM).next s = ok (none, s) := by
-  rw [listed_next_open L s hg, listed_settle_open2 L lawP s hc hfp]
+  rw [listed_next_open L s hg, listed_settle_open2 L hlaw s hq hc hfp]
   simp only [listedPost]
   cases s; simp_all
 
-include lawP in
+include hlaw in
 /-- Bytes into a `Listed` that keep its item parser wanting more: the item
 parser takes them, and they count. -/
-theorem listed_prefix (s : layout.Listed T R E) (p : Bytes) (σ : R) (hg : s.given = false)
+theorem listed_prefix (s : layout.Listed T R E) (hq : (PM).Reach s0 s.part)
+    (p : Bytes) (σ : R) (hg : s.given = false)
     (hc : reached s = false) (hfeed : (PM).feed s.part p = (σ, []))
     (hfσ : (PM).full σ = false) (hu : s.used.val + p.length ≤ Usize.max)
     (hin : s.inside.val + p.length ≤ Usize.max) :
     ∃ u i : Usize, (LM).feed s p = ({ s with part := σ, used := u, inside := i }, []) ∧
       u.val = s.used.val + p.length ∧ i.val = s.inside.val + p.length := by
   have hnv : (uintOf .Usize p.length).val = p.length := usize_of_val _ (by omega)
-  have h := listed_feed_open L (PM).full (PM).byte lawP s p σ (uintOf .Usize p.length) hg
+  have h := listed_feed_open L (PM).full (PM).byte (item_steps L hlaw) s p σ
+    (uintOf .Usize p.length) hq hg
     (by simpa [reached] using hc) hfeed hfσ hnv (by omega) (by omega)
   refine ⟨_, _, h, ?_, ?_⟩
   · have := usize_sat_add_val s.used (uintOf .Usize p.length)
@@ -435,17 +461,18 @@ theorem listed_prefix (s : layout.Listed T R E) (p : Bytes) (σ : R) (hg : s.giv
     have := UScalar.max_USize_eq
     omega
 
-include lawP hi hf in
+include hlaw hi hf in
 /-- What ending the input gives a `Listed` that is reading a value and wants
 more, when the value's bytes so far are `rest`: `listEnding`. -/
-theorem listed_ends (S : layout.Listed T R E) (hg : S.given = false) (hc : reached S = false)
+theorem listed_ends (S : layout.Listed T R E) (hq : (PM).Reach s0 S.part)
+    (hg : S.given = false) (hc : reached S = false)
     (hfp : (PM).full S.part = false) (ho : S.out = none) (rest : Bytes) (e : Ending V C)
     (used0 : Nat) (hused : S.used.val = used0 + rest.length) (hin : S.inside.val = rest.length)
     (hdone : S.done.val ≤ used0) (hmax : S.used.val ≤ Usize.max)
     (hends : rest ≠ [] → (PM).Ends S.part e) :
     (LM).Ends S (listEnding into flaw (S.count.map (·.val)) S.done.val used0 rest e) := by
   have hset : layout.Listed.settle L S = ok (.Ok (), S) :=
-    listed_settle_open2 L lawP S hc hfp
+    listed_settle_open2 L hlaw S hq hc hfp
   have hstop : (LM).stop S = layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.end L S :=
     rfl
   by_cases hr : rest = []
@@ -476,7 +503,7 @@ theorem listed_ends (S : layout.Listed T R E) (hg : S.given = false) (hc : reach
       by_cases hu0 : used0 = 0
       · have hu0' : S.used = 0#usize := UScalar.eq_of_val_eq (by rw [hu, hu0]; rfl)
         simp only [listEnding, ↓reduceIte, Option.map_some, hu0, Parser.Ends]
-        refine ⟨S, S, ?_, listed_next_wait L lawP S hg hc hfp ho⟩
+        refine ⟨S, S, ?_, listed_next_wait L hlaw S hq hg hc hfp ho⟩
         rw [hstop]
         simp [layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.end, hg, hset,
           core.result.Result.Insts.CoreOpsTry.branch, hin0, hcount, hltv, hu0']
@@ -597,14 +624,15 @@ theorem feed_moves {P α ε : Type} (m : Parser P α ε) (s : P) (l : Bytes) (hf
     have := feed_left_le m.full m.byte (m.byte s b) l
     omega
 
-include lawP in
+include hlaw in
 /-- A `Listed` that has read its count gives its list at once. -/
-theorem listed_meets_reached (S : layout.Listed T R E) (hg : S.given = false)
+theorem listed_meets_reached (S : layout.Listed T R E) (hq : (PM).Reach s0 S.part)
+    (hg : S.given = false)
     (hc : reached S = true) (rest : Bytes) :
     (LM).MeetsAt S rest (.last (listOf S.used.val S.done.val) 0) ∧
       (LM).MeetsAt (finished S) rest (.last (listOf S.used.val S.done.val) 0) := by
-  have hfull : (LM).full S = true := by rw [listed_full L lawP, hc]; simp
-  have hfull2 : (LM).full (finished S) = true := by rw [listed_full L lawP]; simp [finished]
+  have hfull : (LM).full S = true := by rw [listed_full L hlaw S hq, hc]; simp
+  have hfull2 : (LM).full (finished S) = true := listed_full_given L _ rfl
   refine ⟨⟨by simp, S, { finished S with out := none }, by simp [Parser.feed, feed_full _ _ _ _ hfull],
     hfull, ?_⟩, ⟨by simp, finished S, { finished S with out := none },
       by simp [Parser.feed, feed_full _ _ _ _ hfull2], hfull2, ?_⟩⟩
@@ -613,19 +641,20 @@ theorem listed_meets_reached (S : layout.Listed T R E) (hg : S.given = false)
   · rw [listed_next_given L _ rfl]
     simp [finished, list_value]
 
-include lawP in
+include hlaw in
 /-- A `Listed` whose next step is a refusal `err`, before it has taken a
 byte more: unsettled, and after `settle`. -/
-theorem listed_meets_err (S : layout.Listed T R E) (hg : S.given = false)
+theorem listed_meets_err (S : layout.Listed T R E) (hq : (PM).Reach s0 S.part)
+    (hg : S.given = false)
     (hfp : (PM).full S.part = true) (err : E) (t : R)
     (hs : layout.Listed.settle_loop L S true (.Ok ()) = ok (.Err err, { S with part := t }))
     (rest : Bytes) :
     (LM).MeetsAt S rest (.refuse err 0) ∧
       (LM).MeetsAt { S with part := t, given := true, out := some (.Err err) } rest
         (.refuse err 0) := by
-  have hfull : (LM).full S = true := by rw [listed_full L lawP, hfp]; simp
-  have hfull2 : (LM).full { S with part := t, given := true, out := some (.Err err) } = true := by
-    rw [listed_full L lawP]; simp
+  have hfull : (LM).full S = true := by rw [listed_full L hlaw S hq, hfp]; simp
+  have hfull2 : (LM).full { S with part := t, given := true, out := some (.Err err) } = true :=
+    listed_full_given L _ rfl
   refine ⟨⟨by simp, S, { S with part := t, given := true, out := none },
     by simp [Parser.feed, feed_full _ _ _ _ hfull], hfull, ?_⟩,
     ⟨by simp, _, { S with part := t, given := true, out := none },
@@ -634,10 +663,10 @@ theorem listed_meets_err (S : layout.Listed T R E) (hg : S.given = false)
     simp [listedPost]
   · rw [listed_next_given L _ rfl]
 
-include lawP hi hf in
+include hi hf in
 /-- Between values, with the item parser full at its start: its first
 output decides, and it is a refusal. -/
-theorem listed_full_start {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
+theorem listed_full_start {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).ReadsFrom s0 D)
     (hflat : ∀ l, (D l).Flat) (hs0 : (PM).full s0 = true) (cnt : Option Usize) (done used : Usize)
     (hc : reached (bnd (T := T) (E := E) s0 cnt done used) = false) (rest : Bytes) :
     ∃ err t, layout.Listed.settle_loop L (bnd s0 cnt done used) true (.Ok ()) =
@@ -647,7 +676,7 @@ theorem listed_full_start {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads 
   have hfeed0 : (PM).feed s0 rest = (s0, rest) := feed_full _ _ _ _ hs0
   have hcv := hc
   rw [reached_bnd] at hcv
-  have hstep := listed_settle_step L lawP (bnd s0 cnt done used) hc hs0
+  have hstep := listed_settle_step L hR.lawful (bnd s0 cnt done used) .start hc hs0
   rw [listGo]
   simp only [hcv, Bool.false_eq_true, ↓reduceIte]
   cases hD : D rest with
@@ -694,27 +723,29 @@ theorem listed_full_start {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads 
     rw [hD] at this
     exact this.elim
 
-include lawP hf in
+include hlaw hf in
 /-- Past `usize::MAX` bytes while a value is read: `Long`, at the byte that
 would count past it. -/
-theorem listed_overflow (S : layout.Listed T R E) (hg : S.given = false) (hc : reached S = false)
+theorem listed_overflow (S : layout.Listed T R E) (hq : (PM).Reach s0 S.part)
+    (hg : S.given = false) (hc : reached S = false)
     (rest : Bytes) (j : Nat) (hj : j < rest.length) (σ : R)
     (hσ : (PM).feed S.part (rest.take j) = (σ, [])) (hfσ : (PM).full σ = false)
     (hu : S.used.val + j = Usize.max) (hin : S.inside.val + j ≤ Usize.max) :
     (LM).MeetsAt S rest (.refuse (flaw .Long) (j + 1)) := by
-  obtain ⟨u, i, hL, huv, hiv⟩ := listed_prefix L lawP S (rest.take j) σ hg hc hσ hfσ
+  obtain ⟨u, i, hL, huv, hiv⟩ := listed_prefix L hlaw S hq (rest.take j) σ hg hc hσ hfσ
     (by simp; omega) (by simp; omega)
   simp only [List.length_take, Nat.min_eq_left (Nat.le_of_lt hj)] at huv hiv
   let Sj : layout.Listed T R E := { S with part := σ, used := u, inside := i }
   have hcj : reached Sj = false := hc
   have hfj : (LM).full Sj = false := by
-    rw [listed_full L lawP]
+    rw [listed_full L hlaw Sj (Parser.reach_of_feed _ hq hσ)]
     show (Sj.given || reached Sj || (PM).full σ) = false
     rw [hcj]; simp [Sj, hg, hfσ]
-  have hbyte := listed_byte_long L lawP hf Sj rest[j] hg hcj hfσ (by simp [Sj]; omega)
+  have hbyte := listed_byte_long L hlaw hf Sj (Parser.reach_of_feed _ hq hσ) rest[j] hg hcj hfσ
+    (by simp [Sj]; omega)
   let Sj' : layout.Listed T R E :=
     { Sj with part := (PM).byte σ rest[j], given := true, out := some (.Err (flaw .Long)) }
-  have hfj' : (LM).full Sj' = true := by rw [listed_full L lawP]; simp [Sj']
+  have hfj' : (LM).full Sj' = true := listed_full_given L _ rfl
   have hfeed : (LM).feed S rest = (Sj', rest.drop (j + 1)) := by
     conv_lhs => rw [← List.take_append_drop j rest]
     rw [Parser.feed, feed_append _ _ S Sj _ _ hL, List.drop_eq_getElem_cons hj]
@@ -727,13 +758,13 @@ theorem listed_overflow (S : layout.Listed T R E) (hg : S.given = false) (hc : r
 include hi hf in
 /-- Between values, after `done` values from `used` bytes, a `Listed` does
 what `listGo` says on the bytes after them. -/
-theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
+theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).ReadsFrom s0 D)
     (hflat : ∀ l, (D l).Flat) (keep : R → Prop)
     (hk : Keeps L.parseParseInst L.parseBytewiseInst s0 keep) (cnt : Option Usize) :
     ∀ n (rest : Bytes), rest.length = n → ∀ (done used : Usize), done.val ≤ used.val →
       (LM).MeetsAt (bnd s0 cnt done used) rest
         (listGo (T := T) D into flaw (cnt.map (·.val)) done.val used.val rest) := by
-  have lawP := hR.lawful
+  have hlaw := hR.lawful
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
@@ -753,18 +784,18 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
       rw [reached_bnd] at hcv
       rw [listGo]
       simp only [hcv, ↓reduceIte]
-      exact (listed_meets_reached L lawP _ rfl hc rest').2
+      exact (listed_meets_reached L hlaw _ .start rfl hc rest').2
     · have hc' : reached (bnd (T := T) (E := E) s0 cnt done' used') = false := by simpa using hc
       by_cases hs0 : (PM).full s0 = true
       · obtain ⟨err, t, hs, hgo⟩ :=
-          listed_full_start L lawP hi hf s0 hR hflat hs0 cnt done' used' hc' rest'
+          listed_full_start L hi hf s0 hR hflat hs0 cnt done' used' hc' rest'
         refine ⟨{ bnd (T := T) (E := E) s0 cnt done' used' with part := t, given := true, out := some (.Err err) },
           by rw [hs]; simp [listedPost, bnd], ?_⟩
         rw [hgo]
-        exact (listed_meets_err L lawP (bnd s0 cnt done' used') rfl hs0 err t hs rest').2
+        exact (listed_meets_err L hlaw (bnd s0 cnt done' used') .start rfl hs0 err t hs rest').2
       · have hs0' : (PM).full s0 = false := by simpa using hs0
         refine ⟨bnd s0 cnt done' used', by
-          rw [listed_settle_open2 L lawP _ hc' hs0']; simp [listedPost], ?_⟩
+          rw [listed_settle_open2 L hlaw _ .start hc' hs0']; simp [listedPost], ?_⟩
         exact ih _ hlt rest' rfl done' used' hdu'
   have hum := usize_le_max used
   by_cases hc : reached (bnd (T := T) (E := E) s0 cnt done used) = true
@@ -772,12 +803,12 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
     rw [reached_bnd] at hcv
     rw [listGo]
     simp only [hcv, ↓reduceIte]
-    exact (listed_meets_reached L lawP _ rfl hc rest).1
+    exact (listed_meets_reached L hlaw _ .start rfl hc rest).1
   have hc' : reached (bnd (T := T) (E := E) s0 cnt done used) = false := by simpa using hc
   by_cases hs0 : (PM).full s0 = true
-  · obtain ⟨err, t, hs, hgo⟩ := listed_full_start L lawP hi hf s0 hR hflat hs0 cnt done used hc' rest
+  · obtain ⟨err, t, hs, hgo⟩ := listed_full_start L hi hf s0 hR hflat hs0 cnt done used hc' rest
     rw [hgo]
-    exact (listed_meets_err L lawP (bnd s0 cnt done used) rfl hs0 err t hs rest).1
+    exact (listed_meets_err L hlaw (bnd s0 cnt done used) .start rfl hs0 err t hs rest).1
   have hs0' : (PM).full s0 = false := by simpa using hs0
   have hcv := hc'
   rw [reached_bnd] at hcv
@@ -804,7 +835,8 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
     · simp only [hov, ↓reduceIte]
       obtain ⟨σj, hσj, hfσj⟩ := feed_take_open (PM) rest s0 (Usize.max - used.val)
         (by rw [hfeed]; simp; omega)
-      have := listed_overflow L lawP hf (bnd s0 cnt done used) rfl hc' rest (Usize.max - used.val)
+      have := listed_overflow L hlaw hf (bnd s0 cnt done used) .start rfl hc' rest
+        (Usize.max - used.val)
         (by omega) σj hσj hfσj (by simp [bnd]; omega) (by simp [bnd])
       rwa [show Usize.max - used.val + 1 = Usize.max + 1 - used.val by omega] at this
     simp only [hov, ↓reduceIte, hkl]
@@ -815,7 +847,7 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
       omega
     obtain ⟨mid, hmid, hfmid, hbyte⟩ := feed_last (PM).full (PM).byte s0 σk (rest.take (k - 1))
       rest[k - 1] (by rw [← htk]; exact hpre)
-    obtain ⟨u1, i1, hL1, hu1, hi1⟩ := listed_prefix L lawP (bnd s0 cnt done used)
+    obtain ⟨u1, i1, hL1, hu1, hi1⟩ := listed_prefix L hlaw (bnd s0 cnt done used) .start
       (rest.take (k - 1)) mid rfl hc' hmid hfmid (by simp [bnd]; omega) (by simp [bnd]; omega)
     simp only [List.length_take, bnd] at hu1 hi1
     have hkm : min (k - 1) rest.length = k - 1 := by omega
@@ -825,13 +857,15 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
     obtain ⟨d, hd, hdv⟩ := usize_add_one done (by omega)
     let S1 : layout.Listed T R E := { bnd s0 cnt done used with part := mid, used := u1, inside := i1 }
     have hc1 : reached S1 = false := hc'
-    have hbo := listed_byte_open L lawP S1 rest[k - 1] rfl hc1 hfmid u i hu hi'
+    have hbo := listed_byte_open L hlaw S1 (Parser.reach_of_feed _ .start hmid) rest[k - 1] rfl hc1
+      hfmid u i hu hi'
     have hkeep : keep σk' := hk.after_feed s0 rest σk (rest.drop k) σk' _ hk.start hfeed hnext
     have hn' : (PM).next ((PM).byte mid rest[k - 1]) = ok (some (.Ok (.Last v)), σk') := by
       rw [hbyte]; exact hnext
     have hXfull : (PM).full ((PM).byte mid rest[k - 1]) = true := by rw [hbyte]; exact hfull
-    have hstep := listed_settle_step L lawP
-      { S1 with part := (PM).byte mid rest[k - 1], used := u, inside := i } hc1 hXfull
+    have hstep := listed_settle_step L hlaw
+      { S1 with part := (PM).byte mid rest[k - 1], used := u, inside := i }
+      ((Parser.reach_of_feed _ .start hmid).byte _) hc1 hXfull
     have hi0 : i ≠ 0#usize := by
       intro h; rw [h] at hiv; have : (0#usize : Usize).val = 0 := rfl; omega
     have hX : layout.Listed.settle_loop L
@@ -845,7 +879,7 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
     obtain ⟨P, hP, hmP⟩ := post (rest.drop k) (by simp; omega) d u (by omega)
     have hbyteP : (LM).byte S1 rest[k - 1] = P := byteMeaning_of_eq _ _ _ _ (by rw [hbo, hX, hP])
     have hfS1 : (LM).full S1 = false := by
-      rw [listed_full L lawP]
+      rw [listed_full L hlaw S1 (Parser.reach_of_feed _ .start hmid)]
       show (S1.given || reached S1 || (PM).full mid) = false
       rw [hc1]
       simp [S1, bnd, hfmid]
@@ -873,7 +907,8 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
     · simp only [hov, ↓reduceIte]
       obtain ⟨σj, hσj, hfσj⟩ := feed_take_open (PM) rest s0 (Usize.max - used.val)
         (by rw [hfeed]; simp; omega)
-      have := listed_overflow L lawP hf (bnd s0 cnt done used) rfl hc' rest (Usize.max - used.val)
+      have := listed_overflow L hlaw hf (bnd s0 cnt done used) .start rfl hc' rest
+        (Usize.max - used.val)
         (by omega) σj hσj hfσj (by simp [bnd]; omega) (by simp [bnd])
       rwa [show Usize.max - used.val + 1 = Usize.max + 1 - used.val by omega] at this
     simp only [hov, ↓reduceIte]
@@ -884,7 +919,7 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
       omega
     obtain ⟨mid, hmid, hfmid, hbyte⟩ := feed_last (PM).full (PM).byte s0 σk (rest.take (k - 1))
       rest[k - 1] (by rw [← htk]; exact hpre)
-    obtain ⟨u1, i1, hL1, hu1, hi1⟩ := listed_prefix L lawP (bnd s0 cnt done used)
+    obtain ⟨u1, i1, hL1, hu1, hi1⟩ := listed_prefix L hlaw (bnd s0 cnt done used) .start
       (rest.take (k - 1)) mid rfl hc' hmid hfmid (by simp [bnd]; omega) (by simp [bnd]; omega)
     simp only [List.length_take, bnd] at hu1 hi1
     have hkm : min (k - 1) rest.length = k - 1 := by omega
@@ -893,12 +928,14 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
     obtain ⟨i, hi', hiv⟩ := usize_add_one i1 (by have : (0#usize : Usize).val = 0 := rfl; omega)
     let S1 : layout.Listed T R E := { bnd s0 cnt done used with part := mid, used := u1, inside := i1 }
     have hc1 : reached S1 = false := hc'
-    have hbo := listed_byte_open L lawP S1 rest[k - 1] rfl hc1 hfmid u i hu hi'
+    have hbo := listed_byte_open L hlaw S1 (Parser.reach_of_feed _ .start hmid) rest[k - 1] rfl hc1
+      hfmid u i hu hi'
     have hn' : (PM).next ((PM).byte mid rest[k - 1]) = ok (some (.Err e), σk') := by
       rw [hbyte]; exact hnext
     have hXfull : (PM).full ((PM).byte mid rest[k - 1]) = true := by rw [hbyte]; exact hfull
-    have hstep := listed_settle_step L lawP
-      { S1 with part := (PM).byte mid rest[k - 1], used := u, inside := i } hc1 hXfull
+    have hstep := listed_settle_step L hlaw
+      { S1 with part := (PM).byte mid rest[k - 1], used := u, inside := i }
+      ((Parser.reach_of_feed _ .start hmid).byte _) hc1 hXfull
     let Sk : layout.Listed T R E :=
       { S1 with part := σk', used := u, inside := i, given := true, out := some (.Err (into e)) }
     have hX : listedPost (layout.Listed.settle_loop L
@@ -908,11 +945,11 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
       simp [hn', hi, listed_loop_error, listedPost, Sk]
     have hbyteK : (LM).byte S1 rest[k - 1] = Sk := byteMeaning_of_eq _ _ _ _ (by rw [hbo, hX])
     have hfS1 : (LM).full S1 = false := by
-      rw [listed_full L lawP]
+      rw [listed_full L hlaw S1 (Parser.reach_of_feed _ .start hmid)]
       show (S1.given || reached S1 || (PM).full mid) = false
       rw [hc1]
       simp [S1, bnd, hfmid]
-    have hfK : (LM).full Sk = true := by rw [listed_full L lawP]; simp [Sk]
+    have hfK : (LM).full Sk = true := listed_full_given L _ rfl
     have hfeedB : (LM).feed (bnd s0 cnt done used) rest = (Sk, rest.drop k) := by
       conv_lhs => rw [← List.take_append_drop k rest]
       have h1 : (LM).feed (bnd s0 cnt done used) (rest.take k) = (Sk, []) := by
@@ -929,56 +966,236 @@ theorem listed_meets {D : Bytes → Verdict V C} (s0 : R) (hR : (PM).Reads s0 D)
     · simp only [hov, ↓reduceIte]
       obtain ⟨σj, hσj, hfσj⟩ := feed_take_open (PM) rest s0 (Usize.max - used.val)
         (by rw [hfeed]; simp; omega)
-      have := listed_overflow L lawP hf (bnd s0 cnt done used) rfl hc' rest (Usize.max - used.val)
+      have := listed_overflow L hlaw hf (bnd s0 cnt done used) .start rfl hc' rest
+        (Usize.max - used.val)
         (by omega) σj hσj hfσj (by simp [bnd]; omega) (by simp [bnd])
       rwa [show Usize.max - used.val + 1 = Usize.max + 1 - used.val by omega] at this
     simp only [hov, ↓reduceIte]
-    obtain ⟨u, i, hL, hu, hi'⟩ := listed_prefix L lawP (bnd s0 cnt done used) rest σ rfl hc'
+    obtain ⟨u, i, hL, hu, hi'⟩ := listed_prefix L hlaw (bnd s0 cnt done used) .start rest σ rfl hc'
       hfeed hfσ (by simp [bnd]; omega) (by simp [bnd]; omega)
     simp only [bnd] at hu hi'
     let S : layout.Listed T R E := { bnd s0 cnt done used with part := σ, used := u, inside := i }
     have hcS : reached S = false := hc'
     have hfS : (LM).full S = false := by
-      rw [listed_full L lawP]
+      rw [listed_full L hlaw S (Parser.reach_of_feed _ .start hfeed)]
       show (S.given || reached S || (PM).full σ) = false
       rw [hcS]
       simp [S, bnd, hfσ]
-    refine ⟨S, hL, hfS, listed_next_wait L lawP S rfl hcS hfσ rfl, ?_⟩
-    exact listed_ends L lawP hi hf S rfl hcS hfσ rfl rest e used.val hu
+    refine ⟨S, hL, hfS,
+      listed_next_wait L hlaw S (Parser.reach_of_feed _ .start hfeed) rfl hcS hfσ rfl, ?_⟩
+    exact listed_ends L hlaw hi hf S (Parser.reach_of_feed _ .start hfeed) rfl hcS hfσ rfl rest e
+      used.val hu
       (by show i.val = rest.length; have : (0#usize : Usize).val = 0 := rfl; omega) hdu (by show u.val ≤ Usize.max; omega) (fun _ => hends)
   | more v k r =>
     have := hflat rest
     rw [hD] at this
     exact this.elim
 
+/-! ### The states `Listed` reaches -/
+
+/-- The states `Listed` reaches from its start, with its item parser
+starting at `s0`: a verdict was given (never a list with more to follow);
+or none is held yet and the item parser is at the state the bytes of the
+value being read leave it from `s0`. -/
+def ListedReached (s0 : R) (s : layout.Listed T R E) : Prop :=
+  (s.given = true ∧ ∀ v, s.out ≠ some (.Ok (.More v))) ∨
+    (s.given = false ∧ s.out = none ∧ ∃ p, (PM).feed s0 p = (s.part, []))
+
+theorem flat_no_more {D : Bytes → Verdict V C} (hflat : ∀ l, (D l).Flat) :
+    ∀ l v n rest, D l ≠ .more v n rest := by
+  intro l v n rest h
+  have := hflat l
+  rw [h] at this
+  exact this
+
 include hi hf in
-/-- `Listed`'s transitions are lawful when its item parser's are and its
-item parser's `next` and `reset` return. -/
-theorem listed_lawful_of (hlaw : Lawful L.parseBytewiseInst (PM).full (PM).byte)
-    (next_total : ∀ t, ∃ v, (PM).next t = ok v)
-    (reset_total : ∀ t, ∃ v, L.parseParseInst.reset t = ok v) :
-    Lawful (LM).bytes (LM).full (LM).byte :=
-  listed_lawful L (PM).full (PM).byte hlaw next_total reset_total (fun e => ⟨_, hf e⟩)
-    (fun e => ⟨_, hi e⟩)
+/-- `settle` from a state `Listed` reaches, with nothing held, stays among
+the states it reaches: the item parser gives nothing until it is full and
+then a value or a refusal (its verdicts are flat), and after a value its
+`reset` gives `s0` (`Keeps`). -/
+theorem listed_settle_reach {D : Bytes → Verdict V C} (hR : (PM).ReadsFrom s0 D)
+    (hflat : ∀ l, (D l).Flat) {keep : R → Prop}
+    (hk : Keeps L.parseParseInst L.parseBytewiseInst s0 keep) :
+    ∀ (s : layout.Listed T R E) (p : Bytes), s.given = false → s.out = none →
+      (PM).feed s0 p = (s.part, []) →
+      ∃ t, listedPost (layout.Listed.settle_loop L s true (.Ok ())) = ok t ∧
+        ListedReached L s0 t := by
+  suffices h : ∀ m (s : layout.Listed T R E) (p : Bytes), s.inside.val = m → s.given = false →
+      s.out = none → (PM).feed s0 p = (s.part, []) →
+      ∃ t, listedPost (layout.Listed.settle_loop L s true (.Ok ())) = ok t ∧
+        ListedReached L s0 t from fun s p => h _ s p rfl
+  intro m
+  induction m using Nat.strong_induction_on with
+  | _ m ih =>
+  intro s p hm hg ho hp
+  have hq := Parser.reach_of_feed _ .start hp
+  by_cases hc : reached s = true
+  · refine ⟨finished s, by rw [listed_settle_reached L s hc]; simp [listedPost],
+      Or.inl ⟨rfl, ?_⟩⟩
+    intro v
+    simp [finished]
+  have hc' : reached s = false := by simpa using hc
+  cases hfp : (PM).full s.part
+  · exact ⟨s, by rw [listed_settle_open2 L hR.lawful s hq hc' hfp]; simp [listedPost],
+      Or.inr ⟨hg, ho, p, hp⟩⟩
+  rw [listed_settle_step L hR.lawful s hq hc' hfp]
+  rcases (PM).next_of_full hR.meets (flat_no_more hflat) p hp hfp with ⟨v, t, hn⟩ | ⟨e, t, hn⟩
+  · rw [hn]
+    by_cases hz : s.inside = 0#usize
+    · refine ⟨{ s with part := t, given := true, out := some (.Err (flaw .Empty)) }, ?_,
+        Or.inl ⟨rfl, by simp⟩⟩
+      simp [hz, core.convert.IntoFrom.into, hf, listed_loop_error, listedPost]
+    · cases hd : Usize.checked_add s.done 1#usize with
+      | none =>
+        refine ⟨{ s with part := t, given := true, out := some (.Err (flaw .Long)) }, ?_,
+          Or.inl ⟨rfl, by simp⟩⟩
+        simp [hz, lift, core.convert.IntoFrom.into, hf, listed_loop_error, listedPost]
+      | some d =>
+        have hkt : keep t := hk.next _ _ _ (hk.reach hq) hn
+        have hm0 : 0 < m := by
+          rw [← hm]
+          have : s.inside.val ≠ 0 := fun h => hz (UScalar.eq_of_val_eq h)
+          omega
+        obtain ⟨t', ht', hr'⟩ := ih 0 hm0 { s with part := s0, done := d, inside := 0#usize } []
+          rfl hg ho rfl
+        refine ⟨t', ?_, hr'⟩
+        simp [hz, lift, hk.reset t hkt]
+        exact ht'
+  · rw [hn]
+    refine ⟨{ s with part := t, given := true, out := some (.Err (into e)) }, ?_,
+      Or.inl ⟨rfl, by simp⟩⟩
+    simp [hi, listed_loop_error, listedPost]
+
+include hi hf in
+/-- On the states it reaches, `Listed`'s `full` returns, and its `byte`
+returns and stays among them. -/
+theorem listed_reached_byte {D : Bytes → Verdict V C} (hR : (PM).ReadsFrom s0 D)
+    (hflat : ∀ l, (D l).Flat) {keep : R → Prop}
+    (hk : Keeps L.parseParseInst L.parseBytewiseInst s0 keep) (s : layout.Listed T R E)
+    (hs : ListedReached L s0 s) :
+    (∃ v, (LM).bytes.full s = ok v) ∧
+      ∀ b, ∃ s', (LM).bytes.byte s b = ok s' ∧ ListedReached L s0 s' := by
+  rcases hs with ⟨hg, hno⟩ | ⟨hg, ho, p, hp⟩
+  · refine ⟨⟨true, listed_full_given_eq L s hg⟩, fun b => ⟨s, ?_, Or.inl ⟨hg, hno⟩⟩⟩
+    show layout.Listed.Insts.Fictionet_codecParseBytewise.byte L s b = ok s
+    rw [layout.Listed.Insts.Fictionet_codecParseBytewise.byte, listed_full_given_eq L s hg]
+    simp
+  have hq := Parser.reach_of_feed _ .start hp
+  have hfe := listed_full_eq L (PM).full s ((item_steps L hR.lawful).full_eq _ hq)
+  refine ⟨⟨_, hfe⟩, fun b => ?_⟩
+  by_cases hfull : (s.given ||
+      (s.count.any (fun n => decide (s.done >= n)) || (PM).full s.part)) = true
+  · refine ⟨s, ?_, Or.inr ⟨hg, ho, p, hp⟩⟩
+    show layout.Listed.Insts.Fictionet_codecParseBytewise.byte L s b = ok s
+    rw [layout.Listed.Insts.Fictionet_codecParseBytewise.byte, hfe, hfull]
+    simp
+  have hfalse : (s.given ||
+      (s.count.any (fun n => decide (s.done >= n)) || (PM).full s.part)) = false := by
+    simpa using hfull
+  have hparts := Bool.or_eq_false_iff.mp hfalse
+  have hc : reached s = false := (Bool.or_eq_false_iff.mp hparts.2).1
+  have hfp : (PM).full s.part = false := (Bool.or_eq_false_iff.mp hparts.2).2
+  have hfull0 : layout.Listed.Insts.Fictionet_codecParseBytewise.full L s = ok false := by
+    rw [hfe, hfalse]
+  have hb := (item_steps L hR.lawful).byte_eq _ hq b
+  let X : layout.Listed T R E :=
+    { s with part := (PM).byte s.part b, given := true, out := some (.Err (flaw .Long)) }
+  have hX : ListedReached L s0 X := Or.inl ⟨rfl, by simp [X]⟩
+  cases hu : Usize.checked_add s.used 1#usize with
+  | none =>
+    refine ⟨X, ?_, hX⟩
+    show layout.Listed.Insts.Fictionet_codecParseBytewise.byte L s b = _
+    rw [layout.Listed.Insts.Fictionet_codecParseBytewise.byte, hfull0]
+    simp [hb, hu, lift, core.convert.IntoFrom.into, hf, X]
+  | some u =>
+    cases hin : Usize.checked_add s.inside 1#usize with
+    | none =>
+      refine ⟨X, ?_, hX⟩
+      show layout.Listed.Insts.Fictionet_codecParseBytewise.byte L s b = _
+      rw [layout.Listed.Insts.Fictionet_codecParseBytewise.byte, hfull0]
+      simp [hb, hu, hin, lift, core.convert.IntoFrom.into, hf, X]
+    | some i =>
+      have hp' : (PM).feed s0 (p ++ [b]) = ((PM).byte s.part b, []) := by
+        rw [(PM).feed_append_eq p [b] hp]
+        simp [Parser.feed, CodecInputProofs.feed, hfp]
+      obtain ⟨t, ht, htr⟩ := listed_settle_reach L hi hf hR hflat hk
+        { s with part := (PM).byte s.part b, used := u, inside := i } (p ++ [b]) hg ho hp'
+      exact ⟨t, (listed_byte_open L hR.lawful s hq b hg hc hfp u i hu hin).trans ht, htr⟩
+
+include hi hf in
+/-- `Listed` gives no list with more to follow from a state it reaches. -/
+theorem listed_reached_more {D : Bytes → Verdict V C} (hR : (PM).ReadsFrom s0 D)
+    (hflat : ∀ l, (D l).Flat) {keep : R → Prop}
+    (hk : Keeps L.parseParseInst L.parseBytewiseInst s0 keep) (s s' : layout.Listed T R E)
+    (v : layout.List T) (hs : ListedReached L s0 s)
+    (hn : (LM).next s = ok (some (.Ok (.More v)), s')) : False := by
+  rcases hs with ⟨hg, hno⟩ | ⟨hg, ho, p, hp⟩
+  · rw [listed_next_given L s hg] at hn
+    simp only [ok.injEq, Prod.mk.injEq] at hn
+    exact hno v hn.1
+  · obtain ⟨t, ht, htr⟩ := listed_settle_reach L hi hf hR hflat hk s p hg ho hp
+    rw [listed_next_open L s hg, ht] at hn
+    simp at hn
+    rcases htr with ⟨_, htno⟩ | ⟨_, hto, _⟩
+    · exact htno v hn.1
+    · rw [hto] at hn
+      cases hn.1
+
+include hi hf in
+/-- `Listed` keeps the laws on every state it reaches, when its item
+parser reads flat verdicts from `s0` and its `reset` gives `s0` after a
+value (`Keeps`). -/
+theorem listed_lawful_from {D : Bytes → Verdict V C} (hR : (PM).ReadsFrom s0 D)
+    (hflat : ∀ l, (D l).Flat) {keep : R → Prop}
+    (hk : Keeps L.parseParseInst L.parseBytewiseInst s0 keep) (s : layout.Listed T R E)
+    (hs : ListedReached L s0 s) : (LM).LawfulFrom s := by
+  apply Parser.lawfulFrom_of_inv _ (ListedReached L s0) hs
+  · intro t b ht
+    obtain ⟨t', hb, ht'⟩ := (listed_reached_byte L hi hf hR hflat hk t ht).2 b
+    change ListedReached L s0 (byteMeaning (LM).bytes t b)
+    rw [byteMeaning_of_eq _ _ _ _ hb]
+    exact ht'
+  · intro t t' v ht hn
+    exact (listed_reached_more L hi hf hR hflat hk t t' v ht hn).elim
+  · intro t ht
+    obtain ⟨v, hv⟩ := (listed_reached_byte L hi hf hR hflat hk t ht).1
+    change _ = ok (fullMeaning (LM).bytes t)
+    rw [fullMeaning_of_eq _ _ _ hv]
+    exact hv
+  · intro t ht b
+    obtain ⟨t', hb, _⟩ := (listed_reached_byte L hi hf hR hflat hk t ht).2 b
+    change _ = ok (byteMeaning (LM).bytes t b)
+    rw [byteMeaning_of_eq _ _ _ _ hb]
+    exact hb
+  · intro t ht hfull r
+    rcases ht with ⟨hg, _⟩ | ⟨hg, ho, p, hp⟩
+    · rw [listed_full_given L t hg] at hfull
+      cases hfull
+    have hq := Parser.reach_of_feed _ .start hp
+    refine listed_run_eq_byte L (PM).full (PM).byte (item_steps L hR.lawful) t hq
+      (fun r hf => hR.lawful.run_eq _ hq hf r) ?_ r
+    intro l part used inside hl
+    obtain ⟨x, hx, _⟩ := listed_settle_reach L hi hf hR hflat hk
+      { t with part := part, used := used, inside := inside } (p ++ l) hg ho
+      (((PM).feed_append_eq p l hp).trans hl)
+    obtain ⟨v, hv, _⟩ := bind_eq_ok hx
+    exact ⟨v, hv⟩
 
 include hi hf in
 /-- `ListOf<T>` (`list(T)`), from its parser, reads `listReads D into flaw
 none`: values of `T` one after another until the input ends, given that
 `T`'s parser, from its start `s0`, reads `D` with flat verdicts; that its
-`reset` gives `s0` on the states it keeps (`Keeps`); that its `next` and
-`reset` return; and that an item refusal `e` becomes `into e` and a flaw
-`f` becomes `flaw f`. -/
+`reset` gives `s0` on the states it keeps (`Keeps`); and that an item
+refusal `e` becomes `into e` and a flaw `f` becomes `flaw f`. -/
 theorem listed_reads {D : Bytes → Verdict V C} (s0 : R) (hpar : L.parser = ok s0)
-    (hR : (PM).Reads s0 D) (hflat : ∀ l, (D l).Flat) (keep : R → Prop)
+    (hR : (PM).ReadsFrom s0 D) (hflat : ∀ l, (D l).Flat) (keep : R → Prop)
     (hk : Keeps L.parseParseInst L.parseBytewiseInst s0 keep)
-    (next_total : ∀ t, ∃ v, (PM).next t = ok v)
-    (reset_total : ∀ t, ∃ v, L.parseParseInst.reset t = ok v)
     (s : layout.Listed T R E) (hs : layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser L = ok s) :
-    (LM).Reads s (listReads D into flaw none) := by
+    (LM).ReadsFrom s (listReads D into flaw none) := by
   simp only [layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser,
     hpar, bind_ok, ok.injEq] at hs
   subst hs
-  refine ⟨listed_lawful_of L hi hf hR.lawful next_total reset_total, fun l => ?_⟩
+  refine ⟨listed_lawful_from L hi hf hR hflat hk _ (Or.inr ⟨rfl, rfl, [], rfl⟩), fun l => ?_⟩
   exact listed_meets L hi hf s0 hR hflat keep hk none l.length l rfl 0#usize 0#usize (le_refl _)
 
 include hi hf in
@@ -986,19 +1203,17 @@ include hi hf in
 `set_count`, reads `listReads D into flaw (some count)`: `count` values of
 `T`, then the list. -/
 theorem listed_count_reads {D : Bytes → Verdict V C} (s0 : R) (hpar : L.parser = ok s0)
-    (hR : (PM).Reads s0 D) (hflat : ∀ l, (D l).Flat) (keep : R → Prop)
+    (hR : (PM).ReadsFrom s0 D) (hflat : ∀ l, (D l).Flat) (keep : R → Prop)
     (hk : Keeps L.parseParseInst L.parseBytewiseInst s0 keep)
-    (next_total : ∀ t, ∃ v, (PM).next t = ok v)
-    (reset_total : ∀ t, ∃ v, L.parseParseInst.reset t = ok v)
     (count : Usize) (s1 s : layout.Listed T R E) (hs1 : layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser L = ok s1)
     (hs : layout.Listed.set_count L s1 count = ok s) :
-    (LM).Reads s (listReads D into flaw (some count.val)) := by
+    (LM).ReadsFrom s (listReads D into flaw (some count.val)) := by
   simp only [layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser,
     hpar, bind_ok, ok.injEq] at hs1
   subst hs1
   simp only [layout.Listed.set_count, ok.injEq] at hs
   subst hs
-  refine ⟨listed_lawful_of L hi hf hR.lawful next_total reset_total, fun l => ?_⟩
+  refine ⟨listed_lawful_from L hi hf hR hflat hk _ (Or.inr ⟨rfl, rfl, [], rfl⟩), fun l => ?_⟩
   exact listed_meets L hi hf s0 hR hflat keep hk (some count) l.length l rfl 0#usize 0#usize
     (le_refl _)
 
@@ -1022,23 +1237,24 @@ theorem u16_be_start : (U16BE).parser =
 /-- `ListOf<Int<u16, Be>>` (`list(u16 be)`) reads big-endian `u16`s two
 bytes each until the input ends, and gives their span and count. -/
 theorem list_u16_be_reads (s : layout.Listed _ _ error.Flaw) (hs : layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser U16BE = ok s) :
-    (listedParser U16BE).Reads s
+    (listedParser U16BE).ReadsFrom s
       (listReads (uintReads 2#usize beNat 65535 (uintOf .U16)) uintFlaw id none) :=
   listed_reads U16BE (fun e => by cases e <;> rfl) (fun _ => rfl) _ u16_be_start
-    (u16_be_reads _ u16_be_start) (uint_flat _ _ _ _) _
-    (Keeps.always _ _ _ (fun _ => rfl)) (fun t => uint_next_total _ t) (fun _ => ⟨_, rfl⟩) s hs
+    (u16_be_reads _ u16_be_start).reads_from (uint_flat _ _ _ _) _
+    (Keeps.always _ _ _ (fun _ => rfl)) s hs
 
 /-- `list(u16 be; count)` reads `count` big-endian `u16`s, then gives
 their span and count. -/
 theorem list_u16_be_count_reads (count : Usize) (s1 s : layout.Listed _ _ error.Flaw)
     (hs1 : layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser U16BE = ok s1) (hs : layout.Listed.set_count U16BE s1 count = ok s) :
-    (listedParser U16BE).Reads s
+    (listedParser U16BE).ReadsFrom s
       (listReads (uintReads 2#usize beNat 65535 (uintOf .U16)) uintFlaw id (some count.val)) :=
   listed_count_reads U16BE (fun e => by cases e <;> rfl) (fun _ => rfl) _ u16_be_start
-    (u16_be_reads _ u16_be_start) (uint_flat _ _ _ _) _
-    (Keeps.always _ _ _ (fun _ => rfl)) (fun t => uint_next_total _ t) (fun _ => ⟨_, rfl⟩) count
+    (u16_be_reads _ u16_be_start).reads_from (uint_flat _ _ _ _) _
+    (Keeps.always _ _ _ (fun _ => rfl)) count
     s1 s hs1 hs
 
+#print axioms listed_lawful_from
 #print axioms listed_reads
 #print axioms listed_count_reads
 #print axioms list_u16_be_reads
