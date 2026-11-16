@@ -1,4 +1,5 @@
 import Charsets.PrepFacts
+import Charsets.Iso2022
 
 /-
 X.509 certificate specification, written from RFC 5280 sections 4.1 and 4.2.
@@ -140,9 +141,12 @@ External dependencies and unresolved coverage:
 * Mailbox identities disguised as DNS names (4.2.1.6) and purpose OID
   allocation (4.2.1.12) are checked against issuer facts; neither can be
   inferred from a name's bytes or an OID's arc syntax alone.
-* TeletexString (T.61) repertoire: each octet counts as one character.
-  RFC 5280 keeps TeletexString only for backward compatibility and gives
-  no rule on its contents.
+* VideotexString, GraphicString, GeneralString and ObjectDescriptor
+  contents inside open types: any octets are taken. Entries of the
+  International Register that `Charsets.Iso2022` does not hold define
+  these types, so reading them takes the register as a parameter, which
+  this spec does not have. No field of RFC 5280 has one of these types.
+  TeletexString is read in full (`teletexChars`).
 * Inside open types (ANY: algorithm parameters, attribute values of
   unknown types, otherName values, unknown policy qualifiers): the DER
   value rules are enforced for every universal type RFC 5280 uses; for a
@@ -151,8 +155,7 @@ External dependencies and unresolved coverage:
   ordering (by encoding, X.690 11.6), since the open type does not say
   which it is. REAL, RELATIVE-OID, EXTERNAL, EMBEDDED PDV and CHARACTER
   STRING have content/shape checks, and reserved universal tags are
-  excluded using the X.680 (2002) tag assignments. ISO 2022 restricted
-  string repertoires and escape canonicalization remain unresolved.
+  excluded using the X.680 (2002) tag assignments.
 * Extensions defined outside RFC 5280: a parser that recognizes one is
   outside this spec; here every extension not in `knownExtensionOids` is
   unrecognized.
@@ -373,7 +376,11 @@ def isPrintableChar (c : Nat) : Prop :=
 abbrev utf8Tail (t : Nat) : Prop := 0x80 ≤ t ∧ t ≤ 0xBF
 
 /-- The characters of a well-formed UTF-8 string (RFC 3629 section 4: no
-overlong forms, no surrogates, nothing above U+10FFFF), or none. -/
+overlong forms, no surrogates, nothing above U+10FFFF), or none. Every scalar
+value is accepted, whichever version of Unicode assigned it: the UTF8String
+of DirectoryString (RFC 5280 4.1.2.4) is defined in Appendix A.1 with "The
+content of this type conforms to RFC 3629", and RFC 3629 section 3 defines
+UTF-8 for U+0000 to U+10FFFF without the surrogates. -/
 def utf8Decode : List Nat → Option (List Nat)
   | [] => some []
   | b :: rest =>
@@ -423,15 +430,53 @@ def ucs4Decode : List Nat → Option (List Nat)
     if u > 0x10FFFF ∨ (0xD800 ≤ u ∧ u ≤ 0xDFFF) then none else (ucs4Decode r).map (u :: ·)
   | _ => none
 
-/-- The characters of a string of the given kind, or none when the content
-is not in the type's repertoire. A TeletexString is taken octet by octet. -/
+/-- TeletexString (X.690 8.23.5 and 11.4; 8.21.5 and 11.4 in the 2002
+edition): the characters the contents code in DER, or none when the contents
+are not the DER coding of a TeletexString value. The contents are read with
+the ISO/IEC 2022 reader of `Charsets.Iso2022`, over the register entries
+that define the type (X.680 Table 8) and from the assumed designations of
+X.690 Table 3. A character is SPACE, DELETE, a graphic character of one of
+the sets, a control function or a control sequence; designations and shifts
+are not characters. The characters meet the T.61 and ISO/IEC 6937
+combination rules, and the contents are the one coding X.690 11.4 leaves. -/
+def teletexChars (c : Bytes) : Option (List Charsets.Iso2022.Elem) :=
+  match Charsets.Iso2022.teletex.reads Charsets.Iso2022.held .gl c.codes with
+  | some es =>
+    if Charsets.Iso2022.combining es = true ∧
+        Charsets.Iso2022.derCoding Charsets.Iso2022.held Charsets.Iso2022.teletex
+          Charsets.Iso2022.teletex.initial es = some c.codes
+    then some es else none
+  | none => none
+
+/-- `teletexChars` gives the value that the contents code in DER. -/
+theorem teletexChars_eq_some_iff (c : Bytes) (es : List Charsets.Iso2022.Elem) :
+    teletexChars c = some es ↔
+      Charsets.Iso2022.Der Charsets.Iso2022.held Charsets.Iso2022.teletex c.codes es := by
+  unfold teletexChars Charsets.Iso2022.Der
+  constructor
+  · intro h
+    split at h
+    · next es' he =>
+      split at h
+      · next hc =>
+        cases h
+        exact ⟨he, hc.1, hc.2⟩
+      · cases h
+    · cases h
+  · rintro ⟨he, hcomb, hder⟩
+    rw [he]
+    simp [hcomb, hder]
+
+/-- The characters of a string of the given kind as numbers, or none when
+the content is not in the type's repertoire. The characters of a
+TeletexString are not numbers; they are `teletexChars`. -/
 noncomputable def strCodes (k : StrKind) (c : Bytes) : Option (List Nat) :=
   let n := c.codes
   match k with
   | .utf8 => utf8Decode n
   | .numeric => if ∀ x ∈ n, isDigit x ∨ x = 32 then some n else none
   | .printable => if ∀ x ∈ n, isPrintableChar x then some n else none
-  | .teletex => some n
+  | .teletex => none
   | .ia5 => if ∀ x ∈ n, x < 128 then some n else none
   | .visible => if ∀ x ∈ n, 32 ≤ x ∧ x ≤ 126 then some n else none
   | .universal => ucs4Decode n
@@ -440,7 +485,17 @@ noncomputable def strCodes (k : StrKind) (c : Bytes) : Option (List Nat) :=
 /-- Character count of a string of the given kind, or none when the content
 is not in the type's repertoire. SIZE constraints count characters. -/
 noncomputable def strChars (k : StrKind) (c : Bytes) : Option Nat :=
-  (strCodes k c).map List.length
+  match k with
+  | .teletex => (teletexChars c).map List.length
+  | _ => (strCodes k c).map List.length
+
+/-- A TeletexString of four octets with one character: ESC 2/8 7/6
+designates entry 103 as G0, and 2/1 is its inverted exclamation mark. The
+same octets after a designation of entry 102, which is G0 from the start
+(X.690 Table 3), are not DER (X.690 11.4), so they are not TeletexString
+contents in a certificate. -/
+example : (teletexChars [0x1B, 0x28, 0x76, 0x21]).map List.length = some 1 ∧
+    teletexChars [0x1B, 0x28, 0x75, 0x1B, 0x28, 0x76, 0x21] = none := by decide +kernel
 
 /-- A character string value: its type and its content octets. -/
 structure Str where
