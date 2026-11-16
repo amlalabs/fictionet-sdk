@@ -8,7 +8,7 @@ public import Refines.Interface
 /-! # The translated reader and writer meet RFC 7541 Section 5.1
 
 The theorems here are about the Aeneas translation of
-`protocols/prefix-int/src/prefix_int.rs` and the spec in `spec/Spec.lean`,
+`protocols/prefix-int/src/prefix_int.rs` and the spec in `spec/PrefixIntProtoSpec.lean`,
 used as written:
 
 * `decode_refines`: the reader, fed any input one octet at a time from a

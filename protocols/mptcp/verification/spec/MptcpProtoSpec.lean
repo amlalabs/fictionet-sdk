@@ -1,6 +1,100 @@
 /-!
 # MPTCP option specification
 
+## MUST table
+
+RFC 8684 section 3 and the section 7 assignments are in scope, together
+with the RFC 6824 section 3.1 MP_CAPABLE wire forms. Each row identifies
+the existing definition stating the obligation; state predicates remain
+here until a separate move. Random-source quality is an environment duty,
+outside this byte-level specification, as explained below.
+
+| RFC section | MUST or MUST NOT obligation | Definition |
+| --- | --- | --- |
+| 8684 3 | Do not count signaling duplicate ACKs as congestion; DSS has the section 4 exception | `DupAckCongestionOk` |
+| 8684 3 | Validate TCP sequence and ACK before processing signals | `ProcessSignalsOk`, `tcpValid` |
+| 8684 3.1 | Reply version does not exceed the offered version | `synAckAnswers`, `ResponderReply` |
+| 8684 3.1 | Keep keys unique across current connections | `keyUniqueAcross` |
+| 8684 3.1 | Stateless token collision without regeneration falls back without MP_CAPABLE | `statelessServerReply` |
+| 8684 3.1 | Include MP_CAPABLE on the first ACK even without data | `InitiatorAck` |
+| 8684 3.1 | Stop MPTCP and future options when negotiation is compromised | `StopMptcpWhenCompromised`, `NoMptcpAfterRegularHandshake` |
+| 8684 3.1 | Do not establish further subflows until DSS traverses the path | `mayStartSubflows` |
+| 8684 3.1 | Send the extensibility bit B as zero | `decodeCapable`, `Encodes` |
+| 8684 3.1 | Ignore unrecognized B in a SYN | `CapableErrorReaction` |
+| 8684 3.1 | Do not open toward the first source endpoint when C is set | `mayOpenSubflowTo` |
+| 8684 3.1 | SHA256-only senders set H and clear D through G | `capableSenderOk` |
+| 8684 3.1 | Specify a crypto algorithm; ignore the option if no crypto bit is set | `decodeCapable`, `CapableErrorReaction` |
+| 8684 3.1 | Token is the leading 32 digest bits | `token` |
+| 8684 3.1 | IDSN is the trailing 64 digest bits | `idsn` |
+| 8684 3.1 | Hash keys in network order; trailing bits mean rightmost digest bits | `be64`, `token`, `idsn` |
+| 8684 3.1 | Use checksums if either endpoint requires them, including A=0 then A=1 | `checksumsUsed`, `InitiatorAck` |
+| 8684 3.1 | Fall back when unwilling to honor the peer's checksum requirement | `ResponderReply`, `InitiatorAck` |
+| 8684 3.1 | Respond without MP_CAPABLE when no proposal is supported | `ResponderReply` |
+| 8684 3.1 | Missing MP_CAPABLE in SYN/ACK makes a regular TCP session | `handshakeOutcome`, `InitiatorAck` |
+| 8684 3.1 | A SYN without MP_CAPABLE gets no MP_CAPABLE in SYN/ACK | `ResponderReply` |
+| 8684 3.1 | Missing MP_CAPABLE in the final ACK falls back | `handshakeOutcome` |
+| 8684 3.2 | Store Address ID to address mappings, including the initial ID zero | `initialAddrTable`, `PeerAddrTableStored` |
+| 8684 3.2 | Send JOIN SYN reserved bits as zero | `senderReservedZero` |
+| 8684 3.2 | ACK the final JOIN packet and retransmit it if its ACK is absent | `ResponderJoinFinal`, `PreEstablishedTimeoutOk` |
+| 8684 3.2 | Send JOIN ACK reserved bits as zero | `senderReservedZero` |
+| 8684 3.2 | Reset unknown-token or refused JOIN | `ResponderJoinReply` |
+| 8684 3.2 | Reset JOIN on an incorrect SYN/ACK HMAC | `InitiatorJoinAck` |
+| 8684 3.2 | Reset JOIN on an incorrect or missing final HMAC | `ResponderJoinFinal` |
+| 8684 3.2 | Reset JOIN when the final ACK is rejected as unexpected | `requiredReaction` |
+| 8684 3.2 | Reset JOIN when its SYN/ACK lacks MP_JOIN | `InitiatorJoinAck` |
+| 8684 3.2 | Demultiplex JOIN SYNs by token | `JoinDemultiplexed` |
+| 8684 3.3 | Send DSS reserved bits as zero | `senderReservedZero` |
+| 8684 3.3 | Reset a subflow for an unnegotiated checksum | `ReplyToChecksumPresence` |
+| 8684 3.3 | Reset a subflow for a missing negotiated checksum | `ReplyToChecksumPresence` |
+| 8684 3.3.1 | Never change a declared mapping | `MappingUnchanged` |
+| 8684 3.3.1 | Do not send an Urgent Pointer over data outside one contiguous mapping | `UrgentOk` |
+| 8684 3.3.1 | Maintain full 64-bit DSNs internally | `dsnAt`, `Declared` |
+| 8684 3.3.1 | Receive both 32-bit and 64-bit DSNs | `seqField`, `decodeDss`, `PromoteDsn` |
+| 8684 3.3.1 | Send full-width numbers when wrapping within MSL is possible | `WideWhenWrapRisk` |
+| 8684 3.3.1 | Promote short DSNs across wraps | `PromoteDsn` |
+| 8684 3.3.1 | Sanity-check wrap promotion against reordering | `PromoteDsn` |
+| 8684 3.3.1 | A mapping covers some or all data in its carrying TCP segment | `MappingSenderOk` |
+| 8684 3.3.2 | Reply to full-width data with a full-width Data ACK | `DataAckWidthOk` |
+| 8684 3.3.2 | Accept either Data ACK width after short-width data | `PromoteDataAck`, `DataAckWidthOk` |
+| 8684 3.3.2 | Do not use RCV.WND at connection level without a Data ACK | `UsesRcvWndOk` |
+| 8684 3.3.2 | Retain data until acknowledged at connection and every relevant subflow level | `MayFree` |
+| 8684 3.3.2 | Accept omission of Data ACK when it has not advanced | `ReactToAckWithoutDataAck` |
+| 8684 3.3.3 | Standalone DATA_FIN uses SSN zero, length one and its own DSN | `MappingSenderOk`, `dataFinDsn` |
+| 8684 3.3.3 | Do not close all functioning paths while other data is outstanding | `MayCloseAllSubflows` |
+| 8684 3.3.3 | Close remaining subflows after DATA_FIN is acknowledged, with the queued-data exception | `ClosesAllAfterDataFinAck`, `CloseAfterDataFinOk` |
+| 8684 3.3.4 | Do not shrink the right edge of the connection receive window | `RightEdgeOk` |
+| 8684 3.3.5 | Remember each subflow's advertised receive window | `SubflowWindowsStored` |
+| 8684 3.3.5 | Send buffer is at least as large as receive buffer | `SendBufferSizeOk` |
+| 8684 3.3.6 | Still retransmit original data on its original subflow | `KeepsOriginalRetransmission` |
+| 8684 3.3.6 | Keep data until every relevant subflow ACK or failure | `MayFree`, `KeepsOriginalRetransmission` |
+| 8684 3.4.1 | Validate TCP before processing address signals | `ProcessSignalsOk` |
+| 8684 3.4.1 | Address IDs identify one address for the connection lifetime until removal | `addrIdOk`, `addAddrIdOk` |
+| 8684 3.4.1 | Treat advertisements as soft state | `AddAddrReceive`, `PeerAddrTableStored` |
+| 8684 3.4.1 | Clear ADD_ADDR reserved bits when sending and ignore them when receiving | `senderReservedZero`, `decodeAddAddr` |
+| 8684 3.4.1 | Refresh an existing ID only with the same address | `addAddrIdOk` |
+| 8684 3.4.1 | Remove the old ID before replacing its address | `AddrTable.after`, `addAddrIdOk` |
+| 8684 3.4.1 | Do not count non-DSS signaling duplicate ACKs as congestion | `DupAckCongestionOk` |
+| 8684 3.4.2 | Validate TCP before REMOVE_ADDR | `ProcessSignalsOk` |
+| 8684 3.4.2 | Close a functioning subflow using FIN | `CloseFunctioningOk`, `RemoveAddrCloseOk` |
+| 8684 3.6 | Clear MP_TCPRST reserved flags when sending and ignore them when receiving | `senderReservedZero`, `decode` |
+| 8684 3.7 | Include mappings until a Data ACK confirms the path | `MappingRequiredUntilDataAck` |
+| 8684 3.7 | Reset a new subflow lacking Data ACK confirmation | `ReactToAckWithoutDataAck` |
+| 8684 3.7 | Stop MPTCP without additional subflows if payload cannot be parsed | `StopMptcpWhenCompromised`, `InfiniteMappingOk`, `InfiniteFallbackOk` |
+| 8684 3.7 | Discard data at and beyond an MP_FAIL sequence number | `FailedDataDiscarded` |
+| 8684 3.7 | Never Data ACK failed data | `FailedDataDiscarded` |
+| 8684 3.7 | Answer MP_FAIL with MP_FAIL and revert to regular TCP | `MustAnswerFail` |
+| 8684 3.7 | For noncontiguous outstanding data, reset with MP_FAIL and discard failed-path data | `ChecksumFailureHandled`, `AcceptedFromKept` |
+| 8684 3.7 | After infinite mapping use only subflow ACKs | `MayFree`, `InfiniteFallbackOk` |
+| 8684 3.7 | Never return to MPTCP after fallback | `NoOptionsAfterFallback`, `InfiniteFallbackOk` |
+| 8684 3.8, 3.9.3 | Incorrect JOIN handshake resets the subflow | `requiredReaction`, `InitiatorJoinAck`, `ResponderJoinFinal` |
+| 6824 3.1 | Send B as zero; ignore a SYN with unknown B; specify a crypto algorithm | `decodeCapable`, `capableSenderOk`, `CapableErrorReaction` |
+| 6824 3.1 | SHA1-only v0 wire senders set H and clear C through G | `capableSenderOk` |
+
+The v0 stateful handshake, SHA1 negotiation, stateless key regeneration and
+entropy requirements are excluded by the scope below; accepting its key
+layouts does not claim v0 endpoint conformance. Sections 3.5 and 7 contain
+no uppercase MUST or MUST NOT; their formats and behavior are still stated.
+
 Written from the RFC text alone, independent of any implementation:
 
 * RFC 8684 (Multipath TCP v1), Section 3 and the registries of Section 7.
@@ -2477,4 +2571,127 @@ def CapableErrorReaction (ctx : SegFlags) : DecodeError → CapableRejectReactio
   | .capableNoCrypto, r => r = .ignoreOption
   | _, _ => True
 
+/-! ## RFC examples and rejected inputs
+
+Section 3.1's checksum example has A=0 in the SYN and A=1 in the
+SYN/ACK. The ACK confirms A=1. Keys below instantiate the symbolic keys
+in the RFC; they are fixtures, not cryptographic known-answer vectors.
+-/
+namespace Examples
+
+private def noChecksum : FlagsV1 := ⟨false, false, 1⟩
+private def withChecksum : FlagsV1 := ⟨true, false, 1⟩
+private def policy : HostPolicy := ⟨[1], fun _ => 1, false, true⟩
+
+example : checksumsUsed (.synV1 1 noChecksum) (.synAckV1 withChecksum 2) = true := by
+  decide
+
+example : InitiatorAck policy 1 (.synV1 1 noChecksum)
+    (some (.synAckV1 withChecksum 2)) false (some (.ackV1 withChecksum 1 2)) := by
+  refine ⟨.ackV1 withChecksum 1 2, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+example : ¬ InitiatorAck policy 1 (.synV1 1 noChecksum)
+    (some (.synAckV1 withChecksum 2)) false (some (.ackV1 noChecksum 1 2)) := by
+  simp [InitiatorAck, synAckAnswers, policy, noChecksum, withChecksum,
+    Capable.version, Capable.crypto, Capable.synAckKey?, Capable.ackKeys?,
+    Capable.checksumRequired, checksumsUsed]
+
+-- Section 3.2 Figure 8: each side authenticates its own nonce first,
+-- using its own key first. The two wire forms truncate different lengths.
+example (keyA keyB : UInt64) (nonceA nonceB : UInt32) :
+    joinSynAckHmac keyB keyA nonceB nonceA =
+      u64 ((hmacSha256 (be64 keyB ++ be64 keyA)
+        (be32 nonceB ++ be32 nonceA)).take 8) := by rfl
+
+example (keyA keyB : UInt64) (nonceA nonceB : UInt32) :
+    joinAckHmac keyA keyB nonceA nonceB =
+      (hmacSha256 (be64 keyA ++ be64 keyB)
+        (be32 nonceA ++ be32 nonceB)).take 20 := by rfl
+
+example (keyA keyB : UInt64) (nonceA nonceB : UInt32) :
+    ResponderJoinFinal ⟨keyA, keyB⟩ nonceA nonceB
+      [.joinAck (joinAckHmac keyA keyB nonceA nonceB)]
+      (.segment ⟨false, true, false⟩ []) := by
+  constructor
+  · intro _; exact ⟨rfl, rfl, rfl⟩
+  · intro h
+    exact False.elim (h ⟨.joinAck (joinAckHmac keyA keyB nonceA nonceB), by simp,
+      rfl⟩)
+
+example : ResponderJoinFinal ⟨1, 2⟩ 3 4 [] (.rst []) := by
+  simp [ResponderJoinFinal]
+
+example : ¬ ResponderJoinFinal ⟨1, 2⟩ 3 4 [] (.segment ⟨false, true, false⟩ []) := by
+  simp [ResponderJoinFinal]
+
+example : joinInitiatorStep .preEstablished false = .preEstablished ∧
+    joinInitiatorStep .preEstablished true = .established := by decide
+
+example : ¬ PreEstablishedSendOk .preEstablished [0x41] := by
+  unfold PreEstablishedSendOk
+  decide
+
+-- Section 3.3.3: DSN 80, length 11 maps ten data octets, FIN at 90,
+-- and Data ACK 91. Figure 9 carries a full DSN and no checksum here.
+private def finMapping : Mapping := ⟨.long 80, 1, 11, none⟩
+
+example : decode ⟨false, true, false⟩
+    [30, 18, 0x20, 0x1c, 0, 0, 0, 0, 0, 0, 0, 80, 0, 0, 0, 1, 0, 11] =
+    .ok (.dss ⟨none, some finMapping, true⟩) := by rfl
+
+example : subflowLength finMapping true = 10 ∧ dataFinDsn 80 finMapping = 90 ∧
+    dataFinAck 80 finMapping = 91 := by decide
+
+-- A standalone DATA_FIN consumes sequence space without subflow data.
+example : MappingSenderOk false ⟨⟨false, true, false⟩, 0, []⟩ true
+    ⟨.long 90, 0, 1, none⟩ 90 [] := by
+  refine ⟨by decide, by decide, ?_, ?_⟩
+  · intro _; rfl
+  · refine ⟨by decide, ?_, ?_, ?_, ?_⟩
+    · intro _; exact ⟨rfl, rfl, rfl⟩
+    · intro h; exact False.elim (h rfl)
+    · intro i hi; exact False.elim (Nat.not_lt_zero i hi)
+    · intro cs h; cases h
+
+example : ¬ MappingSenderOk false ⟨⟨false, true, false⟩, 0, []⟩ true
+    ⟨.long 90, 1, 1, none⟩ 90 [] := by
+  intro h
+  have bad : (1 : UInt32) = 0 := (h.2.2.2.2.1 rfl).2.1
+  exact (by decide : ¬ (1 : UInt32) = 0) bad
+
+-- Sections 3.4.1 and 3.4.2: an ID may refresh its port but cannot
+-- change address before removal. The RFC leaves the address values open.
+example : addAddrIdOk [(1, .v4 [192, 0, 2, 1])]
+    { addrId := 1, addr := .v4 [192, 0, 2, 1], port := some 443,
+      echo := false, truncHmac := none } := by
+  simp [addAddrIdOk, addrIdOk]
+
+example : ¬ addAddrIdOk [(1, .v4 [192, 0, 2, 1])]
+    { addrId := 1, addr := .v4 [192, 0, 2, 2], port := some 443,
+      echo := false, truncHmac := none } := by
+  simp [addAddrIdOk, addrIdOk]
+
+-- RFC 6824 section 3.1 Figure 4: the SYN carries one key in v0;
+-- RFC 8684 section 3.1 Figure 4: the v1 SYN carries no key.
+example : decode ⟨true, false, false⟩
+    [30, 12, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1] =
+    .ok (.capable (.synV0 ⟨false, 1⟩ 1)) := by rfl
+
+example : decode ⟨true, false, false⟩ [30, 4, 1, 1] =
+    .ok (.capable (.synV1 1 noChecksum)) := by rfl
+
+-- Rejected inputs: wrong kind, truncated option, no crypto proposal,
+-- unsupported extensibility, JOIN on the wrong handshake leg, and
+-- checksum corruption. These exercise the real decoder and checksum.
+example : decode ⟨true, false, false⟩ [29, 4, 1, 1] = .error .notMptcpKind := by rfl
+example : decode ⟨true, false, false⟩ [30, 5, 1, 1] = .error .lengthFieldMismatch := by rfl
+example : decode ⟨true, false, false⟩ [30, 4, 1, 0] = .error .capableNoCrypto := by rfl
+example : decode ⟨true, false, false⟩ [30, 4, 1, 0x41] =
+    .error (.capableExtensibility 1) := by rfl
+example : decode ⟨false, true, false⟩
+    [30, 12, 0x10, 0, 0, 0, 0, 2, 0, 0, 0, 3] = .error .joinBadLength := by rfl
+example : dssChecksumValid 0 1 1 [0x12] (dssChecksum 0 1 1 [0x12]) := by decide
+example : ¬ dssChecksumValid 0 1 1 [0x13] (dssChecksum 0 1 1 [0x12]) := by decide
+
+end Examples
 end MptcpSpec
