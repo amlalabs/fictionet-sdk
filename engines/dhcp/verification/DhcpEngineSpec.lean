@@ -1888,13 +1888,21 @@ engine API is the client and the server transition systems above:
 Between the codec (`Dhcp.Interface` in the protocol spec) and the engine
 sits an adapter, part of the engine implementation:
 
-* Receive: a decoded payload becomes the engine `Message` by `ofWire`, the
-  projection the prose section describes. A server also gets the address
+* Receive: a conforming payload (no `Dhcp.Deviation`) becomes the engine
+  `Message` by `ofWire`, the projection the prose section describes. A
+  payload with a deviation is not delivered: the engine `Message` has no
+  'op', so the adapter is where a message whose 'op' does not match its
+  type (RFC 2131 §3) is dropped, as `Dhcp.ServerStep` and
+  `Dhcp.ClientState.matches` (`DhcpEngineSpec/Behavior.lean`) require. A server also gets the address
   of the interface the datagram arrived on and the lower layer's direct
   unicast capability (`Inbound`).
 * Send: a `Send` becomes a wire message that means the engine message and
-  reads back the same (`ClientWire`, `ReplyWire`), which the codec
-  encodes; its `Dest` becomes the protocol's (`Dest.toWire`). A reply
+  reads back the same up to the order of `parameters` (`Means`,
+  `ClientWire`, `ReplyWire`), which the codec encodes; its `Dest` becomes
+  the protocol's (`Dest.toWire`). A wire message keeps no option order.
+  The order on the wire is the encoding's, and for a reply the codec puts
+  the requested options in the client's order and the subnet mask before
+  the router when it can (`Dhcp.ServerOrderMust`, `Dhcp.ServerBytesMust`). A reply
   copies 'chaddr', 'hlen' and the reserved flags from the wire request it
   answers (RFC 2131 Table 3), fields the engine `Message` does not carry,
   so the adapter keeps the wire request until the reply is sent.
@@ -1963,6 +1971,19 @@ def ofWire (m : Dhcp.Message) : Option Message :=
     bootFile := fieldText m.file
     diagnostic := m.opts 56 }
 
+/-- The wire message `w` means the engine message `m`: `ofWire` reads `m`
+from `w` up to the order of `parameters`. `Dhcp.Message` keeps no option
+order, so `ofWire` lists parameters by code. The engine orders a reply's
+parameters on purpose (`optionOrder` in `Packed`, RFC 2132 §3.3 and
+§9.8); on the wire that order is the encoding's (`Dhcp.ServerOrderMust`,
+`Dhcp.ServerBytesMust`). -/
+def Means (w : Dhcp.Message) (m : Message) : Prop :=
+  ∃ ps, ofWire w = some { m with parameters := ps } ∧ ps.Perm m.parameters
+
+theorem Means.of_ofWire {w : Dhcp.Message} {m : Message} (h : ofWire w = some m) :
+    Means w m :=
+  ⟨m.parameters, h, .refl _⟩
+
 /-- Every option a wire message carries is one `ofWire` reads: the
 message type, option overload, the four read as octets (55, 56, 60, 61),
 or a valid typed value. A wire message built for a send carries nothing
@@ -1974,14 +1995,14 @@ def ReadsAll (m : Dhcp.Message) : Prop :=
 /-- The wire message for a client send `m`: it means `m`, carries nothing
 more, and has the constant fields of RFC 2131 Table 5 and §2. -/
 def ClientWire (m : Message) (w : Dhcp.Message) : Prop :=
-  ofWire w = some m ∧ ReadsAll w ∧ w.op = .bootRequest ∧ w.hops = 0 ∧
+  Means w m ∧ ReadsAll w ∧ w.op = .bootRequest ∧ w.hops = 0 ∧
     w.reservedFlags = 0 ∧ w.hlen.toNat = m.hwAddr.length
 
 /-- The wire message for a server reply `m` to the wire request `req`: it
 means `m`, carries nothing more, and copies 'hlen', 'chaddr' and the
 reserved flags from `req` (RFC 2131 Table 3). -/
 def ReplyWire (req : Dhcp.Message) (m : Message) (w : Dhcp.Message) : Prop :=
-  ofWire w = some m ∧ ReadsAll w ∧ w.op = .bootReply ∧ w.hops = 0 ∧
+  Means w m ∧ ReadsAll w ∧ w.op = .bootReply ∧ w.hops = 0 ∧
     w.hlen = req.hlen ∧ w.chaddr = req.chaddr ∧ w.reservedFlags = req.reservedFlags
 
 /-- The protocol's kind of a reply `m` to `req` (RFC 2131 Table 3,
@@ -2129,10 +2150,11 @@ structure ClientObligations {σ : Type} (c : ClientConfig) (impl : Client σ) : 
     (∃ o t, ClientTransition c r (impl.view st) a o t) →
     ClientTransition c r (impl.view st) a (impl.step r st a).1
       (impl.view (impl.step r st a).2)
-  /-- A received message is the projection of the RFC reading of the
-  payload. -/
+  /-- A received message is the projection of a conforming payload's
+  meaning. A payload with a deviation (an 'op' that does not match the
+  message type among them) is not received. -/
   receiveSound : ∀ b m, impl.receive b = some m →
-    ∃ rd, Dhcp.decode b = .ok rd ∧ ofWire rd.msg = some m
+    ∃ w, Dhcp.Conforms b w ∧ ofWire w = some m
   /-- A conforming payload is received. -/
   receiveConforming : ∀ b w m, Dhcp.Conforms b w → ofWire w = some m →
     impl.receive b = some m
@@ -2154,10 +2176,12 @@ structure ServerObligations {σ : Type} (c : ServerConfig) (impl : Server σ) : 
     (∃ o t, ServerTransition c r (impl.view st) a o t) →
     ServerTransition c r (impl.view st) a (impl.step r st a).1
       (impl.view (impl.step r st a).2)
-  /-- A received message is the projection of the RFC reading of the
-  payload, with the lower layer's context. -/
+  /-- A received message is the projection of a conforming payload's
+  meaning, with the lower layer's context. A payload with a deviation (an
+  'op' that does not match the message type among them) is not
+  received. -/
   receiveSound : ∀ i x, impl.receive i = some x →
-    (∃ rd, Dhcp.decode i.payload = .ok rd ∧ ofWire rd.msg = some x.message) ∧
+    (∃ w, Dhcp.Conforms i.payload w ∧ ofWire w = some x.message) ∧
       x.interfaceAddress = i.interfaceAddress ∧ x.directUnicastPossible = i.directUnicastPossible
   /-- A conforming payload is received. -/
   receiveConforming : ∀ i w m, Dhcp.Conforms i.payload w → ofWire w = some m →
@@ -2226,17 +2250,23 @@ def receiveWith (dec : Dhcp.Interface.Decoder) (b : Bytes) : Option Message :=
   | .ok w => ofWire w
   | .error _ => none
 
-/-- With a decoder that meets `Dhcp.DecoderCorrect`, `receiveWith` meets
-the client's receive obligations. -/
-theorem receiveWith_obligations {dec : Dhcp.Interface.Decoder} (h : Dhcp.DecoderCorrect dec) :
-    (∀ b m, receiveWith dec b = some m → ∃ rd, Dhcp.decode b = .ok rd ∧ ofWire rd.msg = some m) ∧
+/-- A decoder that accepts only conforming payloads. `Dhcp.DecoderCorrect`
+also lets a decoder accept a payload with a deviation; the engine's
+adapter needs one that reports every deviation as an error. -/
+def StrictDecoder (dec : Dhcp.Interface.Decoder) : Prop :=
+  ∀ b w, dec b = .ok w → Dhcp.Conforms b w
+
+/-- With a decoder that meets `Dhcp.DecoderCorrect` and is strict,
+`receiveWith` meets the client's receive obligations. -/
+theorem receiveWith_obligations {dec : Dhcp.Interface.Decoder} (h : Dhcp.DecoderCorrect dec)
+    (hs : StrictDecoder dec) :
+    (∀ b m, receiveWith dec b = some m → ∃ w, Dhcp.Conforms b w ∧ ofWire w = some m) ∧
     (∀ b w m, Dhcp.Conforms b w → ofWire w = some m → receiveWith dec b = some m) := by
   refine ⟨fun b m hr => ?_, fun b w m hc hw => ?_⟩
   · unfold receiveWith at hr
-    have hb := h b
-    revert hr hb
-    cases dec b with
-    | ok w => intro hr ⟨rd, hdec, hmsg⟩; exact ⟨rd, hdec, hmsg ▸ hr⟩
+    revert hr
+    cases hd : dec b with
+    | ok w => intro hr; exact ⟨w, hs b w hd, hr⟩
     | error _ => intro hr; cases hr
   · unfold receiveWith
     rw [decoder_conforming h hc]
@@ -2247,7 +2277,10 @@ theorem receiveWith_obligations {dec : Dhcp.Interface.Decoder} (h : Dhcp.Decoder
 The RFC 2131 Figure 3 DISCOVER of the protocol spec's examples, as the
 engine reads it; and a wire message whose option 54 is three octets long,
 which `ofWire` reads without a server identifier and which `ReadsAll`
-therefore rejects as a wire message for a send. -/
+therefore rejects as a wire message for a send. Then an offer whose
+parameters the engine orders domain name servers (6) before the router
+(3), as a client that asks for 6 then 3 gets them: `ofWire` lists them
+by code, and the wire message still means the offer. -/
 
 example : ofWire Dhcp.Examples.discoverMessage = some
     { msgType := .discover, htype := 1, hwAddr := [2, 0, 0, 0, 0, 1], xid := 0x12345678,
@@ -2256,7 +2289,7 @@ example : ofWire Dhcp.Examples.discoverMessage = some
 example : ClientWire
     { msgType := .discover, htype := 1, hwAddr := [2, 0, 0, 0, 0, 1], xid := 0x12345678,
       broadcast := true } Dhcp.Examples.discoverMessage := by
-  refine ⟨by decide +kernel, fun c hc => ?_, rfl, rfl, rfl, rfl⟩
+  refine ⟨Means.of_ofWire (by decide +kernel), fun c hc => ?_, rfl, rfl, rfl, rfl⟩
   have : c = 53 := by
     revert hc
     unfold Dhcp.Message.has Dhcp.Examples.discoverMessage
@@ -2274,6 +2307,21 @@ example : ¬ ReadsAll badServerId := by
   have := h 54 (by decide +kernel)
   revert this
   decide +kernel
+
+private def routerDnsOffer : Dhcp.Message :=
+  { Dhcp.Examples.discoverMessage with
+    op := .bootReply
+    opts := Dhcp.collect [(53, [2]), (3, [10, 0, 0, 1]), (6, [10, 0, 0, 2])] }
+
+private def dnsFirstOffer : Message :=
+  { msgType := .offer, htype := 1, hwAddr := [2, 0, 0, 0, 0, 1], xid := 0x12345678,
+    broadcast := true,
+    parameters := [⟨6, .addrs [0x0A000002]⟩, ⟨3, .addrs [0x0A000001]⟩] }
+
+example : ofWire routerDnsOffer ≠ some dnsFirstOffer := by decide +kernel
+
+example : Means routerDnsOffer dnsFirstOffer :=
+  ⟨[⟨3, .addrs [0x0A000001]⟩, ⟨6, .addrs [0x0A000002]⟩], by decide +kernel, .swap _ _ _⟩
 
 end Interface
 

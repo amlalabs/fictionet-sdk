@@ -2339,6 +2339,68 @@ def net.setup.Config.route
     | core.result.Result.Err _ => ok (false, { self with routes := t })
   else ok (false, self)
 
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::mark_gateway]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.mark_gateway
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (port : Std.Usize) :
+  Result (Bool × (net.setup.Config PORTS ROUTES WINDOWS))
+  := do
+  let b ← net.setup.Config.attached self port
+  if b
+  then
+    let (r, t) ← table.Table.insert self.gateways port ()
+    match r with
+    | core.result.Result.Ok _ => ok (true, { self with gateways := t })
+    | core.result.Result.Err _ => ok (false, { self with gateways := t })
+  else ok (false, self)
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::add_window]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.add_window
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (window : net.setup.Window) :
+  Result (Bool × (net.setup.Config PORTS ROUTES WINDOWS))
+  := do
+  let b ← net.setup.Config.attached self window.from
+  if b
+  then
+    let b1 ← net.setup.Config.attached self window.to
+    if b1
+    then
+      match window.stop with
+      | none =>
+        let (r, t) ← table.Table.insert self.windows window ()
+        match r with
+        | core.result.Result.Ok _ => ok (true, { self with windows := t })
+        | core.result.Result.Err _ => ok (false, { self with windows := t })
+      | some stop =>
+        let i := window.start
+        if stop <= i
+        then ok (false, self)
+        else
+          let (r, t) ← table.Table.insert self.windows window ()
+          match r with
+          | core.result.Result.Ok _ => ok (true, { self with windows := t })
+          | core.result.Result.Err _ => ok (false, { self with windows := t })
+    else ok (false, self)
+  else ok (false, self)
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::link]:
+    Source: 'core/src/net/setup.rs'
+    Visibility: public -/
+def net.setup.Config.link
+  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
+  (self : net.setup.Config PORTS ROUTES WINDOWS) (port : Std.Usize) :
+  Result (Option net.setup.Link)
+  := do
+  let o ← table.Table.key self.links port
+  match o with
+  | none => ok none
+  | some _ => ok o
+
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop body 0:
     Source: 'core/src/table.rs'
     Visibility: public -/
@@ -2402,72 +2464,6 @@ def net.setup.Config.is_gateway
   match o with
   | none => ok false
   | some _ => ok true
-
-/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::mark_gateway]:
-    Source: 'core/src/net/setup.rs'
-    Visibility: public -/
-def net.setup.Config.mark_gateway
-  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
-  (self : net.setup.Config PORTS ROUTES WINDOWS) (port : Std.Usize) :
-  Result (Bool × (net.setup.Config PORTS ROUTES WINDOWS))
-  := do
-  let b ← net.setup.Config.attached self port
-  if b
-  then
-    let b1 ← net.setup.Config.is_gateway self port
-    if b1
-    then ok (true, self)
-    else
-      let (r, t) ← table.Table.insert self.gateways port ()
-      match r with
-      | core.result.Result.Ok _ => ok (true, { self with gateways := t })
-      | core.result.Result.Err _ => ok (false, { self with gateways := t })
-  else ok (false, self)
-
-/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::add_window]:
-    Source: 'core/src/net/setup.rs'
-    Visibility: public -/
-def net.setup.Config.add_window
-  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
-  (self : net.setup.Config PORTS ROUTES WINDOWS) (window : net.setup.Window) :
-  Result (Bool × (net.setup.Config PORTS ROUTES WINDOWS))
-  := do
-  let b ← net.setup.Config.attached self window.from
-  if b
-  then
-    let b1 ← net.setup.Config.attached self window.to
-    if b1
-    then
-      match window.stop with
-      | none =>
-        let (r, t) ← table.Table.insert self.windows window ()
-        match r with
-        | core.result.Result.Ok _ => ok (true, { self with windows := t })
-        | core.result.Result.Err _ => ok (false, { self with windows := t })
-      | some stop =>
-        let i := window.start
-        if stop <= i
-        then ok (false, self)
-        else
-          let (r, t) ← table.Table.insert self.windows window ()
-          match r with
-          | core.result.Result.Ok _ => ok (true, { self with windows := t })
-          | core.result.Result.Err _ => ok (false, { self with windows := t })
-    else ok (false, self)
-  else ok (false, self)
-
-/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::link]:
-    Source: 'core/src/net/setup.rs'
-    Visibility: public -/
-def net.setup.Config.link
-  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
-  (self : net.setup.Config PORTS ROUTES WINDOWS) (port : Std.Usize) :
-  Result (Option net.setup.Link)
-  := do
-  let o ← table.Table.key self.links port
-  match o with
-  | none => ok none
-  | some _ => ok o
 
 /-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::room]:
     Source: 'core/src/net/setup.rs' -/
