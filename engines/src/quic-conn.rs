@@ -9,6 +9,8 @@ mod state;
 pub use fictionet_quic::recovery::{Role, Space};
 pub use state::State;
 
+use crate::quic_endpoint::Id;
+use crate::quic_streams::{Frame, Input as StreamInput};
 use alloc::vec::Vec;
 use fictionet_codec::{
     emit::Emit,
@@ -32,6 +34,7 @@ pub enum Error {
     CryptoBuffer,
     Credit,
     Keys,
+    TransportParameter,
     Exhausted,
 }
 
@@ -39,6 +42,7 @@ impl Error {
     fn code(self) -> u64 {
         match self {
             Self::Encoding => 7,
+            Self::TransportParameter => 8,
             Self::Protocol => 10,
             Self::CryptoBuffer => 13,
             Self::Keys | Self::Protection => 0x100 + 80,
@@ -51,9 +55,12 @@ impl Error {
 /// Connection identifiers are selected by the world that demultiplexes UDP.
 pub struct Settings {
     pub role: Role,
-    pub local_id: [u8; 8],
-    pub peer_id: [u8; 8],
-    pub initial_id: [u8; 8],
+    pub version: u32,
+    pub local_id: Id,
+    pub peer_id: Id,
+    pub initial_id: Id,
+    pub original_id: Id,
+    pub retry_id: Option<Id>,
     pub send_capacity: usize,
     pub sent_capacity: usize,
     /// At least three current probe timeouts, in the world's time units.
@@ -62,7 +69,12 @@ pub struct Settings {
 
 /// UDP input and returned UDP transmit storage.
 pub enum Network<B> {
-    Datagram(B),
+    Datagram(Piece<B>),
+    Restart {
+        version: u32,
+        peer_id: Id,
+        token: Piece<B>,
+    },
     Buffer(B),
 }
 
@@ -73,43 +85,14 @@ pub struct Datagram<B> {
 }
 
 /// TLS exchanges raw handshake messages and traffic secrets, never records.
-pub enum Handshake<B, H: Hash> {
-    Secrets {
-        space: Space,
-        read: H::Out,
-        write: H::Out,
-    },
-    Write {
-        space: Space,
-        bytes: Piece<B>,
-    },
-    Read {
-        space: Space,
-        more: usize,
-    },
-    Buffer(B),
-    Complete,
-    Alert(u8),
-}
-
-pub enum HandshakeEvent<B> {
-    Writable {
-        space: Space,
-        more: usize,
-    },
-    Crypto {
-        space: Space,
-        offset: u64,
-        bytes: B,
-        length: usize,
-    },
-}
+pub use crate::tls::handshake::{Input as HandshakeEvent, Output as Handshake};
 
 pub enum Command {
-    Close { error: u64 },
+    Close { application: bool, error: u64 },
 }
 
 pub enum Event {
+    Authenticated,
     Established,
     Closed { error: u64 },
 }
@@ -122,7 +105,8 @@ struct Receive<B> {
 }
 
 struct Transmit<B> {
-    bytes: Piece<B>,
+    bytes: B,
+    length: usize,
     offset: u64,
     sent: Vec<bool>,
     acked: Vec<bool>,
@@ -181,8 +165,7 @@ struct NumberSpace<B, A: Aead> {
     discard_pending: bool,
 }
 
-#[derive(Clone, Copy)]
-struct Sent {
+struct Sent<B> {
     space: Space,
     number: u64,
     bytes: u16,
@@ -193,6 +176,8 @@ struct Sent {
     reported: bool,
     acknowledged: bool,
     ack_reported: bool,
+    frame: Option<Frame<B>>,
+    feedback: Option<bool>,
 }
 
 /// Fixed connection identity, three number spaces, and bounded retained bytes.
@@ -200,9 +185,19 @@ pub struct Connection<B, A: Aead, H: Hash> {
     settings: Settings,
     state: State,
     spaces: [NumberSpace<B, A>; 3],
-    sent: Vec<Sent>,
+    sent: Vec<Sent<B>>,
+    stream_send: Option<Frame<B>>,
+    stream_receive: Option<Piece<B>>,
+    stream_cursor: usize,
+    stream_closed: bool,
+    initial_token: Option<Piece<B>>,
+    application_close: bool,
+    authenticated: bool,
+    authenticated_pending: bool,
     network_buffer: Option<B>,
     handshake_buffer: Option<B>,
+    peer_parameters: Option<(B, usize)>,
+    ack_delay_exponent: u8,
     now: Time,
     deadline: Option<Time>,
     recovery_deadline: Option<Time>,
@@ -271,7 +266,7 @@ fn flags(length: usize) -> Result<Vec<bool>, Error> {
     Ok(flags)
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H> {
     /// Receive buffers bound CRYPTO offsets independently in all three spaces.
     pub fn new(settings: Settings, receive: [B; 3]) -> Result<Self, Error> {
         if A::KEY != 16
@@ -292,8 +287,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                 Self::space(application)?,
             ],
             sent: Vec::new(),
+            stream_send: None,
+            stream_receive: None,
+            stream_cursor: 0,
+            stream_closed: false,
+            initial_token: None,
+            application_close: false,
+            authenticated: false,
+            authenticated_pending: false,
             network_buffer: None,
             handshake_buffer: None,
+            peer_parameters: None,
+            ack_delay_exponent: 3,
             now: Time(0),
             deadline: None,
             recovery_deadline: None,
@@ -314,23 +319,83 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             drops: 0,
             hash: core::marker::PhantomData,
         };
-        let salt = [
-            0x38, 0x76, 0x2c, 0xf7, 0xf5, 0x59, 0x34, 0xb3, 0x4d, 0x17, 0x9a, 0xe6, 0xa4, 0xc8,
-            0x0c, 0xad, 0xcc, 0xbb, 0x7f, 0x0a,
-        ];
-        let initial = H::hkdf_extract(&salt, &connection.settings.initial_id);
+        connection.initial_keys()?;
+        Ok(connection)
+    }
+
+    fn initial_keys(&mut self) -> Result<(), Error> {
+        let salt = match self.settings.version {
+            wire::VERSION_1 => [
+                0x38, 0x76, 0x2c, 0xf7, 0xf5, 0x59, 0x34, 0xb3, 0x4d, 0x17, 0x9a, 0xe6, 0xa4, 0xc8,
+                0x0c, 0xad, 0xcc, 0xbb, 0x7f, 0x0a,
+            ],
+            wire::VERSION_2 => [
+                0x0d, 0xed, 0xe3, 0xde, 0xf7, 0x00, 0xa6, 0xdb, 0x81, 0x93, 0x81, 0xbe, 0x6e, 0x26,
+                0x9d, 0xcb, 0xf9, 0xbd, 0x2e, 0xd9,
+            ],
+            _ => return Err(Error::Protocol),
+        };
+        let initial = H::hkdf_extract(&salt, self.settings.initial_id.bytes());
         let mut client = H::ZERO;
         let mut server = H::ZERO;
         tls13::expand_label::<H>(initial.as_ref(), b"client in", &[], client.as_mut())
             .or(Err(Error::Keys))?;
         tls13::expand_label::<H>(initial.as_ref(), b"server in", &[], server.as_mut())
             .or(Err(Error::Keys))?;
-        let (read, write) = match connection.settings.role {
+        let (read, write) = match self.settings.role {
             Role::Server => (client, server),
             Role::Client => (server, client),
         };
-        connection.install(Space::Initial, &read, &write)?;
-        Ok(connection)
+        self.install(Space::Initial, &read, &write)?;
+        Ok(())
+    }
+
+    fn restart(&mut self, version: u32, peer_id: Id, token: Piece<B>) -> Result<(), Error> {
+        if self.settings.role != Role::Client
+            || self.state != State::Handshaking
+            || self.authenticated
+        {
+            return Err(Error::Protocol);
+        }
+        let retry = !token.is_empty();
+        if retry && (self.settings.retry_id.is_some() || version != self.settings.version) {
+            return Err(Error::Protocol);
+        }
+        let slot = self.space_mut(Space::Initial)?;
+        let (credit, grant) = (slot.credit, slot.grant);
+        slot.read = None;
+        slot.write = None;
+        slot.largest = None;
+        slot.received.clear();
+        slot.ack_pending = false;
+        slot.ack_largest = None;
+        slot.ack_started = false;
+        slot.receive.present.fill(false);
+        slot.receive.delivered = 0;
+        for transmit in &mut slot.transmit {
+            transmit.sent.fill(false);
+            transmit.acked.fill(false);
+        }
+        if !retry {
+            slot.next = 0;
+        }
+        self.sent.clear();
+        self.in_flight = 0;
+        self.window = 12000;
+        self.recovery_deadline = None;
+        self.settings.version = version;
+        self.settings.peer_id = peer_id;
+        self.settings.initial_id = peer_id;
+        if !retry {
+            self.settings.original_id = peer_id;
+        }
+        self.settings.retry_id = if retry { Some(peer_id) } else { None };
+        self.initial_token = if retry { Some(token) } else { None };
+        self.initial_keys()?;
+        let slot = self.space_mut(Space::Initial)?;
+        slot.credit = credit;
+        slot.grant = grant;
+        Ok(())
     }
 
     fn space(bytes: B) -> Result<NumberSpace<B, A>, Error> {
@@ -371,6 +436,127 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         self.drops
     }
 
+    /// Local transport parameters for the TLS extension. Retry is not used.
+    pub fn parameters(&self, bytes: &mut [u8]) -> Result<usize, Error> {
+        let mut at = 0usize;
+        for (id, value) in [
+            (
+                0u8,
+                if self.settings.role == Role::Server {
+                    Some(self.settings.original_id.bytes())
+                } else {
+                    None
+                },
+            ),
+            (15u8, Some(self.settings.local_id.bytes())),
+            (
+                16u8,
+                if self.settings.role == Role::Server {
+                    self.settings.retry_id.as_ref().map(Id::bytes)
+                } else {
+                    None
+                },
+            ),
+        ] {
+            if let Some(value) = value {
+                let length = u8::try_from(value.len()).or(Err(Error::Capacity))?;
+                for part in [&[id, length][..], value] {
+                    let end = at.checked_add(part.len()).ok_or(Error::Capacity)?;
+                    bytes
+                        .get_mut(at..end)
+                        .ok_or(Error::Capacity)?
+                        .copy_from_slice(part);
+                    at = end;
+                }
+            }
+        }
+        let end = at.checked_add(2).ok_or(Error::Capacity)?;
+        bytes
+            .get_mut(at..end)
+            .ok_or(Error::Capacity)?
+            .copy_from_slice(&[12, 0]);
+        Ok(end)
+    }
+
+    pub fn peer_parameters(&self) -> Option<&[u8]> {
+        if !matches!(self.state, State::Active | State::Confirmed) {
+            return None;
+        }
+        let (bytes, length) = self.peer_parameters.as_ref()?;
+        bytes.as_ref().get(..*length)
+    }
+
+    fn check_parameters(&self, bytes: &[u8]) -> Result<u8, Error> {
+        let mut at = 0usize;
+        let mut exponent = 3u8;
+        let mut source_id = false;
+        let mut original_id = false;
+        let mut retry_id = false;
+        let mut identifiers = Vec::new();
+        while at < bytes.len() {
+            let rest = bytes.get(at..).ok_or(Error::TransportParameter)?;
+            let (parameter, used) = parse(wire::TransportParameter::parser(), rest)
+                .or(Err(Error::TransportParameter))?;
+            if used == 0 {
+                return Err(Error::TransportParameter);
+            }
+            let id = parameter.id.value;
+            identifiers.try_reserve(1).or(Err(Error::Capacity))?;
+            identifiers.push(id);
+            if self.settings.role == Role::Server && matches!(id, 0 | 2 | 13 | 16) {
+                return Err(Error::TransportParameter);
+            }
+            if id == 10
+                && let wire::ParameterValue::Number(value) = parameter.value
+            {
+                exponent = u8::try_from(value.value).or(Err(Error::TransportParameter))?;
+            }
+            if id == 0 || id == 15 || id == 16 {
+                let data = match parameter.value {
+                    wire::ParameterValue::Bytes(span) => {
+                        span.of(rest).ok_or(Error::TransportParameter)?
+                    }
+                    _ => return Err(Error::TransportParameter),
+                };
+                let expected = if id == 0 {
+                    self.settings.original_id.bytes()
+                } else if id == 15 {
+                    self.settings.peer_id.bytes()
+                } else {
+                    self.settings
+                        .retry_id
+                        .as_ref()
+                        .ok_or(Error::TransportParameter)?
+                        .bytes()
+                };
+                if data != expected {
+                    return Err(Error::TransportParameter);
+                }
+                source_id |= id == 15;
+                original_id |= id == 0;
+                retry_id |= id == 16;
+            }
+            at = at.checked_add(used).ok_or(Error::TransportParameter)?;
+        }
+        if !source_id
+            || self.settings.role == Role::Client
+                && (!original_id || retry_id != self.settings.retry_id.is_some())
+        {
+            return Err(Error::TransportParameter);
+        }
+        identifiers.sort_unstable();
+        let mut previous = None;
+        let mut unique = true;
+        for id in identifiers {
+            unique &= previous != Some(id);
+            previous = Some(id);
+        }
+        if !unique {
+            return Err(Error::TransportParameter);
+        }
+        Ok(exponent)
+    }
+
     fn space_ref(&self, space: Space) -> Result<&NumberSpace<B, A>, Error> {
         self.spaces.get(index(space)).ok_or(Error::Protocol)
     }
@@ -381,14 +567,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
 
     fn install(&mut self, space: Space, read: &H::Out, write: &H::Out) -> Result<(), Error> {
         let capacity = self.settings.send_capacity;
+        let version = self.version()?;
         let slot = self.space_mut(space)?;
         if slot.read.is_some() || slot.write.is_some() || slot.discard {
             return Err(Error::Keys);
         }
-        slot.read = Some(Keys::new::<H>(read)?);
-        slot.write = Some(Keys::new::<H>(write)?);
+        slot.read = Some(Keys::new::<H>(version, read)?);
+        slot.write = Some(Keys::new::<H>(version, write)?);
         slot.grant = capacity;
         Ok(())
+    }
+
+    fn version(&self) -> Result<quic::Version, Error> {
+        match self.settings.version {
+            wire::VERSION_1 => Ok(quic::Version::V1),
+            wire::VERSION_2 => Ok(quic::Version::V2),
+            _ => Err(Error::Protocol),
+        }
     }
 
     fn advance(&mut self, signal: Signal) {
@@ -469,9 +664,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         result
     }
 
-    fn write_crypto(&mut self, space: Space, bytes: Piece<B>) -> Result<(), Error> {
+    fn write_crypto(&mut self, space: Space, bytes: B, length: usize) -> Result<(), Error> {
         let slot = self.space_mut(space)?;
-        let length = bytes.len();
+        if length > bytes.as_ref().len() {
+            return Err(Error::Encoding);
+        }
         if length > slot.credit {
             return Err(Error::Credit);
         }
@@ -486,6 +683,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             slot.transmit.try_reserve(1).or(Err(Error::Capacity))?;
             slot.transmit.push(Transmit {
                 bytes,
+                length,
                 offset: slot.offset,
                 sent: flags(length)?,
                 acked: flags(length)?,
@@ -536,20 +734,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             }
         }
         result?;
+        let exponent = self.ack_delay_exponent;
         let slot = self.space_mut(space)?;
         slot.ack_largest = Some(match slot.ack_largest {
             Some(n) => n.max(ack.head.largest.value),
             None => ack.head.largest.value,
         });
-        slot.ack_delay = ack.head.delay.value.saturating_mul(8000);
+        slot.ack_delay = ack.head.delay.value.saturating_mul(
+            1000u64
+                .checked_shl(u32::from(exponent))
+                .ok_or(Error::TransportParameter)?,
+        );
         slot.ack_ce = ce;
         Ok(())
     }
 
     fn ack_range(&mut self, space: Space, first: u64, last: u64) {
         for sent in &mut self.sent {
-            let value = *sent;
-            if value.space == space && value.number >= first && value.number <= last {
+            if sent.space == space && sent.number >= first && sent.number <= last {
                 sent.acknowledged = true;
                 sent.ack_reported = false;
             }
@@ -603,6 +805,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                             self.discard(Space::Handshake)?;
                             Ok(())
                         }
+                        wire::Frame::Stream(_)
+                        | wire::Frame::StreamFin(_)
+                        | wire::Frame::StreamLength(_)
+                        | wire::Frame::StreamLengthFin(_)
+                        | wire::Frame::StreamOffset(_)
+                        | wire::Frame::StreamOffsetFin(_)
+                        | wire::Frame::StreamOffsetLength(_)
+                        | wire::Frame::StreamOffsetLengthFin(_)
+                        | wire::Frame::ResetStream(_)
+                        | wire::Frame::StopSending(_)
+                        | wire::Frame::MaxData(_)
+                        | wire::Frame::MaxStreamData(_)
+                        | wire::Frame::MaxStreamsBidi(_)
+                        | wire::Frame::MaxStreamsUni(_)
+                        | wire::Frame::DataBlocked(_)
+                        | wire::Frame::StreamDataBlocked(_)
+                        | wire::Frame::StreamsBlockedBidi(_)
+                        | wire::Frame::StreamsBlockedUni(_)
+                            if space == Space::Application =>
+                        {
+                            self.stream_cursor = 1;
+                            Ok(())
+                        }
                         _ => Err(Error::Protocol),
                     };
                     at = at.checked_add(used).ok_or(Error::Encoding)?;
@@ -625,7 +850,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         slot.discard_pending = true;
         let mut at = 0;
         while at < self.sent.len() {
-            let sent = *self.sent.get(at).ok_or(Error::Capacity)?;
+            let sent = self.sent.get(at).ok_or(Error::Capacity)?;
             if sent.space == space {
                 self.sent.remove(at);
             } else {
@@ -644,13 +869,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                 if space == Space::Initial {
                     return Err(Error::Keys);
                 }
+                let read = read.ok_or(Error::Keys)?;
+                let write = write.ok_or(Error::Keys)?;
                 self.install(space, &read, &write)?;
                 if space == Space::Handshake {
                     self.handshake_keys_pending = true;
                 }
             }
-            Handshake::Write { space, bytes } => self.write_crypto(space, bytes)?,
-            Handshake::Read { space, more } => {
+            Handshake::Write {
+                space,
+                bytes,
+                length,
+            } => self.write_crypto(space, bytes, length)?,
+            Handshake::Read {
+                space,
+                more,
+                boundary: _,
+            } => {
                 let receive = &mut self.space_mut(space)?.receive;
                 receive.credit = receive.credit.saturating_add(more);
             }
@@ -659,7 +894,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                     self.handshake_buffer = Some(buffer);
                 }
             }
+            Handshake::Parameters { bytes, length } => {
+                let parameters = bytes
+                    .as_ref()
+                    .get(..length)
+                    .ok_or(Error::TransportParameter)?;
+                self.ack_delay_exponent = self.check_parameters(parameters)?;
+                if self.peer_parameters.is_some() {
+                    return Err(Error::TransportParameter);
+                }
+                self.peer_parameters = Some((bytes, length));
+            }
             Handshake::Complete => {
+                if self.peer_parameters.is_none() {
+                    return Err(Error::TransportParameter);
+                }
                 if self.state != State::Handshaking
                     || self.space_ref(Space::Application)?.write.is_none()
                     || self.space_ref(Space::Handshake)?.write.is_none()
@@ -675,7 +924,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                     self.discard(Space::Handshake)?;
                 }
             }
-            Handshake::Alert(alert) => self.close(0x100u64.saturating_add(u64::from(alert))),
+            Handshake::Alert(error) => {
+                self.close(0x100u64.saturating_add(u64::from(error.alert())))
+            }
         }
         Ok(())
     }
@@ -702,7 +953,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                 let mut found = None;
                 let mut at = 0;
                 while at < self.sent.len() && found.is_none() {
-                    if let Some(sent) = self.sent.get(at).copied()
+                    if let Some(sent) = self.sent.get(at)
                         && sent.space == space
                         && sent.number == number
                     {
@@ -711,20 +962,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                     at = at.saturating_add(1);
                 }
                 if let Some(at) = found {
-                    let sent = self.sent.remove(at);
-                    if !acknowledged && sent.done {
+                    let sent = self.sent.get_mut(at).ok_or(Error::Capacity)?;
+                    sent.feedback = Some(acknowledged);
+                    let (offset, length, done) = (sent.offset, sent.length, sent.done);
+                    if !acknowledged && done {
                         self.done_pending = true;
                     }
                     let slot = self.space_mut(space)?;
-                    let end = sent
-                        .offset
-                        .checked_add(u64::try_from(sent.length).or(Err(Error::Capacity))?)
+                    let end = offset
+                        .checked_add(u64::try_from(length).or(Err(Error::Capacity))?)
                         .ok_or(Error::Capacity)?;
+                    let self_offset = offset;
                     for transmit in &mut slot.transmit {
                         let mut offset = transmit.offset;
                         for (sent_byte, acked) in transmit.sent.iter_mut().zip(&mut transmit.acked)
                         {
-                            if offset >= sent.offset && offset < end {
+                            if offset >= self_offset && offset < end {
                                 if acknowledged {
                                     *acked = true;
                                 } else if !*acked {
@@ -734,7 +987,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                             offset = offset.saturating_add(1);
                         }
                     }
-                    let mut at = 0;
+                    let mut at = 0usize;
                     let mut result = Ok(());
                     while at < slot.transmit.len() && result.is_ok() {
                         let complete = match slot.transmit.get(at) {
@@ -743,7 +996,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                         };
                         if complete {
                             let transmit = slot.transmit.remove(at);
-                            match slot.grant.checked_add(transmit.bytes.len()) {
+                            match slot.grant.checked_add(transmit.length) {
                                 Some(grant) => slot.grant = grant,
                                 None => result = Err(Error::Capacity),
                             }
@@ -755,15 +1008,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                 }
             }
         }
+        self.sent
+            .retain(|sent| sent.frame.is_some() || sent.feedback.is_none());
         Ok(())
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Network<B>> for Connection<B, A, H> {
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<Network<B>>
+    for Connection<B, A, H>
+{
     fn step<I: Source<Network<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         self.clock(now);
         let mut did = false;
-        let mut running = true;
+        let mut running = self.stream_receive.is_none();
         while running {
             match inputs.next() {
                 None => running = false,
@@ -775,7 +1032,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Network<B>> for Connecti
                                 self.network_buffer = Some(buffer);
                             }
                         }
+                        Network::Restart {
+                            version,
+                            peer_id,
+                            token,
+                        } => {
+                            if let Err(error) = self.restart(version, peer_id, token) {
+                                self.fail(error);
+                            }
+                        }
                         Network::Datagram(mut bytes) => {
+                            self.stream_cursor = 0;
                             if let Err(error) = self.receive_datagram(bytes.as_mut()) {
                                 if matches!(
                                     error,
@@ -785,6 +1052,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Network<B>> for Connecti
                                 } else {
                                     self.fail(error);
                                 }
+                            } else if self.stream_cursor > 0 {
+                                self.stream_cursor = 0;
+                                self.stream_receive = Some(bytes);
+                                running = false;
                             }
                         }
                     }
@@ -795,7 +1066,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Network<B>> for Connecti
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Handshake<B, H>> for Connection<B, A, H> {
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<Handshake<B, H>>
+    for Connection<B, A, H>
+{
     fn step<I: Source<Handshake<B, H>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         self.clock(now);
         let mut did = false;
@@ -815,7 +1088,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Handshake<B, H>> for Con
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Command> for Connection<B, A, H> {
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<Command> for Connection<B, A, H> {
     fn step<I: Source<Command>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         self.clock(now);
         let mut did = false;
@@ -823,8 +1096,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Command> for Connection<
         while running {
             match inputs.next() {
                 None => running = false,
-                Some(Command::Close { error }) => {
+                Some(Command::Close { application, error }) => {
                     did = true;
+                    self.application_close = application;
                     self.close(error);
                 }
             }
@@ -833,7 +1107,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Command> for Connection<
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<recovery::Output> for Connection<B, A, H> {
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<recovery::Output>
+    for Connection<B, A, H>
+{
     fn step<I: Source<recovery::Output>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         self.clock(now);
         let mut did = false;
@@ -853,8 +1129,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<recovery::Output> for Co
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<Event> for Connection<B, A, H> {
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Source<Event> for Connection<B, A, H> {
     fn next(&mut self) -> Option<Event> {
+        if self.authenticated_pending {
+            self.authenticated_pending = false;
+            return Some(Event::Authenticated);
+        }
         if self.established_pending && state::receiving(self.state) {
             self.established_pending = false;
             Some(Event::Established)
@@ -869,7 +1149,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<Event> for Connectio
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H> {
     fn handshake_event(&mut self, space: Space) -> Option<HandshakeEvent<B>> {
         if !state::receiving(self.state) {
             return None;
@@ -914,7 +1194,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                     space,
                     offset: u64::try_from(start).ok()?,
                     bytes: self.handshake_buffer.take()?,
+                    start: 0,
                     length,
+                    boundary: true,
                 });
             }
         }
@@ -922,7 +1204,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<HandshakeEvent<B>>
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Source<HandshakeEvent<B>>
     for Connection<B, A, H>
 {
     fn next(&mut self) -> Option<HandshakeEvent<B>> {
@@ -936,20 +1218,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<HandshakeEvent<B>>
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<recovery::Input>
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Source<recovery::Input>
     for Connection<B, A, H>
 {
     fn next(&mut self) -> Option<recovery::Input> {
         let mut output = None;
         for sent in &mut self.sent {
-            let value = *sent;
-            if output.is_none() && !value.reported {
+            if output.is_none() && !sent.reported {
                 sent.reported = true;
                 output = Some(recovery::Input::Sent(recovery::Packet {
-                    space: value.space,
-                    number: value.number,
-                    bytes: value.bytes,
-                    ack_eliciting: value.eliciting,
+                    space: sent.space,
+                    number: sent.number,
+                    bytes: sent.bytes,
+                    ack_eliciting: sent.eliciting,
                     in_flight: true,
                 }));
             }
@@ -971,17 +1252,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<recovery::Input>
                         });
                     } else {
                         for sent in &mut self.sent {
-                            let value = *sent;
                             if output.is_none()
-                                && value.space == space
-                                && value.acknowledged
-                                && !value.ack_reported
+                                && sent.space == space
+                                && sent.acknowledged
+                                && !sent.ack_reported
                             {
                                 sent.ack_reported = true;
                                 output = Some(recovery::Input::AckRange {
                                     space,
-                                    first: value.number,
-                                    last: value.number,
+                                    first: sent.number,
+                                    last: sent.number,
                                 });
                             }
                         }
@@ -1009,6 +1289,313 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<recovery::Input>
             output = Some(recovery::Input::Time);
         }
         output
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H> {
+    fn encode_stream(frame: &Frame<B>, output: &mut [u8]) -> Result<usize, Error> {
+        let (wire, bytes) = match frame {
+            Frame::Stream {
+                stream,
+                offset,
+                bytes,
+                length,
+                fin,
+            } => {
+                let data = wire::Octets {
+                    width: integer(u64::try_from(*length).or(Err(Error::Encoding))?)?.width,
+                    data: span(0, *length)?,
+                };
+                let stream = wire::StreamOffsetLength {
+                    id: integer(*stream)?,
+                    offset: integer(*offset)?,
+                    data,
+                };
+                (
+                    if *fin {
+                        wire::Frame::StreamOffsetLengthFin(stream)
+                    } else {
+                        wire::Frame::StreamOffsetLength(stream)
+                    },
+                    bytes.as_ref(),
+                )
+            }
+            Frame::ResetStream {
+                stream,
+                error,
+                final_size,
+            } => (
+                wire::Frame::ResetStream(wire::ResetStream {
+                    stream: integer(*stream)?,
+                    error_code: integer(*error)?,
+                    final_size: integer(*final_size)?,
+                }),
+                &[][..],
+            ),
+            Frame::StopSending { stream, error } => (
+                wire::Frame::StopSending(wire::StopSending {
+                    stream: integer(*stream)?,
+                    error_code: integer(*error)?,
+                }),
+                &[][..],
+            ),
+            Frame::MaxData { maximum } => (
+                wire::Frame::MaxData(wire::Limit {
+                    value: integer(*maximum)?,
+                }),
+                &[][..],
+            ),
+            Frame::MaxStreamData { stream, maximum } => (
+                wire::Frame::MaxStreamData(wire::StreamLimit {
+                    stream: integer(*stream)?,
+                    value: integer(*maximum)?,
+                }),
+                &[][..],
+            ),
+            Frame::MaxStreams {
+                unidirectional,
+                maximum,
+            } => {
+                let count = wire::StreamCount {
+                    value: integer(*maximum)?,
+                };
+                (
+                    if *unidirectional {
+                        wire::Frame::MaxStreamsUni(count)
+                    } else {
+                        wire::Frame::MaxStreamsBidi(count)
+                    },
+                    &[][..],
+                )
+            }
+            Frame::DataBlocked { maximum } => (
+                wire::Frame::DataBlocked(wire::Limit {
+                    value: integer(*maximum)?,
+                }),
+                &[][..],
+            ),
+            Frame::StreamDataBlocked { stream, maximum } => (
+                wire::Frame::StreamDataBlocked(wire::StreamLimit {
+                    stream: integer(*stream)?,
+                    value: integer(*maximum)?,
+                }),
+                &[][..],
+            ),
+            Frame::StreamsBlocked {
+                unidirectional,
+                maximum,
+            } => {
+                let count = wire::StreamCount {
+                    value: integer(*maximum)?,
+                };
+                (
+                    if *unidirectional {
+                        wire::Frame::StreamsBlockedUni(count)
+                    } else {
+                        wire::Frame::StreamsBlockedBidi(count)
+                    },
+                    &[][..],
+                )
+            }
+            Frame::Close { .. } => return Err(Error::Protocol),
+        };
+        Self::emit_frame(wire, bytes, output)
+    }
+
+    fn stream_frame(
+        frame: wire::Frame,
+        bytes: &Piece<B>,
+        start: usize,
+    ) -> Result<Option<Frame<B>>, Error> {
+        let stream = match frame {
+            wire::Frame::Stream(f) | wire::Frame::StreamFin(f) => Some((
+                f.id.value,
+                0,
+                f.data,
+                matches!(frame, wire::Frame::StreamFin(_)),
+            )),
+            wire::Frame::StreamLength(f) | wire::Frame::StreamLengthFin(f) => Some((
+                f.id.value,
+                0,
+                f.data.data,
+                matches!(frame, wire::Frame::StreamLengthFin(_)),
+            )),
+            wire::Frame::StreamOffset(f) | wire::Frame::StreamOffsetFin(f) => Some((
+                f.id.value,
+                f.offset.value,
+                f.data,
+                matches!(frame, wire::Frame::StreamOffsetFin(_)),
+            )),
+            wire::Frame::StreamOffsetLength(f) | wire::Frame::StreamOffsetLengthFin(f) => Some((
+                f.id.value,
+                f.offset.value,
+                f.data.data,
+                matches!(frame, wire::Frame::StreamOffsetLengthFin(_)),
+            )),
+            _ => None,
+        };
+        if let Some((stream, offset, data, fin)) = stream {
+            let skip = bytes
+                .start()
+                .checked_add(start)
+                .and_then(|n| n.checked_add(data.start))
+                .ok_or(Error::Encoding)?;
+            let mut payload = Piece::new(bytes.buffer().clone());
+            for _ in 0..skip {
+                let _ = Source::<u8>::next(&mut payload);
+            }
+            payload.truncate(data.len());
+            return Ok(Some(Frame::Stream {
+                stream,
+                offset,
+                length: data.len(),
+                bytes: payload,
+                fin,
+            }));
+        }
+        Ok(match frame {
+            wire::Frame::ResetStream(f) => Some(Frame::ResetStream {
+                stream: f.stream.value,
+                error: f.error_code.value,
+                final_size: f.final_size.value,
+            }),
+            wire::Frame::StopSending(f) => Some(Frame::StopSending {
+                stream: f.stream.value,
+                error: f.error_code.value,
+            }),
+            wire::Frame::MaxData(f) => Some(Frame::MaxData {
+                maximum: f.value.value,
+            }),
+            wire::Frame::MaxStreamData(f) => Some(Frame::MaxStreamData {
+                stream: f.stream.value,
+                maximum: f.value.value,
+            }),
+            wire::Frame::MaxStreamsBidi(f) | wire::Frame::MaxStreamsUni(f) => {
+                Some(Frame::MaxStreams {
+                    unidirectional: matches!(frame, wire::Frame::MaxStreamsUni(_)),
+                    maximum: f.value.value,
+                })
+            }
+            wire::Frame::DataBlocked(f) => Some(Frame::DataBlocked {
+                maximum: f.value.value,
+            }),
+            wire::Frame::StreamDataBlocked(f) => Some(Frame::StreamDataBlocked {
+                stream: f.stream.value,
+                maximum: f.value.value,
+            }),
+            wire::Frame::StreamsBlockedBidi(f) | wire::Frame::StreamsBlockedUni(f) => {
+                Some(Frame::StreamsBlocked {
+                    unidirectional: matches!(frame, wire::Frame::StreamsBlockedUni(_)),
+                    maximum: f.value.value,
+                })
+            }
+            _ => None,
+        })
+    }
+
+    fn pull_stream(&mut self, bytes: &Piece<B>) -> Result<Option<Frame<B>>, Error> {
+        let mut packet_at = 0usize;
+        while packet_at < bytes.len() {
+            let remaining = bytes.as_ref().get(packet_at..).ok_or(Error::Encoding)?;
+            let (space, pn, end) = self.invariant(remaining)?;
+            let first = *remaining.first().ok_or(Error::Encoding)?;
+            let body = pn
+                .checked_add(usize::from(first & 3))
+                .and_then(|n| n.checked_add(1))
+                .ok_or(Error::Encoding)?;
+            let tag = packet_at
+                .checked_add(end)
+                .and_then(|n| n.checked_sub(16))
+                .ok_or(Error::Encoding)?;
+            let mut at = self
+                .stream_cursor
+                .max(packet_at.checked_add(body).ok_or(Error::Encoding)?);
+            if space == Space::Application {
+                while at < tag {
+                    let (frame, used) = parse(
+                        wire::Frame::parser(),
+                        bytes.as_ref().get(at..tag).ok_or(Error::Encoding)?,
+                    )?;
+                    if used == 0 {
+                        return Err(Error::Encoding);
+                    }
+                    self.stream_cursor = at.checked_add(used).ok_or(Error::Encoding)?;
+                    if let Some(frame) = Self::stream_frame(frame, bytes, at)? {
+                        return Ok(Some(frame));
+                    }
+                    at = self.stream_cursor;
+                }
+            }
+            packet_at = packet_at.checked_add(end).ok_or(Error::Encoding)?;
+        }
+        Ok(None)
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> SM<Frame<B>> for Connection<B, A, H> {
+    fn step<I: Source<Frame<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        self.clock(now);
+        let mut did = false;
+        if self.stream_send.is_none()
+            && state::receiving(self.state)
+            && let Some(frame) = inputs.next()
+        {
+            did = true;
+            match frame {
+                Frame::Close { application, error } => {
+                    self.application_close = application;
+                    self.close(error);
+                }
+                frame => self.stream_send = Some(frame),
+            }
+        }
+        self.wake(did)
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Source<StreamInput<B>>
+    for Connection<B, A, H>
+{
+    fn next(&mut self) -> Option<StreamInput<B>> {
+        let mut at = 0usize;
+        while at < self.sent.len() {
+            let sent = self.sent.get_mut(at)?;
+            if let Some(acknowledged) = sent.feedback {
+                if sent.reported {
+                    let mut sent = self.sent.remove(at);
+                    if let Some(frame) = sent.frame.take() {
+                        return Some(if acknowledged {
+                            StreamInput::Acknowledged(frame)
+                        } else {
+                            StreamInput::Lost(frame)
+                        });
+                    }
+                } else {
+                    at = at.saturating_add(1);
+                }
+            } else {
+                at = at.saturating_add(1);
+            }
+        }
+        if !state::receiving(self.state) {
+            self.stream_receive = None;
+            if !self.stream_closed {
+                self.stream_closed = true;
+                return Some(StreamInput::Closed);
+            }
+            return None;
+        }
+        if let Some(bytes) = self.stream_receive.take() {
+            match self.pull_stream(&bytes) {
+                Ok(Some(frame)) => {
+                    self.stream_receive = Some(bytes);
+                    return Some(StreamInput::Frame(frame));
+                }
+                Err(error) => self.fail(error),
+                Ok(None) => {}
+            }
+        }
+        None
     }
 }
 

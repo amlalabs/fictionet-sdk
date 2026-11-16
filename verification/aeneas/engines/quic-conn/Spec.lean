@@ -114,6 +114,7 @@ structure Machine where
   receivedBytes : Nat
   sentBytes : Nat
   closeDeadline : Option Nat
+  parametersChecked : Bool
 
 inductive Action where
   | install (space : Space)
@@ -153,7 +154,39 @@ inductive MachineStep : Machine → Action → Machine → Prop where
   | read (live : CanDeliver s.phase) :
       MachineStep s (.read space more)
         { s with readCredit := setAt s.readCredit space (s.readCredit space + more) }
-  | phase (allowed : Step s.role s.phase message phase) :
+  | phase (allowed : Step s.role s.phase message phase)
+      (parameters : message = .tlsComplete → s.parametersChecked = true) :
       MachineStep s (.phase message) { s with phase }
+
+/-- RFC 9000 sections 7.3, 7.4 and 18.2. Values here are the decoded
+parameters, including the defaults for parameters the peer omitted. -/
+structure Parameters where
+  identifiers : List Nat
+  sourceId : Option (List UInt8)
+  originalId : Option (List UInt8)
+  retryId : Option (List UInt8)
+  resetToken : Option (List UInt8)
+  preferredAddress : Bool
+  maxUdpPayload : Nat
+  ackDelayExponent : Nat
+  maxAckDelay : Nat
+  activeIdLimit : Nat
+  bidiStreams : Nat
+  uniStreams : Nat
+
+def ValidParameters (receiver : Role) (original peer : List UInt8)
+    (p : Parameters) : Prop :=
+  p.identifiers.Nodup ∧ p.sourceId = some peer ∧
+  (receiver = .client → p.originalId = some original) ∧
+  (receiver = .server → p.originalId = none ∧ p.resetToken = none ∧
+    p.preferredAddress = false) ∧
+  p.retryId = none ∧ 1200 ≤ p.maxUdpPayload ∧ p.ackDelayExponent ≤ 20 ∧
+  p.maxAckDelay < 2^14 ∧ 2 ≤ p.activeIdLimit ∧
+  p.bidiStreams ≤ 2^60 ∧ p.uniStreams ≤ 2^60
+
+/-- RFC 9001 sections 4.1.1 and 8.2 require peer Finished and authenticated,
+valid parameters before the connection is established. -/
+def Establishes (finishedChecked parametersChecked : Bool) : Prop :=
+  finishedChecked = true ∧ parametersChecked = true
 
 end QuicSpec
