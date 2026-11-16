@@ -536,10 +536,7 @@ fn hash_secret<H: Hash>(hash: &mut H, secret: &[u8; 32]) -> Result<(), Error> {
         }
     }
     let bytes = secret.get(start..).ok_or(Error::Limit)?;
-    let positive = match bytes.first() {
-        Some(byte) => byte & 0x80 != 0,
-        None => false,
-    };
+    let positive = bytes.first().is_some_and(|byte| byte & 0x80 != 0);
     let length = bytes
         .len()
         .checked_add(usize::from(positive))
