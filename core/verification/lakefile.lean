@@ -8,3 +8,11 @@ package coreProofs where
 
 @[default_target] lean_lib FictionetCore
 
+@[default_target] lean_lib Machine
+
+@[default_target] lean_lib Settle
+
+@[default_target] lean_lib ExampleSpec
+
+@[default_target] lean_lib Example
+

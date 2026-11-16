@@ -13,8 +13,13 @@ Run `lake build` in this directory after regeneration. Before a merge, run
 `cargo xtask verify core`: it checks the translation, then builds this package
 and every Lean package that requires it.
 
-The proofs establish ordered machine transfer and backpressure, timer-list
-ordering and cancellation, and exact entropy consumption, splitting and forks.
-They use the generated trait implementations and explicit dependency laws.
-Heap timer laws, cryptographic security, and termination of rejection sampling
-are not proved.
+- `Machine.lean`: what a machine's spec is (`Spec`, its `Laws`) and the spec
+  of a lower and an upper machine stepped together (`Spec.over`). Reads no
+  translation.
+- `Settle.lean`: what it means for a translated machine to refine its spec
+  (`Refines`), and `settle_refines`: two machines stepped by `settle` refine
+  the pair's spec when what the lower guarantees is what the upper assumes.
+- `ExampleSpec.lean`, `Example.lean`: that theorem applied to two small
+  machines translated from `core/src/settle/example.rs`.
+
+The timers and the entropy stream have no proofs yet.
