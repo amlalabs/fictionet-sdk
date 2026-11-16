@@ -1,3 +1,5 @@
+import UdpProtoSpec
+
 namespace UdpSpec
 
 /-! # UDP: RFC 768, RFC 8200 section 8.1, RFC 1122 section 4.1
@@ -77,10 +79,15 @@ to IP, or lets either IP or UDP do.
   the range 49152-65535. However, ephemeral port selection algorithms should
   use the whole range 1024-65535." The range and the choice of port inside it
   are left open; the whole range 1024..65535 is the recommended setting.
-* Receive buffering: each binding holds unread datagrams up to `receiveBuffer`
-  octets; beyond that a datagram is dropped and counted (RFC 1122 4.1.1: UDP
-  offers "non-guaranteed datagram delivery"). ICMP errors are never dropped at
-  a bound endpoint, since RFC 1122 4.1.3.3 says UDP MUST pass "all" of them.
+* Socket capacity: `socketCapacity` bounds the number of bindings. RFC 768
+  User Interface permits creating receive ports but sets no table size.
+  A free port is refused as `noRoom` only when the configured table is full.
+* Receive buffering: `receiveBuffer` is each binding's budget. Datagrams cost
+  payload plus eight header octets; each ICMP report costs `icmpReportCharge`.
+  Either is dropped and counted as `full` only if its charge would exceed the
+  budget; an exact fit is queued. RFC 1122 4.1.1 gives no datagram delivery guarantee,
+  and 4.1.3.3 requires passing ICMP errors up, without specifying queue storage.
+  This engine's bounded buffering and fixed report charge are engine policy.
 * Port Unreachable is a SHOULD (RFC 1122 4.1.3.1); `reportUnreachable` turns it
   on. One report waits at a time; others while it waits are dropped and counted.
 * Checksum control (RFC 1122 4.1.3.4 MAY): a sender may turn checksums off over
@@ -298,6 +305,9 @@ inductive BindError where
   | addressNotLocal
   | inUse
   | noEphemeral
+  /-- Engine configuration: the receive-port table is full. RFC 768 User
+  Interface sets no table size. -/
+  | noRoom
   deriving DecidableEq
 
 inductive SendError where
@@ -466,6 +476,9 @@ structure State where
   /-- IP's GET_SRCADDR and GET_MAXSIZES, fixed by IP. -/
   ip : IpServices
   bound : List Binding
+  /-- Engine configuration: maximum bindings. RFC 768 User Interface sets no
+  socket-table size; 65535 is the default, not a protocol limit. -/
+  socketCapacity : Nat := 65535
   /-- Unread deliveries per binding, oldest first. -/
   inbox : Binding → List Delivery
   receiveBuffer : Nat
@@ -480,10 +493,13 @@ structure State where
   ipTurn : IpTurn
   drops : DropReason → Nat
 
+/-- RFC 768 User Interface: initially no receive ports exist. The socket
+capacity is engine configuration, not an RFC limit. -/
 def initial (addresses : List Address) (ip : IpServices) (receiveBuffer : Nat)
-    (ephemeralPorts : PortRange) (reportUnreachable requireChecksum : Bool) : State :=
+    (ephemeralPorts : PortRange) (reportUnreachable requireChecksum : Bool)
+    (socketCapacity : Nat := 65535) : State :=
   { addresses, ip, bound := [], inbox := fun _ => [], receiveBuffer, ephemeralPorts,
-    reportUnreachable,
+    socketCapacity, reportUnreachable,
     requireChecksum, answer := none, pending := none, report := none,
     ipTurn := .send, drops := fun _ => 0 }
 
@@ -495,12 +511,18 @@ def enqueue (s : State) (b : Binding) (d : Delivery) : State :=
 
 def userRoom (s : State) : Bool := s.pending.isNone && s.answer.isNone
 
-/-- Octets held by a binding's unread datagrams, headers included, so empty
-datagrams also take room. -/
+/-- Engine configuration: eight octets of receive-buffer accounting per ICMP
+report. RFC 1122 4.1.3.3 specifies passing errors up but no queue size or storage
+charge. This charge is a budget unit, not the encoded size of the ICMP error. -/
+def icmpReportCharge : Nat := 8
+
+/-- Receive-buffer accounting for unread deliveries. RFC 768 Fields includes
+the eight-octet UDP header, so even an empty datagram costs space. ICMP reports
+use the fixed engine charge; RFC 1122 4.1.3.3 sets no buffering size. -/
 def used (s : State) (b : Binding) : Nat :=
   ((s.inbox b).map (fun
     | .datagram r => r.payload.length + 8
-    | .icmpError _ => 0)).sum
+    | .icmpError _ => icmpReportCharge)).sum
 
 /-- Demultiplexing: an exact binding first, then a wildcard (RFC 768 Fields). -/
 def lookup (s : State) (address : Address) (port : Nat) : Option Binding :=
@@ -552,6 +574,9 @@ def unreachable (s : State) (p : Datagram) : State :=
     if s.report.isNone then { s with report := some p } else drop s .reportWaiting
   else drop s .noPort
 
+/-- RFC 768 Fields and RFC 1122 4.1.1: validate and deliver the datagram,
+subject to the engine's receive-buffer budget. Queued ICMP charges count too;
+an exact fit is accepted and only exceeding the budget gives `full`. -/
 def receive (s : State) (p : Datagram) : State :=
   match validate s.requireChecksum p with
   | .error r => drop s r
@@ -563,20 +588,20 @@ def receive (s : State) (p : Datagram) : State :=
       else enqueue s b (.datagram r)
     | none => unreachable s p
 
-/-- RFC 1122 4.1.3.3: "UDP MUST pass to the application layer all ICMP error
-messages that it receives from the IP layer." The error goes up whole to the
-endpoint that sent the original datagram: its source address and source port.
-Every send goes out from a bound endpoint (`sendResult`), and bound endpoints
-never overlap (`NoOverlap`), so while the sender stays bound the error reaches
-it (`icmp_reaches_sender`). It is dropped only when no binding covers that
-address and port: the sender has unbound, so no application is left to pass
-it to, or the original was not sent by this engine. -/
+/-- RFC 1122 4.1.3.3: pass ICMP errors to the sending application, identified
+by the original source address and port. The error is queued whole when the
+binding has room. Engine policy charges `icmpReportCharge` against the same
+budget as datagrams and drops as `full` only if that charge would exceed it;
+the RFC specifies no queue size. A short quote or absent binding is discarded
+as before (`icmpShort` or `icmpNoPort`). -/
 def receiveIcmp (s : State) (e : IcmpError) : State :=
   match e.quoted with
   | a :: b :: c :: d :: _ =>
     let report : IcmpReport := { error := e, localPort := word a b, remotePort := word c d }
     match lookup s e.localAddress report.localPort with
-    | some k => enqueue s k (.icmpError report)
+    | some k =>
+      if s.receiveBuffer < used s k + icmpReportCharge then drop s .full
+      else enqueue s k (.icmpError report)
     | none => drop s .icmpNoPort
   | _ => drop s .icmpShort
 
@@ -606,17 +631,22 @@ def foreign (s : State) : Option Address → Bool
   | some a => decide (a ∉ s.addresses)
   | none => false
 
-/-- The allowed answers to a bind. A named port is granted exactly when free; a
-port 0 request gets any free ephemeral port, and fails only when none is free. -/
+/-- RFC 768 User Interface: create a receive port; RFC 6056 3.2: port 0
+selects a free ephemeral port. Engine configuration limits the socket table
+to `socketCapacity` bindings; neither RFC sets its size. An otherwise valid
+bind returns `noRoom` exactly when that table is full. Address, conflict and
+ephemeral-exhaustion errors retain precedence. -/
 def BindResult (s : State) (address : Option Address) (port : Word)
     (result : Except BindError Binding) : Prop :=
   if foreign s address then
     result = .error .addressNotLocal
   else if port.val ≠ 0 then
-    result = if conflicts s ⟨address, port⟩ then .error .inUse else .ok ⟨address, port⟩
+    result = if conflicts s ⟨address, port⟩ then .error .inUse
+      else if s.socketCapacity ≤ s.bound.length then .error .noRoom else .ok ⟨address, port⟩
   else
     (∃ p, ephemeral s.ephemeralPorts p ∧ conflicts s ⟨address, p⟩ = false ∧
-        result = .ok ⟨address, p⟩) ∨
+        result = if s.socketCapacity ≤ s.bound.length then .error .noRoom
+          else .ok ⟨address, p⟩) ∨
     ((∀ p, ephemeral s.ephemeralPorts p → conflicts s ⟨address, p⟩ = true) ∧
         result = .error .noEphemeral)
 
@@ -807,6 +837,17 @@ def Action.unbinds (b : Binding) : Action → Bool
 
 /-! ## Theorems: receiving -/
 
+/-- RFC 768 Fields and the configured ICMP charge: every queued delivery
+costs at least eight budget octets, including empty datagrams and ICMP errors. -/
+theorem used_bounds_deliveries (s : State) (b : Binding) :
+    8 * (s.inbox b).length ≤ used s b := by
+  unfold used
+  generalize s.inbox b = q
+  induction q with
+  | nil => simp
+  | cons d rest ih =>
+    cases d <;> simp_all [icmpReportCharge, Nat.mul_add] <;> omega
+
 theorem bad_checksum_silent (s : State) (p : Datagram)
     (bad : validate s.requireChecksum p = .error .badChecksum) :
     receive s p = drop s .badChecksum := by
@@ -907,12 +948,35 @@ theorem delivery_names_destination (p : Datagram) (h : Header) :
       (received p h).source = p.source ∧ (received p h).options = p.options := by
   simp [received]
 
+/-- RFC 1122 4.1.3.3 with the engine's receive-buffer policy: a matched
+report is either queued whole or counted as `full`, according to the budget. -/
 theorem icmp_passed_up (s : State) (e : IcmpError) (a b c d : Octet) (rest : List Octet)
     (k : Binding) (quoted : e.quoted = a :: b :: c :: d :: rest)
     (found : lookup s e.localAddress (word a b) = some k) :
+    receiveIcmp s e =
+      if s.receiveBuffer < used s k + icmpReportCharge then drop s .full
+      else enqueue s k (.icmpError
+        { error := e, localPort := word a b, remotePort := word c d }) := by
+  simp [receiveIcmp, quoted, found]
+
+/-- RFC 1122 4.1.3.3 with the engine's receive-buffer policy: a report that
+does not fit is counted as `full` without changing the unread deliveries. -/
+theorem icmp_full_binding_drops (s : State) (e : IcmpError) (a b c d : Octet)
+    (rest : List Octet) (k : Binding) (quoted : e.quoted = a :: b :: c :: d :: rest)
+    (found : lookup s e.localAddress (word a b) = some k)
+    (full : s.receiveBuffer < used s k + icmpReportCharge) :
+    receiveIcmp s e = drop s .full := by
+  rw [icmp_passed_up s e a b c d rest k quoted found, ite_eq_left full]
+
+/-- RFC 1122 4.1.3.3 with the engine's receive-buffer policy: a report that
+exactly fills the remaining budget is still passed up whole. -/
+theorem icmp_exact_fit_queued (s : State) (e : IcmpError) (a b c d : Octet)
+    (rest : List Octet) (k : Binding) (quoted : e.quoted = a :: b :: c :: d :: rest)
+    (found : lookup s e.localAddress (word a b) = some k)
+    (fits : used s k + icmpReportCharge = s.receiveBuffer) :
     receiveIcmp s e = enqueue s k (.icmpError
       { error := e, localPort := word a b, remotePort := word c d }) := by
-  simp [receiveIcmp, quoted, found]
+  rw [icmp_passed_up s e a b c d rest k quoted found, fits, ite_eq_right (Nat.lt_irrefl _)]
 
 theorem receive_keeps_command_room (s : State) (i : IpInput) :
     userRoom (ipInput s i) = userRoom s := by
@@ -929,10 +993,64 @@ theorem receive_keeps_command_room (s : State) (i : IpInput) :
   | icmp e =>
     simp only [ipInput, receiveIcmp]
     split
-    · split <;> rfl
+    · split
+      · split <;> rfl
+      · rfl
     · rfl
 
 /-! ## Theorems: commands -/
+
+/-- RFC 768 User Interface, with the configured socket capacity: a grant
+always has a table entry available. -/
+theorem bind_ok_has_room (s : State) (address : Option Address) (port : Word) (b : Binding)
+    (allowed : BindResult s address port (.ok b)) : s.bound.length < s.socketCapacity := by
+  by_cases room : s.bound.length < s.socketCapacity
+  · exact room
+  have full : s.socketCapacity ≤ s.bound.length := by omega
+  unfold BindResult at allowed
+  split at allowed
+  · cases allowed
+  split at allowed
+  · split at allowed
+    · cases allowed
+    · simp at allowed
+  · simp at allowed
+
+/-- RFC 768 User Interface, with the configured socket capacity: `noRoom`
+cannot be used to refuse a bind while a table entry is available. -/
+theorem bind_no_room_only_when_full (s : State) (address : Option Address) (port : Word)
+    (allowed : BindResult s address port (.error .noRoom)) :
+    s.socketCapacity ≤ s.bound.length := by
+  by_cases h : s.socketCapacity ≤ s.bound.length
+  · exact h
+  unfold BindResult at allowed
+  split at allowed
+  · cases allowed
+  split at allowed
+  · split at allowed
+    · cases allowed
+    · simp at allowed
+  · simp at allowed
+
+/-- RFC 768 User Interface: a free named port fails exactly at the engine's
+configured capacity, while address and port conflicts retain precedence. -/
+theorem bind_named_no_room_iff (s : State) (address : Option Address) (port : Word)
+    (localAddress : foreign s address = false) (named : port.val ≠ 0) :
+    BindResult s address port (.error .noRoom) ↔
+      conflicts s ⟨address, port⟩ = false ∧ s.socketCapacity ≤ s.bound.length := by
+  cases h : conflicts s ⟨address, port⟩ <;> simp [BindResult, localAddress, named, h]
+
+/-- RFC 768 User Interface: an allowed bind preserves the configured table
+bound, including a table of capacity zero. -/
+theorem bind_keeps_capacity (s : State) (address : Option Address) (port : Word)
+    (result : Except BindError Binding) (bounded : s.bound.length ≤ s.socketCapacity)
+    (allowed : BindResult s address port result) :
+    (bind s address port result).bound.length ≤ (bind s address port result).socketCapacity := by
+  cases result with
+  | error e => simpa [bind] using bounded
+  | ok b =>
+    have room := bind_ok_has_room s address port b allowed
+    simpa [bind] using Nat.succ_le_of_lt room
 
 theorem bind_named_in_use (s : State) (address : Option Address) (port : Word)
     (result : Except BindError Binding) (isLocal : ∀ a, address = some a → a ∈ s.addresses)
@@ -946,10 +1064,12 @@ theorem bind_named_in_use (s : State) (address : Option Address) (port : Word)
 theorem bind_ephemeral_free (s : State) (address : Option Address) (b : Binding)
     (allowed : BindResult s address ⟨0, by decide⟩ (.ok b)) :
     ephemeral s.ephemeralPorts b.port ∧ conflicts s b = false ∧ b.address = address := by
+  have room := Nat.not_le_of_lt (bind_ok_has_room s address ⟨0, by decide⟩ b allowed)
   unfold BindResult at allowed
+  simp only [room, ite_false] at allowed
   by_cases hx : foreign s address = true
-  · rw [if_pos hx] at allowed; cases allowed
-  rw [if_neg hx, if_neg (by simp)] at allowed
+  · rw [ite_eq_left hx] at allowed; cases allowed
+  rw [ite_eq_right hx, ite_eq_right (by simp)] at allowed
   rcases allowed with ⟨p, eph, free, eq⟩ | ⟨_, bad⟩
   · cases eq; exact ⟨eph, free, rfl⟩
   · cases bad
@@ -1101,7 +1221,7 @@ theorem sent_datagram_received (c : Send) (a : Address) (d : Datagram) (r : Bool
         ((datagramFor c a).take (c.payload.length + 8)) (c.payload.length + 8) := by
       rw [src, dst, List.take_of_length_le (by omega)]; exact sum
     simp only [validate, fam', v', bytes, hdr, len, notShort, nz, sum',
-      if_false, if_true, Bool.not_eq_true, Bool.false_eq_true, not_true_eq_false]
+      ite_false, ite_true, Bool.not_eq_true, Bool.false_eq_true, not_true_eq_false]
   · show 65535 - T % 65535 ≠ 0
     omega
   · simp only [received, bytes]
@@ -1138,7 +1258,7 @@ theorem not_drainIp_keeps_report (s s' : State) (a : Action) (o : Observation) (
       simp only [ipInput, receiveIcmp]
       split
       · split
-        · simp [enqueue, has]
+        · split <;> simp [drop, enqueue, has]
         · simp [drop, has]
       · simp [drop, has]
   | userBind => simp [bind, has]
@@ -1176,7 +1296,7 @@ theorem not_drainIp_keeps_pending (s s' : State) (a : Action) (o : Observation)
       simp only [ipInput, receiveIcmp]
       split
       · split
-        · simp [enqueue, has]
+        · split <;> simp [drop, enqueue, has]
         · simp [drop, has]
       · simp [drop, has]
   | userBind _ _ _ room => simp_all
@@ -1233,8 +1353,8 @@ theorem report_sent (s s' : State) (acts : List Action) (obs : List Observation)
             have e : (ipOutput s₀).2.report = some r ∧ (ipOutput s₀).2.ipTurn = .report := by
               simp [ipOutput, hp, has, ht]
             refine List.mem_cons_of_mem _ (ih e.1 ?_)
-            rw [e.2, if_pos rfl]
-            rw [ht, if_neg (by decide)] at drained
+            rw [e.2, ite_eq_left rfl]
+            rw [ht, ite_eq_right (by decide)] at drained
             omega
       | _ => simp [Action.isDrainIp] at hA
 
@@ -1271,8 +1391,8 @@ theorem send_sent (s s' : State) (acts : List Action) (obs : List Observation)
             have e : (ipOutput s₀).2.pending = some out ∧ (ipOutput s₀).2.ipTurn = .send := by
               simp [ipOutput, hr, has, ht]
             refine List.mem_cons_of_mem _ (ih e.1 ?_)
-            rw [e.2, if_pos rfl]
-            rw [ht, if_neg (by decide)] at drained
+            rw [e.2, ite_eq_left rfl]
+            rw [ht, ite_eq_right (by decide)] at drained
             omega
       | _ => simp [Action.isDrainIp] at hA
 
@@ -1307,7 +1427,9 @@ theorem ipInput_grows (s : State) (i : IpInput) (b : Binding) : Grows s (ipInput
     simp only [ipInput, receiveIcmp]
     split
     · split
-      · exact grows_enqueue _ _ _ _
+      · split
+        · exact grows_drop _ _ _
+        · exact grows_enqueue _ _ _ _
       · exact grows_drop _ _ _
     · exact grows_drop _ _ _
 
@@ -1383,7 +1505,8 @@ theorem delivery_read (s s' : State) (acts : List Action) (obs : List Observatio
 
 Every send goes out from a bound endpoint, bindings never overlap, so an ICMP
 error about a datagram this engine sent reaches the endpoint that sent it,
-whole, as long as that endpoint is still bound. -/
+whole, as long as that endpoint is still bound and its receive buffer has room.
+Otherwise the engine's bounded-buffer policy counts a `full` discard. -/
 
 theorem overlap_comm (x y : Binding) : overlap x y = overlap y x := by
   unfold overlap
@@ -1396,7 +1519,9 @@ theorem overlap_comm (x y : Binding) : overlap x y = overlap y x := by
 
 theorem bind_ok_free (s : State) (address : Option Address) (port : Word) (b : Binding)
     (allowed : BindResult s address port (.ok b)) : conflicts s b = false := by
+  have room := Nat.not_le_of_lt (bind_ok_has_room s address port b allowed)
   unfold BindResult at allowed
+  simp only [room, ite_false] at allowed
   split at allowed
   · cases allowed
   split at allowed
@@ -1421,7 +1546,9 @@ theorem ipInput_bound (s : State) (i : IpInput) : (ipInput s i).bound = s.bound 
   | icmp e =>
     simp only [ipInput, receiveIcmp]
     split
-    · split <;> rfl
+    · split
+      · split <;> rfl
+      · rfl
     · rfl
 
 theorem bind_keeps_noOverlap (s : State) (address : Option Address) (port : Word)
@@ -1517,13 +1644,16 @@ theorem lookup_finds (s : State) (inv : NoOverlap s) (k : Binding) (mem : k ∈ 
 
 /-- RFC 1122 4.1.3.3: an ICMP error about a datagram sent from binding `k`
 (its source address is one `k` covers, and the quoted UDP header starts with
-`k`'s port) is queued, whole, at `k` while `k` is bound. -/
+`k`'s port) is queued whole at `k` when the receive budget permits, otherwise
+dropped as `full` under the engine's buffer policy. -/
 theorem icmp_reaches_sender (s : State) (e : IcmpError) (k : Binding) (inv : NoOverlap s)
     (mem : k ∈ s.bound) (covers : k.address = none ∨ k.address = some e.localAddress)
     (c d : Octet) (rest : List Octet)
     (quoted : e.quoted = octets k.port ++ c :: d :: rest) :
-    receiveIcmp s e = enqueue s k (.icmpError
-      { error := e, localPort := k.port.val, remotePort := word c d }) := by
+    receiveIcmp s e =
+      if s.receiveBuffer < used s k + icmpReportCharge then drop s .full
+      else enqueue s k (.icmpError
+        { error := e, localPort := k.port.val, remotePort := word c d }) := by
   have wk : words (octets k.port) = k.port.val := by
     have := word_octets k.port []; simpa [words] using this
   cases ho : octets k.port with
