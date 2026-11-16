@@ -109,6 +109,9 @@ pub enum Fields {
     More,
     /// END_HEADERS is set: the block is complete.
     End,
+    /// END_HEADERS is set, and the block is an informational (1xx) response
+    /// head with this status (RFC 9113 section 8.1).
+    Informational(u16),
 }
 
 /// An RFC 7540 priority signal, from a PRIORITY frame or a HEADERS priority
@@ -264,6 +267,13 @@ pub enum Event {
     },
     Closed {
         stream: u32,
+    },
+    /// An informational (1xx) response head before the final response
+    /// (RFC 9113 section 8.1). A later one replaces one not yet given: RFC 9110
+    /// section 15.2 lets a client ignore 1xx responses.
+    Informational {
+        stream: u32,
+        status: u16,
     },
     /// The peer sent GOAWAY. Streams this endpoint started above
     /// `last_stream` were not processed and end with REFUSED_STREAM.
@@ -544,6 +554,8 @@ struct Slot {
     promised: bool,
     promise_out: bool,
     response: bool,
+    head_in: bool,
+    informational: Option<u16>,
     headers_out: Option<bool>,
     end_in: bool,
     end_out: bool,
@@ -568,6 +580,8 @@ impl Slot {
         promised: false,
         promise_out: false,
         response: false,
+        head_in: false,
+        informational: None,
         headers_out: None,
         end_in: false,
         end_out: false,
@@ -991,7 +1005,7 @@ impl<const N: usize> Http2<N> {
         true
     }
 
-    fn peer_headers(&mut self, now: Time, id: u32, flag: bool) {
+    fn peer_headers(&mut self, now: Time, id: u32, flag: bool, fields: Fields) {
         let state = match self.state(id) {
             Ok(s) => s,
             Err(e) => {
@@ -999,8 +1013,12 @@ impl<const N: usize> Http2<N> {
                 return;
             }
         };
+        let status = match fields {
+            Fields::Informational(status) => Some(status),
+            Fields::More | Fields::End => None,
+        };
         if state == State::Idle {
-            if self.role != Role::Server || id % 2 == 0 {
+            if self.role != Role::Server || id % 2 == 0 || status.is_some() {
                 self.fail(ErrorCode::ProtocolError);
                 return;
             }
@@ -1024,6 +1042,7 @@ impl<const N: usize> Http2<N> {
                     id,
                     pending: true,
                     request: true,
+                    head_in: true,
                     deadline: now.0.saturating_add(self.timeout),
                     end_in: flag,
                     send_window: i64::from(self.peer.initial_window_size),
@@ -1055,6 +1074,26 @@ impl<const N: usize> Http2<N> {
         };
         if let Some(i) = self.find(id) {
             if let Some(mut slot) = self.slots.get(i).copied() {
+                if matches!(state, State::Closed | State::Refused) {
+                    return;
+                }
+                // RFC 9113 sections 8.1 and 8.6: a 1xx head comes only from a
+                // server, before the final head, without END_STREAM, and is
+                // never 101. After the final head, HEADERS must end the stream.
+                let malformed = match status {
+                    Some(code) => {
+                        self.role == Role::Server
+                            || flag
+                            || slot.head_in
+                            || code == 101
+                            || !(100..200).contains(&code)
+                    }
+                    None => slot.head_in && !flag,
+                };
+                if malformed {
+                    self.protocol_fault(id);
+                    return;
+                }
                 if state == State::ReservedRemote
                     && !under(
                         self.active_streams(false),
@@ -1065,16 +1104,19 @@ impl<const N: usize> Http2<N> {
                     self.refuse(i, id);
                     return;
                 }
-                if matches!(state, State::Closed | State::Refused) {
-                    return;
-                }
                 slot = slot
                     .on(RowSignal::Protocol {
                         direction: Direction::Receive,
                         signal: Signal::Headers(flag),
                     })
                     .0;
-                slot.response = true;
+                match status {
+                    Some(code) => slot.informational = Some(code),
+                    None => {
+                        slot.response = !slot.head_in;
+                        slot.head_in = true;
+                    }
+                }
                 slot.end_in |= flag;
                 self.put(i, slot);
             }
@@ -1153,7 +1195,7 @@ impl<const N: usize> Http2<N> {
             _ => false,
         };
         if dependent && self.block.is_none() && stream != 0 {
-            self.depends_on_itself(stream);
+            self.protocol_fault(stream);
             return;
         }
         match (self.block, message) {
@@ -1185,10 +1227,10 @@ impl<const N: usize> Http2<N> {
         }
     }
 
-    /// RFC 9113 section 5.3.1: "A stream cannot depend on itself", a stream
-    /// PROTOCOL_ERROR. A stream with no live state cannot be reset, so the
-    /// error is then a connection error (section 5.4.1).
-    fn depends_on_itself(&mut self, stream: u32) {
+    /// A stream PROTOCOL_ERROR: a self-dependency (RFC 9113 section 5.3.1) or
+    /// a malformed message (section 8.1.1). A stream with no live state cannot
+    /// be reset, so the error is then a connection error (section 5.4.1).
+    fn protocol_fault(&mut self, stream: u32) {
         let live = match self.find(stream) {
             Some(i) => match self.slots.get(i) {
                 Some(&slot) if !matches!(slot.state, State::Closed | State::Refused) => Some(i),
@@ -1236,7 +1278,9 @@ impl<const N: usize> Http2<N> {
             return;
         }
         match message {
-            Message::Headers { end_stream, .. } => self.peer_headers(now, stream, end_stream),
+            Message::Headers {
+                end_stream, fields, ..
+            } => self.peer_headers(now, stream, end_stream, fields),
             Message::Continuation { .. } => self.fail(ErrorCode::ProtocolError),
             Message::Data {
                 bytes,
@@ -1300,7 +1344,12 @@ impl<const N: usize> Http2<N> {
                     }
                 }
             }
-            Message::PushPromise { promised, .. } => {
+            Message::PushPromise { promised, fields } => {
+                // A promised request carries no response status (section 8.4).
+                if matches!(fields, Fields::Informational(_)) {
+                    self.fail(ErrorCode::ProtocolError);
+                    return;
+                }
                 let state = match self.state(stream) {
                     Ok(s) => s,
                     Err(e) => {
@@ -1775,6 +1824,9 @@ impl<const N: usize> Http2<N> {
             };
         } else if slot.pending && slot.parent != 0 {
             return None;
+        } else if let Some(status) = slot.informational {
+            slot.informational = None;
+            event = Event::Informational { stream, status };
         } else if slot.response {
             slot.response = false;
             event = Event::Response { stream };
