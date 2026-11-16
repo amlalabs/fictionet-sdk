@@ -39,6 +39,12 @@ pub struct Segment<B> {
     pub bytes: Piece<B>,
 }
 
+impl<B: AsRef<[u8]>> AsRef<[u8]> for Segment<B> {
+    fn as_ref(&self) -> &[u8] {
+        self.bytes.as_ref()
+    }
+}
+
 /// The original SYN fields. Options include padding in their original order.
 #[derive(Clone, Copy, Debug)]
 pub struct Syn {
