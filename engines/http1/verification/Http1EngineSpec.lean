@@ -12,6 +12,7 @@ remain with the owners specified below.
 
 | RFC section | Mandatory requirement | Definition |
 | --- | --- | --- |
+| 9112 3 | Answer a diagnosed overlong request-target with 414. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
 | 9112 3.2, 5.1, 5.2 | Answer diagnosed invalid Host, field-name whitespace and unrepaired obs-fold with 400. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
 | 9112 6.1 | Close after answering a request with both Transfer-Encoding and Content-Length. | `faultyReuse`, `exchange`, `closesResponse`, `finishSending` |
 | 9112 6.1 | Close after processing HTTP/1.0 Transfer-Encoding as faulty framing. | `faultyReuse`, `exchange`, `receiveResponse` |
@@ -38,6 +39,7 @@ remain with the owners specified below.
 | 9112 9.6 | A client receiving close ceases sending and closes after reading that response. | `receiveResponse`, `stopBody`, `finishReceive`, `close` |
 | 9112 9.7 | HTTP over TLS uses application data. | `TransportOut`, `emit`, ordered TLS transport contract |
 | 9112 9.8 | Clients send closure alerts before closure; servers attempt an exchange of alerts. | `TransportOut.halfClose`, `TransportOut.close`, `halfClose`, ordered TLS transport contract |
+| 9110 5.4 | Answer diagnosed oversized request fields with an appropriate 4xx. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
 | 9110 6.1 | Retain request knowledge while interpreting its response. | `Exchange`, `decoderMethod`, `Move.clientFinal` |
 | 9110 7.8 | Switch only to protocols offered by the client and honoring its request. | `UpgradeAllowed`, `UpgradeReceived`, `Move.serverUpgrade`, `Move.clientUpgrade` |
 | 9110 7.8 | List switched protocol layers in ascending order. | codec sender contract: `Http1Spec.ResponseSendOk` |
@@ -1559,6 +1561,21 @@ private def helloResponse : Response :=
 
 private def helloSent : State := beginRequest {} (initial false) helloRequest .none false false
 
+private def helloExchange : Exchange := exchange (initial false) helloRequest .none true
+
+private def helloContent : Bytes := bytes "Hello World! My content includes a trailing CRLF.\r\n"
+
+private def helloReading (count : Nat) : Receiving :=
+  { exchange := helloExchange, kind := .length 51, count, response := some helloResponse }
+
+private def helloHead : State :=
+  receiveResponse {} helloSent helloExchange [] helloResponse (.length 51) true
+
+private def helloBody : State :=
+  emit { helloHead with read := .body (helloReading 51) } [] [.content 0 helloContent]
+
+private def helloComplete : State := finishReceive (active helloBody) (helloReading 51) []
+
 /-- RFC 9110 3.9: the GET is admitted and its response begins on the oldest exchange. -/
 example :
     Transition {} noFacts (initial false) (.app (.request helloRequest .none false)) .silent helloSent ∧
@@ -1577,6 +1594,53 @@ example :
 example : CanEnd (.length 51)
     (bytes "Hello World! My content includes a trailing CRLF.\r\n").length [] := by
   simp +decide [CanEnd]
+
+/-- RFC 9110 3.9: a complete named run receives the literal content and
+finishes its message before returning to idle blank-line handling. -/
+private def helloRun : Run {} noFacts where
+  state
+    | 0 => initial false
+    | 1 => helloSent
+    | 2 => helloHead
+    | 3 => helloBody
+    | _ => helloComplete
+  input
+    | 0 => .app (.request helloRequest .none false)
+    | 1 => .responseHead helloResponse (.length 51)
+    | 2 => .content helloContent
+    | 3 => .endBody []
+    | _ => .blank
+  observation := fun _ => .silent
+  start := ⟨false, none, rfl⟩
+  step n := by
+    match n with
+    | 0 =>
+      apply Transition.move _ _ _ (by decide)
+      apply Move.clientRequest
+      simp +decide [CanSendRequest, CanPipeline, initial]
+    | 1 =>
+      apply Transition.move _ _ _ (by decide)
+      exact Move.clientFinal _ _ [] _ _ true (by decide) (by decide) (by decide)
+        (by decide) (by decide) (by decide) (by decide) rfl rfl (by dsimp [Persists]; decide)
+    | 2 =>
+      apply Transition.move _ _ _ (by decide)
+      exact Move.receiveData helloHead (helloReading 0) helloContent (by decide)
+        (by dsimp [CanTakeData, helloReading]; decide)
+    | 3 =>
+      apply Transition.move _ _ _ (by decide)
+      exact Move.receiveEnd helloBody (helloReading 51) [] (by decide)
+        (by dsimp [CanEnd, helloReading]; decide)
+    | _ + 4 =>
+      simp only [Nat.add_comm]
+      change Transition {} noFacts helloComplete .blank .silent helloComplete
+      apply Transition.move _ _ _ (by decide)
+      exact Move.clientBlank helloComplete (by decide) (by decide)
+
+example : helloRun.state 4 = helloComplete ∧
+    (helloRun.state 4).read = .head ∧
+    (helloRun.state 4).user =
+      [.responseHead 0 helloResponse 200, .content 0 helloContent, .endMessage 0 []] := by
+  decide
 
 private def expectRequest : Request :=
   { getRequest with
@@ -1634,10 +1698,20 @@ private theorem response_needs_pending {cfg : Config} {facts : ApplicationFacts}
   cases h <;> simp_all
 
 /-- RFC 9112 9.2: the hello response without its request is a rejected run. -/
-example : ¬ ∃ t, Transition {} noFacts (initial false)
+private theorem unsolicited_hello_rejected : ¬ ∃ t, Transition {} noFacts (initial false)
     (.responseHead helloResponse (.length 51)) .silent t := by
   rintro ⟨t, h⟩
   cases h with
   | move _ _ _ hm => exact response_needs_pending hm rfl
+
+private def unsolicitedHello : Nat → Input
+  | 0 => .responseHead helloResponse (.length 51)
+  | _ => .blank
+
+example : ¬ ∃ r : Run {} noFacts, r.state 0 = initial false ∧
+    r.input = unsolicitedHello ∧ r.observation 0 = .silent := by
+  rintro ⟨r, hs, hi, ho⟩
+  apply unsolicited_hello_rejected
+  exact ⟨r.state 1, by simpa [hs, hi, ho, unsolicitedHello] using r.step 0⟩
 
 end HttpSpec
