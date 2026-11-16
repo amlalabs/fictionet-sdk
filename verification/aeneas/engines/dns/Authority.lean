@@ -89,10 +89,10 @@ theorem answer_eq (s : Slot) (id : U64) (a : Option Address) (ttl : U32) :
 
 /-- The row machine of the real engine is `rowOn`, for every signal. -/
 theorem on_eq (sig : Signal) (s : Slot) :
-    Slot.Insts.Fictionet_dnsShapeRowSignal.on s sig = ok (rowOn sig s) := by
+    Slot.Insts.Fictionet_enginesShapeRowSignal.on s sig = ok (rowOn sig s) := by
   cases sig with
   | Expire now =>
-    simp only [Slot.Insts.Fictionet_dnsShapeRowSignal.on, expire_eq, bind_ok, rowOn]
+    simp only [Slot.Insts.Fictionet_enginesShapeRowSignal.on, expire_eq, bind_ok, rowOn]
     cases s with
     | Empty => simp [Slot.empty, expireRow, expires]
     | Question id q rd shown =>
@@ -102,7 +102,7 @@ theorem on_eq (sig : Signal) (s : Slot) :
   | Ask id q rd =>
     cases s <;> rfl
   | Answer id a ttl =>
-    simp only [Slot.Insts.Fictionet_dnsShapeRowSignal.on, answer_eq, bind_ok, rowOn]
+    simp only [Slot.Insts.Fictionet_enginesShapeRowSignal.on, answer_eq, bind_ok, rowOn]
     cases s with
     | Empty => simp [Slot.answered, answerRow, isAnswer]
     | Answer q rd value lifetime => simp [Slot.answered, answerRow, isAnswer]
@@ -189,12 +189,12 @@ def commandT (t : Table) (_now : fictionet_core.Time) : AuthorityCommand → Tab
 
 /-! ## The real engine, one item at a time -/
 
-abbrev RowI := Slot.Insts.Fictionet_dnsShapeRowSignal
+abbrev RowI := Slot.Insts.Fictionet_enginesShapeRowSignal
 abbrev RowCopy := Slot.Insts.CoreMarkerCopy
 abbrev SignalCopy := Signal.Insts.CoreMarkerCopy
-abbrev TimedI (N : Usize) := dns.Authority.Insts.Fictionet_dnsShapeTimed N
-abbrev TakesHeard (N : Usize) := dns.Authority.Insts.Fictionet_dnsShapeTakesHeard N
-abbrev TakesCommand (N : Usize) := dns.Authority.Insts.Fictionet_dnsShapeTakesAuthorityCommand N
+abbrev TimedI (N : Usize) := dns.Authority.Insts.Fictionet_enginesShapeTimed N
+abbrev TakesHeard (N : Usize) := dns.Authority.Insts.Fictionet_enginesShapeTakesHeard N
+abbrev TakesCommand (N : Usize) := dns.Authority.Insts.Fictionet_enginesShapeTakesAuthorityCommand N
 
 theorem on_row (sig : Signal) (s : Slot) : RowI.on s sig = ok (rowOn sig s) :=
   on_eq sig s
@@ -221,17 +221,17 @@ theorem tick_eq (a : dns.Authority N) (now : fictionet_core.Time) :
   refine ⟨{ a with slots := Array.from_slice a.slots rows1
                    dropped := core.num.U64.saturating_add a.dropped (UScalar.cast .U64 n) },
     ?_, ?_⟩
-  · simp [dns.Authority.Insts.Fictionet_dnsShapeTimed.tick, lift, Array.to_slice_mut, heach,
+  · simp [dns.Authority.Insts.Fictionet_enginesShapeTimed.tick, lift, Array.to_slice_mut, heach,
       tickT]
   · simp [view, tickT, Array.from_slice_val _ _ hlen, hrows, hn, eachRows, sat64,
       Array.to_slice, rowOn]
 
-theorem due_row (s : Slot) : Slot.Insts.Fictionet_dnsShapeDue.due s = ok (dueRow s) := by
+theorem due_row (s : Slot) : Slot.Insts.Fictionet_enginesShapeDue.due s = ok (dueRow s) := by
   cases s <;> rfl
 
 theorem wake_eq (a : dns.Authority N) : (TimedI N).wake a = ok (wakeT (view a)) := by
-  simp [dns.Authority.Insts.Fictionet_dnsShapeTimed.wake, lift,
-    earliest_spec Slot.Insts.Fictionet_dnsShapeDue dueRow due_row, wakeT, view, Array.to_slice]
+  simp [dns.Authority.Insts.Fictionet_enginesShapeTimed.wake, lift,
+    earliest_spec Slot.Insts.Fictionet_enginesShapeDue dueRow due_row, wakeT, view, Array.to_slice]
 
 theorem command_eq (a : dns.Authority N) (now : fictionet_core.Time) (c : AuthorityCommand) :
     ∃ a1, (TakesCommand N).take a now c = ok a1 ∧ view a1 = commandT (view a) now c := by
@@ -242,7 +242,7 @@ theorem command_eq (a : dns.Authority N) (now : fictionet_core.Time) (c : Author
         (fun r => on_row _ r) a.slots.to_slice
     have hlen : rows1.val.length = N.val := by simp [hrows, eachRows, Array.to_slice]
     refine ⟨{ a with slots := Array.from_slice a.slots rows1 }, ?_, ?_⟩
-    · simp [dns.Authority.Insts.Fictionet_dnsShapeTakesAuthorityCommand.take, lift,
+    · simp [dns.Authority.Insts.Fictionet_enginesShapeTakesAuthorityCommand.take, lift,
         Array.to_slice_mut, heach]
     · simp [view, commandT, Array.from_slice_val _ _ hlen, hrows, eachRows, Array.to_slice,
         rowOn]
@@ -258,31 +258,31 @@ theorem heard_eq (a : dns.Authority N) (now : fictionet_core.Time) (item : dns.H
     ∃ a1, (TakesHeard N).take a now item = ok a1 ∧ view a1 = heardT (view a) now item := by
   cases item with
   | Junk =>
-    exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.take, drop_eq],
+    exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_enginesShapeTakesHeard.take, drop_eq],
       by simp [heardT, askOf, view, dropOne, sat64]⟩
   | Message source destination m =>
     by_cases hd : destination = a.local
     · by_cases hf : m.flags &&& 33280#u16 = 0#u16
       · cases hs : a.serial with
         | none =>
-          exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.take,
+          exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_enginesShapeTakesHeard.take,
               endpoint_equality, hd, hf, lift, dns.Authority.ask, hs, drop_eq],
             by simp [heardT, askOf, view, hd, hf, hs, dropOne, sat64]⟩
         | some question =>
           cases hc : U64.checked_add now a.timeout with
           | none =>
-            exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.take,
+            exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_enginesShapeTakesHeard.take,
                 endpoint_equality, hd, hf, lift, dns.Authority.ask, hs, hc, drop_eq],
               by simp [heardT, askOf, view, hd, hf, hs, hc, dropOne, sat64]⟩
           | some deadline =>
             by_cases hl : deadline ≤ now
             · have hlv : deadline.val ≤ now.val := hl
-              exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.take,
+              exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_enginesShapeTakesHeard.take,
                   endpoint_equality, hd, hf, lift, dns.Authority.ask, hs, hc, hlv, drop_eq],
                 by simp [heardT, askOf, view, hd, hf, hs, hc, hl, dropOne, sat64]⟩
             · have hlv : ¬ deadline.val ≤ now.val := hl
               obtain ⟨rows1, hoffer, hrows⟩ :=
-                offer_spec Slot.Insts.Fictionet_dnsShapeRowSignal Slot.Insts.CoreMarkerCopy
+                offer_spec Slot.Insts.Fictionet_enginesShapeRowSignal Slot.Insts.CoreMarkerCopy
                   (.Ask question ⟨m.id, m.name, m.kind, source, a.local, deadline⟩
                     (m.flags &&& 256#u16 != 0#u16))
                   (rowOn (.Ask question ⟨m.id, m.name, m.kind, source, a.local, deadline⟩
@@ -297,21 +297,21 @@ theorem heard_eq (a : dns.Authority N) (now : fictionet_core.Time) (item : dns.H
                   (m.flags &&& 256#u16 != 0#u16))) a.slots.val).2 = true
               · refine ⟨{ a with serial := U64.checked_add question 1#u64
                                  slots := Array.from_slice a.slots rows1 }, ?_, ?_⟩
-                · simp [dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.take,
+                · simp [dns.Authority.Insts.Fictionet_enginesShapeTakesHeard.take,
                     endpoint_equality, hd, hf, lift, dns.Authority.ask, hs, hc, hlv,
                     Array.to_slice_mut, hoffer, hk]
                 · simp [heardT, askOf, view, hd, hf, hs, hc, hl, hk,
                     Array.from_slice_val _ _ hlen, hrows]
               · refine ⟨dropOne { a with slots := Array.from_slice a.slots rows1 }, ?_, ?_⟩
-                · simp [dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.take,
+                · simp [dns.Authority.Insts.Fictionet_enginesShapeTakesHeard.take,
                     endpoint_equality, hd, hf, lift, dns.Authority.ask, hs, hc, hlv,
                     Array.to_slice_mut, hoffer, hk, drop_eq]
                 · simp [heardT, askOf, view, hd, hf, hs, hc, hl, hk,
                     Array.from_slice_val _ _ hlen, hrows, dropOne, sat64]
-      · exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.take,
+      · exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_enginesShapeTakesHeard.take,
             endpoint_equality, hd, hf, lift, drop_eq],
           by simp [heardT, askOf, view, hd, hf, dropOne, sat64]⟩
-    · exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.take,
+    · exact ⟨dropOne a, by simp [dns.Authority.Insts.Fictionet_enginesShapeTakesHeard.take,
           endpoint_equality, hd, drop_eq],
         by simp [heardT, askOf, view, hd, dropOne, sat64]⟩
 
@@ -411,8 +411,8 @@ def giveRow {O : Type} (f : Slot → Slot × Option O) (t : Table) (row : Nat) :
   | none => (none, t)
   | some s => ((f s).2, { t with slots := t.slots.set row (f s).1 })
 
-abbrev GivesEvent (N : Usize) := dns.Authority.Insts.Fictionet_dnsShapeGivesAuthorityEvent N
-abbrev GivesSaid (N : Usize) := dns.Authority.Insts.Fictionet_dnsShapeGivesSaid N
+abbrev GivesEvent (N : Usize) := dns.Authority.Insts.Fictionet_enginesShapeGivesAuthorityEvent N
+abbrev GivesSaid (N : Usize) := dns.Authority.Insts.Fictionet_enginesShapeGivesSaid N
 
 theorem give_event_eq (a : dns.Authority N) (row : Usize) (hrow : row.val < N.val) :
     ∃ a1, (GivesEvent N).give a row = ok ((giveRow announceRow (view a) row.val).1, a1) ∧
@@ -423,7 +423,7 @@ theorem give_event_eq (a : dns.Authority N) (row : Usize) (hrow : row.val < N.va
     simp [Array.to_slice, set_opt_some]
   refine ⟨{ a with slots := Array.from_slice a.slots ((Array.to_slice a.slots).set_opt row
       (some (announceRow (a.slots.val[row.val]'hlt)).1)) }, ?_, ?_⟩
-  · simp [dns.Authority.Insts.Fictionet_dnsShapeGivesAuthorityEvent.give, lift,
+  · simp [dns.Authority.Insts.Fictionet_enginesShapeGivesAuthorityEvent.give, lift,
       Array.to_slice_mut, core.slice.Slice.get_mut, Array.to_slice,
       List.getElem?_eq_getElem hlt, announce_eq, giveRow, view]
     rfl
@@ -440,7 +440,7 @@ theorem give_said_eq (a : dns.Authority N) (row : Usize) (hrow : row.val < N.val
     simp [Array.to_slice, set_opt_some]
   refine ⟨{ a with slots := Array.from_slice a.slots ((Array.to_slice a.slots).set_opt row
       (some (replyRow a.local (a.slots.val[row.val]'hlt)).1)) }, ?_, ?_⟩
-  · simp [dns.Authority.Insts.Fictionet_dnsShapeGivesSaid.give, lift,
+  · simp [dns.Authority.Insts.Fictionet_enginesShapeGivesSaid.give, lift,
       Array.to_slice_mut, core.slice.Slice.get_mut, Array.to_slice,
       List.getElem?_eq_getElem hlt, reply_eq, giveRow, view]
     rfl
@@ -513,7 +513,7 @@ def saidRow (t : Table) (row : Nat) : Option dns.Said × Table :=
 theorem event_giving :
     Giving (GivesEvent N) (fun _ => True) view N.val (giveRow announceRow) where
   rows_eq m _ := ⟨Slice.len (Array.to_slice m.slots),
-    by simp [dns.Authority.Insts.Fictionet_dnsShapeGivesAuthorityEvent.rows, lift],
+    by simp [dns.Authority.Insts.Fictionet_enginesShapeGivesAuthorityEvent.rows, lift],
     by simp [Array.to_slice]⟩
   give_eq m row _ hrow := by
     obtain ⟨a1, h1, h2⟩ := give_event_eq m row hrow
@@ -521,7 +521,7 @@ theorem event_giving :
 
 theorem said_giving : Giving (GivesSaid N) (fun _ => True) view N.val saidRow where
   rows_eq m _ := ⟨Slice.len (Array.to_slice m.slots),
-    by simp [dns.Authority.Insts.Fictionet_dnsShapeGivesSaid.rows, lift],
+    by simp [dns.Authority.Insts.Fictionet_enginesShapeGivesSaid.rows, lift],
     by simp [Array.to_slice]⟩
   give_eq m row _ hrow := by
     obtain ⟨a1, h1, h2⟩ := give_said_eq m row hrow

@@ -16,7 +16,7 @@ noncomputable section
 attribute [local instance] Classical.propDecidable
 set_option linter.unusedSimpArgs false
 
-abbrev TakesQuery := dns.Resolver.Insts.Fictionet_dnsShapeTakesResolverCommand
+abbrev TakesQuery := dns.Resolver.Insts.Fictionet_enginesShapeTakesResolverCommand
 
 /-- A waiting lookup whose deadline has come ends with a timeout. -/
 def tickR (r : dns.Resolver) (now : fictionet_core.Time) : Bool × dns.Resolver :=
@@ -50,14 +50,14 @@ theorem tick_eq (r : dns.Resolver) (now : fictionet_core.Time) :
     TakesQuery.TimedInst.tick r now = ok (tickR r now) := by
   rcases r with ⟨state, sent⟩
   cases state with
-  | Idle => simp [dns.Resolver.Insts.Fictionet_dnsShapeTimed.tick, State.expire, tickR]
-  | Complete value => simp [dns.Resolver.Insts.Fictionet_dnsShapeTimed.tick, State.expire, tickR]
+  | Idle => simp [dns.Resolver.Insts.Fictionet_enginesShapeTimed.tick, State.expire, tickR]
+  | Complete value => simp [dns.Resolver.Insts.Fictionet_enginesShapeTimed.tick, State.expire, tickR]
   | Waiting q =>
     by_cases h : now ≥ q.deadline
     · have hv : q.deadline.val ≤ now.val := h
-      simp [dns.Resolver.Insts.Fictionet_dnsShapeTimed.tick, State.expire, tickR, h, hv]
+      simp [dns.Resolver.Insts.Fictionet_enginesShapeTimed.tick, State.expire, tickR, h, hv]
     · have hv : ¬ q.deadline.val ≤ now.val := h
-      simp [dns.Resolver.Insts.Fictionet_dnsShapeTimed.tick, State.expire, tickR, h, hv]
+      simp [dns.Resolver.Insts.Fictionet_enginesShapeTimed.tick, State.expire, tickR, h, hv]
 
 theorem wake_eq (r : dns.Resolver) : TakesQuery.TimedInst.wake r = ok (wakeR r) := by
   rcases r with ⟨state, sent⟩
@@ -73,7 +73,7 @@ theorem take_eq (r : dns.Resolver) (now : fictionet_core.Time) (c : ResolverComm
   | Query q =>
     by_cases h1 : q.kind = 1#u16 <;> by_cases h28 : q.kind = 28#u16 <;>
       by_cases hl : now ≥ q.deadline <;>
-      simp [dns.Resolver.Insts.Fictionet_dnsShapeTakesResolverCommand.take, State.start, takeR,
+      simp [dns.Resolver.Insts.Fictionet_enginesShapeTakesResolverCommand.take, State.start, takeR,
         startS, h1, h28, hl]
 
 /-- Queries: the resolver's four functions never fail and are these. -/
