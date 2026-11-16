@@ -39,6 +39,13 @@ theorem feed_left_le (room : M → Bool) (take : M → T → M) (s : M) (l : Lis
       omega
     · simp [feed, h]
 
+/-- A machine that always has room takes every item. -/
+theorem feed_always (take : M → T → M) (s : M) (l : List T) :
+    feed (fun _ => true) take s l = (l.foldl take s, []) := by
+  induction l generalizing s with
+  | nil => simp [feed]
+  | cons x l ih => simp [feed, ih]
+
 /-- Items cut into two batches: the second batch goes to the machine the
 first batch left, unless the machine stopped inside the first batch. -/
 theorem feed_cut (room : M → Bool) (take : M → T → M) (s : M) (a b : List T) :
@@ -79,17 +86,21 @@ end Meaning
 
 /-! ## The laws the two sides keep -/
 
-/-- A machine's four functions never fail on a good state and keep it good.
-`tick`, `wake`, `room` and `take` are what they compute. This is all an
-engine proves about its `step`. -/
-structure Lawful {M T : Type} (TI : shape.Takes M T) (good : M → Prop)
-    (tick : M → fictionet_core.Time → Bool × M) (wake : M → Option fictionet_core.Time)
-    (room : M → Bool) (take : M → fictionet_core.Time → T → M) : Prop where
-  tick_eq : ∀ s now, good s → TI.TimedInst.tick s now = ok (tick s now) ∧ good (tick s now).2
-  wake_eq : ∀ s, good s → TI.TimedInst.wake s = ok (wake s)
-  room_eq : ∀ s, good s → TI.room s = ok (room s)
-  take_eq : ∀ s now x, good s → room s = true →
-    TI.take s now x = ok (take s now x) ∧ good (take s now x)
+/-- What an engine proves about its `step`: seen through `view`, its four
+functions are `tick`, `wake`, `room` and `take`. They never fail on a good
+state and keep it good. `view` may be the identity, or it may map the engine
+to the state of its specification; then `take` is the specification's
+answer to one input. -/
+structure Lawful {M V T : Type} (TI : shape.Takes M T) (good : M → Prop) (view : M → V)
+    (tick : V → fictionet_core.Time → Bool × V) (wake : V → Option fictionet_core.Time)
+    (room : V → Bool) (take : V → fictionet_core.Time → T → V) : Prop where
+  tick_eq : ∀ s now, good s → ∃ s1,
+    TI.TimedInst.tick s now = ok ((tick (view s) now).1, s1) ∧
+      view s1 = (tick (view s) now).2 ∧ good s1
+  wake_eq : ∀ s, good s → TI.TimedInst.wake s = ok (wake (view s))
+  room_eq : ∀ s, good s → TI.room s = ok (room (view s))
+  take_eq : ∀ s now x, good s → room (view s) = true → ∃ s1,
+    TI.take s now x = ok s1 ∧ view s1 = take (view s) now x ∧ good s1
 
 /-- An input holds items in order: `next` gives the first. -/
 structure Fifo {I T : Type} (src : fictionet_core.Source I T) (held : I → List T)
@@ -102,10 +113,10 @@ structure Fifo {I T : Type} (src : fictionet_core.Source I T) (held : I → List
 
 section Driver
 
-variable {M T I : Type} (TI : shape.Takes M T) (src : fictionet_core.Source I T)
-variable (good : M → Prop) (tick : M → fictionet_core.Time → Bool × M)
-variable (wake : M → Option fictionet_core.Time) (room : M → Bool)
-variable (take : M → fictionet_core.Time → T → M)
+variable {M V T I : Type} (TI : shape.Takes M T) (src : fictionet_core.Source I T)
+variable (good : M → Prop) (view : M → V) (tick : V → fictionet_core.Time → Bool × V)
+variable (wake : V → Option fictionet_core.Time) (room : V → Bool)
+variable (take : V → fictionet_core.Time → T → V)
 variable (held : I → List T) (valid : I → Prop)
 
 theorem drive_loop_stop (now : fictionet_core.Time) (s : M) (i : I) (did : Bool) :
@@ -123,103 +134,105 @@ theorem drive_loop_turn (now : fictionet_core.Time) (s : M) (i : I) (did : Bool)
   conv_lhs => rw [loop]
   simp [h]
 
-theorem drive_loop_refines (hM : Lawful TI good tick wake room take)
+theorem drive_loop_refines (hM : Lawful TI good view tick wake room take)
     (hI : Fifo src held valid) (now : fictionet_core.Time) (l : List T)
     (s : M) (i : I) (did going : Bool) (hs : good s) (hi : valid i)
-    (hg : going = room s) (hl : held i = l) :
-    ∃ i1, valid i1 ∧
+    (hg : going = room (view s)) (hl : held i = l) :
+    ∃ s1 i1, valid i1 ∧
       shape.drive_loop TI src s now i did going =
-        ok ((feed room (take · now) s l).1, i1,
-          did || decide ((feed room (take · now) s l).2.length < l.length)) ∧
-      held i1 = (feed room (take · now) s l).2 ∧
-      good (feed room (take · now) s l).1 := by
+        ok (s1, i1,
+          did || decide ((feed room (take · now) (view s) l).2.length < l.length)) ∧
+      view s1 = (feed room (take · now) (view s) l).1 ∧
+      held i1 = (feed room (take · now) (view s) l).2 ∧ good s1 := by
   induction l generalizing s i did going with
   | nil =>
     cases going with
     | false =>
-      exact ⟨i, hi, by simp [drive_loop_stop, feed], by simp [feed, hl], by simpa [feed] using hs⟩
+      exact ⟨s, i, hi, by simp [drive_loop_stop, feed], by simp [feed], by simp [feed, hl], hs⟩
     | true =>
       have hn := hI.next_eq i hi
       rw [hl] at hn
       obtain ⟨i3, hn, hv3, hh3⟩ := hn
-      refine ⟨i3, hv3, ?_, by simp [feed, hh3], by simpa [feed] using hs⟩
+      refine ⟨s, i3, hv3, ?_, by simp [feed], by simp [feed, hh3], hs⟩
       rw [drive_loop_turn TI src now s i did (s, i3, did, false)
         (by simp [shape.drive_loop.body, hn])]
       simp [drive_loop_stop, feed]
   | cons x rest ih =>
     cases going with
     | false =>
-      have hr : room s = false := hg.symm
-      refine ⟨i, hi, ?_, ?_, ?_⟩
+      have hr : room (view s) = false := hg.symm
+      refine ⟨s, i, hi, ?_, ?_, ?_, hs⟩
       · rw [drive_loop_stop, feed_no_room _ _ _ _ hr]
         simp
-      · rw [feed_no_room _ _ _ _ hr, hl]
       · rw [feed_no_room _ _ _ _ hr]
-        exact hs
+      · rw [feed_no_room _ _ _ _ hr, hl]
     | true =>
-      have hr : room s = true := hg.symm
+      have hr : room (view s) = true := hg.symm
       have hn := hI.next_eq i hi
       rw [hl] at hn
       obtain ⟨i3, hn, hv3, hh3⟩ := hn
-      obtain ⟨htake, hgood⟩ := hM.take_eq s now x hs hr
-      have hroom := hM.room_eq (take s now x) hgood
-      obtain ⟨i1, hv1, hloop, hh1, hg1⟩ :=
-        ih (take s now x) i3 true (room (take s now x)) hgood hv3 rfl hh3
-      refine ⟨i1, hv1, ?_, by simpa [feed, hr] using hh1, by simpa [feed, hr] using hg1⟩
-      rw [drive_loop_turn TI src now s i did (take s now x, i3, true, room (take s now x))
+      obtain ⟨s2, htake, hview, hgood⟩ := hM.take_eq s now x hs hr
+      have hroom := hM.room_eq s2 hgood
+      obtain ⟨s1, i1, hv1, hloop, hs1, hh1, hg1⟩ :=
+        ih s2 i3 true (room (view s2)) hgood hv3 rfl hh3
+      rw [hview] at hs1 hh1 hloop hroom
+      refine ⟨s1, i1, hv1, ?_, by simpa [feed, hr] using hs1, by simpa [feed, hr] using hh1, hg1⟩
+      rw [drive_loop_turn TI src now s i did (s2, i3, true, room (take (view s) now x))
         (by simp [shape.drive_loop.body, hn, htake, hroom])]
-      have hle := feed_left_le room (take · now) (take s now x) rest
-      have hlt : (feed room (take · now) (take s now x) rest).2.length < rest.length + 1 := by
+      have hle := feed_left_le room (take · now) (take (view s) now x) rest
+      have hlt : (feed room (take · now) (take (view s) now x) rest).2.length <
+          rest.length + 1 := by
         omega
       simp [hloop, feed, hr, hlt]
 
 /-- What a step leaves, written with the machine's meaning: time passes,
 then the machine takes items one at a time while it has room. -/
-def stepped (now : fictionet_core.Time) (s : M) (items : List T) : M × List T :=
-  feed room (take · now) (tick s now).2 items
+def stepped (now : fictionet_core.Time) (v : V) (items : List T) : V × List T :=
+  feed room (take · now) (tick v now).2 items
 
 /-- The time a step answers with: now if it did anything, else its timer. -/
-def answered (now : fictionet_core.Time) (s : M) (items : List T) : Option fictionet_core.Time :=
-  if (tick s now).1 = true ∨ (stepped tick room take now s items).2.length < items.length
-  then some now else wake (stepped tick room take now s items).1
+def answered (now : fictionet_core.Time) (v : V) (items : List T) : Option fictionet_core.Time :=
+  if (tick v now).1 = true ∨ (stepped tick room take now v items).2.length < items.length
+  then some now else wake (stepped tick room take now v items).1
 
 /-- The shared driver, for any lawful machine and any first-in, first-out
 input: a step brings the machine to `now`, gives it the input's items one at
 a time while it has room, and leaves the rest in the input. -/
-theorem drive_refines (hM : Lawful TI good tick wake room take)
+theorem drive_refines (hM : Lawful TI good view tick wake room take)
     (hI : Fifo src held valid) (now : fictionet_core.Time)
     (s : M) (i : I) (hs : good s) (hi : valid i) :
-    ∃ i1, valid i1 ∧
+    ∃ s1 i1, valid i1 ∧
       shape.drive TI src s now i =
-        ok (answered tick wake room take now s (held i),
-          (stepped tick room take now s (held i)).1, i1) ∧
-      held i1 = (stepped tick room take now s (held i)).2 ∧
-      good (stepped tick room take now s (held i)).1 := by
-  obtain ⟨htick, hgood⟩ := hM.tick_eq s now hs
-  have hroom := hM.room_eq _ hgood
-  obtain ⟨i1, hv1, hloop, hh1, hg1⟩ :=
-    drive_loop_refines TI src good tick wake room take held valid hM hI now (held i)
-      (tick s now).2 i (tick s now).1 (room (tick s now).2) hgood hi rfl rfl
-  refine ⟨i1, hv1, ?_, hh1, hg1⟩
-  have hwake := hM.wake_eq _ hg1
-  have hdrive : shape.drive TI src s now i = (do
-      let going ← TI.room (tick s now).2
-      let (machine2, inputs1, did1) ←
-        shape.drive_loop TI src (tick s now).2 now i (tick s now).1 going
-      if did1 then ok (some now, machine2, inputs1)
-      else do
-        let o ← TI.TimedInst.wake machine2
-        ok (o, machine2, inputs1)) := by
-    unfold shape.drive
-    simp only [htick, bind_ok]
-    rfl
-  rw [hdrive]
-  simp only [hroom, bind_ok, hloop, stepped, answered]
-  by_cases hd : (tick s now).1 = true
-  · simp [hd]
-  · by_cases hl : (feed room (take · now) (tick s now).2 (held i)).2.length < (held i).length
-    · simp [hl]
-    · simp [hd, hl, hwake]
+        ok (answered tick wake room take now (view s) (held i), s1, i1) ∧
+      view s1 = (stepped tick room take now (view s) (held i)).1 ∧
+      held i1 = (stepped tick room take now (view s) (held i)).2 ∧ good s1 := by
+  obtain ⟨s0, htick, hview, hgood⟩ := hM.tick_eq s now hs
+  have hroom := hM.room_eq s0 hgood
+  obtain ⟨s1, i1, hv1, hloop, hs1, hh1, hg1⟩ :=
+    drive_loop_refines TI src good view tick wake room take held valid hM hI now (held i)
+      s0 i (tick (view s) now).1 (room (view s0)) hgood hi rfl rfl
+  rw [hview] at hloop hs1 hh1 hroom
+  refine ⟨s1, i1, hv1, ?_, hs1, hh1, hg1⟩
+  have hwake := hM.wake_eq s1 hg1
+  rw [hs1] at hwake
+  unfold shape.drive
+  simp only [stepped, answered]
+  generalize (tick (view s) now).1 = d at htick hloop ⊢
+  simp only [htick, bind_ok]
+  cases d
+  · by_cases hl : (feed room (take · now) (tick (view s) now).2 (held i)).2.length <
+        (held i).length
+    · simp [hroom, hloop, hl]
+    · simp [hroom, hloop, hl, hwake]
+  · simp [hroom, hloop]
+
+/-- Batches given in separate steps at one time, with nothing else between
+them, leave what one step with all the items leaves, when a second `tick`
+at that time changes nothing. -/
+theorem stepped_any_batches (now : fictionet_core.Time) (v : V) (batches : List (List T)) :
+    feedBatches room (take · now) (tick v now).2 batches =
+      stepped tick room take now v batches.flatten := by
+  simp [stepped, feed_any_batches]
 
 end Driver
 
@@ -570,14 +583,17 @@ def sweepRows (give : M → Nat → Option O × M) (n : Nat) : Nat → M → Nat
     | some o => (some (row, o), (give m row).2)
     | none => sweepRows give n k (give m row).2 (if row + 1 ≥ n then 0 else row + 1)
 
-/-- A machine's rows never fail to answer on a good state and keep it good. -/
-structure Giving (GI : shape.Gives M O) (good : M → Prop) (n : Nat)
-    (give : M → Nat → Option O × M) : Prop where
+/-- What an engine proves about its outputs: seen through `view`, row `row`
+gives `give`. It never fails on a good state and keeps it good. -/
+structure Giving {V : Type} (GI : shape.Gives M O) (good : M → Prop) (view : M → V) (n : Nat)
+    (give : V → Nat → Option O × V) : Prop where
   rows_eq : ∀ m, good m → ∃ r : Usize, GI.rows m = ok r ∧ r.val = n
-  give_eq : ∀ m (row : Usize), good m → row.val < n →
-    GI.give m row = ok (give m row.val) ∧ good (give m row.val).2
+  give_eq : ∀ m (row : Usize), good m → row.val < n → ∃ m1,
+    GI.give m row = ok ((give (view m) row.val).1, m1) ∧
+      view m1 = (give (view m) row.val).2 ∧ good m1
 
-variable (GI : shape.Gives M O) (good : M → Prop) (n : Nat) (give : M → Nat → Option O × M)
+variable {V : Type} (GI : shape.Gives M O) (good : M → Prop) (view : M → V) (n : Nat)
+variable (give : V → Nat → Option O × V)
 
 theorem sweep_loop_stop (m : M) (rows asked row : Usize) (found : Option (Usize × O))
     (h : ¬ asked.val < rows.val ∨ found.isSome) :
@@ -603,12 +619,13 @@ theorem sweep_loop_turn (m : M) (rows asked row : Usize)
   conv_lhs => rw [loop]
   simp [h]
 
-theorem sweep_loop_spec (hG : Giving GI good n give) (k : Nat) (m : M) (rows asked row : Usize)
+theorem sweep_loop_spec (hG : Giving GI good view n give) (k : Nat) (m : M)
+    (rows asked row : Usize)
     (hrows : rows.val = n) (hk : n - asked.val = k) (hm : good m)
     (hrow : asked.val < n → row.val < n) :
     ∃ res m1, shape.sweep_loop GI m rows none asked row = ok (res, m1) ∧
-      res.map (fun p => (p.1.val, p.2)) = (sweepRows give n k m row.val).1 ∧
-      m1 = (sweepRows give n k m row.val).2 ∧ good m1 := by
+      res.map (fun p => (p.1.val, p.2)) = (sweepRows give n k (view m) row.val).1 ∧
+      view m1 = (sweepRows give n k (view m) row.val).2 ∧ good m1 := by
   induction k generalizing m asked row with
   | zero =>
     refine ⟨none, m, sweep_loop_stop GI m rows asked row none (Or.inl (by omega)), ?_, ?_, hm⟩
@@ -616,19 +633,20 @@ theorem sweep_loop_spec (hG : Giving GI good n give) (k : Nat) (m : M) (rows ask
   | succ k ih =>
     have hlt : asked.val < n := by omega
     have hr := hrow hlt
-    obtain ⟨hgive, hgood⟩ := hG.give_eq m row hm hr
+    obtain ⟨m2, hgive, hview, hgood⟩ := hG.give_eq m row hm hr
     have hmax : n ≤ Usize.max := by scalar_tac
     have ha2 := sat_succ asked (by omega)
     have hr2 := sat_succ row (by omega)
     have hlta : asked < rows := by scalar_tac
-    rcases hp : give m row.val with ⟨out, m2⟩
-    rw [hp] at hgive hgood
-    simp only at hgood
+    rcases hp : give (view m) row.val with ⟨out, v2⟩
+    rw [hp] at hgive hview
+    simp only at hgive hview
     by_cases hwrap : row.val + 1 ≥ n
     · have hge : rows.val ≤ (core.num.Usize.saturating_add row 1#usize).val := by omega
       cases out with
       | some o =>
-        refine ⟨some (row, o), m2, ?_, by simp [sweepRows, hp], by simp [sweepRows, hp], hgood⟩
+        refine ⟨some (row, o), m2, ?_, by simp [sweepRows, hp], by simp [sweepRows, hp, hview],
+          hgood⟩
         rw [sweep_loop_turn GI m rows asked row
           (m2, some (row, o), core.num.Usize.saturating_add asked 1#usize, 0#usize)
           (by simp [shape.sweep_loop.body, hlta, hgive, lift, hge])]
@@ -637,6 +655,7 @@ theorem sweep_loop_spec (hG : Giving GI good n give) (k : Nat) (m : M) (rows ask
         obtain ⟨res, m1, hloop, hres, hm1, hg1⟩ :=
           ih m2 (core.num.Usize.saturating_add asked 1#usize) 0#usize
             (by omega) hgood (by intro; simp; omega)
+        rw [hview] at hres hm1
         refine ⟨res, m1, ?_, by simpa [sweepRows, hp, hwrap] using hres,
           by simpa [sweepRows, hp, hwrap] using hm1, hg1⟩
         rw [sweep_loop_turn GI m rows asked row
@@ -646,7 +665,8 @@ theorem sweep_loop_spec (hG : Giving GI good n give) (k : Nat) (m : M) (rows ask
     · have hnge : ¬ rows.val ≤ (core.num.Usize.saturating_add row 1#usize).val := by omega
       cases out with
       | some o =>
-        refine ⟨some (row, o), m2, ?_, by simp [sweepRows, hp], by simp [sweepRows, hp], hgood⟩
+        refine ⟨some (row, o), m2, ?_, by simp [sweepRows, hp], by simp [sweepRows, hp, hview],
+          hgood⟩
         rw [sweep_loop_turn GI m rows asked row
           (m2, some (row, o), core.num.Usize.saturating_add asked 1#usize,
             core.num.Usize.saturating_add row 1#usize)
@@ -656,7 +676,7 @@ theorem sweep_loop_spec (hG : Giving GI good n give) (k : Nat) (m : M) (rows ask
         obtain ⟨res, m1, hloop, hres, hm1, hg1⟩ :=
           ih m2 (core.num.Usize.saturating_add asked 1#usize)
             (core.num.Usize.saturating_add row 1#usize) (by omega) hgood (by intro; omega)
-        rw [hr2] at hres hm1
+        rw [hr2, hview] at hres hm1
         refine ⟨res, m1, ?_, by simpa [sweepRows, hp, hwrap] using hres,
           by simpa [sweepRows, hp, hwrap] using hm1, hg1⟩
         rw [sweep_loop_turn GI m rows asked row
@@ -667,21 +687,22 @@ theorem sweep_loop_spec (hG : Giving GI good n give) (k : Nat) (m : M) (rows ask
 
 /-- `sweep` asks the rows in turn from `start`, going round once, and stops
 at the first that gives. -/
-theorem sweep_spec (hG : Giving GI good n give) (m : M) (start : Usize) (hm : good m) :
+theorem sweep_spec (hG : Giving GI good view n give) (m : M) (start : Usize) (hm : good m) :
     ∃ res m1, shape.sweep GI m start = ok (res, m1) ∧
       res.map (fun p => (p.1.val, p.2)) =
-        (sweepRows give n n m (if start.val < n then start.val else 0)).1 ∧
-      m1 = (sweepRows give n n m (if start.val < n then start.val else 0)).2 ∧ good m1 := by
+        (sweepRows give n n (view m) (if start.val < n then start.val else 0)).1 ∧
+      view m1 = (sweepRows give n n (view m) (if start.val < n then start.val else 0)).2 ∧
+      good m1 := by
   obtain ⟨rows, hrows, hval⟩ := hG.rows_eq m hm
   unfold shape.sweep
   simp only [hrows, bind_ok]
   by_cases hs : start.val < n
   · have hlt : start < rows := by scalar_tac
-    have := sweep_loop_spec GI good n give hG n m rows 0#usize start hval (by simp) hm
+    have := sweep_loop_spec GI good view n give hG n m rows 0#usize start hval (by simp) hm
       (by intro; exact hs)
     simpa [hlt, hs] using this
   · have hlt : ¬ start < rows := by scalar_tac
-    have := sweep_loop_spec GI good n give hG n m rows 0#usize 0#usize hval (by simp) hm
+    have := sweep_loop_spec GI good view n give hG n m rows 0#usize 0#usize hval (by simp) hm
       (by intro h; simpa using h)
     simpa [hlt, hs] using this
 
