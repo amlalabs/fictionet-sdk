@@ -1,0 +1,2052 @@
+/-
+# QUIC wire format: a specification written from the RFCs
+
+Sources (RFC text from https://www.rfc-editor.org/rfc/):
+* RFC 9000 (QUIC transport): sections 12 (packets and frames), 16
+  (variable-length integers), 17 (packet formats), 19 (frame types and
+  formats), and the error codes of section 20 that those sections name;
+  the rules those sections point to and a stock endpoint needs for the
+  packets and frames they define: 2.1, 3.1 and 3.2 (stream IDs and stream
+  creation), 4.5 (final size), 5.1 (connection IDs), 5.2 (version
+  mismatch), 6.2 (Version Negotiation at the client), 7.2 (the client's
+  first Destination Connection ID), 10.3 (Stateless Reset), 13.1
+  (acknowledgments), 14.1 (datagram size).
+* RFC 9001 (QUIC-TLS): section 5.4 (header protection), section 6 (key
+  update: the Key Phase bit and KEY_UPDATE_ERROR), and the Retry
+  Pseudo-Packet of section 5.8, which a client needs to check a Retry.
+* RFC 9369 (QUIC version 2).
+
+This file is independent of any implementation. It states:
+* which byte strings are valid packets and frames, and what each one means
+  (the decoded value with every field);
+* which inputs a receiver must reject, and with which outcome or error code;
+* what a sender must produce (every MUST and MUST NOT in scope).
+
+Where the RFC allows a choice (SHOULD, MAY, "A or B"), the spec states the
+set of allowed outcomes, not one fixed answer. Encoders are relations, since
+a value has several valid encodings (any varint length for most fields).
+
+Reading convention for requirements: `Req.must` marks a violation the RFC
+says MUST be treated as the error; the receiver may then not accept the
+packet. `Req.may` marks a violation the RFC allows (MAY) or recommends
+(SHOULD) treating as the error; the receiver may accept or report it.
+
+## Scope
+
+Covered: every packet type of versions 1 and 2 (Version Negotiation, Initial,
+0-RTT, Handshake, Retry, 1-RTT), the Stateless Reset (RFC 9000 10.3: format,
+sender limits, detection), coalescing, packet number encoding and decoding,
+varints, every frame type of RFC 9000 section 19, the frame/packet type
+table and number-space rules of 12.4 and 12.5, the per-frame receive errors
+of section 19 (including the ones that depend on connection state: stream
+direction, stream limits, flow control limits, final size, connection ID
+rules of 5.1 and 19.15/19.16, acknowledgments of packets never sent, path
+validation), the matching sender rules, the client's Version Negotiation
+discard rules (6.2), the Initial and DCID rules of 7.2 and 17.2.2.1, the
+spin bit, the Key Phase bit and the key update rules that put it on the wire
+or raise KEY_UPDATE_ERROR (RFC 9001 section 6), header protection (mask
+application, sample location, cipher choice and key length, AES and ChaCha20
+mask construction), the Retry integrity tag input, and the version 2
+differences (version number, packet type bits, Retry key and nonce, salt and
+labels, the version rules of RFC 9369 4.1).
+
+Left out, with reasons:
+* Transport parameters (RFC 9000 section 18) and the version_information
+  parameter (RFC 9368): they are TLS extension contents with their own
+  encoding and get their own spec. Values that come from them
+  (ack_delay_exponent, active_connection_id_limit, stream and flow control
+  limits, stateless_reset_token) are parameters here.
+* The AEAD algorithms, AES, ChaCha20, HKDF and the key schedule (RFC 9001
+  5.1, 5.2, 5.3 and the "quic ku" derivation of 6.1): cryptographic
+  primitives defined by FIPS 197, RFC 8439, RFC 5869, NIST SP 800-38D and
+  TLS 1.3, not wire format of these RFCs. They are parameters here; the
+  labels and salts that version 2 changes are stated.
+* The TLS KeyUpdate message ban of RFC 9001 section 6 and other rules on the
+  TLS messages carried in CRYPTO frames: TLS message contents belong to the
+  TLS spec. CRYPTO frames are covered as byte streams.
+* The compatible version negotiation procedure of RFC 9368 (how a client
+  that supports several versions reacts to Version Negotiation): defined by
+  RFC 9368, not by the assigned RFCs. The MUST-discard rules of RFC 9000 6.2
+  and the version rules of RFC 9369 4.1 are covered.
+* Extension frames (19.21): no extension is in scope, so every type outside
+  0x00..0x1e is unknown and is a FRAME_ENCODING_ERROR (12.4).
+* Loss recovery and congestion control (RFC 9002), AEAD usage limits (RFC
+  9001 6.6): counters and timers, not packet or frame contents.
+-/
+
+namespace QuicSpec
+
+/-! ## Bytes -/
+
+abbrev Bytes := List UInt8
+
+/-- Big-endian value of a byte string (RFC 9000 section 17: "All numeric
+values are encoded in network byte order"). -/
+def beNat (bs : Bytes) : Nat := bs.foldl (fun a b => a * 256 + b.toNat) 0
+
+/-- The `k`-byte big-endian encoding of `n` (the value must be below
+`256^k` for this to be exact; callers state that bound). -/
+def beBytes : Nat → Nat → Bytes
+  | 0, _ => []
+  | k + 1, n => beBytes k (n / 256) ++ [UInt8.ofNat (n % 256)]
+
+/-- Little-endian value (RFC 9001 5.4.4 reads the ChaCha20 counter as a
+little-endian value). -/
+def leNat (bs : Bytes) : Nat := bs.foldr (fun b a => a * 256 + b.toNat) 0
+
+def hexDigit (c : Char) : Nat :=
+  if '0' ≤ c ∧ c ≤ '9' then c.toNat - '0'.toNat
+  else if 'a' ≤ c ∧ c ≤ 'f' then c.toNat - 'a'.toNat + 10
+  else 0
+
+/-- Bytes written as lowercase hex, for the constants the RFCs print. -/
+def ofHex (s : String) : Bytes := go s.toList
+where
+  go : List Char → Bytes
+    | a :: b :: r => UInt8.ofNat (16 * hexDigit a + hexDigit b) :: go r
+    | _ => []
+
+/-! ## Variable-length integers (RFC 9000 section 16) -/
+
+/-- Largest value a varint carries: 2^62-1 (section 16, Table 4). -/
+def varintMax : Nat := 2 ^ 62 - 1
+
+/-- Section 16: `bs` is a varint encoding of `v`. The two most significant
+bits of the first byte are the base-2 logarithm `k` of the length
+`2^k` (1, 2, 4 or 8 bytes); the value is the remaining `8*2^k - 2` bits in
+network byte order. Values need not use the shortest length (section 16:
+"Values do not need to be encoded on the minimum number of bytes"). -/
+def VarintEnc (v : Nat) (bs : Bytes) : Prop :=
+  ∃ k : Fin 4,
+    bs.length = 2 ^ k.val ∧
+    v < 2 ^ (8 * 2 ^ k.val - 2) ∧
+    beNat bs = k.val * 2 ^ (8 * 2 ^ k.val - 2) + v
+
+/-- Section 16, Table 4: the shortest length that holds `v`. -/
+def varintMinLen (v : Nat) : Nat :=
+  if v < 2 ^ 6 then 1
+  else if v < 2 ^ 14 then 2
+  else if v < 2 ^ 30 then 4
+  else 8
+
+/-- Shortest encoding; required for the Frame Type field (12.4). -/
+def VarintMinEnc (v : Nat) (bs : Bytes) : Prop :=
+  VarintEnc v bs ∧ bs.length = varintMinLen v
+
+/-- A run of varints, each in any valid length. -/
+inductive VarintsEnc : List Nat → Bytes → Prop
+  | nil : VarintsEnc [] []
+  | cons {v vs b bs} : VarintEnc v b → VarintsEnc vs bs → VarintsEnc (v :: vs) (b ++ bs)
+
+/-- RFC 9000 Appendix A.1 sample encodings, checked against `VarintEnc`. -/
+example : VarintEnc 151288809941952652 (ofHex "c2197c5eff14e88c") := ⟨3, by decide⟩
+example : VarintEnc 494878333 (ofHex "9d7f3e7d") := ⟨2, by decide⟩
+example : VarintEnc 15293 (ofHex "7bbd") := ⟨1, by decide⟩
+example : VarintEnc 37 (ofHex "25") := ⟨0, by decide⟩
+example : VarintEnc 37 (ofHex "4025") := ⟨1, by decide⟩
+
+/-! ## Error codes (RFC 9000 section 20.1) -/
+
+inductive TransportError
+  | noError                 -- 0x00
+  | internalError           -- 0x01
+  | connectionRefused       -- 0x02
+  | flowControlError        -- 0x03
+  | streamLimitError        -- 0x04
+  | streamStateError        -- 0x05
+  | finalSizeError          -- 0x06
+  | frameEncodingError      -- 0x07
+  | transportParameterError -- 0x08
+  | connectionIdLimitError  -- 0x09
+  | protocolViolation       -- 0x0a
+  | invalidToken            -- 0x0b
+  | applicationError        -- 0x0c
+  | cryptoBufferExceeded    -- 0x0d
+  | keyUpdateError          -- 0x0e
+  | aeadLimitReached        -- 0x0f
+  | noViablePath            -- 0x10
+  /-- CRYPTO_ERROR 0x0100-0x01ff: `alert` is the low byte (`alert < 256`). -/
+  | cryptoError (alert : Nat)
+  deriving DecidableEq, Repr
+
+/-- Section 20.1: the wire code of each transport error. -/
+def TransportError.code : TransportError → Nat
+  | .noError => 0x00
+  | .internalError => 0x01
+  | .connectionRefused => 0x02
+  | .flowControlError => 0x03
+  | .streamLimitError => 0x04
+  | .streamStateError => 0x05
+  | .finalSizeError => 0x06
+  | .frameEncodingError => 0x07
+  | .transportParameterError => 0x08
+  | .connectionIdLimitError => 0x09
+  | .protocolViolation => 0x0a
+  | .invalidToken => 0x0b
+  | .applicationError => 0x0c
+  | .cryptoBufferExceeded => 0x0d
+  | .keyUpdateError => 0x0e
+  | .aeadLimitReached => 0x0f
+  | .noViablePath => 0x10
+  | .cryptoError a => 0x0100 + a
+
+/-- Section 20.1: the meaning of a code in a CONNECTION_CLOSE of type 0x1c.
+Codes outside the table carry no meaning defined by RFC 9000 (section 20:
+error codes are 62-bit integers, so any varint value is a valid field). -/
+def TransportError.ofCode? (n : Nat) : Option TransportError :=
+  if n = 0x00 then some .noError
+  else if n = 0x01 then some .internalError
+  else if n = 0x02 then some .connectionRefused
+  else if n = 0x03 then some .flowControlError
+  else if n = 0x04 then some .streamLimitError
+  else if n = 0x05 then some .streamStateError
+  else if n = 0x06 then some .finalSizeError
+  else if n = 0x07 then some .frameEncodingError
+  else if n = 0x08 then some .transportParameterError
+  else if n = 0x09 then some .connectionIdLimitError
+  else if n = 0x0a then some .protocolViolation
+  else if n = 0x0b then some .invalidToken
+  else if n = 0x0c then some .applicationError
+  else if n = 0x0d then some .cryptoBufferExceeded
+  else if n = 0x0e then some .keyUpdateError
+  else if n = 0x0f then some .aeadLimitReached
+  else if n = 0x10 then some .noViablePath
+  else if 0x0100 ≤ n ∧ n ≤ 0x01ff then some (.cryptoError (n - 0x0100))
+  else none
+
+/-- Whether a requirement is MUST (the receiver may not accept) or MAY /
+SHOULD (the receiver may accept or report the error). -/
+inductive Req | must | may
+  deriving DecidableEq, Repr
+
+/-! ## Roles, streams, packet types -/
+
+inductive Role | client | server
+  deriving DecidableEq, Repr
+
+inductive Dir | bidi | uni
+  deriving DecidableEq, Repr
+
+/-- RFC 9000 2.1 (used by the stream rules of section 19): bit 0x01 of a
+stream ID is the initiator (0 client, 1 server). -/
+def streamInitiator (s : Nat) : Role := if s % 2 = 0 then .client else .server
+
+/-- RFC 9000 2.1: bit 0x02 of a stream ID is the direction (0 bidirectional,
+1 unidirectional). -/
+def streamDir (s : Nat) : Dir := if (s / 2) % 2 = 0 then .bidi else .uni
+
+/-- Position of a stream among streams of its type: 19.11 example, a
+unidirectional limit of 3 lets a server open 3, 7, 11 (indices 0, 1, 2) and
+not 15 (index 3). -/
+def streamIndex (s : Nat) : Nat := s / 4
+
+/-- A stream on which endpoint `r` only sends: unidirectional, opened by `r`. -/
+def SendOnly (r : Role) (s : Nat) : Prop := streamDir s = .uni ∧ streamInitiator s = r
+
+/-- A stream on which endpoint `r` only receives: unidirectional, opened by
+the peer. -/
+def RecvOnly (r : Role) (s : Nat) : Prop := streamDir s = .uni ∧ streamInitiator s ≠ r
+
+/-- Packet types that carry frames (12.4, Table 3 "Pkts" letters I H 0 1). -/
+inductive PacketType | initial | zeroRtt | handshake | oneRtt
+  deriving DecidableEq, Repr
+
+/-- RFC 9000 12.3: packet number spaces. -/
+inductive Space | initial | handshake | appData
+  deriving DecidableEq, Repr
+
+def PacketType.space : PacketType → Space
+  | .initial => .initial
+  | .handshake => .handshake
+  | .zeroRtt => .appData
+  | .oneRtt => .appData
+
+/-! ## Frames (RFC 9000 section 19): the decoded meaning -/
+
+/-- 19.3.1: one Gap / ACK Range Length pair. -/
+structure AckRange where
+  gap : Nat
+  len : Nat
+  deriving DecidableEq, Repr
+
+/-- 19.3.2: the three ECN counts, present only in type 0x03. -/
+structure EcnCounts where
+  ect0 : Nat
+  ect1 : Nat
+  ce : Nat
+  deriving DecidableEq, Repr
+
+/-- The meaning of each frame. Encoding choices (varint lengths, the OFF and
+LEN bits of STREAM) are not part of the meaning; the STREAM offset is 0
+when the Offset field is absent (19.8). -/
+inductive Frame
+  /-- 19.1, type 0x00. -/
+  | padding
+  /-- 19.2, type 0x01. -/
+  | ping
+  /-- 19.3, types 0x02 (no ECN) and 0x03 (ECN counts present). -/
+  | ack (largest ackDelay firstRange : Nat) (ranges : List AckRange) (ecn : Option EcnCounts)
+  /-- 19.4, type 0x04. -/
+  | resetStream (streamId appError finalSize : Nat)
+  /-- 19.5, type 0x05. -/
+  | stopSending (streamId appError : Nat)
+  /-- 19.6, type 0x06. -/
+  | crypto (offset : Nat) (data : Bytes)
+  /-- 19.7, type 0x07. -/
+  | newToken (token : Bytes)
+  /-- 19.8, types 0x08..0x0f. -/
+  | stream (streamId offset : Nat) (data : Bytes) (fin : Bool)
+  /-- 19.9, type 0x10. -/
+  | maxData (maximum : Nat)
+  /-- 19.10, type 0x11. -/
+  | maxStreamData (streamId maximum : Nat)
+  /-- 19.11, types 0x12 (bidirectional) and 0x13 (unidirectional). -/
+  | maxStreams (dir : Dir) (maximum : Nat)
+  /-- 19.12, type 0x14. -/
+  | dataBlocked (maximum : Nat)
+  /-- 19.13, type 0x15. -/
+  | streamDataBlocked (streamId maximum : Nat)
+  /-- 19.14, types 0x16 (bidirectional) and 0x17 (unidirectional). -/
+  | streamsBlocked (dir : Dir) (maximum : Nat)
+  /-- 19.15, type 0x18. -/
+  | newConnectionId (seq retirePriorTo : Nat) (cid : Bytes) (resetToken : Bytes)
+  /-- 19.16, type 0x19. -/
+  | retireConnectionId (seq : Nat)
+  /-- 19.17, type 0x1a. -/
+  | pathChallenge (data : Bytes)
+  /-- 19.18, type 0x1b. -/
+  | pathResponse (data : Bytes)
+  /-- 19.19, type 0x1c: QUIC-layer close, with the triggering frame type. -/
+  | connectionCloseQuic (errorCode frameType : Nat) (reason : Bytes)
+  /-- 19.19, type 0x1d: application close. -/
+  | connectionCloseApp (errorCode : Nat) (reason : Bytes)
+  /-- 19.20, type 0x1e. -/
+  | handshakeDone
+  deriving DecidableEq, Repr
+
+/-- 12.4 Table 3, "Pkts" column: the packet types each frame may appear in.
+"ih" for CONNECTION_CLOSE: only type 0x1c in Initial and Handshake. -/
+def Frame.pkts : Frame → List PacketType
+  | .padding | .ping => [.initial, .handshake, .zeroRtt, .oneRtt]
+  | .ack .. => [.initial, .handshake, .oneRtt]
+  | .resetStream .. | .stopSending .. => [.zeroRtt, .oneRtt]
+  | .crypto .. => [.initial, .handshake, .oneRtt]
+  | .newToken .. => [.oneRtt]
+  | .stream .. => [.zeroRtt, .oneRtt]
+  | .maxData .. | .maxStreamData .. | .maxStreams .. | .dataBlocked ..
+  | .streamDataBlocked .. | .streamsBlocked .. | .newConnectionId ..
+  | .retireConnectionId .. | .pathChallenge .. => [.zeroRtt, .oneRtt]
+  | .pathResponse .. => [.oneRtt]
+  | .connectionCloseQuic .. => [.initial, .handshake, .zeroRtt, .oneRtt]
+  | .connectionCloseApp .. => [.zeroRtt, .oneRtt]
+  | .handshakeDone => [.oneRtt]
+
+def Frame.PermittedIn (f : Frame) (pt : PacketType) : Prop := pt ∈ f.pkts
+
+/-- 12.4 "Spec" column N: PADDING, ACK and CONNECTION_CLOSE are not
+ack-eliciting; every other frame is (RFC 9000 13.2, referenced by 12.4). -/
+def Frame.AckEliciting : Frame → Prop
+  | .padding | .ack .. | .connectionCloseQuic .. | .connectionCloseApp .. => False
+  | _ => True
+
+/-- The stream a stream-bearing frame refers to. -/
+def Frame.streamId? : Frame → Option Nat
+  | .resetStream s .. | .stopSending s .. | .stream s .. | .maxStreamData s ..
+  | .streamDataBlocked s .. => some s
+  | _ => none
+
+/-- 19.3.1: the acknowledged ranges as (smallest, largest) pairs, computed in
+the integers so that a negative packet number is visible. After the first
+range, `largest = previous_smallest - gap - 2` and
+`smallest = largest - ack_range`. -/
+def ackFollowing : Int → List AckRange → List (Int × Int)
+  | _, [] => []
+  | prevSmallest, r :: rs =>
+    let lg := prevSmallest - (r.gap : Int) - 2
+    let sm := lg - (r.len : Int)
+    (sm, lg) :: ackFollowing sm rs
+
+/-- 19.3: the First ACK Range covers `largest - firstRange ..= largest`. -/
+def ackIntervals (largest firstRange : Nat) (ranges : List AckRange) : List (Int × Int) :=
+  let sm : Int := (largest : Int) - (firstRange : Int)
+  (sm, (largest : Int)) :: ackFollowing sm ranges
+
+/-- 19.3.1: "If any computed packet number is negative". -/
+def AckNegative (largest firstRange : Nat) (ranges : List AckRange) : Prop :=
+  ∃ iv ∈ ackIntervals largest firstRange ranges, iv.1 < 0
+
+/-- 19.3.1: the packet numbers an ACK frame acknowledges ("all packets
+between the smallest packet number and the largest, inclusive"). -/
+def AckAcknowledges (largest firstRange : Nat) (ranges : List AckRange) (pn : Nat) : Prop :=
+  ∃ iv ∈ ackIntervals largest firstRange ranges, iv.1 ≤ (pn : Int) ∧ (pn : Int) ≤ iv.2
+
+/-- 19.3: ACK Delay in microseconds is the field times
+2^ack_delay_exponent (a transport parameter of the ACK's sender). -/
+def ackDelayMicros (ackDelayExponent field : Nat) : Nat := field * 2 ^ ackDelayExponent
+
+/-! ## Frame encoding (RFC 9000 section 19) -/
+
+/-- The fields after the Frame Type, for wire type value `t`. `atEnd` holds
+when the frame is the last thing in the packet payload; a STREAM frame with
+the LEN bit clear extends to the end of the packet (19.8), so it needs
+`atEnd`. Field values are bounded by the varint encodings. -/
+def BodyEnc (atEnd : Prop) : Frame → Nat → Bytes → Prop
+  | .padding, t, b => t = 0x00 ∧ b = []
+  | .ping, t, b => t = 0x01 ∧ b = []
+  | .ack largest delay first ranges ecn, t, b =>
+      t = (if ecn.isSome then 0x03 else 0x02) ∧
+      VarintsEnc
+        ([largest, delay, ranges.length, first] ++
+          (ranges.flatMap fun r => [r.gap, r.len]) ++
+          (match ecn with
+            | some e => [e.ect0, e.ect1, e.ce]
+            | none => []))
+        b
+  | .resetStream s e fs, t, b => t = 0x04 ∧ VarintsEnc [s, e, fs] b
+  | .stopSending s e, t, b => t = 0x05 ∧ VarintsEnc [s, e] b
+  | .crypto off data, t, b =>
+      t = 0x06 ∧ ∃ h, VarintsEnc [off, data.length] h ∧ b = h ++ data
+  | .newToken tok, t, b =>
+      t = 0x07 ∧ ∃ h, VarintsEnc [tok.length] h ∧ b = h ++ tok
+  | .stream s off data fin, t, b =>
+      ∃ offBit lenBit : Bool,
+        t = 0x08 + 4 * offBit.toNat + 2 * lenBit.toNat + fin.toNat ∧
+        -- 19.8: OFF clear means the data starts at offset 0.
+        (offBit = false → off = 0) ∧
+        -- 19.8: LEN clear means the data runs to the end of the packet.
+        (lenBit = false → atEnd) ∧
+        ∃ h, VarintsEnc ([s] ++ (if offBit then [off] else []) ++
+                (if lenBit then [data.length] else [])) h ∧
+          b = h ++ data
+  | .maxData n, t, b => t = 0x10 ∧ VarintsEnc [n] b
+  | .maxStreamData s n, t, b => t = 0x11 ∧ VarintsEnc [s, n] b
+  | .maxStreams d n, t, b => t = (if d = .bidi then 0x12 else 0x13) ∧ VarintsEnc [n] b
+  | .dataBlocked n, t, b => t = 0x14 ∧ VarintsEnc [n] b
+  | .streamDataBlocked s n, t, b => t = 0x15 ∧ VarintsEnc [s, n] b
+  | .streamsBlocked d n, t, b => t = (if d = .bidi then 0x16 else 0x17) ∧ VarintsEnc [n] b
+  | .newConnectionId seq rpt cid tok, t, b =>
+      t = 0x18 ∧
+      -- 19.15: Length is 8 bits; values below 1 or above 20 are invalid.
+      1 ≤ cid.length ∧ cid.length ≤ 20 ∧
+      -- 19.15: Stateless Reset Token is 128 bits.
+      tok.length = 16 ∧
+      ∃ h, VarintsEnc [seq, rpt] h ∧ b = h ++ [UInt8.ofNat cid.length] ++ cid ++ tok
+  | .retireConnectionId seq, t, b => t = 0x19 ∧ VarintsEnc [seq] b
+  -- 19.17, 19.18: Data is 64 bits.
+  | .pathChallenge d, t, b => t = 0x1a ∧ d.length = 8 ∧ b = d
+  | .pathResponse d, t, b => t = 0x1b ∧ d.length = 8 ∧ b = d
+  | .connectionCloseQuic e ft reason, t, b =>
+      t = 0x1c ∧ ∃ h, VarintsEnc [e, ft, reason.length] h ∧ b = h ++ reason
+  | .connectionCloseApp e reason, t, b =>
+      -- 19.19: type 0x1d has no Frame Type field.
+      t = 0x1d ∧ ∃ h, VarintsEnc [e, reason.length] h ∧ b = h ++ reason
+  | .handshakeDone, t, b => t = 0x1e ∧ b = []
+
+/-- A frame on the wire, as a receiver reads it: the Frame Type is a varint
+in any length (a longer-than-needed type is still the same frame; 12.4 lets
+the receiver treat it as an error, which `ItemsViolation` states), and
+`minimal` records whether the type used the shortest encoding. -/
+def FrameWire (atEnd : Prop) (f : Frame) (minimal : Bool) (bs : Bytes) : Prop :=
+  ∃ t tb body,
+    bs = tb ++ body ∧ VarintEnc t tb ∧
+    (minimal = true ↔ tb.length = varintMinLen t) ∧
+    BodyEnc atEnd f t body
+
+/-- A frame as a sender must write it: 12.4 "a frame type MUST use the
+shortest possible encoding" (for the types of RFC 9000, one byte). -/
+def FrameEnc (atEnd : Prop) (f : Frame) (bs : Bytes) : Prop := FrameWire atEnd f true bs
+
+/-- 12.4: a payload is a sequence of complete frames. `PrefixParse bs items
+rest` says that `bs` starts with the complete frames `items` (with their
+type-minimality flags) and `rest` follows them. A frame counts as last when
+nothing follows it in `bs`. -/
+inductive PrefixParse : Bytes → List (Frame × Bool) → Bytes → Prop
+  | here {bs} : PrefixParse bs [] bs
+  | step {f m enc r items rest} :
+      FrameWire (r = []) f m enc → PrefixParse r items rest →
+      PrefixParse (enc ++ r) ((f, m) :: items) rest
+
+/-- `rest` does not start with any valid frame: an unknown type (12.4: type
+values outside 0x00..0x1e), a truncated type or field, a length that runs
+past the payload, or a NEW_CONNECTION_ID Length outside 1..20. -/
+def NoFrameAt (rest : Bytes) : Prop :=
+  rest ≠ [] ∧ ¬ ∃ f m enc r, rest = enc ++ r ∧ FrameWire (r = []) f m enc
+
+/-! ## Receiver state used by the section 19 rules -/
+
+/-- What a receiver knows when it checks a frame. Every field is something a
+rule of section 19 (or 12.4/12.5) refers to. -/
+structure RecvState where
+  /-- The receiver's role. -/
+  role : Role
+  /-- Locally initiated streams this endpoint has created (19.5, 19.8, 19.10:
+  "locally initiated stream that has not yet been created"). -/
+  localCreated : Nat → Prop
+  /-- Stream limits this endpoint advertised to the peer, by type (19.11). -/
+  peerStreamLimit : Dir → Nat
+  /-- Largest MAX_DATA value this endpoint sent (19.9). -/
+  maxDataSent : Nat
+  /-- Largest MAX_STREAM_DATA value sent, per stream (19.10). -/
+  maxStreamDataSent : Nat → Nat
+  /-- Largest received offset (offset plus length) per stream (19.10, 4.5). -/
+  highestRecv : Nat → Nat
+  /-- Sum of `highestRecv` over all streams: data counted toward MAX_DATA
+  (19.9: "The sum of the final sizes on all streams"). -/
+  connRecv : Nat
+  /-- Final size of each stream, once known (4.5, 20.1 FINAL_SIZE_ERROR). -/
+  finalSize : Nat → Option Nat
+  /-- This endpoint sends packets with a zero-length Destination Connection
+  ID (19.15). -/
+  sendsZeroLenDcid : Prop
+  /-- This endpoint provided a zero-length connection ID to the peer (19.16). -/
+  ownCidZeroLen : Prop
+  /-- Largest connection ID sequence number this endpoint sent to the peer
+  (19.16). -/
+  largestCidSeqSent : Nat
+  /-- NEW_CONNECTION_ID frames received so far: (sequence, CID, token)
+  (19.15). -/
+  peerCids : List (Nat × Bytes × Bytes)
+  /-- Largest Retire Prior To received (19.15). -/
+  largestRetirePriorTo : Nat
+  /-- Sequence numbers of the active connection IDs the peer issued to this
+  endpoint: issued (in the handshake as sequence 0, in preferred_address as
+  1, or in NEW_CONNECTION_ID) and not retired (5.1.1: "Connection IDs that
+  are issued and not retired are considered active"). No duplicates. -/
+  activePeerSeqs : List Nat
+  /-- Sequence numbers of the peer's connection IDs this endpoint has
+  retired (5.1.2). -/
+  retiredPeerSeqs : List Nat
+  /-- This endpoint's active_connection_id_limit transport parameter
+  (5.1.1). -/
+  activeCidLimit : Nat
+  /-- Connection IDs this endpoint has retired whose RETIRE_CONNECTION_ID
+  frames are not yet acknowledged (5.1.2). -/
+  pendingRetire : Nat
+  /-- The limit this endpoint chose for `pendingRetire` (5.1.2: it "SHOULD
+  allow for sending and tracking a number of RETIRE_CONNECTION_ID frames of
+  at least twice the value of the active_connection_id_limit"). -/
+  retireTrackLimit : Nat
+  /-- PATH_CHALLENGE data this endpoint sent (19.18). -/
+  challengesSent : List Bytes
+  /-- Packet numbers this endpoint sent, per packet number space (13.1,
+  19.3, 12.5). -/
+  sentPns : Space → Nat → Prop
+  /-- The 1-RTT key generation (RFC 9001 section 6: 0 for the first 1-RTT
+  keys, plus one per key update) each 1-RTT packet this endpoint sent was
+  protected with. -/
+  sentGen : Nat → Option Nat
+
+/-- The packet a frame arrived in. -/
+structure PacketCtx where
+  pt : PacketType
+  /-- Sequence number of the connection ID in the packet's Destination
+  Connection ID field, if known (19.16). -/
+  dcidSeq : Option Nat
+  /-- The 1-RTT key generation the packet was opened with (0 for other
+  packet types; RFC 9001 section 6). -/
+  keyGen : Nat
+
+/-- 19.15: the Retire Prior To in force after a NEW_CONNECTION_ID frame
+("A receiver MUST ignore any Retire Prior To fields that do not increase the
+largest received Retire Prior To value"). -/
+def retireBoundAfter (st : RecvState) (rpt : Nat) : Nat := max st.largestRetirePriorTo rpt
+
+/-- The active sequence numbers plus the one a NEW_CONNECTION_ID frame
+carries, when it is new (a repeat of a known sequence number adds nothing;
+19.15). -/
+def withNewSeq (st : RecvState) (seq : Nat) : List Nat :=
+  if seq ∈ st.activePeerSeqs ∨ seq ∈ st.retiredPeerSeqs then st.activePeerSeqs
+  else seq :: st.activePeerSeqs
+
+/-- 5.1.1, 5.1.2: the active connection IDs "after processing a
+NEW_CONNECTION_ID frame and adding and retiring active connection IDs":
+every sequence number below the Retire Prior To in force is retired. -/
+def activeAfterNcid (st : RecvState) (seq rpt : Nat) : List Nat :=
+  (withNewSeq st seq).filter fun s => decide (retireBoundAfter st rpt ≤ s)
+
+/-- 5.1.2, 19.15: the connection IDs a NEW_CONNECTION_ID frame forces this
+endpoint to retire. -/
+def retiredByNcid (st : RecvState) (seq rpt : Nat) : List Nat :=
+  (withNewSeq st seq).filter fun s => decide (s < retireBoundAfter st rpt)
+
+/-- How receiving a frame changes the state the rules read. -/
+def RecvState.advance (st : RecvState) : Frame → RecvState
+  | .stream s off data fin =>
+      let e := off + data.length
+      let old := st.highestRecv s
+      let new := max old e
+      { st with
+        highestRecv := fun x => if x = s then new else st.highestRecv x
+        connRecv := st.connRecv + (new - old)
+        finalSize := fun x => if x = s ∧ fin = true then some e else st.finalSize x }
+  | .resetStream s _ fs =>
+      let old := st.highestRecv s
+      let new := max old fs
+      { st with
+        highestRecv := fun x => if x = s then new else st.highestRecv x
+        connRecv := st.connRecv + (new - old)
+        finalSize := fun x => if x = s then some fs else st.finalSize x }
+  | .newConnectionId seq rpt cid tok =>
+      { st with
+        peerCids := st.peerCids ++ [(seq, cid, tok)]
+        -- 19.15: Retire Prior To values that do not increase it are ignored.
+        largestRetirePriorTo := retireBoundAfter st rpt
+        activePeerSeqs := activeAfterNcid st seq rpt
+        retiredPeerSeqs := st.retiredPeerSeqs ++ retiredByNcid st seq rpt
+        pendingRetire := st.pendingRetire + (retiredByNcid st seq rpt).length }
+  | _ => st
+
+/-- A peer-initiated stream at or above the advertised limit (19.11:
+"if a peer opens more streams than was permitted"; 20.1 STREAM_LIMIT_ERROR:
+"a frame for a stream identifier that exceeded its advertised stream
+limit"). -/
+def OverLimit (st : RecvState) (s : Nat) : Prop :=
+  streamInitiator s ≠ st.role ∧ streamIndex s ≥ st.peerStreamLimit (streamDir s)
+
+/-- A locally initiated stream not yet created. -/
+def LocalUncreated (st : RecvState) (s : Nat) : Prop :=
+  streamInitiator s = st.role ∧ ¬ st.localCreated s
+
+/-- Every receive-side error condition of a single frame, with its error
+code and whether the RFC requires it. -/
+inductive FrameViolation (ctx : PacketCtx) (st : RecvState) : Frame → TransportError → Req → Prop
+  /-- 12.4: "An endpoint MUST treat receipt of a frame in a packet type that
+  is not permitted as a connection error of type PROTOCOL_VIOLATION."
+  17.2.4 states the same for Handshake packets. (12.5 lists ACK, CRYPTO,
+  HANDSHAKE_DONE, NEW_TOKEN, PATH_RESPONSE as a MAY for 0-RTT; for those the
+  Table 3 MUST of 12.4 already applies.) -/
+  | notPermitted {f} : ¬ f.PermittedIn ctx.pt → FrameViolation ctx st f .protocolViolation .must
+  /-- 12.5: RETIRE_CONNECTION_ID cannot be sent in 0-RTT; "A server MAY treat
+  receipt of these frames in 0-RTT packets as a connection error of type
+  PROTOCOL_VIOLATION." -/
+  | retireIn0Rtt {seq} : ctx.pt = .zeroRtt →
+      FrameViolation ctx st (.retireConnectionId seq) .protocolViolation .may
+  /-- 19.3.1: a negative computed packet number. -/
+  | ackNegative {l d fr rs ecn} : AckNegative l fr rs →
+      FrameViolation ctx st (.ack l d fr rs ecn) .frameEncodingError .must
+  /-- 13.1: "An endpoint SHOULD treat receipt of an acknowledgment for a
+  packet it did not send as a connection error of type PROTOCOL_VIOLATION".
+  An ACK acknowledges packets of the space it arrives in (12.5, 19.3), so a
+  packet number sent only in another space counts as not sent. -/
+  | ackUnsent {l d fr rs ecn pn} : AckAcknowledges l fr rs pn → ¬ st.sentPns ctx.pt.space pn →
+      FrameViolation ctx st (.ack l d fr rs ecn) .protocolViolation .may
+  /-- RFC 9001 6.2: "An endpoint that receives an acknowledgment that is
+  carried in a packet protected with old keys where any acknowledged packet
+  was protected with newer keys MAY treat that as a connection error of type
+  KEY_UPDATE_ERROR." -/
+  | ackFromOldKeys {l d fr rs ecn pn g} : ctx.pt = .oneRtt → AckAcknowledges l fr rs pn →
+      st.sentGen pn = some g → g > ctx.keyGen →
+      FrameViolation ctx st (.ack l d fr rs ecn) .keyUpdateError .may
+  /-- 19.4: RESET_STREAM for a send-only stream. -/
+  | resetSendOnly {s e fs} : SendOnly st.role s →
+      FrameViolation ctx st (.resetStream s e fs) .streamStateError .must
+  /-- 19.5: STOP_SENDING for a locally initiated stream not yet created. -/
+  | stopUncreated {s e} : LocalUncreated st s →
+      FrameViolation ctx st (.stopSending s e) .streamStateError .must
+  /-- 19.5: STOP_SENDING for a receive-only stream. -/
+  | stopRecvOnly {s e} : RecvOnly st.role s →
+      FrameViolation ctx st (.stopSending s e) .streamStateError .must
+  /-- 19.6: offset plus length above 2^62-1: FRAME_ENCODING_ERROR or
+  CRYPTO_BUFFER_EXCEEDED. -/
+  | cryptoTooFarFE {off data} : off + data.length > varintMax →
+      FrameViolation ctx st (.crypto off data) .frameEncodingError .must
+  | cryptoTooFarCB {off data} : off + data.length > varintMax →
+      FrameViolation ctx st (.crypto off data) .cryptoBufferExceeded .must
+  /-- 19.7: "A client MUST treat receipt of a NEW_TOKEN frame with an empty
+  Token field as a connection error of type FRAME_ENCODING_ERROR." -/
+  | newTokenEmpty : st.role = .client →
+      FrameViolation ctx st (.newToken []) .frameEncodingError .must
+  /-- 19.7: "A server MUST treat receipt of a NEW_TOKEN frame as a connection
+  error of type PROTOCOL_VIOLATION." -/
+  | newTokenAtServer {tok} : st.role = .server →
+      FrameViolation ctx st (.newToken tok) .protocolViolation .must
+  /-- 19.8: STREAM for a locally initiated stream not yet created. -/
+  | streamUncreated {s off data fin} : LocalUncreated st s →
+      FrameViolation ctx st (.stream s off data fin) .streamStateError .must
+  /-- 19.8: STREAM for a send-only stream. -/
+  | streamSendOnly {s off data fin} : SendOnly st.role s →
+      FrameViolation ctx st (.stream s off data fin) .streamStateError .must
+  /-- 19.8: offset plus length above 2^62-1: FRAME_ENCODING_ERROR or
+  FLOW_CONTROL_ERROR. -/
+  | streamTooFarFE {s off data fin} : off + data.length > varintMax →
+      FrameViolation ctx st (.stream s off data fin) .frameEncodingError .must
+  | streamTooFarFC {s off data fin} : off + data.length > varintMax →
+      FrameViolation ctx st (.stream s off data fin) .flowControlError .must
+  /-- 19.10: more data on a stream than the largest MAX_STREAM_DATA sent. -/
+  | streamOverStreamLimit {s off data fin} : off + data.length > st.maxStreamDataSent s →
+      FrameViolation ctx st (.stream s off data fin) .flowControlError .must
+  /-- 19.10 with 4.5 (the final size is the data a RESET_STREAM accounts
+  for): a final size above the stream limit. -/
+  | resetOverStreamLimit {s e fs} : fs > st.maxStreamDataSent s →
+      FrameViolation ctx st (.resetStream s e fs) .flowControlError .must
+  /-- 19.9: more data on the connection than the largest MAX_DATA sent. -/
+  | streamOverConnLimit {s off data fin} :
+      (st.advance (.stream s off data fin)).connRecv > st.maxDataSent →
+      FrameViolation ctx st (.stream s off data fin) .flowControlError .must
+  | resetOverConnLimit {s e fs} :
+      (st.advance (.resetStream s e fs)).connRecv > st.maxDataSent →
+      FrameViolation ctx st (.resetStream s e fs) .flowControlError .must
+  /-- 4.5 and 20.1 FINAL_SIZE_ERROR (1): data beyond a known final size
+  (SHOULD). -/
+  | streamBeyondFinal {s off data fin F} : st.finalSize s = some F → off + data.length > F →
+      FrameViolation ctx st (.stream s off data fin) .finalSizeError .may
+  /-- 20.1 FINAL_SIZE_ERROR (2): a final size below the data already received
+  (SHOULD, 4.5). -/
+  | streamFinalBelow {s off data} : off + data.length < st.highestRecv s →
+      FrameViolation ctx st (.stream s off data true) .finalSizeError .may
+  | resetFinalBelow {s e fs} : fs < st.highestRecv s →
+      FrameViolation ctx st (.resetStream s e fs) .finalSizeError .may
+  /-- 20.1 FINAL_SIZE_ERROR (3): a final size different from the one known
+  (SHOULD, 4.5). -/
+  | streamFinalChanged {s off data F} : st.finalSize s = some F → off + data.length ≠ F →
+      FrameViolation ctx st (.stream s off data true) .finalSizeError .may
+  | resetFinalChanged {s e fs F} : st.finalSize s = some F → fs ≠ F →
+      FrameViolation ctx st (.resetStream s e fs) .finalSizeError .may
+  /-- 19.10: MAX_STREAM_DATA for a locally initiated stream not yet created. -/
+  | msdUncreated {s n} : LocalUncreated st s →
+      FrameViolation ctx st (.maxStreamData s n) .streamStateError .must
+  /-- 19.10: MAX_STREAM_DATA for a receive-only stream. -/
+  | msdRecvOnly {s n} : RecvOnly st.role s →
+      FrameViolation ctx st (.maxStreamData s n) .streamStateError .must
+  /-- 19.11: Maximum Streams above 2^60. -/
+  | maxStreamsTooBig {d n} : n > 2 ^ 60 →
+      FrameViolation ctx st (.maxStreams d n) .frameEncodingError .must
+  /-- 19.11, 20.1: a frame for a peer stream beyond the advertised limit. -/
+  | overStreamLimit {f s} : f.streamId? = some s → OverLimit st s →
+      FrameViolation ctx st f .streamLimitError .must
+  /-- 19.13: STREAM_DATA_BLOCKED for a send-only stream. -/
+  | sdbSendOnly {s n} : SendOnly st.role s →
+      FrameViolation ctx st (.streamDataBlocked s n) .streamStateError .must
+  /-- 19.14: Maximum Streams above 2^60: STREAM_LIMIT_ERROR or
+  FRAME_ENCODING_ERROR. -/
+  | streamsBlockedTooBigSL {d n} : n > 2 ^ 60 →
+      FrameViolation ctx st (.streamsBlocked d n) .streamLimitError .must
+  | streamsBlockedTooBigFE {d n} : n > 2 ^ 60 →
+      FrameViolation ctx st (.streamsBlocked d n) .frameEncodingError .must
+  /-- 19.15: Retire Prior To greater than Sequence Number. -/
+  | ncidRetireAboveSeq {seq rpt cid tok} : rpt > seq →
+      FrameViolation ctx st (.newConnectionId seq rpt cid tok) .frameEncodingError .must
+  /-- 19.15: received while this endpoint sends zero-length DCIDs. -/
+  | ncidZeroLen {seq rpt cid tok} : st.sendsZeroLenDcid →
+      FrameViolation ctx st (.newConnectionId seq rpt cid tok) .protocolViolation .must
+  /-- 19.15: a previously issued CID with a different token or sequence
+  number, or a sequence number reused for a different CID (MAY). An exact
+  repeat is not a violation ("MUST NOT be treated as a connection error"). -/
+  | ncidConflict {seq rpt cid tok} :
+      (∃ p ∈ st.peerCids, (p.2.1 = cid ∧ (p.2.2 ≠ tok ∨ p.1 ≠ seq)) ∨ (p.1 = seq ∧ p.2.1 ≠ cid)) →
+      FrameViolation ctx st (.newConnectionId seq rpt cid tok) .protocolViolation .may
+  /-- 5.1.1: "After processing a NEW_CONNECTION_ID frame and adding and
+  retiring active connection IDs, if the number of active connection IDs
+  exceeds the value advertised in its active_connection_id_limit transport
+  parameter, an endpoint MUST close the connection with an error of type
+  CONNECTION_ID_LIMIT_ERROR." -/
+  | ncidOverLimit {seq rpt cid tok} : (activeAfterNcid st seq rpt).length > st.activeCidLimit →
+      FrameViolation ctx st (.newConnectionId seq rpt cid tok) .connectionIdLimitError .must
+  /-- 5.1.2: an endpoint "MAY choose to treat having connection IDs in need
+  of retirement that exceed this limit as a connection error of type
+  CONNECTION_ID_LIMIT_ERROR". -/
+  | ncidRetireBacklog {seq rpt cid tok} :
+      st.pendingRetire + (retiredByNcid st seq rpt).length > st.retireTrackLimit →
+      FrameViolation ctx st (.newConnectionId seq rpt cid tok) .connectionIdLimitError .may
+  /-- 19.16: a sequence number greater than any sent to the peer. -/
+  | retireUnsent {seq} : seq > st.largestCidSeqSent →
+      FrameViolation ctx st (.retireConnectionId seq) .protocolViolation .must
+  /-- 19.16: refers to the packet's own Destination Connection ID (MAY). -/
+  | retireOwnDcid {seq} : ctx.dcidSeq = some seq →
+      FrameViolation ctx st (.retireConnectionId seq) .protocolViolation .may
+  /-- 19.16: received by an endpoint that provided a zero-length CID. -/
+  | retireZeroLen {seq} : st.ownCidZeroLen →
+      FrameViolation ctx st (.retireConnectionId seq) .protocolViolation .must
+  /-- 19.18: PATH_RESPONSE matching no PATH_CHALLENGE sent (MAY). -/
+  | pathResponseUnmatched {d} : d ∉ st.challengesSent →
+      FrameViolation ctx st (.pathResponse d) .protocolViolation .may
+  /-- 19.20: "A server MUST treat receipt of a HANDSHAKE_DONE frame as a
+  connection error of type PROTOCOL_VIOLATION." -/
+  | handshakeDoneAtServer : st.role = .server →
+      FrameViolation ctx st .handshakeDone .protocolViolation .must
+
+/-- Violations across the frames of a payload, each frame checked in the
+state left by the frames before it. -/
+inductive ItemsViolation (ctx : PacketCtx) : RecvState → List (Frame × Bool) → TransportError → Req → Prop
+  | head {st f m rest e r} : FrameViolation ctx st f e r → ItemsViolation ctx st ((f, m) :: rest) e r
+  /-- 12.4: "An endpoint MAY treat the receipt of a frame type that uses a
+  longer encoding than necessary as a connection error of type
+  PROTOCOL_VIOLATION." -/
+  | longType {st f rest} : ItemsViolation ctx st ((f, false) :: rest) .protocolViolation .may
+  | tail {st f m rest e r} : ItemsViolation ctx (st.advance f) rest e r →
+      ItemsViolation ctx st ((f, m) :: rest) e r
+
+/-- Errors a receiver may raise for the decrypted payload `bs`. -/
+def PayloadErrorAllowed (ctx : PacketCtx) (st : RecvState) (bs : Bytes) (e : TransportError) : Prop :=
+  -- 12.4: "An endpoint MUST treat receipt of a packet containing no frames as
+  -- a connection error of type PROTOCOL_VIOLATION."
+  (bs = [] ∧ e = .protocolViolation) ∨
+  ∃ items rest, PrefixParse bs items rest ∧
+    (ItemsViolation ctx st items e .must ∨ ItemsViolation ctx st items e .may ∨
+      -- 12.4 (unknown type) and 20.1 ("badly formatted"): FRAME_ENCODING_ERROR.
+      (NoFrameAt rest ∧ e = .frameEncodingError))
+
+/-- The receiver may accept payload `bs` as the frames `fs` exactly when the
+whole payload parses into at least one frame and no MUST rule is violated. -/
+def PayloadAcceptAllowed (ctx : PacketCtx) (st : RecvState) (bs : Bytes) (fs : List Frame) : Prop :=
+  bs ≠ [] ∧ ∃ items, PrefixParse bs items [] ∧ fs = items.map Prod.fst ∧
+    ∀ e, ¬ ItemsViolation ctx st items e .must
+
+/-- What a receiver must do in response to frames it accepted (no error is
+involved). -/
+inductive ResponseDue (st : RecvState) : Frame → Frame → Prop
+  /-- 19.17: "The recipient of this frame MUST generate a PATH_RESPONSE frame
+  containing the same Data value." -/
+  | pathResponse {d} : ResponseDue st (.pathChallenge d) (.pathResponse d)
+  /-- 19.15: "An endpoint that receives a NEW_CONNECTION_ID frame with a
+  sequence number smaller than the Retire Prior To field of a previously
+  received NEW_CONNECTION_ID frame MUST send a corresponding
+  RETIRE_CONNECTION_ID frame that retires the newly received connection ID,
+  unless it has already done so for that sequence number." -/
+  | retire {seq rpt cid tok} : seq < st.largestRetirePriorTo → seq ∉ st.retiredPeerSeqs →
+      ResponseDue st (.newConnectionId seq rpt cid tok) (.retireConnectionId seq)
+  /-- 5.1.2: "Upon receipt of an increased Retire Prior To field, the peer
+  MUST stop using the corresponding connection IDs and retire them with
+  RETIRE_CONNECTION_ID frames": every active connection ID below the new
+  value. -/
+  | retirePrior {seq rpt cid tok s} : rpt > st.largestRetirePriorTo →
+      s ∈ st.activePeerSeqs → s < rpt →
+      ResponseDue st (.newConnectionId seq rpt cid tok) (.retireConnectionId s)
+
+/-- 19.11: "MAX_STREAMS frames that do not increase the stream limit MUST be
+ignored": the limit after a MAX_STREAMS frame. -/
+def peerLimitAfter (current received : Nat) : Nat := max current received
+
+/-! ## Sender rules for frames -/
+
+/-- What a sender knows when it writes a frame. -/
+structure SendCtx where
+  role : Role
+  pt : PacketType
+  /-- 19.20: the server has completed the handshake. -/
+  handshakeComplete : Prop
+  /-- 19.15: this endpoint requires the peer to send zero-length DCIDs. -/
+  requiresZeroLenDcid : Prop
+  /-- 19.16: the peer provided a zero-length connection ID. -/
+  peerCidZeroLen : Prop
+  /-- Sequence number of the DCID of the packet being built (19.16). -/
+  packetDcidSeq : Option Nat
+  /-- Stream limits the peer advertised (19.11). -/
+  peerStreamLimit : Dir → Nat
+  /-- Largest MAX_DATA from the peer (19.9). -/
+  peerMaxData : Nat
+  /-- Largest MAX_STREAM_DATA from the peer, per stream (19.10). -/
+  peerMaxStreamData : Nat → Nat
+  /-- Peer-initiated streams whose receiving part this endpoint has created
+  (3.2: on the first STREAM, STREAM_DATA_BLOCKED or RESET_STREAM frame for
+  it, or MAX_STREAM_DATA or STOP_SENDING for a bidirectional one; 2.1: using
+  a stream ID opens every lower-numbered stream of that type). Only these
+  exist on the peer's side (3.1: the sending part of a peer-initiated
+  bidirectional stream starts when the receiving part is created). -/
+  peerStreamOpened : Nat → Prop
+  /-- The peer's active_connection_id_limit transport parameter (5.1.1). -/
+  peerActiveCidLimit : Nat
+  /-- Packet numbers this endpoint received and fully processed, per packet
+  number space (13.1: "A packet MUST NOT be acknowledged until packet
+  protection has been successfully removed and all frames contained in the
+  packet have been processed"). -/
+  received : Space → Nat → Prop
+  /-- Largest sequence number among the connection IDs the peer issued to
+  this endpoint (19.16). -/
+  largestPeerCidSeq : Nat
+
+/-- Sender-side state the rules read and frames change. -/
+structure SendState where
+  /-- Per stream: one higher than the largest byte offset sent (4.5). -/
+  sentHighest : Nat → Nat
+  /-- Sum of `sentHighest` over all streams (19.9). -/
+  connSent : Nat
+  /-- Per stream: the final size this endpoint sent (a STREAM frame with
+  FIN, or a RESET_STREAM), once sent (4.5). -/
+  finalSent : Nat → Option Nat
+  /-- Connection IDs this endpoint issued: (sequence, CID, token), the
+  handshake one (sequence 0) and the preferred_address one (1) included. -/
+  cidsIssued : List (Nat × Bytes × Bytes)
+  /-- Largest sequence number issued (5.1.1). -/
+  lastCidSeq : Nat
+  /-- Sequence numbers of issued connection IDs that are still active at
+  the peer: not retired by a RETIRE_CONNECTION_ID from the peer and not
+  below a Retire Prior To this endpoint sent (5.1.1, 5.1.2). -/
+  ownActiveSeqs : List Nat
+  /-- Largest Retire Prior To this endpoint sent (19.15). -/
+  rptSent : Nat
+
+/-- 5.1.1, 5.1.2: the connection IDs active at the peer after it processes
+NEW_CONNECTION_ID `seq`, `rpt` from this endpoint. -/
+def ownActiveAfter (ss : SendState) (seq rpt : Nat) : List Nat :=
+  let w := if seq ∈ ss.cidsIssued.map Prod.fst then ss.ownActiveSeqs else seq :: ss.ownActiveSeqs
+  w.filter fun s => decide (max ss.rptSent rpt ≤ s)
+
+def SendState.advance (ss : SendState) : Frame → SendState
+  | .stream s off data fin =>
+      let old := ss.sentHighest s
+      let new := max old (off + data.length)
+      { ss with
+        sentHighest := fun x => if x = s then new else ss.sentHighest x
+        connSent := ss.connSent + (new - old)
+        finalSent := fun x => if x = s ∧ fin = true then some (off + data.length) else ss.finalSent x }
+  | .resetStream s _ fs =>
+      let old := ss.sentHighest s
+      let new := max old fs
+      { ss with
+        sentHighest := fun x => if x = s then new else ss.sentHighest x
+        connSent := ss.connSent + (new - old)
+        finalSent := fun x => if x = s then some fs else ss.finalSent x }
+  | .newConnectionId seq rpt cid tok =>
+      { ss with
+        cidsIssued :=
+          if seq ∈ ss.cidsIssued.map Prod.fst then ss.cidsIssued else ss.cidsIssued ++ [(seq, cid, tok)]
+        lastCidSeq := max ss.lastCidSeq seq
+        ownActiveSeqs := ownActiveAfter ss seq rpt
+        rptSent := max ss.rptSent rpt }
+  | _ => ss
+
+/-- Frames that act on this endpoint's sending part of a stream (19.4, 19.8,
+19.13): the receiver closes with STREAM_STATE_ERROR when the stream is
+send-only for it, that is receive-only for the sender. -/
+def Frame.UsesSendPart : Frame → Prop
+  | .stream .. | .resetStream .. | .streamDataBlocked .. => True
+  | _ => False
+
+/-- Frames that act on this endpoint's receiving part of a stream (19.5,
+19.10): the receiver closes when the stream is receive-only for it, that is
+send-only for the sender. -/
+def Frame.UsesRecvPart : Frame → Prop
+  | .stopSending .. | .maxStreamData .. => True
+  | _ => False
+
+/-- Every MUST / MUST NOT on sending a single frame. A sender must never
+send a frame its receiver is required (MUST) to close on, so each receive
+MUST of `FrameViolation` that depends on the sender's choice has a sender
+rule here. -/
+def FrameSendOk (c : SendCtx) (ss : SendState) (f : Frame) : Prop :=
+  -- 12.4, 12.5, 17.2.2, 17.2.4: only frames permitted in the packet type.
+  f.PermittedIn c.pt ∧
+  (∀ s, f.streamId? = some s →
+    -- 19.11: "An endpoint MUST NOT open more streams than permitted"; any
+    -- frame naming a stream opens it at the peer (3.2), and the peer closes
+    -- with STREAM_LIMIT_ERROR on any frame for a stream over the limit.
+    (streamInitiator s = c.role → streamIndex s < c.peerStreamLimit (streamDir s)) ∧
+    -- 3.1, 3.2 with 19.5, 19.8, 19.10: no frame for a peer-initiated stream
+    -- the peer has not created.
+    (streamInitiator s ≠ c.role → c.peerStreamOpened s) ∧
+    -- 19.4, 19.8, 19.13: no STREAM, RESET_STREAM or STREAM_DATA_BLOCKED on
+    -- a stream this endpoint cannot send on.
+    (f.UsesSendPart → ¬ RecvOnly c.role s) ∧
+    -- 19.5, 19.10: no STOP_SENDING or MAX_STREAM_DATA on a stream this
+    -- endpoint cannot receive on.
+    (f.UsesRecvPart → ¬ SendOnly c.role s)) ∧
+  match f with
+  | .ack l _ fr rs _ =>
+      ¬ AckNegative l fr rs ∧
+      -- 12.5 and 19.3: an ACK frame only acknowledges packet numbers of the
+      -- space of its packet; 13.1: only packets received and processed.
+      (∀ pn, AckAcknowledges l fr rs pn → c.received c.pt.space pn)
+  | .crypto off data => off + data.length ≤ varintMax
+  -- 19.7: only servers send NEW_TOKEN; "The token MUST NOT be empty."
+  | .newToken tok => c.role = .server ∧ tok ≠ []
+  | .stream s off data fin =>
+      off + data.length ≤ varintMax ∧
+      -- 19.10: data MUST NOT exceed the largest MAX_STREAM_DATA advertised.
+      off + data.length ≤ c.peerMaxStreamData s ∧
+      -- 19.9: total data MUST NOT exceed the MAX_DATA advertised.
+      (ss.advance f).connSent ≤ c.peerMaxData ∧
+      -- 4.5: "An endpoint MUST NOT send data on a stream at or beyond the
+      -- final size"; "Once a final size for a stream is known, it cannot
+      -- change".
+      (∀ F, ss.finalSent s = some F → off + data.length ≤ F ∧ (fin = true → off + data.length = F)) ∧
+      -- 4.5: the final size is one higher than the largest offset sent.
+      (fin = true → ss.sentHighest s ≤ off + data.length)
+  | .resetStream s _ fs =>
+      fs ≤ c.peerMaxStreamData s ∧ (ss.advance f).connSent ≤ c.peerMaxData ∧
+      -- 4.5: the Final Size is the final size of the stream: one higher
+      -- than the largest offset sent (zero if none), and it cannot change.
+      fs = ss.sentHighest s ∧
+      (∀ F, ss.finalSent s = some F → fs = F)
+  -- 19.11, 19.14: the count cannot exceed 2^60.
+  | .maxStreams _ n => n ≤ 2 ^ 60
+  | .streamsBlocked _ n => n ≤ 2 ^ 60
+  | .newConnectionId seq rpt cid tok =>
+      -- 19.15: Retire Prior To MUST be at most the Sequence Number; not sent
+      -- while requiring zero-length DCIDs.
+      rpt ≤ seq ∧ ¬ c.requiresZeroLenDcid ∧
+      -- 5.1.1: "The sequence number on each newly issued connection ID MUST
+      -- increase by 1"; 5.1: "the same connection ID MUST NOT be issued more
+      -- than once". Otherwise the frame repeats one already issued (19.15:
+      -- the same frame may be received several times).
+      ((seq = ss.lastCidSeq + 1 ∧ cid ∉ ss.cidsIssued.map (fun x => x.2.1)) ∨
+        (seq, cid, tok) ∈ ss.cidsIssued) ∧
+      -- 5.1.1: "An endpoint MUST NOT provide more connection IDs than the
+      -- peer's limit", unless Retire Prior To retires the excess.
+      (ownActiveAfter ss seq rpt).length ≤ c.peerActiveCidLimit
+  | .retireConnectionId seq =>
+      -- 19.16: not if the peer gave a zero-length CID; MUST NOT refer to the
+      -- packet's own DCID; the peer closes on a sequence number "greater
+      -- than any previously sent to the peer".
+      ¬ c.peerCidZeroLen ∧ c.packetDcidSeq ≠ some seq ∧ seq ≤ c.largestPeerCidSeq
+  -- 19.20: only the server, and not before the handshake completes.
+  | .handshakeDone => c.role = .server ∧ c.handshakeComplete
+  | _ => True
+
+/-- Frames a sender may put in one packet, checked in order. -/
+inductive FramesSendOk (c : SendCtx) : SendState → List Frame → Prop
+  | nil {ss} : FramesSendOk c ss []
+  | cons {ss f fs} : FrameSendOk c ss f → FramesSendOk c (ss.advance f) fs →
+      FramesSendOk c ss (f :: fs)
+
+/-- The encoding of a frame sequence, as a sender writes it. -/
+inductive FramesEnc : List Frame → Bytes → Prop
+  | nil : FramesEnc [] []
+  | cons {f fs enc rest} : FrameEnc (fs = []) f enc → FramesEnc fs rest →
+      FramesEnc (f :: fs) (enc ++ rest)
+
+/-- A valid plaintext payload from a sender: 12.4 "MUST contain at least one
+frame", every frame allowed, types in their shortest encoding. -/
+def PayloadSendOk (c : SendCtx) (ss : SendState) (fs : List Frame) (bs : Bytes) : Prop :=
+  fs ≠ [] ∧ FramesSendOk c ss fs ∧ FramesEnc fs bs
+
+/-! ## Versions (RFC 9000 17.2, RFC 9369 3.1, 3.2) -/
+
+inductive Version | v1 | v2
+  deriving DecidableEq, Repr
+
+/-- RFC 9000 (version 1 is 0x00000001); RFC 9369 3.1: 0x6b3343cf. -/
+def Version.wire : Version → Nat
+  | .v1 => 0x00000001
+  | .v2 => 0x6b3343cf
+
+def Version.ofWire? (n : Nat) : Option Version :=
+  if n = 0x00000001 then some .v1 else if n = 0x6b3343cf then some .v2 else none
+
+inductive LongType | initial | zeroRtt | handshake | retry
+  deriving DecidableEq, Repr
+
+/-- RFC 9000 17.2 Table 5 (version 1) and RFC 9369 3.2 (version 2): the Long
+Packet Type bits. -/
+def LongType.bits : Version → LongType → Nat
+  | .v1, .initial => 0 | .v1, .zeroRtt => 1 | .v1, .handshake => 2 | .v1, .retry => 3
+  | .v2, .initial => 1 | .v2, .zeroRtt => 2 | .v2, .handshake => 3 | .v2, .retry => 0
+
+/-- The long packet type a pair of type bits names in a version. -/
+def LongType.ofBits : Version → Nat → LongType
+  | .v1, 0 => .initial | .v1, 1 => .zeroRtt | .v1, 2 => .handshake | .v1, _ => .retry
+  | .v2, 1 => .initial | .v2, 2 => .zeroRtt | .v2, 3 => .handshake | .v2, _ => .retry
+
+/-! ## Packets (RFC 9000 section 17)
+
+`Packet` is a packet with header protection removed: the first byte's
+protected bits and the Packet Number are in the clear. The payload is the
+protected (encrypted) Packet Payload; its plaintext is a frame sequence. -/
+
+inductive Packet
+  /-- 17.2.1. `unused` is the 7 bits after Header Form (any value; clients
+  MUST ignore it). -/
+  | versionNegotiation (unused : Nat) (dcid scid : Bytes) (versions : List Nat)
+  /-- 17.2.2. -/
+  | initial (v : Version) (reserved : Nat) (dcid scid token : Bytes) (pnLen pn : Nat) (payload : Bytes)
+  /-- 17.2.3. -/
+  | zeroRtt (v : Version) (reserved : Nat) (dcid scid : Bytes) (pnLen pn : Nat) (payload : Bytes)
+  /-- 17.2.4. -/
+  | handshake (v : Version) (reserved : Nat) (dcid scid : Bytes) (pnLen pn : Nat) (payload : Bytes)
+  /-- 17.2.5. `unused` is the low 4 bits (any value; clients MUST ignore). -/
+  | retry (v : Version) (unused : Nat) (dcid scid token tag : Bytes)
+  /-- 17.3.1. -/
+  | oneRtt (spin : Bool) (reserved : Nat) (keyPhase : Bool) (dcid : Bytes) (pnLen pn : Nat) (payload : Bytes)
+  deriving DecidableEq, Repr
+
+def Packet.packetType? : Packet → Option PacketType
+  | .initial .. => some .initial
+  | .zeroRtt .. => some .zeroRtt
+  | .handshake .. => some .handshake
+  | .oneRtt .. => some .oneRtt
+  | _ => none
+
+def Packet.dcid : Packet → Bytes
+  | .versionNegotiation _ d _ _ | .initial _ _ d _ _ _ _ _ | .zeroRtt _ _ d _ _ _ _
+  | .handshake _ _ d _ _ _ _ | .retry _ _ d _ _ _ | .oneRtt _ _ _ d _ _ _ => d
+
+def Packet.reserved? : Packet → Option Nat
+  | .initial _ r .. | .zeroRtt _ r .. | .handshake _ r .. | .oneRtt _ r .. => some r
+  | _ => none
+
+/-- The fields shared by long header packets with a packet number:
+17.2 byte 0 is Header Form 1, Fixed Bit 1, type bits, Reserved Bits (0x0c),
+Packet Number Length minus one (0x03); then Version, DCID Len, DCID,
+SCID Len, SCID, the type-specific fields, Length, Packet Number, Payload.
+`pnOff` is the offset of the Packet Number field. -/
+def LongPnImage (v : Version) (t : LongType) (reserved : Nat) (dcid scid typeSpecific : Bytes)
+    (pnLen pn : Nat) (payload : Bytes) (bs : Bytes) (pnOff : Nat) : Prop :=
+  reserved < 4 ∧ 1 ≤ pnLen ∧ pnLen ≤ 4 ∧ pn < 2 ^ (8 * pnLen) ∧
+  -- 17.2: "In QUIC version 1, this value MUST NOT exceed 20 bytes" (RFC 9369
+  -- 3: version 2 implements version 1 except for listed differences).
+  dcid.length ≤ 20 ∧ scid.length ≤ 20 ∧
+  -- Figures 15-17: Packet Payload (8..), at least one byte.
+  1 ≤ payload.length ∧
+  ∃ lenEnc,
+    -- 17.2: Length covers the Packet Number and Payload fields.
+    VarintEnc (pnLen + payload.length) lenEnc ∧
+    let hdr : Bytes :=
+      [UInt8.ofNat (0xC0 + 16 * t.bits v + 4 * reserved + (pnLen - 1))] ++
+      beBytes 4 v.wire ++ [UInt8.ofNat dcid.length] ++ dcid ++
+      [UInt8.ofNat scid.length] ++ scid ++ typeSpecific ++ lenEnc
+    pnOff = hdr.length ∧ bs = hdr ++ beBytes pnLen pn ++ payload
+
+/-- `bs` is the header-unprotected image of packet `p`, and `pnOff` is the
+offset of its Packet Number field (0 for packets without one). `cidLen` is
+the receiver's connection ID length, which a short header does not carry
+(17.3.1; 5.4.2 "pn_offset = 1 + len(connection_id)"). -/
+def PacketImage (cidLen : Nat) : Packet → Bytes → Nat → Prop
+  | .versionNegotiation unused dcid scid versions, bs, pnOff =>
+      -- 17.2.1: Version 0, CID lengths are 8 bits (0..2040 bits), then a list
+      -- of 32-bit versions.
+      unused < 128 ∧ dcid.length ≤ 255 ∧ scid.length ≤ 255 ∧
+      (∀ x ∈ versions, x < 2 ^ 32) ∧ pnOff = 0 ∧
+      bs = [UInt8.ofNat (0x80 + unused)] ++ beBytes 4 0 ++ [UInt8.ofNat dcid.length] ++ dcid ++
+        [UInt8.ofNat scid.length] ++ scid ++ versions.flatMap (beBytes 4)
+  | .initial v r dcid scid token pnLen pn payload, bs, pnOff =>
+      -- 17.2.2: Token Length (i), Token.
+      ∃ tl, VarintEnc token.length tl ∧
+        LongPnImage v .initial r dcid scid (tl ++ token) pnLen pn payload bs pnOff
+  | .zeroRtt v r dcid scid pnLen pn payload, bs, pnOff =>
+      LongPnImage v .zeroRtt r dcid scid [] pnLen pn payload bs pnOff
+  | .handshake v r dcid scid pnLen pn payload, bs, pnOff =>
+      LongPnImage v .handshake r dcid scid [] pnLen pn payload bs pnOff
+  | .retry v unused dcid scid token tag, bs, pnOff =>
+      -- 17.2.5: Unused (4), Retry Token (..), Retry Integrity Tag (128).
+      unused < 16 ∧ dcid.length ≤ 20 ∧ scid.length ≤ 20 ∧ tag.length = 16 ∧ pnOff = 0 ∧
+      bs = [UInt8.ofNat (0xC0 + 16 * LongType.bits v .retry + unused)] ++ beBytes 4 v.wire ++
+        [UInt8.ofNat dcid.length] ++ dcid ++ [UInt8.ofNat scid.length] ++ scid ++ token ++ tag
+  | .oneRtt spin r kp dcid pnLen pn payload, bs, pnOff =>
+      -- 17.3.1: Header Form 0, Fixed Bit 1, Spin (0x20), Reserved (0x18),
+      -- Key Phase (0x04), Packet Number Length (0x03), DCID, PN, Payload.
+      r < 4 ∧ 1 ≤ pnLen ∧ pnLen ≤ 4 ∧ pn < 2 ^ (8 * pnLen) ∧ dcid.length = cidLen ∧
+      1 ≤ payload.length ∧ pnOff = 1 + dcid.length ∧
+      bs = [UInt8.ofNat (0x40 + 0x20 * spin.toNat + 8 * r + 4 * kp.toNat + (pnLen - 1))] ++
+        dcid ++ beBytes pnLen pn ++ payload
+
+/-! ### What a receiver decodes from a long or short header -/
+
+/-- First-byte facts visible before header protection is removed. -/
+def byte0 (bs : Bytes) : Nat := (bs.headD 0).toNat
+
+def IsLong (bs : Bytes) : Prop := byte0 bs / 128 = 1
+
+def FixedBit (bs : Bytes) : Prop := (byte0 bs / 64) % 2 = 1
+
+/-- The Version field of a long header packet. -/
+def longVersion (bs : Bytes) : Nat := beNat ((bs.drop 1).take 4)
+
+/-- A long header (version-independent part, RFC 9000 17.2 and 17.2.1):
+`bs = b0 :: version(4) ++ [dl] ++ dcid ++ [sl] ++ scid ++ rest`. -/
+def LongPrefix (bs : Bytes) (ver : Nat) (dcid scid rest : Bytes) : Prop :=
+  ∃ b0, bs = [b0] ++ beBytes 4 ver ++ [UInt8.ofNat dcid.length] ++ dcid ++
+    [UInt8.ofNat scid.length] ++ scid ++ rest ∧ dcid.length ≤ 255 ∧ scid.length ≤ 255 ∧ ver < 2 ^ 32
+
+/-! ### Coalescing (RFC 9000 12.2) -/
+
+/-- `pkt` is the first QUIC packet of datagram bytes `bs` and `rest` follows
+it. Only Initial, 0-RTT and Handshake packets have a Length field and can be
+followed by more packets; a short header packet, a Version Negotiation or
+Retry packet, or a long header of a version this spec does not know, runs to
+the end of the datagram (12.2). These fields are readable before header
+protection is removed: header protection covers only the low bits of byte 0
+and the Packet Number (RFC 9001 5.4). -/
+def FirstPacket (bs pkt rest : Bytes) : Prop :=
+  (¬ IsLong bs ∧ pkt = bs ∧ rest = []) ∨
+  (IsLong bs ∧
+    ((Version.ofWire? (longVersion bs) = none ∨
+        (∃ v, Version.ofWire? (longVersion bs) = some v ∧
+          LongType.ofBits v ((byte0 bs / 16) % 4) = .retry)) ∧
+      pkt = bs ∧ rest = [])) ∨
+  (∃ v dcid scid after hdrRest lenEnc len body,
+    IsLong bs ∧ Version.ofWire? (longVersion bs) = some v ∧
+    LongType.ofBits v ((byte0 bs / 16) % 4) ≠ .retry ∧
+    LongPrefix bs v.wire dcid scid after ∧
+    -- Initial packets carry Token Length and Token before Length.
+    (if LongType.ofBits v ((byte0 bs / 16) % 4) = .initial then
+        ∃ tl tlen token, VarintEnc tlen tl ∧ token.length = tlen ∧ after = tl ++ token ++ hdrRest
+      else after = hdrRest) ∧
+    hdrRest = lenEnc ++ body ∧ VarintEnc len lenEnc ∧
+    len ≤ body.length ∧
+    pkt = bs.take (bs.length - body.length + len) ∧
+    rest = body.drop len)
+
+/-- A datagram split into the QUIC packets it carries. -/
+inductive DatagramPackets : Bytes → List Bytes → Prop
+  | last {bs pkt} : FirstPacket bs pkt [] → DatagramPackets bs [pkt]
+  | more {bs pkt rest pkts} : rest ≠ [] → FirstPacket bs pkt rest → DatagramPackets rest pkts →
+      DatagramPackets bs (pkt :: pkts)
+
+/-! ## Header protection (RFC 9001 section 5.4) -/
+
+/-- 5.4.2: the sample is 16 bytes starting 4 bytes after the start of the
+Packet Number field. -/
+def hpSampleLen : Nat := 16
+
+def hpSample (pnOff : Nat) (pkt : Bytes) : Bytes := (pkt.drop (pnOff + 4)).take hpSampleLen
+
+/-- 5.4.2: "An endpoint MUST discard packets that are not long enough to
+contain a complete sample." -/
+def SampleComplete (pnOff : Nat) (pkt : Bytes) : Prop := pnOff + 4 + hpSampleLen ≤ pkt.length
+
+/-- Header protection ciphers (5.4.3, 5.4.4). -/
+inductive HpCipher | aes128 | aes256 | chacha20
+  deriving DecidableEq, Repr
+
+/-- 5.4.3: "AEAD_AES_128_GCM and AEAD_AES_128_CCM use 128-bit AES ...
+AEAD_AES_256_GCM uses 256-bit AES"; 5.4.4: ChaCha20 "uses a 256-bit key".
+The header protection key length in bytes. -/
+def HpCipher.keyLen : HpCipher → Nat
+  | .aes128 => 16
+  | .aes256 => 32
+  | .chacha20 => 32
+
+/-- The AEADs RFC 9001 defines header protection for (5.4.1). -/
+inductive Aead | aes128gcm | aes128ccm | aes256gcm | chacha20poly1305
+  deriving DecidableEq, Repr
+
+/-- 5.4.3, 5.4.4: the header protection cipher of each AEAD. -/
+def Aead.hpCipher : Aead → HpCipher
+  | .aes128gcm | .aes128ccm => .aes128
+  | .aes256gcm => .aes256
+  | .chacha20poly1305 => .chacha20
+
+/-- 5.4.1: "Prior to TLS selecting a cipher suite, AES header protection is
+used (Section 5.4.3), matching the AEAD_AES_128_GCM packet protection."
+Initial packets are protected before (and independently of) the cipher
+suite TLS selects; every other packet type uses the selected suite's AEAD
+`suite`. -/
+def hpCipherFor (pt : PacketType) (suite : Aead) : HpCipher :=
+  match pt with
+  | .initial => .aes128
+  | _ => suite.hpCipher
+
+/-- Primitives defined outside these RFCs (FIPS 197, RFC 8439 2.4). -/
+structure HpPrims where
+  /-- AES in ECB mode on one 16-byte block, with a 16- or 32-byte key. -/
+  aesEcb : Bytes → Bytes → Bytes
+  /-- Raw ChaCha20 (RFC 8439 2.4): key, 32-bit block counter, 12-byte
+  nonce, plaintext; returns the ciphertext. -/
+  chacha20 : Bytes → Nat → Bytes → Bytes → Bytes
+
+/-- 5.4.3 and 5.4.4: the mask. AES: `AES-ECB(hp_key, sample)`. ChaCha20:
+counter = sample[0..3] read little-endian, nonce = sample[4..15], mask =
+ChaCha20 applied to 5 zero bytes. Only the first 5 bytes are used (5.4.1). -/
+def hpMask (P : HpPrims) (c : HpCipher) (hpKey sample : Bytes) : Bytes :=
+  match c with
+  | .aes128 | .aes256 => (P.aesEcb hpKey sample).take 5
+  | .chacha20 => P.chacha20 hpKey (leNat (sample.take 4)) (sample.drop 4) [0, 0, 0, 0, 0]
+
+/-- XOR `m` into `pkt` starting at `start`. -/
+def xorAt (pkt : Bytes) (start : Nat) (m : Bytes) : Bytes :=
+  pkt.mapIdx fun i b => if start ≤ i ∧ i < start + m.length then b ^^^ m.getD (i - start) 0 else b
+
+/-- 5.4.1: the first-byte bits header protection covers: 4 for long headers,
+5 for short headers. -/
+def hpByte0Mask (long : Bool) : UInt8 := if long then 0x0f else 0x1f
+
+/-- 5.4.1, Figure 6: apply header protection to an unprotected packet whose
+Packet Number field starts at `pnOff`. `pn_length` comes from the
+unprotected first byte. -/
+def hpApply (mask : Bytes) (pnOff : Nat) (pkt : Bytes) : Bytes :=
+  let long := (pkt.headD 0) &&& 0x80 == 0x80
+  let pnLen := ((pkt.headD 0) &&& 0x03).toNat + 1
+  let p1 := xorAt pkt 0 [(mask.getD 0 0) &&& hpByte0Mask long]
+  xorAt p1 pnOff ((mask.drop 1).take pnLen)
+
+/-- 5.4.1: removal differs only in that `pn_length` is read after unmasking
+the first byte. -/
+def hpRemove (mask : Bytes) (pnOff : Nat) (pkt : Bytes) : Bytes :=
+  let long := (pkt.headD 0) &&& 0x80 == 0x80
+  let p1 := xorAt pkt 0 [(mask.getD 0 0) &&& hpByte0Mask long]
+  let pnLen := ((p1.headD 0) &&& 0x03).toNat + 1
+  xorAt p1 pnOff ((mask.drop 1).take pnLen)
+
+/-- 5.4: the protected packet a sender puts on the wire, from the image with
+the packet number in the clear and the payload already AEAD-protected
+(5.4.1: "Header protection is applied after packet protection"). The sample
+lies past the packet number field, so it is the same before and after. -/
+def HpProtected (P : HpPrims) (pt : PacketType) (suite : Aead) (hpKey : Bytes) (pnOff : Nat)
+    (image wire : Bytes) : Prop :=
+  hpKey.length = (hpCipherFor pt suite).keyLen ∧
+  SampleComplete pnOff image ∧
+  wire = hpApply (hpMask P (hpCipherFor pt suite) hpKey (hpSample pnOff image)) pnOff image
+
+/-- 5.4: what a receiver recovers. -/
+def hpUnprotect (P : HpPrims) (c : HpCipher) (hpKey : Bytes) (pnOff : Nat) (wire : Bytes) : Bytes :=
+  hpRemove (hpMask P c hpKey (hpSample pnOff wire)) pnOff wire
+
+/-- 5.4.2: offset of the Packet Number field in a long header (Initial
+adds Token Length and Token); computable from the protected packet. -/
+def pnOffsetLong (dcidLen scidLen lengthFieldLen : Nat) (initialTokenFields : Nat) : Nat :=
+  7 + dcidLen + scidLen + lengthFieldLen + initialTokenFields
+
+/-! ## Packet numbers (RFC 9000 12.3, 17.1, Appendix A.2, A.3) -/
+
+/-- 12.3: packet numbers are in 0..2^62-1. -/
+def pnMax : Nat := 2 ^ 62 - 1
+
+/-- 17.1 and A.3: the full packet number a receiver recovers. It is the value
+congruent to the truncated number modulo `2^(8*pnLen)` closest to the next
+expected packet number; the window is (expected - win/2, expected + win/2],
+and when that value falls outside 0..2^62-1 the neighbor inside the range is
+taken (A.3's overflow and underflow checks). `expected` is the largest
+packet number successfully processed in the space plus one (0 when none,
+since packet numbers start at 0, 12.3). -/
+def PnDecode (expected pnLen truncated full : Nat) : Prop :=
+  let win : Int := 2 ^ (8 * pnLen)
+  ∃ w : Int, w % win = (truncated : Int) ∧
+    (expected : Int) - win / 2 < w ∧ w ≤ (expected : Int) + win / 2 ∧
+    (full : Int) = (if w < 0 then w + win else if w ≥ 2 ^ 62 then w - win else w)
+
+/-- A.3 example: largest 0xa82f30ea, 16-bit value 0x9b32 decodes to
+0xa82f9b32. -/
+example : PnDecode (0xa82f30ea + 1) 2 0x9b32 0xa82f9b32 := ⟨0xa82f9b32, by decide⟩
+
+/-- 17.1: the Packet Number field length a sender may use. Before any
+acknowledgment in the space, the full packet number (no truncation). After,
+"more than twice as large a range as the difference between the largest
+acknowledged packet number and the packet number being sent". -/
+def PnLenOk (largestAcked : Option Nat) (pn pnLen : Nat) : Prop :=
+  1 ≤ pnLen ∧ pnLen ≤ 4 ∧
+  match largestAcked with
+  | none => pn < 2 ^ (8 * pnLen)
+  | some la => 2 ^ (8 * pnLen) > 2 * (pn - la)
+
+/-- A.2 examples. -/
+example : PnLenOk (some 0xabe8b3) 0xac5c02 2 := by unfold PnLenOk; decide
+example : ¬ PnLenOk (some 0xabe8b3) 0xac5c02 1 := by unfold PnLenOk; decide
+example : PnLenOk (some 0xabe8b3) 0xace8fe 3 := by unfold PnLenOk; decide
+example : ¬ PnLenOk (some 0xabe8b3) 0xace8fe 2 := by unfold PnLenOk; decide
+
+/-- The truncated value written in the header: the low `8*pnLen` bits. -/
+def pnTruncate (pn pnLen : Nat) : Nat := pn % 2 ^ (8 * pnLen)
+
+/-- 12.3: each packet after the first has a larger number than the one
+before ("MUST increase the packet number by at least one"; "MUST NOT
+reuse"), all within 0..2^62-1. -/
+def PnIncreasing : List Nat → Prop
+  | [] => True
+  | [p] => p ≤ pnMax
+  | p :: q :: r => p < q ∧ PnIncreasing (q :: r)
+
+/-- 12.3: the packet numbers sent in one space, in sending order. "Packet
+numbers in each space start at packet number 0." -/
+def PnSequenceOk (pns : List Nat) : Prop :=
+  (pns = [] ∨ pns.head? = some 0) ∧ PnIncreasing pns
+
+/-! ## Retry integrity (RFC 9001 5.8, RFC 9369 3.3.3) -/
+
+/-- RFC 9001 5.8 (v1) and RFC 9369 3.3.3 (v2): the AES-128-GCM key. -/
+def retryKey : Version → Bytes
+  | .v1 => ofHex "be0c690b9f66575a1d766b54e368c84e"
+  | .v2 => ofHex "8fb4b01b56ac48e260fbcbcead7ccc92"
+
+/-- The 96-bit nonce. -/
+def retryNonce : Version → Bytes
+  | .v1 => ofHex "461599d35d632bf2239825bb"
+  | .v2 => ofHex "d86969bc2d7c6d9990efb04a"
+
+/-- RFC 9001 Figure 8: the Retry Pseudo-Packet is ODCID Length, Original
+Destination Connection ID, then the Retry packet without its tag. -/
+def retryPseudoPacket (odcid retryWithoutTag : Bytes) : Bytes :=
+  [UInt8.ofNat odcid.length] ++ odcid ++ retryWithoutTag
+
+/-- AES-128-GCM (NIST SP 800-38D): key, nonce, associated data, plaintext;
+returns ciphertext followed by the 16-byte tag. -/
+abbrev AesGcm128 := Bytes → Bytes → Bytes → Bytes → Bytes
+
+/-- RFC 9001 5.8: the tag is the AES-128-GCM output for the empty plaintext
+with the pseudo-packet as associated data. `retryBytes` is the whole Retry
+packet as received. -/
+def RetryTagValid (gcm : AesGcm128) (v : Version) (odcid retryBytes : Bytes) : Prop :=
+  16 ≤ retryBytes.length ∧
+  retryBytes.drop (retryBytes.length - 16) =
+    gcm (retryKey v) (retryNonce v) (retryPseudoPacket odcid (retryBytes.take (retryBytes.length - 16))) []
+
+/-! ## Key derivation constants that version 2 changes (RFC 9369 3.3) -/
+
+/-- RFC 9001 5.2 (v1) and RFC 9369 3.3.1 (v2): initial_salt. -/
+def initialSalt : Version → Bytes
+  | .v1 => ofHex "38762cf7f55934b34d179ae6a4c80cadccbb7f0a"
+  | .v2 => ofHex "0dede3def700a6db819381be6e269dcbf9bd2ed9"
+
+/-- RFC 9001 5.1, 5.4, 6.1 (v1) and RFC 9369 3.3.2 (v2): HKDF labels for the
+packet key, IV, header protection key and key update. -/
+def labelKey : Version → String | .v1 => "quic key" | .v2 => "quicv2 key"
+def labelIv : Version → String | .v1 => "quic iv" | .v2 => "quicv2 iv"
+def labelHp : Version → String | .v1 => "quic hp" | .v2 => "quicv2 hp"
+def labelKu : Version → String | .v1 => "quic ku" | .v2 => "quicv2 ku"
+
+/-! ## Spin bit (RFC 9000 17.4) -/
+
+/-- 17.4: on a 1-RTT packet that increases the highest packet number seen on
+the path, the server sets its spin value to the received bit and the client
+to its inverse. -/
+def spinOnReceive (role : Role) (received : Bool) : Bool :=
+  match role with
+  | .server => received
+  | .client => !received
+
+/-- 17.4: the spin value after receiving a 1-RTT packet. -/
+def spinAfter (role : Role) (current : Bool) (highestSeen : Option Nat) (pn : Nat) (received : Bool) : Bool :=
+  match highestSeen with
+  | none => spinOnReceive role received
+  | some h => if pn > h then spinOnReceive role received else current
+
+/-- 17.4: what changes the spin value of one network path: a 1-RTT packet
+received on it (packet number and spin bit), or this endpoint changing the
+connection ID it uses on the path. -/
+inductive SpinEvent
+  | recv (pn : Nat) (bit : Bool)
+  | cidChange
+
+/-- 17.4: the per-path spin state: the spin value and the highest packet
+number seen from the peer on the path. -/
+structure SpinPath where
+  value : Bool
+  highest : Option Nat
+
+/-- 17.4: "The spin value is initialized to 0 in the endpoint for each
+network path." -/
+def SpinPath.init : SpinPath := ⟨false, none⟩
+
+/-- 17.4: one event. "An endpoint resets the spin value for a network path
+to 0 when changing the connection ID being used on that network path." -/
+def SpinPath.step (role : Role) (sp : SpinPath) : SpinEvent → SpinPath
+  | .recv pn bit =>
+      { value := spinAfter role sp.value sp.highest pn bit
+        highest := some (match sp.highest with | none => pn | some h => max h pn) }
+  | .cidChange => { sp with value := false }
+
+/-- The stored spin value of a path after its events, oldest first. -/
+def spinValueOf (role : Role) (events : List SpinEvent) : Bool :=
+  (events.foldl (SpinPath.step role) SpinPath.init).value
+
+/-- 17.4: the spin bit a sender may put in a 1-RTT packet on a path whose
+events so far are `events`. Enabled: "sets the spin bit in the packet header
+to the currently stored value". Disabled: any value ("MAY set the spin bit
+to any value"). -/
+def SpinBitOk (role : Role) (enabled : Bool) (events : List SpinEvent) (bit : Bool) : Prop :=
+  enabled = true → bit = spinValueOf role events
+
+/-! ## Key update on the send side (RFC 9001 section 6) -/
+
+/-- The sender's 1-RTT key state. Key generations count key updates: 0 is
+the first set of 1-RTT keys, and each update adds one. -/
+structure KeySendState where
+  /-- Generation of the current write keys. -/
+  sendGen : Nat
+  /-- Highest generation a packet from the peer was successfully opened
+  with. -/
+  recvGen : Nat
+  /-- The handshake is confirmed (RFC 9001 4.1.2). -/
+  confirmed : Prop
+  /-- An acknowledgment was received for a packet this endpoint sent
+  protected with keys of the given generation. -/
+  ackedInGen : Nat → Prop
+
+/-- RFC 9001 section 6: the key generation a sender may protect its next
+1-RTT packet with.
+* 6.2: "If a packet is successfully processed using the next key and IV,
+  then the peer has initiated a key update. The endpoint MUST update its send
+  keys to the corresponding key phase in response"; 6.4: "An endpoint never
+  sends packets that are protected with old keys."
+* 6.1: an endpoint initiates an update by moving to the next generation, but
+  "MUST NOT initiate a key update prior to having confirmed the handshake"
+  and "MUST NOT initiate a subsequent key update unless it has received an
+  acknowledgment for a packet that was sent protected with keys from the
+  current key phase".
+* 6.4: "Packets with higher packet numbers MUST be protected with either the
+  same or newer packet protection keys": the generation never goes down. -/
+def OneRttGenOk (k : KeySendState) (gen : Nat) : Prop :=
+  if k.recvGen > k.sendGen then gen = k.recvGen
+  else gen = k.sendGen ∨
+    (gen = k.sendGen + 1 ∧ k.confirmed ∧ (k.sendGen = 0 ∨ k.ackedInGen k.sendGen))
+
+/-- RFC 9001 section 6: "The Key Phase bit is initially set to 0 for the
+first set of 1-RTT packets and toggled to signal each subsequent key
+update." -/
+def keyPhaseOf (gen : Nat) : Bool := decide (gen % 2 = 1)
+
+/-! ## Sender rules for packets and datagrams -/
+
+/-- The client's Destination Connection ID duty (RFC 9000 7.2, 17.2.5.1,
+17.2.5.3). -/
+inductive ClientDcidPhase
+  /-- Nothing received from the server yet; `firstDcid` is the DCID of the
+  client's first Initial. 7.2: "This Destination Connection ID MUST be at
+  least 8 bytes in length. Until a packet is received from the server, the
+  client MUST use the same Destination Connection ID value on all packets in
+  this connection." -/
+  | beforeServer (firstDcid : Bytes)
+  /-- A Retry was processed and no server Initial yet. 17.2.5.1: "The client
+  MUST use the value from the Source Connection ID field of the Retry packet
+  in the Destination Connection ID field of subsequent packets that it
+  sends"; 17.2.5.3: it "uses this value until an Initial packet with an
+  updated value is received". -/
+  | afterRetry (retryScid : Bytes)
+  /-- A server Initial was processed: the DCID follows the server's Source
+  Connection ID and the connection ID rules of section 5.1. -/
+  | established
+
+/-- What a sender knows about the packet it builds. -/
+structure PacketSendCtx where
+  role : Role
+  /-- Largest packet number the peer acknowledged in this space (17.1). -/
+  largestAcked : Option Nat
+  /-- The spin bit state of the path (17.4): whether it is enabled, and the
+  path's events so far. -/
+  spinEnabled : Bool
+  spinEvents : List SpinEvent
+  /-- RFC 9369 4.1 "original version" and "negotiated version". -/
+  originalVersion : Version
+  negotiatedVersion : Version
+  /-- 17.2.2.1: the Initial space is abandoned. "A client stops both sending
+  and processing Initial packets when it sends its first Handshake packet. A
+  server stops sending and processing Initial packets when it receives its
+  first Handshake packet." -/
+  initialAbandoned : Prop
+  /-- 17.2.3: the client has started processing 1-RTT packets from the
+  server. -/
+  processedOneRtt : Prop
+  /-- Client only: the DCID duty of 7.2 and 17.2.5. -/
+  clientDcid : ClientDcidPhase
+  /-- 5.1.2: the packet's DCID is a connection ID the peer asked this
+  endpoint to retire with an increased Retire Prior To ("the peer MUST stop
+  using the corresponding connection IDs"). -/
+  dcidRetired : Prop
+  /-- The 1-RTT key state (RFC 9001 section 6). -/
+  keys : KeySendState
+
+def Frame.IsCrypto : Frame → Prop
+  | .crypto .. => True
+  | _ => False
+
+/-- The Destination Connection ID rules for any packet a client or server
+sends. -/
+def DcidSendOk (c : PacketSendCtx) (dcid : Bytes) : Prop :=
+  (c.role = .client →
+    match c.clientDcid with
+    | .beforeServer d => dcid = d ∧ 8 ≤ d.length
+    | .afterRetry d => dcid = d
+    | .established => True) ∧
+  ¬ c.dcidRetired
+
+/-- MUST rules for one packet with a packet number, given its full packet
+number, the 1-RTT key generation `gen` that protects it (used only for
+1-RTT), and its plaintext frames. Byte-level layout (Fixed Bit 1, type bits,
+CID length limits) is in `PacketImage`. -/
+def PacketSendOk (c : PacketSendCtx) (p : Packet) (fullPn gen : Nat) (frames : List Frame) : Prop :=
+  match p with
+  | .initial v r dcid _ token pnLen pn payload =>
+      -- 17.2.2.1: no Initial packets once the Initial space is abandoned.
+      ¬ c.initialAbandoned ∧
+      DcidSendOk c dcid ∧
+      -- 17.2: reserved bits MUST be 0 before protection.
+      r = 0 ∧
+      -- 17.2.2: "Initial packets sent by the server MUST set the Token Length
+      -- field to 0".
+      (c.role = .server → token = []) ∧
+      -- RFC 9369 4.1: Initial packets are in the original version or, once
+      -- known, the negotiated one; "The server MUST send all CRYPTO frames
+      -- using the negotiated version."
+      (v = c.originalVersion ∨ v = c.negotiatedVersion) ∧
+      (c.role = .server → (∃ f ∈ frames, f.IsCrypto) → v = c.negotiatedVersion) ∧
+      PnLenOk c.largestAcked fullPn pnLen ∧ pn = pnTruncate fullPn pnLen ∧
+      -- RFC 9001 5.4.2: enough bytes for the sample.
+      pnLen + payload.length ≥ 4 + hpSampleLen
+  | .zeroRtt v r dcid _ pnLen pn payload =>
+      -- 17.2.3: only clients send 0-RTT; "A client MUST NOT send 0-RTT
+      -- packets once it starts processing 1-RTT packets from the server."
+      c.role = .client ∧ ¬ c.processedOneRtt ∧ r = 0 ∧
+      DcidSendOk c dcid ∧
+      -- RFC 9369 4.1: "The client MUST NOT send 0-RTT packets using the
+      -- negotiated version"; 0-RTT is in the original version (the
+      -- connection's version when no negotiation happened, RFC 9000 5.2).
+      v = c.originalVersion ∧
+      PnLenOk c.largestAcked fullPn pnLen ∧ pn = pnTruncate fullPn pnLen ∧
+      pnLen + payload.length ≥ 4 + hpSampleLen
+  | .handshake v r dcid _ pnLen pn payload =>
+      -- RFC 9369 4.1: "Both endpoints MUST send Handshake and 1-RTT packets
+      -- using the negotiated version."
+      v = c.negotiatedVersion ∧ DcidSendOk c dcid ∧
+      r = 0 ∧ PnLenOk c.largestAcked fullPn pnLen ∧ pn = pnTruncate fullPn pnLen ∧
+      pnLen + payload.length ≥ 4 + hpSampleLen
+  | .oneRtt spin r kp dcid pnLen pn payload =>
+      DcidSendOk c dcid ∧
+      -- 17.3.1: reserved bits MUST be 0 before protection.
+      r = 0 ∧ SpinBitOk c.role c.spinEnabled c.spinEvents spin ∧
+      -- 17.3.1 Key Phase, RFC 9001 section 6.
+      OneRttGenOk c.keys gen ∧ kp = keyPhaseOf gen ∧
+      PnLenOk c.largestAcked fullPn pnLen ∧ pn = pnTruncate fullPn pnLen ∧
+      pnLen + payload.length ≥ 4 + hpSampleLen
+  -- Version Negotiation is sent only by servers (17.2.1); Retry likewise
+  -- (17.2.5). Their content rules are in `VnSendOk` and `RetrySendOk`.
+  | .versionNegotiation .. | .retry .. => c.role = .server
+
+/-- 17.2.1: a Version Negotiation packet in response to a client packet with
+connection IDs `rdcid`, `rscid`. Version field 0 (in `PacketImage`); the
+DCID echoes the received SCID and the SCID echoes the received DCID. -/
+def VnSendOk (rdcid rscid : Bytes) : Packet → Prop
+  | .versionNegotiation _ dcid scid _ => dcid = rscid ∧ scid = rdcid
+  | _ => False
+
+/-- 17.2.5.1, RFC 9001 5.8, RFC 9369 4.1: a Retry in response to a client
+Initial with connection IDs `cdcid`, `cscid` in version `orig`. -/
+def RetrySendOk (gcm : AesGcm128) (orig : Version) (cdcid cscid : Bytes) (p : Packet) (wire : Bytes) : Prop :=
+  match p with
+  | .retry v _ dcid scid _ _ =>
+      -- RFC 9369 4.1: "it MUST use the original version".
+      v = orig ∧
+      -- 17.2.5.1: DCID is the client's SCID; SCID MUST NOT equal the
+      -- client's DCID.
+      dcid = cscid ∧ scid ≠ cdcid ∧
+      RetryTagValid gcm v cdcid wire
+  | _ => False
+
+/-- CRYPTO data consistent with the handshake message `msg`: each frame
+carries the bytes of `msg` at its offset (17.2.5.3). -/
+def CryptoMatches (msg : Bytes) (frames : List Frame) : Prop :=
+  ∀ off d, Frame.crypto off d ∈ frames →
+    off + d.length ≤ msg.length ∧ d = (msg.drop off).take d.length
+
+/-- 17.2.5.2, 17.2.5.3, RFC 9369 4.1: a client Initial (with its frames)
+sent after processing a Retry. `firstHello` is the cryptographic handshake
+message the client's Initial packets carried before the Retry. -/
+def InitialAfterRetryOk (orig : Version) (firstScid firstHello : Bytes) (retry : Packet) (p : Packet)
+    (frames : List Frame) : Prop :=
+  match retry, p with
+  | .retry _ _ _ rscid rtoken _, .initial v _ dcid scid token _ _ _ =>
+      dcid = rscid ∧ token = rtoken ∧
+      -- "The client MUST NOT change the Source Connection ID".
+      scid = firstScid ∧
+      -- RFC 9369 4.1: "The client MUST NOT use a different version in the
+      -- subsequent Initial packet that contains the Retry token."
+      v = orig ∧
+      -- 17.2.5.3: "A client MUST use the same cryptographic handshake
+      -- message it included in this packet."
+      CryptoMatches firstHello frames
+  | _, _ => False
+
+/-- 17.2.1 and 17.2.5.1: "A server MUST NOT send more than one Version
+Negotiation packet in response to a single UDP datagram", and likewise for
+Retry. `responses` are the packets a server sends in response to one
+datagram. -/
+def ResponsesToDatagramOk (responses : List Packet) : Prop :=
+  (responses.filter fun p => match p with | .versionNegotiation .. => true | _ => false).length ≤ 1 ∧
+  (responses.filter fun p => match p with | .retry .. => true | _ => false).length ≤ 1
+
+/-- 17.2.2: "The first packet sent by a client always includes a CRYPTO
+frame that contains the start or all of the first cryptographic handshake
+message. The first CRYPTO frame sent always begins at an offset of 0." -/
+def ClientFirstInitialOk (frames : List Frame) : Prop :=
+  ∃ f ∈ frames, ∃ d, d ≠ [] ∧ f = .crypto 0 d
+
+/-- A packet as sent, with the frames its payload carries. -/
+structure SentPacket where
+  hdr : Packet
+  frames : List Frame
+  wire : Bytes
+
+def SentPacket.isInitial (p : SentPacket) : Prop := p.hdr.packetType? = some .initial
+
+/-- 12.2 and 14.1: rules for a datagram a sender builds from packets. -/
+def DatagramSendOk (role : Role) (pkts : List SentPacket) (dg : Bytes) : Prop :=
+  pkts ≠ [] ∧
+  dg = (pkts.map SentPacket.wire).flatten ∧
+  -- 12.2: only packets with a Length field can be followed by another.
+  (∀ i, i + 1 < pkts.length →
+      match (pkts.getD i ⟨.oneRtt false 0 false [] 1 0 [], [], []⟩).hdr with
+      | .initial .. | .zeroRtt .. | .handshake .. => True
+      | _ => False) ∧
+  -- 12.2: "Senders MUST NOT coalesce QUIC packets with different connection
+  -- IDs into a single UDP datagram."
+  (∀ p ∈ pkts, ∀ q ∈ pkts, p.hdr.dcid = q.hdr.dcid) ∧
+  -- 14.1: a client expands every datagram with an Initial packet to 1200
+  -- bytes; a server does so for datagrams with ack-eliciting Initials.
+  (role = .client → (∃ p ∈ pkts, p.isInitial) → dg.length ≥ 1200) ∧
+  (role = .server → (∃ p ∈ pkts, p.isInitial ∧ ∃ f ∈ p.frames, f.AckEliciting) → dg.length ≥ 1200)
+
+/-! ## Receiving packets -/
+
+/-- What a receiver may do with one packet. -/
+inductive Outcome
+  /-- Process the packet: its header, full packet number and frames. -/
+  | accept (p : Packet) (fullPn : Nat) (frames : List Frame)
+  /-- Drop it without closing the connection. -/
+  | discard
+  /-- Close the connection with this transport error. -/
+  | close (e : TransportError)
+  /-- Treat the datagram as a Stateless Reset: "enter the draining period
+  and not send any further packets on this connection" (10.3.1). -/
+  | statelessReset
+
+/-- Connection facts the packet-level receive rules read. -/
+structure RecvConn where
+  role : Role
+  /-- Length of the receiver's own connection IDs (short header DCID). -/
+  cidLen : Nat
+  /-- Version the client first used (RFC 9369 "original version"). -/
+  originalVersion : Version
+  /-- Version in use for Handshake packets (RFC 9369 "negotiated version"). -/
+  negotiatedVersion : Version
+  /-- Client: the DCID of its first Initial (17.2.5.1, RFC 9001 5.8). -/
+  originalDcid : Bytes
+  /-- Client: it has already processed an Initial or Retry from the server
+  (17.2.5.2). -/
+  sawServerInitialOrRetry : Prop
+  /-- Length of the UDP payload this packet arrived in (14.1). -/
+  datagramLen : Nat
+  /-- Next expected packet number per space (17.1). -/
+  expected : Space → Nat
+  /-- Packet numbers already processed per space (12.3). -/
+  processed : Space → Nat → Prop
+  /-- 12.3: the minimum packet number per space below which this receiver
+  drops all packets ("The data required for detecting duplicates can be
+  limited by maintaining a minimum packet number below which all packets
+  are immediately dropped"); 0 when it keeps no minimum. -/
+  dropBelow : Space → Nat
+  /-- 17.2.2.1: the Initial space is abandoned (client: it sent a Handshake
+  packet; server: it received one). -/
+  initialAbandoned : Prop
+  /-- Server: the cryptographic handshake message the client sent before
+  this server's Retry, when the server knows it (17.2.5.3). -/
+  helloBeforeRetry : Option Bytes
+  /-- Generation of the current 1-RTT receive keys (RFC 9001 section 6). -/
+  curGen : Nat
+  /-- The key generation each processed 1-RTT packet was opened with. -/
+  pnGen : Nat → Option Nat
+  /-- RFC 9001 6.2: the latest key update was initiated by the peer and this
+  endpoint has not yet "sent any packets with updated keys containing an
+  acknowledgment for the packet that initiated the key update". -/
+  peerUpdateUnacked : Prop
+  /-- 10.3.1: the packet is the first one in its datagram. -/
+  firstInDatagram : Prop
+  /-- 10.3.1: the last 16 bytes of the datagram (all of it if shorter). -/
+  datagramTail : Bytes
+  /-- 10.3.1: the stateless reset tokens associated with the remote address
+  the datagram came from: tokens of connection IDs this endpoint has used
+  and not retired ("MUST NOT check for any stateless reset tokens associated
+  with connection IDs it has not used or for connection IDs that have been
+  retired"). -/
+  resetTokens : List Bytes
+
+/-- The long header packet type of `wire`, when it is a long header of
+version 1 or 2. -/
+def longTypeOf? (wire : Bytes) : Option (Version × LongType) :=
+  if byte0 wire / 128 = 1 then
+    match Version.ofWire? (longVersion wire) with
+    | some v => some (v, LongType.ofBits v ((byte0 wire / 16) % 4))
+    | none => none
+  else none
+
+/-- Header-level MUST discards, decided from the protected packet bytes
+`wire` before decryption. -/
+def MustDiscardHeader (rc : RecvConn) (gcm : AesGcm128) (wire : Bytes) : Prop :=
+  -- 17.2, 17.3.1: Fixed Bit 0 "MUST be discarded". This holds for packets
+  -- of this version: short headers and long headers of version 1 or 2
+  -- (Version Negotiation, version 0, has no Fixed Bit).
+  (¬ FixedBit wire ∧ (¬ IsLong wire ∨ Version.ofWire? (longVersion wire) ≠ none)) ∨
+  -- 17.2: a version 1 long header with a CID length above 20 MUST be dropped.
+  (IsLong wire ∧ Version.ofWire? (longVersion wire) ≠ none ∧
+    ((wire.getD 5 0).toNat > 20 ∨
+      (∃ d s rest, LongPrefix wire (longVersion wire) d s rest ∧ s.length > 20))) ∨
+  -- RFC 9369 4.1: Handshake packets in a version other than the negotiated
+  -- one MUST be dropped.
+  (∃ v, longTypeOf? wire = some (v, .handshake) ∧ v ≠ rc.negotiatedVersion) ∨
+  -- RFC 9000 5.2: "packets are discarded if they indicate a different
+  -- protocol version than that of the connection"; with RFC 9369 4.1, an
+  -- Initial is in the original or the negotiated version, and 0-RTT in the
+  -- original version ("Servers can accept 0-RTT and then process 0-RTT
+  -- packets from the original version").
+  (∃ v, longTypeOf? wire = some (v, .initial) ∧ v ≠ rc.originalVersion ∧ v ≠ rc.negotiatedVersion) ∨
+  (∃ v, longTypeOf? wire = some (v, .zeroRtt) ∧ v ≠ rc.originalVersion) ∨
+  -- 17.2.2.1: no Initial packets are processed once the space is abandoned.
+  (rc.initialAbandoned ∧ ∃ v, longTypeOf? wire = some (v, .initial)) ∨
+  -- 14.1: a server MUST discard an Initial in a datagram below 1200 bytes.
+  (rc.role = .server ∧ (∃ v, longTypeOf? wire = some (v, .initial)) ∧ rc.datagramLen < 1200) ∨
+  -- Retry at the client: 17.2.5.1 (SCID equal to its original DCID),
+  -- 17.2.5.2 (after an Initial or Retry; tag not valid; empty token),
+  -- RFC 9369 4.1 (ignores Retry in another version).
+  (rc.role = .client ∧ ∃ v d s token tag u, PacketImage rc.cidLen (.retry v u d s token tag) wire 0 ∧
+    (s = rc.originalDcid ∨ rc.sawServerInitialOrRetry ∨ ¬ RetryTagValid gcm v rc.originalDcid wire ∨
+      token = [] ∨ v ≠ rc.originalVersion))
+
+/-- AEAD packet protection (RFC 9001 5.3; the AEAD itself is a primitive):
+given the packet type, the 1-RTT key generation (0 for other types), the
+header bytes through the packet number as associated data, the full packet
+number and the protected payload, returns the plaintext or nothing when
+authentication fails. -/
+abbrev AeadOpen := PacketType → Nat → Bytes → Nat → Bytes → Option Bytes
+
+/-- Packet Number Length of a packet with a packet number. -/
+def Packet.pnLen : Packet → Nat
+  | .initial _ _ _ _ _ l _ _ | .zeroRtt _ _ _ _ l _ _ | .handshake _ _ _ _ l _ _
+  | .oneRtt _ _ _ _ l _ _ => l
+  | _ => 0
+
+/-- The truncated Packet Number field. -/
+def Packet.truncPn : Packet → Nat
+  | .initial _ _ _ _ _ _ n _ | .zeroRtt _ _ _ _ _ n _ | .handshake _ _ _ _ _ n _
+  | .oneRtt _ _ _ _ _ n _ => n
+  | _ => 0
+
+/-- The protected Packet Payload. -/
+def Packet.payload : Packet → Bytes
+  | .initial _ _ _ _ _ _ _ x | .zeroRtt _ _ _ _ _ _ x | .handshake _ _ _ _ _ _ x
+  | .oneRtt _ _ _ _ _ _ x => x
+  | _ => []
+
+/-- The Token of an Initial packet. -/
+def Packet.token : Packet → Bytes
+  | .initial _ _ _ _ t _ _ _ => t
+  | _ => []
+
+/-- The Key Phase bit of a 1-RTT packet (17.3.1). -/
+def Packet.keyPhase : Packet → Bool
+  | .oneRtt _ _ kp _ _ _ _ => kp
+  | _ => false
+
+/-- The offset of the Packet Number field, read from the protected packet
+(RFC 9001 5.4.2): `1 + len(connection_id)` for a short header;
+`7 + len(dcid) + len(scid) + len(Length)`, plus Token Length and Token for
+an Initial, for a long header. -/
+def PnOffsetOf (cidLen : Nat) (wire : Bytes) (off : Nat) : Prop :=
+  (¬ IsLong wire ∧ off = 1 + cidLen) ∨
+  (∃ v dcid scid after tokFields lenEnc len rest,
+    IsLong wire ∧ Version.ofWire? (longVersion wire) = some v ∧
+    LongType.ofBits v ((byte0 wire / 16) % 4) ≠ .retry ∧
+    LongPrefix wire v.wire dcid scid after ∧
+    (if LongType.ofBits v ((byte0 wire / 16) % 4) = .initial then
+        ∃ tl tlen token, VarintEnc tlen tl ∧ token.length = tlen ∧ tokFields = tl ++ token
+      else tokFields = []) ∧
+    after = tokFields ++ lenEnc ++ rest ∧ VarintEnc len lenEnc ∧
+    off = pnOffsetLong dcid.length scid.length lenEnc.length tokFields.length)
+
+/-- RFC 9001 section 6: the key generations a receiver may try for a packet.
+For 1-RTT, the generation whose Key Phase matches the bit: the current one,
+or (opposite bit) the previous or next one (6.3: endpoints keep "the current
+and the next"; 6.5: previous keys may be kept for delayed packets, and either
+a packet number comparison or the Key Phase bit alone selects between them).
+Other packet types have no key update (6.1 note) and use generation 0. -/
+def KeyGenAllowed (rc : RecvConn) (p : Packet) (pt : PacketType) (gen : Nat) : Prop :=
+  match pt with
+  | .oneRtt =>
+      keyPhaseOf gen = p.keyPhase ∧
+      (gen = rc.curGen ∨ gen = rc.curGen + 1 ∨ gen + 1 = rc.curGen)
+  | _ => gen = 0
+
+/-- Header protection removed from `wire` with the key for its packet type
+(the cipher of `hpCipherFor`, RFC 9001 5.4.1, with a key of that cipher's
+length), giving packet `p` of type `pt` whose full packet number is `full`;
+the AEAD with key generation `gen` then returns `opened`. A packet too short
+for the header protection sample has no such reading (RFC 9001 5.4.2). -/
+def Decoded (rc : RecvConn) (P : HpPrims) (suite : Aead) (hpKey : PacketType → Bytes) (aead : AeadOpen)
+    (wire : Bytes) (p : Packet) (pt : PacketType) (full gen : Nat) (opened : Option Bytes) : Prop :=
+  (hpKey pt).length = (hpCipherFor pt suite).keyLen ∧
+  ∃ pnOff, PnOffsetOf rc.cidLen wire pnOff ∧ SampleComplete pnOff wire ∧
+    PacketImage rc.cidLen p (hpUnprotect P (hpCipherFor pt suite) (hpKey pt) pnOff wire) pnOff ∧
+    p.packetType? = some pt ∧
+    PnDecode (rc.expected pt.space) p.pnLen p.truncPn full ∧
+    KeyGenAllowed rc p pt gen ∧
+    -- The associated data is the header through the packet number, after
+    -- header protection is removed (RFC 9001 5.3).
+    aead pt gen ((hpUnprotect P (hpCipherFor pt suite) (hpKey pt) pnOff wire).take (pnOff + p.pnLen))
+      full p.payload = opened
+
+/-- 12.3: "A receiver MUST discard a newly unprotected packet unless it is
+certain that it has not processed another packet with the same packet number
+from the same packet number space." The receiver is certain when the number
+is not processed and not below its kept minimum. -/
+def CertainNew (rc : RecvConn) (sp : Space) (n : Nat) : Prop :=
+  ¬ rc.processed sp n ∧ rc.dropBelow sp ≤ n
+
+/-- RFC 9001 6.4: "An endpoint that successfully removes protection with old
+keys when newer keys were used for packets with lower packet numbers MUST
+treat this as a connection error of type KEY_UPDATE_ERROR." -/
+def OldKeysAfterNew (rc : RecvConn) (full gen : Nat) : Prop :=
+  ∃ q h, q < full ∧ rc.pnGen q = some h ∧ h > gen
+
+/-- RFC 9001 6.2: "If an endpoint detects a second update before it has sent
+any packets with updated keys containing an acknowledgment for the packet
+that initiated the key update ... An endpoint MAY treat such consecutive key
+updates as a connection error of type KEY_UPDATE_ERROR." -/
+def ConsecutiveUpdate (rc : RecvConn) (gen : Nat) : Prop :=
+  gen > rc.curGen ∧ rc.peerUpdateUnacked
+
+/-- 17.2.5.3: "A server MAY treat a packet that contains a different
+cryptographic handshake message as a connection error or discard it." -/
+def HelloChanged (rc : RecvConn) (pt : PacketType) (plain : Bytes) : Prop :=
+  rc.role = .server ∧ pt = .initial ∧
+  ∃ h items, rc.helloBeforeRetry = some h ∧ PrefixParse plain items [] ∧
+    ¬ CryptoMatches h (items.map Prod.fst)
+
+/-- 14.1: a server MAY also close with PROTOCOL_VIOLATION on an Initial in a
+datagram below 1200 bytes (in place of only discarding it). -/
+def SmallInitialCloseAllowed (rc : RecvConn) (wire : Bytes) : Prop :=
+  rc.role = .server ∧ (∃ v, longTypeOf? wire = some (v, .initial)) ∧ rc.datagramLen < 1200
+
+/-- 10.3.1: "If the last 16 bytes of the datagram are identical in value to
+a stateless reset token, the endpoint MUST enter the draining period";
+"endpoints MUST treat any packet ending in a valid stateless reset token as
+a Stateless Reset" (10.3). -/
+def TailIsResetToken (rc : RecvConn) : Prop :=
+  rc.datagramTail.length = 16 ∧ rc.datagramTail ∈ rc.resetTokens
+
+/-- 10.3.1: "the comparison MUST be performed when the first packet in an
+incoming datagram either cannot be associated with a connection or cannot be
+decrypted" ("Endpoints MAY skip this check if any packet from a datagram is
+successfully processed"). When it is performed and matches, only the
+Stateless Reset outcome is allowed. -/
+def MustTreatAsReset (rc : RecvConn) (gcm : AesGcm128) (P : HpPrims) (suite : Aead)
+    (hpKey : PacketType → Bytes) (aead : AeadOpen) (wire : Bytes) : Prop :=
+  rc.firstInDatagram ∧ TailIsResetToken rc ∧
+  ¬ (¬ MustDiscardHeader rc gcm wire ∧
+      ∃ p pt full gen plain, Decoded rc P suite hpKey aead wire p pt full gen (some plain))
+
+/-- The outcomes allowed for one packet with a packet number (Initial,
+0-RTT, Handshake, 1-RTT), received as `wire`. `suite` is the AEAD of the
+cipher suite TLS selected (Initial packets use AES-128 header protection
+regardless); `hpKey` gives the header protection key per packet type. -/
+def RecvAllowed (rc : RecvConn) (gcm : AesGcm128) (P : HpPrims) (suite : Aead)
+    (hpKey : PacketType → Bytes) (aead : AeadOpen) (st : RecvState) (dcidSeq : Option Nat)
+    (wire : Bytes) : Outcome → Prop
+  | .statelessReset => TailIsResetToken rc
+  | .discard =>
+      ¬ MustTreatAsReset rc gcm P suite hpKey aead wire ∧
+      (MustDiscardHeader rc gcm wire ∨
+        -- No packet decodes (malformed header, or too short for the sample:
+        -- RFC 9001 5.4.2 MUST discard).
+        (¬ ∃ p pt full gen o, Decoded rc P suite hpKey aead wire p pt full gen o) ∨
+        -- Removing packet protection fails with the keys tried (RFC 9000
+        -- 5.2, 12.2; RFC 9001 6.3, 6.5).
+        (∃ p pt full gen, Decoded rc P suite hpKey aead wire p pt full gen none) ∨
+        (∃ p pt full gen plain, Decoded rc P suite hpKey aead wire p pt full gen (some plain) ∧
+          -- 12.3: not certain the packet number is new: MUST discard.
+          (¬ CertainNew rc pt.space full ∨
+            -- 17.2.2: a client receiving an Initial with a token may discard.
+            (rc.role = .client ∧ pt = .initial ∧ p.token ≠ []) ∨
+            -- 17.2.5.3: a changed handshake message after Retry.
+            HelloChanged rc pt plain ∨
+            -- RFC 9000 5.2 and 17.2.2: an invalid Initial MAY be discarded.
+            (pt = .initial ∧
+              (p.reserved? ≠ some 0 ∨ ∃ e, PayloadErrorAllowed ⟨pt, dcidSeq, gen⟩ st plain e)))))
+  | .close e =>
+      (SmallInitialCloseAllowed rc wire ∧ e = .protocolViolation) ∨
+      (¬ MustDiscardHeader rc gcm wire ∧
+        ∃ p pt full gen plain, Decoded rc P suite hpKey aead wire p pt full gen (some plain) ∧
+          CertainNew rc pt.space full ∧
+          -- 17.2 and 17.3.1: non-zero reserved bits after removing both
+          -- protections MUST be a PROTOCOL_VIOLATION.
+          ((p.reserved? ≠ some 0 ∧ e = .protocolViolation) ∨
+            -- 17.2.2: non-zero Token Length at a client: PROTOCOL_VIOLATION.
+            (rc.role = .client ∧ pt = .initial ∧ p.token ≠ [] ∧ e = .protocolViolation) ∨
+            -- RFC 9001 6.4 (MUST) and 6.2 (MAY): KEY_UPDATE_ERROR.
+            (pt = .oneRtt ∧ OldKeysAfterNew rc full gen ∧ e = .keyUpdateError) ∨
+            (pt = .oneRtt ∧ ConsecutiveUpdate rc gen ∧ e = .keyUpdateError) ∨
+            -- 17.2.5.3: "a connection error" (the RFC names no code).
+            HelloChanged rc pt plain ∨
+            PayloadErrorAllowed ⟨pt, dcidSeq, gen⟩ st plain e))
+  | .accept p full frames =>
+      ¬ MustDiscardHeader rc gcm wire ∧
+      ∃ pt gen plain, Decoded rc P suite hpKey aead wire p pt full gen (some plain) ∧
+        CertainNew rc pt.space full ∧
+        p.reserved? = some 0 ∧
+        -- 17.2.2: a client MUST discard or close on an Initial with a token.
+        ¬ (rc.role = .client ∧ pt = .initial ∧ p.token ≠ []) ∧
+        -- RFC 9001 6.4: a MUST error.
+        ¬ (pt = .oneRtt ∧ OldKeysAfterNew rc full gen) ∧
+        PayloadAcceptAllowed ⟨pt, dcidSeq, gen⟩ st plain frames
+
+/-- A client keeps a Retry exactly when none of the discard rules of
+17.2.5.1, 17.2.5.2 and RFC 9369 4.1 applies (`MustDiscardHeader`). -/
+def RetryAccepted (rc : RecvConn) (gcm : AesGcm128) (wire : Bytes) (p : Packet) : Prop :=
+  rc.role = .client ∧ ¬ MustDiscardHeader rc gcm wire ∧
+  (∃ v u d s token tag, p = .retry v u d s token tag) ∧ PacketImage rc.cidLen p wire 0
+
+/-- 12.2: "Receivers SHOULD ignore any subsequent packets with a different
+Destination Connection ID than the first packet in the datagram": a
+receiver may ignore or process such a packet. Every packet in a datagram is
+processed on its own (12.2 "MUST individually process each QUIC packet"),
+including after an earlier one fails to decrypt. -/
+def MayIgnoreCoalesced (firstDcid : Bytes) (p : Packet) : Prop := p.dcid ≠ firstDcid
+
+/-! ## Version Negotiation at the client (RFC 9000 6.2, 17.2.1) -/
+
+/-- 17.2.1: a client reads a Version Negotiation packet (Version 0) whatever
+the Unused bits and Fixed Bit hold. The remainder must be whole 32-bit
+versions; RFC 9000 names no handling for a remainder that is not, so such a
+packet is not a valid Version Negotiation packet. -/
+def VnDecode (wire : Bytes) (p : Packet) : Prop :=
+  IsLong wire ∧ longVersion wire = 0 ∧ PacketImage 0 p wire 0
+
+/-- What a client may do with a Version Negotiation packet. -/
+inductive VnOutcome
+  | discard
+  /-- 6.2: "abandon the current connection attempt". -/
+  | abandon
+  /-- Handle it by a version negotiation procedure of another document (RFC
+  9368), which only a client supporting more than one version has. -/
+  | negotiate
+
+/-- 6.2: "A client MUST discard any Version Negotiation packet if it has
+received and successfully processed any other packet, including an earlier
+Version Negotiation packet. A client MUST discard a Version Negotiation
+packet that lists the QUIC version selected by the client." -/
+def VnMustDiscard (processedAny : Prop) (selected : Version) : Packet → Prop
+  | .versionNegotiation _ _ _ versions => processedAny ∨ selected.wire ∈ versions
+  | _ => True
+
+/-- 6.2: the outcomes allowed for `wire` at a client. `processedAny`: the
+client has received and successfully processed any other packet;
+`onlyThisVersion`: the client supports only the version it selected ("A
+client that supports only this version of QUIC MUST abandon the current
+connection attempt if it receives a Version Negotiation packet", outside the
+two exceptions). Version Negotiation is sent only by servers (17.2.1), so
+only a client acts on one. -/
+def VnRecvAllowed (role : Role) (processedAny onlyThisVersion : Prop) (selected : Version)
+    (wire : Bytes) : VnOutcome → Prop
+  | .discard =>
+      role = .server ∨ (¬ ∃ p, VnDecode wire p) ∨
+      ∃ p, VnDecode wire p ∧ VnMustDiscard processedAny selected p
+  | .abandon =>
+      role = .client ∧ ∃ p, VnDecode wire p ∧ ¬ VnMustDiscard processedAny selected p
+  | .negotiate =>
+      role = .client ∧ ¬ onlyThisVersion ∧
+      ∃ p, VnDecode wire p ∧ ¬ VnMustDiscard processedAny selected p
+
+/-! ## Stateless Reset (RFC 9000 10.3) -/
+
+/-- 10.3, Figure 10: "Fixed Bits (2) = 1, Unpredictable Bits (38..),
+Stateless Reset Token (128)". The first two bits are 0 and 1 ("Endpoints
+MUST send Stateless Resets formatted as a packet with a short header"); at
+least 38 unpredictable bits make at least 21 bytes; the last 16 bytes are
+the token ("The last 16 bytes of the datagram contain a stateless reset
+token"). The datagram is the whole Stateless Reset. -/
+def StatelessResetEnc (token dg : Bytes) : Prop :=
+  token.length = 16 ∧ 21 ≤ dg.length ∧ byte0 dg / 64 = 1 ∧ dg.drop (dg.length - 16) = token
+
+/-- 10.3, 10.3.3: a Stateless Reset `dg` sent in response to the datagram
+`trigger`.
+* 10.3: "An endpoint MAY send a Stateless Reset in response to receiving a
+  packet that it cannot associate with an active connection" (`unassociated`);
+  "An endpoint that wishes to communicate a fatal connection error MUST use
+  a CONNECTION_CLOSE frame if it is able."
+* `token` is the stateless reset token of the connection ID the trigger
+  carries (10.3: "A stateless reset token is specific to a connection ID").
+* 10.3: "An endpoint MUST NOT send a Stateless Reset that is three times or
+  more larger than the packet it receives".
+* 10.3.3: "An endpoint MUST ensure that every Stateless Reset that it sends
+  is smaller than the packet that triggered it, unless it maintains state
+  sufficient to prevent looping" (`loopState`). -/
+def StatelessResetSendOk (unassociated loopState : Prop) (trigger token dg : Bytes) : Prop :=
+  unassociated ∧ StatelessResetEnc token dg ∧
+  dg.length < 3 * trigger.length ∧
+  (¬ loopState → dg.length < trigger.length)
+end QuicSpec
