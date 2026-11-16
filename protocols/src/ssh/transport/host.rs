@@ -9,7 +9,7 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Fed, Flaw, Parse, layout};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 pub struct Positive;
 pub struct ReadPositive {

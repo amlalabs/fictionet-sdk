@@ -519,6 +519,24 @@ impl Bytewise for FrameParser {
             return;
         }
     }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || self.state != State::Body || self.seen.kind == 4 {
+            return 0;
+        }
+        let count = bytes
+            .len()
+            .min(self.left)
+            .min(usize::MAX.saturating_sub(self.read));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.read = self.read.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped);
+        self.byte(*last);
+        count
+    }
 }
 impl SM<u8> for FrameParser {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {

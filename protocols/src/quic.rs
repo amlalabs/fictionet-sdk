@@ -9,7 +9,9 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Be, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
+#[cfg(test)]
+use fictionet_core::FromIter;
 
 pub const PORT: u16 = 443;
 pub const VERSION_1: u32 = 0x0000_0001;
@@ -403,6 +405,24 @@ impl Bytewise for ReadOctets {
                 return;
             }
         }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || self.length.is_none() {
+            return 0;
+        }
+        let count = bytes
+            .len()
+            .min(self.left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped);
+        self.byte(*last);
+        count
     }
 }
 impl SM<u8> for ReadOctets {
@@ -1301,6 +1321,44 @@ impl Bytewise for ReadPacket {
             }
         }
     }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        if self.at == PacketAt::Token {
+            let available = bytes
+                .len()
+                .min(self.token_parser.left.saturating_sub(1))
+                .min(MAX_DATAGRAM.saturating_sub(self.used));
+            let Some(bytes) = bytes.get(..available) else {
+                return 0;
+            };
+            let count = self.token_parser.run(bytes);
+            self.used = self.used.saturating_add(count);
+            return count;
+        }
+        let available = match self.at {
+            PacketAt::Destination => self.left,
+            PacketAt::Body if self.bounded() => self.left,
+            PacketAt::Body => bytes.len(),
+            _ => return 0,
+        };
+        let count = bytes
+            .len()
+            .min(available)
+            .min(MAX_DATAGRAM.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        if self.at == PacketAt::Destination || self.bounded() {
+            self.left = self.left.saturating_sub(skipped);
+        }
+        self.byte(*last);
+        count
+    }
 }
 impl SM<u8> for ReadPacket {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
@@ -1943,6 +2001,24 @@ impl Bytewise for ReadTransportParameter {
                 return;
             }
         }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || self.length.is_none() || !matches!(self.body, ParameterBody::Bytes) {
+            return 0;
+        }
+        let count = bytes
+            .len()
+            .min(self.left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped);
+        self.byte(*last);
+        count
     }
 }
 impl SM<u8> for ReadTransportParameter {

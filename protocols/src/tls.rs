@@ -30,7 +30,7 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Be, Fed, Parse, Seq, Span, Uint};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Flaw, layout};
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 /// A violation of a TLS wire structure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,6 +137,10 @@ impl<T: Layout<Error = Error>> List24<T> {
                 _ => {}
             }
         }
+        self.finish()
+    }
+
+    fn finish(&mut self) -> Result<(), Error> {
         if self.left == Some(0) {
             self.entries.end()?;
             let entries = match self.entries.next() {
@@ -153,6 +157,31 @@ impl<T: Layout<Error = Error>> List24<T> {
 }
 
 impl<T: Layout<Error = Error>> Bytewise for List24<T> {
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let Some(left) = self.left else {
+            return 0;
+        };
+        let Some(bytes) = bytes.get(..bytes.len().min(left)) else {
+            return 0;
+        };
+        let count = self.entries.run(bytes);
+        if count != 0 {
+            self.left = Some(left.saturating_sub(count));
+            let result = match self.entries.next() {
+                Some(Err(error)) => Err(error),
+                _ => self.finish(),
+            };
+            if let Err(error) = result {
+                self.done = true;
+                self.out = Some(Err(error));
+            }
+        }
+        count
+    }
+
     fn full(&self) -> bool {
         self.done || self.out.is_some()
     }
@@ -494,6 +523,10 @@ impl ReadExtensions {
         self.entry.byte(byte);
         self.taken = self.taken.checked_add(1).ok_or(Error::Length)?;
         self.left = Some(left.checked_sub(1).ok_or(Error::Length)?);
+        self.entry_result()
+    }
+
+    fn entry_result(&mut self) -> Result<(), Error> {
         match self.entry.next() {
             Some(Ok(Fed::Last(entry))) => {
                 mark_extension(&mut self.seen, entry.kind)?;
@@ -526,6 +559,39 @@ impl ReadExtensions {
 }
 
 impl Bytewise for ReadExtensions {
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let Some(left) = self.left else {
+            return 0;
+        };
+        let available = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.taken));
+        let Some(bytes) = bytes.get(..available) else {
+            return 0;
+        };
+        let count = self.entry.run(bytes);
+        if count != 0 {
+            self.taken = self.taken.saturating_add(count);
+            self.left = Some(left.saturating_sub(count));
+            let result = self.entry_result().and_then(|()| {
+                if self.left == Some(0) {
+                    self.finish()
+                } else {
+                    Ok(())
+                }
+            });
+            if let Err(error) = result {
+                self.done = true;
+                self.out = Some(Err(error));
+            }
+        }
+        count
+    }
+
     fn full(&self) -> bool {
         self.done || self.out.is_some()
     }

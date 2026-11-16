@@ -7,7 +7,7 @@ pub use state::State;
 
 use core::marker::PhantomData;
 use fictionet_codec::layout::Layout;
-use fictionet_codec::parse::Span;
+use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_crypto::{Aead, Hash, KeyExchange, Random, Sign};
@@ -587,7 +587,7 @@ where
     }
 
     fn version(&mut self, byte: u8) -> Result<(), Error> {
-        self.lines.step(Time(0), &mut Piece::new([byte]));
+        self.lines.byte(byte);
         if let Some(line) = self.lines.next() {
             match line?.found() {
                 wire::Line::Version(id) => {
