@@ -31,6 +31,8 @@ def transaction : Field error.Flaw Seen Parts where
   into := uintFlaw
   set := fun s v => { s with transaction := v }
   rule := fun _ => none
+  role := .plain
+  length := fun v => v.val
   get := fun pt => pt.1
   put := fun pt p => (p, pt.2)
 
@@ -44,6 +46,8 @@ def protocol : Field error.Flaw Seen Parts where
   into := uintFlaw
   set := fun s v => { s with protocol := v }
   rule := fun _ => none
+  role := .plain
+  length := fun v => v.val
   get := fun pt => pt.2.1
   put := fun pt p => (pt.1, (p, pt.2.2))
 
@@ -57,6 +61,8 @@ def length : Field error.Flaw Seen Parts where
   into := uintFlaw
   set := fun s v => { s with length := v }
   rule := fun _ => none
+  role := .plain
+  length := fun v => v.val
   get := fun pt => pt.2.2.1
   put := fun pt p => (pt.1, (pt.2.1, (p, pt.2.2.2)))
 
@@ -69,6 +75,8 @@ def unit : Field error.Flaw Seen Parts where
   into := uintFlaw
   set := fun s v => { s with unit := v }
   rule := fun _ => none
+  role := .plain
+  length := fun v => v.val
   get := fun pt => pt.2.2.2.1
   put := fun pt p => (pt.1, (pt.2.1, (pt.2.2.1, (p, ()))))
 
@@ -111,7 +119,7 @@ theorem header_parts : (HF).parts = ok
 
 theorem settle_transaction (R : layout.Record modbus.Header error.Flaw Seen Parts)
     (ending : Bool) (ha : R.at.val = 0) :
-    (HF).settle_field R ending = settleAt transaction R ending := by
+    (HF).settle_field R ending = settleAt transaction Refusals.flaw R ending := by
   obtain ⟨a, u, b, lf, sn, ⟨p0, p1⟩, o⟩ := R
   simp only at ha
   simp [modbus.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field, settleAt,
@@ -121,12 +129,12 @@ theorem settle_transaction (R : layout.Record modbus.Header error.Flaw Seen Part
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> rfl
+  | Ok o => cases o <;> simp [moved, uintOf_self]
   | Err e => rfl
 
 theorem settle_protocol (R : layout.Record modbus.Header error.Flaw Seen Parts)
     (ending : Bool) (ha : R.at.val = 1) :
-    (HF).settle_field R ending = settleAt protocol R ending := by
+    (HF).settle_field R ending = settleAt protocol Refusals.flaw R ending := by
   obtain ⟨a, u, b, lf, sn, ⟨p0, p1, p2⟩, o⟩ := R
   simp only at ha
   simp [modbus.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field, settleAt,
@@ -136,12 +144,12 @@ theorem settle_protocol (R : layout.Record modbus.Header error.Flaw Seen Parts)
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> rfl
+  | Ok o => cases o <;> simp [moved, uintOf_self]
   | Err e => rfl
 
 theorem settle_length (R : layout.Record modbus.Header error.Flaw Seen Parts)
     (ending : Bool) (ha : R.at.val = 2) :
-    (HF).settle_field R ending = settleAt length R ending := by
+    (HF).settle_field R ending = settleAt length Refusals.flaw R ending := by
   obtain ⟨a, u, b, lf, sn, ⟨p0, p1, p2, p3⟩, o⟩ := R
   simp only at ha
   simp [modbus.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field, settleAt,
@@ -152,12 +160,12 @@ theorem settle_length (R : layout.Record modbus.Header error.Flaw Seen Parts)
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> rfl
+  | Ok o => cases o <;> simp [moved, uintOf_self]
   | Err e => rfl
 
 theorem settle_unit (R : layout.Record modbus.Header error.Flaw Seen Parts)
     (ending : Bool) (ha : R.at.val = 3) :
-    (HF).settle_field R ending = settleAt unit R ending := by
+    (HF).settle_field R ending = settleAt unit Refusals.flaw R ending := by
   obtain ⟨a, u, b, lf, sn, ⟨p0, p1, p2, p3, ⟨⟩⟩, o⟩ := R
   simp only at ha
   simp [modbus.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field, settleAt,
@@ -168,7 +176,7 @@ theorem settle_unit (R : layout.Record modbus.Header error.Flaw Seen Parts)
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> rfl
+  | Ok o => cases o <;> simp [moved, uintOf_self]
   | Err e => rfl
 
 theorem full_at_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
@@ -259,7 +267,7 @@ theorem later_eq (i : Nat) (f : Field error.Flaw Seen Parts) (j : Nat)
 
 theorem settle_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
     (R : layout.Record modbus.Header error.Flaw Seen Parts) (ending : Bool) (ha : R.at.val = i) :
-    (HF).settle_field R ending = settleAt f R ending := by
+    (HF).settle_field R ending = settleAt f Refusals.flaw R ending := by
   rcases i with _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
   · exact settle_transaction R ending ha
   · exact settle_protocol R ending ha
@@ -267,7 +275,7 @@ theorem settle_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? =
   · exact settle_unit R ending ha
 
 theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f) :
-    f.Laws .Cut := by
+    f.Laws Refusals.flaw := by
   rcases i with _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
   all_goals refine {
     reads := ?_
@@ -276,6 +284,8 @@ theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = s
     shifted := fun _ _ => rfl
     into := ?_
     cut := rfl
+    short := fun h => by cases h
+    ends_full := fun h => by cases h
     get_put := fun _ _ => rfl
     put_get := fun _ => rfl
     put_put := fun _ _ _ => rfl }
@@ -304,12 +314,14 @@ theorem first_nothing (f : Field error.Flaw Seen Parts) (hf : fields[0]? = some 
   subst hp
   simp
 
-theorem header_shape : Shape HW fields value .Cut .Long nothing where
+theorem header_shape : Shape HW fields value Refusals.flaw nothing where
   fields := laws_eq
   nonempty := by simp [fields]
+  first_plain := fun f hf => by simp [fields] at hf; subst hf; rfl
   first_nothing := first_nothing
   done := ⟨4#usize, header_done, rfl⟩
-  covered := header_covered
+  covered := ⟨0#u64, header_covered, covered_none (fun i f hf => by
+    rcases i with _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl)⟩
   nothing := rfl
   parts := ⟨_, header_parts, fun i f hf => by
     rcases i with _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl⟩
@@ -340,7 +352,7 @@ theorem field16_val (l : Bytes) (k : Nat) :
   have := beNat2 l k
   rw [field16, uintOf_val]; exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
 
-theorem reads_eq (l : Bytes) : recordReads value .Cut .Long fields nothing l = headerReads l := by
+theorem reads_eq (l : Bytes) : recordReads value Refusals.flaw fields nothing l = headerReads l := by
   have hmax : 7 ≤ Usize.max := by scalar_tac
   have b0 := beNat2 l 0
   have b2 := beNat2 l 2
@@ -356,39 +368,39 @@ theorem reads_eq (l : Bytes) : recordReads value .Cut .Long fields nothing l = h
     by_cases h4 : 4 ≤ l.length
     · by_cases h6 : 6 ≤ l.length
       · by_cases h7 : 7 ≤ l.length
-        · simp [recordReads, fields, readFields, transaction, protocol, length, unit,
+        · simp [recordReads, fields, readFields_nil, readFields_plain, transaction, protocol, length, unit,
             uintReads, h2,
             show 2 ≤ l.length - 2 by omega, show 2 ≤ l.length - 4 by omega,
             show 1 ≤ l.length - 6 by omega, headerReads, h7, after, capped,
             b0, b2, b4, b6, List.drop_drop, headerValue, field16, value, hmax]
-        · simp [recordReads, fields, readFields, transaction, protocol, length, unit,
+        · simp [recordReads, fields, readFields_plain, transaction, protocol, length, unit,
             uintReads, h2,
             show 2 ≤ l.length - 2 by omega, show 2 ≤ l.length - 4 by omega,
             show ¬ 1 ≤ l.length - 6 by omega, headerReads, h7, after, capped,
             b0, b2, b4, List.drop_drop, endWith, endRest, hne,
             show l.length ≤ Usize.max by omega, uintFlaw]
           by_cases hk : l.length ≤ 6 <;> simp [hk]
-      · simp [recordReads, fields, readFields, transaction, protocol, length, unit,
+      · simp [recordReads, fields, readFields_plain, transaction, protocol, length, unit,
           uintReads, h2,
           show 2 ≤ l.length - 2 by omega, show ¬ 2 ≤ l.length - 4 by omega,
           headerReads, show ¬ 7 ≤ l.length by omega, after, capped,
           b0, b2, List.drop_drop, endWith, endRest, hne,
           show l.length ≤ Usize.max by omega, uintFlaw]
         by_cases hk : l.length ≤ 4 <;> simp [hk]
-    · simp [recordReads, fields, readFields, transaction, protocol, length, unit,
+    · simp [recordReads, fields, readFields_plain, transaction, protocol, length, unit,
         uintReads, h2,
         show ¬ 2 ≤ l.length - 2 by omega, headerReads, show ¬ 7 ≤ l.length by omega,
         after, capped, b0, endWith, endRest, hne, show l.length ≤ Usize.max by omega, uintFlaw]
       by_cases hk : l.length ≤ 2 <;> simp [hk]
-  · simp [recordReads, fields, readFields, transaction,
+  · simp [recordReads, fields, readFields_plain, transaction,
       uintReads, h2, headerReads, show ¬ 7 ≤ l.length by omega, capped, endWith, endRest,
       show l.length ≤ Usize.max by omega]
     by_cases hl : l = [] <;> simp [hl, uintFlaw]
 
 theorem header_reads (s : layout.Record modbus.Header error.Flaw Seen Parts)
     (hs : (HL).parser = ok s) : (layoutParser HL).ReadsFrom s headerReads := by
-  have h := record_reads HW fields value .Cut .Long nothing header_shape s hs
-  rw [show recordReads value .Cut .Long fields nothing = headerReads from funext reads_eq] at h
+  have h := record_reads HW fields value Refusals.flaw nothing header_shape s hs
+  rw [show recordReads value Refusals.flaw fields nothing = headerReads from funext reads_eq] at h
   exact h
 
 theorem header_emitter (v : modbus.Header) (bytes : Slice U8) :
