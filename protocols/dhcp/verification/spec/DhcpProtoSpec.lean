@@ -2864,6 +2864,23 @@ private def discoverMessage : Message := {
   file := .text []
   opts := collect [(53, [1])] }
 
+-- RFC 2131 sections 4.3.2 and 4.4.1 require retention even for INFORM.
+-- The engine's section 4.4.3 lease-parameter filtering violates this rule.
+private def retentionDiscover : Message :=
+  { discoverMessage with opts := collect [(53, [1]), (55, [1, 51])] }
+
+private def filteredInform : Message :=
+  { discoverMessage with
+    ciaddr := 0xc000020a
+    broadcast := false
+    opts := collect [(53, [8]), (55, [1])] }
+
+example : ¬ ClientSessionMust [retentionDiscover, filteredInform] := by
+  intro session
+  have retained := (session 0 1 (by decide) (by decide) (by decide)).2
+    rfl [1, 51] rfl (Or.inr (Or.inr rfl))
+  exact (by decide : (some ([1] : Bytes)) ≠ some [1, 51]) retained
+
 private def initial : ClientState := {
   phase := .init
   xid := 0

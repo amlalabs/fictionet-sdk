@@ -22,7 +22,7 @@ identifier uniqueness is an external population obligation, stated by
 | 2131 §3.2 step 1 | Reboot REQUEST leaves ciaddr zero | `clientMessage` |
 | 2131 §3.2 step 3, §4.3.2 | Direct NAK broadcasts; relayed NAK goes to relay | `serverDestination`, `ReplyRoute` |
 | 2131 §3.4 | INFORM does not check existing leases | `ServerReceive.inform`, `InformReply`, `selectParameters` |
-| 2131 §3.5, §4.3.2, §4.4.1 | Subsequent permitted messages retain the configured request list | `ClientConfig.prl`, `clientMessage` |
+| 2131 §3.5, §4.3.2, §4.4.1 | Subsequent permitted messages retain the configured request list | `Dhcp.ClientSessionMust`; DISAGREEMENT with `clientMessage` for INFORM, detailed below |
 | 2131 §4.1 | Accept all own server identifiers | `selectedOther`, `mayAcknowledge`, `ServerReceive.decline`, `ServerReceive.release` |
 | 2131 §4.1 | Select a known-reachable own server identifier | `ServerConfig.Sound`, `serverIdentifiers`, `LeaseReply`, `InformReply` |
 | 2131 §4.1 | Unicast client requests target the server identifier | `clientDestination`, `beginRenewal` |
@@ -60,6 +60,15 @@ identifier uniqueness is an external population obligation, stated by
 | 2132 §9.8 | Try requested option order | `optionOrder`, `Packed` |
 | 6842 §3 | Echo supplied identifier unchanged in every reply; omit when absent | `replyBase`, `LeaseReply`, `InformReply`, `nakMessage` |
 | 6842 §3 | Compare reply identifier to configured value and silently discard mismatch | `replyMatches`, `actionable`, `ClientInputStep.discard` |
+
+DISAGREEMENT: `Dhcp.ClientSessionMust` requires a DISCOVER's request list
+unchanged in subsequent DISCOVER, REQUEST and INFORM messages, following
+RFC 2131 sections 4.3.2 and 4.4.1. `clientMessage` instead filters codes
+51, 58 and 59 from INFORM to follow section 4.4.3's SHOULD NOT request
+lease time parameters. For `ClientConfig.prl = some [1, 51]`, DISCOVER
+sends `[1, 51]` and INFORM sends `[1]`. Fixed configuration therefore does
+not establish retention. Both rules remain unchanged; the checks below
+exhibit the differing lists, and the protocol checks reject that session.
 
 RFC 2131 sections 2 through 4, RFC 2132 sections 2 through 9, and the
 client-identifier correction in RFC 6842 section 3.
@@ -516,7 +525,8 @@ inductive ClientSend where
   deriving DecidableEq, Repr
 
 /-- RFC 2131 sections 3.1, 3.2, 4.1, 4.4, Tables 4 and 5: exact semantic
-messages. Consistent client identity and PRL follow from fixed config. -/
+messages. INFORM filters lease parameters from the configured PRL; see
+the retention disagreement in the MUST table. -/
 def clientMessage (c : ClientConfig) (s : ClientState) (kind : ClientSend) : Message :=
   let base : Message := {
     msgType := .request, htype := c.htype, hwAddr := c.hwAddr, xid := s.xid
@@ -1731,6 +1741,20 @@ that notice without receiving any conflict or completing any write.
 -/
 
 namespace Examples
+
+-- RFC 2131 sections 4.3.2 and 4.4.1 versus section 4.4.3: INFORM
+-- filtering does not preserve the list sent by DISCOVER.
+example (c : ClientConfig) :
+    (clientMessage { c with prl := some [1, 51] } {} .discover).prl = some [1, 51] ∧
+    (clientMessage { c with prl := some [1, 51] } {} (.inform 0xc000020a)).prl = some [1] := by
+  change (some ([1, 51] : Bytes)) = some [1, 51] ∧ (some ([1] : Bytes)) = some [1]
+  decide
+
+example (c : ClientConfig) :
+    (clientMessage { c with prl := some [1, 51, 58, 59] } {} .discover).prl ≠
+    (clientMessage { c with prl := some [1, 51, 58, 59] } {} (.inform 0xc000020a)).prl := by
+  change (some ([1, 51, 58, 59] : Bytes)) ≠ some [1]
+  decide
 
 example : ([0, 1, 2, 3, 4, 5] : List Nat).map
     (fun k => recommendedBackoff k ⟨1000, by decide⟩) =
