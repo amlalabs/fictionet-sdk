@@ -9,7 +9,6 @@ use crate::shape::{Takes, Timed, drive};
 use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_crypto::{Aead, Hash, tls13};
 use handshake::{Input as HandshakeInput, Output as HandshakeOutput, Space};
-use state::{application_allowed, delivery_allowed};
 
 mod front;
 #[cfg(test)]
@@ -199,12 +198,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
                 self.handshake_writing = true;
             }
             Record::Application { length } => {
-                let phase = if self.connected {
-                    State::Connected
-                } else {
-                    State::Start
-                };
-                if !application_allowed(phase) {
+                if !self.connected {
                     return Err(Error::UnexpectedMessage);
                 }
                 self.application_length = Some(length);
@@ -437,12 +431,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<Network<B>> for Tls<
 }
 impl<B, A: Aead, H: Hash> Source<Output<B>> for Tls<B, A, H> {
     fn next(&mut self) -> Option<Output<B>> {
-        let phase = if self.connected {
-            State::Connected
-        } else {
-            State::Start
-        };
-        if delivery_allowed(phase, self.application_length.is_some()) && self.failure.is_none() {
+        if self.connected && self.application_length.is_some() && self.failure.is_none() {
             return Some(Output::Application {
                 bytes: self.record.take()?,
                 start: 5,
