@@ -2,7 +2,7 @@
 //! Buffers contain DATA payloads. Padding consumes wire credit but is discarded.
 //! The table includes one spare row for a refused stream's unsent reset.
 
-use crate::shape::{Due, Gives, Row, Takes, Timed, drive, each, earliest, offer, sweep};
+use crate::shape::{Due, Gives, Row, Takes, Timed, drive, each, earliest, sweep};
 use alloc::vec::Vec;
 use fictionet_core::{SM, Source, Time};
 use fictionet_protocols::http2::ErrorCode;
@@ -508,10 +508,17 @@ fn replenish(room: i64, window: i64) -> u32 {
     }
 }
 
-/// PING frames each queue holds (RFC 9113 section 10.5): answers to the
-/// peer's PINGs, our PINGs waiting for an ACK, and matched ACKs waiting to be
-/// reported.
+/// PINGs each table holds (RFC 9113 section 10.5): the peer's not yet
+/// answered, and ours not yet reported as acknowledged.
 const PINGS: usize = 8;
+
+/// How far one PING of ours has come (RFC 9113 section 6.7).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ping {
+    Unsent,
+    Sent,
+    Acked,
+}
 
 /// SETTINGS frames of ours waiting for an ACK. Values set beyond these wait,
 /// and newer values replace them.
@@ -589,9 +596,10 @@ struct Slot {
     id: u32,
     state: State,
     parent: u32,
-    pending: bool,
+    /// When the decision this stream waits for (accept, reject or answer)
+    /// runs out.
+    pending: Option<Time>,
     request: bool,
-    deadline: u64,
     opened: bool,
     promised: bool,
     promise_out: bool,
@@ -615,9 +623,8 @@ impl Slot {
         id: 0,
         state: State::Closed,
         parent: 0,
-        pending: false,
+        pending: None,
         request: false,
-        deadline: 0,
         opened: false,
         promised: false,
         promise_out: false,
@@ -643,7 +650,6 @@ enum RowSignal {
         direction: Direction,
         end: bool,
         reserved: bool,
-        refused: bool,
     },
     Protocol {
         direction: Direction,
@@ -662,7 +668,6 @@ impl Row<RowSignal> for Slot {
                 direction,
                 end: flag,
                 reserved,
-                refused,
             } => {
                 self.state = if reserved {
                     match direction {
@@ -675,13 +680,6 @@ impl Row<RowSignal> for Slot {
                         Err(_) => return (self, false),
                     }
                 };
-                if refused {
-                    self.state = match transition(self.state, Direction::Send, Signal::Reset) {
-                        Ok(State::Closed) => State::Refused,
-                        Ok(next) => next,
-                        Err(_) => return (self, false),
-                    };
-                }
             }
             RowSignal::Protocol { direction, signal } => {
                 match transition(self.state, direction, signal) {
@@ -707,7 +705,7 @@ impl Row<RowSignal> for Slot {
 /// admitted; the remaining row carries a refusal until its reset is pulled.
 /// Each direction buffers at most the initial window per stream; receive
 /// buffering across the connection is also bounded by the initial window.
-/// PING and SETTINGS queues hold at most PINGS and UNACKED frames.
+/// The PING and SETTINGS tables hold at most PINGS and UNACKED rows.
 pub struct Http2<const N: usize> {
     role: Role,
     slots: [Slot; N],
@@ -719,7 +717,6 @@ pub struct Http2<const N: usize> {
     local: Settings,
     sent: Queue<Settings, UNACKED>,
     settings_written: usize,
-    prefaced: bool,
     waiting: Option<Settings>,
     acks_out: u32,
     settings_event: bool,
@@ -738,9 +735,7 @@ pub struct Http2<const N: usize> {
     wire_cursor: usize,
     event_cursor: usize,
     answers: Queue<[u8; 8], PINGS>,
-    pings: Queue<[u8; 8], PINGS>,
-    pings_sent: usize,
-    pongs: Queue<[u8; 8], PINGS>,
+    pings: Queue<([u8; 8], Ping), PINGS>,
     block: Option<Block>,
 }
 
@@ -773,7 +768,6 @@ impl<const N: usize> Http2<N> {
             local: Settings::DEFAULT,
             sent,
             settings_written: 0,
-            prefaced: false,
             waiting: None,
             acks_out: 0,
             settings_event: false,
@@ -792,9 +786,7 @@ impl<const N: usize> Http2<N> {
             wire_cursor: 0,
             event_cursor: 0,
             answers: Queue::new([0; 8]),
-            pings: Queue::new([0; 8]),
-            pings_sent: 0,
-            pongs: Queue::new([0; 8]),
+            pings: Queue::new(([0; 8], Ping::Unsent)),
             block: None,
         }
     }
@@ -892,9 +884,7 @@ impl<const N: usize> Http2<N> {
             self.reserved = self.reserved.saturating_sub(bytes.len() as u32);
             bytes.clear();
         }
-        if let Some(row) = self.slots.get_mut(i..i.saturating_add(1)) {
-            offer(row, RowSignal::Release);
-        }
+        self.put(i, Slot::EMPTY);
     }
 
     fn reset(&mut self, i: usize, error: ErrorCode, send: bool) {
@@ -940,8 +930,7 @@ impl<const N: usize> Http2<N> {
             None => self.remote_high,
         });
         self.goaway_out = true;
-        self.pings = Queue::new([0; 8]);
-        self.pings_sent = 0;
+        self.pings = Queue::new(([0; 8], Ping::Unsent));
         self.reserved = 0;
         self.buffered = 0;
         for bytes in &mut self.rx {
@@ -958,8 +947,12 @@ impl<const N: usize> Http2<N> {
         let mut did = false;
         let mut i = 0usize;
         while i < N {
-            if let Some(slot) = self.slots.get(i).copied() {
-                if slot.id != 0 && slot.pending && now.0 >= slot.deadline {
+            if let Some(Slot {
+                pending: Some(deadline),
+                ..
+            }) = self.slots.get(i).copied()
+            {
+                if now.0 >= deadline.0 {
                     self.reset(i, ErrorCode::Cancel, true);
                     did = true;
                 }
@@ -975,16 +968,10 @@ impl<const N: usize> Http2<N> {
             i,
             Slot {
                 id,
+                state: State::Refused,
                 reset_out: Some(ErrorCode::RefusedStream),
                 ..Slot::EMPTY
-            }
-            .on(RowSignal::Initialize {
-                direction: Direction::Receive,
-                end: false,
-                reserved: false,
-                refused: true,
-            })
-            .0,
+            },
         );
     }
 
@@ -1047,7 +1034,6 @@ impl<const N: usize> Http2<N> {
                 direction: Direction::Send,
                 end: end_stream,
                 reserved: parent != 0,
-                refused: false,
             })
             .0,
         );
@@ -1089,10 +1075,9 @@ impl<const N: usize> Http2<N> {
                 i,
                 Slot {
                     id,
-                    pending: true,
+                    pending: Some(Time(now.0.saturating_add(self.timeout))),
                     request: true,
                     head_in: true,
-                    deadline: now.0.saturating_add(self.timeout),
                     end_in: flag,
                     send_window: i64::from(self.peer.initial_window_size),
                     recv_window: i64::from(self.local.initial_window_size),
@@ -1102,14 +1087,13 @@ impl<const N: usize> Http2<N> {
                     direction: Direction::Receive,
                     end: flag,
                     reserved: false,
-                    refused: false,
                 })
                 .0,
             );
             return;
         }
-        let _next = match transition(state, Direction::Receive, Signal::Headers(flag)) {
-            Ok(s) => s,
+        match transition(state, Direction::Receive, Signal::Headers(flag)) {
+            Ok(_) => {}
             Err(ErrorCode::StreamClosed) => {
                 if let Some(i) = self.find(id) {
                     self.reset(i, ErrorCode::StreamClosed, true);
@@ -1120,7 +1104,7 @@ impl<const N: usize> Http2<N> {
                 self.fail(e);
                 return;
             }
-        };
+        }
         if let Some(i) = self.find(id) {
             if let Some(mut slot) = self.slots.get(i).copied() {
                 if matches!(state, State::Closed | State::Refused) {
@@ -1188,8 +1172,8 @@ impl<const N: usize> Http2<N> {
                 return;
             }
         };
-        let _next = match transition(state, Direction::Receive, Signal::Data(flag)) {
-            Ok(s) => s,
+        match transition(state, Direction::Receive, Signal::Data(flag)) {
+            Ok(_) => {}
             Err(ErrorCode::StreamClosed) => {
                 if let Some(i) = self.find(id) {
                     self.reset(i, ErrorCode::StreamClosed, true);
@@ -1200,7 +1184,7 @@ impl<const N: usize> Http2<N> {
                 self.fail(e);
                 return;
             }
-        };
+        }
         if matches!(state, State::Closed | State::Refused) {
             return;
         }
@@ -1439,8 +1423,7 @@ impl<const N: usize> Http2<N> {
                                 id: promised,
                                 parent: stream,
                                 promised: true,
-                                pending: true,
-                                deadline: now.0.saturating_add(self.timeout),
+                                pending: Some(Time(now.0.saturating_add(self.timeout))),
                                 send_window: i64::from(self.peer.initial_window_size),
                                 recv_window: i64::from(self.local.initial_window_size),
                                 ..Slot::EMPTY
@@ -1449,7 +1432,6 @@ impl<const N: usize> Http2<N> {
                                 direction: Direction::Receive,
                                 end: false,
                                 reserved: true,
-                                refused: false,
                             })
                             .0,
                         );
@@ -1604,14 +1586,38 @@ impl<const N: usize> Http2<N> {
     /// ACK that matches none is ignored.
     fn peer_ping_ack(&mut self, data: [u8; 8]) {
         let mut i = 0usize;
-        while i < self.pings_sent {
-            if self.pings.get(i) == Some(data) {
-                self.pings.remove(i);
-                self.pings_sent = self.pings_sent.saturating_sub(1);
-                self.pongs.push(data);
+        while i < self.pings.len {
+            if self.pings.get(i) == Some((data, Ping::Sent)) {
+                self.pings.set(i, (data, Ping::Acked));
                 return;
             }
             i = i.saturating_add(1);
+        }
+    }
+
+    /// The oldest PING of ours that has come as far as `state`.
+    fn ping(&self, state: Ping) -> Option<(usize, [u8; 8])> {
+        let mut i = 0usize;
+        while i < self.pings.len {
+            match self.pings.get(i) {
+                Some((data, at)) if at == state => return Some((i, data)),
+                _ => {}
+            }
+            i = i.saturating_add(1);
+        }
+        None
+    }
+
+    /// The PING a new one replaces (RFC 9113 section 10.5): the oldest
+    /// written one, once all PINGS rows wait for an ACK or the wire. Its
+    /// late ACK is then ignored like any unmatched one.
+    fn forgotten(&self) -> Option<usize> {
+        if !self.pings.full() || self.ping(Ping::Acked).is_some() {
+            return None;
+        }
+        match self.ping(Ping::Sent) {
+            Some((i, _)) => Some(i),
+            None => None,
         }
     }
 
@@ -1649,13 +1655,10 @@ impl<const N: usize> Http2<N> {
                 }
             }
             Command::Ping { data } => {
-                // The oldest PING still unanswered is forgotten; its late
-                // ACK is then ignored like any unmatched one.
-                if self.pings.full() && self.pings_sent != 0 {
-                    self.pings.remove(0);
-                    self.pings_sent = self.pings_sent.saturating_sub(1);
+                if let Some(i) = self.forgotten() {
+                    self.pings.remove(i);
                 }
-                self.pings.push(data);
+                self.pings.push((data, Ping::Unsent));
             }
             Command::Shutdown => {
                 if self.sent_goaway.is_none() {
@@ -1682,14 +1685,18 @@ impl<const N: usize> Http2<N> {
                     return;
                 };
                 if matches!(command, Command::Accept { .. }) {
-                    if slot.pending && slot.parent != 0 && !self.local(id) && !slot.promised {
-                        slot.pending = false;
+                    if slot.pending.is_some()
+                        && slot.parent != 0
+                        && !self.local(id)
+                        && !slot.promised
+                    {
+                        slot.pending = None;
                         self.put(i, slot);
                     }
                     return;
                 }
                 if matches!(command, Command::Reject { .. }) {
-                    if slot.pending {
+                    if slot.pending.is_some() {
                         self.reset(i, ErrorCode::RefusedStream, true);
                     }
                     return;
@@ -1712,7 +1719,7 @@ impl<const N: usize> Http2<N> {
                         if slot.request || slot.headers_out.is_some() {
                             return;
                         }
-                        if !slot.pending && slot.state != State::ReservedLocal {
+                        if slot.pending.is_none() && slot.state != State::ReservedLocal {
                             return;
                         }
                         if slot.state == State::ReservedLocal
@@ -1725,7 +1732,7 @@ impl<const N: usize> Http2<N> {
                             signal: Signal::Headers(end_stream),
                         }) {
                             slot = next;
-                            slot.pending = false;
+                            slot.pending = None;
                             slot.headers_out = Some(end_stream);
                         }
                     }
@@ -1737,7 +1744,7 @@ impl<const N: usize> Http2<N> {
                         slot.read_credit = slot.read_credit.saturating_add(more)
                     }
                     Command::Write { bytes, .. } => {
-                        if slot.pending
+                        if slot.pending.is_some()
                             || slot.end_out
                             || slot.trailers
                             || transition(slot.state, Direction::Send, Signal::Data(false)).is_err()
@@ -1755,7 +1762,7 @@ impl<const N: usize> Http2<N> {
                         }
                     }
                     Command::Close { .. } | Command::Trailers { .. } => {
-                        if slot.pending || slot.state == State::ReservedLocal {
+                        if slot.pending.is_some() || slot.state == State::ReservedLocal {
                             return;
                         }
                         if transition(slot.state, Direction::Send, Signal::Data(true)).is_ok() {
@@ -1903,7 +1910,7 @@ impl<const N: usize> Http2<N> {
                 stream,
                 parent: slot.parent,
             };
-        } else if slot.pending && slot.parent != 0 {
+        } else if slot.pending.is_some() && slot.parent != 0 {
             return None;
         } else if let Some(status) = slot.informational {
             slot.informational = None;
@@ -1936,7 +1943,11 @@ impl<const N: usize> Http2<N> {
                 self.release(i);
                 return Some(Event::Closed { stream });
             } else {
-                if slot.pending || slot.end_out || slot.trailers || slot.headers_out.is_some() {
+                if slot.pending.is_some()
+                    || slot.end_out
+                    || slot.trailers
+                    || slot.headers_out.is_some()
+                {
                     return None;
                 }
                 if !active(slot.state) || slot.state == State::HalfClosedLocal {
@@ -1963,11 +1974,7 @@ impl<const N: usize> Http2<N> {
 
 impl Due for Slot {
     fn due(&self) -> Option<Time> {
-        if self.id != 0 && self.pending {
-            Some(Time(self.deadline))
-        } else {
-            None
-        }
+        self.pending
     }
 }
 
@@ -1982,14 +1989,10 @@ impl<const N: usize> Timed for Http2<N> {
 }
 
 impl<const N: usize> Takes<Input> for Http2<N> {
-    /// Each frame queues at most one PING answer or one matched ACK, so a
-    /// full queue waits for the wire or the events to be pulled.
+    /// Each frame adds at most one unanswered PING, so a full table waits
+    /// for the wire to be pulled.
     fn room(&self) -> bool {
-        self.error.is_none()
-            && !self.closed
-            && self.vacancy().0.is_some()
-            && !self.answers.full()
-            && !self.pongs.full()
+        self.error.is_none() && !self.closed && self.vacancy().0.is_some() && !self.answers.full()
     }
 
     fn take(&mut self, now: Time, item: Input) {
@@ -1998,10 +2001,11 @@ impl<const N: usize> Takes<Input> for Http2<N> {
 }
 
 impl<const N: usize> Takes<Command> for Http2<N> {
-    /// A Command::Ping needs a free place or a written PING to forget; PINGs
-    /// not yet written wait for the wire to be pulled.
+    /// A Command::Ping needs a free row or a written PING to forget. PINGs
+    /// not yet written wait for the wire to be pulled, and acknowledged ones
+    /// for the events.
     fn room(&self) -> bool {
-        !self.pings.full() || self.pings_sent != 0
+        !self.pings.full() || self.forgotten().is_some()
     }
 
     fn take(&mut self, _now: Time, item: Command) {
@@ -2054,15 +2058,14 @@ fn after(row: usize, rows: usize) -> usize {
 
 impl<const N: usize> Source<Wire> for Http2<N> {
     fn next(&mut self) -> Option<Wire> {
-        // RFC 9113 section 3.4: the preface SETTINGS is the first frame,
-        // even when a GOAWAY is already due.
-        if !self.prefaced {
-            self.prefaced = true;
-            return self.write_settings();
-        }
         // RFC 9113 section 6.8: nothing follows the transport close.
         if self.closed {
             return None;
+        }
+        // RFC 9113 sections 3.4 and 6.5.3: our SETTINGS in order. The
+        // preface is the first frame, even when a GOAWAY is already due.
+        if let Some(wire) = self.write_settings() {
+            return Some(wire);
         }
         if self.goaway_out {
             self.goaway_out = false;
@@ -2078,10 +2081,6 @@ impl<const N: usize> Source<Wire> for Http2<N> {
             self.closed = true;
             return Some(Wire::Close);
         }
-        // RFC 9113 section 6.5.3: our later SETTINGS, in order.
-        if let Some(wire) = self.write_settings() {
-            return Some(wire);
-        }
         if self.acks_out != 0 {
             self.acks_out = self.acks_out.saturating_sub(1);
             return Some(Wire::Frame {
@@ -2096,8 +2095,8 @@ impl<const N: usize> Source<Wire> for Http2<N> {
                 message: Message::PingAck { data },
             });
         }
-        if let Some(data) = self.pings.get(self.pings_sent) {
-            self.pings_sent = self.pings_sent.saturating_add(1);
+        if let Some((i, data)) = self.ping(Ping::Unsent) {
+            self.pings.set(i, (data, Ping::Sent));
             return Some(Wire::Frame {
                 stream: 0,
                 message: Message::Ping { data },
@@ -2143,7 +2142,8 @@ impl<const N: usize> Source<Event> for Http2<N> {
             self.goaway_event = None;
             return Some(Event::Goaway { last_stream, error });
         }
-        if let Some(data) = self.pongs.pop() {
+        if let Some((i, data)) = self.ping(Ping::Acked) {
+            self.pings.remove(i);
             return Some(Event::PingAck { data });
         }
         if self.settings_event {
