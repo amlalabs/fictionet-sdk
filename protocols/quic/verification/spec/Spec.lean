@@ -28,7 +28,7 @@ Sources (RFC text from https://www.rfc-editor.org/rfc/):
   5.8, which a client needs to check a Retry, and the handshake confirmation
   of section 4.1.2 that 10.2.3 of RFC 9000 refers to.
 * RFC 9369 (QUIC version 2), sections 3 to 5.
-* RFC 9368 sections 3, 4 and 8, for the authenticated version_information
+* RFC 9368 sections 2 to 4, 6 and 8, for the authenticated version_information
   payload and downgrade checks that RFC 9369 section 4 requires, and its
   transport parameter and error identifiers in section 10.
 * RFC 8446 (TLS 1.3) section 4, only for the framing of a handshake message
@@ -110,12 +110,13 @@ Left out, with reasons:
   covered as byte streams. The one QUIC rule on those messages, the RFC 9001
   section 6 ban on TLS KeyUpdate messages, is covered: the spec reads only
   the message framing of RFC 8446 section 4 to find message boundaries.
-* The full compatible and incompatible version negotiation procedures of
-  RFC 9368: the packet MUST-discard rules of RFC 9000 6.2, version rules of
-  RFC 9369 4.1, and authenticated downgrade checks of RFC 9368 sections 3,
-  4 and 8 are covered. The TLS handshake restart and conversion procedures
-  are external; the same actual client version-selection policy is used
-  before and after authenticated version information is available.
+* RFC 9368 sections 2.1 to 2.4 and 6 require connection history for
+  handshake conversion, version learning and restart. Those transitions
+  are specified in engines/quic-conn/verification/Spec.lean by
+  CompatibleFirstFlight, Step.convert, recordReceive, Restart and
+  VersionNegotiatedExecution. They are required engine obligations, not
+  endpoint exclusions. This file owns packet encodings, per-packet version
+  validity and authenticated version-information payloads and errors.
 * Extension frames (19.21): no extension is in scope, so every type outside
   0x00..0x1e is unknown and is a FRAME_ENCODING_ERROR (12.4).
 * Loss recovery and congestion control (RFC 9002): a separate document, not
@@ -2213,6 +2214,7 @@ def PacketSendOk (c : PacketSendCtx) (p : Packet) (fullPn gen : Nat) (frames : L
       -- known, the negotiated one; "The server MUST send all CRYPTO frames
       -- using the negotiated version."
       (v = c.originalVersion ∨ v = c.negotiatedVersion) ∧
+      (c.role = .server → ¬ c.peerTransportParametersProcessed → v = c.originalVersion) ∧
       (c.role = .server → (∃ f ∈ frames, f.IsCrypto) → v = c.negotiatedVersion) ∧
       PnLenOk (c.largestAcked .initial) fullPn pnLen ∧ pn = pnTruncate fullPn pnLen ∧
       -- RFC 9001 5.4.2: enough bytes for the sample.
@@ -2968,9 +2970,17 @@ def ProtectedDatagramSendOk (dc : DatagramSendCtx) (c : PacketSendCtx) (fc : Sen
 
 /-- RFC 9000 12.2 and 17.2.1: Version Negotiation occupies its entire
 datagram, whose bytes encode the checked version list and echoed IDs. -/
-def VnDatagramSendOk (dc : DatagramSendCtx) (supported : Version → Prop)
+def VnDatagramSendOk (dc : DatagramSendCtx) (supported : Version → Prop) (offered : List Version)
     (rver dgLen : Nat) (rdcid rscid : Bytes) (p : Packet) (wire : Bytes) : Prop :=
   dc.role = .server ∧ VnSendOk supported rver dgLen rdcid rscid p ∧
+  -- RFC 9368 2.1 and 5: Offered Versions can differ from Acceptable
+  -- Versions during deployment, but every offered version must be listed.
+  (∀ v ∈ offered, supported v) ∧
+  (match p with
+   | .versionNegotiation _ _ _ versions =>
+       (∀ v ∈ offered, v.wire ∈ versions) ∧
+       (∀ v ∈ versions, (∃ chosen ∈ offered, v = chosen.wire) ∨ ReservedVersion v)
+   | _ => False) ∧
   PacketImage 0 p wire 0 ∧ DatagramSendOk dc [⟨p, [], wire⟩] wire
 
 /-- RFC 9000 12.2 and 17.2.5: Retry is a complete, uncoalesced datagram
@@ -3356,7 +3366,13 @@ def CoalescedIdentityProgress (before after : RecvConn) (outcome : Outcome) : Pr
   (∀ d ∈ before.localCids, ¬ retired d → d ∈ after.localCids) ∧
   (∀ d ∈ after.localCids, d ∈ before.localCids) ∧
   (∀ d, d ∈ after.activeIssuedCids ↔ d ∈ before.activeIssuedCids ∧ ¬ retired d) ∧
-  ((¬ ∃ f ∈ frames, f.IsCrypto) → before.negotiatedVersion = after.negotiatedVersion)
+  -- RFC 9369 4.1: a client also learns the version from a differing long
+  -- header carrying only ACKs. The engine locks the learned version.
+  ((¬ ∃ f ∈ frames, f.IsCrypto) → before.negotiatedVersion = after.negotiatedVersion ∨
+    before.role = .client ∧ ∃ v r d s len pn payload full,
+      v ≠ before.originalVersion ∧ after.negotiatedVersion = v ∧
+      (outcome = .accept (.initial v r d s [] len pn payload) full frames ∨
+       outcome = .accept (.handshake v r d s len pn payload) full frames))
 
 /-- RFC 9000 17.1: reconstruction tracks successfully authenticated packet
 numbers, even if an authenticated Initial is subsequently discarded for an
@@ -3508,31 +3524,35 @@ matches a value the client selects"; packets that "do not match an existing
 connection -- based on Destination Connection ID or, if this value is zero
 length, local IP address and port -- are discarded". `dcidMatches d`: the
 Destination Connection ID `d` matches the connection attempt in that sense
-(17.2.1: the server copies the client's Source Connection ID into it). -/
-def VnMustDiscard (processedAny : Prop) (selected : Version) (dcidMatches : Bytes → Prop) :
+(17.2.1: the server copies the client's Source Connection ID into it).
+RFC 8999 section 6 and RFC 9368 section 2.1 also require the echoed Source
+Connection ID to equal the client's first Destination Connection ID. -/
+def VnMustDiscard (processedAny : Prop) (selected : Version) (dcidMatches : Bytes → Prop)
+    (firstDcid : Bytes) :
     Packet → Prop
-  | .versionNegotiation _ dcid _ versions =>
-      processedAny ∨ selected.wire ∈ versions ∨ ¬ dcidMatches dcid
+  | .versionNegotiation _ dcid scid versions =>
+      processedAny ∨ selected.wire ∈ versions ∨ ¬ dcidMatches dcid ∨ scid ≠ firstDcid
   | _ => True
 
 /-- 6.2: the outcomes allowed for `wire` at a client. `processedAny`: the
-client has received and successfully processed any other packet;
+client has received and successfully processed any other packet, or this
+attempt was restarted after Version Negotiation (RFC 9368 section 4);
 `onlyThisVersion`: the client supports only the version it selected ("A
 client that supports only this version of QUIC MUST abandon the current
 connection attempt if it receives a Version Negotiation packet", outside the
 discard cases of `VnMustDiscard`). Version Negotiation is sent only by servers (17.2.1), so
 only a client acts on one. -/
 def VnRecvAllowed (role : Role) (processedAny onlyThisVersion : Prop) (selected : Version)
-    (dcidMatches : Bytes → Prop)
+    (dcidMatches : Bytes → Prop) (firstDcid : Bytes)
     (wire : Bytes) : VnOutcome → Prop
   | .discard =>
       role = .server ∨ (¬ ∃ p, VnDecode wire p) ∨
-      ∃ p, VnDecode wire p ∧ VnMustDiscard processedAny selected dcidMatches p
+      ∃ p, VnDecode wire p ∧ VnMustDiscard processedAny selected dcidMatches firstDcid p
   | .abandon =>
-      role = .client ∧ ∃ p, VnDecode wire p ∧ ¬ VnMustDiscard processedAny selected dcidMatches p
+      role = .client ∧ ∃ p, VnDecode wire p ∧ ¬ VnMustDiscard processedAny selected dcidMatches firstDcid p
   | .negotiate =>
       role = .client ∧ ¬ onlyThisVersion ∧
-      ∃ p, VnDecode wire p ∧ ¬ VnMustDiscard processedAny selected dcidMatches p
+      ∃ p, VnDecode wire p ∧ ¬ VnMustDiscard processedAny selected dcidMatches firstDcid p
 
 /-! ## Stateless Reset (RFC 9000 10.3) -/
 
@@ -3723,5 +3743,37 @@ def VersionInformationExchangeOk (c : VersionInformationCtx)
   VersionInformationAcceptAllowed { c with role := .server } clientParameter ∧
   (clientSupportsV2 = true ∨ clientParameter.isSome = true ∨ c.actedOnVn.isSome = true →
     VersionInformationAcceptAllowed { c with role := .client } serverParameter)
+
+/-! RFC 9368 sections 3 and 4: the payload is just consecutive 32-bit
+values. A server may omit its chosen version from an empty Available list;
+a client may not omit its chosen version. Zero is never a usable version. -/
+
+example : VersionInformationParsed .client ⟨1, [1, 0x6b3343cf]⟩
+    (ofHex "00000001000000016b3343cf") := by
+  simp [VersionInformationParsed, VersionInformationEnc] <;> decide
+
+example : VersionInformationParsed .server ⟨0x6b3343cf, []⟩
+    (ofHex "6b3343cf") := by
+  simp [VersionInformationParsed, VersionInformationEnc] <;> decide
+
+example : ¬ VersionInformationParsed .client ⟨1, [0x6b3343cf]⟩
+    (ofHex "000000016b3343cf") := by
+  simp [VersionInformationParsed]
+
+example : ¬ VersionInformationParsed .server ⟨0, [1]⟩
+    (ofHex "0000000000000001") := by
+  simp [VersionInformationParsed]
+
+example : ¬ VersionInformationParsed .server ⟨1, [0]⟩
+    (ofHex "0000000100000000") := by
+  simp [VersionInformationParsed]
+
+example : ¬ VersionInformationParsed .server ⟨1, []⟩
+    (ofHex "0000000100") := by
+  simp [VersionInformationParsed, VersionInformationEnc] <;> decide
+
+example : VnMustDiscard False .v1 (fun _ => True) [0]
+    (.versionNegotiation 0 [] [1] [Version.v2.wire]) := by
+  exact .inr (.inr (.inr (by decide)))
 
 end QuicSpec

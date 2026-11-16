@@ -20,57 +20,27 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_udp
 
-/-- [core::array::iter::IntoIter]
-    Source: '/rustc/library/core/src/array/iter.rs'
-    Name pattern: [core::array::iter::IntoIter]
+/-- [core::marker::PhantomData]
+    Source: '/rustc/library/core/src/marker.rs'
+    Name pattern: [core::marker::PhantomData]
     Visibility: public -/
-@[rust_type "core::array::iter::IntoIter"]
-axiom core.array.iter.IntoIter (T : Type _) (N : Std.Usize) : Type
-
-/-- [core::array::iter::{impl core::iter::traits::collect::IntoIterator<T, core::array::iter::IntoIter<T, N>> for [T; N]}::into_iter]:
-    Source: '/rustc/library/core/src/array/iter.rs'
-    Name pattern: [core::array::iter::{core::iter::traits::collect::IntoIterator<[@T; @N], @T, core::array::iter::IntoIter<@T, @N>>}::into_iter]
-    Visibility: public -/
-@[rust_fun
-  "core::array::iter::{core::iter::traits::collect::IntoIterator<[@T; @N], @T, core::array::iter::IntoIter<@T, @N>>}::into_iter"]
-axiom Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
-  {T : Type _} {N : Std.Usize} :
-  Array T N → Result (core.array.iter.IntoIter T N)
-
-/-- [core::array::iter::{impl core::iter::traits::iterator::Iterator<T> for core::array::iter::IntoIter<T, N>}::next]:
-    Source: '/rustc/library/core/src/array/iter.rs'
-    Name pattern: [core::array::iter::{core::iter::traits::iterator::Iterator<core::array::iter::IntoIter<@T, @N>, @T>}::next]
-    Visibility: public -/
-@[rust_fun
-  "core::array::iter::{core::iter::traits::iterator::Iterator<core::array::iter::IntoIter<@T, @N>, @T>}::next"]
-axiom core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next
-  {T : Type _} {N : Std.Usize} :
-  core.array.iter.IntoIter T N → Result ((Option T) ×
-    (core.array.iter.IntoIter T N))
+@[reducible, rust_type "core::marker::PhantomData"]
+def core.marker.PhantomData (T : Type _) := Unit
 
 /-- [fictionet_proto_udp::udp::HEADER_LEN]
     Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def udp.HEADER_LEN : Std.Usize := 8#usize
 
-/-- [fictionet_proto_udp::udp::MAX_PAYLOAD]
-    Source: 'protocols/udp/src/udp.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def udp.MAX_PAYLOAD : Result Std.U16 := core.num.U16.MAX - 8#u16
-
 /-- [fictionet_proto_udp::udp::Error]
     Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive udp.Error where
-| Cut : udp.Error
 | Length : udp.Error
+| Shape : fictionet_codec.error.Flaw → udp.Error
 
 /-- [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Error}::clone]:
     Source: 'protocols/udp/src/udp.rs'
@@ -101,8 +71,12 @@ def udp.Error.Insts.CoreFmtDebug.fmt
   Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
   := do
   match self with
-  | udp.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
   | udp.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
+  | udp.Error.Shape __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared
+        fictionet_codec.error.Flaw.Insts.CoreFmtDebug) __self_0
+    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::fmt::Debug for fictionet_proto_udp::udp::Error}]
     Source: 'protocols/udp/src/udp.rs' -/
@@ -125,7 +99,17 @@ def udp.Error.Insts.CoreCmpPartialEqError.eq
   (self : udp.Error) (other : udp.Error) : Result Bool := do
   let self1 := read_discriminant self
   let other1 := read_discriminant other
-  ok (self1 = other1)
+  if self1 = other1
+  then
+    match self with
+    | udp.Error.Length => ok true
+    | udp.Error.Shape __self_0 =>
+      match other with
+      | udp.Error.Length => ok true
+      | udp.Error.Shape __arg1_0 =>
+        fictionet_codec.error.Flaw.Insts.CoreCmpPartialEqFlaw.eq __self_0
+          __arg1_0
+  else ok false
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Error}]
     Source: 'protocols/udp/src/udp.rs' -/
@@ -135,47 +119,97 @@ def udp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq udp.Error
   eq := udp.Error.Insts.CoreCmpPartialEqError.eq
 }
 
+/-- [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Error}::assert_fields_are_eq]:
+    Source: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def udp.Error.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : udp.Error) : Result Unit := do
+  ok ()
+
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Error}]
     Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
-impl_def udp.Error.Insts.CoreCmpEq : core.cmp.Eq udp.Error := {
+def udp.Error.Insts.CoreCmpEq : core.cmp.Eq udp.Error := {
   partialEqInst := udp.Error.Insts.CoreCmpPartialEqError
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    udp.Error.Insts.CoreCmpEq
+  assert_fields_are_eq := udp.Error.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_proto_udp::udp::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_udp::udp::Error}::from]:
+    Source: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def udp.Error.Insts.CoreConvertFromFlaw.from
+  (value : fictionet_codec.error.Flaw) : Result udp.Error := do
+  ok (udp.Error.Shape value)
+
+/-- Trait implementation: [fictionet_proto_udp::udp::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_udp::udp::Error}]
+    Source: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+def udp.Error.Insts.CoreConvertFromFlaw : core.convert.From udp.Error
+  fictionet_codec.error.Flaw := {
+  «from» := udp.Error.Insts.CoreConvertFromFlaw.from
 }
 
 /-- [fictionet_proto_udp::udp::Header]
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 structure udp.Header where
   source : Std.U16
   destination : Std.U16
-  payload_length : Std.U16
+  length : Std.U16
   checksum : Std.U16
 
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::At]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
+@[discriminant isize]
+inductive udp.Header.CODEC.At where
+| source : udp.Header.CODEC.At
+| destination : udp.Header.CODEC.At
+| length : udp.Header.CODEC.At
+| checksum : udp.Header.CODEC.At
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+structure udp.Header.CODEC.Seen where
+  source : Std.U16
+  destination : Std.U16
+  length : Std.U16
+  checksum : Std.U16
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+@[reducible]
+def udp.Header.CODEC.Parts :=
+  ((fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U16 2#usize) ×
+  ((fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U16 2#usize) ×
+  ((fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U16 2#usize) ×
+  ((fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U16 2#usize) ×
+  Unit))))
+
 /-- [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Header}::clone]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreCloneClone.clone
   (self : udp.Header) : Result udp.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreCloneClone : core.clone.Clone udp.Header := {
   clone := udp.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::Copy for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreMarkerCopy : core.marker.Copy udp.Header := {
   cloneInst := udp.Header.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_udp::udp::{impl core::fmt::Debug for fictionet_proto_udp::udp::Header}::fmt]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreFmtDebug.fmt
   (self : udp.Header) (f : core.fmt.Formatter) :
@@ -183,28 +217,28 @@ def udp.Header.Insts.CoreFmtDebug.fmt
   := do
   let dyn := Dyn.mk _ core.fmt.DebugU16 self.source
   let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.destination
-  let dyn2 := Dyn.mk _ core.fmt.DebugU16 self.payload_length
+  let dyn2 := Dyn.mk _ core.fmt.DebugU16 self.length
   let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.checksum
   core.fmt.Formatter.debug_struct_field4_finish f (toStr "Header") (toStr
-    "source") dyn (toStr "destination") dyn1 (toStr "payload_length") dyn2
-    (toStr "checksum") dyn3
+    "source") dyn (toStr "destination") dyn1 (toStr "length") dyn2 (toStr
+    "checksum") dyn3
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::fmt::Debug for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreFmtDebug : core.fmt.Debug udp.Header := {
   fmt := udp.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq udp.Header := {
 }
 
 /-- [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Header> for fictionet_proto_udp::udp::Header}::eq]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : udp.Header) (other : udp.Header) : Result Bool := do
@@ -212,14 +246,14 @@ def udp.Header.Insts.CoreCmpPartialEqHeader.eq
   then
     if self.destination = other.destination
     then
-      if self.payload_length = other.payload_length
+      if self.length = other.length
       then ok (self.checksum = other.checksum)
       else ok false
     else ok false
   else ok false
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Header> for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq udp.Header
   udp.Header := {
@@ -227,1214 +261,707 @@ def udp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq udp.Header
 }
 
 /-- [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Header}::assert_fields_are_eq]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : udp.Header) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreCmpEq : core.cmp.Eq udp.Header := {
   partialEqInst := udp.Header.Insts.CoreCmpPartialEqHeader
   assert_fields_are_eq := udp.Header.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
-/-- [fictionet_proto_udp::udp::ReadHeader]
-    Source: 'protocols/udp/src/udp.rs'
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl core::clone::Clone for fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen}::clone]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
     Visibility: public -/
-structure udp.ReadHeader where
-  value : udp.Header
-  «at» : Std.U8
-  done : Bool
-  out : Option (core.result.Result (fictionet_codec.parse.Fed udp.Header)
-    udp.Error)
+def udp.Header.CODEC.Seen.Insts.CoreCloneClone.clone
+  (self : udp.Header.CODEC.Seen) : Result udp.Header.CODEC.Seen := do
+  ok self
 
-/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::parser]:
-    Source: 'protocols/udp/src/udp.rs'
+/-- Trait implementation: [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl core::clone::Clone for fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+def udp.Header.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
+  udp.Header.CODEC.Seen := {
+  clone := udp.Header.CODEC.Seen.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl core::marker::Copy for fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+def udp.Header.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
+  udp.Header.CODEC.Seen := {
+  cloneInst := udp.Header.CODEC.Seen.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts}::reset]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
     Visibility: public -/
-def udp.Header.parser : Result udp.ReadHeader := do
+def udp.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+  (self : udp.Header.CODEC.Parts) : Result udp.Header.CODEC.Parts := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self
+  ok p
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts}::run_at]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def udp.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  (self : udp.Header.CODEC.Parts) («at» : Std.Usize) (bytes : Slice Std.U8)
+  (used : Std.Usize) (limit : Std.Usize) :
+  Result (Std.Usize × udp.Header.CODEC.Parts)
+  := do
+  let (i, p) ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
+      bytes used limit
+  ok (i, p)
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts}::byte_at]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def udp.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  (self : udp.Header.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
+  Result udp.Header.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
+      byte
+  ok p
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts}::full_at]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def udp.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  (self : udp.Header.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
+  fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts))) self «at»
+
+/-- Trait implementation: [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+def udp.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
+  fictionet_codec.layout.Parts udp.Header.CODEC.Parts := {
+  full_at := udp.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  byte_at := udp.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  run_at := udp.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  reset := udp.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+}
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts> for fictionet_proto_udp::udp::Header}::NOTHING]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
+  : udp.Header.CODEC.Seen :=
+  {
+    source :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    destination :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    length :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    checksum :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts> for fictionet_proto_udp::udp::Header}::COVERED]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  let i5 ← lift (i2 ||| i4)
+  let i6 ← lift (IScalar.hcast .U32 2#isize)
+  let i7 ← 0#u64 <<< i6
+  let i8 ← lift (i5 ||| i7)
+  let i9 ← lift (IScalar.hcast .U32 3#isize)
+  let i10 ← 0#u64 <<< i9
+  ok (i8 ||| i10)
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts> for fictionet_proto_udp::udp::Header}::DONE]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
+  : Result Std.Usize := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 1#isize)
+  let i2 ← lift (IScalar.hcast .Usize 2#isize)
+  let i3 ← lift (IScalar.hcast .Usize 3#isize)
+  let s ← lift (Array.to_slice (Array.make 4#usize [ i, i1, i2, i3 ]))
+  ok (Slice.len s)
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts> for fictionet_proto_udp::udp::Header}::value]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+  (seen : udp.Header.CODEC.Seen) : Result udp.Header := do
   ok
     {
-      value :=
-        {
-          source := 0#u16,
-          destination := 0#u16,
-          payload_length := 0#u16,
-          checksum := 0#u16
-        },
-      «at» := 0#u8,
-      done := false,
-      out := none
+      source := seen.source,
+      destination := seen.destination,
+      length := seen.length,
+      checksum := seen.checksum
     }
 
-/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::emitter]:
-    Source: 'protocols/udp/src/udp.rs'
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts> for fictionet_proto_udp::udp::Header}::settle_field]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
     Visibility: public -/
-def udp.Header.emitter
-  (self : udp.Header) :
-  Result (core.result.Result (fictionet_codec.emit.PutArray 8#usize) udp.Error)
+def udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
+  (this : fictionet_codec.layout.Record udp.Header udp.Error
+  udp.Header.CODEC.Seen udp.Header.CODEC.Parts) (ending : Bool) :
+  Result ((core.result.Result Bool udp.Error) × (fictionet_codec.layout.Record
+    udp.Header udp.Error udp.Header.CODEC.Seen udp.Header.CODEC.Parts))
   := do
-  let o ← lift (U16.checked_add self.payload_length 8#u16)
-  let r ← core.option.Option.ok_or o udp.Error.Length
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let a ← lift (core.num.U16.to_be_bytes self.source)
-    let s0 ← Array.index_usize a 0#usize
-    let s1 ← Array.index_usize a 1#usize
-    let a1 ← lift (core.num.U16.to_be_bytes self.destination)
-    let d0 ← Array.index_usize a1 0#usize
-    let d1 ← Array.index_usize a1 1#usize
-    let a2 ← lift (core.num.U16.to_be_bytes val)
-    let l0 ← Array.index_usize a2 0#usize
-    let l1 ← Array.index_usize a2 1#usize
-    let a3 ← lift (core.num.U16.to_be_bytes self.checksum)
-    let c0 ← Array.index_usize a3 0#usize
-    let c1 ← Array.index_usize a3 1#usize
-    let pa ←
-      fictionet_codec.emit.PutArray.new
-        (Array.make 8#usize [ s0, s1, d0, d1, l0, l1, c0, c1 ])
-    ok (core.result.Result.Ok pa)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (fictionet_codec.emit.PutArray 8#usize) (core.convert.FromSame udp.Error)
-      residual
-
-/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::ReadHeader}::advance_byte]:
-    Source: 'protocols/udp/src/udp.rs' -/
-def udp.ReadHeader.advance_byte
-  (self : udp.ReadHeader) (byte : Std.U8) :
-  Result ((core.result.Result Unit udp.Error) × udp.ReadHeader)
-  := do
-  if 0#u8 <= self.at
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  if this.at = i
   then
-    if self.at <= 1#u8
-    then
-      let i ← self.value.source <<< 8#i32
-      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-      let i2 ← lift (i ||| i1)
-      let o ← lift (U8.checked_add self.at 1#u8)
-      let r ← core.option.Option.ok_or o udp.Error.Length
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-        if i3 = udp.HEADER_LEN
-        then
-          let o1 ← lift (U16.checked_sub self.value.payload_length 8#u16)
-          let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            ok (core.result.Result.Ok (),
-              {
-                value :=
-                  { self.value with source := i2, payload_length := val1 },
-                «at» := val,
-                done := true,
-                out :=
-                  (some
-                    (core.result.Result.Ok
-                    (fictionet_codec.parse.Fed.Last
-                    { self.value with source := i2, payload_length := val1 })))
-              })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame udp.Error) residual
-            ok (r2,
-              {
-                self
-                  with
-                  value := { self.value with source := i2 }, «at» := val
-              })
-        else
-          ok (core.result.Result.Ok (),
-            {
-              self
-                with
-                value := { self.value with source := i2 }, «at» := val
-            })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame udp.Error) residual
-        ok (r1, { self with value := { self.value with source := i2 } })
-    else
-      if 2#u8 <= self.at
-      then
-        if self.at <= 3#u8
-        then
-          let i ← self.value.destination <<< 8#i32
-          let i1 ← lift (core.convert.num.FromU16U8.from byte)
-          let i2 ← lift (i ||| i1)
-          let o ← lift (U8.checked_add self.at 1#u8)
-          let r ← core.option.Option.ok_or o udp.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-            if i3 = udp.HEADER_LEN
-            then
-              let o1 ← lift (U16.checked_sub self.value.payload_length 8#u16)
-              let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                ok (core.result.Result.Ok (),
-                  {
-                    value :=
-                      {
-                        self.value
-                          with
-                          destination := i2, payload_length := val1
-                      },
-                    «at» := val,
-                    done := true,
-                    out :=
-                      (some
-                        (core.result.Result.Ok
-                        (fictionet_codec.parse.Fed.Last
-                        {
-                          self.value
-                            with
-                            destination := i2, payload_length := val1
-                        })))
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r2 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame udp.Error) residual
-                ok (r2,
-                  {
-                    self
-                      with
-                      value := { self.value with destination := i2 },
-                      «at» := val
-                  })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    value := { self.value with destination := i2 },
-                    «at» := val
-                })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame udp.Error) residual
-            ok (r1,
-              { self with value := { self.value with destination := i2 } })
-        else
-          if 4#u8 <= self.at
-          then
-            if self.at <= 5#u8
-            then
-              let i ← self.value.payload_length <<< 8#i32
-              let i1 ← lift (core.convert.num.FromU16U8.from byte)
-              let i2 ← lift (i ||| i1)
-              let o ← lift (U8.checked_add self.at 1#u8)
-              let r ← core.option.Option.ok_or o udp.Error.Length
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-                if i3 = udp.HEADER_LEN
-                then
-                  let o1 ← lift (U16.checked_sub i2 8#u16)
-                  let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    ok (core.result.Result.Ok (),
-                      {
-                        value := { self.value with payload_length := val1 },
-                        «at» := val,
-                        done := true,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.Last
-                            { self.value with payload_length := val1 })))
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame udp.Error) residual
-                    ok (r2,
-                      {
-                        self
-                          with
-                          value := { self.value with payload_length := i2 },
-                          «at» := val
-                      })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        value := { self.value with payload_length := i2 },
-                        «at» := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame udp.Error) residual
-                ok (r1,
-                  { self with value := { self.value with payload_length := i2 }
-                  })
-            else
-              if 6#u8 <= self.at
-              then
-                if self.at <= 7#u8
-                then
-                  let i ← self.value.checksum <<< 8#i32
-                  let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                  let i2 ← lift (i ||| i1)
-                  let o ← lift (U8.checked_add self.at 1#u8)
-                  let r ← core.option.Option.ok_or o udp.Error.Length
-                  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                  match cf with
-                  | core.ops.control_flow.ControlFlow.Continue val =>
-                    let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-                    if i3 = udp.HEADER_LEN
-                    then
-                      let o1 ←
-                        lift (U16.checked_sub self.value.payload_length 8#u16)
-                      let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        ok (core.result.Result.Ok (),
-                          {
-                            value :=
-                              {
-                                self.value
-                                  with
-                                  payload_length := val1, checksum := i2
-                              },
-                            «at» := val,
-                            done := true,
-                            out :=
-                              (some
-                                (core.result.Result.Ok
-                                (fictionet_codec.parse.Fed.Last
-                                {
-                                  self.value
-                                    with
-                                    payload_length := val1, checksum := i2
-                                })))
-                          })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            Unit (core.convert.FromSame udp.Error) residual
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value := { self.value with checksum := i2 },
-                              «at» := val
-                          })
-                    else
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            value := { self.value with checksum := i2 },
-                            «at» := val
-                        })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r1 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame udp.Error) residual
-                    ok (r1,
-                      { self with value := { self.value with checksum := i2 } })
-                else ok (core.result.Result.Err udp.Error.Length, self)
-              else ok (core.result.Result.Err udp.Error.Length, self)
-          else
-            if 6#u8 <= self.at
-            then
-              if self.at <= 7#u8
-              then
-                let i ← self.value.checksum <<< 8#i32
-                let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                let i2 ← lift (i ||| i1)
-                let o ← lift (U8.checked_add self.at 1#u8)
-                let r ← core.option.Option.ok_or o udp.Error.Length
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-                  if i3 = udp.HEADER_LEN
-                  then
-                    let o1 ←
-                      lift (U16.checked_sub self.value.payload_length 8#u16)
-                    let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      ok (core.result.Result.Ok (),
-                        {
-                          value :=
-                            {
-                              self.value
-                                with
-                                payload_length := val1, checksum := i2
-                            },
-                          «at» := val,
-                          done := true,
-                          out :=
-                            (some
-                              (core.result.Result.Ok
-                              (fictionet_codec.parse.Fed.Last
-                              {
-                                self.value
-                                  with
-                                  payload_length := val1, checksum := i2
-                              })))
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          Unit (core.convert.FromSame udp.Error) residual
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value := { self.value with checksum := i2 },
-                            «at» := val
-                        })
-                  else
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          value := { self.value with checksum := i2 },
-                          «at» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r1 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame udp.Error) residual
-                  ok (r1,
-                    { self with value := { self.value with checksum := i2 } })
-              else ok (core.result.Result.Err udp.Error.Length, self)
-            else ok (core.result.Result.Err udp.Error.Length, self)
-      else
-        if 4#u8 <= self.at
-        then
-          if self.at <= 5#u8
-          then
-            let i ← self.value.payload_length <<< 8#i32
-            let i1 ← lift (core.convert.num.FromU16U8.from byte)
-            let i2 ← lift (i ||| i1)
-            let o ← lift (U8.checked_add self.at 1#u8)
-            let r ← core.option.Option.ok_or o udp.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-              if i3 = udp.HEADER_LEN
-              then
-                let o1 ← lift (U16.checked_sub i2 8#u16)
-                let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  ok (core.result.Result.Ok (),
-                    {
-                      value := { self.value with payload_length := val1 },
-                      «at» := val,
-                      done := true,
-                      out :=
-                        (some
-                          (core.result.Result.Ok
-                          (fictionet_codec.parse.Fed.Last
-                          { self.value with payload_length := val1 })))
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r2 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame udp.Error) residual
-                  ok (r2,
-                    {
-                      self
-                        with
-                        value := { self.value with payload_length := i2 },
-                        «at» := val
-                    })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      value := { self.value with payload_length := i2 },
-                      «at» := val
-                  })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame udp.Error) residual
-              ok (r1,
-                { self with value := { self.value with payload_length := i2 } })
-          else
-            if 6#u8 <= self.at
-            then
-              if self.at <= 7#u8
-              then
-                let i ← self.value.checksum <<< 8#i32
-                let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                let i2 ← lift (i ||| i1)
-                let o ← lift (U8.checked_add self.at 1#u8)
-                let r ← core.option.Option.ok_or o udp.Error.Length
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-                  if i3 = udp.HEADER_LEN
-                  then
-                    let o1 ←
-                      lift (U16.checked_sub self.value.payload_length 8#u16)
-                    let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      ok (core.result.Result.Ok (),
-                        {
-                          value :=
-                            {
-                              self.value
-                                with
-                                payload_length := val1, checksum := i2
-                            },
-                          «at» := val,
-                          done := true,
-                          out :=
-                            (some
-                              (core.result.Result.Ok
-                              (fictionet_codec.parse.Fed.Last
-                              {
-                                self.value
-                                  with
-                                  payload_length := val1, checksum := i2
-                              })))
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          Unit (core.convert.FromSame udp.Error) residual
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value := { self.value with checksum := i2 },
-                            «at» := val
-                        })
-                  else
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          value := { self.value with checksum := i2 },
-                          «at» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r1 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame udp.Error) residual
-                  ok (r1,
-                    { self with value := { self.value with checksum := i2 } })
-              else ok (core.result.Result.Err udp.Error.Length, self)
-            else ok (core.result.Result.Err udp.Error.Length, self)
-        else
-          if 6#u8 <= self.at
-          then
-            if self.at <= 7#u8
-            then
-              let i ← self.value.checksum <<< 8#i32
-              let i1 ← lift (core.convert.num.FromU16U8.from byte)
-              let i2 ← lift (i ||| i1)
-              let o ← lift (U8.checked_add self.at 1#u8)
-              let r ← core.option.Option.ok_or o udp.Error.Length
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-                if i3 = udp.HEADER_LEN
-                then
-                  let o1 ←
-                    lift (U16.checked_sub self.value.payload_length 8#u16)
-                  let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    ok (core.result.Result.Ok (),
-                      {
-                        value :=
-                          {
-                            self.value
-                              with
-                              payload_length := val1, checksum := i2
-                          },
-                        «at» := val,
-                        done := true,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.Last
-                            {
-                              self.value
-                                with
-                                payload_length := val1, checksum := i2
-                            })))
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame udp.Error) residual
-                    ok (r2,
-                      {
-                        self
-                          with
-                          value := { self.value with checksum := i2 },
-                          «at» := val
-                      })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        value := { self.value with checksum := i2 },
-                        «at» := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame udp.Error) residual
-                ok (r1,
-                  { self with value := { self.value with checksum := i2 } })
-            else ok (core.result.Result.Err udp.Error.Length, self)
-          else ok (core.result.Result.Err udp.Error.Length, self)
-  else
-    if 2#u8 <= self.at
-    then
-      if self.at <= 3#u8
-      then
-        let i ← self.value.destination <<< 8#i32
-        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-        let i2 ← lift (i ||| i1)
-        let o ← lift (U8.checked_add self.at 1#u8)
-        let r ← core.option.Option.ok_or o udp.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-          if i3 = udp.HEADER_LEN
-          then
-            let o1 ← lift (U16.checked_sub self.value.payload_length 8#u16)
-            let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              ok (core.result.Result.Ok (),
-                {
-                  value :=
-                    { self.value with destination := i2, payload_length := val1
-                    },
-                  «at» := val,
-                  done := true,
-                  out :=
-                    (some
-                      (core.result.Result.Ok
-                      (fictionet_codec.parse.Fed.Last
-                      {
-                        self.value
-                          with
-                          destination := i2, payload_length := val1
-                      })))
-                })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame udp.Error) residual
-              ok (r2,
-                {
-                  self
-                    with
-                    value := { self.value with destination := i2 },
-                    «at» := val
-                })
-          else
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  value := { self.value with destination := i2 }, «at» := val
-              })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame udp.Error) residual
-          ok (r1, { self with value := { self.value with destination := i2 } })
-      else
-        if 4#u8 <= self.at
-        then
-          if self.at <= 5#u8
-          then
-            let i ← self.value.payload_length <<< 8#i32
-            let i1 ← lift (core.convert.num.FromU16U8.from byte)
-            let i2 ← lift (i ||| i1)
-            let o ← lift (U8.checked_add self.at 1#u8)
-            let r ← core.option.Option.ok_or o udp.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-              if i3 = udp.HEADER_LEN
-              then
-                let o1 ← lift (U16.checked_sub i2 8#u16)
-                let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  ok (core.result.Result.Ok (),
-                    {
-                      value := { self.value with payload_length := val1 },
-                      «at» := val,
-                      done := true,
-                      out :=
-                        (some
-                          (core.result.Result.Ok
-                          (fictionet_codec.parse.Fed.Last
-                          { self.value with payload_length := val1 })))
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r2 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame udp.Error) residual
-                  ok (r2,
-                    {
-                      self
-                        with
-                        value := { self.value with payload_length := i2 },
-                        «at» := val
-                    })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      value := { self.value with payload_length := i2 },
-                      «at» := val
-                  })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame udp.Error) residual
-              ok (r1,
-                { self with value := { self.value with payload_length := i2 } })
-          else
-            if 6#u8 <= self.at
-            then
-              if self.at <= 7#u8
-              then
-                let i ← self.value.checksum <<< 8#i32
-                let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                let i2 ← lift (i ||| i1)
-                let o ← lift (U8.checked_add self.at 1#u8)
-                let r ← core.option.Option.ok_or o udp.Error.Length
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-                  if i3 = udp.HEADER_LEN
-                  then
-                    let o1 ←
-                      lift (U16.checked_sub self.value.payload_length 8#u16)
-                    let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      ok (core.result.Result.Ok (),
-                        {
-                          value :=
-                            {
-                              self.value
-                                with
-                                payload_length := val1, checksum := i2
-                            },
-                          «at» := val,
-                          done := true,
-                          out :=
-                            (some
-                              (core.result.Result.Ok
-                              (fictionet_codec.parse.Fed.Last
-                              {
-                                self.value
-                                  with
-                                  payload_length := val1, checksum := i2
-                              })))
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          Unit (core.convert.FromSame udp.Error) residual
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value := { self.value with checksum := i2 },
-                            «at» := val
-                        })
-                  else
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          value := { self.value with checksum := i2 },
-                          «at» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r1 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame udp.Error) residual
-                  ok (r1,
-                    { self with value := { self.value with checksum := i2 } })
-              else ok (core.result.Result.Err udp.Error.Length, self)
-            else ok (core.result.Result.Err udp.Error.Length, self)
-        else
-          if 6#u8 <= self.at
-          then
-            if self.at <= 7#u8
-            then
-              let i ← self.value.checksum <<< 8#i32
-              let i1 ← lift (core.convert.num.FromU16U8.from byte)
-              let i2 ← lift (i ||| i1)
-              let o ← lift (U8.checked_add self.at 1#u8)
-              let r ← core.option.Option.ok_or o udp.Error.Length
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-                if i3 = udp.HEADER_LEN
-                then
-                  let o1 ←
-                    lift (U16.checked_sub self.value.payload_length 8#u16)
-                  let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    ok (core.result.Result.Ok (),
-                      {
-                        value :=
-                          {
-                            self.value
-                              with
-                              payload_length := val1, checksum := i2
-                          },
-                        «at» := val,
-                        done := true,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.Last
-                            {
-                              self.value
-                                with
-                                payload_length := val1, checksum := i2
-                            })))
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame udp.Error) residual
-                    ok (r2,
-                      {
-                        self
-                          with
-                          value := { self.value with checksum := i2 },
-                          «at» := val
-                      })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        value := { self.value with checksum := i2 },
-                        «at» := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame udp.Error) residual
-                ok (r1,
-                  { self with value := { self.value with checksum := i2 } })
-            else ok (core.result.Result.Err udp.Error.Length, self)
-          else ok (core.result.Result.Err udp.Error.Length, self)
-    else
-      if 4#u8 <= self.at
-      then
-        if self.at <= 5#u8
-        then
-          let i ← self.value.payload_length <<< 8#i32
-          let i1 ← lift (core.convert.num.FromU16U8.from byte)
-          let i2 ← lift (i ||| i1)
-          let o ← lift (U8.checked_add self.at 1#u8)
-          let r ← core.option.Option.ok_or o udp.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-            if i3 = udp.HEADER_LEN
-            then
-              let o1 ← lift (U16.checked_sub i2 8#u16)
-              let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                ok (core.result.Result.Ok (),
-                  {
-                    value := { self.value with payload_length := val1 },
-                    «at» := val,
-                    done := true,
-                    out :=
-                      (some
-                        (core.result.Result.Ok
-                        (fictionet_codec.parse.Fed.Last
-                        { self.value with payload_length := val1 })))
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r2 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame udp.Error) residual
-                ok (r2,
-                  {
-                    self
-                      with
-                      value := { self.value with payload_length := i2 },
-                      «at» := val
-                  })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    value := { self.value with payload_length := i2 },
-                    «at» := val
-                })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame udp.Error) residual
-            ok (r1,
-              { self with value := { self.value with payload_length := i2 } })
-        else
-          if 6#u8 <= self.at
-          then
-            if self.at <= 7#u8
-            then
-              let i ← self.value.checksum <<< 8#i32
-              let i1 ← lift (core.convert.num.FromU16U8.from byte)
-              let i2 ← lift (i ||| i1)
-              let o ← lift (U8.checked_add self.at 1#u8)
-              let r ← core.option.Option.ok_or o udp.Error.Length
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-                if i3 = udp.HEADER_LEN
-                then
-                  let o1 ←
-                    lift (U16.checked_sub self.value.payload_length 8#u16)
-                  let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    ok (core.result.Result.Ok (),
-                      {
-                        value :=
-                          {
-                            self.value
-                              with
-                              payload_length := val1, checksum := i2
-                          },
-                        «at» := val,
-                        done := true,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.Last
-                            {
-                              self.value
-                                with
-                                payload_length := val1, checksum := i2
-                            })))
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame udp.Error) residual
-                    ok (r2,
-                      {
-                        self
-                          with
-                          value := { self.value with checksum := i2 },
-                          «at» := val
-                      })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        value := { self.value with checksum := i2 },
-                        «at» := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame udp.Error) residual
-                ok (r1,
-                  { self with value := { self.value with checksum := i2 } })
-            else ok (core.result.Result.Err udp.Error.Length, self)
-          else ok (core.result.Result.Err udp.Error.Length, self)
-      else
-        if 6#u8 <= self.at
-        then
-          if self.at <= 7#u8
-          then
-            let i ← self.value.checksum <<< 8#i32
-            let i1 ← lift (core.convert.num.FromU16U8.from byte)
-            let i2 ← lift (i ||| i1)
-            let o ← lift (U8.checked_add self.at 1#u8)
-            let r ← core.option.Option.ok_or o udp.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let i3 ← lift (core.convert.num.FromUsizeU8.from val)
-              if i3 = udp.HEADER_LEN
-              then
-                let o1 ←
-                  lift (U16.checked_sub self.value.payload_length 8#u16)
-                let r1 ← core.option.Option.ok_or o1 udp.Error.Length
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  ok (core.result.Result.Ok (),
-                    {
-                      value :=
-                        {
-                          self.value
-                            with
-                            payload_length := val1, checksum := i2
-                        },
-                      «at» := val,
-                      done := true,
-                      out :=
-                        (some
-                          (core.result.Result.Ok
-                          (fictionet_codec.parse.Fed.Last
-                          {
-                            self.value
-                              with
-                              payload_length := val1, checksum := i2
-                          })))
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r2 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame udp.Error) residual
-                  ok (r2,
-                    {
-                      self
-                        with
-                        value := { self.value with checksum := i2 },
-                        «at» := val
-                    })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      value := { self.value with checksum := i2 },
-                      «at» := val
-                  })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame udp.Error) residual
-              ok (r1,
-                { self with value := { self.value with checksum := i2 } })
-          else ok (core.result.Result.Err udp.Error.Length, self)
-        else ok (core.result.Result.Err udp.Error.Length, self)
-
-/-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_udp::udp::ReadHeader}::full]:
-    Source: 'protocols/udp/src/udp.rs'
-    Visibility: public -/
-def udp.ReadHeader.Insts.Fictionet_codecParseBytewise.full
-  (self : udp.ReadHeader) : Result Bool := do
-  if self.done
-  then ok true
-  else ok (core.option.Option.is_some self.out)
-
-/-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_udp::udp::ReadHeader}::byte]:
-    Source: 'protocols/udp/src/udp.rs'
-    Visibility: public -/
-def udp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte
-  (self : udp.ReadHeader) (byte : Std.U8) : Result udp.ReadHeader := do
-  let b ← udp.ReadHeader.Insts.Fictionet_codecParseBytewise.full self
-  if b
-  then ok self
-  else
-    let (r, self1) ← udp.ReadHeader.advance_byte self byte
+    let (u, p) := this.parts
+    let (r, u1) ←
+      fictionet_codec.layout.field
+        (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+        udp.Error.Insts.CoreConvertFromFlaw udp.Error.Insts.CoreConvertFromFlaw
+        u ending false ((this.used = 0#usize) && (this.at = 0#usize)) 
+        this.base
     match r with
-    | core.result.Result.Ok _ => ok self1
+    | core.result.Result.Ok o =>
+      match o with
+      | none =>
+        ok (core.result.Result.Ok false, { this with parts := (u1, p) })
+      | some found =>
+        let i1 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+        ok (core.result.Result.Ok true,
+          {
+            this
+              with
+              «at» := i1,
+              base := this.used,
+              seen := { this.seen with source := found },
+              parts := (u1, p)
+          })
     | core.result.Result.Err error =>
-      ok
-        { self1 with done := true, out := (some (core.result.Result.Err error))
-        }
-
-/-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_udp::udp::ReadHeader}]
-    Source: 'protocols/udp/src/udp.rs' -/
-@[reducible]
-def udp.ReadHeader.Insts.Fictionet_codecParseBytewise :
-  fictionet_codec.parse.Bytewise udp.ReadHeader := {
-  full := udp.ReadHeader.Insts.Fictionet_codecParseBytewise.full
-  byte := udp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte
-  run := fictionet_codec.parse.Bytewise.run.default
-}
-
-/-- [fictionet_proto_udp::udp::{impl fictionet_core::SM<u8> for fictionet_proto_udp::udp::ReadHeader}::step]:
-    Source: 'protocols/udp/src/udp.rs'
-    Visibility: public -/
-def udp.ReadHeader.Insts.Fictionet_coreSMU8.step
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : udp.ReadHeader) (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × udp.ReadHeader × I)
-  := do
-  fictionet_codec.parse.pull udp.ReadHeader.Insts.Fictionet_codecParseBytewise
-    fictionet_coreSourceIU8Inst self now inputs
-
-/-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_core::SM<u8> for fictionet_proto_udp::udp::ReadHeader}]
-    Source: 'protocols/udp/src/udp.rs' -/
-@[reducible]
-def udp.ReadHeader.Insts.Fictionet_coreSMU8 : fictionet_core.SM udp.ReadHeader
-  Std.U8 := {
-  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
-    Std.U8) => udp.ReadHeader.Insts.Fictionet_coreSMU8.step
-    fictionet_coreSourcePU8Inst
-}
-
-/-- [fictionet_proto_udp::udp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_udp::udp::Header>, fictionet_proto_udp::udp::Error>> for fictionet_proto_udp::udp::ReadHeader}::next]:
-    Source: 'protocols/udp/src/udp.rs'
-    Visibility: public -/
-def udp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next
-  (self : udp.ReadHeader) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed udp.Header)
-    udp.Error)) × udp.ReadHeader)
-  := do
-  let (o, o1) := core.option.Option.take self.out
-  ok (o, { self with out := o1 })
-
-/-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_udp::udp::Header>, fictionet_proto_udp::udp::Error>> for fictionet_proto_udp::udp::ReadHeader}]
-    Source: 'protocols/udp/src/udp.rs' -/
-@[reducible]
-def udp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError :
-  fictionet_core.Source udp.ReadHeader (core.result.Result
-  (fictionet_codec.parse.Fed udp.Header) udp.Error) := {
-  next := udp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next
-  ready := fictionet_core.Source.ready.default (core.result.Result
-    (fictionet_codec.parse.Fed udp.Header) udp.Error)
-  skip := fictionet_core.Source.skip.default (core.result.Result
-    (fictionet_codec.parse.Fed udp.Header) udp.Error)
-}
-
-/-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Parse<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::ReadHeader}::show]: loop 0:
-    Source: 'protocols/udp/src/udp.rs'
-    Visibility: public -/
-@[rust_loop]
-def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show_loop
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (iter : core.array.iter.IntoIter (Str × Std.U16) 4#usize)
-  (s : fictionet_codec.parse.Span) (view : V) :
-  Result V
-  := do
-  let (o, iter1) ←
-    core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next iter
-  match o with
-  | none => ok view
-  | some p =>
-    let («name», number) := p
-    let i ← lift (core.convert.num.FromU128U16.from number)
-    let view1 ←
-      fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is
-        «name») s (fictionet_codec.view.Value.Number i)
-    udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show_loop
-      fictionet_codecviewViewInst iter1 s view1
-partial_fixpoint
-
-/-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Parse<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::ReadHeader}::show]:
-    Source: 'protocols/udp/src/udp.rs'
-    Visibility: public -/
-def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : udp.ReadHeader) (found : udp.Header)
-  (place : fictionet_codec.view.Place) (view : V) :
-  Result V
-  := do
-  let view1 ←
-    fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
-      (toStr "udp")) place.at
-  let iter ←
-    Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
-      (Array.make 4#usize [
-        (toStr "source", found.source), (toStr "destination",
-        found.destination), (toStr "payload_length", found.payload_length),
-        (toStr "checksum", found.checksum)
-        ])
-  let view2 ←
-    udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show_loop
-      fictionet_codecviewViewInst iter place.at view1
-  fictionet_codecviewViewInst.close view2
-
-/-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Parse<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::ReadHeader}::reset]:
-    Source: 'protocols/udp/src/udp.rs'
-    Visibility: public -/
-def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.reset
-  (self : udp.ReadHeader) : Result udp.ReadHeader := do
-  udp.Header.parser
-
-/-- [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Parse<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::ReadHeader}::end]:
-    Source: 'protocols/udp/src/udp.rs'
-    Visibility: public -/
-def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.end
-  (self : udp.ReadHeader) :
-  Result ((core.result.Result Unit udp.Error) × udp.ReadHeader)
-  := do
-  if self.done
-  then ok (core.result.Result.Ok (), self)
+      ok (core.result.Result.Err error, { this with parts := (u1, p) })
   else
-    if self.at = 0#u8
-    then ok (core.result.Result.Ok (), self)
-    else ok (core.result.Result.Err udp.Error.Cut, self)
+    let i1 ← lift (IScalar.hcast .Usize 1#isize)
+    if this.at = i1
+    then
+      let (u, (u1, p)) := this.parts
+      let (r, u2) ←
+        fictionet_codec.layout.field
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          udp.Error.Insts.CoreConvertFromFlaw
+          udp.Error.Insts.CoreConvertFromFlaw u1 ending false ((this.used =
+          0#usize) && (this.at = 0#usize)) this.base
+      match r with
+      | core.result.Result.Ok o =>
+        match o with
+        | none =>
+          ok (core.result.Result.Ok false, { this with parts := (u, (u2, p)) })
+        | some found =>
+          let i2 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i2,
+                base := this.used,
+                seen := { this.seen with destination := found },
+                parts := (u, (u2, p))
+            })
+      | core.result.Result.Err error =>
+        ok (core.result.Result.Err error, { this with parts := (u, (u2, p)) })
+    else
+      let i2 ← lift (IScalar.hcast .Usize 2#isize)
+      if this.at = i2
+      then
+        let (u, (u1, (u2, p))) := this.parts
+        let (r, u3) ←
+          fictionet_codec.layout.field
+            (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+            fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+            udp.Error.Insts.CoreConvertFromFlaw
+            udp.Error.Insts.CoreConvertFromFlaw u2 ending false ((this.used =
+            0#usize) && (this.at = 0#usize)) this.base
+        match r with
+        | core.result.Result.Ok o =>
+          match o with
+          | none =>
+            ok (core.result.Result.Ok false,
+              { this with parts := (u, (u1, (u3, p))) })
+          | some found =>
+            if found >= 8#u16
+            then
+              let i3 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+              ok (core.result.Result.Ok true,
+                {
+                  this
+                    with
+                    «at» := i3,
+                    base := this.used,
+                    seen := { this.seen with length := found },
+                    parts := (u, (u1, (u3, p)))
+                })
+            else
+              ok (core.result.Result.Err udp.Error.Length,
+                {
+                  this
+                    with
+                    seen := { this.seen with length := found },
+                    parts := (u, (u1, (u3, p)))
+                })
+        | core.result.Result.Err error =>
+          ok (core.result.Result.Err error,
+            { this with parts := (u, (u1, (u3, p))) })
+      else
+        let i3 ← lift (IScalar.hcast .Usize 3#isize)
+        if this.at = i3
+        then
+          let (u, (u1, (u2, (u3, _)))) := this.parts
+          let (r, u4) ←
+            fictionet_codec.layout.field
+              (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+              udp.Error.Insts.CoreConvertFromFlaw
+              udp.Error.Insts.CoreConvertFromFlaw u3 ending false ((this.used =
+              0#usize) && (this.at = 0#usize)) this.base
+          match r with
+          | core.result.Result.Ok o =>
+            match o with
+            | none =>
+              ok (core.result.Result.Ok false,
+                { this with parts := (u, (u1, (u2, (u4, ())))) })
+            | some found =>
+              let i4 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+              ok (core.result.Result.Ok true,
+                {
+                  this
+                    with
+                    «at» := i4,
+                    base := this.used,
+                    seen := { this.seen with checksum := found },
+                    parts := (u, (u1, (u2, (u4, ()))))
+                })
+          | core.result.Result.Err error =>
+            ok (core.result.Result.Err error,
+              { this with parts := (u, (u1, (u2, (u4, ())))) })
+        else ok (core.result.Result.Ok false, this)
 
-/-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_codec::parse::Parse<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::ReadHeader}]
-    Source: 'protocols/udp/src/udp.rs' -/
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts> for fictionet_proto_udp::udp::Header}::parts]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
+  : Result udp.Header.CODEC.Parts := do
+  let u ←
+    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+  ok (u, (u, (u, (u, ()))))
+
+/-- Trait implementation: [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts> for fictionet_proto_udp::udp::Header}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
 @[reducible]
-def udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError :
-  fictionet_codec.parse.Parse udp.ReadHeader udp.Header udp.Error := {
-  fictionet_coreSMSelfU8Inst := udp.ReadHeader.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    udp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError
-  «end» := udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.end
-  reset := udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.reset
+def udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
+  fictionet_codec.layout.Fields udp.Header udp.Error udp.Header.CODEC.Seen
+  udp.Header.CODEC.Parts := {
+  DONE := udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
+  COVERED := udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
+  NOTHING := ok
+    udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
+  coreconvertFromSelf_ErrorFlawInst := udp.Error.Insts.CoreConvertFromFlaw
+  coremarkerCopyInst := udp.Header.CODEC.Seen.Insts.CoreMarkerCopy
+  PartsInst := udp.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts
+  parts := udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
+  settle_field :=
+    udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
+  value := udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+}
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts, (u16, (u16, (u16, (u16, ()))))> for fictionet_proto_udp::udp::Header}::NAMES]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.NAMES
+  : Slice Str :=
+  Array.to_slice
+    (Array.make 4#usize [
+      toStr "source", toStr "destination", toStr "length", toStr "checksum"
+      ])
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts, (u16, (u16, (u16, (u16, ()))))> for fictionet_proto_udp::udp::Header}::NAME]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.NAME
+  : Str :=
+  toStr "Header"
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts, (u16, (u16, (u16, (u16, ()))))> for fictionet_proto_udp::udp::Header}::OPENS]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  let i5 ← lift (i2 ||| i4)
+  let i6 ← lift (IScalar.hcast .U32 2#isize)
+  let i7 ← 0#u64 <<< i6
+  let i8 ← lift (i5 ||| i7)
+  let i9 ← lift (IScalar.hcast .U32 3#isize)
+  let i10 ← 0#u64 <<< i9
+  ok (i8 ||| i10)
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts, (u16, (u16, (u16, (u16, ()))))> for fictionet_proto_udp::udp::Header}::values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def
+  udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.values
+  (value : udp.Header) :
+  Result (Std.U16 × (Std.U16 × (Std.U16 × (Std.U16 × Unit))))
+  := do
+  ok (value.source, (value.destination, (value.length, (value.checksum, ()))))
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts, (u16, (u16, (u16, (u16, ()))))> for fictionet_proto_udp::udp::Header}::from_values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def
+  udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.from_values
+  (values : (Std.U16 × (Std.U16 × (Std.U16 × (Std.U16 × Unit))))) :
+  Result udp.Header
+  := do
+  let (source, (destination, (length, (checksum, _)))) := values
+  ok { source, destination, length, checksum }
+
+/-- Trait implementation: [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts, (u16, (u16, (u16, (u16, ()))))> for fictionet_proto_udp::udp::Header}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+def
+  udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple
+  : fictionet_codec.layout.Writes udp.Header ((fictionet_codec.layout.Int
+  Std.U16 fictionet_codec.parse.Be) × ((fictionet_codec.layout.Int Std.U16
+  fictionet_codec.parse.Be) × ((fictionet_codec.layout.Int Std.U16
+  fictionet_codec.parse.Be) × ((fictionet_codec.layout.Int Std.U16
+  fictionet_codec.parse.Be) × Unit)))) udp.Error udp.Header.CODEC.Seen
+  udp.Header.CODEC.Parts (Std.U16 × (Std.U16 × (Std.U16 × (Std.U16 ×
+  Unit)))) := {
+  OPENS :=
+    udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.OPENS
+  NAME := ok
+    udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.NAME
+  NAMES := ok
+    udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.NAMES
+  FieldsInst := udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+  WiresInst := fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)))
+  from_values :=
+    udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.from_values
+  values :=
+    udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.values
+}
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_codec::layout::Record<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Header}::EMPTY]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.EMPTY
+  : udp.Header :=
+  {
+    source :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    destination :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    length :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    checksum :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_codec::layout::Record<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Header}::show]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def
+  udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.show
+  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
+  (value : udp.Header) («name» : fictionet_codec.view.Name)
+  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  fictionet_codec.layout.record_show
+    udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple
+    fictionet_codecviewViewInst value «name» «at» bytes output
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_codec::layout::Record<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Header}::shifted]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def
+  udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.shifted
+  (value : udp.Header) («by» : Std.Usize) :
+  Result (core.result.Result udp.Header fictionet_codec.error.Flaw)
+  := do
+  fictionet_codec.layout.record_shifted
+    udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple
+    value «by»
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_codec::layout::Record<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Header}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def
+  udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.size
+  (value : udp.Header) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple
+    value
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_codec::layout::Record<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Header}::emitter]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def
+  udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.emitter
+  (value : udp.Header) (bytes : Slice Std.U8) :
+  Result (core.result.Result (fictionet_codec.parse.Seq
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
+    fictionet_codec.parse.Be 2#usize) (fictionet_codec.parse.Seq
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize))))
+    udp.Error)
+  := do
+  let (source, (destination, (length, (checksum, _)))) ←
+    udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.values
+      value
+  if length >= 8#u16
+  then
+    fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+      udp.Error.Insts.CoreConvertFromFlaw
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+      (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+      udp.Error.Insts.CoreConvertFromFlaw
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+      (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+      udp.Error.Insts.CoreConvertFromFlaw
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+      (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+      udp.Error.Insts.CoreConvertFromFlaw
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)))) (source,
+      (destination, (length, (checksum, ())))) bytes
+  else ok (core.result.Result.Err udp.Error.Length)
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_codec::layout::Record<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Header}::parser]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Visibility: public -/
+def
+  udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.parser
+  :
+  Result (fictionet_codec.layout.Record udp.Header udp.Error
+    udp.Header.CODEC.Seen udp.Header.CODEC.Parts)
+  := do
+  fictionet_codec.layout.Record.new
+    udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+
+/-- Trait implementation: [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_codec::layout::Record<fictionet_proto_udp::udp::Header, fictionet_proto_udp::udp::Error, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Seen, fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Header}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
+@[reducible]
+def
+  udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error
+  : fictionet_codec.layout.Layout udp.Header udp.Header udp.Error
+  (fictionet_codec.layout.Record udp.Header udp.Error udp.Header.CODEC.Seen
+  udp.Header.CODEC.Parts) (fictionet_codec.parse.Seq
+  (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+  (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
+  fictionet_codec.parse.Be 2#usize) (fictionet_codec.parse.Seq
+  (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+  (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)))) udp.Error
+  := {
+  EMPTY := ok
+    udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.EMPTY
+  coremarkerCopyInst := udp.Header.Insts.CoreMarkerCopy
+  coreconvertFromSelf_ErrorFlawInst := udp.Error.Insts.CoreConvertFromFlaw
+  parseParseInst :=
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
+    udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple
+  coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
+    udp.Error)
+  parseBytewiseInst :=
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
+    udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+  emitEmitInst := fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
+    (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
+    (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
+    (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)))
+  parser :=
+    udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.parser
+  emitter :=
+    udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.emitter
+  size :=
+    udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.size
+  shifted :=
+    udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.shifted
   «show» := fun {V : Type} (fictionet_codecviewViewInst :
     fictionet_codec.view.View V) =>
-    udp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show
+    udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.show
     fictionet_codecviewViewInst
 }
+
+/-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
+@[global_simps, irreducible] def udp.Header.CODEC : Unit := ()
 
 end fictionet_proto_udp

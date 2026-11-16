@@ -5,12 +5,14 @@ extern crate alloc;
 
 mod entropy;
 mod piece;
+mod queue;
 mod stack;
 mod table;
 mod timers;
 
 pub use entropy::Stream;
 pub use piece::{Piece, take};
+pub use queue::Queue;
 pub use stack::{Adapter, Convert, Down, Stack, Up};
 pub use table::{Matches, Table};
 pub use timers::{TimerHeap, TimerList, Timers};

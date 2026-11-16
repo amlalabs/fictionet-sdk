@@ -4,6 +4,22 @@ import Init.Data.Rat
 /-!
 TCP endpoint behavior from RFC 9293 section 3.
 
+The temporal obligations have the following homes. These are endpoint
+requirements, including when the protocol codec takes their results as inputs.
+
+| RFC section | Obligation | Definitions |
+| --- | --- | --- |
+| RFC 6298 sections 2 and 4 | SRTT, RTTVAR, granularity, RTO bounds | sampleRtt, boundRto |
+| RFC 6298 section 3 | Karn sampling and timestamp disambiguation | takeSample, takeTimestampSample, retransmitHead, dispatch |
+| RFC 6298 section 5 | Timer start, ACK restart, earliest retransmission, backoff, lost SYN | finalize, timerFloor, poll, finishHandshake, TimerAdvance |
+| RFC 9293 section 3.8.3 | R1 advice, R2 and application timeout | failureReady, poll, finalize, ValidConfig |
+| RFC 9293 section 3.8.4 | Configurable idle keep-alives, defaults and repeated failure | Tcb, keepAliveEligible, sendKeepAlive, stepCore, finalize |
+| RFC 9293 section 3.8.6.1 | Persist probes, exponential spacing and responsive peer retention | persisting, zeroWindowProbe, completeAck, finalize, poll |
+| RFC 9293 section 3.8.6.2.1 | Sender SWS and override deadline | mayDispatch, dispatch, poll, finalize, deadlines |
+| RFC 9293 section 3.8.6.2.2 | Receiver SWS and advertised right edge | receiveText, receiveWindow, deliver |
+| RFC 6191 section 2; RFC 9293 section 3.6 | TIME-WAIT reuse and old duplicate fallback | canReopen, receiveSegment, enqueue |
+| RFC 9293 section 3.7.2; RFC 7323 section 5.7 | Discovery requests, feedback, resegmentation and no fragmentation | startSyn, receiveIcmp, receiveAck, updatePath, retransmitHead, enqueue |
+
 INTERFACE
 Inputs are application OPEN, SEND, RECEIVE, CLOSE, ABORT, STATUS and settings;
 decoded arrivals and ICMP errors from IP; path-size notifications; and tick
@@ -731,7 +747,7 @@ def updateRecent (t : Tcb) (p : Segment) : Tcb :=
   match p.timestamps with
   | some ts =>
     if t.timestampsActive && !p.rst && decide (liftSeq t.rcvNext p.seq ≤ t.lastAckSent) &&
-        (!recentValid t || !t.tsRecent.any (fun r => olderTimestamp ts.1 r.1)) then
+        (!recentValid t || t.tsRecent.any (fun r => ts.1 == r.1 || olderTimestamp r.1 ts.1)) then
       { t with tsRecent := some (ts.1, t.now), lastPeerTimestamp := some ts.1 }
     else if t.timestampsActive && !p.rst then { t with lastPeerTimestamp := some ts.1 } else t
   | none => t
@@ -1095,7 +1111,10 @@ def isDuplicateAck (t : Tcb) (p : Segment) (ack : Int) : Bool :=
     RTT sample. Timing a segment whenever none is timed gives at least one
     sample per RTT; a retransmission of the timed segment cancels it (Karn). -/
 def takeSample (t : Tcb) (ack : Int) : Tcb :=
-  match t.timing with
+  let eligible := t.outstanding.find? (fun s => decide
+    (s.transmissions = 1 ∧ s.start + s.length ≤ ack))
+  let timing := t.timing.or (eligible.map (fun s => ⟨s.start, s.start + s.length, s.sentAt⟩))
+  match timing with
   | some m =>
     if m.stop ≤ ack then { t with rtt := sampleRtt t.rtt (t.now - m.sentAt), timing := none }
     else t
@@ -1104,15 +1123,20 @@ def takeSample (t : Tcb) (ack : Int) : Tcb :=
 /-- RFC 7323 section 4 and RFC 6298 section 3: use an echoed timestamp
     only on a new cumulative ACK, matched to an actual transmission. The
     send history also permits unambiguous samples from retransmissions.
-    A timestamp repeated in the same millisecond has the same send time. -/
+    The sample is the current millisecond timestamp minus TSecr, including
+    modular wrap and clock quantization (RFC 7323 section 4.1). If no echo
+    can be used, an unambiguously acknowledged original transmission still
+    supplies the mandatory measurement of RFC 6298 section 3. -/
 def takeTimestampSample (t : Tcb) (p : Segment) (ack : Int) : Tcb :=
-  if !t.timestampsActive || ack ≤ t.sndUna then t else
+  if ack ≤ t.sndUna then t else
+  if !t.timestampsActive then takeSample t ack else
   match p.timestamps with
-  | none => t
+  | none => takeSample t ack
   | some ts =>
     match t.tsHistory.find? (fun h => h.1 == ts.2 && decide (h.2.1 < t.now)) with
-    | none => t
-    | some h => { t with rtt := sampleRtt t.rtt (t.now - h.2.1), timing := none }
+    | none => takeSample t ack
+    | some _ => { t with
+        rtt := sampleRtt t.rtt ((timestamp t - ts.2).toNat / (1000 : Rat)), timing := none }
 
 /-- RFC 9293 section 3.10.7.4: remove only the acknowledged prefix of an
     entry. Partial ACKs do not forget the remaining data or its loss history. -/
@@ -1139,6 +1163,7 @@ def retransmitHead (t : Tcb) : Tcb × List Effect :=
     let text := s.data.take budget
     let part := { s with
       data := text,
+      probeMtu := none,
       fin := s.fin && decide (s.length ≤ budget),
       psh := s.psh && decide (s.data.length ≤ budget) }
     if part.length = 0 then (t, []) else
@@ -1176,9 +1201,7 @@ def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
     else t.congestion
   if advanced then
     let sampled := takeTimestampSample t p ack
-    let timed := if sampled.rtt.rto = t.rtt.rto && sampled.timing.isSome then
-      takeSample sampled ack else sampled
-    { timed with
+    { sampled with
       sndUna := ack, congestion := c,
       peerSacks := (sacks ++ t.peerSacks).filter (fun b => decide (ack < liftSeq t.sndUna b.right)),
       outstanding := (t.outstanding.filter (fun s => decide (ack < s.start + s.length))).map
@@ -1504,7 +1527,7 @@ def canReopen (t : Tcb) (p : Segment) (iss : Int) : Bool :=
       | _, _ => false
     else if !t.timestampsActive && newTs then true else newerSeq
   t.state == .timeWait && p.syn && !p.rst && p.ack.isNone && peerNew &&
-    decide (t.sndNext < liftSeq t.sndNext (wireSeq iss))
+    decide (t.sndNext - 1 < liftSeq t.sndNext (wireSeq iss))
 
 def receiveSegment (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool := false) : Tcb × List Effect × Bool :=
   if t.state = .timeWait ∧ p.syn ∧ c.reopenTimeWait then
@@ -1543,15 +1566,24 @@ def receiveSegment (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool :
       | some a =>
         if t.sndUna < a then
           let sampled := takeTimestampSample u p a
-          let v := finishHandshake (takeSample { sampled with
+          let v := finishHandshake { sampled with
             state := if u.closeQueued then .finWaitOne else .established,
             sndUna := a, sndWl2 := a, retainedSyn := none,
-            outstanding := u.outstanding.filter (fun s => decide (a < s.start + s.length)) } a) c
+            outstanding := u.outstanding.filter (fun s => decide (a < s.start + s.length)) } c
           let w := receiveData v p
           (w.1, [.established] ++ w.2.1 ++ [acknowledgment w.1], false)
         else (t, [], false)
     else (t, [], false)
   | _ => receiveSynchronized t c p ce
+
+/-- RFC 9293 section 3.8.6.2.2: grow the advertised window only by a useful
+    increment, after accounting for unread and out-of-order text. Releasing
+    an application-held window uses the same rule as credited delivery. -/
+def receiveWindow (t : Tcb) : Nat :=
+  let free := min (t.receiveCapacity - t.ready.length - t.held.length) (windowCap t)
+  if !t.holdWindow && (free : Rat) ≥ t.rcvWindow +
+      max 1 (min (t.receiveFraction * t.receiveCapacity) (payloadLimit t))
+    then free else t.rcvWindow
 
 /-- RFC 9293 sections 3.8.6.2.2, 3.8.5 and 3.10.3: credited delivery is ordered
     and consumes once. The receiver SWS rule advances the right edge only when
@@ -1566,10 +1598,7 @@ def deliver (t : Tcb) : Tcb × List Effect :=
   else
     let bytes := t.ready.take count
     let rest := t.ready.drop count
-    let free := min (t.receiveCapacity - rest.length - t.held.length) (windowCap t)
-    let window := if !t.holdWindow && (free : Rat) ≥ t.rcvWindow +
-        max 1 (min (t.receiveFraction * t.receiveCapacity) t.congestion.mss)
-      then free else t.rcvWindow
+    let window := receiveWindow { t with ready := rest }
     let u := { t with
       ready := rest, delivered := t.delivered + bytes.length,
       readCredit := t.readCredit - count, rcvWindow := window }
@@ -1611,7 +1640,7 @@ def persisting (t : Tcb) : Bool :=
     emitted only with no sequence space outstanding after an idle interval.
     Failure of one probe never establishes that a connection is dead. -/
 def keepAliveEligible (t : Tcb) : Bool :=
-  t.keepAlive && decide (t.sndUna = t.sndNext) &&
+  t.keepAlive && t.unsent.isEmpty && decide (t.sndUna = t.sndNext) &&
     (t.state == .established || t.state == .closeWait || t.state == .finWaitTwo)
 
 /-- RFC 9293 section 3.8.4: issue another probe or terminate after repeated failures. -/
@@ -1668,6 +1697,12 @@ def poll (t : Tcb) (c : Choice) : Tcb × List Effect :=
     (w.1, w.2)
   else if due t.now t.ackDue then (t, [acknowledgment t])
   else if persisting t ∧ due t.now t.probeAt then zeroWindowProbe t
+  else if due t.now t.overrideAt then
+    let u := { t with congestion := idleRestart t.congestion c (t.now - t.lastSentAt) t.rtt.rto }
+    let room := (u.sndUna +
+      ((min u.sndWindow (u.congestion.cwnd + limitedTransmit u.congestion) : Nat) : Int) - u.sndNext).toNat
+    let sent := dispatch u c (min room (min u.unsent.length (payloadLimit u)))
+    ({ sent.1 with overrideAt := none }, sent.2)
   else if keepAliveEligible t ∧ due t.now t.keepAt then sendKeepAlive t c
   else (t, [])
 
@@ -1818,7 +1853,11 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
   | .setUserTimeout seconds =>
     if 0 ≤ seconds then ({ t with applicationDeadline := some (t.now + seconds) }, [.ok], false)
     else (t, [.error .invalid], false)
-  | .holdWindow on => ({ t with holdWindow := on }, [.ok], false)
+  | .holdWindow on =>
+    let u := { t with holdWindow := on }
+    let window := receiveWindow u
+    let u := { u with rcvWindow := window }
+    (u, [.ok] ++ if t.rcvWindow < window then [acknowledgment u] else [], false)
   | .setKeepAlive on idle interval limit =>
     if 0 < idle ∧ 0 < interval ∧ 2 ≤ limit then
       ({ t with
@@ -1839,14 +1878,15 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
     (t, [.urgent ((t.rcvUp.getD t.rcvNext - (t.rcvNext - (if t.peerFin then 1 else 0) - t.ready.length)).toNat)], false)
   | .icmp e => quiet (receiveIcmp t e)
   | .pathMtu mtu =>
-    if (if t.ipv6 then 1280 else 68) ≤ mtu then (updatePath t mtu, [], false)
+    if (if t.ipv6 then 1280 else 68) ≤ mtu ∧
+        mtu ≤ (if t.ipv6 then 65575 else 65535) then (updatePath t mtu, [], false)
     else (t, [.error .invalid], false)
   | .probePath mtu =>
     if (if t.ipv6 then 1280 else 68) ≤ mtu ∧ mtu ≤ (if t.ipv6 then 65575 else 65535) then
       let probed := updatePath t mtu
       let sent := dispatch probed c (payloadLimit probed)
       let marked := sent.1.outstanding.map (fun s =>
-        if t.sndNext ≤ s.start then { s with probeMtu := some mtu } else s)
+        if t.sndNext = s.start ∧ ¬s.data.isEmpty then { s with probeMtu := some mtu } else s)
       ({ sent.1 with
         pathMtu := t.pathMtu, outstanding := marked,
         congestion := { sent.1.congestion with
@@ -1971,7 +2011,11 @@ def finishEffects (before t : Tcb) (effects : List Effect) : Tcb × List Effect 
     RFC 9293 section 3.8.3: R2 ages from the first transmission of the
     earliest remaining entry, survives partial ACKs, and refreshes on a
     live peer's response beyond its advertised window or a timeout setting.
-    Infinite R2 stays infinite. R1 notification applies to all retransmits.
+    A response while the peer window is closed or retracted keeps R2 beyond
+    the next scheduled probe, with a full R2 interval to answer it. Otherwise
+    exponential probe spacing could outgrow R2 and kill a responsive peer
+    (section 3.8.6.1). Infinite R2 stays infinite. R1 notification applies
+    to all retransmits. An explicit application timeout remains independent.
 
     Sections 3.8.4 and 3.8.6: maintain keep-alive, persist, SWS and delayed
     ACK timers. Any emitted segment with the current cumulative ACK settles
@@ -1997,14 +2041,17 @@ def finalize (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb) (effects
   let recommended := if advanced || resent before after || after.retransmitAt.isNone then
       after.now + after.rtt.rto
     else after.retransmitAt.getD (after.now + after.rtt.rto)
+  let recommended := max (timerFloor after) recommended
+  let retransmitAt := if !running then none
+    else match c.retransmitDeadline with
+      | some d => some (max recommended d)
+      | none => some recommended
   ({ after with
-     retransmitAt := if !running then none
-       else match c.retransmitDeadline with
-         | some d => if max (timerFloor after) recommended ≤ d then some d else some recommended
-         | none => some recommended,
+     retransmitAt,
      userDeadline := if !running then none
        else if refresh then
-         (r2For after).map (after.now + ·)
+         (r2For after).map (fun duration =>
+           max after.now (retransmitAt.getD after.now) + duration)
        else if advanced || before.userDeadline.isNone then
          (r2For after).map (fun duration =>
            (after.outstanding.head?.map (fun s => s.firstSentAt)).getD after.now + duration)
@@ -2014,7 +2061,10 @@ def finalize (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb) (effects
      probeInterval := if before.probeAt.isNone then after.rtt.rto else after.probeInterval,
      keepAt := if keepAliveEligible after then
        after.keepAt.or (some (after.lastReceived + after.keepIdle)) else none,
-     overrideAt := if after.unsent.isEmpty then none
+     overrideAt := if after.unsent.isEmpty || !sending after || payloadLimit after = 0 ||
+         decide (after.sndUna +
+           (min after.sndWindow (after.congestion.cwnd + limitedTransmit after.congestion) : Nat) ≤
+             after.sndNext) then none
        else if after.overrideAt.isNone || decide (before.sndNext < after.sndNext) then
          some (after.now + after.overrideTimeout)
        else after.overrideAt,
@@ -2083,7 +2133,7 @@ def IssSource.at (src : IssSource) (now : Rat) : Int :=
 /-- RFC 9293 section 3.10.8: deadlines serviced during ticks. -/
 def deadlines (t : Tcb) : List Rat :=
   [t.pendingUntil, t.applicationDeadline, if failureReady t then t.userDeadline else none,
-    t.timeWaitUntil, t.retransmitAt, t.ackDue, t.probeAt, t.keepAt].filterMap id
+    t.timeWaitUntil, t.retransmitAt, t.ackDue, t.probeAt, t.overrideAt, t.keepAt].filterMap id
 
 /-- RFC 9293 sections 3.10.3 and 3.10.7.4: a delivery would answer a RECEIVE:
     text with credit, or the peer's FIN with no text left and EOF not yet given. -/
@@ -2152,6 +2202,18 @@ structure Outgoing where
   pathMtuLimit : Nat
   deriving DecidableEq
 
+/-- RFC 9293 section 3.7.2 and RFC 7323 section 5.7: the independent IP
+    discovery service's complete actual results, indexed by public step.
+    Limits include IP headers. A probe authorization names one sequence
+    position and packet size; it is not confirmation of delivery. The service
+    validates ICMP and probe results under RFC 1191, RFC 8201 and RFC 4821.
+    Conformance below compares TCP state and requests against this source;
+    omitting a reduction or inventing a probe authorization fails that
+    contract. Proving this service's implementation belongs to IP. -/
+structure PathMtuService where
+  limit : Nat → SocketPair → Nat
+  probe : Nat → SocketPair → Option (Seq × Nat)
+
 /-- RFC 9293 section 3.9.2: queued lower-layer requests. -/
 inductive IpOutput where
   | send (packet : Outgoing)
@@ -2167,11 +2229,24 @@ structure Engine where
   tcb : Tcb
   ipQueue : List IpOutput := []
   userQueue : List Effect := []
+  previousTimeWait : Option Tcb := none
 
 /-- RFC 9293 sections 3.9 and 3.10: enqueue every result exactly once.
     Congestion control and timestamps were processed before queueing.
-    Draining is observation of an already-issued transmission request. -/
+    Draining is observation of an already-issued transmission request.
+    Section 3.6 requires returning to TIME-WAIT when a reused SYN proves an
+    old duplicate. Retain the complete old TCB while the new SYN-RECEIVED
+    handshake is pending; a reset or duplicate SYN that returns it to LISTEN
+    restores that TCB and conservatively restarts its two-MSL linger. -/
 def enqueue (before : Engine) (result : Tcb × List Effect) : Engine :=
+  let saved := if before.tcb.state = .timeWait ∧ result.1.state = .synReceived then
+    some before.tcb else before.previousTimeWait
+  let result := if before.tcb.state = .synReceived ∧ result.1.state = .listen then
+    match saved with
+    | some old => (enterTimeWait { old with now := result.1.now }, result.2)
+    | none => result
+    else result
+  let saved := if result.1.state = .synReceived then saved else none
   result.2.foldl (fun out effect => match effect with
     | .segment p =>
       let p := { p with header := { p.header with
@@ -2187,7 +2262,8 @@ def enqueue (before : Engine) (result : Tcb × List Effect) : Engine :=
     | .negativeAdvice => { out with ipQueue := out.ipQueue ++ [.negativeAdvice before.pair] }
     | .pathDiscovery => { out with ipQueue := out.ipQueue ++ [.discoverPath before.pair] }
     | .pathAck ack => { out with ipQueue := out.ipQueue ++ [.pathAck before.pair ack] }
-    | other => { out with userQueue := out.userQueue ++ [other] }) { before with tcb := result.1 }
+    | other => { out with userQueue := out.userQueue ++ [other] })
+      { before with tcb := result.1, previousTimeWait := saved }
 
 /-- RFC 9293 section 3.10.8: all elapsed deadlines are processed, in time
     order, before a tick returns. Each recursive step is an actual poll of
@@ -2253,12 +2329,27 @@ inductive EngineStep (src : IssSource) : Engine → Input → Observation → En
     state and empty output queues. Every later state is produced by the
     public transition relation, including all intermediate timer work. -/
 structure Run (src : IssSource) where
+  pathService : PathMtuService
   state : Nat → Engine
   input : Nat → Input
   observation : Nat → Observation
   initial : (∃ config recovery, (state 0).tcb = TcpSpec.initial config recovery) ∧
     ValidConfig (state 0).tcb ∧ (state 0).ipQueue = [] ∧ (state 0).userQueue = []
   follows : ∀ n, EngineStep src (state n) (input n) (observation n) (state (n + 1))
+
+/-- RFC 7323 section 5.7: TCP applies every actual discovery result before
+    sending again. Only an independently authorized test may exceed that
+    bound, and every request prohibits fragmentation. The codec must fit the
+    encoded packet and IP options within pathMtuLimit, as PathMtuSendOk and
+    SegmentSizeOk require in the protocol spec. Queued old sends retain the
+    bound in force when they were issued. -/
+def PathMtuIntegrated {src : IssSource} (r : Run src) : Prop :=
+  (∀ n, (r.state n).tcb.pathMtu = r.pathService.limit n (r.state n).pair) ∧
+  (∀ n p, IpOutput.send p ∈
+      (r.state (n + 1)).ipQueue.drop (r.state n).ipQueue.length →
+    p.dontFragment = true ∧
+      (p.pathMtuLimit ≤ r.pathService.limit n p.pair ∨
+       r.pathService.probe n p.pair = some (p.segment.seq, p.pathMtuLimit)))
 
 /-- RFC 9293 sections 3.9.1.2 and 3.10.4: a send is currently possible
     under some allowed choice. This includes text and the queued FIN. -/
@@ -2288,7 +2379,8 @@ def DeliveryPrompt {src : IssSource} (r : Run src) : Prop :=
     ordering are enforced by EngineStep; dispatch and delivery are internal
     engine duties. Unbounded passage of time and output draining are
     environment assumptions needed for wall-clock progress. -/
-def Conforms {src : IssSource} (r : Run src) : Prop := DispatchFair r ∧ DeliveryPrompt r
+def Conforms {src : IssSource} (r : Run src) : Prop :=
+  DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
 
 /-! ## Host records and local address selection -/
 
@@ -2534,11 +2626,15 @@ inductive HostStep (src : IssSource) : Host → Host → Prop where
       (allowed : HostChoice h choice)
       (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false) :
       HostStep src h (h.icmp pair error choice)
-  | pathMtu (h : Host) (c : Connection) (mtu : Nat) (choice : Choice)
-      (member : c ∈ h.connections) (allowed : Allowed c.engine.tcb choice)
-      (batch : c.engine.tcb.batchPending = false) :
-      HostStep src h (h.collect { c with
-        engine := enqueue c.engine (step c.engine.tcb choice h.now (.pathMtu mtu)) })
+  | pathMtu (h : Host) (pair : SocketPair) (mtu : Nat) (choice : Choice)
+      (allowed : HostChoice h choice)
+      (batch : ∀ c ∈ h.connections, c.engine.pair = pair → c.engine.tcb.batchPending = false) :
+      HostStep src h (h.connections.foldl (fun updated c =>
+        if c.engine.pair = pair then updated.collect { c with
+          engine := enqueue c.engine (step c.engine.tcb choice h.now (.pathMtu mtu)) }
+        else updated)
+        { h with ip := { h.ip with pathMtu := fun destination =>
+          if destination = pair then mtu else h.ip.pathMtu destination } })
   | tick (h : Host) (milliseconds : Nat) (after : List Connection)
       (timers : AdvanceConnections (h.now + (milliseconds : Rat) / 1000) h.connections after) :
       HostStep src h (after.foldl Host.collect
@@ -2566,11 +2662,26 @@ inductive HostStep (src : IssSource) : Host → Host → Prop where
 /-- RFC 9293 section 3.9.1.1: host runs begin without preloaded connection
     state; address assignment and routing services are supplied by IP. -/
 structure HostRun (src : IssSource) where
+  pathService : PathMtuService
   state : Nat → Host
   initial : (state 0).now = 0 ∧ (state 0).listeners = [] ∧ (state 0).connections = [] ∧
     (state 0).ipQueue = [] ∧ (state 0).userQueue = [] ∧ SourceSound (state 0) ∧
     ((state 0).quietUntil = none ∨ (state 0).quietUntil = some 120)
   follows : ∀ n, HostStep src (state n) (state (n + 1))
+
+/-- RFC 9293 section 3.7.2 and RFC 7323 section 5.7: the host's route
+    cache and every live connection agree with the complete independent
+    discovery feed. New connections cannot reuse a stale route limit;
+    larger probe requests require actual service authorization. -/
+def HostPathMtuIntegrated {src : IssSource} (r : HostRun src) : Prop :=
+  (∀ n pair, (r.state n).ip.pathMtu pair = r.pathService.limit n pair) ∧
+  (∀ n c, c ∈ (r.state n).connections →
+    c.engine.tcb.pathMtu = r.pathService.limit n c.engine.pair) ∧
+  (∀ n p, IpOutput.send p ∈
+      (r.state (n + 1)).ipQueue.drop (r.state n).ipQueue.length →
+    p.dontFragment = true ∧
+      (p.pathMtuLimit ≤ r.pathService.limit n p.pair ∨
+       r.pathService.probe n p.pair = some (p.segment.seq, p.pathMtuLimit)))
 
 /-- RFC 9293 sections 3.9.1.2 and 3.10.4: dispatch duties apply independently
     to every connection name. A different connection's output cannot make
@@ -2597,7 +2708,7 @@ def HostDeliveryPrompt {src : IssSource} (r : HostRun src) : Prop :=
 
 /-- RFC 9293 sections 3.9 and 3.10: every named record meets its service duties. -/
 def HostConforms {src : IssSource} (r : HostRun src) : Prop :=
-  HostDispatchFair r ∧ HostDeliveryPrompt r
+  HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
 
 /-! ## Checked consequences and concrete transition examples
 
@@ -2703,7 +2814,7 @@ theorem no_reset_loop (p : Segment) (reset : p.rst = true) : resetReply p = [] :
 
 /-- RFC 9293 section 3.10.7.4: a partial ACK removes exactly its text prefix. -/
 example : (({ start := 10, data := [1, 2, 3] } : Sent).after 11).data = [2, 3] := by
-  native_decide
+  decide +kernel
 
 /-- RFC 5681 section 3.2: an ACK changing the window is not a fast retransmit trigger. -/
 example :
@@ -2712,29 +2823,29 @@ example :
       outstanding := [{ start := 10, data := [1] }],
       congestion := { duplicateAcks := 3 } } {}
       (message (seq := 0) (ack := some 10) (window := 200)) 10).2 = [.pathAck 10] := by
-  native_decide
+  decide +kernel
 
 /-- RFC 7323 section 3.2: a missing negotiated timestamp is a discard, not an abort. -/
 example : (receiveSynchronized { state := .established, timestampsActive := true } {}
     (message (ack := some 0))).2.1 = [] := by
-  native_decide
+  decide +kernel
 
 /-- RFC 7323 section 5.3: a stale timestamp is rejected before sequence processing. -/
 example : pawsReject { timestampsActive := true, tsRecent := some (100, 0), now := 1 }
     (message (options := [.timestamps 99 0])) = true := by
-  native_decide
+  decide +kernel
 
 /-- RFC 7323 section 5.5: twenty four days of idle time invalidates TS.Recent. -/
 example : pawsReject {
       timestampsActive := true, tsRecent := some (100, 0),
       now := 24 * 24 * 60 * 60 + 1 }
     (message (options := [.timestamps 99 0])) = false := by
-  native_decide
+  decide +kernel
 
 /-- RFC 7323 section 5.2: RST bypasses PAWS even with an old timestamp. -/
 example : pawsReject { timestampsActive := true, tsRecent := some (100, 0), now := 1 }
     (message (rst := true) (options := [.timestamps 99 0])) = false := by
-  native_decide
+  decide +kernel
 
 /-- RFC 9293 section 3.10.7.4: FIN above a gap cannot let buffered text pass the FIN. -/
 example :
@@ -2742,33 +2853,33 @@ example :
       state := .established, rcvNext := 10, rcvWindow := 10,
       held := [(12, 3), (13, 4)] }
       (message (seq := 10) (fin := true) (data := [1, 2]))).1.ready = [1, 2] := by
-  native_decide
+  decide +kernel
 
 /-- RFC 9293 section 3.10.4: a queued CLOSE in CLOSE-WAIT waits for queued text. -/
 example : (stepCore { state := .closeWait, unsent := [1] } {} .close).1.state = .closeWait := by
-  native_decide
+  decide +kernel
 
 /-- RFC 7323 section 2.3: both shifts stay zero if the peer did not offer scaling. -/
 example : (negotiate {} {} (message (syn := true))).sendScale = 0 := by
-  native_decide
+  decide +kernel
 
 /-- RFC 9293 section 3.9.2.2: a soft ICMP error cannot abort an established connection. -/
 example : (receiveIcmp { state := .established } ⟨false, 3, 1, none⟩).1.state = .established := by
-  native_decide
+  decide +kernel
 
 /-- RFC 9293 section 3.8.4: the first unanswered keep-alive never closes a connection. -/
 example : (sendKeepAlive { state := .established, keepAlive := true } {}).1.state = .established := by
-  native_decide
+  decide +kernel
 
 /-- RFC 6298 section 2.5: a configuration may omit the RTO cap. -/
 example : boundRto { ceiling := none } 120 = 120 := by
-  native_decide
+  decide +kernel
 
 /-- RFC 9293 section 3.8.6.1: a FIN at a zero window elicits the current ACK. -/
 example : (receiveSynchronized
     { state := .established, sndUna := 10, sndNext := 10, rcvNext := 20, rcvWindow := 0 } {}
     (message (seq := 20) (ack := some 10) (fin := true))).2.1.any bareAck = true := by
-  native_decide
+  decide +kernel
 
 /-- RFC 5681 section 3.2: the first duplicate ACK actually sends eligible limited data. -/
 example : (receiveAck
@@ -2776,42 +2887,187 @@ example : (receiveAck
       outstanding := [{ start := 10, data := [1] }], unsent := [2],
       congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
     (message (ack := some 10) (window := 100)) 10).1.sndNext = 12 := by
-  native_decide
+  decide +kernel
 
 /-- RFC 9293 section 3.10.7.4: SYN completion replaces stale window-update variables. -/
 example : (completeAck
     { state := .synReceived, sndUna := 100, sndNext := 101, iss := 100,
       sndWl1 := 10, sndWl2 := 999999, rcvNext := 11 } {}
     (message (seq := 11) (ack := some 101) (window := 20)) 101).1.sndWindow = 20 := by
-  native_decide
+  decide +kernel
 
 /-- RFC 7323 section 5.2: an elicited reset echoes the triggering TSval with TSval zero. -/
 example : (decorate {} { timestampsActive := true, tsRecent := some (100, 0) }
     (message (rst := true) (options := [.timestamps 0 123]))).options = [.timestamps 0 123] := by
-  native_decide
+  decide +kernel
 
 /-- RFC 9293 section 3.7.1 and RFC 2018 section 4: SACK cannot consume all data option space. -/
 example : payloadLimit {
     timestampsActive := true, sackPeer := true,
     congestion := { mss := 28 }, held := [(100, 1), (200, 2), (300, 3)] } = 8 := by
-  native_decide
+  simp only [payloadLimit, reportBlocks, heldBlocks, mergeBlocks]
+  rw [List.mergeSort_of_pairwise (by decide)]
+  decide +kernel
 
 /-- RFC 2018 section 5: coalescing repeated SACK coverage creates no new information. -/
 example : mergeBlocks [(1, 3), (2, 4)] = [(1, 4)] := by
-  native_decide
+  unfold mergeBlocks
+  rw [List.mergeSort_of_pairwise (by decide)]
+  decide +kernel
 
 /-- RFC 9293 section 3.10.7.4: piggybacked ACKs wait for the rest of a receive batch. -/
 example : (holdAcks true ({}, [.segment (message (ack := some 0) (data := [1]))], false)).2.1 = [] := by
-  native_decide
+  decide +kernel
 
 /-- RFC 5961 section 4: an out-of-window SYN still uses the challenge-ACK mechanism. -/
 example : (receiveSynchronized { state := .established, rcvWindow := 1 } {}
     (message (seq := 100) (syn := true))).1.challengeCount = 1 := by
-  native_decide
+  decide +kernel
 
 /-- Default settings satisfy all stated configuration bounds. -/
 example : ValidConfig {} := by
   simp only [ValidConfig, Option.some.injEq, forall_eq']
-  native_decide
+  decide +kernel
+
+/-- RFC 6298 sections 2.2 and 2.3: the variation uses the old SRTT. -/
+example :
+    let first := sampleRtt {} 1
+    let next := sampleRtt first 3
+    first.srtt = 1 ∧ first.variation = 1 / 2 ∧ first.rto = 3 ∧
+      next.srtt = 5 / 4 ∧ next.variation = 7 / 8 ∧ next.rto = 19 / 4 := by
+  decide +kernel
+
+/-- RFC 6298 section 5: an RTO increase cannot leave an earlier expiry armed. -/
+example :
+    let before : Tcb :=
+    { state := .established, sndUna := 10, sndNext := 11,
+      outstanding := [{ start := 10, data := [1] }], retransmitAt := some 1 }
+    (finalize before {} false { before with now := 1 / 2, rtt := { rto := 4 } } []).1.retransmitAt = some 4 := by
+  decide +kernel
+
+/-- RFC 6298 section 3: an original segment remains measurable after the
+    timed retransmission was cancelled; a retransmitted one does not. -/
+example :
+    let t : Tcb :=
+    { now := 2, sndUna := 10,
+      outstanding := [{ start := 10, data := [1], sentAt := 1 }] }
+    (takeTimestampSample t (message (ack := some 11)) 11).rtt.srtt = 1 ∧
+      (takeTimestampSample { t with outstanding :=
+        [{ start := 10, data := [1], sentAt := 1, transmissions := 2 }] }
+        (message (ack := some 11)) 11).rtt.measured = false := by
+  decide +kernel
+
+/-- RFC 7323 section 4.1: timestamp samples follow the clock's quantization. -/
+example : (takeTimestampSample
+    { now := 2001 / 2000, timestampsActive := true, tsHistory := [(999, 999 / 1000, 1)] }
+    (message (ack := some 1) (options := [.timestamps 100 999])) 1).rtt.srtt = 1 / 1000 := by
+  decide +kernel
+
+/-- RFC 6298 section 5: expiry resends the head, backs off and cancels ambiguous timing. -/
+example :
+    let t : Tcb :=
+    { state := .established, now := 1, sndUna := 10, sndNext := 11,
+      sndWindow := 100, outstanding := [{ start := 10, data := [1] }],
+      timing := some ⟨10, 11, 0⟩, retransmitAt := some 1 }
+    let result := step t {} 1 .poll
+    result.1.rtt.rto = 2 ∧ result.1.retransmitAt = some 3 ∧
+      result.1.timing = none ∧ result.1.outstanding.head?.map (·.transmissions) = some 2 := by
+  decide +kernel
+
+/-- RFC 9293 section 3.8.6.1: a responsive zero-window peer gets time to
+    answer the next probe even when exponential spacing exceeds R2. -/
+example :
+    let t : Tcb :=
+    { state := .established, now := 1, sndUna := 10, sndNext := 11,
+      sndWindow := 0, rcvNext := 20, rtt := { rto := 120, ceiling := none },
+      outstanding := [{ start := 10, data := [1], transmissions := 5, probe := true }],
+      retransmitAt := some 120, userDeadline := some 100, r2 := some 100 }
+    let result := step t {} 1 (.segment ⟨message (seq := 20) (ack := some 10), false, true, false, false, none⟩ 0)
+    result.1.state = .established ∧ result.1.retransmitAt = some 120 ∧
+      result.1.userDeadline = some 220 := by
+  decide +kernel
+
+/-- RFC 9293 section 3.8.4: queued new text prevents keep-alive traffic. -/
+example : keepAliveEligible { state := .established, keepAlive := true, unsent := [1] } = false := by
+  decide +kernel
+
+/-- RFC 9293 section 3.8.4: the default idle interval cannot fire early. -/
+example : (step { state := .established, keepAlive := true, keepAt := some 7200 }
+    {} 7199 .poll).2 = [] := by
+  decide +kernel
+
+private def swsSender : Tcb :=
+  { state := .established, sndWindow := 10, maxWindow := 1000,
+    congestion := { mss := 100, cwnd := 1000 }, unsent := List.replicate 100 1,
+    overrideAt := some (1 / 5) }
+
+/-- RFC 9293 section 3.8.6.2.1: a tiny usable window waits for the override. -/
+example : ¬mayDispatch swsSender 10 := by decide +kernel
+
+/-- RFC 9293 section 3.8.6.2.1: ticks service the override and force a send. -/
+example : (1 / 5 : Rat) ∈ deadlines swsSender ∧
+    (step swsSender {} (1 / 5) .poll).1.sndNext = 10 := by
+  decide +kernel
+
+/-- RFC 9293 section 3.8.6.2.2: small reads keep the right edge fixed. -/
+example :
+    let t : Tcb :=
+    { state := .established, receiveCapacity := 1000,
+      rcvWindow := 900, ready := List.replicate 100 1, congestion := { mss := 100 } }
+    (deliver { t with readCredit := 10 }).1.rcvWindow = 900 ∧
+      (deliver { t with readCredit := 100 }).1.rcvWindow = 1000 := by
+  decide +kernel
+
+private def reuseOld : Tcb :=
+  { state := .timeWait, sndUna := 101, sndNext := 101, rcvNext := 201,
+    timestampsActive := true, lastPeerTimestamp := some 100, tsRecent := some (100, 0),
+    timeWaitUntil := some 240 }
+
+/-- RFC 6191 section 2: newer TSval permits a lower sequence; equal TSval
+    needs a sequence past FIN; an older TSval cannot be rescued by a newer ISN. -/
+example :
+    canReopen reuseOld (message (seq := 50) (syn := true) (options := [.timestamps 101 0])) 101 = true ∧
+    canReopen reuseOld (message (seq := 201) (syn := true) (options := [.timestamps 100 0])) 101 = true ∧
+    canReopen reuseOld (message (seq := 200) (syn := true) (options := [.timestamps 100 0])) 101 = false ∧
+    canReopen reuseOld (message (seq := 1000) (syn := true) (options := [.timestamps 99 0])) 101 = false ∧
+    canReopen reuseOld (message (seq := 201) (syn := true)) 101 = true ∧
+    canReopen { reuseOld with timestampsActive := false }
+      (message (seq := 50) (syn := true) (options := [.timestamps 99 0])) 101 = true := by
+  decide +kernel
+
+private def reusePair : SocketPair :=
+  ⟨⟨.v4 1, 1000⟩, ⟨.v4 2, 2000⟩⟩
+
+/-- RFC 9293 section 3.6: an old duplicate SYN's reset restores the old
+    TIME-WAIT incarnation instead of leaving a listener or deleting it. -/
+example :
+    let old : Engine := { pair := reusePair, tcb := reuseOld }
+    let opened := enqueue old (step old.tcb { reopenTimeWait := true } 1
+      (.segment { segment := message (seq := 500) (syn := true) (options := [.timestamps 101 0]) } 101))
+    let reset := enqueue opened (step opened.tcb {} 2
+      (.segment { segment := message (seq := 501) (rst := true) } 0))
+    opened.tcb.state = .synReceived ∧ reset.tcb.state = .timeWait ∧
+      reset.tcb.rcvNext = 201 ∧ reset.tcb.timeWaitUntil = some 242 ∧
+      reset.previousTimeWait.isNone = true := by
+  decide +kernel
+
+/-- RFC 7323 section 5.3: exactly half a timestamp cycle is not greater
+    than or equal to TS.Recent and cannot replace it. -/
+example : (updateRecent { timestampsActive := true, tsRecent := some (0, 0) }
+    (message (options := [.timestamps 2147483648 0]))).tsRecent = some (0, 0) := by
+  decide +kernel
+
+/-- RFC 9293 section 3.7.2: retransmission after a PMTU reduction fits the
+    reduced path and cannot retain the old larger probe authorization. -/
+example :
+    let t : Tcb :=
+    { state := .established, sndUna := 10, sndNext := 1210, sndWindow := 2000,
+      peerMss := some 1460, congestion := { mss := 1460 },
+      outstanding := [{ start := 10, data := List.replicate 1200 1, probeMtu := some 1500 }] }
+    let retransmitted := retransmitHead (updatePath t 1000)
+    retransmitted.1.congestion.mss = 960 ∧
+      retransmitted.1.outstanding.head?.map (·.data.length) = some 960 ∧
+      (retransmitted.1.outstanding.head?.bind (·.probeMtu)) = none := by
+  decide +kernel
 
 end TcpSpec
