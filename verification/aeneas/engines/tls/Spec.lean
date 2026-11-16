@@ -87,3 +87,44 @@ def ReceivesNetwork (state : State) : Prop :=
   state ∈ [State.start, .waitClientFinished, .connected]
 
 end Rfc8446
+
+namespace Rfc9001
+
+/-- RFC 9001 sections 4 and 5 use independent CRYPTO streams and traffic keys. -/
+inductive Level where
+  | initial | handshake | application
+  deriving DecidableEq
+
+/-- RFC 9001 section 4 assigns ClientHello and ServerHello to Initial and
+other authentication messages to Handshake. TLS KeyUpdate is forbidden. -/
+def Carries (level : Level) (message : Rfc8446.Message) : Prop :=
+  match message with
+  | .clientHello | .serverHello => level = .initial
+  | .encryptedExtensions | .certificateRequest | .serverCertificate
+  | .serverCertificateVerify | .serverFinished | .clientCertificate
+  | .clientCertificateVerify | .clientFinished => level = .handshake
+  | _ => False
+
+/-- RFC 9001 section 8.2 authenticates the opaque extension in the transcript.
+Its contents are interpreted by QUIC rather than TLS. -/
+def ParametersCarried (offered received : List UInt8) : Prop := received = offered
+
+/-- RFC 9001 section 4.1.3 requires ordered delivery independently at each
+level. A change of encryption level cannot complete a partial message. -/
+structure HandshakeBytes where
+  level : Level
+  offset : Nat
+  bytes : List UInt8
+
+def OrderedCrypto (trace : List HandshakeBytes) : Prop :=
+  ∀ before item after, trace = before ++ item :: after →
+    item.offset = ((before.filter (fun old => old.level == item.level)).map
+      (fun old => old.bytes.length)).sum
+
+/-- RFC 8446 sections 5.1 and 7.1: the record containing a key-changing
+handshake message is protected with the preceding key generation. -/
+def RecordKeyBoundary (message : Rfc8446.Message) (boundary : Bool) : Prop :=
+  message ∈ [Rfc8446.Message.serverHello, .serverFinished, .clientFinished,
+    .keyUpdate] → boundary = true
+
+end Rfc9001
