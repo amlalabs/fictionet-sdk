@@ -1277,6 +1277,344 @@ def heap.pop
     let rows2 ← heap.pop_loop BeforeInst s last 0#usize
     ok (least, rows2)
 
+/-- [fictionet_core::heap::{impl fictionet_core::heap::Before for u128}::before]:
+    Source: 'core/src/heap.rs' -/
+def U128.Insts.Fictionet_coreHeapBefore.before
+  (self : Std.U128) (other : Std.U128) : Result Bool := do
+  ok (self < other)
+
+/-- Trait implementation: [fictionet_core::heap::{impl fictionet_core::heap::Before for u128}]
+    Source: 'core/src/heap.rs' -/
+@[reducible]
+def U128.Insts.Fictionet_coreHeapBefore : heap.Before Std.U128 := {
+  before := U128.Insts.Fictionet_coreHeapBefore.before
+}
+
+/-- [fictionet_core::heap::Ranked]
+    Source: 'core/src/heap.rs' -/
+structure heap.Ranked (K : Type _) where
+  order : alloc.vec.Vec Std.Usize
+  len : Std.Usize
+  rows : alloc.vec.Vec (Option Std.Usize)
+  keys : alloc.vec.Vec (Option K)
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::new]: loop body 0:
+    Source: 'core/src/heap.rs' -/
+@[rust_loop_body]
+def heap.Ranked.new_loop.body
+  {K : Type _} (ids : Std.Usize) (rows : alloc.vec.Vec (Option Std.Usize))
+  (keys : alloc.vec.Vec (Option K)) :
+  Result (ControlFlow ((alloc.vec.Vec (Option Std.Usize)) × (alloc.vec.Vec
+    (Option K))) ((alloc.vec.Vec (Option Std.Usize)) × (alloc.vec.Vec (Option
+    K))))
+  := do
+  let i := alloc.vec.Vec.len rows
+  if i < ids
+  then
+    let rows1 ← alloc.vec.Vec.push rows none
+    let keys1 ← alloc.vec.Vec.push keys none
+    ok (cont (rows1, keys1))
+  else ok (done (rows, keys))
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::new]: loop 0:
+    Source: 'core/src/heap.rs' -/
+@[rust_loop]
+def heap.Ranked.new_loop
+  {K : Type _} (ids : Std.Usize) (rows : alloc.vec.Vec (Option Std.Usize))
+  (keys : alloc.vec.Vec (Option K)) :
+  Result ((alloc.vec.Vec (Option Std.Usize)) × (alloc.vec.Vec (Option K)))
+  := do
+  loop
+    (fun (rows1, keys1) => heap.Ranked.new_loop.body ids rows1 keys1)
+    (rows, keys)
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::new]:
+    Source: 'core/src/heap.rs' -/
+def heap.Ranked.new
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (ids : Std.Usize) :
+  Result (heap.Ranked K)
+  := do
+  let (rows, keys) ←
+    heap.Ranked.new_loop ids (alloc.vec.Vec.new (Option Std.Usize))
+      (alloc.vec.Vec.new (Option K))
+  ok { order := (alloc.vec.Vec.new Std.Usize), len := 0#usize, rows, keys }
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::least]:
+    Source: 'core/src/heap.rs' -/
+def heap.Ranked.least
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (self : heap.Ranked K) :
+  Result (Option (Std.Usize × K))
+  := do
+  if self.len = 0#usize
+  then ok none
+  else
+    let id ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+        self.order 0#usize
+    let o ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option K))
+        self.keys id
+    match o with
+    | none => ok none
+    | some key => ok (some (id, key))
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::exchange]:
+    Source: 'core/src/heap.rs' -/
+def heap.Ranked.exchange
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (self : heap.Ranked K) (a : Std.Usize) (b : Std.Usize) :
+  Result (heap.Ranked K)
+  := do
+  let first ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+      self.order a
+  let second ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+      self.order b
+  let (_, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+      self.order a
+  let v := index_mut_back second
+  let (_, index_mut_back1) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.Usize) v
+      b
+  let (_, index_mut_back2) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
+      Std.Usize)) self.rows second
+  let v1 := index_mut_back2 (some a)
+  let (_, index_mut_back3) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
+      Std.Usize)) v1 first
+  let v2 := index_mut_back1 first
+  let v3 := index_mut_back3 (some b)
+  ok { self with order := v2, rows := v3 }
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::earlier]:
+    Source: 'core/src/heap.rs' -/
+def heap.Ranked.earlier
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (self : heap.Ranked K) (a : Std.Usize) (b : Std.Usize) :
+  Result Bool
+  := do
+  let i ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+      self.order a
+  let o ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option K))
+      self.keys i
+  match o with
+  | none => ok false
+  | some key =>
+    let i1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+        self.order b
+    let o1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option K))
+        self.keys i1
+    match o1 with
+    | none => ok true
+    | some second => BeforeInst.before key second
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::down]: loop body 0:
+    Source: 'core/src/heap.rs' -/
+@[rust_loop_body]
+def heap.Ranked.down_loop.body
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (self : heap.Ranked K) («at» : Std.Usize) :
+  Result (ControlFlow ((heap.Ranked K) × Std.Usize) ((alloc.vec.Vec Std.Usize)
+    × Std.Usize × (alloc.vec.Vec (Option Std.Usize)) × (alloc.vec.Vec
+    (Option K))))
+  := do
+  let i ← 2#usize * «at»
+  let i1 ← i + 1#usize
+  if i1 < self.len
+  then
+    let left ← i + 1#usize
+    let i2 ← left + 1#usize
+    let child ←
+      if i2 < self.len
+      then
+        do
+        let b ←
+          heap.Ranked.earlier coremarkerCopyInst BeforeInst self i2 left
+        if b
+        then ok i2
+        else ok left
+      else ok left
+    let b ←
+      heap.Ranked.earlier coremarkerCopyInst BeforeInst self child «at»
+    if b
+    then
+      let self1 ←
+        heap.Ranked.exchange coremarkerCopyInst BeforeInst self «at» child
+      ok (cont (self1, child))
+    else ok (done (self.order, self.len, self.rows, self.keys))
+  else ok (done (self.order, self.len, self.rows, self.keys))
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::down]: loop 0:
+    Source: 'core/src/heap.rs' -/
+@[rust_loop]
+def heap.Ranked.down_loop
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (self : heap.Ranked K) («at» : Std.Usize) :
+  Result ((alloc.vec.Vec Std.Usize) × Std.Usize × (alloc.vec.Vec (Option
+    Std.Usize)) × (alloc.vec.Vec (Option K)))
+  := do
+  loop
+    (fun (self1, at1) => heap.Ranked.down_loop.body coremarkerCopyInst
+      BeforeInst self1 at1)
+    (self, «at»)
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::down]:
+    Source: 'core/src/heap.rs' -/
+def heap.Ranked.down
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (self : heap.Ranked K) («at» : Std.Usize) :
+  Result (heap.Ranked K)
+  := do
+  let (v, i, v1, v2) ←
+    heap.Ranked.down_loop coremarkerCopyInst BeforeInst self «at»
+  ok { order := v, len := i, rows := v1, keys := v2 }
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::up]: loop body 0:
+    Source: 'core/src/heap.rs' -/
+@[rust_loop_body]
+def heap.Ranked.up_loop.body
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (self : heap.Ranked K) («at» : Std.Usize) :
+  Result (ControlFlow ((heap.Ranked K) × Std.Usize) (Std.Usize × (heap.Ranked
+    K)))
+  := do
+  if «at» > 0#usize
+  then
+    let i ← «at» - 1#usize
+    let parent ← i / 2#usize
+    let b ←
+      heap.Ranked.earlier coremarkerCopyInst BeforeInst self «at» parent
+    if b
+    then
+      let self1 ←
+        heap.Ranked.exchange coremarkerCopyInst BeforeInst self «at» parent
+      ok (cont (self1, parent))
+    else ok (done («at», self))
+  else ok (done («at», self))
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::up]: loop 0:
+    Source: 'core/src/heap.rs' -/
+@[rust_loop]
+def heap.Ranked.up_loop
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (self : heap.Ranked K) («at» : Std.Usize) :
+  Result (Std.Usize × (heap.Ranked K))
+  := do
+  loop
+    (fun (self1, at1) => heap.Ranked.up_loop.body coremarkerCopyInst BeforeInst
+      self1 at1)
+    (self, «at»)
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::up]:
+    Source: 'core/src/heap.rs' -/
+@[reducible]
+def heap.Ranked.up
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (self : heap.Ranked K) («at» : Std.Usize) :
+  Result (Std.Usize × (heap.Ranked K))
+  := do
+  heap.Ranked.up_loop coremarkerCopyInst BeforeInst self «at»
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::set]:
+    Source: 'core/src/heap.rs' -/
+def heap.Ranked.set
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (self : heap.Ranked K) (id : Std.Usize) (key : K) :
+  Result (heap.Ranked K)
+  := do
+  let (_, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option K))
+      self.keys id
+  let o ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option
+      Std.Usize)) self.rows id
+  let (v, i, v1, v2, «at») ←
+    match o with
+    | none =>
+      do
+      let i1 := alloc.vec.Vec.len self.order
+      let (v3, v4) ←
+        if self.len < i1
+        then
+          do
+          let (_, index_mut_back1) ←
+            alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+              Std.Usize) self.order self.len
+          let v5 := index_mut_back1 id
+          let v6 := index_mut_back (some key)
+          ok (v5, v6)
+        else
+          do
+          let v5 ← alloc.vec.Vec.push self.order id
+          let v6 := index_mut_back (some key)
+          ok (v5, v6)
+      let (_, index_mut_back1) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
+          Std.Usize)) self.rows id
+      let i2 ← self.len + 1#usize
+      let v5 := index_mut_back1 (some self.len)
+      ok (v3, i2, v5, v4, self.len)
+    | some at1 =>
+      let v3 := index_mut_back (some key)
+      ok (self.order, self.len, self.rows, v3, at1)
+  let (at1, self1) ←
+    heap.Ranked.up coremarkerCopyInst BeforeInst
+      { order := v, len := i, rows := v1, keys := v2 } «at»
+  heap.Ranked.down coremarkerCopyInst BeforeInst self1 at1
+
+/-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::clear]:
+    Source: 'core/src/heap.rs' -/
+def heap.Ranked.clear
+  {K : Type _} (coremarkerCopyInst : core.marker.Copy K) (BeforeInst :
+  heap.Before K) (self : heap.Ranked K) (id : Std.Usize) :
+  Result (heap.Ranked K)
+  := do
+  let o ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option
+      Std.Usize)) self.rows id
+  match o with
+  | none => ok self
+  | some «at» =>
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
+        K)) self.keys id
+    let (_, index_mut_back1) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
+        Std.Usize)) self.rows id
+    let last ← self.len - 1#usize
+    if «at» = last
+    then
+      let v := index_mut_back1 none
+      let v1 := index_mut_back none
+      ok { self with len := last, rows := v, keys := v1 }
+    else
+      let moved ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+          self.order last
+      let (_, index_mut_back2) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+          Std.Usize) self.order «at»
+      let v := index_mut_back1 none
+      let (_, index_mut_back3) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
+          Std.Usize)) v moved
+      let v1 := index_mut_back2 moved
+      let v2 := index_mut_back3 o
+      let v3 := index_mut_back none
+      let (at1, self1) ←
+        heap.Ranked.up coremarkerCopyInst BeforeInst
+          { order := v1, len := last, rows := v2, keys := v3 } «at»
+      heap.Ranked.down coremarkerCopyInst BeforeInst self1 at1
+
 /-- [fictionet_core::Time]
     Source: 'core/src/lib.rs'
     Visibility: public -/
@@ -1624,54 +1962,6 @@ def net.header.Prefix.new
   then ok none
   else ok (some { address, length })
 
-/-- [fictionet_core::net::header::same_v6]:
-    Source: 'core/src/net/header.rs' -/
-def net.header.same_v6
-  (network : Std.U128) (value : Std.U128) (length : Std.U8) : Result Bool := do
-  if length = 0#u8
-  then ok true
-  else
-    if length > 128#u8
-    then ok false
-    else
-      let i ← lift (UScalar.cast .U32 length)
-      let shift ← 128#u32 - i
-      let i1 ← network >>> shift
-      let i2 ← value >>> shift
-      ok (i1 = i2)
-
-/-- [fictionet_core::net::header::same_v4]:
-    Source: 'core/src/net/header.rs' -/
-def net.header.same_v4
-  (network : Std.U32) (value : Std.U32) (length : Std.U8) : Result Bool := do
-  if length = 0#u8
-  then ok true
-  else
-    if length > 32#u8
-    then ok false
-    else
-      let i ← lift (UScalar.cast .U32 length)
-      let shift ← 32#u32 - i
-      let i1 ← network >>> shift
-      let i2 ← value >>> shift
-      ok (i1 = i2)
-
-/-- [fictionet_core::net::header::{fictionet_core::net::header::Prefix}::covers]:
-    Source: 'core/src/net/header.rs' -/
-def net.header.Prefix.covers
-  (self : net.header.Prefix) (wanted : net.header.Address) : Result Bool := do
-  match self.address with
-  | net.header.Address.V4 network =>
-    match wanted with
-    | net.header.Address.V4 value =>
-      net.header.same_v4 network value self.length
-    | net.header.Address.V6 _ => ok false
-  | net.header.Address.V6 network =>
-    match wanted with
-    | net.header.Address.V4 _ => ok false
-    | net.header.Address.V6 value =>
-      net.header.same_v6 network value self.length
-
 /-- [fictionet_core::net::header::ipv6]: loop body 0:
     Source: 'core/src/net/header.rs' -/
 @[rust_loop_body]
@@ -1795,12 +2085,231 @@ def net.header.destination
          then net.header.ipv6 bytes
          else ok none
 
+/-- [fictionet_core::net::lookup::Node]
+    Source: 'core/src/net/lookup.rs' -/
+structure net.lookup.Node where
+  next : Array Std.Usize 2#usize
+  port : Option Std.Usize
+
+/-- [fictionet_core::net::lookup::{impl core::clone::Clone for fictionet_core::net::lookup::Node}::clone]:
+    Source: 'core/src/net/lookup.rs'
+    Visibility: public -/
+def net.lookup.Node.Insts.CoreCloneClone.clone
+  (self : net.lookup.Node) : Result net.lookup.Node := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::lookup::{impl core::clone::Clone for fictionet_core::net::lookup::Node}]
+    Source: 'core/src/net/lookup.rs' -/
+@[reducible]
+def net.lookup.Node.Insts.CoreCloneClone : core.clone.Clone net.lookup.Node
+  := {
+  clone := net.lookup.Node.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::lookup::{impl core::marker::Copy for fictionet_core::net::lookup::Node}]
+    Source: 'core/src/net/lookup.rs' -/
+@[reducible]
+def net.lookup.Node.Insts.CoreMarkerCopy : core.marker.Copy net.lookup.Node
+  := {
+  cloneInst := net.lookup.Node.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::net::lookup::LEAF]
+    Source: 'core/src/net/lookup.rs' -/
+@[global_simps, irreducible]
+def net.lookup.LEAF : net.lookup.Node :=
+  let a := Array.repeat 2#usize 0#usize
+  { next := a, port := none }
+
+/-- [fictionet_core::net::lookup::Routing]
+    Source: 'core/src/net/lookup.rs' -/
+structure net.lookup.Routing where
+  added : alloc.vec.Vec (net.header.Prefix × Std.Usize)
+  v4 : alloc.vec.Vec net.lookup.Node
+  v6 : alloc.vec.Vec net.lookup.Node
+
+/-- [fictionet_core::net::lookup::{fictionet_core::net::lookup::Routing}::new]:
+    Source: 'core/src/net/lookup.rs' -/
+def net.lookup.Routing.new : Result net.lookup.Routing := do
+  let v4 ←
+    alloc.vec.Vec.push (alloc.vec.Vec.new net.lookup.Node) net.lookup.LEAF
+  ok
+    {
+      added := (alloc.vec.Vec.new (net.header.Prefix × Std.Usize)),
+      v4,
+      v6 := v4
+    }
+
+/-- [fictionet_core::net::lookup::bit]:
+    Source: 'core/src/net/lookup.rs' -/
+def net.lookup.bit
+  (aligned : Std.U128) («at» : Std.U32) : Result Std.Usize := do
+  let i ← 127#u32 - «at»
+  let i1 ← aligned >>> i
+  let i2 ← lift (i1 &&& 1#u128)
+  ok (UScalar.cast .Usize i2)
+
+/-- [fictionet_core::net::lookup::grow]: loop body 0:
+    Source: 'core/src/net/lookup.rs' -/
+@[rust_loop_body]
+def net.lookup.grow_loop.body
+  (aligned : Std.U128) (length : Std.U8)
+  (nodes : alloc.vec.Vec net.lookup.Node) (node : Std.Usize) («at» : Std.U32)
+  :
+  Result (ControlFlow ((alloc.vec.Vec net.lookup.Node) × Std.Usize × Std.U32)
+    ((alloc.vec.Vec net.lookup.Node) × Std.Usize))
+  := do
+  let i ← lift (UScalar.cast .U32 length)
+  if «at» < i
+  then
+    let side ← net.lookup.bit aligned «at»
+    let n ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        net.lookup.Node) nodes node
+    let child ← Array.index_usize n.next side
+    if child = 0#usize
+    then
+      let fresh := alloc.vec.Vec.len nodes
+      let nodes1 ← alloc.vec.Vec.push nodes net.lookup.LEAF
+      let (n1, index_mut_back) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+          net.lookup.Node) nodes1 node
+      let a ← Array.update n1.next side fresh
+      let at1 ← «at» + 1#u32
+      let v := index_mut_back { n1 with next := a }
+      ok (cont (v, fresh, at1))
+    else let at1 ← «at» + 1#u32
+         ok (cont (nodes, child, at1))
+  else ok (done (nodes, node))
+
+/-- [fictionet_core::net::lookup::grow]: loop 0:
+    Source: 'core/src/net/lookup.rs' -/
+@[rust_loop]
+def net.lookup.grow_loop
+  (nodes : alloc.vec.Vec net.lookup.Node) (aligned : Std.U128)
+  (length : Std.U8) (node : Std.Usize) («at» : Std.U32) :
+  Result ((alloc.vec.Vec net.lookup.Node) × Std.Usize)
+  := do
+  loop
+    (fun (nodes1, node1, at1) => net.lookup.grow_loop.body aligned length
+      nodes1 node1 at1)
+    (nodes, node, «at»)
+
+/-- [fictionet_core::net::lookup::grow]:
+    Source: 'core/src/net/lookup.rs' -/
+def net.lookup.grow
+  (nodes : alloc.vec.Vec net.lookup.Node) (aligned : Std.U128)
+  (length : Std.U8) (port : Std.Usize) :
+  Result (alloc.vec.Vec net.lookup.Node)
+  := do
+  let (nodes1, node) ←
+    net.lookup.grow_loop nodes aligned length 0#usize 0#u32
+  let n ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice net.lookup.Node)
+      nodes1 node
+  match n.port with
+  | none =>
+    let (n1, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+        net.lookup.Node) nodes1 node
+    ok (index_mut_back { n1 with port := (some port) })
+  | some _ => ok nodes1
+
+/-- [fictionet_core::net::lookup::{fictionet_core::net::lookup::Routing}::add]:
+    Source: 'core/src/net/lookup.rs' -/
+def net.lookup.Routing.add
+  (self : net.lookup.Routing) («prefix» : net.header.Prefix)
+  (port : Std.Usize) :
+  Result net.lookup.Routing
+  := do
+  let v ← alloc.vec.Vec.push self.added («prefix», port)
+  match «prefix».address with
+  | net.header.Address.V4 network =>
+    let i ← lift (UScalar.cast .U128 network)
+    let i1 ← i <<< 96#i32
+    let v1 ← net.lookup.grow self.v4 i1 «prefix».length port
+    ok { self with added := v, v4 := v1 }
+  | net.header.Address.V6 network =>
+    let v1 ← net.lookup.grow self.v6 network «prefix».length port
+    ok { self with added := v, v6 := v1 }
+
+/-- [fictionet_core::net::lookup::deeper]:
+    Source: 'core/src/net/lookup.rs' -/
+def net.lookup.deeper
+  (best : Option Std.Usize) (port : Option Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  match port with
+  | none => ok best
+  | some _ => ok port
+
+/-- [fictionet_core::net::lookup::find]: loop body 0:
+    Source: 'core/src/net/lookup.rs' -/
+@[rust_loop_body]
+def net.lookup.find_loop.body
+  (nodes : Slice net.lookup.Node) (aligned : Std.U128) (width : Std.U32)
+  (node : Std.Usize) (best : Option Std.Usize) («at» : Std.U32) :
+  Result (ControlFlow (Std.Usize × (Option Std.Usize) × Std.U32) (Option
+    Std.Usize))
+  := do
+  if «at» < width
+  then
+    let i ← net.lookup.bit aligned «at»
+    let n ← Slice.index_usize nodes node
+    let child ← Array.index_usize n.next i
+    if child = 0#usize
+    then ok (done best)
+    else
+      let n1 ← Slice.index_usize nodes child
+      let best1 ← net.lookup.deeper best n1.port
+      let at1 ← «at» + 1#u32
+      ok (cont (child, best1, at1))
+  else ok (done best)
+
+/-- [fictionet_core::net::lookup::find]: loop 0:
+    Source: 'core/src/net/lookup.rs' -/
+@[rust_loop]
+def net.lookup.find_loop
+  (nodes : Slice net.lookup.Node) (aligned : Std.U128) (width : Std.U32)
+  (node : Std.Usize) (best : Option Std.Usize) («at» : Std.U32) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun (node1, best1, at1) => net.lookup.find_loop.body nodes aligned width
+      node1 best1 at1)
+    (node, best, «at»)
+
+/-- [fictionet_core::net::lookup::find]:
+    Source: 'core/src/net/lookup.rs' -/
+def net.lookup.find
+  (nodes : Slice net.lookup.Node) (aligned : Std.U128) (width : Std.U32) :
+  Result (Option Std.Usize)
+  := do
+  let n ← Slice.index_usize nodes 0#usize
+  net.lookup.find_loop nodes aligned width 0#usize n.port 0#u32
+
+/-- [fictionet_core::net::lookup::{fictionet_core::net::lookup::Routing}::port_for]:
+    Source: 'core/src/net/lookup.rs' -/
+def net.lookup.Routing.port_for
+  (self : net.lookup.Routing) (wanted : net.header.Address) :
+  Result (Option Std.Usize)
+  := do
+  match wanted with
+  | net.header.Address.V4 value =>
+    let s := alloc.vec.Vec.deref self.v4
+    let i ← lift (UScalar.cast .U128 value)
+    let i1 ← i <<< 96#i32
+    net.lookup.find s i1 32#u32
+  | net.header.Address.V6 value =>
+    let s := alloc.vec.Vec.deref self.v6
+    net.lookup.find s value 128#u32
+
 /-- [fictionet_core::net::setup::Link]
     Source: 'core/src/net/setup.rs'
     Visibility: public -/
 structure net.setup.Link where
   delay : Std.U64
-  holds : Std.Usize
+  holds : Std.U64
 
 /-- [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Link}::clone]:
     Source: 'core/src/net/setup.rs'
@@ -1980,61 +2489,31 @@ def net.setup.Window.Insts.CoreMarkerCopy : core.marker.Copy net.setup.Window
   cloneInst := net.setup.Window.Insts.CoreCloneClone
 }
 
-/-- [fictionet_core::net::setup::Route]
-    Source: 'core/src/net/setup.rs' -/
-structure net.setup.Route where
-  «prefix» : net.header.Prefix
-  port : Std.Usize
-
-/-- [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Route}::clone]:
-    Source: 'core/src/net/setup.rs'
-    Visibility: public -/
-def net.setup.Route.Insts.CoreCloneClone.clone
-  (self : net.setup.Route) : Result net.setup.Route := do
-  ok self
-
-/-- Trait implementation: [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Route}]
-    Source: 'core/src/net/setup.rs' -/
-@[reducible]
-def net.setup.Route.Insts.CoreCloneClone : core.clone.Clone net.setup.Route
-  := {
-  clone := net.setup.Route.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_core::net::setup::{impl core::marker::Copy for fictionet_core::net::setup::Route}]
-    Source: 'core/src/net/setup.rs' -/
-@[reducible]
-def net.setup.Route.Insts.CoreMarkerCopy : core.marker.Copy net.setup.Route
-  := {
-  cloneInst := net.setup.Route.Insts.CoreCloneClone
-}
-
-/-- [fictionet_core::net::setup::Rule]
-    Source: 'core/src/net/setup.rs' -/
-structure net.setup.Rule where
-  window : net.setup.Window
+/-- [fictionet_core::net::timeline::Key]
+    Source: 'core/src/net/timeline.rs' -/
+structure net.timeline.Key where
+  «from» : Std.Usize
+  «to» : Std.Usize
   pair : Std.Usize
 
-/-- [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Rule}::clone]:
-    Source: 'core/src/net/setup.rs'
-    Visibility: public -/
-def net.setup.Rule.Insts.CoreCloneClone.clone
-  (self : net.setup.Rule) : Result net.setup.Rule := do
-  ok self
+/-- [fictionet_core::net::timeline::Segment]
+    Source: 'core/src/net/timeline.rs' -/
+structure net.timeline.Segment where
+  start : Std.U64
+  effect : Option net.setup.Condition
 
-/-- Trait implementation: [fictionet_core::net::setup::{impl core::clone::Clone for fictionet_core::net::setup::Rule}]
-    Source: 'core/src/net/setup.rs' -/
-@[reducible]
-def net.setup.Rule.Insts.CoreCloneClone : core.clone.Clone net.setup.Rule := {
-  clone := net.setup.Rule.Insts.CoreCloneClone.clone
-}
+/-- [fictionet_core::net::timeline::Pair]
+    Source: 'core/src/net/timeline.rs' -/
+structure net.timeline.Pair where
+  «to» : Std.Usize
+  segments : alloc.vec.Vec net.timeline.Segment
 
-/-- Trait implementation: [fictionet_core::net::setup::{impl core::marker::Copy for fictionet_core::net::setup::Rule}]
-    Source: 'core/src/net/setup.rs' -/
-@[reducible]
-def net.setup.Rule.Insts.CoreMarkerCopy : core.marker.Copy net.setup.Rule := {
-  cloneInst := net.setup.Rule.Insts.CoreCloneClone
-}
+/-- [fictionet_core::net::timeline::Windows]
+    Source: 'core/src/net/timeline.rs' -/
+structure net.timeline.Windows where
+  added : alloc.vec.Vec net.setup.Window
+  pairs : alloc.vec.Vec net.timeline.Pair
+  keys : alloc.vec.Vec net.timeline.Key
 
 /-- [fictionet_core::net::setup::Config]
     Source: 'core/src/net/setup.rs'
@@ -2042,19 +2521,31 @@ def net.setup.Rule.Insts.CoreMarkerCopy : core.marker.Copy net.setup.Rule := {
 structure net.setup.Config where
   links : alloc.vec.Vec net.setup.Link
   gateways : alloc.vec.Vec Bool
-  routes : alloc.vec.Vec net.setup.Route
-  rules : alloc.vec.Vec net.setup.Rule
+  routing : net.lookup.Routing
+  windows : net.timeline.Windows
+
+/-- [fictionet_core::net::timeline::{fictionet_core::net::timeline::Windows}::new]:
+    Source: 'core/src/net/timeline.rs' -/
+def net.timeline.Windows.new : Result net.timeline.Windows := do
+  ok
+    {
+      added := (alloc.vec.Vec.new net.setup.Window),
+      pairs := (alloc.vec.Vec.new net.timeline.Pair),
+      keys := (alloc.vec.Vec.new net.timeline.Key)
+    }
 
 /-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::new]:
     Source: 'core/src/net/setup.rs'
     Visibility: public -/
 def net.setup.Config.new : Result net.setup.Config := do
+  let r ← net.lookup.Routing.new
+  let w ← net.timeline.Windows.new
   ok
     {
       links := (alloc.vec.Vec.new net.setup.Link),
       gateways := (alloc.vec.Vec.new Bool),
-      routes := (alloc.vec.Vec.new net.setup.Route),
-      rules := (alloc.vec.Vec.new net.setup.Rule)
+      routing := r,
+      windows := w
     }
 
 /-- [fictionet_core::net::setup::{impl core::default::Default for fictionet_core::net::setup::Config}::default]:
@@ -2070,157 +2561,6 @@ def net.setup.Config.Insts.CoreDefaultDefault.default
 def net.setup.Config.Insts.CoreDefaultDefault : core.default.Default
   net.setup.Config := {
   default := net.setup.Config.Insts.CoreDefaultDefault.default
-}
-
-/-- [fictionet_core::net::setup::Applies]
-    Source: 'core/src/net/setup.rs' -/
-structure net.setup.Applies where
-  now : Time
-  «from» : Std.Usize
-  «to» : Std.Usize
-
-/-- Trait declaration: [fictionet_core::table::Matches]
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-structure table.Matches (Self : Type _) (K : Type _) where
-  «matches» : Self → K → Result Bool
-
-/-- [fictionet_core::net::setup::{impl fictionet_core::table::Matches<fictionet_core::net::setup::Rule> for fictionet_core::net::setup::Applies}::matches]:
-    Source: 'core/src/net/setup.rs'
-    Visibility: public -/
-def net.setup.Applies.Insts.Fictionet_coreTableMatchesRule.matches
-  (self : net.setup.Applies) (rule : net.setup.Rule) : Result Bool := do
-  if rule.window.from != self.from
-  then ok false
-  else
-    if rule.window.to != self.to
-    then ok false
-    else
-      let i := self.now
-      let i1 := rule.window.start
-      if i < i1
-      then ok false
-      else
-        match rule.window.stop with
-        | none => ok true
-        | some stop => ok (i < stop)
-
-/-- Trait implementation: [fictionet_core::net::setup::{impl fictionet_core::table::Matches<fictionet_core::net::setup::Rule> for fictionet_core::net::setup::Applies}]
-    Source: 'core/src/net/setup.rs' -/
-@[reducible]
-def net.setup.Applies.Insts.Fictionet_coreTableMatchesRule : table.Matches
-  net.setup.Applies net.setup.Rule := {
-  «matches» := net.setup.Applies.Insts.Fictionet_coreTableMatchesRule.matches
-}
-
-/-- [fictionet_core::net::setup::Between]
-    Source: 'core/src/net/setup.rs' -/
-structure net.setup.Between where
-  «from» : Std.Usize
-  «to» : Std.Usize
-
-/-- [fictionet_core::net::setup::{impl fictionet_core::table::Matches<fictionet_core::net::setup::Rule> for fictionet_core::net::setup::Between}::matches]:
-    Source: 'core/src/net/setup.rs'
-    Visibility: public -/
-def net.setup.Between.Insts.Fictionet_coreTableMatchesRule.matches
-  (self : net.setup.Between) (rule : net.setup.Rule) : Result Bool := do
-  if rule.window.from = self.from
-  then ok (rule.window.to = self.to)
-  else ok false
-
-/-- Trait implementation: [fictionet_core::net::setup::{impl fictionet_core::table::Matches<fictionet_core::net::setup::Rule> for fictionet_core::net::setup::Between}]
-    Source: 'core/src/net/setup.rs' -/
-@[reducible]
-def net.setup.Between.Insts.Fictionet_coreTableMatchesRule : table.Matches
-  net.setup.Between net.setup.Rule := {
-  «matches» := net.setup.Between.Insts.Fictionet_coreTableMatchesRule.matches
-}
-
-/-- [fictionet_core::net::setup::Longest]
-    Source: 'core/src/net/setup.rs' -/
-structure net.setup.Longest where
-  wanted : net.header.Address
-
-/-- Trait declaration: [fictionet_core::table::Fold]
-    Source: 'core/src/table.rs' -/
-structure table.Fold (Self : Type _) (K : Type _) (V : Type _) (A : Type _)
-  where
-  row : Self → A → K → V → Result A
-
-/-- [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Route, (), core::option::Option<fictionet_core::net::setup::Route>> for fictionet_core::net::setup::Longest}::row]:
-    Source: 'core/src/net/setup.rs' -/
-def net.setup.Longest.Insts.Fictionet_coreTableFoldRouteTupleOptionRoute.row
-  (self : net.setup.Longest) (best : Option net.setup.Route)
-  (route : net.setup.Route) (_ : Unit) :
-  Result (Option net.setup.Route)
-  := do
-  let b ← net.header.Prefix.covers route.prefix self.wanted
-  if b
-  then
-    match best with
-    | none => ok (some route)
-    | some previous =>
-      if previous.prefix.length < route.prefix.length
-      then ok (some route)
-      else ok best
-  else ok best
-
-/-- Trait implementation: [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Route, (), core::option::Option<fictionet_core::net::setup::Route>> for fictionet_core::net::setup::Longest}]
-    Source: 'core/src/net/setup.rs' -/
-@[reducible]
-def net.setup.Longest.Insts.Fictionet_coreTableFoldRouteTupleOptionRoute :
-  table.Fold net.setup.Longest net.setup.Route Unit (Option net.setup.Route)
-  := {
-  row :=
-    net.setup.Longest.Insts.Fictionet_coreTableFoldRouteTupleOptionRoute.row
-}
-
-/-- [fictionet_core::net::setup::Edge]
-    Source: 'core/src/net/setup.rs' -/
-structure net.setup.Edge where
-  now : Time
-
-/-- [fictionet_core::net::setup::sooner]:
-    Source: 'core/src/net/setup.rs' -/
-def net.setup.sooner
-  (best : Option Time) («at» : Time) : Result (Option Time) := do
-  match best with
-  | none => ok (some «at»)
-  | some earlier => if earlier <= «at»
-                    then ok best
-                    else ok (some «at»)
-
-/-- [fictionet_core::net::setup::after]:
-    Source: 'core/src/net/setup.rs' -/
-def net.setup.after
-  (window : net.setup.Window) (now : Time) (best : Option Time) :
-  Result (Option Time)
-  := do
-  let i := window.start
-  let found ← if now < i
-                then net.setup.sooner best window.start
-                else ok best
-  match window.stop with
-  | none => ok found
-  | some stop => if now < stop
-                 then net.setup.sooner found stop
-                 else ok found
-
-/-- [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Rule, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::setup::Edge}::row]:
-    Source: 'core/src/net/setup.rs' -/
-def net.setup.Edge.Insts.Fictionet_coreTableFoldRuleTupleOptionTime.row
-  (self : net.setup.Edge) (best : Option Time) (rule : net.setup.Rule)
-  (_ : Unit) :
-  Result (Option Time)
-  := do
-  net.setup.after rule.window self.now best
-
-/-- Trait implementation: [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Rule, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::setup::Edge}]
-    Source: 'core/src/net/setup.rs' -/
-@[reducible]
-def net.setup.Edge.Insts.Fictionet_coreTableFoldRuleTupleOptionTime :
-  table.Fold net.setup.Edge net.setup.Rule Unit (Option Time) := {
-  row := net.setup.Edge.Insts.Fictionet_coreTableFoldRuleTupleOptionTime.row
 }
 
 /-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::attach]:
@@ -2254,9 +2594,8 @@ def net.setup.Config.route
   let b ← net.setup.Config.attached self port
   if b
   then
-    let v ←
-      alloc.vec.Vec.push self.routes ({ «prefix», port } : net.setup.Route)
-    ok (true, { self with routes := v })
+    let r ← net.lookup.Routing.add self.routing «prefix» port
+    ok (true, { self with routing := r })
   else ok (false, self)
 
 /-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::mark_gateway]:
@@ -2276,46 +2615,382 @@ def net.setup.Config.mark_gateway
     ok (true, { self with gateways := v })
   else ok (false, self)
 
-/-- [fictionet_core::table::first_in]: loop body 0:
-    Source: 'core/src/table.rs' -/
-@[rust_loop_body]
-def table.first_in_loop.body
-  {K : Type _} {M : Type _} (MatchesInst : table.Matches M K) (rows : Slice K)
-  (wanted : M) («at» : Std.Usize) :
-  Result (ControlFlow Std.Usize (Option Std.Usize))
-  := do
-  let i := Slice.len rows
-  if «at» < i
-  then
-    let t ← Slice.index_usize rows «at»
-    let b ← MatchesInst.«matches» wanted t
-    if b
-    then ok (done (some «at»))
-    else let at1 ← «at» + 1#usize
-         ok (cont at1)
-  else ok (done none)
+/-- Trait declaration: [fictionet_core::sorted::Below]
+    Source: 'core/src/sorted.rs' -/
+structure sorted.Below (Self : Type _) (K : Type _) where
+  below : Self → K → Result Bool
 
-/-- [fictionet_core::table::first_in]: loop 0:
-    Source: 'core/src/table.rs' -/
+/-- [fictionet_core::sorted::place_of]: loop body 0:
+    Source: 'core/src/sorted.rs' -/
+@[rust_loop_body]
+def sorted.place_of_loop.body
+  {K : Type _} {B : Type _} (BelowInst : sorted.Below B K) (rows : Slice K)
+  (wanted : B) (low : Std.Usize) (high : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Std.Usize)
+  := do
+  if low < high
+  then
+    let i ← high - low
+    let i1 ← i / 2#usize
+    let middle ← low + i1
+    let t ← Slice.index_usize rows middle
+    let b ← BelowInst.below wanted t
+    if b
+    then let low1 ← middle + 1#usize
+         ok (cont (low1, high))
+    else ok (cont (low, middle))
+  else ok (done low)
+
+/-- [fictionet_core::sorted::place_of]: loop 0:
+    Source: 'core/src/sorted.rs' -/
 @[rust_loop]
-def table.first_in_loop
-  {K : Type _} {M : Type _} (MatchesInst : table.Matches M K) (rows : Slice K)
-  (wanted : M) («at» : Std.Usize) :
-  Result (Option Std.Usize)
+def sorted.place_of_loop
+  {K : Type _} {B : Type _} (BelowInst : sorted.Below B K) (rows : Slice K)
+  (wanted : B) (low : Std.Usize) (high : Std.Usize) :
+  Result Std.Usize
   := do
   loop
-    (fun at1 => table.first_in_loop.body MatchesInst rows wanted at1)
-    «at»
+    (fun (low1, high1) => sorted.place_of_loop.body BelowInst rows wanted low1
+      high1)
+    (low, high)
 
-/-- [fictionet_core::table::first_in]:
-    Source: 'core/src/table.rs' -/
-@[reducible]
-def table.first_in
-  {K : Type _} {M : Type _} (MatchesInst : table.Matches M K) (rows : Slice K)
-  (wanted : M) :
-  Result (Option Std.Usize)
+/-- [fictionet_core::sorted::place_of]:
+    Source: 'core/src/sorted.rs' -/
+def sorted.place_of
+  {K : Type _} {B : Type _} (BelowInst : sorted.Below B K) (rows : Slice K)
+  (wanted : B) :
+  Result Std.Usize
   := do
-  table.first_in_loop MatchesInst rows wanted 0#usize
+  let high := Slice.len rows
+  sorted.place_of_loop BelowInst rows wanted 0#usize high
+
+/-- [fictionet_core::sorted::insert]: loop body 0:
+    Source: 'core/src/sorted.rs' -/
+@[rust_loop_body]
+def sorted.insert_loop.body
+  {T : Type _} («at» : Std.Usize) (rows : alloc.vec.Vec T)
+  («to» : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec T) × Std.Usize) (alloc.vec.Vec T))
+  := do
+  if «to» > «at»
+  then
+    let i ← «to» - 1#usize
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice T) rows i
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice T) rows
+        «to»
+    let rows1 := index_mut_back t
+    ok (cont (rows1, i))
+  else ok (done rows)
+
+/-- [fictionet_core::sorted::insert]: loop 0:
+    Source: 'core/src/sorted.rs' -/
+@[rust_loop]
+def sorted.insert_loop
+  {T : Type _} (rows : alloc.vec.Vec T) («at» : Std.Usize)
+  («to» : Std.Usize) :
+  Result (alloc.vec.Vec T)
+  := do
+  loop
+    (fun (rows1, to1) => sorted.insert_loop.body «at» rows1 to1)
+    (rows, «to»)
+
+/-- [fictionet_core::sorted::insert]:
+    Source: 'core/src/sorted.rs' -/
+def sorted.insert
+  {T : Type _} (coremarkerCopyInst : core.marker.Copy T)
+  (rows : alloc.vec.Vec T) («at» : Std.Usize) (item : T) :
+  Result (alloc.vec.Vec T)
+  := do
+  let rows1 ← alloc.vec.Vec.push rows item
+  let i := alloc.vec.Vec.len rows1
+  let «to» ← i - 1#usize
+  let rows2 ← sorted.insert_loop rows1 «at» «to»
+  let (_, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice T) rows2
+      «at»
+  ok (index_mut_back item)
+
+/-- [fictionet_core::net::timeline::Starting]
+    Source: 'core/src/net/timeline.rs' -/
+structure net.timeline.Starting where
+  «at» : Std.U64
+
+/-- [fictionet_core::net::timeline::{impl fictionet_core::sorted::Below<fictionet_core::net::timeline::Segment> for fictionet_core::net::timeline::Starting}::below]:
+    Source: 'core/src/net/timeline.rs' -/
+def net.timeline.Starting.Insts.Fictionet_coreSortedBelowSegment.below
+  (self : net.timeline.Starting) (segment : net.timeline.Segment) :
+  Result Bool
+  := do
+  ok (segment.start < self.at)
+
+/-- Trait implementation: [fictionet_core::net::timeline::{impl fictionet_core::sorted::Below<fictionet_core::net::timeline::Segment> for fictionet_core::net::timeline::Starting}]
+    Source: 'core/src/net/timeline.rs' -/
+@[reducible]
+def net.timeline.Starting.Insts.Fictionet_coreSortedBelowSegment : sorted.Below
+  net.timeline.Starting net.timeline.Segment := {
+  below := net.timeline.Starting.Insts.Fictionet_coreSortedBelowSegment.below
+}
+
+/-- [fictionet_core::net::timeline::{impl core::clone::Clone for fictionet_core::net::timeline::Segment}::clone]:
+    Source: 'core/src/net/timeline.rs'
+    Visibility: public -/
+def net.timeline.Segment.Insts.CoreCloneClone.clone
+  (self : net.timeline.Segment) : Result net.timeline.Segment := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::timeline::{impl core::clone::Clone for fictionet_core::net::timeline::Segment}]
+    Source: 'core/src/net/timeline.rs' -/
+@[reducible]
+def net.timeline.Segment.Insts.CoreCloneClone : core.clone.Clone
+  net.timeline.Segment := {
+  clone := net.timeline.Segment.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::timeline::{impl core::marker::Copy for fictionet_core::net::timeline::Segment}]
+    Source: 'core/src/net/timeline.rs' -/
+@[reducible]
+def net.timeline.Segment.Insts.CoreMarkerCopy : core.marker.Copy
+  net.timeline.Segment := {
+  cloneInst := net.timeline.Segment.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::net::timeline::cut]:
+    Source: 'core/src/net/timeline.rs' -/
+def net.timeline.cut
+  (segments : alloc.vec.Vec net.timeline.Segment) («at» : Std.U64) :
+  Result (alloc.vec.Vec net.timeline.Segment)
+  := do
+  let s := alloc.vec.Vec.deref segments
+  let place ←
+    sorted.place_of
+      net.timeline.Starting.Insts.Fictionet_coreSortedBelowSegment s 
+      { «at» }
+  let i := alloc.vec.Vec.len segments
+  if place < i
+  then
+    let s1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        net.timeline.Segment) segments place
+    if s1.start = «at»
+    then ok segments
+    else
+      let i1 ← place - 1#usize
+      let s2 ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+          net.timeline.Segment) segments i1
+      sorted.insert net.timeline.Segment.Insts.CoreMarkerCopy segments place
+        { s2 with start := «at» }
+  else
+    let i1 ← place - 1#usize
+    let s1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        net.timeline.Segment) segments i1
+    sorted.insert net.timeline.Segment.Insts.CoreMarkerCopy segments place
+      { s1 with start := «at» }
+
+/-- [fictionet_core::net::timeline::Ports]
+    Source: 'core/src/net/timeline.rs' -/
+structure net.timeline.Ports where
+  «from» : Std.Usize
+  «to» : Std.Usize
+
+/-- [fictionet_core::net::timeline::{impl fictionet_core::sorted::Below<fictionet_core::net::timeline::Key> for fictionet_core::net::timeline::Ports}::below]:
+    Source: 'core/src/net/timeline.rs' -/
+def net.timeline.Ports.Insts.Fictionet_coreSortedBelowKey.below
+  (self : net.timeline.Ports) (key : net.timeline.Key) : Result Bool := do
+  if key.from < self.from
+  then ok true
+  else if key.from > self.from
+       then ok false
+       else ok (key.to < self.to)
+
+/-- Trait implementation: [fictionet_core::net::timeline::{impl fictionet_core::sorted::Below<fictionet_core::net::timeline::Key> for fictionet_core::net::timeline::Ports}]
+    Source: 'core/src/net/timeline.rs' -/
+@[reducible]
+def net.timeline.Ports.Insts.Fictionet_coreSortedBelowKey : sorted.Below
+  net.timeline.Ports net.timeline.Key := {
+  below := net.timeline.Ports.Insts.Fictionet_coreSortedBelowKey.below
+}
+
+/-- [fictionet_core::net::timeline::{impl core::clone::Clone for fictionet_core::net::timeline::Key}::clone]:
+    Source: 'core/src/net/timeline.rs'
+    Visibility: public -/
+def net.timeline.Key.Insts.CoreCloneClone.clone
+  (self : net.timeline.Key) : Result net.timeline.Key := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::net::timeline::{impl core::clone::Clone for fictionet_core::net::timeline::Key}]
+    Source: 'core/src/net/timeline.rs' -/
+@[reducible]
+def net.timeline.Key.Insts.CoreCloneClone : core.clone.Clone net.timeline.Key
+  := {
+  clone := net.timeline.Key.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::net::timeline::{impl core::marker::Copy for fictionet_core::net::timeline::Key}]
+    Source: 'core/src/net/timeline.rs' -/
+@[reducible]
+def net.timeline.Key.Insts.CoreMarkerCopy : core.marker.Copy net.timeline.Key
+  := {
+  cloneInst := net.timeline.Key.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::net::timeline::{fictionet_core::net::timeline::Windows}::pair_of]:
+    Source: 'core/src/net/timeline.rs' -/
+def net.timeline.Windows.pair_of
+  (self : net.timeline.Windows) («from» : Std.Usize) («to» : Std.Usize) :
+  Result (Std.Usize × net.timeline.Windows)
+  := do
+  let s := alloc.vec.Vec.deref self.keys
+  let «at» ←
+    sorted.place_of net.timeline.Ports.Insts.Fictionet_coreSortedBelowKey s
+      { «from», «to» }
+  let i := alloc.vec.Vec.len self.keys
+  if «at» < i
+  then
+    let key ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        net.timeline.Key) self.keys «at»
+    if key.from = «from»
+    then
+      if key.to = «to»
+      then ok (key.pair, self)
+      else
+        let pair := alloc.vec.Vec.len self.pairs
+        let segments ←
+          alloc.vec.Vec.push (alloc.vec.Vec.new net.timeline.Segment)
+            ({ start := 0#u64, effect := none } : net.timeline.Segment)
+        let v ←
+          alloc.vec.Vec.push self.pairs ({ «to», segments } :
+            net.timeline.Pair)
+        let v1 ←
+          sorted.insert net.timeline.Key.Insts.CoreMarkerCopy self.keys «at»
+            { «from», «to», pair }
+        ok (pair, { self with pairs := v, keys := v1 })
+    else
+      let pair := alloc.vec.Vec.len self.pairs
+      let segments ←
+        alloc.vec.Vec.push (alloc.vec.Vec.new net.timeline.Segment)
+          ({ start := 0#u64, effect := none } : net.timeline.Segment)
+      let v ←
+        alloc.vec.Vec.push self.pairs ({ «to», segments } :
+          net.timeline.Pair)
+      let v1 ←
+        sorted.insert net.timeline.Key.Insts.CoreMarkerCopy self.keys «at»
+          { «from», «to», pair }
+      ok (pair, { self with pairs := v, keys := v1 })
+  else
+    let pair := alloc.vec.Vec.len self.pairs
+    let segments ←
+      alloc.vec.Vec.push (alloc.vec.Vec.new net.timeline.Segment)
+        ({ start := 0#u64, effect := none } : net.timeline.Segment)
+    let v ←
+      alloc.vec.Vec.push self.pairs ({ «to», segments } : net.timeline.Pair)
+    let v1 ←
+      sorted.insert net.timeline.Key.Insts.CoreMarkerCopy self.keys «at»
+        { «from», «to», pair }
+    ok (pair, { self with pairs := v, keys := v1 })
+
+/-- [fictionet_core::net::timeline::{fictionet_core::net::timeline::Windows}::add]: loop body 0:
+    Source: 'core/src/net/timeline.rs' -/
+@[rust_loop_body]
+def net.timeline.Windows.add_loop.body
+  (index_mut_back : net.timeline.Pair → alloc.vec.Vec net.timeline.Pair)
+  (c : net.setup.Condition) (i : Std.Usize) (o : Option Time)
+  (segments : alloc.vec.Vec net.timeline.Segment) («at» : Std.Usize) :
+  Result (ControlFlow ((Option Time) × (alloc.vec.Vec net.timeline.Segment) ×
+    Std.Usize) (alloc.vec.Vec net.timeline.Pair))
+  := do
+  let i1 := alloc.vec.Vec.len segments
+  if «at» < i1
+  then
+    match o with
+    | none =>
+      let s ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+          net.timeline.Segment) segments «at»
+      let b := core.option.Option.is_none s.effect
+      let segments1 ←
+        if b
+        then
+          do
+          let (s1, index_mut_back1) ←
+            alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+              net.timeline.Segment) segments «at»
+          ok (index_mut_back1 { s1 with effect := (some c) })
+        else ok segments
+      let at1 ← «at» + 1#usize
+      ok (cont (none, segments1, at1))
+    | some stop =>
+      let s ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+          net.timeline.Segment) segments «at»
+      if s.start >= stop
+      then let v := index_mut_back { «to» := i, segments }
+           ok (done v)
+      else
+        let b := core.option.Option.is_none s.effect
+        let segments1 ←
+          if b
+          then
+            do
+            let (s1, index_mut_back1) ←
+              alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+                net.timeline.Segment) segments «at»
+            ok (index_mut_back1 { s1 with effect := (some c) })
+          else ok segments
+        let at1 ← «at» + 1#usize
+        ok (cont (o, segments1, at1))
+  else let v := index_mut_back { «to» := i, segments }
+       ok (done v)
+
+/-- [fictionet_core::net::timeline::{fictionet_core::net::timeline::Windows}::add]: loop 0:
+    Source: 'core/src/net/timeline.rs' -/
+@[rust_loop]
+def net.timeline.Windows.add_loop
+  (index_mut_back : net.timeline.Pair → alloc.vec.Vec net.timeline.Pair)
+  (o : Option Time) (c : net.setup.Condition)
+  (segments : alloc.vec.Vec net.timeline.Segment) (i : Std.Usize)
+  («at» : Std.Usize) :
+  Result (alloc.vec.Vec net.timeline.Pair)
+  := do
+  loop
+    (fun (o1, segments1, at1) => net.timeline.Windows.add_loop.body
+      index_mut_back c i o1 segments1 at1)
+    (o, segments, «at»)
+
+/-- [fictionet_core::net::timeline::{fictionet_core::net::timeline::Windows}::add]:
+    Source: 'core/src/net/timeline.rs' -/
+def net.timeline.Windows.add
+  (self : net.timeline.Windows) (window : net.setup.Window) :
+  Result net.timeline.Windows
+  := do
+  let v ← alloc.vec.Vec.push self.added window
+  let (pair, self1) ←
+    net.timeline.Windows.pair_of { self with added := v } window.from window.to
+  let (p, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+      net.timeline.Pair) self1.pairs pair
+  let i := window.start
+  let segments ← net.timeline.cut p.segments i
+  let (o, segments1) ←
+    match window.stop with
+    | none => ok (none, segments)
+    | some stop =>
+      do
+      let segments2 ← net.timeline.cut segments stop
+      ok (window.stop, segments2)
+  let s := alloc.vec.Vec.deref segments1
+  let «at» ←
+    sorted.place_of
+      net.timeline.Starting.Insts.Fictionet_coreSortedBelowSegment s
+      { «at» := i }
+  let v1 ←
+    net.timeline.Windows.add_loop index_mut_back o window.effect segments1 
+      p.to «at»
+  ok { self1 with pairs := v1 }
 
 /-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::add_window]:
     Source: 'core/src/net/setup.rs'
@@ -2332,34 +3007,15 @@ def net.setup.Config.add_window
     then
       match window.stop with
       | none =>
-        let s := alloc.vec.Vec.deref self.rules
-        let o ←
-          table.first_in net.setup.Between.Insts.Fictionet_coreTableMatchesRule
-            s { «from» := window.from, «to» := window.to }
-        let pair ←
-          match o with
-          | none => ok (alloc.vec.Vec.len self.rules)
-          | some first => ok first
-        let v ←
-          alloc.vec.Vec.push self.rules ({ window, pair } : net.setup.Rule)
-        ok (true, { self with rules := v })
+        let w ← net.timeline.Windows.add self.windows window
+        ok (true, { self with windows := w })
       | some stop =>
         let i := window.start
         if stop <= i
         then ok (false, self)
         else
-          let s := alloc.vec.Vec.deref self.rules
-          let o ←
-            table.first_in
-              net.setup.Between.Insts.Fictionet_coreTableMatchesRule s
-              { «from» := window.from, «to» := window.to }
-          let pair ←
-            match o with
-            | none => ok (alloc.vec.Vec.len self.rules)
-            | some first => ok first
-          let v ←
-            alloc.vec.Vec.push self.rules ({ window, pair } : net.setup.Rule)
-          ok (true, { self with rules := v })
+          let w ← net.timeline.Windows.add self.windows window
+          ok (true, { self with windows := w })
     else ok (false, self)
   else ok (false, self)
 
@@ -2396,105 +3052,135 @@ def net.setup.Config.is_gateway
 def net.setup.Config.ports (self : net.setup.Config) : Result Std.Usize := do
   ok (alloc.vec.Vec.len self.links)
 
-/-- [fictionet_core::table::fold_in]: loop body 0:
-    Source: 'core/src/table.rs' -/
-@[rust_loop_body]
-def table.fold_in_loop.body
-  {K : Type _} {A : Type _} {F : Type _} (FoldFKTupleAInst : table.Fold F K
-  Unit A) (rows : Slice K) (step : F) (acc : A) («at» : Std.Usize) :
-  Result (ControlFlow (A × Std.Usize) A)
-  := do
-  let i := Slice.len rows
-  if «at» < i
-  then
-    let t ← Slice.index_usize rows «at»
-    let acc1 ← FoldFKTupleAInst.row step acc t ()
-    let at1 ← «at» + 1#usize
-    ok (cont (acc1, at1))
-  else ok (done acc)
-
-/-- [fictionet_core::table::fold_in]: loop 0:
-    Source: 'core/src/table.rs' -/
-@[rust_loop]
-def table.fold_in_loop
-  {K : Type _} {A : Type _} {F : Type _} (FoldFKTupleAInst : table.Fold F K
-  Unit A) (rows : Slice K) (step : F) (acc : A) («at» : Std.Usize) :
-  Result A
-  := do
-  loop
-    (fun (acc1, at1) => table.fold_in_loop.body FoldFKTupleAInst rows step acc1
-      at1)
-    (acc, «at»)
-
-/-- [fictionet_core::table::fold_in]:
-    Source: 'core/src/table.rs' -/
-@[reducible]
-def table.fold_in
-  {K : Type _} {A : Type _} {F : Type _} (FoldFKTupleAInst : table.Fold F K
-  Unit A) (rows : Slice K) (step : F) (start : A) :
-  Result A
-  := do
-  table.fold_in_loop FoldFKTupleAInst rows step start 0#usize
-
 /-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::port_for]:
     Source: 'core/src/net/setup.rs' -/
 def net.setup.Config.port_for
   (self : net.setup.Config) (wanted : net.header.Address) :
   Result (Option Std.Usize)
   := do
-  let s := alloc.vec.Vec.deref self.routes
-  let o ←
-    table.fold_in
-      net.setup.Longest.Insts.Fictionet_coreTableFoldRouteTupleOptionRoute s
-      { wanted } none
-  match o with
-  | none => ok none
-  | some route => ok (some route.port)
+  net.lookup.Routing.port_for self.routing wanted
 
-/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::deciding]:
+/-- [fictionet_core::net::timeline::{fictionet_core::net::timeline::Windows}::pairs]:
+    Source: 'core/src/net/timeline.rs' -/
+def net.timeline.Windows.impl.pairs
+  (self : net.timeline.Windows) : Result Std.Usize := do
+  ok (alloc.vec.Vec.len self.pairs)
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::pairs]:
     Source: 'core/src/net/setup.rs' -/
-def net.setup.Config.deciding
-  (self : net.setup.Config) (now : Time) («from» : Std.Usize)
-  («to» : Std.Usize) :
-  Result (Option net.setup.Rule)
+def net.setup.Config.pairs (self : net.setup.Config) : Result Std.Usize := do
+  net.timeline.Windows.impl.pairs self.windows
+
+/-- [fictionet_core::net::timeline::{fictionet_core::net::timeline::Windows}::pair]:
+    Source: 'core/src/net/timeline.rs' -/
+def net.timeline.Windows.pair
+  (self : net.timeline.Windows) («from» : Std.Usize) («to» : Std.Usize) :
+  Result (Option Std.Usize)
   := do
-  let s := alloc.vec.Vec.deref self.rules
-  let o ←
-    table.first_in net.setup.Applies.Insts.Fictionet_coreTableMatchesRule s
-      { now, «from», «to» }
-  match o with
-  | none => ok none
-  | some «at» =>
-    let r ←
+  let s := alloc.vec.Vec.deref self.keys
+  let «at» ←
+    sorted.place_of net.timeline.Ports.Insts.Fictionet_coreSortedBelowKey s
+      { «from», «to» }
+  let i := alloc.vec.Vec.len self.keys
+  if «at» >= i
+  then ok none
+  else
+    let key ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-        net.setup.Rule) self.rules «at»
-    ok (some r)
+        net.timeline.Key) self.keys «at»
+    if key.from != «from»
+    then ok none
+    else if key.to != «to»
+         then ok none
+         else ok (some key.pair)
 
-/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::condition]:
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::pair]:
     Source: 'core/src/net/setup.rs' -/
-def net.setup.Config.condition
-  (self : net.setup.Config) (now : Time) («from» : Std.Usize)
-  («to» : Std.Usize) :
-  Result net.setup.Condition
+def net.setup.Config.pair
+  (self : net.setup.Config) («from» : Std.Usize) («to» : Std.Usize) :
+  Result (Option Std.Usize)
   := do
-  let o ← net.setup.Config.deciding self now «from» «to»
-  match o with
-  | none => ok (net.setup.Condition.Open 0#u64)
-  | some rule => ok rule.window.effect
+  net.timeline.Windows.pair self.windows «from» «to»
 
-/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::edge]:
-    Source: 'core/src/net/setup.rs' -/
-def net.setup.Config.edge
-  (self : net.setup.Config) (now : Time) : Result (Option Time) := do
-  let s := alloc.vec.Vec.deref self.rules
-  table.fold_in net.setup.Edge.Insts.Fictionet_coreTableFoldRuleTupleOptionTime
-    s { now } none
+/-- [fictionet_core::net::timeline::{fictionet_core::net::timeline::Windows}::target]:
+    Source: 'core/src/net/timeline.rs' -/
+def net.timeline.Windows.target
+  (self : net.timeline.Windows) (pair : Std.Usize) : Result Std.Usize := do
+  let p ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+      net.timeline.Pair) self.pairs pair
+  ok p.to
 
-/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::rules]:
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::target]:
     Source: 'core/src/net/setup.rs' -/
-def net.setup.Config.impl.rules
-  (self : net.setup.Config) : Result (Slice net.setup.Rule) := do
-  ok (alloc.vec.Vec.deref self.rules)
+def net.setup.Config.target
+  (self : net.setup.Config) (pair : Std.Usize) : Result Std.Usize := do
+  net.timeline.Windows.target self.windows pair
+
+/-- [fictionet_core::net::timeline::After]
+    Source: 'core/src/net/timeline.rs' -/
+structure net.timeline.After where
+  now : Std.U64
+
+/-- [fictionet_core::net::timeline::{impl fictionet_core::sorted::Below<fictionet_core::net::timeline::Segment> for fictionet_core::net::timeline::After}::below]:
+    Source: 'core/src/net/timeline.rs' -/
+def net.timeline.After.Insts.Fictionet_coreSortedBelowSegment.below
+  (self : net.timeline.After) (segment : net.timeline.Segment) :
+  Result Bool
+  := do
+  ok (segment.start <= self.now)
+
+/-- Trait implementation: [fictionet_core::net::timeline::{impl fictionet_core::sorted::Below<fictionet_core::net::timeline::Segment> for fictionet_core::net::timeline::After}]
+    Source: 'core/src/net/timeline.rs' -/
+@[reducible]
+def net.timeline.After.Insts.Fictionet_coreSortedBelowSegment : sorted.Below
+  net.timeline.After net.timeline.Segment := {
+  below := net.timeline.After.Insts.Fictionet_coreSortedBelowSegment.below
+}
+
+/-- [fictionet_core::net::timeline::Phase]
+    Source: 'core/src/net/timeline.rs' -/
+structure net.timeline.Phase where
+  effect : net.setup.Condition
+  «until» : Option Time
+
+/-- [fictionet_core::net::timeline::{fictionet_core::net::timeline::Windows}::phase]:
+    Source: 'core/src/net/timeline.rs' -/
+def net.timeline.Windows.phase
+  (self : net.timeline.Windows) (pair : Std.Usize) (now : Time) :
+  Result net.timeline.Phase
+  := do
+  let p ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+      net.timeline.Pair) self.pairs pair
+  let s := alloc.vec.Vec.deref p.segments
+  let next ←
+    sorted.place_of net.timeline.After.Insts.Fictionet_coreSortedBelowSegment s
+      { now }
+  let i ← next - 1#usize
+  let s1 ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+      net.timeline.Segment) p.segments i
+  let effect ←
+    match s1.effect with
+    | none => ok (net.setup.Condition.Open 0#u64)
+    | some effect1 => ok effect1
+  let i1 := alloc.vec.Vec.len p.segments
+  if next < i1
+  then
+    let s2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        net.timeline.Segment) p.segments next
+    ok { effect, «until» := (some s2.start) }
+  else ok { effect, «until» := none }
+
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::phase]:
+    Source: 'core/src/net/setup.rs' -/
+def net.setup.Config.phase
+  (self : net.setup.Config) (pair : Std.Usize) (now : Time) :
+  Result net.timeline.Phase
+  := do
+  net.timeline.Windows.phase self.windows pair now
 
 /-- [fictionet_core::net::Reason]
     Source: 'core/src/net.rs'
@@ -2759,17 +3445,40 @@ def net.Due.Insts.Fictionet_coreHeapBefore (P : Type _) : heap.Before (net.Due
 structure net.Waiting (P : Type _) where
   packet : P
   ordinal : Std.U64
-  source : Std.Usize
-  target : Std.Usize
   base : Std.U128
-  pair : Std.Usize
 
 /-- [fictionet_core::net::Lane]
     Source: 'core/src/net.rs' -/
 structure net.Lane (P : Type _) where
   rows : alloc.vec.Vec (Option (net.Due P))
   scheduled : Std.Usize
-  held : Std.Usize
+  held : Std.U64
+
+/-- [fictionet_core::net::Hold]
+    Source: 'core/src/net.rs' -/
+structure net.Hold (P : Type _) where
+  rows : alloc.vec.Vec (Option (net.Waiting P))
+  len : Std.Usize
+  next : Std.Usize
+
+/-- [fictionet_core::net::Head]
+    Source: 'core/src/net.rs' -/
+structure net.Head where
+  ordinal : Std.U64
+  pair : Std.Usize
+
+/-- [fictionet_core::net::{impl fictionet_core::heap::Before for fictionet_core::net::Head}::before]:
+    Source: 'core/src/net.rs' -/
+def net.Head.Insts.Fictionet_coreHeapBefore.before
+  (self : net.Head) (other : net.Head) : Result Bool := do
+  ok (self.ordinal < other.ordinal)
+
+/-- Trait implementation: [fictionet_core::net::{impl fictionet_core::heap::Before for fictionet_core::net::Head}]
+    Source: 'core/src/net.rs' -/
+@[reducible]
+def net.Head.Insts.Fictionet_coreHeapBefore : heap.Before net.Head := {
+  before := net.Head.Insts.Fictionet_coreHeapBefore.before
+}
 
 /-- [fictionet_core::net::Fate]
     Source: 'core/src/net.rs' -/
@@ -2777,12 +3486,33 @@ structure net.Lane (P : Type _) where
 inductive net.Fate where
 | Drop : net.Reason → net.Fate
 | Due : Std.Usize → Std.U128 → net.Fate
-| Held : Std.Usize → Std.U128 → Std.Usize → net.Fate
+| Held : Std.Usize → Std.U128 → Std.Usize → Option Time → net.Fate
 
-/-- [fictionet_core::net::Earliest]
-    Source: 'core/src/net.rs' -/
-structure net.Earliest where
+/-- [fictionet_core::net::Network]
+    Source: 'core/src/net.rs'
+    Visibility: public -/
+structure net.Network (P : Type _) where
+  config : net.setup.Config
+  lanes : alloc.vec.Vec (net.Lane P)
+  firsts : heap.Ranked Std.U128
+  holds : alloc.vec.Vec (net.Hold P)
+  edges : heap.Ranked Std.U128
+  drops_due : alloc.vec.Vec (Option net.Head)
+  dropping : Std.Usize
+  «at» : Std.Usize
   now : Time
+  held : Std.U64
+  taken : Std.U64
+  delivered : Std.U64
+  drops : net.Counts
+
+/-- [fictionet_core::net::later]:
+    Source: 'core/src/net.rs' -/
+def net.later (due : Std.U128) (now : Time) : Result Std.U128 := do
+  let now1 ← lift (UScalar.cast .U128 now)
+  if due < now1
+  then ok now1
+  else ok due
 
 /-- [fictionet_core::net::sooner]:
     Source: 'core/src/net.rs' -/
@@ -2793,83 +3523,6 @@ def net.sooner
   | some earlier => if earlier <= «at»
                     then ok best
                     else ok (some «at»)
-
-/-- [fictionet_core::net::later]:
-    Source: 'core/src/net.rs' -/
-def net.later (due : Std.U128) (now : Time) : Result Std.U128 := do
-  let now1 ← lift (UScalar.cast .U128 now)
-  if due < now1
-  then ok now1
-  else ok due
-
-/-- [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::Lane<P>, (), core::option::Option<u128>> for fictionet_core::net::Earliest}::row]:
-    Source: 'core/src/net.rs' -/
-def net.Earliest.Insts.Fictionet_coreTableFoldLaneTupleOptionU128.row
-  {P : Type _} (self : net.Earliest) (best : Option Std.U128)
-  (lane : net.Lane P) (_ : Unit) :
-  Result (Option Std.U128)
-  := do
-  if lane.scheduled = 0#usize
-  then ok best
-  else
-    let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option
-        (net.Due P))) lane.rows 0#usize
-    match o with
-    | none => ok best
-    | some first => let i ← net.later first.due self.now
-                    net.sooner best i
-
-/-- Trait implementation: [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::Lane<P>, (), core::option::Option<u128>> for fictionet_core::net::Earliest}]
-    Source: 'core/src/net.rs' -/
-@[reducible]
-def net.Earliest.Insts.Fictionet_coreTableFoldLaneTupleOptionU128 (P : Type _)
-  : table.Fold net.Earliest (net.Lane P) Unit (Option Std.U128) := {
-  row := net.Earliest.Insts.Fictionet_coreTableFoldLaneTupleOptionU128.row
-}
-
-/-- [fictionet_core::net::Pending]
-    Source: 'core/src/net.rs' -/
-structure net.Pending where
-  now : Time
-  waiting : Slice Std.Usize
-
-/-- [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Rule, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::Pending<'_0>}::row]:
-    Source: 'core/src/net.rs' -/
-def net.Pending.Insts.Fictionet_coreTableFoldRuleTupleOptionTime.row
-  (self : net.Pending) (best : Option Time) (rule : net.setup.Rule) (_ : Unit)
-  :
-  Result (Option Time)
-  := do
-  let i ← Slice.index_usize self.waiting rule.pair
-  if i = 0#usize
-  then ok best
-  else net.setup.after rule.window self.now best
-
-/-- Trait implementation: [fictionet_core::net::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Rule, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::Pending<'_0>}]
-    Source: 'core/src/net.rs' -/
-@[reducible]
-def net.Pending.Insts.Fictionet_coreTableFoldRuleTupleOptionTime : table.Fold
-  net.Pending net.setup.Rule Unit (Option Time) := {
-  row := net.Pending.Insts.Fictionet_coreTableFoldRuleTupleOptionTime.row
-}
-
-/-- [fictionet_core::net::Network]
-    Source: 'core/src/net.rs'
-    Visibility: public -/
-structure net.Network (P : Type _) where
-  config : net.setup.Config
-  lanes : alloc.vec.Vec (net.Lane P)
-  waiting : alloc.vec.Vec (Option (net.Waiting P))
-  holding : Std.Usize
-  pairs : alloc.vec.Vec Std.Usize
-  edge : Option Time
-  «at» : Std.Usize
-  now : Time
-  held : Std.U64
-  taken : Std.U64
-  delivered : Std.U64
-  drops : net.Counts
 
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::new]: loop body 0:
     Source: 'core/src/net.rs'
@@ -2890,7 +3543,7 @@ def net.Network.new_loop0.body
         ({
            rows := (alloc.vec.Vec.new (Option (net.Due P))),
            scheduled := 0#usize,
-           held := 0#usize
+           held := 0#u64
          } : net.Lane P)
     ok (cont lanes1)
   else ok (done lanes)
@@ -2913,28 +3566,37 @@ def net.Network.new_loop0
     Visibility: public -/
 @[rust_loop_body]
 def net.Network.new_loop1.body
-  (config : net.setup.Config) (pairs : alloc.vec.Vec Std.Usize) :
-  Result (ControlFlow (alloc.vec.Vec Std.Usize) (alloc.vec.Vec Std.Usize))
+  {P : Type _} (config : net.setup.Config) (holds : alloc.vec.Vec (net.Hold P))
+  :
+  Result (ControlFlow (alloc.vec.Vec (net.Hold P)) (alloc.vec.Vec (net.Hold
+    P)))
   := do
-  let i := alloc.vec.Vec.len pairs
-  let s ← net.setup.Config.impl.rules config
-  let i1 := Slice.len s
+  let i := alloc.vec.Vec.len holds
+  let i1 ← net.setup.Config.pairs config
   if i < i1
-  then let pairs1 ← alloc.vec.Vec.push pairs 0#usize
-       ok (cont pairs1)
-  else ok (done pairs)
+  then
+    let holds1 ←
+      alloc.vec.Vec.push holds
+        ({
+           rows := (alloc.vec.Vec.new (Option (net.Waiting P))),
+           len := 0#usize,
+           next := 0#usize
+         } : net.Hold P)
+    ok (cont holds1)
+  else ok (done holds)
 
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::new]: loop 1:
     Source: 'core/src/net.rs'
     Visibility: public -/
 @[rust_loop]
 def net.Network.new_loop1
-  (config : net.setup.Config) (pairs : alloc.vec.Vec Std.Usize) :
-  Result (alloc.vec.Vec Std.Usize)
+  {P : Type _} (config : net.setup.Config) (holds : alloc.vec.Vec (net.Hold P))
+  :
+  Result (alloc.vec.Vec (net.Hold P))
   := do
   loop
-    (fun pairs1 => net.Network.new_loop1.body config pairs1)
-    pairs
+    (fun holds1 => net.Network.new_loop1.body config holds1)
+    holds
 
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::new]:
     Source: 'core/src/net.rs'
@@ -2942,16 +3604,22 @@ def net.Network.new_loop1
 def net.Network.new
   (P : Type _) (config : net.setup.Config) : Result (net.Network P) := do
   let lanes ← net.Network.new_loop0 config (alloc.vec.Vec.new (net.Lane P))
-  let pairs ← net.Network.new_loop1 config (alloc.vec.Vec.new Std.Usize)
-  let edge ← net.setup.Config.edge config 0#u64
+  let holds ← net.Network.new_loop1 config (alloc.vec.Vec.new (net.Hold P))
+  let i ← net.setup.Config.ports config
+  let firsts ←
+    heap.Ranked.new core.marker.CopyU128 U128.Insts.Fictionet_coreHeapBefore i
+  let i1 ← net.setup.Config.pairs config
+  let edges ←
+    heap.Ranked.new core.marker.CopyU128 U128.Insts.Fictionet_coreHeapBefore i1
   ok
     {
       config,
       lanes,
-      waiting := (alloc.vec.Vec.new (Option (net.Waiting P))),
-      holding := 0#usize,
-      pairs,
-      edge,
+      firsts,
+      holds,
+      edges,
+      drops_due := (alloc.vec.Vec.new (Option net.Head)),
+      dropping := 0#usize,
       «at» := 0#usize,
       now := 0#u64,
       held := 0#u64,
@@ -3017,6 +3685,157 @@ def net.Network.impl.held
   {P : Type _} (self : net.Network P) : Result Std.U64 := do
   ok self.held
 
+/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::drop_marked]: loop body 0:
+    Source: 'core/src/net.rs' -/
+@[rust_loop_body]
+def net.Network.drop_marked_loop.body
+  {P : Type _} {F : Type _} (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (net.Dropped P) Unit) (self : net.Network P)
+  (notes : F) :
+  Result (ControlFlow ((net.Network P) × F) (net.setup.Config ×
+    (alloc.vec.Vec (net.Lane P)) × (heap.Ranked Std.U128) × (alloc.vec.Vec
+    (net.Hold P)) × (heap.Ranked Std.U128) × Std.Usize × Std.Usize × Time
+    × Std.U64 × Std.U64 × Std.U64 × net.Counts × F × (alloc.vec.Vec
+    (Option net.Head))))
+  := do
+  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.drops_due)
+  let (o, s1) ←
+    heap.pop net.Head.Insts.Fictionet_coreHeapBefore s self.dropping
+  match o with
+  | none =>
+    ok (done (self.config, self.lanes, self.firsts, self.holds, self.edges,
+      self.dropping, self.at, self.now, self.held, self.taken, self.delivered,
+      self.drops, notes, deref_mut_back s1))
+  | some head =>
+    let i ← self.dropping - 1#usize
+    let h ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (net.Hold P))
+        self.holds head.pair
+    let (h1, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (net.Hold
+        P)) self.holds head.pair
+    let (o1, index_mut_back1) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
+        (net.Waiting P))) h1.rows h.next
+    let (waiting, o2) := core.option.Option.take o1
+    let i1 ← h.next + 1#usize
+    let v := index_mut_back1 o2
+    let v1 := index_mut_back { h1 with rows := v }
+    let h2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (net.Hold P))
+        v1 head.pair
+    let (v2, following) ←
+      if i1 < h2.len
+      then
+        do
+        let o3 ←
+          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option
+            (net.Waiting P))) h2.rows i1
+        match o3 with
+        | none => let v3 := deref_mut_back s1
+                  ok (v3, none)
+        | some row => let v3 := deref_mut_back s1
+                      ok (v3, some row.ordinal)
+      else let v3 := deref_mut_back s1
+           ok (v3, none)
+    let (v3, v4, i2) ←
+      match following with
+      | none =>
+        do
+        let (h3, index_mut_back2) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+            (net.Hold P)) v1 head.pair
+        let v5 := index_mut_back2 { h3 with len := 0#usize }
+        let (h4, index_mut_back3) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+            (net.Hold P)) v5 head.pair
+        let v6 := index_mut_back3 { h4 with next := 0#usize }
+        ok (v6, v2, i)
+      | some ordinal =>
+        do
+        let (h3, index_mut_back2) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+            (net.Hold P)) v1 head.pair
+        let v5 ←
+          heap.push net.Head.Insts.Fictionet_coreHeapBefore v2 i
+            { head with ordinal }
+        let i3 ← i + 1#usize
+        let v6 := index_mut_back2 { h3 with next := i1 }
+        ok (v6, v5, i3)
+    match waiting with
+    | none =>
+      ok (cont ({ self with holds := v3, drops_due := v4, dropping := i2 },
+        notes))
+    | some waiting1 =>
+      let target ← net.setup.Config.target self.config head.pair
+      let (l, index_mut_back2) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+          (net.Lane P)) self.lanes target
+      let i3 ← l.held - 1#u64
+      let i4 ← self.held - 1#u64
+      let c ← net.Counts.count self.drops net.Reason.Condition
+      let (_, notes1) ←
+        coreopsfunctionFnMutFTupleDroppedTupleInst.call_mut notes
+          ({ packet := waiting1.packet, reason := net.Reason.Condition } :
+          net.Dropped P)
+      let v5 := index_mut_back2 { l with held := i3 }
+      ok (cont
+        ({
+           self
+             with
+             lanes := v5,
+             holds := v3,
+             drops_due := v4,
+             dropping := i2,
+             held := i4,
+             drops := c
+         }, notes1))
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::drop_marked]: loop 0:
+    Source: 'core/src/net.rs' -/
+@[rust_loop]
+def net.Network.drop_marked_loop
+  {P : Type _} {F : Type _} (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (net.Dropped P) Unit) (self : net.Network P)
+  (notes : F) :
+  Result (net.setup.Config × (alloc.vec.Vec (net.Lane P)) × (heap.Ranked
+    Std.U128) × (alloc.vec.Vec (net.Hold P)) × (heap.Ranked Std.U128) ×
+    Std.Usize × Std.Usize × Time × Std.U64 × Std.U64 × Std.U64 ×
+    net.Counts × F × (alloc.vec.Vec (Option net.Head)))
+  := do
+  loop
+    (fun (self1, notes1) => net.Network.drop_marked_loop.body
+      coreopsfunctionFnMutFTupleDroppedTupleInst self1 notes1)
+    (self, notes)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::drop_marked]:
+    Source: 'core/src/net.rs' -/
+def net.Network.drop_marked
+  {P : Type _} {F : Type _} (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (net.Dropped P) Unit) (self : net.Network P)
+  (notes : F) :
+  Result ((net.Network P) × F)
+  := do
+  let (c, v, r, v1, r1, i, i1, t, i2, i3, i4, c1, notes1, back) ←
+    net.Network.drop_marked_loop coreopsfunctionFnMutFTupleDroppedTupleInst
+      self notes
+  ok
+    ({
+       config := c,
+       lanes := v,
+       firsts := r,
+       holds := v1,
+       edges := r1,
+       drops_due := back,
+       dropping := i,
+       «at» := i1,
+       now := t,
+       held := i2,
+       taken := i3,
+       delivered := i4,
+       drops := c1
+     }, notes1)
+
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::schedule]:
     Source: 'core/src/net.rs' -/
 def net.Network.schedule
@@ -3030,118 +3849,216 @@ def net.Network.schedule
     heap.push (net.Due.Insts.Fictionet_coreHeapBefore P) lane.rows
       lane.scheduled row
   let i ← lane.scheduled + 1#usize
-  let v1 := index_mut_back { lane with rows := v, scheduled := i }
-  ok { self with lanes := v1 }
+  let o ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option (net.Due
+      P))) v 0#usize
+  match o with
+  | none =>
+    let v1 := index_mut_back { lane with rows := v, scheduled := i }
+    ok { self with lanes := v1 }
+  | some first =>
+    let r ←
+      heap.Ranked.set core.marker.CopyU128 U128.Insts.Fictionet_coreHeapBefore
+        self.firsts target first.due
+    let v1 := index_mut_back { lane with rows := v, scheduled := i }
+    ok { self with lanes := v1, firsts := r }
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::release]: loop body 0:
+    Source: 'core/src/net.rs' -/
+@[rust_loop_body]
+def net.Network.release_loop.body
+  {P : Type _} (pair : Std.Usize) (extra : Std.U64) (target : Std.Usize)
+  (self : net.Network P) («at» : Std.Usize) :
+  Result (ControlFlow ((net.Network P) × Std.Usize) (net.setup.Config ×
+    (alloc.vec.Vec (net.Lane P)) × (heap.Ranked Std.U128) × (alloc.vec.Vec
+    (net.Hold P)) × (heap.Ranked Std.U128) × (alloc.vec.Vec (Option
+    net.Head)) × Std.Usize × Std.Usize × Time × Std.U64 × Std.U64 ×
+    Std.U64 × net.Counts))
+  := do
+  let h ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (net.Hold P))
+      self.holds pair
+  if «at» < h.len
+  then
+    let (h1, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (net.Hold
+        P)) self.holds pair
+    let (o, index_mut_back1) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
+        (net.Waiting P))) h1.rows «at»
+    let (o1, o2) := core.option.Option.take o
+    let self1 ←
+      match o1 with
+      | none =>
+        let v := index_mut_back1 o2
+        let v1 := index_mut_back { h1 with rows := v }
+        ok { self with holds := v1 }
+      | some waiting =>
+        do
+        let i ← net.later waiting.base self.now
+        let i1 ← lift (UScalar.cast .U128 extra)
+        let due ← i + i1
+        let v := index_mut_back1 o2
+        let v1 := index_mut_back { h1 with rows := v }
+        net.Network.schedule { self with holds := v1 } target
+          { packet := waiting.packet, ordinal := waiting.ordinal, due }
+    let at1 ← «at» + 1#usize
+    ok (cont (self1, at1))
+  else
+    ok (done (self.config, self.lanes, self.firsts, self.holds, self.edges,
+      self.drops_due, self.dropping, self.at, self.now, self.held, self.taken,
+      self.delivered, self.drops))
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::release]: loop 0:
+    Source: 'core/src/net.rs' -/
+@[rust_loop]
+def net.Network.release_loop
+  {P : Type _} (self : net.Network P) (pair : Std.Usize) (extra : Std.U64)
+  (target : Std.Usize) («at» : Std.Usize) :
+  Result (net.setup.Config × (alloc.vec.Vec (net.Lane P)) × (heap.Ranked
+    Std.U128) × (alloc.vec.Vec (net.Hold P)) × (heap.Ranked Std.U128) ×
+    (alloc.vec.Vec (Option net.Head)) × Std.Usize × Std.Usize × Time ×
+    Std.U64 × Std.U64 × Std.U64 × net.Counts)
+  := do
+  loop
+    (fun (self1, at1) => net.Network.release_loop.body pair extra target self1
+      at1)
+    (self, «at»)
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::release]:
+    Source: 'core/src/net.rs' -/
+def net.Network.release
+  {P : Type _} (self : net.Network P) (pair : Std.Usize) (extra : Std.U64) :
+  Result (net.Network P)
+  := do
+  let target ← net.setup.Config.target self.config pair
+  let (c, v, r, v1, r1, v2, i, i1, t, i2, i3, i4, c1) ←
+    net.Network.release_loop self pair extra target 0#usize
+  let (h, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (net.Hold
+      P)) v1 pair
+  let v3 := index_mut_back { h with len := 0#usize }
+  ok
+    {
+      config := c,
+      lanes := v,
+      firsts := r,
+      holds := v3,
+      edges := r1,
+      drops_due := v2,
+      dropping := i,
+      «at» := i1,
+      now := t,
+      held := i2,
+      taken := i3,
+      delivered := i4,
+      drops := c1
+    }
 
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::reconsider]:
     Source: 'core/src/net.rs' -/
 def net.Network.reconsider
-  {P : Type _} {F : Type _} (coreopsfunctionFnMutFTupleDroppedTupleInst :
-  core.ops.function.FnMut F (net.Dropped P) Unit) (self : net.Network P)
-  (waiting : net.Waiting P) (notes : F) :
-  Result ((Option (net.Waiting P)) × (net.Network P) × F)
+  {P : Type _} (self : net.Network P) (pair : Std.Usize) :
+  Result (net.Network P)
   := do
-  let c ←
-    net.setup.Config.condition self.config self.now waiting.source
-      waiting.target
-  match c with
-  | net.setup.Condition.Open extra =>
-    let (i, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.Usize)
-        self.pairs waiting.pair
-    let i1 ← i - 1#usize
-    let i2 ← net.later waiting.base self.now
-    let i3 ← lift (UScalar.cast .U128 extra)
-    let due ← i2 + i3
-    let v := index_mut_back i1
-    let self1 ←
-      net.Network.schedule { self with pairs := v } waiting.target
-        { packet := waiting.packet, ordinal := waiting.ordinal, due }
-    ok (none, self1, notes)
+  let phase ← net.setup.Config.phase self.config pair self.now
+  match phase.effect with
+  | net.setup.Condition.Open extra => net.Network.release self pair extra
   | net.setup.Condition.Drop =>
-    let (i, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.Usize)
-        self.pairs waiting.pair
-    let i1 ← i - 1#usize
-    let (l, index_mut_back1) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (net.Lane
-        P)) self.lanes waiting.target
-    let i2 ← l.held - 1#usize
-    let i3 ← self.held - 1#u64
-    let c1 ← net.Counts.count self.drops net.Reason.Condition
-    let (_, notes1) ←
-      coreopsfunctionFnMutFTupleDroppedTupleInst.call_mut notes
-        ({ packet := waiting.packet, reason := net.Reason.Condition } :
-        net.Dropped P)
-    let v := index_mut_back1 { l with held := i2 }
-    let v1 := index_mut_back i1
-    ok (none, { self with lanes := v, pairs := v1, held := i3, drops := c1 },
-      notes1)
-  | net.setup.Condition.Hold => ok (some waiting, self, notes)
+    let h ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (net.Hold P))
+        self.holds pair
+    let o ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option
+        (net.Waiting P))) h.rows 0#usize
+    match o with
+    | none => ok self
+    | some first =>
+      let v ←
+        heap.push net.Head.Insts.Fictionet_coreHeapBefore self.drops_due
+          self.dropping { ordinal := first.ordinal, pair }
+      let i ← self.dropping + 1#usize
+      ok { self with drops_due := v, dropping := i }
+  | net.setup.Condition.Hold =>
+    match phase.until with
+    | none => ok self
+    | some «until» =>
+      let i ← lift (UScalar.cast .U128 «until»)
+      let r ←
+        heap.Ranked.set core.marker.CopyU128
+          U128.Insts.Fictionet_coreHeapBefore self.edges pair i
+      ok { self with edges := r }
 
-/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::advance]: loop body 0:
+/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::settle]: loop body 0:
     Source: 'core/src/net.rs' -/
 @[rust_loop_body]
-def net.Network.advance_loop.body
-  {P : Type _} {F : Type _} (coreopsfunctionFnMutFTupleDroppedTupleInst :
-  core.ops.function.FnMut F (net.Dropped P) Unit) (self : net.Network P)
-  (notes : F) (read : Std.Usize) (kept : Std.Usize) :
-  Result (ControlFlow ((net.Network P) × F × Std.Usize × Std.Usize)
-    (net.setup.Config × (alloc.vec.Vec (net.Lane P)) × (alloc.vec.Vec (Option
-    (net.Waiting P))) × (alloc.vec.Vec Std.Usize) × Std.Usize × Time ×
-    Std.U64 × Std.U64 × Std.U64 × net.Counts × F × Std.Usize))
+def net.Network.settle_loop.body
+  {P : Type _} (now : Std.U128) (self : net.Network P) :
+  Result (ControlFlow (net.Network P) (net.setup.Config × (alloc.vec.Vec
+    (net.Lane P)) × (heap.Ranked Std.U128) × (alloc.vec.Vec (net.Hold P)) ×
+    (heap.Ranked Std.U128) × (alloc.vec.Vec (Option net.Head)) × Std.Usize ×
+    Std.Usize × Time × Std.U64 × Std.U64 × Std.U64 × net.Counts))
   := do
-  if read < self.holding
-  then
-    let (o, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-        (net.Waiting P))) self.waiting read
-    let (o1, o2) := core.option.Option.take o
-    let (self1, notes1, kept1) ←
-      match o1 with
-      | none =>
-        let v := index_mut_back o2
-        ok ({ self with waiting := v }, notes, kept)
-      | some waiting =>
-        do
-        let v := index_mut_back o2
-        let (o3, self2, notes2) ←
-          net.Network.reconsider coreopsfunctionFnMutFTupleDroppedTupleInst
-            { self with waiting := v } waiting notes
-        let (n, i) ←
-          match o3 with
-          | none => ok (self2, kept)
-          | some _ =>
-            do
-            let (_, index_mut_back1) ←
-              alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-                (Option (net.Waiting P))) self2.waiting kept
-            let kept2 ← kept + 1#usize
-            let v1 := index_mut_back1 o3
-            ok ({ self2 with waiting := v1 }, kept2)
-        ok (n, notes2, i)
-    let read1 ← read + 1#usize
-    ok (cont (self1, notes1, read1, kept1))
-  else
-    ok (done (self.config, self.lanes, self.waiting, self.pairs, self.at,
-      self.now, self.held, self.taken, self.delivered, self.drops, notes,
-      kept))
+  let o ←
+    heap.Ranked.least core.marker.CopyU128 U128.Insts.Fictionet_coreHeapBefore
+      self.edges
+  match o with
+  | none =>
+    ok (done (self.config, self.lanes, self.firsts, self.holds, self.edges,
+      self.drops_due, self.dropping, self.at, self.now, self.held, self.taken,
+      self.delivered, self.drops))
+  | some p =>
+    let (pair, edge) := p
+    if now < edge
+    then
+      ok (done (self.config, self.lanes, self.firsts, self.holds, self.edges,
+        self.drops_due, self.dropping, self.at, self.now, self.held,
+        self.taken, self.delivered, self.drops))
+    else
+      let r ←
+        heap.Ranked.clear core.marker.CopyU128
+          U128.Insts.Fictionet_coreHeapBefore self.edges pair
+      let self1 ← net.Network.reconsider { self with edges := r } pair
+      ok (cont self1)
 
-/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::advance]: loop 0:
+/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::settle]: loop 0:
     Source: 'core/src/net.rs' -/
 @[rust_loop]
-def net.Network.advance_loop
-  {P : Type _} {F : Type _} (coreopsfunctionFnMutFTupleDroppedTupleInst :
-  core.ops.function.FnMut F (net.Dropped P) Unit) (self : net.Network P)
-  (notes : F) (read : Std.Usize) (kept : Std.Usize) :
-  Result (net.setup.Config × (alloc.vec.Vec (net.Lane P)) × (alloc.vec.Vec
-    (Option (net.Waiting P))) × (alloc.vec.Vec Std.Usize) × Std.Usize × Time
-    × Std.U64 × Std.U64 × Std.U64 × net.Counts × F × Std.Usize)
+def net.Network.settle_loop
+  {P : Type _} (self : net.Network P) (now : Std.U128) :
+  Result (net.setup.Config × (alloc.vec.Vec (net.Lane P)) × (heap.Ranked
+    Std.U128) × (alloc.vec.Vec (net.Hold P)) × (heap.Ranked Std.U128) ×
+    (alloc.vec.Vec (Option net.Head)) × Std.Usize × Std.Usize × Time ×
+    Std.U64 × Std.U64 × Std.U64 × net.Counts)
   := do
   loop
-    (fun (self1, notes1, read1, kept1) => net.Network.advance_loop.body
-      coreopsfunctionFnMutFTupleDroppedTupleInst self1 notes1 read1 kept1)
-    (self, notes, read, kept)
+    (fun self1 => net.Network.settle_loop.body now self1)
+    self
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::settle]:
+    Source: 'core/src/net.rs' -/
+def net.Network.settle
+  {P : Type _} (self : net.Network P) : Result (net.Network P) := do
+  let i := self.now
+  let now ← lift (UScalar.cast .U128 i)
+  let (c, v, r, v1, r1, v2, i1, i2, t, i3, i4, i5, c1) ←
+    net.Network.settle_loop self now
+  ok
+    {
+      config := c,
+      lanes := v,
+      firsts := r,
+      holds := v1,
+      edges := r1,
+      drops_due := v2,
+      dropping := i1,
+      «at» := i2,
+      now := t,
+      held := i3,
+      taken := i4,
+      delivered := i5,
+      drops := c1
+    }
 
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::advance]:
     Source: 'core/src/net.rs' -/
@@ -3155,31 +4072,23 @@ def net.Network.advance
   let i1 ← if i < now
              then ok now
              else ok i
-  match self.edge with
-  | none => ok ({ self with now := i1 }, notes)
-  | some edge =>
-    if i1 < edge
-    then ok ({ self with now := i1 }, notes)
-    else
-      let (c, v, v1, v2, i2, t, i3, i4, i5, c1, notes1, kept) ←
-        net.Network.advance_loop coreopsfunctionFnMutFTupleDroppedTupleInst
-          { self with now := i1 } notes 0#usize 0#usize
-      let o ← net.setup.Config.edge c t
-      ok
-        ({
-           config := c,
-           lanes := v,
-           waiting := v1,
-           holding := kept,
-           pairs := v2,
-           edge := o,
-           «at» := i2,
-           now := t,
-           held := i3,
-           taken := i4,
-           delivered := i5,
-           drops := c1
-         }, notes1)
+  let self1 ← net.Network.settle { self with now := i1 }
+  net.Network.drop_marked coreopsfunctionFnMutFTupleDroppedTupleInst self1
+    notes
+
+/-- [fictionet_core::net::{fictionet_core::net::Network<P>}::room]:
+    Source: 'core/src/net.rs' -/
+def net.Network.room
+  {P : Type _} (self : net.Network P) (target : Std.Usize)
+  (far : net.setup.Link) (fate : net.Fate) :
+  Result net.Fate
+  := do
+  let l ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (net.Lane P))
+      self.lanes target
+  if far.holds <= l.held
+  then ok (net.Fate.Drop net.Reason.Full)
+  else ok fate
 
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::fate]:
     Source: 'core/src/net.rs' -/
@@ -3210,36 +4119,21 @@ def net.Network.fate
           let i3 ← i1 + i2
           let i4 ← lift (UScalar.cast .U128 far.delay)
           let base ← i3 + i4
-          let o4 ←
-            net.setup.Config.deciding self.config self.now source target
+          let o4 ← net.setup.Config.pair self.config source target
           match o4 with
-          | none =>
-            let l ←
-              alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-                (net.Lane P)) self.lanes target
-            if far.holds <= l.held
-            then ok (net.Fate.Drop net.Reason.Full)
-            else ok (net.Fate.Due target base)
-          | some rule =>
-            match rule.window.effect with
+          | none => net.Network.room self target far (net.Fate.Due target base)
+          | some pair =>
+            let phase ← net.setup.Config.phase self.config pair self.now
+            match phase.effect with
             | net.setup.Condition.Open extra =>
               let i5 ← lift (UScalar.cast .U128 extra)
               let i6 ← base + i5
-              let l ←
-                alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-                  (net.Lane P)) self.lanes target
-              if far.holds <= l.held
-              then ok (net.Fate.Drop net.Reason.Full)
-              else ok (net.Fate.Due target i6)
+              net.Network.room self target far (net.Fate.Due target i6)
             | net.setup.Condition.Drop =>
               ok (net.Fate.Drop net.Reason.Condition)
             | net.setup.Condition.Hold =>
-              let l ←
-                alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-                  (net.Lane P)) self.lanes target
-              if far.holds <= l.held
-              then ok (net.Fate.Drop net.Reason.Full)
-              else ok (net.Fate.Held target base rule.pair)
+              net.Network.room self target far (net.Fate.Held target base pair
+                phase.until)
 
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::deliver]:
     Source: 'core/src/net.rs' -/
@@ -3283,33 +4177,59 @@ def net.Network.deliver
             ok (none, { self with lanes := v1 })
           | some row =>
             let i2 ← lane.scheduled - 1#usize
-            let i3 ← lane.held - 1#usize
+            let i3 ← lane.held - 1#u64
+            let (v, first1) ←
+              if i2 = 0#usize
+              then let v1 := deref_mut_back s1
+                   ok (v1, none)
+              else
+                do
+                let v1 := deref_mut_back s1
+                let o2 ←
+                  alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+                    (Option (net.Due P))) v1 0#usize
+                let o3 ←
+                  match o2 with
+                  | none => ok none
+                  | some first2 => ok (some first2.due)
+                ok (v1, o3)
+            let r ←
+              match first1 with
+              | none =>
+                heap.Ranked.clear core.marker.CopyU128
+                  U128.Insts.Fictionet_coreHeapBefore self.firsts port
+              | some due =>
+                heap.Ranked.set core.marker.CopyU128
+                  U128.Insts.Fictionet_coreHeapBefore self.firsts port due
             let i4 ← self.held - 1#u64
             let i5 ← self.delivered + 1#u64
-            let v := deref_mut_back s1
             let v1 := index_mut_back { rows := v, scheduled := i2, held := i3 }
             ok (some row.packet,
-              { self with lanes := v1, held := i4, delivered := i5 })
+              { self with lanes := v1, firsts := r, held := i4, delivered := i5
+              })
 
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::wake]:
     Source: 'core/src/net.rs' -/
 def net.Network.wake
   {P : Type _} (self : net.Network P) : Result (Option Std.U128) := do
-  let s := alloc.vec.Vec.deref self.lanes
-  let best ←
-    table.fold_in
-      (net.Earliest.Insts.Fictionet_coreTableFoldLaneTupleOptionU128 P) s
-      { now := self.now } none
-  let s1 := alloc.vec.Vec.deref self.pairs
-  let s2 ← net.setup.Config.impl.rules self.config
   let o ←
-    table.fold_in net.Pending.Insts.Fictionet_coreTableFoldRuleTupleOptionTime
-      s2 { now := self.now, waiting := s1 } none
-  match o with
-  | none => ok best
-  | some boundary =>
-    let i ← lift (UScalar.cast .U128 boundary)
-    net.sooner best i
+    heap.Ranked.least core.marker.CopyU128 U128.Insts.Fictionet_coreHeapBefore
+      self.firsts
+  let due ←
+    match o with
+    | none => ok none
+    | some p =>
+      do
+      let (_, first) := p
+      let i ← net.later first self.now
+      ok (some i)
+  let o1 ←
+    heap.Ranked.least core.marker.CopyU128 U128.Insts.Fictionet_coreHeapBefore
+      self.edges
+  match o1 with
+  | none => ok due
+  | some p => let (_, edge) := p
+              net.sooner due edge
 
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::arrive]:
     Source: 'core/src/net.rs' -/
@@ -3334,41 +4254,52 @@ def net.Network.arrive
     let (l, index_mut_back) ←
       alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (net.Lane
         P)) self.lanes target
-    let i1 ← l.held + 1#usize
+    let i1 ← l.held + 1#u64
     let i2 ← self.held + 1#u64
     let v := index_mut_back { l with held := i1 }
     let self1 ←
       net.Network.schedule { self with lanes := v, held := i2, taken := i }
         target { packet, ordinal := self.taken, due }
     ok (self1, notes)
-  | net.Fate.Held target base pair =>
+  | net.Fate.Held target base pair «until» =>
     let (l, index_mut_back) ←
       alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (net.Lane
         P)) self.lanes target
-    let i1 ← l.held + 1#usize
+    let i1 ← l.held + 1#u64
     let i2 ← self.held + 1#u64
-    let (i3, index_mut_back1) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.Usize)
-        self.pairs pair
-    let i4 ← i3 + 1#usize
+    let (hold, index_mut_back1) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (net.Hold
+        P)) self.holds pair
     let v ←
-      heap.place self.waiting self.holding
-        ({ packet, ordinal := self.taken, source := self.at, target, base, pair
-         } : net.Waiting P)
-    let i5 ← self.holding + 1#usize
-    let v1 := index_mut_back { l with held := i1 }
-    let v2 := index_mut_back1 i4
-    ok
-      ({
-         self
-           with
-           lanes := v1,
-           waiting := v,
-           holding := i5,
-           pairs := v2,
-           held := i2,
-           taken := i
-       }, notes)
+      heap.place hold.rows hold.len ({ packet, ordinal := self.taken, base } :
+        net.Waiting P)
+    let i3 ← hold.len + 1#usize
+    if i3 = 1#usize
+    then
+      match «until» with
+      | none =>
+        let v1 := index_mut_back { l with held := i1 }
+        let v2 := index_mut_back1 { hold with rows := v, len := i3 }
+        ok ({ self with lanes := v1, holds := v2, held := i2, taken := i },
+          notes)
+      | some until1 =>
+        let i4 ← lift (UScalar.cast .U128 until1)
+        let r ←
+          heap.Ranked.set core.marker.CopyU128
+            U128.Insts.Fictionet_coreHeapBefore self.edges pair i4
+        let v1 := index_mut_back { l with held := i1 }
+        let v2 := index_mut_back1 { hold with rows := v, len := i3 }
+        ok
+          ({
+             self
+               with
+               lanes := v1, holds := v2, edges := r, held := i2, taken := i
+           }, notes)
+    else
+      let v1 := index_mut_back { l with held := i1 }
+      let v2 := index_mut_back1 { hold with rows := v, len := i3 }
+      ok ({ self with lanes := v1, holds := v2, held := i2, taken := i },
+        notes)
 
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::take]: loop body 0:
     Source: 'core/src/net.rs' -/
@@ -3379,27 +4310,28 @@ def net.Network.take_loop.body
   (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
   (net.Dropped P) Unit) (self : net.Network P) (inputs : I) (notes : F) :
   Result (ControlFlow ((net.Network P) × I × F) (net.setup.Config ×
-    (alloc.vec.Vec (net.Lane P)) × (alloc.vec.Vec (Option (net.Waiting P))) ×
-    Std.Usize × (alloc.vec.Vec Std.Usize) × (Option Time) × Std.Usize ×
-    Time × Std.U64 × Std.U64 × Std.U64 × net.Counts × I × F))
+    (alloc.vec.Vec (net.Lane P)) × (heap.Ranked Std.U128) × (alloc.vec.Vec
+    (net.Hold P)) × (heap.Ranked Std.U128) × (alloc.vec.Vec (Option
+    net.Head)) × Std.Usize × Std.Usize × Time × Std.U64 × Std.U64 ×
+    Std.U64 × net.Counts × I × F))
   := do
   if self.taken < core.num.U64.MAX
   then
     let (o, inputs1) ← SourceInst.next inputs
     match o with
     | none =>
-      ok (done (self.config, self.lanes, self.waiting, self.holding,
-        self.pairs, self.edge, self.at, self.now, self.held, self.taken,
-        self.delivered, self.drops, inputs1, notes))
+      ok (done (self.config, self.lanes, self.firsts, self.holds, self.edges,
+        self.drops_due, self.dropping, self.at, self.now, self.held,
+        self.taken, self.delivered, self.drops, inputs1, notes))
     | some packet =>
       let (self1, notes1) ←
         net.Network.arrive coreconvertAsRefPSliceU8Inst
           coreopsfunctionFnMutFTupleDroppedTupleInst self packet notes
       ok (cont (self1, inputs1, notes1))
   else
-    ok (done (self.config, self.lanes, self.waiting, self.holding, self.pairs,
-      self.edge, self.at, self.now, self.held, self.taken, self.delivered,
-      self.drops, inputs, notes))
+    ok (done (self.config, self.lanes, self.firsts, self.holds, self.edges,
+      self.drops_due, self.dropping, self.at, self.now, self.held, self.taken,
+      self.delivered, self.drops, inputs, notes))
 
 /-- [fictionet_core::net::{fictionet_core::net::Network<P>}::take]: loop 0:
     Source: 'core/src/net.rs' -/
@@ -3409,10 +4341,10 @@ def net.Network.take_loop
   core.convert.AsRef P (Slice Std.U8)) (SourceInst : Source I P)
   (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
   (net.Dropped P) Unit) (self : net.Network P) (inputs : I) (notes : F) :
-  Result (net.setup.Config × (alloc.vec.Vec (net.Lane P)) × (alloc.vec.Vec
-    (Option (net.Waiting P))) × Std.Usize × (alloc.vec.Vec Std.Usize) ×
-    (Option Time) × Std.Usize × Time × Std.U64 × Std.U64 × Std.U64 ×
-    net.Counts × I × F)
+  Result (net.setup.Config × (alloc.vec.Vec (net.Lane P)) × (heap.Ranked
+    Std.U128) × (alloc.vec.Vec (net.Hold P)) × (heap.Ranked Std.U128) ×
+    (alloc.vec.Vec (Option net.Head)) × Std.Usize × Std.Usize × Time ×
+    Std.U64 × Std.U64 × Std.U64 × net.Counts × I × F)
   := do
   loop
     (fun (self1, inputs1, notes1) => net.Network.take_loop.body
@@ -3429,17 +4361,18 @@ def net.Network.take
   (net.Dropped P) Unit) (self : net.Network P) (inputs : I) (notes : F) :
   Result ((net.Network P) × I × F)
   := do
-  let (c, v, v1, i, v2, o, i1, t, i2, i3, i4, c1, inputs1, notes1) ←
+  let (c, v, r, v1, r1, v2, i, i1, t, i2, i3, i4, c1, inputs1, notes1) ←
     net.Network.take_loop coreconvertAsRefPSliceU8Inst SourceInst
       coreopsfunctionFnMutFTupleDroppedTupleInst self inputs notes
   ok
     ({
        config := c,
        lanes := v,
-       waiting := v1,
-       holding := i,
-       pairs := v2,
-       edge := o,
+       firsts := r,
+       holds := v1,
+       edges := r1,
+       drops_due := v2,
+       dropping := i,
        «at» := i1,
        now := t,
        held := i2,
@@ -4689,6 +5622,18 @@ def stack.Stack.impl.upper
   Result U
   := do
   ok self.upper.machine
+
+/-- Trait declaration: [fictionet_core::table::Matches]
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+structure table.Matches (Self : Type _) (K : Type _) where
+  «matches» : Self → K → Result Bool
+
+/-- Trait declaration: [fictionet_core::table::Fold]
+    Source: 'core/src/table.rs' -/
+structure table.Fold (Self : Type _) (K : Type _) (V : Type _) (A : Type _)
+  where
+  row : Self → A → K → V → Result A
 
 /-- [fictionet_core::table::Table]
     Source: 'core/src/table.rs'
