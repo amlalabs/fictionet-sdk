@@ -22,9 +22,10 @@ ending, then the next fields' endings on no bytes; a part that has nothing
 to give refuses with `Cut`, unless the message has had no byte at all,
 which gives nothing.
 
-This file covers fields whose spans need no shifting (no `bytes` fields)
-and no counted lists. The facts a struct must give are one structure,
-`Shape`, which the struct's proof discharges field by field from the code
+A part gives spans counted from its own start; the record moves them by
+where the field starts (`shifted`), refusing `Long` when they do not fit a
+`usize`. This file covers every field but counted lists. The facts a
+struct must give are one structure, `Shape`, which the struct's proof discharges field by field from the code
 `layout!` writes. -/
 
 open Aeneas Aeneas.Std Result
@@ -70,8 +71,19 @@ structure Refusals (E : Type) where
   long : E
   spare : E
 
+/-- The refusals of a struct whose `From<Flaw>` turns a flaw `f` into `conv f`. -/
+def Refusals.of {E : Type} (conv : error.Flaw → E) : Refusals E :=
+  ⟨conv .Cut, conv .Short, conv .Long, conv .Spare⟩
+
+@[simp] theorem Refusals.of_cut {E : Type} (conv : error.Flaw → E) : (Refusals.of conv).cut = conv .Cut := rfl
+@[simp] theorem Refusals.of_short {E : Type} (conv : error.Flaw → E) :
+    (Refusals.of conv).short = conv .Short := rfl
+@[simp] theorem Refusals.of_long {E : Type} (conv : error.Flaw → E) : (Refusals.of conv).long = conv .Long := rfl
+@[simp] theorem Refusals.of_spare {E : Type} (conv : error.Flaw → E) :
+    (Refusals.of conv).spare = conv .Spare := rfl
+
 /-- The refusals of a struct whose error is `Flaw` itself. -/
-def Refusals.flaw : Refusals error.Flaw := ⟨.Cut, .Short, .Long, .Spare⟩
+def Refusals.flaw : Refusals error.Flaw := Refusals.of id
 
 @[simp] theorem Refusals.flaw_cut : Refusals.flaw.cut = .Cut := rfl
 @[simp] theorem Refusals.flaw_short : Refusals.flaw.short = .Short := rfl
@@ -95,6 +107,7 @@ structure Field (E S PT : Type) : Type 1 where
   rule : S → Option E
   role : Role
   length : α → Nat
+  shift : α → Nat → Option α
   get : PT → P
   put : PT → P → PT
 
@@ -108,17 +121,19 @@ variable (f : Field E S PT)
 abbrev parser : Parser f.P f.α f.LE := layoutParser f.L
 
 /-- What a field needs for the record theorem: its part's theorem, a part
-that gives one value and wants at least one byte, spans that need no
-shifting (no `bytes` fields yet), the conversions it is read through, and
+that gives one value and wants at least one byte, how its value's spans
+move with where the field starts, the conversions it is read through, and
 its place among the parts. A covered field's part is ended when its bytes
 run out: ending it on a full state keeps what it holds. -/
 structure Laws (r : Refusals E) : Prop where
   reads : f.parser.ReadsFrom f.start f.reads
   single : ∀ l v n rest, f.reads l ≠ .more v n rest
   opens : ∃ e, f.reads [] = .short e
-  shifted : ∀ v b, f.L.shifted v b = ok (.Ok v)
+  shifted : ∀ v (b : Usize), f.L.shifted v b =
+    ok (match f.shift v b.val with | some w => .Ok w | none => .Err .Long)
   into : ∀ e, Std.bind (f.L.coreconvertIntoInst.into e) f.fromPart.from = ok (f.into e)
   cut : f.fromFlaw.from .Cut = ok r.cut
+  long : f.fromFlaw.from .Long = ok r.long
   short : f.role.covered = true → f.fromFlaw.from .Short = ok r.short
   ends_full : f.role.covered = true → f.parser.EndsFull f.start
   get_put : ∀ pt p, f.get (f.put pt p) = p
@@ -138,6 +153,14 @@ def settle (r : Refusals E) (seen : S) (left : Nat) (v : f.α) : Except E (S × 
     | .closes => if left = 0 then .ok (f.set seen v, 0) else .error r.spare
     | _ => .ok (f.set seen v, left)
 
+/-- What the field gives the record for its part's value `v`, the field
+starting `pos` bytes into the message: the value's spans moved by `pos`
+(refused with `long` when they do not fit a `usize`), then settled. -/
+def got (r : Refusals E) (seen : S) (left pos : Nat) (v : f.α) : Except E (S × Nat) :=
+  match f.shift v pos with
+  | none => .error r.long
+  | some w => f.settle r seen left w
+
 end Field
 
 /-! ## What a record reads -/
@@ -149,14 +172,14 @@ def after (n : Nat) : Verdict F E → Verdict F E
   | .refuse e k => .refuse e (n + k)
   | .short e => .short e
 
-/-- What ending the input inside field `f` gives the record, when the part
-ends with `e`: a value is settled, then the fields after it end with no
-bytes (`rest`); a part with nothing refuses with `short` when its length
-has run out (`boundary`), else with `cut`, unless the message is untouched,
-which gives nothing. -/
+/-- What ending the input inside field `f`, which starts `pos` bytes in,
+gives the record, when the part ends with `e`: a value is placed and
+settled, then the fields after it end with no bytes (`rest`); a part with
+nothing refuses with `short` when its length has run out (`boundary`), else
+with `cut`, unless the message is untouched, which gives nothing. -/
 def endWith (f : Field E S PT) (r : Refusals E) (rest : S → Nat → Ending F E) (seen : S)
-    (left : Nat) (untouched boundary : Bool) : Ending f.α f.LE → Ending F E
-  | .value v => match f.settle r seen left v with
+    (left pos : Nat) (untouched boundary : Bool) : Ending f.α f.LE → Ending F E
+  | .value v => match f.got r seen left pos v with
     | .error e => .refuse e
     | .ok (s, k) => rest s k
   | .refuse e => .refuse (f.into e)
@@ -165,50 +188,57 @@ def endWith (f : Field E S PT) (r : Refusals E) (rest : S → Nat → Ending F E
     else if boundary then .refuse r.short else .refuse r.cut
 
 /-- What ending the input gives once the fields `fs` are left, none of them
-started, `left` bytes left of a length. -/
-def endRest (value : S → F) (r : Refusals E) : List (Field E S PT) → S → Nat → Ending F E
-  | [], seen, _ => .value (value seen)
-  | f :: fs, seen, left => match f.reads [] with
-    | .short e => endWith f r (endRest value r fs) seen left false (f.role.covered && decide (left = 0)) e
+started, `left` bytes left of a length, the next field `pos` bytes in. -/
+def endRest (value : S → F) (r : Refusals E) : List (Field E S PT) → S → Nat → Nat → Ending F E
+  | [], seen, _, _ => .value (value seen)
+  | f :: fs, seen, left, pos => match f.reads [] with
+    | .short e => endWith f r (fun s k => endRest value r fs s k pos) seen left pos false
+        (f.role.covered && decide (left = 0)) e
     | _ => .refuse r.cut
 
-/-- Field `f`'s value `v`, `n` bytes in, `left` bytes left of a length:
+/-- Field `f`'s value `v`, the field starting `pos` bytes into the message
+and its part taking `n` bytes, `left` bytes left of a length: placed and
 settled, then the fields after it (`rest`) on the bytes after it. -/
 def thenRest (f : Field E S PT) (r : Refusals E) (rest : S → Nat → Bytes → Verdict F E)
-    (seen : S) (left : Nat) (v : f.α) (n : Nat) (l : Bytes) : Verdict F E :=
-  match f.settle r seen left v with
+    (seen : S) (left pos : Nat) (v : f.α) (n : Nat) (l : Bytes) : Verdict F E :=
+  match f.got r seen left pos v with
   | .error e => .refuse e n
   | .ok (s, k) => after n (rest s k (l.drop n))
 
-/-- What the fields `fs` read from `l`, given the fields read so far and
-`left` bytes left of a length: each field's part on the bytes the fields
-before it left. A covered field's part is given only the bytes left, and is
-ended where they end. `first` says the first field of the struct is among
-them. -/
+/-- What the fields `fs` read from `l`, given the fields read so far,
+`left` bytes left of a length, and the first of them starting `pos` bytes
+into the message: each field's part on the bytes the fields before it left.
+A covered field's part is given only the bytes left, and is ended where they
+end. `first` says the first field of the struct is among them. -/
 def readFields (value : S → F) (r : Refusals E) :
-    List (Field E S PT) → S → Bool → Nat → Bytes → Verdict F E
-  | [], seen, _, _, _ => .last (value seen) 0
-  | f :: fs, seen, first, left, l =>
+    List (Field E S PT) → S → Bool → Nat → Nat → Bytes → Verdict F E
+  | [], seen, _, _, _, _ => .last (value seen) 0
+  | f :: fs, seen, first, left, pos, l =>
     if f.role.covered then
       match f.reads (l.take left) with
-      | .last v n => thenRest f r (fun s k => readFields value r fs s false k) seen (left - n) v n l
+      | .last v n =>
+        thenRest f r (fun s k => readFields value r fs s false k (pos + n)) seen (left - n) pos v n l
       | .refuse e n => .refuse (f.into e) n
       | .short e =>
         if left ≤ l.length then
           match e with
-          | .value v => thenRest f r (fun s k => readFields value r fs s false k) seen 0 v left l
+          | .value v =>
+            thenRest f r (fun s k => readFields value r fs s false k (pos + left)) seen 0 pos v left l
           | .refuse x => .refuse (f.into x) left
           | .refuseAfter x => .refuse (f.into x) left
           | .nothing => .refuse r.short left
         else
-          .short (endWith f r (endRest value r fs) seen (left - l.length) (first && l.isEmpty)
-            false e)
+          .short (endWith f r (fun s k => endRest value r fs s k (pos + l.length)) seen
+            (left - l.length) pos (first && l.isEmpty) false e)
       | .more _ _ _ => .refuse r.cut 0
     else
       match f.reads l with
-      | .last v n => thenRest f r (fun s k => readFields value r fs s false k) seen left v n l
+      | .last v n =>
+        thenRest f r (fun s k => readFields value r fs s false k (pos + n)) seen left pos v n l
       | .refuse e n => .refuse (f.into e) n
-      | .short e => .short (endWith f r (endRest value r fs) seen left (first && l.isEmpty) false e)
+      | .short e =>
+        .short (endWith f r (fun s k => endRest value r fs s k (pos + l.length)) seen left pos
+          (first && l.isEmpty) false e)
       | .more _ _ _ => .refuse r.cut 0
 
 /-- A record counts the bytes it has taken in a `usize`: the byte past
@@ -220,16 +250,17 @@ def capped (lim : Nat) (long : E) (l : Bytes) : Verdict F E → Verdict F E
   | .more v n rest => .more v n rest
 
 /-- What a record with fields `fs` reads: the fields one after another,
-from no field read (`seen0`) and no length, refusing with `long` past
-`usize::MAX` bytes. -/
+from no field read (`seen0`) and no length, the first field at the start,
+refusing with `long` past `usize::MAX` bytes. -/
 def recordReads (value : S → F) (r : Refusals E) (fs : List (Field E S PT)) (seen0 : S)
     (l : Bytes) : Verdict F E :=
-  capped Usize.max r.long l (readFields value r fs seen0 true 0 l)
+  capped Usize.max r.long l (readFields value r fs seen0 true 0 0 l)
 
 /-! ### Fields no length touches
 
-A struct whose fields are all `plain` reads as the record theorem first
-said it: each field's rule, then the next field on the bytes after it. -/
+A struct whose fields are all `plain`, with values that no place moves,
+reads as the record theorem first said it: each field's rule, then the next
+field on the bytes after it. -/
 
 theorem Field.settle_plain (f : Field E S PT) (r : Refusals E) (seen : S) (left : Nat) (v : f.α)
     (h : f.role = .plain) :
@@ -239,27 +270,36 @@ theorem Field.settle_plain (f : Field E S PT) (r : Refusals E) (seen : S) (left 
   unfold Field.settle
   rw [h]
 
-theorem readFields_nil (value : S → F) (r : Refusals E) (seen : S) (first : Bool) (left : Nat)
-    (l : Bytes) : readFields value r ([] : List (Field E S PT)) seen first left l =
+theorem readFields_nil (value : S → F) (r : Refusals E) (seen : S) (first : Bool)
+    (left pos : Nat) (l : Bytes) : readFields value r ([] : List (Field E S PT)) seen first left pos l =
       .last (value seen) 0 := rfl
 
 theorem readFields_plain (value : S → F) (r : Refusals E) (f : Field E S PT)
-    (fs : List (Field E S PT)) (seen : S) (first : Bool) (left : Nat) (l : Bytes)
-    (h : f.role = .plain) :
-    readFields value r (f :: fs) seen first left l = match f.reads l with
+    (fs : List (Field E S PT)) (seen : S) (first : Bool) (left pos : Nat) (l : Bytes)
+    (h : f.role = .plain) (hs : ∀ v p, f.shift v p = some v) :
+    readFields value r (f :: fs) seen first left pos l = match f.reads l with
       | .last v n => match f.rule (f.set seen v) with
         | some e => .refuse e n
-        | none => after n (readFields value r fs (f.set seen v) false left (l.drop n))
+        | none => after n (readFields value r fs (f.set seen v) false left (pos + n) (l.drop n))
       | .refuse e n => .refuse (f.into e) n
-      | .short e => .short (endWith f r (endRest value r fs) seen left (first && l.isEmpty) false e)
+      | .short e => .short (endWith f r (fun s k => endRest value r fs s k (pos + l.length)) seen
+          left pos (first && l.isEmpty) false e)
       | .more _ _ _ => .refuse r.cut 0 := by
   have hc : f.role.covered = false := by rw [h]; rfl
   simp only [readFields, hc, Bool.false_eq_true, ↓reduceIte]
   cases f.reads l with
   | last v n =>
-    simp only [thenRest, Field.settle_plain f r seen left v h]
+    simp only [thenRest, Field.got, hs, Field.settle_plain f r seen left v h]
     cases f.rule (f.set seen v) <;> rfl
   | _ => rfl
+
+theorem Field.got_plain (f : Field E S PT) (r : Refusals E) (seen : S) (left pos : Nat) (v : f.α)
+    (h : f.role = .plain) (hs : ∀ v p, f.shift v p = some v) :
+    f.got r seen left pos v = match f.rule (f.set seen v) with
+      | some e => .error e
+      | none => .ok (f.set seen v, left) := by
+  simp only [Field.got, hs]
+  exact Field.settle_plain f r seen left v h
 
 /-! ## The translated record -/
 
@@ -398,6 +438,14 @@ theorem sat_sub_spend (f : Field E S PT) (left : Usize) (n : Usize) :
 
 /-! ## A field's part through `take` and `field` -/
 
+/-- What `field` gives for the part's value `v`, the field starting `base`
+bytes in: the value with its spans moved, or `long` when they do not fit. -/
+def fieldOut (f : Field E S PT) (r : Refusals E) (v : f.α) (base : Usize) (p : f.P) :
+    Result (core.result.Result (Option f.α) E × f.P) :=
+  match f.shift v base.val with
+  | some w => ok (.Ok (some w), p)
+  | none => ok (.Err r.long, p)
+
 section Take
 
 variable (f : Field E S PT) {r : Refusals E} (hf : f.Laws r)
@@ -421,9 +469,10 @@ include hf in
 theorem field_next_last (p p' : f.P) (v : f.α) (untouched : Bool) (base : Usize)
     (h : f.parser.next p = ok (some (.Ok (.Last v)), p')) :
     layout.field f.L f.fromPart f.fromFlaw p false false untouched base =
-      ok (.Ok (some v), p') := by
+      fieldOut f r v base p' := by
   simp only [Field.parser, layoutParser] at h
-  simp [layout.field, layout.take, h, hf.shifted]
+  simp only [layout.field, layout.take, h, hf.shifted, fieldOut]
+  rcases hsh : f.shift v base.val with _ | w <;> simp [hsh, hf.long]
 
 include hf in
 theorem field_next_err (p p' : f.P) (x : f.LE) (untouched : Bool) (base : Usize)
@@ -448,9 +497,11 @@ theorem field_stop_last (p p1 p2 : f.P) (v : f.α) (ending boundary untouched : 
     (hc : (ending || boundary) = true) (hs : f.parser.stop p = ok (.Ok (), p1))
     (h : f.parser.next p1 = ok (some (.Ok (.Last v)), p2)) :
     layout.field f.L f.fromPart f.fromFlaw p ending boundary untouched base =
-      ok (.Ok (some v), p2) := by
+      fieldOut f r v base p2 := by
   simp only [Field.parser, layoutParser] at hs h
-  simp [layout.field, layout.take, hc, hs, h, hf.shifted]
+  unfold fieldOut
+  rcases hsh : f.shift v base.val with _ | w <;>
+    simp [layout.field, layout.take, hc, hs, h, hf.shifted, hsh, hf.long]
 
 include hf in
 theorem field_stop_next_err (p p1 p2 : f.P) (x : f.LE) (ending boundary untouched : Bool)
@@ -608,6 +659,28 @@ theorem settleAt_err (ending : Bool) (p : f.P) (e : E)
     settleAt f r R ending = ok (.Err e, { R with parts := f.put R.parts p }) := by
   simp [settleAt, h]
 
+/-- `settleAt`, once `field` gives the part's value `v` placed `R.base`
+bytes in: the value is placed and settled as `Field.got` says. -/
+theorem settleAt_out (ending : Bool) (p : f.P) (v : f.α)
+    (h : layout.field f.L f.fromPart f.fromFlaw (f.get R.parts) ending (f.role.boundary R.left)
+      ((R.used = 0#usize) && (R.at = 0#usize)) R.base = fieldOut f r v R.base p) :
+    (∀ e, f.got r R.seen R.left.val R.base.val v = .error e →
+      ∃ R1, settleAt f r R ending = ok (.Err e, R1)) ∧
+    (∀ s k, f.got r R.seen R.left.val R.base.val v = .ok (s, k) →
+      settleAt f r R ending = ok (.Ok true, moved f R p s k)) := by
+  unfold fieldOut at h
+  unfold Field.got
+  cases hsh : f.shift v R.base.val with
+  | none =>
+    simp only [hsh] at h
+    refine ⟨fun e he => ?_, fun s k he => by cases he⟩
+    cases he
+    exact ⟨_, settleAt_err f R ending p _ h⟩
+  | some w =>
+    simp only [hsh] at h
+    have hs := settleAt_some (r := r) f R ending p w h
+    exact ⟨fun e he => ⟨_, by simp only at he; rw [hs, he]⟩, fun s k he => by simp only at he; rw [hs, he]⟩
+
 variable (hf : f.Laws r)
 include hf
 
@@ -657,6 +730,14 @@ theorem Field.settle_le (f : Field E S PT) (r : Refusals E) (seen : S) (left : N
       · cases h
     · cases h; exact hl
 
+theorem Field.got_le (f : Field E S PT) (r : Refusals E) (seen : S) (left pos : Nat) (v : f.α)
+    (s : S) (k : Nat) (hl : left ≤ Usize.max) (h : f.got r seen left pos v = .ok (s, k)) :
+    k ≤ Usize.max := by
+  unfold Field.got at h
+  split at h
+  · cases h
+  · exact Field.settle_le f r seen left _ s k hl h
+
 /-! ## The record under a struct's shape -/
 
 section Machine
@@ -673,6 +754,7 @@ structure Open (fs : List (Field E S PT)) (R : layout.Record F E S PT) (i : Nat)
   out : R.out = none
   fresh : ∀ (j : Nat) (g : Field E S PT), fs[j]? = some g → i < j → g.get R.parts = g.start
   part : f.parser.feed f.start pre = (f.get R.parts, [])
+  base : R.base.val + pre.length = R.used.val
 
 theorem lt_of_get {fs : List (Field E S PT)} {i : Nat} {f : Field E S PT} (h : fs[i]? = some f) :
     i < fs.length := by
@@ -782,22 +864,21 @@ theorem Shape.settle_waits (R : layout.Record F E S PT) (i : Nat) (f : Field E S
 
 /-! ### A field's value settled -/
 
-/-- Field `i`'s part gives `v`, and settling it refuses. -/
+/-- Field `i`'s part gives `v`, and placing or settling it refuses. -/
 theorem Shape.settle_some_err (R : layout.Record F E S PT) (i : Nat) (f : Field E S PT)
     (pre : Bytes) (ho : Open fs R i f pre) (ending : Bool) (p : f.P) (v : f.α) (e : E)
     (hfield : layout.field f.L f.fromPart f.fromFlaw (f.get R.parts) ending
       (f.role.boundary R.left) ((R.used = 0#usize) && (R.at = 0#usize)) R.base =
-      ok (.Ok (some v), p))
-    (hs : f.settle r R.seen R.left.val v = .error e) :
-    layout.Record.settle W.FieldsInst R ending =
-      ok (.Err e, { R with seen := f.set R.seen v, parts := f.put R.parts p }) := by
+      fieldOut f r v R.base p)
+    (hs : f.got r R.seen R.left.val R.base.val v = .error e) :
+    ∃ R1, layout.Record.settle W.FieldsInst R ending = ok (.Err e, R1) := by
   obtain ⟨d, hd, hdv⟩ := h.done
   have hi := lt_of_get ho.get
   have ha := ho.at_eq
-  have hsf : W.FieldsInst.settle_field R ending =
-      ok (.Err e, { R with seen := f.set R.seen v, parts := f.put R.parts p }) := by
-    rw [h.settle i f ho.get R ending ho.at_eq, settleAt_some f R ending p v hfield, hs]
-  exact settle_refused _ R _ ending d e hd (by omega) (loop_refused _ d R _ ending e (by omega) hsf)
+  obtain ⟨R1, hR1⟩ := (settleAt_out f R ending p v hfield).1 e hs
+  have hsf : W.FieldsInst.settle_field R ending = ok (.Err e, R1) := by
+    rw [h.settle i f ho.get R ending ho.at_eq, hR1]
+  exact ⟨R1, settle_refused _ R _ ending d e hd (by omega) (loop_refused _ d R _ ending e (by omega) hsf)⟩
 
 /-- The last field's part gives `v`, and it settles: the record gives the
 struct. -/
@@ -805,8 +886,8 @@ theorem Shape.settle_some_last (R : layout.Record F E S PT) (i : Nat) (f : Field
     (pre : Bytes) (ho : Open fs R i f pre) (ending : Bool) (p : f.P) (v : f.α) (s : S) (k : Nat)
     (hfield : layout.field f.L f.fromPart f.fromFlaw (f.get R.parts) ending
       (f.role.boundary R.left) ((R.used = 0#usize) && (R.at = 0#usize)) R.base =
-      ok (.Ok (some v), p))
-    (hs : f.settle r R.seen R.left.val v = .ok (s, k)) (hl : i + 1 = fs.length) :
+      fieldOut f r v R.base p)
+    (hs : f.got r R.seen R.left.val R.base.val v = .ok (s, k)) (hl : i + 1 = fs.length) :
     layout.Record.settle W.FieldsInst R ending =
       ok (.Ok (), { moved f R p s k with out := some (.Ok (.Last (value s))) }) := by
   obtain ⟨d, hd, hdv⟩ := h.done
@@ -814,7 +895,7 @@ theorem Shape.settle_some_last (R : layout.Record F E S PT) (i : Nat) (f : Field
   have ha := ho.at_eq
   have hmax := h.len_le
   have hsf : W.FieldsInst.settle_field R ending = ok (.Ok true, moved f R p s k) := by
-    rw [h.settle i f ho.get R ending ho.at_eq, settleAt_some f R ending p v hfield, hs]
+    rw [h.settle i f ho.get R ending ho.at_eq, (settleAt_out f R ending p v hfield).2 s k hs]
   have hm := moved_at f R p s k (by omega)
   apply settle_given _ R (moved f R p s k) ending d _ hd (by omega)
   · rw [loop_moved _ d R _ ending true (by omega) hsf, loop_done _ d _ ending true _ (by omega)]
@@ -822,14 +903,14 @@ theorem Shape.settle_some_last (R : layout.Record F E S PT) (i : Nat) (f : Field
   · exact h.value _
 
 /-- A field before the last gives `v`, and it settles: settling goes on
-from the next field, which starts afresh, with the fields read so far and
-the bytes left that `Field.settle` gives. -/
+from the next field, which starts afresh where the bytes read so far end,
+with the fields read so far and the bytes left that `Field.got` gives. -/
 theorem Shape.settle_some_next (R : layout.Record F E S PT) (i : Nat) (f : Field E S PT)
     (pre : Bytes) (ho : Open fs R i f pre) (ending : Bool) (p : f.P) (v : f.α) (s : S) (k : Nat)
     (hfield : layout.field f.L f.fromPart f.fromFlaw (f.get R.parts) ending
       (f.role.boundary R.left) ((R.used = 0#usize) && (R.at = 0#usize)) R.base =
-      ok (.Ok (some v), p))
-    (hs : f.settle r R.seen R.left.val v = .ok (s, k)) (g : Field E S PT)
+      fieldOut f r v R.base p)
+    (hs : f.got r R.seen R.left.val R.base.val v = .ok (s, k)) (g : Field E S PT)
     (hg : fs[i + 1]? = some g) :
     layout.Record.settle W.FieldsInst R ending = layout.Record.settle W.FieldsInst (moved f R p s k) ending ∧
       Open fs (moved f R p s k) (i + 1) g [] ∧ (moved f R p s k).left.val = k := by
@@ -838,13 +919,13 @@ theorem Shape.settle_some_next (R : layout.Record F E S PT) (i : Nat) (f : Field
   have ha := ho.at_eq
   have hmax := h.len_le
   have hsf : W.FieldsInst.settle_field R ending = ok (.Ok true, moved f R p s k) := by
-    rw [h.settle i f ho.get R ending ho.at_eq, settleAt_some f R ending p v hfield, hs]
+    rw [h.settle i f ho.get R ending ho.at_eq, (settleAt_out f R ending p v hfield).2 s k hs]
   have hm := moved_at f R p s k (by omega)
-  have hk := Field.settle_le f r R.seen R.left.val v s k (by scalar_tac) hs
+  have hk := Field.got_le f r R.seen R.left.val R.base.val v s k (by scalar_tac) hs
   have hstart : g.get (moved f R p s k).parts = g.start :=
     h.fresh_put R i f pre ho p (i + 1) g hg (by omega)
   refine ⟨settle_moved _ R _ ending d hd (by omega) (by omega) hsf, ⟨hg, hm.trans (by rw [ha]),
-    ho.out, fun j g' hg' hij => h.fresh_put R i f pre ho p j g' hg' (by omega), ?_⟩,
+    ho.out, fun j g' hg' hij => h.fresh_put R i f pre ho p j g' hg' (by omega), ?_, by simp⟩,
     usize_of_val k hk⟩
   rw [hstart]; simp [Parser.feed, CodecInputProofs.feed]
 
@@ -924,7 +1005,7 @@ theorem Shape.field_full_last (R : layout.Record F E S PT) (i : Nat) (f : Field 
     (pre : Bytes) (ho : Open fs R i f pre) (hw : f.parser.full (f.get R.parts) = true)
     (p : f.P) (v : f.α) (hn : f.parser.next (f.get R.parts) = ok (some (.Ok (.Last v)), p)) :
     layout.field f.L f.fromPart f.fromFlaw (f.get R.parts) false (f.role.boundary R.left)
-      ((R.used = 0#usize) && (R.at = 0#usize)) R.base = ok (.Ok (some v), p) := by
+      ((R.used = 0#usize) && (R.at = 0#usize)) R.base = fieldOut f r v R.base p := by
   have hf := h.fields i f ho.get
   cases hb : f.role.boundary R.left with
   | false => exact field_next_last f hf _ _ v _ _ hn
@@ -948,9 +1029,9 @@ theorem Shape.field_full_err (R : layout.Record F E S PT) (i : Nat) (f : Field E
 
 /-- What `field` gives a covered part whose bytes have run out before it
 filled: the part is ended there, and has nothing to give means `short`. -/
-def BoundaryGives (f : Field E S PT) (r : Refusals E)
+def BoundaryGives (f : Field E S PT) (r : Refusals E) (base : Usize)
     (out : Result (core.result.Result (Option f.α) E × f.P)) : Ending f.α f.LE → Prop
-  | .value v => ∃ p, out = ok (.Ok (some v), p)
+  | .value v => ∃ p, out = fieldOut f r v base p
   | .refuse x => ∃ p, out = ok (.Err (f.into x), p)
   | .refuseAfter x => ∃ p, out = ok (.Err (f.into x), p)
   | .nothing => ∃ p, out = ok (.Err r.short, p)
@@ -958,7 +1039,7 @@ def BoundaryGives (f : Field E S PT) (r : Refusals E)
 theorem Shape.field_boundary (R : layout.Record F E S PT) (i : Nat) (f : Field E S PT)
     (pre : Bytes) (ho : Open fs R i f pre) (hb : f.role.boundary R.left = true) (e : Ending f.α f.LE)
     (he : f.parser.Ends (f.get R.parts) e) (untouched : Bool) :
-    BoundaryGives f r (layout.field f.L f.fromPart f.fromFlaw (f.get R.parts) false (f.role.boundary R.left)
+    BoundaryGives f r R.base (layout.field f.L f.fromPart f.fromFlaw (f.get R.parts) false (f.role.boundary R.left)
       untouched R.base) e := by
   have hf := h.fields i f ho.get
   have hc := (Role.covered_of_boundary _ _ hb).1
@@ -1010,11 +1091,13 @@ theorem Shape.settle_inv (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
   -- The part gives a value through `field`.
   have value : ∀ (v : f.α) (p : f.P),
       layout.field f.L f.fromPart f.fromFlaw (f.get R.parts) false (f.role.boundary R.left)
-        ((R.used = 0#usize) && (R.at = 0#usize)) R.base = ok (.Ok (some v), p) →
+        ((R.used = 0#usize) && (R.at = 0#usize)) R.base = fieldOut f r v R.base p →
       ∃ R', Settles W.FieldsInst d R R' ∧ Inv fs R' := by
     intro v p hfield
-    cases hs : f.settle r R.seen R.left.val v with
-    | error e => exact refused e _ (h.settle_some_err R i f pre ho false p v e hfield hs)
+    cases hs : f.got r R.seen R.left.val R.base.val v with
+    | error e =>
+      obtain ⟨R1, hR1⟩ := h.settle_some_err R i f pre ho false p v e hfield hs
+      exact refused e R1 hR1
     | ok sk =>
       obtain ⟨s, k⟩ := sk
       by_cases hl : i + 1 = fs.length
@@ -1163,10 +1246,13 @@ theorem Shape.byte_long (R : layout.Record F E S PT) (i : Nat) (f : Field E S PT
 
 /-- A byte into the field's part keeps the record reading the field. -/
 theorem Shape.open_byte (R : layout.Record F E S PT) (i : Nat) (f : Field E S PT) (pre : Bytes)
-    (ho : Open fs R i f pre) (hw : f.parser.full (f.get R.parts) = false) (b : U8) (m left : Usize) :
+    (ho : Open fs R i f pre) (hw : f.parser.full (f.get R.parts) = false) (b : U8) (m left : Usize)
+    (hm : m.val = R.used.val + 1) :
     Open fs { R with parts := f.put R.parts (f.parser.byte (f.get R.parts) b), used := m, left := left } i f (pre ++ [b]) := by
   have hlaws := h.fields i f ho.get
-  refine ⟨ho.get, ho.at_eq, ho.out, h.fresh_put R i f pre ho _, ?_⟩
+  refine ⟨ho.get, ho.at_eq, ho.out, h.fresh_put R i f pre ho _, ?_, ?_⟩
+  swap
+  · have := ho.base; simp only [List.length_append, List.length_cons, List.length_nil] at this ⊢; omega
   simp only [hlaws.get_put]
   rw [Parser.feed_append_eq _ pre [b] ho.part]
   simp [Parser.feed, CodecInputProofs.feed, hw]
@@ -1238,7 +1324,7 @@ theorem Shape.feed_field (d : Usize) (hd : W.FieldsInst.DONE = ok d) (l : Bytes)
       simp
     · have hu' : R.used.val < Usize.max := by scalar_tac
       obtain ⟨m, hmv, hstep⟩ := h.byte_step R i f pre ho hw b d hd hu'
-      have hob := h.open_byte R i f pre ho hw b m (spend f R.left 1)
+      have hob := h.open_byte R i f pre ho hw b m (spend f R.left 1) hmv
       by_cases hl : l = []
       · subst hl
         simp only [Parser.feed, CodecInputProofs.feed, Prod.mk.injEq] at hp'
@@ -1376,7 +1462,7 @@ theorem Shape.start_open (R0 : layout.Record F E S PT)
     cases fs with
     | nil => exact absurd rfl h.nonempty
     | cons f _ => exact ⟨f, rfl⟩
-  refine ⟨f, ⟨hf, by simp, rfl, fun j g hg _ => hstart j g hg, ?_⟩, ?_,
+  refine ⟨f, ⟨hf, by simp, rfl, fun j g hg _ => hstart j g hg, ?_, by simp⟩, ?_,
     Role.boundary_not_covered _ _ (h.first_plain f hf), by simp, by simp, rfl⟩
   · rw [hstart 0 f hf]; simp [Parser.feed, CodecInputProofs.feed]
   · simp only
@@ -1410,9 +1496,9 @@ theorem Shape.byte_inv (d : Usize) (hd : W.FieldsInst.DONE = ok d) (R : layout.R
   · by_cases hu : R.used.val = Usize.max
     · refine ⟨_, h.byte_long R i f pre ho hw b d hd hu, Or.inr ⟨by simp [hdv], ?_⟩⟩
       intro v; simp
-    · obtain ⟨m, _, hstep⟩ := h.byte_step R i f pre ho hw b d hd (by scalar_tac)
+    · obtain ⟨m, hmv, hstep⟩ := h.byte_step R i f pre ho hw b d hd (by scalar_tac)
       obtain ⟨R', hs, hinv⟩ :=
-        h.settle_inv d hd i _ f _ (h.open_byte R i f pre ho hw b m (spend f R.left 1))
+        h.settle_inv d hd i _ f _ (h.open_byte R i f pre ho hw b m (spend f R.left 1) hmv)
       exact ⟨R', hstep R' hs, hinv⟩
   · refine ⟨R, ?_, Or.inr ⟨hat, hout⟩⟩
     show layout.Record.Insts.Fictionet_codecParseBytewise.byte W.FieldsInst R b = ok R
@@ -1572,7 +1658,8 @@ theorem Shape.loop_end (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     (hfresh : ∀ (j : Nat) (g : Field E S PT), fs[j]? = some g → i < j → g.get R.parts = g.start)
     (he : f.parser.Ends (f.get R.parts) e)
     (hun : ((R.used = 0#usize) && (R.at = 0#usize)) = true → f.get R.parts = f.start ∧ i = 0) :
-    LoopEnds W fs value d R (endWith f r (endRest value r (fs.drop (i + 1))) R.seen R.left.val
+    LoopEnds W fs value d R (endWith f r (fun s k => endRest value r (fs.drop (i + 1)) s k R.used.val)
+      R.seen R.left.val R.base.val
       ((R.used = 0#usize) && (R.at = 0#usize)) (f.role.boundary R.left) e) := by
   obtain ⟨d', hd', hdv⟩ := h.done
   rw [hd, Result.ok.injEq] at hd'
@@ -1608,7 +1695,8 @@ theorem Shape.loop_end (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
           (f.role.boundary R.left) ((R.used = 0#usize) && (R.at = 0#usize)) R.base =
           ok (.Ok none, p2) := by
         rw [hfield, ite_eq_left hu]
-      have hend : endWith f r (endRest value r (fs.drop (0 + 1))) R.seen R.left.val
+      have hend : endWith f r (fun s k => endRest value r (fs.drop (0 + 1)) s k R.used.val) R.seen
+          R.left.val R.base.val
           ((R.used = 0#usize) && (R.at = 0#usize)) (f.role.boundary R.left) .nothing = .nothing := by
         simp only [endWith]; rw [ite_eq_left hu]
       rw [hend]
@@ -1649,7 +1737,8 @@ theorem Shape.loop_end (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
             (f.role.boundary R.left) ((R.used = 0#usize) && (R.at = 0#usize)) R.base =
             ok (.Err r.short, p2) := by
           rw [hfield, ite_eq_right hu, ite_eq_left hb]
-        have hex : endWith f r (endRest value r (fs.drop (i + 1))) R.seen R.left.val
+        have hex : endWith f r (fun s k => endRest value r (fs.drop (i + 1)) s k R.used.val) R.seen
+            R.left.val R.base.val
             ((R.used = 0#usize) && (R.at = 0#usize)) (f.role.boundary R.left) .nothing =
             .refuse r.short := by
           simp only [endWith]; rw [ite_eq_right hu, ite_eq_left hb]
@@ -1660,7 +1749,8 @@ theorem Shape.loop_end (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
             (f.role.boundary R.left) ((R.used = 0#usize) && (R.at = 0#usize)) R.base =
             ok (.Err r.cut, p2) := by
           rw [hfield, ite_eq_right hu, ite_eq_right hb]
-        have hex : endWith f r (endRest value r (fs.drop (i + 1))) R.seen R.left.val
+        have hex : endWith f r (fun s k => endRest value r (fs.drop (i + 1)) s k R.used.val) R.seen
+            R.left.val R.base.val
             ((R.used = 0#usize) && (R.at = 0#usize)) (f.role.boundary R.left) .nothing =
             .refuse r.cut := by
           simp only [endWith]; rw [ite_eq_right hu, ite_eq_right hb]
@@ -1671,20 +1761,21 @@ theorem Shape.loop_end (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     obtain ⟨p1, p2, hs, hn⟩ := he
     have hfield := field_stop_last f hlaws _ p1 p2 v true (f.role.boundary R.left)
       ((R.used = 0#usize) && (R.at = 0#usize)) R.base rfl hs hn
-    have hsf := settleAt_some (r := r) f R true p2 v hfield
-    rw [← hset] at hsf
+    have hout' := settleAt_out (r := r) f R true p2 v hfield
     simp only [endWith]
-    cases hst : f.settle r R.seen R.left.val v with
+    cases hst : f.got r R.seen R.left.val R.base.val v with
     | error x =>
-      rw [hst] at hsf
-      exact ⟨_, loop_refused _ d R _ true _ (by omega) hsf⟩
+      obtain ⟨R1, hR1⟩ := hout'.1 x hst
+      rw [← hset] at hR1
+      exact ⟨_, loop_refused _ d R _ true _ (by omega) hR1⟩
     | ok sk =>
       obtain ⟨s, k⟩ := sk
-      rw [hst] at hsf
+      have hsf := hout'.2 s k hst
+      rw [← hset] at hsf
       simp only
       have hm := moved_at f R p2 s k (by omega)
       rw [ha] at hm
-      have hk := Field.settle_le f r R.seen R.left.val v s k (by scalar_tac) hst
+      have hk := Field.got_le f r R.seen R.left.val R.base.val v s k (by scalar_tac) hst
       by_cases hl : i + 1 = fs.length
       · have hdrop : fs.drop (i + 1) = [] := by rw [hl]; simp
         simp only [hdrop, endRest, LoopEnds]
@@ -1717,11 +1808,13 @@ theorem Shape.loop_end (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
         have hbd : g.role.boundary (moved f R p2 s k).left = (g.role.covered && decide (k = 0)) :=
           Role.boundary_of g.role k hk
         have hkv : (moved f R p2 s k).left.val = k := usize_of_val k hk
-        rw [hu, hbd, hkv, show i + 1 + 1 = i + 2 by omega] at hrec
+        have hmu : (moved f R p2 s k).used.val = R.used.val := rfl
+        have hmb : (moved f R p2 s k).base.val = R.used.val := rfl
+        rw [hu, hbd, hkv, hmu, hmb, show i + 1 + 1 = i + 2 by omega] at hrec
         rw [hdrop]
         simp only [endRest, he']
         revert hrec
-        cases endWith g r (endRest value r (fs.drop (i + 2))) s k false
+        cases endWith g r (fun s k => endRest value r (fs.drop (i + 2)) s k R.used.val) s k R.used.val false
             (g.role.covered && decide (k = 0)) e' with
         | refuse x =>
           rintro ⟨R1, hR1⟩
@@ -1848,8 +1941,8 @@ theorem meets_after {F E : Type} (m : Parser P F E) (s s1 : P) (l : Bytes) (n : 
 end Pieces
 
 theorem thenRest_not_more (f : Field E S PT) (r : Refusals E) (rest : S → Nat → Bytes → Verdict F E)
-    (hr : ∀ s k l w k' x, rest s k l ≠ .more w k' x) (seen : S) (left : Nat) (v : f.α) (n : Nat)
-    (l : Bytes) : ∀ w k' x, thenRest f r rest seen left v n l ≠ .more w k' x := by
+    (hr : ∀ s k l w k' x, rest s k l ≠ .more w k' x) (seen : S) (left pos : Nat) (v : f.α)
+    (n : Nat) (l : Bytes) : ∀ w k' x, thenRest f r rest seen left pos v n l ≠ .more w k' x := by
   intro w k' x
   unfold thenRest
   split
@@ -1863,27 +1956,27 @@ theorem thenRest_not_more (f : Field E S PT) (r : Refusals E) (rest : S → Nat 
     | short _ => rw [hrs] at he; simp [after] at he
 
 theorem readFields_not_more (value : S → F) (r : Refusals E) (fs : List (Field E S PT)) :
-    ∀ (seen : S) (first : Bool) (left : Nat) (l : Bytes) (v : F) (k : Nat) (rest : Verdict F E),
-    readFields value r fs seen first left l ≠ .more v k rest := by
+    ∀ (seen : S) (first : Bool) (left pos : Nat) (l : Bytes) (v : F) (k : Nat)
+    (rest : Verdict F E), readFields value r fs seen first left pos l ≠ .more v k rest := by
   induction fs with
   | nil => simp [readFields]
   | cons f fs ih =>
-    intro seen first left l v k rest
-    have hr : ∀ s k l w k' x, readFields value r fs s false k l ≠ .more w k' x :=
-      fun s k l w k' x => ih s false k l w k' x
+    intro seen first left pos l v k rest
+    have hr : ∀ p s k l w k' x, readFields value r fs s false k p l ≠ .more w k' x :=
+      fun p s k l w k' x => ih s false k p l w k' x
     simp only [readFields]
     split
     · split
-      · exact thenRest_not_more f r _ hr _ _ _ _ _ _ _ _
+      · exact thenRest_not_more f r _ (hr _) _ _ _ _ _ _ _ _ _
       · simp
       · split
         · split
-          · exact thenRest_not_more f r _ hr _ _ _ _ _ _ _ _
+          · exact thenRest_not_more f r _ (hr _) _ _ _ _ _ _ _ _ _
           all_goals simp
         · simp
       · simp
     · split
-      · exact thenRest_not_more f r _ hr _ _ _ _ _ _ _ _
+      · exact thenRest_not_more f r _ (hr _) _ _ _ _ _ _ _ _ _
       all_goals simp
 
 theorem capped_after (lim : Nat) (long : E) (l : Bytes) (n : Nat) (V : Verdict F E)
@@ -1928,8 +2021,8 @@ theorem capped_not_more (lim : Nat) (long : E) (l : Bytes) (V : Verdict F E)
 
 theorem capped_thenRest_over (lim : Nat) (long : E) (l : Bytes) (f : Field E S PT) (r : Refusals E)
     (rest : S → Nat → Bytes → Verdict F E) (hr : ∀ s k l w k' x, rest s k l ≠ .more w k' x)
-    (seen : S) (left : Nat) (v : f.α) (n : Nat) (hn : lim < n) (hl : n ≤ l.length) :
-    capped lim long l (thenRest f r rest seen left v n l) = .refuse long (lim + 1) := by
+    (seen : S) (left pos : Nat) (v : f.α) (n : Nat) (hn : lim < n) (hl : n ≤ l.length) :
+    capped lim long l (thenRest f r rest seen left pos v n l) = .refuse long (lim + 1) := by
   unfold thenRest
   split
   · simp only [capped]; split <;> first | rfl | omega
@@ -1985,7 +2078,7 @@ def Later (W : layout.Writes F Wi E S PT V) (fs : List (Field E S PT)) (value : 
     Open fs R2 (i + 1) g [] → ∀ (l : Bytes) (R' : layout.Record F E S PT),
     Settles W.FieldsInst d R2 R' → (recordParser W).MeetsAt R' l
       (capped (Usize.max - R2.used.val) r.long l
-        (readFields value r (fs.drop (i + 1)) R2.seen false R2.left.val l))
+        (readFields value r (fs.drop (i + 1)) R2.seen false R2.left.val R2.used.val l))
 
 /-- Field `i`'s part gives `v` at `Rn`, `n` bytes into `l` from a state `X`
 that feeding takes to what settling `Rn` leaves: the record reads as
@@ -1995,14 +2088,14 @@ theorem Shape.meets_then (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     (p : f.P) (v : f.α)
     (hfield : layout.field f.L f.fromPart f.fromFlaw (f.get Rn.parts) false
       (f.role.boundary Rn.left) ((Rn.used = 0#usize) && (Rn.at = 0#usize)) Rn.base =
-      ok (.Ok (some v), p))
+      fieldOut f r v Rn.base p)
     (IH : Later W fs value r d i)
     (X R' : layout.Record F E S PT) (hs : Settles W.FieldsInst d Rn R') (l : Bytes) (n u : Nat)
-    (hn : n ≤ l.length) (hu : Rn.used.val = u + n)
+    (hn : n ≤ l.length) (hu : Rn.used.val = u + n) (hbase : Rn.base.val = u)
     (hfeed : (recordParser W).feed X (l.take n) = (R', [])) :
     (recordParser W).MeetsAt X l (capped (Usize.max - u) r.long l
-      (thenRest f r (fun s k => readFields value r (fs.drop (i + 1)) s false k) Rn.seen
-        Rn.left.val v n l)) := by
+      (thenRest f r (fun s k => readFields value r (fs.drop (i + 1)) s false k (u + n)) Rn.seen
+        Rn.left.val u v n l)) := by
   obtain ⟨d', hd', hdv⟩ := h.done
   rw [hd, Result.ok.injEq] at hd'
   subst hd'
@@ -2012,18 +2105,20 @@ theorem Shape.meets_then (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
   have hnm := readFields_not_more value r (fs.drop (i + 1))
   have ha := ho.at_eq
   unfold thenRest
-  cases hst : f.settle r Rn.seen Rn.left.val v with
+  cases hst : f.got r Rn.seen Rn.left.val u v with
   | error e =>
+    rw [← hbase] at hst
     simp only [capped, hroom, ↓reduceIte]
-    have hset := h.settle_some_err Rn i f pre ho false p v e hfield hst
+    obtain ⟨R1, hset⟩ := h.settle_some_err Rn i f pre ho false p v e hfield hst
     have hR' := settles_err _ d Rn _ R' e hset hs
     obtain ⟨hfl, hfullC, hnextC⟩ := h.meets_done d hd X R' l n hfeed
       (by rw [hR']; simp only; omega) _ (by rw [hR'])
     exact ⟨hn, R', _, hfl, hfullC, hnextC⟩
   | ok sk =>
     obtain ⟨s, k⟩ := sk
+    rw [← hbase] at hst
     simp only
-    rw [capped_after _ _ _ _ _ hroom hn (hnm _ _ _ _)]
+    rw [capped_after _ _ _ _ _ hroom hn (hnm _ _ _ _ _)]
     by_cases hl : i + 1 = fs.length
     · have hset := h.settle_some_last Rn i f pre ho false p v s k hfield hst hl
       have hR' := settles_ok _ d Rn _ R' hset hs
@@ -2042,7 +2137,7 @@ theorem Shape.meets_then (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
       have hrec := IH g _ hg hopen (l.drop n) R' hs'
       have hmu : (moved f Rn p s k).used.val = u + n := hu
       rw [hk, hmu, show Usize.max - (u + n) = Usize.max - u - n by omega] at hrec
-      exact meets_after _ X R' l n hn hfeed _ (capped_not_more _ _ _ _ (hnm _ _ _ _)) hrec
+      exact meets_after _ X R' l n hn hfeed _ (capped_not_more _ _ _ _ (hnm _ _ _ _ _)) hrec
 
 /-- Field `i`'s part refuses at `Rn`, `n` bytes into `l`: the record
 refuses there. -/
@@ -2078,11 +2173,13 @@ theorem Shape.meets_short (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     (hw : f.parser.full (f.get Rn.parts) = false) (hb : f.role.boundary Rn.left = false)
     (e : Ending f.α f.LE) (hends : f.parser.Ends (f.get Rn.parts) e)
     (X : layout.Record F E S PT) (l : Bytes) (u : Nat) (hu : Rn.used.val = u + l.length)
+    (hbase : Rn.base.val = u)
     (hfeed : (recordParser W).feed X l = (Rn, [])) (untouched : Bool)
     (hunt : ((Rn.used = 0#usize) && (Rn.at = 0#usize)) = untouched)
     (hun : untouched = true → f.get Rn.parts = f.start ∧ i = 0) :
     (recordParser W).MeetsAt X l (capped (Usize.max - u) r.long l
-      (.short (endWith f r (endRest value r (fs.drop (i + 1))) Rn.seen Rn.left.val untouched
+      (.short (endWith f r (fun s k => endRest value r (fs.drop (i + 1)) s k (u + l.length)) Rn.seen
+        Rn.left.val u untouched
         false e))) := by
   obtain ⟨d', hd', hdv⟩ := h.done
   rw [hd, Result.ok.injEq] at hd'
@@ -2092,15 +2189,15 @@ theorem Shape.meets_short (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
   refine ⟨Rn, hfeed, h.record_full_false Rn i f pre ho hw, h.next_open Rn i f pre ho hw hb, ?_⟩
   have hL := h.loop_end d hd i Rn f e ho.get ho.at_eq ho.out ho.fresh hends
     (fun hu' => hun (hunt ▸ hu'))
-  rw [hunt, hb] at hL
+  rw [hunt, hb, hu, hbase] at hL
   exact h.ends_of_loop d hd _ (by have := ho.at_eq; have := lt_of_get ho.get; omega) _ hL
 
 /-- What a covered part whose bytes ran out after `n` gives the record,
 by its ending `e`: a value is settled with no bytes left, a part with
 nothing to give refuses with `short`. -/
 def boundaryVerdict (f : Field E S PT) (r : Refusals E) (rest : S → Nat → Bytes → Verdict F E)
-    (seen : S) (n : Nat) (l : Bytes) : Ending f.α f.LE → Verdict F E
-  | .value v => thenRest f r rest seen 0 v n l
+    (seen : S) (pos n : Nat) (l : Bytes) : Ending f.α f.LE → Verdict F E
+  | .value v => thenRest f r rest seen 0 pos v n l
   | .refuse x => .refuse (f.into x) n
   | .refuseAfter x => .refuse (f.into x) n
   | .nothing => .refuse r.short n
@@ -2108,10 +2205,10 @@ def boundaryVerdict (f : Field E S PT) (r : Refusals E) (rest : S → Nat → By
 omit h in
 theorem boundaryVerdict_over (lim : Nat) (long : E) (f : Field E S PT) (r : Refusals E)
     (rest : S → Nat → Bytes → Verdict F E) (hr : ∀ s k l w k' x, rest s k l ≠ .more w k' x)
-    (seen : S) (n : Nat) (l : Bytes) (e : Ending f.α f.LE) (hn : lim < n) (hl : n ≤ l.length) :
-    capped lim long l (boundaryVerdict f r rest seen n l e) = .refuse long (lim + 1) := by
+    (seen : S) (pos n : Nat) (l : Bytes) (e : Ending f.α f.LE) (hn : lim < n) (hl : n ≤ l.length) :
+    capped lim long l (boundaryVerdict f r rest seen pos n l e) = .refuse long (lim + 1) := by
   cases e with
-  | value v => exact capped_thenRest_over lim long l f r rest hr seen 0 v n hn hl
+  | value v => exact capped_thenRest_over lim long l f r rest hr seen 0 pos v n hn hl
   | refuse x => simp only [boundaryVerdict, capped]; split <;> first | rfl | omega
   | refuseAfter x => simp only [boundaryVerdict, capped]; split <;> first | rfl | omega
   | nothing => simp only [boundaryVerdict, capped]; split <;> first | rfl | omega
@@ -2123,10 +2220,10 @@ theorem Shape.meets_bound (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     (hb : f.role.boundary Rn.left = true) (e : Ending f.α f.LE)
     (hends : f.parser.Ends (f.get Rn.parts) e) (IH : Later W fs value r d i)
     (X R' : layout.Record F E S PT) (hs : Settles W.FieldsInst d Rn R') (l : Bytes) (n u : Nat)
-    (hn : n ≤ l.length) (hu : Rn.used.val = u + n)
+    (hn : n ≤ l.length) (hu : Rn.used.val = u + n) (hbase : Rn.base.val = u)
     (hfeed : (recordParser W).feed X (l.take n) = (R', [])) :
     (recordParser W).MeetsAt X l (capped (Usize.max - u) r.long l
-      (boundaryVerdict f r (fun s k => readFields value r (fs.drop (i + 1)) s false k) Rn.seen n
+      (boundaryVerdict f r (fun s k => readFields value r (fs.drop (i + 1)) s false k (u + n)) Rn.seen u n
         l e)) := by
   have hg := h.field_boundary Rn i f pre ho hb e hends ((Rn.used = 0#usize) && (Rn.at = 0#usize))
   have hl0 : Rn.left.val = 0 := by
@@ -2135,7 +2232,7 @@ theorem Shape.meets_bound (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
   cases e with
   | value v =>
     obtain ⟨p, hp⟩ := hg
-    have := h.meets_then d hd i Rn f pre ho p v hp IH X R' hs l n u hn hu hfeed
+    have := h.meets_then d hd i Rn f pre ho p v hp IH X R' hs l n u hn hu hbase hfeed
     rw [hl0] at this
     exact this
   | refuse x =>
@@ -2159,8 +2256,8 @@ theorem Shape.meets_full (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     (htk : f.parser.feed (f.get R.parts) (l.take n) = (s1, [])) (hfull : f.parser.full s1 = true) :
     (∀ v, f.parser.next s1 = ok (some (.Ok (.Last v)), s2) →
       (recordParser W).MeetsAt R l (capped (Usize.max - R.used.val) r.long l
-        (thenRest f r (fun s k => readFields value r (fs.drop (i + 1)) s false k) R.seen
-          (spend f R.left n).val v n l))) ∧
+        (thenRest f r (fun s k => readFields value r (fs.drop (i + 1)) s false k (R.used.val + n)) R.seen
+          (spend f R.left n).val R.used.val v n l))) ∧
     (∀ x, f.parser.next s1 = ok (some (.Err x), s2) →
       (recordParser W).MeetsAt R l (capped (Usize.max - R.used.val) r.long l
         (.refuse (f.into x) n))) := by
@@ -2173,6 +2270,8 @@ theorem Shape.meets_full (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     (by rw [hlen]; exact hcl) s1 htk
   have hnm := readFields_not_more value r (fs.drop (i + 1))
   have hum : R.used.val ≤ Usize.max := by scalar_tac
+  have hR0 : R.base.val = R.used.val := by
+    have := ho.base; simp only [List.length_nil] at this; omega
   by_cases hroom : n ≤ Usize.max - R.used.val
   · obtain ⟨U, hU, R'', hs'', hf⟩ := hfit (by rw [hlen]; omega)
     rw [hlen] at hs''
@@ -2182,13 +2281,17 @@ theorem Shape.meets_full (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
         simp only [hlaws.get_put]
         have := ho.part
         simp only [Parser.feed, CodecInputProofs.feed, Prod.mk.injEq] at this
-        rw [this.1]; exact htk⟩
+        rw [this.1]; exact htk, by
+        have := ho.base; simp only [List.length_nil] at this
+        simp only [List.length_take]; rw [hU, hlen]; omega⟩
     have hUn : U.val = R.used.val + n := by rw [hU, hlen]
+    have hR0 : R.base.val = R.used.val := by
+      have := ho.base; simp only [List.length_nil] at this; omega
     constructor
     · intro v hnext
       have hp := h.field_full_last _ i f _ hon (by simp only [hlaws.get_put]; exact hfull) s2 v
         (by simp only [hlaws.get_put]; exact hnext)
-      exact h.meets_then d hd i _ f _ hon s2 v hp IH R R'' hs'' l n R.used.val hn hUn hf
+      exact h.meets_then d hd i _ f _ hon s2 v hp IH R R'' hs'' l n R.used.val hn hUn hR0 hf
     · intro x hnext
       have hp := h.field_full_err _ i f _ hon (by simp only [hlaws.get_put]; exact hfull) s2 x
         (by simp only [hlaws.get_put]; exact hnext)
@@ -2197,7 +2300,7 @@ theorem Shape.meets_full (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     have hlong := h.meets_long d hd R C l n (Usize.max - R.used.val + 1) hn (by omega) hf hCa hCo
     constructor
     · intro v _
-      rw [capped_thenRest_over _ _ _ f r _ (fun s k l w k' x => hnm s false k l w k' x) _ _ v n
+      rw [capped_thenRest_over _ _ _ f r _ (fun s k l w k' x => hnm s false k _ l w k' x) _ _ _ v n
         (by omega) hn]
       exact hlong
     · intro x _
@@ -2213,7 +2316,7 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     (hu0 : i = 0 → R.used.val = 0) (l : Bytes) (R' : layout.Record F E S PT)
     (hs : Settles W.FieldsInst d R R') :
     (recordParser W).MeetsAt R' l (capped (Usize.max - R.used.val) r.long l
-      (readFields value r (fs.drop i) R.seen (decide (i = 0)) R.left.val l)) := by
+      (readFields value r (fs.drop i) R.seen (decide (i = 0)) R.left.val R.used.val l)) := by
   obtain ⟨d', hd', hdv⟩ := h.done
   rw [hd, Result.ok.injEq] at hd'
   subst hd'
@@ -2221,6 +2324,8 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
   have hmax := h.len_le
   have hlaws := h.fields i f ho.get
   have hum : R.used.val ≤ Usize.max := by scalar_tac
+  have hR0 : R.base.val = R.used.val := by
+    have := ho.base; simp only [List.length_nil] at this; omega
   have hstartR : f.get R.parts = f.start := by
     have := ho.part
     simp [Parser.feed, CodecInputProofs.feed] at this
@@ -2254,7 +2359,7 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
       obtain ⟨_, _, e, he, hends⟩ := Field.Laws.at_start f hlaws
       simp only [hl0, List.take_zero, he, Nat.zero_le, ↓reduceIte]
       have hb' := h.meets_bound d hd i R f [] ho hb e (by rw [hstartR]; exact hends) IH R' R' hs l 0
-        R.used.val (by simp) (by simp) (by simp [Parser.feed, CodecInputProofs.feed])
+        R.used.val (by simp) (by simp) hR0 (by simp [Parser.feed, CodecInputProofs.feed])
       cases e <;> exact hb'
     · have hb : f.role.boundary R.left = false :=
         Role.boundary_false _ _ (fun _ h0 => hl0 (by rw [h0]; rfl))
@@ -2302,7 +2407,7 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
               { R' with parts := f.put R'.parts s1, used := U, left := spend f R'.left R'.left.val }
             have hon : Open fs Rn i f (l.take R'.left.val) :=
               ⟨ho.get, ho.at_eq, ho.out, h.fresh_put R' i f [] ho s1, by
-                simp only [Rn, hlaws.get_put]; exact hfeed⟩
+                simp only [Rn, hlaws.get_put]; exact hfeed, by simp only [Rn]; omega⟩
             have hbn : f.role.boundary Rn.left = true := by
               rw [Role.boundary_covered _ _ hcov]
               simp only [Rn, decide_eq_true_eq]
@@ -2310,12 +2415,13 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
               rw [spend_val]; simp [hcov]
             have hb' := h.meets_bound d hd i Rn f _ hon hbn e
               (by simp only [Rn, hlaws.get_put]; exact hends) IH R' R'' hs'' l R'.left.val
-              R'.used.val hwin (by simp only [Rn]; rw [hU, hlen]) hf
+              R'.used.val hwin (by simp only [Rn]; rw [hU, hlen]) hR0 hf
             cases e <;> exact hb'
           · obtain ⟨C, hCa, hCo, hf⟩ := hover (by rw [hlen]; omega)
             have hlong := h.meets_long d hd R' C l R'.left.val (Usize.max - R'.used.val + 1) hwin (by omega) hf hCa hCo
-            have := boundaryVerdict_over (Usize.max - R'.used.val) r.long f r _
-              (fun s k l w k' x => hnm s false k l w k' x) R'.seen R'.left.val l e
+            have := boundaryVerdict_over (Usize.max - R'.used.val) r.long f r
+              (fun s k => readFields value r (fs.drop (i + 1)) s false k (R'.used.val + R'.left.val))
+              (fun s k l w k' x => hnm s false k (R'.used.val + R'.left.val) l w k' x) R'.seen R'.used.val R'.left.val l e
               (by omega) hwin
             cases e <;> (simp only [boundaryVerdict] at this; rw [this]; exact hlong)
         · -- The input runs out first: every byte is taken, and more are wanted.
@@ -2330,7 +2436,7 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
               { R' with parts := f.put R'.parts s1, used := U, left := spend f R'.left l.length }
             have hon : Open fs Rn i f l :=
               ⟨ho.get, ho.at_eq, ho.out, h.fresh_put R' i f [] ho s1, by
-                simp only [Rn, hlaws.get_put]; exact hfeed⟩
+                simp only [Rn, hlaws.get_put]; exact hfeed, by simp only [Rn]; omega⟩
             have hwn : f.parser.full (f.get Rn.parts) = false := by
               simp only [Rn, hlaws.get_put]; exact hfull
             have hleft : Rn.left.val = R'.left.val - l.length := by
@@ -2344,7 +2450,7 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
             subst hR''
             have hsh := h.meets_short d hd i Rn f l hon hwn hbn e
               (by simp only [Rn, hlaws.get_put]; exact hends) R' l R'.used.val
-              (by simp only [Rn]; rw [hU]) hf false
+              (by simp only [Rn]; rw [hU]) hR0 hf false
               (by
                 have hat : Rn.at.val = i := ho.at_eq
                 have : Rn.at ≠ 0#usize := by
@@ -2395,7 +2501,7 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
           { R' with parts := f.put R'.parts s1, used := U, left := spend f R'.left l.length }
         have hon : Open fs Rn i f l :=
           ⟨ho.get, ho.at_eq, ho.out, h.fresh_put R' i f [] ho s1, by
-            simp only [Rn, hlaws.get_put]; exact hfeed⟩
+            simp only [Rn, hlaws.get_put]; exact hfeed, by simp only [Rn]; omega⟩
         have hwn : f.parser.full (f.get Rn.parts) = false := by
           simp only [Rn, hlaws.get_put]; exact hfull
         have hbn : f.role.boundary Rn.left = false := Role.boundary_not_covered _ _ hcov
@@ -2420,7 +2526,7 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
             simp [hat, hi0]
         have hsh := h.meets_short d hd i Rn f l hon hwn hbn e
           (by simp only [Rn, hlaws.get_put]; exact hends) R' l R'.used.val
-          (by simp only [Rn]; rw [hU]) hf (decide (i = 0) && l.isEmpty) hunt
+          (by simp only [Rn]; rw [hU]) hR0 hf (decide (i = 0) && l.isEmpty) hunt
           (fun hu => by
             simp only [Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff] at hu
             obtain ⟨hi0, hl0⟩ := hu
