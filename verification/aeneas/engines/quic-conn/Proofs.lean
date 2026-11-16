@@ -1,8 +1,8 @@
-import QuicState
+import FictionetEngines
 import Spec
 
 open Aeneas Aeneas.Std Result
-open quic_state
+open fictionet_engines.quic_conn.state
 
 namespace QuicProofs
 

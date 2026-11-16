@@ -86,7 +86,8 @@ fn real_recovery_acknowledgments_restore_credit_and_keep_packet_numbers_increasi
         &mut client,
         Handshake::Write {
             space: Space::Initial,
-            bytes: Piece::new(original.clone()),
+            length: original.clone().len(),
+            bytes: original.clone(),
         },
     );
     let mut sent = 0usize;
@@ -118,7 +119,8 @@ fn reuse_control_is_detected_on_actual_packet_protection() -> Result<(), Error> 
         &mut client,
         Handshake::Write {
             space: Space::Initial,
-            bytes: Piece::new(alloc::vec![5; 2000]),
+            length: alloc::vec![5; 2000].len(),
+            bytes: alloc::vec![5; 2000],
         },
     );
     let first = packet(&mut client).ok_or(Error::Protocol)?;
@@ -142,7 +144,8 @@ fn protected_crypto_is_delivered_in_order_once_despite_loss_reordering_and_dupli
         &mut client,
         Handshake::Write {
             space: Space::Initial,
-            bytes: Piece::new(original.clone()),
+            length: original.clone().len(),
+            bytes: original.clone(),
         },
     );
     let mut packets = Vec::new();
@@ -156,6 +159,7 @@ fn protected_crypto_is_delivered_in_order_once_despite_loss_reordering_and_dupli
         Handshake::Read {
             space: Space::Initial,
             more: original.len(),
+            boundary: true,
         },
     );
     input(&mut server, Handshake::Buffer(alloc::vec![0; 127]));
@@ -195,6 +199,8 @@ fn protected_crypto_is_delivered_in_order_once_despite_loss_reordering_and_dupli
                 offset,
                 bytes,
                 length,
+                start: _,
+                boundary: _,
             }) => {
                 assert!(space == Space::Initial);
                 assert!(usize::try_from(offset).ok() == Some(delivered.len()));
@@ -249,6 +255,7 @@ fn conflicting_overlap_preserves_first_bytes_and_read_credit_bounds_delivery() -
         Handshake::Read {
             space: Space::Initial,
             more: original.len().saturating_sub(1),
+            boundary: true,
         },
     );
     let event = Source::<HandshakeEvent<Vec<u8>>>::next(&mut server).ok_or(Error::Protocol)?;
@@ -271,7 +278,8 @@ fn rejected_credit_and_out_of_range_crypto_close_without_unbounded_storage() -> 
         &mut client,
         Handshake::Write {
             space: Space::Initial,
-            bytes: Piece::new(alloc::vec![1; capacity]),
+            length: alloc::vec![1; capacity].len(),
+            bytes: alloc::vec![1; capacity],
         },
     );
     assert!(!state::receiving(client.state()));
@@ -322,7 +330,8 @@ fn a_probe_retransmits_unacknowledged_crypto_with_a_fresh_number() -> Result<(),
         &mut client,
         Handshake::Write {
             space: Space::Initial,
-            bytes: Piece::new(alloc::vec![31; 100]),
+            length: alloc::vec![31; 100].len(),
+            bytes: alloc::vec![31; 100],
         },
     );
     let _ = packet(&mut client).ok_or(Error::Protocol)?;
@@ -352,7 +361,8 @@ fn invalid_tags_never_release_crypto_or_validate_the_peer() -> Result<(), Error>
         &mut client,
         Handshake::Write {
             space: Space::Initial,
-            bytes: Piece::new(alloc::vec![7; 32]),
+            length: alloc::vec![7; 32].len(),
+            bytes: alloc::vec![7; 32],
         },
     );
     let mut packet = packet(&mut client).ok_or(Error::Protocol)?;
@@ -369,5 +379,72 @@ fn invalid_tags_never_release_crypto_or_validate_the_peer() -> Result<(), Error>
             .iter()
             .all(|present| !present)
     );
+    Ok(())
+}
+
+#[test]
+fn transport_parameters_authenticate_identity_and_reject_duplicates_and_wrong_roles()
+-> Result<(), Error> {
+    let server = connection(Role::Server)?;
+    let client = connection(Role::Client)?;
+    for (sender, receiver) in [(&client, &server), (&server, &client)] {
+        let mut bytes = [0; 128];
+        let used = sender.parameters(&mut bytes)?;
+        let parameters = bytes.get(..used).ok_or(Error::Capacity)?;
+        assert!(receiver.check_parameters(parameters).is_ok());
+        for cut in 1..parameters.len() {
+            let truncated = parameters.get(..cut).ok_or(Error::Capacity)?;
+            let complete = receiver.check_parameters(truncated).is_ok();
+            if complete {
+                assert!(truncated.len() >= 10);
+            }
+        }
+        let mut wrong = parameters.to_vec();
+        let identity = wrong.get_mut(2).ok_or(Error::Capacity)?;
+        *identity ^= 1;
+        assert!(receiver.check_parameters(&wrong).is_err());
+        let mut duplicate = parameters.to_vec();
+        duplicate.extend_from_slice(parameters);
+        assert!(receiver.check_parameters(&duplicate).is_err());
+        let mut unknown = parameters.to_vec();
+        unknown.extend_from_slice(&[63, 0]);
+        assert!(receiver.check_parameters(&unknown).is_ok());
+        unknown.extend_from_slice(&[63, 0]);
+        assert!(receiver.check_parameters(&unknown).is_err());
+    }
+    let mut bytes = [0; 128];
+    let used = server.parameters(&mut bytes)?;
+    assert!(
+        server
+            .check_parameters(bytes.get(..used).ok_or(Error::Capacity)?)
+            .is_err()
+    );
+    assert!(server.check_parameters(&[]).is_err());
+    Ok(())
+}
+
+#[test]
+fn connection_establishment_requires_parameters_and_withholds_them_until_finished()
+-> Result<(), Error> {
+    let mut server = connection(Role::Server)?;
+    assert!(server.handshake(Handshake::Complete).is_err());
+    let client = connection(Role::Client)?;
+    let mut bytes = alloc::vec![0;128];
+    let length = client.parameters(&mut bytes)?;
+    for space in [Space::Handshake, Space::Application] {
+        server.handshake(Handshake::Secrets {
+            space,
+            read: Some([1; 32]),
+            write: Some([2; 32]),
+        })?;
+    }
+    server.handshake(Handshake::Parameters { bytes, length })?;
+    assert!(server.peer_parameters().is_none());
+    server.handshake(Handshake::Complete)?;
+    assert!(server.peer_parameters().is_some());
+    assert!(matches!(
+        Source::<Event>::next(&mut server),
+        Some(Event::Established)
+    ));
     Ok(())
 }
