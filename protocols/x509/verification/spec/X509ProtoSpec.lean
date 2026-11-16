@@ -54,7 +54,7 @@ meanings and their comparison dependencies remain in scope.
 | 4.2.1.6 | Sole SAN identity requires empty subject and critical SAN; SAN is nonempty with no empty GeneralName. | `Parsed.Violates`, `CertRule.emptySubjectWithoutCriticalSan`, `CertRule.altNameEmpty`, `GeneralNamesSyntax` |
 | 4.2.1.6 | rfc822Name obeys Mailbox syntax; IP addresses are four or sixteen network-order octets. | `Mailbox`, `Parsed.Violates`, `CertRule.altNameRfc822Syntax`, `CertRule.altNameIPAddressLength`, `GeneralName.der` |
 | 4.2.1.6 | dNSName obeys the preferred name syntax, is not a single space, and uses the DNS field for DNS identities. | `DnsPreferred`, `Parsed.Violates`, `CertRule.altNameDnsSyntax`, `Parsed.ViolatesIssuance` |
-| 4.2.1.6 | URI SAN is absolute, with scheme, scheme-specific part and FQDN authority host where present. | `Uri5280`, `Parsed.Violates`, `CertRule.altNameUriSyntax` |
+| 4.2.1.6 | URI SAN is absolute, with scheme, scheme-specific part and an FQDN or IP address as the authority host where present. | `Uri5280`, `Parsed.Violates`, `CertRule.altNameUriSyntax` |
 | 4.2.1.6 | directoryName follows issuer syntax and DN uniqueness. | `DName.Syntax`, `AttributeValueOk`, `Parsed.ViolatesIssuance`, `IssuanceRule.subjectNameReused` |
 | 4.2.1.7 | Issuer alternative names use the SAN encodings. | `GeneralName.Syntax`, `GeneralName.der`, `Parsed.AltName`, `Parsed.Violates` |
 | 4.2.1.8 | Subject directory attributes are noncritical. | `Parsed.Violates`, `CertRule.subjectDirectoryAttributesCritical` |
