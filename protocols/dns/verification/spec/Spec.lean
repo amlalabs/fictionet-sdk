@@ -21,29 +21,37 @@ Sources:
 
 1. `decode` is the message format. It is a total function from a byte
    string to either the decoded `Message` (every field) or the
-   `DecodeError` naming the first rule, left to right, that the input
-   breaks. A byte string is a valid message (`Valid`) exactly when `decode`
-   returns `.ok`.
+   `DecodeError` selected by the explicit check order below. The RFCs do
+   not prescribe precedence between simultaneous format errors.
+   `Valid` means membership in this declared wire grammar, not permission
+   to send the message: receivers also parse sender violations such as
+   nonzero reserved bits and high-bit TTLs, whose treatment is specified
+   separately. Sender compliance additionally requires `SenderRules`.
 2. Compression (RFC 1035 4.1.4: "replaced with a pointer to a prior
    occurance of the same name") is stated through a table of the earlier
    name occurrences in the message: the offsets where an earlier, completed
    name field of a defined format (the RFC 1035 RRs, questions, owner
-   names) wrote a label, the root octet or a pointer in line. RDATA of a
-   TYPE whose format this scope does not define is "unstructured binary
+   names, and uncompressed SRV targets) wrote a label, root or pointer
+   in line. RDATA of a TYPE whose format this scope does not define is "unstructured binary
    data" (RFC 3597 3), and RFC 3597 4 limits compression outside the RFC
    1035 types to formats defined elsewhere, so `decode` gives such RDATA no
-   name occurrences. Pointers to any other offset, forward pointers and
-   loops are not valid.
-   A name inside RDATA of a format defined in another RFC (an SRV target,
-   an RRSIG signer) is still an occurrence of a name, and whether a pointer
+   name occurrences. This table admits no other offsets, forward pointers
+   or loops.
+   A name inside RDATA of another, opaque format (for example an RRSIG
+   signer) is still an occurrence of a name, and whether a pointer
    to it is valid depends on that format. A receiver that does not know the
    format cannot tell where its names sit. So a receiver may decode with
    `decode`, or with the lenient table `decodeLenient`, which also counts
    every offset inside such RDATA at which a name reads in place
-   (`ReceiverDecodes`). That is an allowed receiver choice, not the
-   definition of a valid message.
-3. `Encodes m b` is what an encoder may send for `m`: any `b` that decodes to
-   exactly `m` and that meets the rules binding senders only
+   (`ReceiverDecodes`). These are decoding profiles, not a complete
+   conformance result for external formats. Exact name-field provenance for these
+   external formats is not established by either table: the conservative
+   grammar can reject their valid pointer targets, while the lenient
+   receiver can accept coincidental name-shaped octets. No theorem here
+   claims an exact validity decision for formats whose schemas are absent.
+3. `Encodes m b` is what an encoder may send for `m`: any `b` that represents
+   `m`, allowing case loss only in suffixes replaced by actual pointers,
+   and that meets the rules binding senders only
    (`SenderRules`; `QuerySenderRules` adds the rules for queries the stack
    originates). Compression is an allowed choice, so `Encodes` is a
    relation, not a function.
@@ -86,12 +94,9 @@ target field that RFC 3596 3 needs (RFC 2782).
 
 ## Left out, with reasons
 
-* RFC 1035 sections 5-7 (master files, name server and resolver algorithms):
-  not in the requested sections. SOA MINIMUM applied to response TTLs
-  belongs there. RFC 2181 5.4.1's rules for loading zone files (choosing
-  among differing glue from several zones, refusing to load conflicting
-  zones) are about master files and zone loading, which belong to RFC 1035
-  section 5 and are left out with it.
+* RFC 1035 sections 5-7 (master-file syntax and resolver algorithms): not
+  in the requested sections. The SOA MINIMUM rule of section 3.3.13 and
+  the zone-loading rules explicitly stated in RFC 2181 remain in scope.
 * NOTIFY (OPCODE 4, RFC 1996) and UPDATE (OPCODE 5, RFC 2136), with the
   RCODEs 6-10 that UPDATE defines: zone maintenance between servers,
   defined in RFCs outside the requested set and not used by a stub,
@@ -122,13 +127,14 @@ target field that RFC 3596 3 needs (RFC 2782).
   set. They decode as opaque RDATA (RFC 1035 3.2.1, RFC 3597 3), names
   inside them still count as prior occurrences for a receiver, and TSIG and
   SIG(0) placement is stated by TYPE code. Receiver handling of a misplaced
-  TSIG (RFC 8945) is in that RFC. SRV's target is read for additional
-  section processing only.
+  TSIG (RFC 8945) is in that RFC. SRV's target is read both for additional
+  section processing and for prior name occurrences.
 * RFC 3597 4's "SHOULD also decompress RRs of type RP, AFSDB, RT, SIG, PX,
   NXT, NAPTR, and SRV": decompressing those needs their RDATA formats, which
   are defined in RFCs outside the requested set (RFC 1183, 2163, 2535, 2915,
-  2782), and this scope keeps them as opaque octets, which RFC 3597 3 also
-  allows ("storing and transmitting it without change"). RFC 3597 5 (text
+  2782). This scope does not implement that recommended legacy reception.
+  SRV uses the uncompressed format required by RFC 2782; its raw RDATA is
+  preserved. The other listed types stay opaque. RFC 3597 5 (text
   form, master files) and 7 (DNSSEC canonical form) are outside the scope
   for the reasons above.
 * Payload formats of individual EDNS options: defined in other RFCs. Options
@@ -145,17 +151,10 @@ target field that RFC 3596 3 needs (RFC 2782).
   the responses stated here an RRSet is never repeated
   (`ResponseRRSetRules`). RFC 7766 6.2.2's zone transfer connection and
   TLS connection are left out with them.
-* Timing: RFC 7766 idle timeouts (6.2.3) and Fast Open (9, non-normative),
-  RFC 1035 4.2.2's "should not block other activities", "should support
-  multiple connections" and the dormant-connection wait "on the order of
-  two minutes", RFC 1035 4.2.1 retransmission advice (2-5 second
-  intervals, other servers), and RFC 7766 6.2.4's retry algorithm ("No
-  specific retry algorithm is specified"). These are scheduling over time,
-  with no message, connection-state or data content they constrain. The
-  connection-state rules are stated: closing (`TcpCloseRecommended`),
-  concurrent connections and reuse (`ConcurrentConnectionsRecommended`,
-  `ConnectionReuseRecommended`), retry after a close
-  (`RetryAfterCloseRecommended`), and writes (`TcpWritesRecommended`).
+* RFC 7766 section 9's TCP Fast Open discussion is explicitly
+  non-normative. The RFC specifies no particular retry algorithm or exact
+  idle timeout. The state, scheduling and timeout obligations it does
+  specify are stated below; an unspecified duration is not a wire limit.
 * RFC 7766 6.2.2's server limits on concurrent connections per client
   ("MAY impose limits", which "SHOULD be much looser than the client
   guidelines"): "much looser" gives no measure to state, and a limit is
@@ -350,7 +349,7 @@ standard RRs have the same format in all classes. 3.4 and RFC 3596 2.1: A,
 WKS and AAAA are specific to class IN. -/
 inductive RDataFormat where
   | a | ns | md | mf | cname | soa | mb | mg | mr | null | wks | ptr | hinfo
-  | minfo | mx | txt | aaaa | unknown
+  | minfo | mx | txt | aaaa | srv | unknown
 deriving DecidableEq, Repr
 
 def rdataFormat (type cls : Nat) : RDataFormat :=
@@ -371,6 +370,9 @@ def rdataFormat (type cls : Nat) : RDataFormat :=
   else if type = RRType.mx then .mx
   else if type = RRType.txt then .txt
   else if type = RRType.aaaa then (if cls = RRClass.inet then .aaaa else .unknown)
+  -- RFC 3596 section 3 requires SRV target processing; RFC 2782 defines
+  -- its three 16-bit fields and target. Keep its value as opaque octets.
+  else if type = 33 then .srv
   else .unknown
 
 /-! ## Records, questions, OPT, messages (RFC 1035 4.1.2, 4.1.3; RFC 6891 6.1) -/
@@ -670,6 +672,13 @@ def decodeRData (msg : Bytes) (opq : Bool) (tbl : Table) (fmt : RDataFormat) (s 
   | .aaaa =>
     expectEnd (s + 16) e
     pure (.aaaa (bits 128 (beNat (slice msg s 16))), tbl)
+  | .srv =>
+    if s + 6 > e then throw .rdataLengthMismatch
+    -- RFC 2782 Target: no compression within this field. Its uncompressed
+    -- occurrences can nevertheless be targets of later pointers.
+    let (_, p, entries) ← decodeName msg [] e (s + 6)
+    expectEnd p e
+    pure (.unknown (slice msg s (e - s)), entries ++ tbl)
   | .null => pure (.null (slice msg s (e - s)), tbl)
   | .unknown =>
     pure (.unknown (slice msg s (e - s)), if opq then opaqueNames msg e (e - s) s tbl else tbl)
@@ -775,12 +784,14 @@ def decode (msg : Bytes) : Except DecodeError Message := decodeWith false msg
 in place inside RDATA of a format this scope does not define. -/
 def decodeLenient (msg : Bytes) : Except DecodeError Message := decodeWith true msg
 
-/-- A byte string is a DNS message exactly when it decodes. -/
+/-- Membership in the declared wire grammar (RFC 1035 4.1). This is
+decodability, not sender compliance or validation of opaque external RDATA
+schemas; see the scope discussion above. -/
 def Valid (msg : Bytes) : Prop := ∃ m, decode msg = .ok m
 
-/-- What a receiver may make of a received octet string: `decode`, or, as an
-allowed choice for names inside RDATA formats defined outside this scope,
-`decodeLenient` (see the header). `opq` names the choice. -/
+/-- The result of either supplied decoding profile. This does not establish
+complete receiver conformance for opaque external formats whose name-field
+provenance is absent (see the header). `opq` names the profile. -/
 def ReceiverDecodes (opq : Bool) (msg : Bytes) (res : Except DecodeError Message) : Prop :=
   res = decodeWith opq msg
 
@@ -798,7 +809,7 @@ def Opt.understood (o : Opt) (known : Nat → Bool) : List EdnsOption :=
 /-- RFC 6891 6.1.2: "The order of appearance of option tuples is not
 defined": two OPT records that differ only in option order mean the same. -/
 def Opt.SameMeaning (o o' : Opt) : Prop :=
-  o.udpPayloadSize = o'.udpPayloadSize ∧ o.extendedRcode = o'.extendedRcode ∧
+  o.payloadSize = o'.payloadSize ∧ o.extendedRcode = o'.extendedRcode ∧
   o.version = o'.version ∧ o.dnssecOk = o'.dnssecOk ∧ o.options.Perm o'.options
 
 /-- RFC 1035 3.4.2: bit `port` of the map (bit 0 is the high bit of the first
@@ -844,6 +855,15 @@ def isTsigOrSig0 : AdditionalRecord → Bool
         | _ => false)
   | .opt _ => false
 
+/-- RFC 2782 (named by RFC 3596 3): SRV RDATA is Priority, Weight and Port
+(16 bits each) and then Target, a domain name for which "name compression is
+not to be used". The target, when the opaque RDATA holds one in that form
+filling the rest of the RDATA. -/
+def srvTarget (d : Bytes) : Option Name :=
+  match decodeName d [] d.length 6 with
+  | .ok (n, e, _) => if e = d.length then some n else none
+  | .error _ => none
+
 /-- Sender-only rules: what every sent message, query or response, must also
 satisfy. -/
 def SenderRules (m : Message) : Prop :=
@@ -857,6 +877,9 @@ def SenderRules (m : Message) : Prop :=
   -- RFC 1035 3.2.3: AXFR, MAILB, MAILA and `*` are QTYPEs, which "appear in
   -- the question part of a query", not TYPEs of RRs.
   (∀ r ∈ m.records, RRType.isQueryOnly r.type.val = false) ∧
+  -- RFC 2782 Target and RFC 3597 section 4: SRV targets are uncompressed.
+  (∀ r ∈ m.records, r.type.val = 33 →
+    ∃ d, r.rdata = .unknown d ∧ (srvTarget d).isSome = true) ∧
   -- RFC 1035 3.2.4, 3.2.5: 255 is a QCLASS, not a CLASS. The only RRs sent
   -- with it are the TSIG and SIG(0) meta-RRs that RFC 6891 6.1.1 names.
   (∀ r ∈ m.additional, (∀ x, r = .rr x → x.rclass.val = RRClass.any → isTsigOrSig0 r = true)) ∧
@@ -879,8 +902,95 @@ def QuerySenderRules (m : Message) : Prop :=
   -- implements the given version of EDNS". This stack implements EDNS(0).
   (∀ o, m.opt? = some o → o.version.val = 0)
 
-/-- What an encoder may send for `m`: any octet string that decodes to
-exactly `m`, under the sender rules. Whether and where to compress is the
+/-- RDATA with every domain name case-folded, for comparisons
+(RFC 1035 2.3.3). -/
+def RData.canon : RData → RData
+  | .ns n => .ns (Name.canon n)
+  | .md n => .md (Name.canon n)
+  | .mf n => .mf (Name.canon n)
+  | .cname n => .cname (Name.canon n)
+  | .soa mn rn s r t e mi => .soa (Name.canon mn) (Name.canon rn) s r t e mi
+  | .mb n => .mb (Name.canon n)
+  | .mg n => .mg (Name.canon n)
+  | .mr n => .mr (Name.canon n)
+  | .ptr n => .ptr (Name.canon n)
+  | .minfo r e => .minfo (Name.canon r) (Name.canon e)
+  | .mx p x => .mx p (Name.canon x)
+  | d => d
+
+/-- RFC 1035 2.3.3 and 4.1.4, RFC 3597 sections 3 and 7: semantic name
+comparison after compression can lose case distinctions. All other fields
+remain exact, including opaque RDATA and uncompressed SRV targets. -/
+def Message.canon (m : Message) : Message :=
+  let rr (r : RR) := { r with name := r.name.canon, rdata := r.rdata.canon }
+  { m with question := m.question.map (fun q => { q with qname := q.qname.canon })
+           answer := m.answer.map rr
+           authority := m.authority.map rr
+           additional := m.additional.map (fun a => match a with
+             | .rr r => .rr (rr r)
+             | .opt o => .opt o) }
+
+/-- RFC 1035 2.3.3 and 4.1.4, RFC 3597 section 3: every literal label must
+preserve its spelling. Only a suffix replaced by a pointer can inherit
+another occurrence's case. Whole-message decoding separately verifies the
+pointer target and canonical equality verifies the represented suffix. -/
+def Name.literalSpelling (msg : Bytes) (pos : Nat) : Name → Bool
+  | [] => octet msg pos == 0 || 192 ≤ octet msg pos
+  | l :: rest =>
+    if 192 ≤ octet msg pos then true
+    else octet msg pos == l.length && slice msg (pos + 1) l.length == l &&
+      Name.literalSpelling msg (pos + 1 + l.length) rest
+
+/-- RFC 1035 3.3: the locations of compressible RDATA names. For two-name
+formats the first decoded field supplies the actual second-field offset;
+this never guesses offsets from uncompressed lengths. -/
+def RData.literalSpelling (msg : Bytes) (tbl : Table) (s e : Nat) : RData → Bool
+  | .ns n | .md n | .mf n | .cname n | .mb n | .mg n | .mr n | .ptr n =>
+    n.literalSpelling msg s
+  | .mx _ n => n.literalSpelling msg (s + 2)
+  | .soa firstName secondName _ _ _ _ _ | .minfo firstName secondName =>
+    firstName.literalSpelling msg s && match decodeName msg tbl e s with
+      | .ok (_, p, _) => secondName.literalSpelling msg p
+      | .error _ => false
+  | _ => true
+
+/-- RFC 1035 4.1.2 and 4.1.4: check question spelling while retaining the
+actual decoded positions and prior occurrences. -/
+def questionSpellings (msg : Bytes) : List Question → Table → Nat → Option (Nat × Table)
+  | [], tbl, pos => some (pos, tbl)
+  | q :: qs, tbl, pos =>
+    if q.qname.literalSpelling msg pos then
+      match decodeQuestion msg tbl pos with
+      | .ok (_, p, tbl') => questionSpellings msg qs tbl' p
+      | .error _ => none
+    else none
+
+/-- RFC 1035 4.1.3 and 4.1.4: spelling checks for owners and RDATA use the
+same actual boundaries and compression table as the decoder. -/
+def recordSpellings (msg : Bytes) : List AdditionalRecord → Table → Nat → Bool
+  | [], _, _ => true
+  | expected :: rs, tbl, pos =>
+    match decodeRecord msg false tbl pos, decodeName msg tbl msg.length pos with
+    | .ok (_, p, tbl'), .ok (_, e, ownerTbl) =>
+      let spelling := match expected with
+        | .opt _ => true
+        | .rr r => r.name.literalSpelling msg pos &&
+            r.rdata.literalSpelling msg ownerTbl (e + 10) p
+      spelling && recordSpellings msg rs tbl' p
+    | _, _ => false
+
+/-- RFC 1035 4.1 and RFC 3597 section 3: all literal name octets of the
+message preserve the value supplied to the encoder. -/
+def Message.literalSpelling (m : Message) (msg : Bytes) : Bool :=
+  match questionSpellings msg m.question [] 12 with
+  | none => false
+  | some (p, tbl) =>
+    recordSpellings msg (m.answer.map .rr ++ m.authority.map .rr ++ m.additional) tbl p
+
+/-- What an encoder may send for `m`: any octet string with the same fields
+and names, under the sender rules. Names compare case-insensitively only
+where actual pointers replace suffixes; literal labels remain exact.
+Whether and where to compress is the
 encoder's choice (RFC 1035 4.1.4: "Programs are free to avoid using
 pointers").
 * Pointers may only target "a prior occurance of the same name" written by a
@@ -900,25 +1010,10 @@ pointers").
   section 5), and RDLENGTH counts compressed lengths, all because `decode`
   must accept the result. -/
 def Encodes (m : Message) (b : Bytes) : Prop :=
-  decode b = .ok m ∧ SenderRules m
+  (∃ actual, decode b = .ok actual ∧ actual.canon = m.canon) ∧
+  m.literalSpelling b = true ∧ SenderRules m
 
 /-! ## RRSets (RFC 2181 section 5) -/
-
-/-- RDATA with every domain name case-folded, for comparisons
-(RFC 1035 2.3.3). -/
-def RData.canon : RData → RData
-  | .ns n => .ns (Name.canon n)
-  | .md n => .md (Name.canon n)
-  | .mf n => .mf (Name.canon n)
-  | .cname n => .cname (Name.canon n)
-  | .soa mn rn s r t e mi => .soa (Name.canon mn) (Name.canon rn) s r t e mi
-  | .mb n => .mb (Name.canon n)
-  | .mg n => .mg (Name.canon n)
-  | .mr n => .mr (Name.canon n)
-  | .ptr n => .ptr (Name.canon n)
-  | .minfo r e => .minfo (Name.canon r) (Name.canon e)
-  | .mx p x => .mx p (Name.canon x)
-  | d => d
 
 /-- SIG (24, RFC 2535 4.1) and RRSIG (46, RFC 4034 3.1) carry the TYPE they
 cover in their first two RDATA octets. RFC 2181 5.3: these records "require
@@ -940,7 +1035,11 @@ def RR.covered (r : RR) : Option Bytes :=
 /-- Same label, class and type (RFC 2181 section 5), and for SIG and RRSIG the
 same type covered (`RR.covered`). -/
 def SameRRSet (a b : RR) : Prop :=
-  Name.Equiv a.name b.name ∧ a.rclass = b.rclass ∧ a.type = b.type ∧ a.covered = b.covered
+  Name.Equiv a.name b.name ∧ a.rclass = b.rclass ∧ a.type = b.type ∧ a.covered = b.covered ∧
+  -- RFC 2181 5.3.2 and 6.2: differing NXT records at a cut are separate
+  -- singleton sets. ZoneNxtUnique separately forbids conflicting NXT data
+  -- within one zone; this distinction must not hide a malformed zone.
+  (a.type.val = 30 → a.rdata = b.rdata)
 
 /-- Same label, class and type, with no grouping by type covered: the "SIG
 RRSet" of RFC 2181 5.3.1 that a SIG or ANY query returns whole. -/
@@ -981,7 +1080,7 @@ def ResponseRRSetRules (m : Message) : Prop :=
 def rrsetIn (rs : List RR) (a : RR) : List RR :=
   rs.filter fun b =>
     decide (Name.canon a.name = Name.canon b.name) && a.rclass == b.rclass && a.type == b.type &&
-      a.covered == b.covered
+      a.covered == b.covered && (a.type.val != 30 || a.rdata == b.rdata)
 
 /-- The RRs of the message in the RRSet of `a`. -/
 def Message.rrsetOf (m : Message) (a : RR) : List RR := rrsetIn m.records a
@@ -1034,6 +1133,15 @@ def RRSetTtl (configured : Bool) (m : Message) (a : RR) (t : Option Nat) : Prop 
     ∃ c, t = some c ∧ c ≤ m.lowestTtl RR.ttl a) ∧
   (m.ttlsDiffer RR.ttl a = true → ¬ AuthoritativeSource configured m a → t = none)
 
+/-- RFC 2181 5.2: rejected nonauthoritative unequal-TTL data that is needed
+must be sought from an authoritative source. `sought` lists the owner,
+class and type of the authoritative queries actually initiated. -/
+def ReacquireRejectedRRSet (configured : Bool) (m : Message) (needed : List RR)
+    (sought : List Question) : Prop :=
+  ∀ a ∈ needed, a ∈ m.records → m.ttlsDiffer RR.ttl a = true →
+    ¬ AuthoritativeSource configured m a →
+    ∃ q ∈ sought, Name.Equiv q.qname a.name ∧ q.qtype = a.type ∧ q.qclass = a.rclass
+
 /-! ## Zone data rules (RFC 2181 section 10)
 
 Stated over a set of RRs a server holds; responses carry data from such sets.
@@ -1085,15 +1193,6 @@ def triggersAdditional (type : Nat) : Bool :=
   type == RRType.ns || type == RRType.md || type == RRType.mf || type == RRType.mb ||
     type == RRType.mx || type == 33
 
-/-- RFC 2782 (named by RFC 3596 3): SRV RDATA is Priority, Weight and Port
-(16 bits each) and then Target, a domain name for which "name compression is
-not to be used". The target, when the opaque RDATA holds one in that form
-filling the rest of the RDATA. -/
-def srvTarget (d : Bytes) : Option Name :=
-  match decodeName d [] d.length 6 with
-  | .ok (n, e, _) => if e = d.length then some n else none
-  | .error _ => none
-
 /-- The name whose addresses additional section processing looks up for an
 RR, and whether AAAA records are looked up as well as A.
 * RFC 1035 3.3.11 (NS: "the usual additional section processing to locate a
@@ -1131,6 +1230,12 @@ def AdditionalAddresses (held : List RR) (full : Message) : Prop :=
       (a.type.val = RRType.a ∨ (six = true ∧ a.type.val = RRType.aaaa)) →
       ∃ x ∈ full.answer ++ full.additionalRRs, SameRR x a
 
+/-- RFC 1035 3.2.3: the record types selected by an ordinary or meta QTYPE. -/
+def QuestionSelectsType (qtype type : Nat) : Prop :=
+  qtype = type ∨ qtype = RRType.any ∨
+  (qtype = RRType.mailb ∧ (type = RRType.mb ∨ type = RRType.mg ∨ type = RRType.mr)) ∨
+  (qtype = RRType.maila ∧ (type = RRType.md ∨ type = RRType.mf))
+
 /-- RFC 2181 5.1: "A query for a specific (or non-specific) label, class,
 and type, will always return all records in the associated RRSet", and
 5.3.1: "where SIG records are being returned in the answer section, in
@@ -1148,8 +1253,16 @@ def AnswerRRSetsComplete (held : List RR) (q full : Message) : Prop :=
     ∀ a ∈ full.answer, a.type.val = 24 → ∀ b ∈ held, SameOwnerType a b →
       ∃ x ∈ full.answer, SameRR x b)
 
-/-- RFC 2181 5.2: the TTLs of all RRs in an RRSet must be the same. -/
+/-- RFC 2181 5.3.2: one zone has only one NXT record at a given owner and
+class. Differing NXT records at a parent/child boundary belong to different
+zones. This predicate applies separately to each zone's configured data. -/
+def ZoneNxtUnique (rs : List RR) : Prop :=
+  ∀ a ∈ rs, a.type.val = 30 → ∀ b ∈ rs, SameOwnerType a b → a.rdata = b.rdata
+
+/-- RFC 2181 5.2 and 5.3.2: uniform TTLs, with the NXT singleton rule
+checked within this zone before using the special RRSet identity. -/
 def ZoneTtlsUniform (rs : List RR) : Prop :=
+  ZoneNxtUnique rs ∧
   ∀ a ∈ rs, ∀ b ∈ rs, SameRRSet a b → a.ttlRaw = b.ttlRaw
 
 /-- `n` is at or below `o` in the DNS tree: the labels of `o` end the labels
@@ -1178,14 +1291,17 @@ and perhaps A, records at a zone cut, unless it also happens to be a server
 for the other zone." 6.2: "in none of these cases should a server for the
 parent zone, not also being a server for the subzone, set the AA bit in any
 response for a label at a zone cut." Both are requirements (RFC 2181 3).
-`served` are the zones the server serves (empty for a resolver answering
-from its cache). The names AA speaks for are the query name and the first
+`served` pairs each zone with its class (RFC 1035 3.3.11); serving a name
+in IN does not confer authority in CH. It is empty for a resolver
+answering from its cache. The names AA speaks for are the query name and the first
 owner name in the answer section (RFC 1035 4.1.1, `AaCovers`); with AA set,
 each lies in a zone the server serves. -/
-def AaOnlyForServedZones (served : List Zone) (r : Message) : Prop :=
+def AaOnlyForServedZones (served : List (Zone × Fin (2 ^ 16))) (r : Message) : Prop :=
   r.header.aa = true →
-    (∀ q ∈ r.question, ∃ z ∈ served, z.Contains q.qname) ∧
-    (∀ f, r.answer.head? = some f → ∃ z ∈ served, z.Contains f.name)
+    (∀ q ∈ r.question, ∃ z ∈ served, z.1.Contains q.qname ∧
+      (q.qclass = z.2 ∨ q.qclass.val = RRClass.any)) ∧
+    (∀ a ∈ r.answer, AaCovers r a →
+      ∃ z ∈ served, z.1.Contains a.name ∧ a.rclass = z.2)
 
 /-- RFC 2181 6.1 and 6.2: the data configured in zone `z` at or below one of
 its cuts that a server may use. 6.1: "Other than the DNSSEC cases mentioned
@@ -1205,13 +1321,13 @@ def CutDataUsable (z : Zone) (configured : List RR) (r : RR) : Prop :=
       Name.Equiv r.name n ∧ ns.rclass = r.rclass)
 
 /-- RFC 2181 6.1 (a requirement, RFC 2181 3): of the data `configured` in
-zone `z`, the server uses (answers from, and adds to responses) exactly
-`used`: everything not at or below a cut, and at or below a cut only
+zone `z`, the server may use as a source exactly
+`eligible`: everything not at or below a cut, and at or below a cut only
 `CutDataUsable`. -/
-def ZoneCutDataIgnored (z : Zone) (configured used : List RR) : Prop :=
-  (∀ r ∈ used, r ∈ configured) ∧
+def ZoneCutDataIgnored (z : Zone) (configured eligible : List RR) : Prop :=
+  (∀ r ∈ eligible, r ∈ configured) ∧
   ∀ r ∈ configured,
-    (r ∈ used ↔ ((∀ c ∈ z.cuts, ¬ Name.AtOrBelow r.name c) ∨ CutDataUsable z configured r))
+    (r ∈ eligible ↔ ((∀ c ∈ z.cuts, ¬ Name.AtOrBelow r.name c) ∨ CutDataUsable z configured r))
 
 /-- RFC 2181 7.3 (requirements, RFC 2181 3): "the MNAME field of the SOA
 record should contain the name of the primary (master) server for the zone
@@ -1222,6 +1338,73 @@ def SoaMnameRule (z : Zone) (primary : Name) (configured : List RR) : Prop :=
   ∀ r ∈ configured, Name.Equiv r.name z.origin →
     ∀ mn rn s rf rt ex mi, r.rdata = .soa mn rn s rf rt ex mi →
       Name.Equiv mn primary ∧ ¬ Name.Equiv mn z.origin
+
+/-- RFC 2181 6 and 6.1: a zone has apex NS and one SOA, and each declared
+child cut has delegation NS records. A cut is strictly below the origin;
+child cuts are not descendants of one another. RFC 2181 5.3.2 supplies
+NXT uniqueness separately for this zone. -/
+def ZoneStructure (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) : Prop :=
+  Name.Valid z.origin ∧
+  (∃ r ∈ configured, Name.Equiv r.name z.origin ∧ r.rclass = cls ∧ r.type.val = RRType.ns) ∧
+  (∃ s ∈ configured, Name.Equiv s.name z.origin ∧ s.rclass = cls ∧ s.type.val = RRType.soa ∧
+    ∀ r ∈ configured, z.Contains r.name → r.rclass = cls →
+      r.type.val = RRType.soa → SameRR s r) ∧
+  (∀ c ∈ z.cuts, Name.Valid c ∧ Name.AtOrBelow c z.origin ∧ ¬ Name.Equiv c z.origin ∧
+    ∃ r ∈ configured, Name.Equiv r.name c ∧ r.rclass = cls ∧ r.type.val = RRType.ns) ∧
+  z.cuts.Pairwise (fun a b => ¬ Name.AtOrBelow a b ∧ ¬ Name.AtOrBelow b a) ∧
+  (∀ r ∈ configured, r.rclass = cls → r.type.val = RRType.ns →
+    Name.AtOrBelow r.name z.origin → ¬ Name.Equiv r.name z.origin →
+    ∃ c ∈ z.cuts, Name.AtOrBelow r.name c) ∧
+  ZoneNxtUnique configured
+
+/-- RFC 1035 3.3.13: when copying zone data into a response, apply the
+SOA MINIMUM floor then, not at zone loading. RFC 2181 section 8 still
+bounds every transmitted TTL. The unsigned MINIMUM is not silently
+clamped: incompatible zone data cannot satisfy both obligations. Later
+negative-caching redefinitions of MINIMUM are outside these RFCs. -/
+def ZoneResponseTtl (z : Zone) (configured : List RR) (source sent : RR) : Prop :=
+  source ∈ configured ∧ SameRR source sent ∧
+  ∃ soa ∈ configured, Name.Equiv soa.name z.origin ∧ source.rclass = soa.rclass ∧
+  ∃ mn rn serial refresh retry expire minimum,
+    soa.rdata = .soa mn rn serial refresh retry expire minimum ∧
+    sent.ttlRaw.val = max source.ttl minimum.val ∧ sent.ttlRaw.val ≤ maxTtl
+
+/-- RFC 2181 5.1, 6.1 and RFC 3596 2.3: when answering successfully from
+this authoritative zone, every directly selected RR is returned. Unlike
+RRSet closure starting from an emitted RR, this forbids an empty AAAA
+answer when the zone contains the requested AAAA data. Zone containment
+excludes referrals at child cuts; glue is not promoted into answers. -/
+def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
+    (q full : Message) : Prop :=
+  ZoneStructure z cls configured ∧
+  -- RFC 1035 4.1.1: an answer obtained from this authoritative zone
+  -- reports that authority, rather than merely avoiding false AA claims.
+  ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
+    (∃ qn ∈ q.question, z.Contains qn.qname ∧
+      (qn.qclass = cls ∨ qn.qclass.val = RRClass.any)) → full.header.aa = true) ∧
+  (full.rcode = Rcode.noError → ∀ qn ∈ q.question, z.Contains qn.qname →
+    (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
+    ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name qn.qname →
+      QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a)
+
+/-- RFC 2181 5.4.1: conflicting glue is selected as a complete set from
+one zone, preferring a primary source whenever one is present. Each pair
+contains whether its source is primary and that source's entire RRSet. -/
+def SelectGlue (sources : List (Bool × List RR)) (chosen : List RR) : Prop :=
+  ∃ primary, (primary, chosen) ∈ sources ∧
+    ((∃ rs, (true, rs) ∈ sources) → primary = true)
+
+/-- RFC 2181 5.4.1: a zone detected to be erroneous because of conflicting
+configuration is refused and produces a diagnostic. This concerns the
+loading decision, independently of master-file textual syntax. -/
+def ConflictingZoneLoad (detectedErroneous loaded diagnosed : Bool) : Prop :=
+  detectedErroneous = true → loaded = false ∧ diagnosed = true
+
+/-- RFC 2181 section 11: by default binary label content alone is never
+a reason to refuse a zone. Explicit administrator configuration may impose
+such a policy; structural name length checks still apply. -/
+def BinaryLabelLoadPolicy (explicitRestriction refusedForLabelContent : Bool) : Prop :=
+  explicitRestriction = false → refusedForLabelContent = false
 
 /-! ## Responder rules -/
 
@@ -1253,6 +1436,16 @@ def ResponseTo (q r : Message) : Prop :=
   ResponseRRSetRules r ∧
   SenderRules r
 
+/-- RFC 1035 4.1.1: RA reports the server's actual recursion capability.
+For an accepted standard query with RD set, an available recursive service
+pursues resolution recursively, including attempts ending in SERVFAIL.
+Unsupported, refused and malformed requests do not require resolution. -/
+def RecursionResponseRules (available pursued : Bool) (q r : Message) : Prop :=
+  r.header.ra = available ∧
+  (q.header.opcode.val = Opcode.query → q.header.rd = true → available = true →
+    (r.rcode = Rcode.noError ∨ r.rcode = Rcode.nxDomain ∨ r.rcode = Rcode.servFail) →
+    pursued = true)
+
 /-- RFC 1035 4.2.1, RFC 6891 6.2.3-6.2.5 and RFC 7766 4: a UDP response's
 octets fit the limit. -/
 def UdpResponseFits (q : Message) (rb : Bytes) : Prop := rb.length ≤ udpResponseLimit q
@@ -1279,6 +1472,17 @@ have been included, but there was insufficient room. This includes the
 results of additional section processing." -/
 def NeededInResponse (required : RR → Prop) (full : Message) (r : RR) : Prop :=
   r ∈ full.answer ∨ (r ∈ full.authority ∧ required r)
+
+/-- RFC 2181 section 9: remove optional authority and additional data when
+checking whether the required response itself exceeds the channel limit.
+RFC 6891 section 7 keeps OPT. This prevents optional additional data from
+being the sole justification for dropping an answer and setting TC. -/
+noncomputable def RequiredPart (required : RR → Prop) (full : Message) : Message :=
+  open Classical in
+  { full with authority := full.authority.filter (fun r => decide (required r))
+              additional := full.additional.filter (fun a => match a with
+                | .opt _ => true
+                | .rr _ => false) }
 
 /-- A response sent on a channel that carries messages of at most `limit`
 octets, stated against the full response `full` the responder built for
@@ -1310,7 +1514,18 @@ def Truncation (required : RR → Prop) (limit : Nat) (q full : Message) (fb : B
     (sent : Message) (rb : Bytes) : Prop :=
   ResponseTo q full ∧ full.header.tc = false ∧ Encodes full fb ∧
   ResponseTo q sent ∧ Encodes sent rb ∧ rb.length ≤ limit ∧
+  -- RFC 2181 5.1 and 9: requirement attaches to the RRSet, never an
+  -- arbitrary subset of its records. The supplied response context must
+  -- identify actual authority obligations, such as a referral's NS set;
+  -- NOERROR alone does not distinguish referrals from negative answers.
+  (∀ a ∈ full.authority, ∀ b ∈ full.authority,
+    SameRRSet a b → (required a ↔ required b)) ∧
   (fb.length ≤ limit → sent = full) ∧
+  -- RFC 1035 4.1.4 permits avoiding compression. The size witness uses
+  -- an actual permitted encoding of required data, not the size of
+  -- unrelated optional records or an unconstrained supplied number.
+  (sent.header.tc = true →
+    ∃ neededBytes, Encodes (RequiredPart required full) neededBytes ∧ limit < neededBytes.length) ∧
   Truncates full sent ∧
   (sent.header.tc = true ↔
     ∃ r ∈ full.records, NeededInResponse required full r ∧ r ∉ sent.records) ∧
@@ -1322,6 +1537,17 @@ def Truncation (required : RR → Prop) (limit : Nat) (q full : Message) (fb : B
 def UdpTruncation (required : RR → Prop) (q full : Message) (fb : Bytes) (sent : Message)
     (rb : Bytes) : Prop :=
   Truncation required (udpResponseLimit q) q full fb sent rb
+
+/-- RFC 2181 5.1 and 9: for a referral, its delegation NS RRSets are
+required authority data. This specialization cannot make them optional by
+supplying a constantly false requirement predicate. It applies to the full
+referral produced by the resolver, before section truncation. Negative
+answers with optional authority data use their own response context. -/
+def ReferralTruncation (limit : Nat) (q full : Message) (fb : Bytes)
+    (sent : Message) (rb : Bytes) : Prop :=
+  full.rcode = Rcode.noError ∧ full.header.aa = false ∧
+  (∃ ns ∈ full.authority, ns.type.val = RRType.ns) ∧
+  Truncation (fun r => r.type.val = RRType.ns) limit q full fb sent rb
 
 /-- The question section of a received octet string, when it decodes
 (RFC 1035 4.1.2). -/
@@ -1359,7 +1585,14 @@ def scanSection (msg : Bytes) (opq inAdditional : Bool) :
       match r with
       | .opt _ => (n + 1, bad || !inAdditional, rest)
       | .rr _ => (n, bad, rest)
-    | .error err => (if err.isOptProblem then 1 else 0, err.isOptProblem, none)
+    | .error err =>
+      -- RFC 6891 section 7 also covers a truncated OPT envelope. TYPE can
+      -- already identify OPT before its fixed fields or RDATA are complete.
+      let isOpt := match decodeName msg tbl msg.length pos with
+        | .ok (_, e, _) => e + 2 ≤ msg.length && be16 msg e == RRType.opt
+        | .error _ => false
+      let bad := err.isOptProblem || isOpt
+      (if bad then 1 else 0, bad, none)
 
 /-- The OPT records a received octet string carries, read section by section
 until decoding stops (RFC 6891 6.1.1, 7). -/
@@ -1395,6 +1628,8 @@ presence follows the received octets, for every error:
 * decoding stopped before the octets show either: both are allowed, since
   the received octets do not say which case holds. -/
 def FormErrReply (opq : Bool) (b : Bytes) (r : Message) : Prop :=
+  12 ≤ b.length ∧ octet b 2 / 128 = 0 ∧
+  (∃ err, decodeWith opq b = .error err) ∧
   r.header.qr = true ∧ r.header.id.val = be16 b 0 ∧ r.header.opcode.val = octet b 2 / 8 % 16 ∧
   r.header.rd = (octet b 2 % 2 == 1) ∧
   r.rcode = Rcode.formErr ∧
@@ -1425,7 +1660,11 @@ def requiredRcode (_err : DecodeError) : Nat := Rcode.formErr
 query" (a reserved or unimplemented OPCODE, 0-15) answers NOTIMP. The
 response copies the query's OPCODE, whatever its value (`ResponseTo`); only
 queries the stack originates are limited to the defined OPCODEs. -/
-def NotImpResponse (q r : Message) : Prop := ResponseTo q r ∧ r.rcode = Rcode.notImp
+def NotImpResponse (q r : Message) : Prop :=
+  ResponseTo q r ∧
+  -- RFC 6891 6.1.3 requires BADVERS for an unsupported EDNS version.
+  ((∃ o, q.opt? = some o ∧ o.version.val ≠ 0) → r.rcode = Rcode.badVers) ∧
+  ((¬ ∃ o, q.opt? = some o ∧ o.version.val ≠ 0) → r.rcode = Rcode.notImp)
 
 /-- RFC 6891 7: a responder that does not implement EDNS answers a query with
 an OPT record with FORMERR and no OPT record. Stated so the two responder
@@ -1450,6 +1689,35 @@ def TcReplyHandling (r : Message) (replyLimit : Nat) (usedReply : Bool)
   r.header.tc = true →
     usedReply = false ∧
     (replyLimit < 2 ^ 16 - 1 → ∃ n, requeryLimit = some n ∧ replyLimit < n)
+
+/-- RFC 6891 6.2.3: stored requestor payload advertisements are tied to
+currently active transactions, never to an address for later reuse.
+`active` pairs each local transaction identity with its received request;
+when that transaction completes, its advertisement cannot remain in `saved`.
+The responder's separately learned size in section 6.2.4 is not this state. -/
+def RequestorPayloadState (active : List (Nat × Message))
+    (saved : List (Nat × Nat)) : Prop :=
+  active.Pairwise (fun a b => a.1 ≠ b.1) ∧
+  ∀ entry ∈ saved, ∃ q o, (entry.1, q) ∈ active ∧ q.opt? = some o ∧ entry.2 = o.payloadSize
+
+/-- RFC 6891 6.2.2: fallback without OPT is permitted after learning that
+the peer lacks EDNS. If the transaction requires an EDNS feature, the
+recommended behavior is to retain EDNS rather than silently discard it. -/
+def EdnsFallbackRecommended (requiresEdns fallbackWithoutOpt : Bool) : Prop :=
+  requiresEdns = true → fallbackWithoutOpt = false
+
+/-- RFC 6891 6.2.3: advertise a size the requestor can actually receive.
+The limit includes known network and firewall restrictions. -/
+def PayloadAdvertisementRecommended (receivable : Nat) (o : Opt) : Prop :=
+  o.payloadSize ≤ receivable
+
+/-- RFC 6891 6.1.2 and 6.1.4: processing is insensitive to unknown options,
+reserved flags, option order, and sub-512 advertisements normalized to 512.
+`known` is the implemented option vocabulary, not an input-validation oracle. -/
+def OptProcessing {α : Type} (known : Nat → Bool) (process : Opt → α) : Prop :=
+  ∀ a b, a.payloadSize = b.payloadSize → a.extendedRcode = b.extendedRcode →
+    a.version = b.version → a.dnssecOk = b.dnssecOk →
+    (a.understood known).Perm (b.understood known) → process a = process b
 
 /-! ## Requestor rules -/
 
@@ -1478,6 +1746,15 @@ an in-flight query on the same connection by ID and question. -/
 def MatchOnConnection (inFlight : List Message) (r : Message) (q : Message) : Prop :=
   q ∈ inFlight ∧ ResponseMatches q r
 
+/-- RFC 7766 section 7: processing any matching response removes that
+query, regardless of its position in the outstanding list. An unmatched
+response cannot complete a query. This is a state transition, not merely
+permission to match an out-of-order response. -/
+def TcpResponseStep (before : List Message) (r : Message) (matched : Option Message)
+    (after : List Message) : Prop :=
+  (∃ q, matched = some q ∧ MatchOnConnection before r q ∧ after = before.erase q) ∨
+  (matched = none ∧ (∀ q ∈ before, ¬ ResponseMatches q r) ∧ after = before)
+
 /-- RFC 6891 6.1.1: "OPT RRs MUST NOT be cached, forwarded, or stored in or
 loaded from master files." Whether an additional entry may be cached, stored
 or loaded from a master file: only ordinary RRs. -/
@@ -1494,22 +1771,21 @@ VERSION and options (RFC 6891 6.1.2, 6.1.3). -/
 def Opt.senderPart (o : Opt) : Fin (2 ^ 16) × Fin (2 ^ 8) × List EdnsOption :=
   (o.udpPayloadSize, o.version, o.options)
 
-/-- RFC 6891 6.1.1, OPT RRs "MUST NOT be ... forwarded", and 6.2.6: a
-middlebox "acting as [an] intelligent forwarder" "MUST consider the incoming
-request and any outgoing requests as separate transactions if the
-characteristics of the messages are different". `relay` maps each message
-a DNS agent (a recursive resolver, or a forwarder that takes part in
-resolution and so originates its own transactions) receives to the message
-it sends on because of it: its query upstream for a client's query, or its
-response to its client for an upstream response. Each is a separate
-transaction, so the OPT it sends is its own: its payload size, VERSION and
-options do not depend on the OPT it received. (The DO bit is left free: its
-copying rules are RFC 3225's, see the header.) A middlebox that only passes
-queries to a recursive resolver is not such an agent: it originates no
-transaction, and `PureForwarder` states its rule. -/
-def OptNotForwarded (relay : Message → Message) : Prop :=
-  ∀ a b, a.withoutOpt = b.withoutOpt →
-    (relay a).opt?.map Opt.senderPart = (relay b).opt?.map Opt.senderPart
+/-- RFC 6891 6.1.1, 6.1.3 and 6.2.6: a participating forwarder generates
+OPT for its own hop, advertising its own receive capability and implemented
+version. `payload` is the forwarder's configured receive size for this
+transaction. Options and OPT presence may depend on the incoming request:
+section 6.1.2 explicitly permits option acknowledgements, and section 7
+requires response OPT presence to follow request OPT presence. Equality of
+two independently generated OPT records is not forbidden. -/
+def OptNotForwarded (payload : Fin (2 ^ 16)) (outgoing : Message) : Prop :=
+  ∀ o, outgoing.opt? = some o → o.udpPayloadSize = payload ∧ o.version.val = 0
+
+/-- RFC 6891 6.2.6: an intelligent forwarder with changed message
+characteristics uses separate transactions. These are local transaction
+identities, not the 16-bit wire ID, which may coincide on different hops. -/
+def ForwarderTransactions (incoming outgoing : Message) (receivedOn sentOn : Nat) : Prop :=
+  incoming ≠ outgoing → receivedOn ≠ sentOn
 
 /-- RFC 6891 6.2.6: "Middleboxes that simply forward requests to a recursive
 resolver MUST NOT modify and MUST NOT delete the OPT record contents in
@@ -1538,11 +1814,11 @@ unstructured binary data, storing and transmitting it without change", and
 for changes due to compression or decompression where allowed by section
 4 of this memo. In particular, the character case of domain names that are
 not subject to compression MUST be preserved." `src` is an RR the agent
-received or holds (a zone, its cache), and `out` the RR it stores or sends
+received or holds (a zone, its cache), and `out` the RR it stores or supplies to the encoder
 for it. The RDATA is the same: for an unknown format the same octets, for a
 known format the same decoded value, names with their case unchanged
-(decoding removes compression, so a change in compression alone is not a
-change here). RFC 3597 4 explains that copied RDATA that held compression
+(the encoder separately permits case loss caused by actual pointer use,
+`Encodes`, while retaining literal label bytes). RFC 3597 4 explains that copied RDATA that held compression
 pointers is corrupt in the new message; that is why 3597 4 forbids senders
 to compress names in such RDATA (`Encodes`), while this rule still requires
 the copy. -/
@@ -1633,7 +1909,9 @@ def CacheCurrent (now : Nat) (c : List CacheEntry) : Prop := ∀ e ∈ c, now < 
 response `m` (all requirements, RFC 2181 3, except where a choice is named).
 `configured` is as in `AuthoritativeSource`.
 * Lifetime: `new` is current (`CacheCurrent`), so nothing is kept past its
-  TTL and TTL 0 data is not cached.
+  TTL and TTL 0 data is not cached. Expired old entries do not compete with
+  incoming data. RRSets that section 5.2 requires the receiver to ignore
+  do not participate in any replacement, refresh or ranking decision.
 * Origin: every entry of `new` is an entry of `old`, keeping its
   trustworthiness and its lifetime, or an RR of `m` with the
   trustworthiness of where it sits (`Message.ranked`) and the lifetime `now`
@@ -1678,26 +1956,29 @@ response `m` (all requirements, RFC 2181 3, except where a choice is named).
   the answer section of `m`. -/
 noncomputable def CacheUpdate (configured : Bool) (now : Nat) (old : List CacheEntry)
     (m : Message) (new : List CacheEntry) : Prop :=
+  open Classical in
+  let old := old.filter (fun e => now < e.expires)
+  let received := m.ranked.filter (fun p => decide (∃ t, RRSetTtl configured m p.1 (some t)))
   let fromM (e : CacheEntry) (p : RR × Trust) : Prop :=
     ∃ c, RRSetTtl configured m p.1 (some c) ∧ e.expires = now + c
   let identical (e : CacheEntry) : Prop :=
-    SameData (rrsetIn (cacheRRs old) e.rr) (rrsetIn m.records e.rr)
+    SameData (rrsetIn (cacheRRs old) e.rr) (rrsetIn (received.map Prod.fst) e.rr)
   CacheCurrent now new ∧
   (∀ e ∈ new,
-    (∃ o ∈ old, SameRR o.rr e.rr ∧ o.trust = e.trust ∧
+    (∃ o ∈ old, SameRR o.rr e.rr ∧ o.trust = e.trust ∧ e.answerable = o.answerable ∧
       (e.expires = o.expires ∨
-        (identical e ∧ ∃ p ∈ m.ranked, SameRR p.1 e.rr ∧ fromM e p))) ∨
-    (∃ p ∈ m.ranked, SameRR p.1 e.rr ∧ p.2 = e.trust ∧ fromM e p)) ∧
+        (identical e ∧ ∃ p ∈ received, SameRR p.1 e.rr ∧ fromM e p))) ∨
+    (∃ p ∈ received, SameRR p.1 e.rr ∧ p.2 = e.trust ∧ fromM e p)) ∧
   (∀ e ∈ new,
     SameData (rrsetIn (cacheRRs new) e.rr) (rrsetIn (cacheRRs old) e.rr) ∨
-    SameData (rrsetIn (cacheRRs new) e.rr) (rrsetIn m.records e.rr)) ∧
+    SameData (rrsetIn (cacheRRs new) e.rr) (rrsetIn (received.map Prod.fst) e.rr)) ∧
   (∀ e ∈ new, ∀ e' ∈ new, SameRRSet e.rr e'.rr → e.expires = e'.expires) ∧
   (cacheRRs new).Pairwise (fun a b => ¬ SameRR a b) ∧
   (∀ e ∈ new, ¬ SameData (rrsetIn (cacheRRs new) e.rr) (rrsetIn (cacheRRs old) e.rr) →
     ∀ o ∈ old, SameRRSet o.rr e.rr → o.trust.rank ≤ e.trust.rank) ∧
-  (∀ e ∈ new, ¬ SameData (rrsetIn (cacheRRs new) e.rr) (rrsetIn m.records e.rr) →
-    ∀ p ∈ m.ranked, SameRRSet p.1 e.rr → p.2.rank ≤ e.trust.rank) ∧
-  (∀ e ∈ new, ∀ o ∈ old, ∀ p ∈ m.ranked, SameRR o.rr e.rr → SameRR p.1 e.rr →
+  (∀ e ∈ new, ¬ SameData (rrsetIn (cacheRRs new) e.rr) (rrsetIn (received.map Prod.fst) e.rr) →
+    ∀ p ∈ received, SameRRSet p.1 e.rr → p.2.rank ≤ e.trust.rank) ∧
+  (∀ e ∈ new, ∀ o ∈ old, ∀ p ∈ received, SameRR o.rr e.rr → SameRR p.1 e.rr →
     identical e → o.trust.rank < p.2.rank → e.trust = p.2 ∧ fromM e p) ∧
   (∀ e ∈ new, e.trust = .least → e.answerable = false) ∧
   (∀ e ∈ new, e.answerable = true → e.rr.type.val = 24 →
@@ -1713,6 +1994,17 @@ information where appropriate", never as answers). -/
 def CacheServes (now : Nat) (c : List CacheEntry) (asAnswer : Bool) (r : RR) : Prop :=
   ∃ e ∈ c, SameRR e.rr r ∧ now < e.expires ∧ r.ttlRaw.val ≤ e.expires - now ∧
     (asAnswer = true → e.answerable = true)
+
+/-- RFC 2181 5.1, 5.4.1 and RFC 3596 2.3: a successful answer served from
+this cache contains all directly selected, current, answerable records.
+Delegation glue and expired entries cannot seed this obligation. The
+source is the actual cache used for this response, not arbitrary local
+data from another source with a different trust level. -/
+def CacheAnswerComplete (now : Nat) (c : List CacheEntry) (q full : Message) : Prop :=
+  full.rcode = Rcode.noError → ∀ qn ∈ q.question, ∀ e ∈ c,
+    now < e.expires → e.answerable = true → Name.Equiv e.rr.name qn.qname →
+    (qn.qclass = e.rr.rclass ∨ qn.qclass.val = RRClass.any) →
+    QuestionSelectsType qn.qtype.val e.rr.type.val → ∃ x ∈ full.answer, SameRR x e.rr
 
 /-! ## Transport -/
 
@@ -1741,6 +2033,7 @@ directed"). -/
 def UdpReplyAddressing (permitted : Bytes → Prop) (serverAddrs : List Bytes)
     (qSrc qDst rSrc rDst : Endpoint) : Prop :=
   rDst = qSrc ∧
+  permitted rSrc.addr ∧
   (rSrc.addr = qDst.addr ∨ (¬ permitted qDst.addr ∧ rSrc.addr ∈ serverAddrs)) ∧
   rSrc.port = qDst.port
 
@@ -1804,7 +2097,7 @@ pipelined queries, even if they are received in quick succession."
 `answered` are the queries among the complete messages of `s` that the
 server has answered (or will answer) on the connection. -/
 def PipelinedQueriesAnsweredRecommended (s : Bytes) (answered : List Bytes) : Prop :=
-  ∀ b ∈ (deframe s).1, b ∈ answered
+  ∃ extra, answered.Perm ((deframe s).1 ++ extra)
 
 /-- Why a server closes its end of a TCP connection. -/
 inductive TcpCloseCause where
@@ -1835,15 +2128,20 @@ def TcpCloseRecommended (cause : TcpCloseCause) (outstanding : List Message)
   TcpCloseAllowed cause ∧ outstanding = [] ∧ (clientClosed = true ∨ dormant = true)
 
 /-- RFC 7766 5: responses use the transport, and for TCP the connection, the
-query arrived on. RFC 7766 6.2.4: once the client has closed the connection,
-the server MUST NOT send the pending responses. -/
+query arrived on. RFC 7766 6.2.4: once the client has closed the connection
+or the session has otherwise been interrupted, pending responses must not
+be sent. -/
 inductive Transport where
   | udp
   | tcp (connection : Nat)
 deriving DecidableEq, Repr
 
-def ResponseTransportOk (queryOn responseOn : Transport) (clientClosed : Bool) : Prop :=
-  responseOn = queryOn ∧ (∀ c, queryOn = .tcp c → clientClosed = false)
+def ResponseTransportOk (queryOn responseOn : Transport) (sessionUnavailable : Bool) : Prop :=
+  responseOn = queryOn ∧ (∀ c, queryOn = .tcp c → sessionUnavailable = false)
+
+/-- RFC 7766 6.2.4: derive unavailability from both closure and interruption
+rather than letting an interrupted connection appear available. -/
+def SessionUnavailable (clientClosed interrupted : Bool) : Bool := clientClosed || interrupted
 
 /-- RFC 1035 4.2: "Zone refresh activities must use virtual circuits because
 of the need for reliable transfer", and 4.2.1: "UDP is not acceptable for
@@ -1873,11 +2171,51 @@ def ConnectionReuseRecommended (openToServer : Nat) (opensNew : Bool) : Prop :=
 concurrent TCP connections made to any individual server. It is RECOMMENDED
 that for any given client/server interaction there SHOULD be no more than
 one connection for regular queries". The MUST sets no number of its own;
-the RFC's measure of it is this recommendation. `regular` counts the
+this recommendation is a concrete way to reduce it, not a definition of
+the qualitative MUST. `regular` counts the
 client's concurrent TCP connections to one server for regular queries.
 (Zone transfer connections and connections for protocols over TCP such as
 TLS are left out, see the header.) -/
 def ConcurrentConnectionsRecommended (regular : Nat) : Prop := regular ≤ 1
+
+/-- RFC 7766 sections 3 and 6.2.3: a client session is idle only when no
+queries await sending and no responses are outstanding. -/
+def ClientSessionIdle (queued outstanding : List Message) : Prop :=
+  queued = [] ∧ outstanding = []
+
+/-- RFC 7766 6.2.3: the recommended client action closes an idle session
+unless an idle timeout was established by a signalling mechanism. This is
+a connection-state obligation even though the RFC sets no numeric timeout. -/
+def ClientIdleCloseRecommended (queued outstanding : List Message)
+    (negotiatedIdleTimeout : Option Nat) (closed : Bool) : Prop :=
+  ClientSessionIdle queued outstanding → negotiatedIdleTimeout = none → closed = true
+
+/-- RFC 7766 6.2.3: reset the server idle timer on complete messages, not
+individual TCP segments. `buffer` is the previous incomplete frame suffix
+and `segment` newly received bytes. -/
+def IdleTimerResetRecommended (buffer segment : Bytes) (reset : Bool) : Prop :=
+  reset = (!(deframe (buffer ++ segment)).1.isEmpty)
+
+/-- RFC 7766 6.2.1.1: clients should not defer a ready query solely to await
+another response; servers should process queries concurrently. The inputs
+identify the scheduling cause, independently of unrelated resource limits. -/
+def PipeliningRecommended (waitingOnlyForReply serializingOnlyForOrder : Bool) : Prop :=
+  waitingOnlyForReply = false ∧ serializingOnlyForOrder = false
+
+/-- RFC 1035 4.2.2: TCP reads should not block other server activities and
+the server should support multiple connections. RFC 7766 6.2.2 permits a
+server connection limit, so this is a capability, not unlimited acceptance. -/
+def TcpServerSchedulingRecommended (blocksOtherWork supportsMultiple : Bool) : Prop :=
+  blocksOtherWork = false ∧ supportsMultiple = true
+
+/- RFC 7766 6.2.2 and 6.2.3 additionally require clients to take care to
+minimize concurrent connections and idle time. These are operational
+implementation obligations. The RFC specifies neither a numeric optimum
+nor an optimization order between competing workloads. A finite bound or
+an unconstrained assertion of care would not express these MUSTs, and the
+wire predicates do not discharge them. The concrete recommended decisions
+are ConcurrentConnectionsRecommended, ConnectionReuseRecommended and
+ClientIdleCloseRecommended. -/
 
 /-- RFC 7766 6.2.4: "DNS clients SHOULD retry unanswered queries if the
 connection closes before receiving all outstanding responses." The
@@ -1895,5 +2233,60 @@ each is one or more whole framed messages, so no length field is handed
 over apart from its message. -/
 def TcpWritesRecommended (writes : List Bytes) : Prop :=
   ∀ w ∈ writes, w ≠ [] ∧ (deframe w).2 = []
+
+/-! ## Wire examples from the format rules
+
+These examples check boundary distinctions, including recognizable OPT
+errors and a later pointer to an SRV target. -/
+
+section
+set_option maxRecDepth 8192
+
+/-- RFC 1035 4.1.1: the header is mandatory. -/
+example : decode [] = .error .headerTooShort := by rfl
+
+/-- RFC 6891 section 7: an OPT identified by TYPE still requires FORMERR
+when the rest of its fixed fields is missing. -/
+example : MustReplyFormErr false
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 41] := by
+  unfold MustReplyFormErr
+  decide +kernel
+
+/-- RFC 6891 section 7: an OPT RDLENGTH extending beyond the datagram also
+requires FORMERR, even though option parsing has not started. -/
+example : MustReplyFormErr false
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+     0, 0, 41, 2, 0, 0, 0, 0, 0, 0, 1] := by
+  unfold MustReplyFormErr
+  decide +kernel
+
+/-- RFC 1035 4.1.4 and RFC 2782 Target: an uncompressed SRV target is a
+prior name occurrence available to a later compressed owner. -/
+example : (match decode
+    [0, 0, 128, 0, 0, 0, 0, 2, 0, 0, 0, 0,
+     0, 0, 33, 0, 1, 0, 0, 0, 60, 0, 9, 0, 0, 0, 0, 0, 80, 1, 120, 0,
+     192, 29, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 1, 2, 3, 4] with
+    | .ok m => m.answer.map RR.name == [[], [[120]]]
+    | .error _ => false) = true := by decide +kernel
+
+/-- RFC 1035 4.1.4, RFC 3597 section 7: a lowercase second name may use a
+pointer to an earlier uppercase spelling. Canonical meaning and literal
+spelling must both agree, so a bare case-insensitive comparison is not used. -/
+example : (let wire : Bytes :=
+    [0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0,
+     1, 65, 0, 0, 1, 0, 1, 192, 12, 0, 1, 0, 1]
+    match decode wire with
+    | .ok actual =>
+      let source := { actual with question :=
+        [{ qname := [[65]], qtype := 1, qclass := 1 },
+         { qname := [[97]], qtype := 1, qclass := 1 }] }
+      actual.canon == source.canon && source.literalSpelling wire
+    | .error _ => false) = true := by decide +kernel
+
+/-- RFC 3597 section 3: without a pointer, changing literal case is not
+justified by compression. -/
+example : Name.literalSpelling [1, 65, 0] 0 [[97]] = false := by decide +kernel
+
+end
 
 end Dns
