@@ -10,7 +10,7 @@ use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
-use crate::shape::{drive, earliest, Due, Takes, Timed};
+use crate::shape::{drive, each, earliest, Due, Row, Takes, Timed};
 use fictionet_crypto::{Aead, Hash, KeyExchange, Random, Sign};
 use fictionet_protocols::ssh::{self as wire, authentication as auth, exchange};
 use fictionet_protocols::ssh_connection as channel;
@@ -186,6 +186,18 @@ impl Pending {
         length: 0,
         offset: 0,
     };
+}
+
+#[derive(Clone, Copy)]
+enum PendingSignal { Shift { end: usize, length: usize } }
+
+impl Row<PendingSignal> for Pending {
+    fn on(mut self, signal: PendingSignal) -> (Self, bool) {
+        let PendingSignal::Shift { end, length } = signal;
+        let changed = self.offset >= end && !matches!(self.question, Question::Empty) && length != 0;
+        if changed { self.offset = self.offset.saturating_sub(length); }
+        (self, changed)
+    }
 }
 
 // Transport replies are held by the single transport state, never appended.
@@ -826,16 +838,9 @@ where
     fn remove_pending(&mut self, index: usize) -> Result<(), Error> {
         let slot = *self.pending.get(index).ok_or(Error::Limit)?;
         let end = slot.offset.checked_add(slot.length).ok_or(Error::Limit)?;
-        for from in end..self.question_used {
-            let byte = *self.questions.get(from).ok_or(Error::Limit)?;
-            let to = from.checked_sub(slot.length).ok_or(Error::Limit)?;
-            *self.questions.get_mut(to).ok_or(Error::Limit)? = byte;
-        }
-        for other in &mut self.pending {
-            if other.offset >= end && !matches!(other.question, Question::Empty) {
-                other.offset = other.offset.checked_sub(slot.length).ok_or(Error::Limit)?;
-            }
-        }
+        let length = self.question_used.checked_sub(slot.offset).ok_or(Error::Limit)?;
+        shift(self.questions.get_mut(slot.offset..self.question_used).ok_or(Error::Limit)?, slot.length, length)?;
+        each(&mut self.pending, PendingSignal::Shift { end, length: slot.length });
         self.question_used = self
             .question_used
             .checked_sub(slot.length)
