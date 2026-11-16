@@ -718,7 +718,7 @@ fn show_event<V: View>(event: Event, place: Place<'_>, view: &mut V) {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Put<'a> {
     header: asn1::PutHeader,
     parts: [&'a [u8]; 10],
@@ -726,6 +726,22 @@ pub struct Put<'a> {
     next: usize,
     offset: usize,
 }
+impl fmt::Debug for Put<'_> {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str("Put { header: ")?;
+        fmt::Debug::fmt(&self.header, out)?;
+        out.write_str(", parts: ")?;
+        fmt::Debug::fmt(&self.parts, out)?;
+        out.write_str(", count: ")?;
+        fmt::Debug::fmt(&self.count, out)?;
+        out.write_str(", next: ")?;
+        fmt::Debug::fmt(&self.next, out)?;
+        out.write_str(", offset: ")?;
+        fmt::Debug::fmt(&self.offset, out)?;
+        out.write_str(" }")
+    }
+}
+
 impl<'a> Put<'a> {
     fn new(kind: Kind, tag: Tag, parts: [&'a [u8]; 10], count: usize) -> Result<Self, Error> {
         let mut length = Some(0usize);
