@@ -545,7 +545,8 @@ def MandatoryExt (t : UInt16) : Prop :=
 /-- The extension types an endpoint recognizes. This is a choice of the
 implementation; §9.2 fixes a floor, and this spec's scope fixes a ceiling
 (an extension recognized outside the scope would need its own RFC's
-rules). -/
+rules). The extensions an endpoint sent itself are recognized in any
+response to them, whatever this set says (`ExtBlockFault`). -/
 structure Recognition where
   recognized : UInt16 → Prop
   mandatory : ∀ t, MandatoryExt t → recognized t
@@ -1208,14 +1209,23 @@ inductive ExtBlockFault (recog : Recognition) (k : MsgKind)
       ExtBlockFault recog k offered es .must Alert.illegalParameter
   /-- §4.2: "If an implementation receives an extension which it
   recognizes and which is not specified for the message in which it
-  appears, it MUST abort the handshake with an illegal_parameter alert." -/
+  appears, it MUST abort the handshake with an illegal_parameter alert."
+  An endpoint recognizes every extension type it sent itself in the
+  request this message answers (`offered`), whatever its `Recognition`
+  says, so such a type counts as recognized here. -/
   | notSpecifiedForMessage (e : Extension) :
-      e ∈ es → InTable e.etype → recog.recognized e.etype → ¬ AllowedIn k e.etype →
+      e ∈ es → InTable e.etype →
+      (recog.recognized e.etype ∨ ∃ ts, offered = some ts ∧ e.etype ∈ ts) →
+      ¬ AllowedIn k e.etype →
       ExtBlockFault recog k offered es .must Alert.illegalParameter
   /-- §6: an extension body that does not parse by its grammar is a message
-  that "cannot be parsed according to the syntax". -/
+  that "cannot be parsed according to the syntax". As above, an in-scope
+  type the endpoint sent itself is one it recognizes. -/
   | malformedBody (e : Extension) :
-      e ∈ es → recog.recognized e.etype → AllowedIn k e.etype →
+      e ∈ es →
+      (recog.recognized e.etype ∨
+        ∃ ts, offered = some ts ∧ e.etype ∈ ts ∧ InScope e.etype) →
+      AllowedIn k e.etype →
       ¬ ExtBodyValid k e.etype e.data →
       ExtBlockFault recog k offered es .must Alert.decodeError
   /-- §4.2: "Implementations MUST NOT send extension responses if the
@@ -1289,6 +1299,10 @@ structure ServerHelloCtx where
   the cookie (§4.2.2), so it cannot tell a first ClientHello from a second
   one by its own state. -/
   stateless : Bool
+  /-- The hash of each PSK identity the server knows (§4.2.11: "Each PSK
+  is associated with a single Hash algorithm"); `none` for identities it
+  does not know. -/
+  knownPskHash : Bytes → Option HashAlg
 
 /-- §4.2.8: the order rule: "Each KeyShareEntry value MUST correspond to a
 group offered in the "supported_groups" extension and MUST appear in the
@@ -1296,11 +1310,28 @@ same order." -/
 def SharesFollowGroups (ks : List KeyShareEntry) (gs : List UInt16) : Prop :=
   (ks.map (·.group)).Sublist gs
 
+/-- §4.1.2 "(optionally) removing any PSKs which are incompatible with the
+server's indicated cipher suite": the identities `ids2` of the second
+ClientHello are those of the first (`o1`), in order, with only some
+removed. `keep[k]` says identity `k` of the first hello stays, and only an
+identity `droppable` (incompatible with the HelloRetryRequest's cipher
+suite, as the one judging knows it) may go. Every other PSK must stay: the
+RFC allows no other change. -/
+def PsksKept (droppable : Nat → PskIdentity → Prop) (o1 : OfferedPsks) (keep : List Bool)
+    (ids2 : List PskIdentity) : Prop :=
+  keep.length = o1.identities.length ∧
+  ids2.map (·.identity) = ((o1.identities.zip keep).filter (·.2)).map (·.1.identity) ∧
+  ∀ k i, o1.identities[k]? = some i → keep[k]? = some false → droppable k i
+
 /-- §4.1.2: the second ClientHello is "the same ClientHello without
 modification, except as follows". Extensions other than "key_share",
 "early_data", "cookie", "pre_shared_key" and "padding" keep their bytes and
-their order. -/
-def RetryHelloOk (ch1 : ClientHello) (hrr : ServerHello) (ch2 : ClientHello) : Prop :=
+their order. `droppable` says which PSKs of the first hello may be removed
+(`PsksKept`). When every PSK is removed the "pre_shared_key" extension can
+no longer be encoded (`identities<7..2^16-1>` needs at least one), so it
+goes too. -/
+def RetryHelloOk (droppable : Nat → PskIdentity → Prop)
+    (ch1 : ClientHello) (hrr : ServerHello) (ch2 : ClientHello) : Prop :=
   ch2.legacyVersion = ch1.legacyVersion ∧
   ch2.random = ch1.random ∧
   ch2.legacySessionId = ch1.legacySessionId ∧
@@ -1312,8 +1343,10 @@ def RetryHelloOk (ch1 : ClientHello) (hrr : ServerHello) (ch2 : ClientHello) : P
   -- followup ClientHello"; "Including a cookie extension if one was
   -- provided"; "Optionally adding, removing, or changing the length of the
   -- padding extension". The remaining extensions line up one to one.
-  (let keep1 := ch1.exts.filter fun e =>
-      e.etype != ExtType.padding && e.etype != ExtType.cookie && e.etype != ExtType.earlyData
+  (let dropPsk := !(ch2.exts.any fun e => e.etype == ExtType.preSharedKey)
+   let keep1 := ch1.exts.filter fun e =>
+      e.etype != ExtType.padding && e.etype != ExtType.cookie && e.etype != ExtType.earlyData &&
+        !(dropPsk && e.etype == ExtType.preSharedKey)
    let keep2 := ch2.exts.filter fun e =>
       e.etype != ExtType.padding && e.etype != ExtType.cookie
    keep1.length = keep2.length ∧
@@ -1331,9 +1364,12 @@ def RetryHelloOk (ch1 : ClientHello) (hrr : ServerHello) (ch2 : ClientHello) : P
         -- recomputing the "obfuscated_ticket_age" and binder values and
         -- (optionally) removing any PSKs which are incompatible with the
         -- server's indicated cipher suite."
-        ∃ o1 o2, offeredPsksG.Parses p.1.data o1 ∧ offeredPsksG.Parses p.2.data o2 ∧
-          (o2.identities.map (·.identity)).Sublist (o1.identities.map (·.identity))
+        ∃ o1 o2 keep, offeredPsksG.Parses p.1.data o1 ∧ offeredPsksG.Parses p.2.data o2 ∧
+          PsksKept droppable o1 keep o2.identities
       else p.2.data = p.1.data)) ∧
+  -- The "pre_shared_key" extension goes only when every PSK may go.
+  (HasExt ch1.exts ExtType.preSharedKey → ¬ HasExt ch2.exts ExtType.preSharedKey →
+    ∀ o1, OfferedPsksOf ch1 o1 → ∀ k i, o1.identities[k]? = some i → droppable k i) ∧
   -- §4.2.2: "When sending the new ClientHello, the client MUST copy the
   -- contents of the extension received in the HelloRetryRequest into a
   -- "cookie" extension in the new ClientHello."
@@ -1479,9 +1515,15 @@ inductive ClientHelloFault (ctx : ServerHelloCtx) (ch : ClientHello) :
       ClientHelloFault ctx ch .must Alert.illegalParameter
   /-- §4.1.2: the second ClientHello must be the first one with only the
   listed changes; a server holding both sees any other change as a
-  semantically invalid message (§6). -/
+  semantically invalid message (§6). The server can tell a removed PSK
+  was compatible with its cipher suite only for an identity it knows, so
+  from its view any other identity may have been removed. -/
   | badRetry (ch1 : ClientHello) (hrr : ServerHello) :
-      ctx.retry = some (ch1, hrr) → ¬ RetryHelloOk ch1 hrr ch →
+      ctx.retry = some (ch1, hrr) →
+      ¬ RetryHelloOk
+          (fun _ i => ∀ h, ctx.knownPskHash i.identity = some h →
+            suiteHash hrr.cipherSuite ≠ some h)
+          ch1 hrr ch →
       ClientHelloFault ctx ch .must Alert.illegalParameter
   /-- RFC 6066 §3: "The ServerNameList MUST NOT contain more than one name
   of the same name_type." Semantically invalid (§6). -/
@@ -1541,6 +1583,15 @@ inductive HelloCommonFault (ctx : ClientHelloCtx) (sh : ServerHello) :
   | legacySsl3 :
       sh.legacyVersion = Version.ssl30 →
       HelloCommonFault ctx sh .must Alert.protocolVersion
+  /-- §4.1.3 legacy_version: "In TLS 1.3, the TLS server indicates its
+  version using the "supported_versions" extension (Section 4.2.1), and the
+  legacy_version field MUST be set to 0x0303". A TLS 1.3 hello (one with
+  "supported_versions") carrying any other value has a field the RFC fixes
+  set wrong: semantically invalid (§6 "illegal_parameter"). §4.1.4 applies
+  the same check to a HelloRetryRequest. -/
+  | legacyVersion :
+      HasExt sh.exts ExtType.supportedVersions → sh.legacyVersion ≠ Version.tls12 →
+      HelloCommonFault ctx sh .must Alert.illegalParameter
   /-- §4.1.3: "A client which receives a legacy_session_id_echo field that
   does not match what it sent in the ClientHello MUST abort the handshake
   with an "illegal_parameter" alert." -/
@@ -1737,6 +1788,14 @@ inductive EncryptedExtensionsFault (ctx : ClientEeCtx) (es : List Extension) :
   | block {s a} :
       ExtBlockFault ctx.recog .ee (some (extTypes ctx.sent.exts)) es s a →
       EncryptedExtensionsFault ctx es s a
+  /-- §4.3.1, unconditionally: "The client MUST check EncryptedExtensions
+  for the presence of any forbidden extensions and if any are found MUST
+  abort the handshake with an "illegal_parameter" alert." The forbidden
+  extensions are those the §4.2 table lists but not for EncryptedExtensions.
+  This holds whether or not the client recognizes the type or sent it. -/
+  | forbidden (e : Extension) :
+      e ∈ es → InTable e.etype → ¬ AllowedIn .ee e.etype →
+      EncryptedExtensionsFault ctx es .must Alert.illegalParameter
   /-- §4.2.11: "If the server supplies an "early_data" extension, the
   client MUST verify that the server's selected_identity is 0. If any other
   value is returned, the client MUST abort the handshake with an
@@ -2165,6 +2224,17 @@ inductive PostAuth where
   | gotCertificate (outstanding : List Bytes) (nonEmpty : Bool)
   | gotVerify (outstanding : List Bytes)
 
+/-- §4.6.2: the server sent a post-handshake CertificateRequest with this
+certificate_request_context; the client now owes an answer to it. The
+server may send one while an answer to an earlier one is arriving, so
+every state records it ("clients which receive multiple
+CertificateRequests in close succession MAY respond to them in a
+different order than they are received"). -/
+def PostAuth.request (context : Bytes) : PostAuth → PostAuth
+  | .idle o => .idle (o ++ [context])
+  | .gotCertificate o n => .gotCertificate (o ++ [context]) n
+  | .gotVerify o => .gotVerify (o ++ [context])
+
 /-- The server's receive states. -/
 inductive ServerState where
   | waitClientHello (retried : Bool)
@@ -2211,7 +2281,9 @@ for the client's Certificate (§4.4.2: "The client MUST send a Certificate
 message if and only if the server has requested client authentication");
 an empty client Certificate is followed directly by Finished (§4.4.3:
 CertificateVerify is sent "whenever authenticating via a certificate
-(i.e., when the Certificate message is non-empty)"). -/
+(i.e., when the Certificate message is non-empty)"). The contexts the
+client owes answers to are added when the server sends a post-handshake
+CertificateRequest (`ServerSendNext`, stated with the sender rules). -/
 inductive ServerNext : ServerState → Body → ServerAnswer → ServerState → Prop where
   | retry (ch : ClientHello) :
       ServerNext (.waitClientHello false) (.clientHello ch) .retry (.waitClientHello true)
@@ -2737,7 +2809,9 @@ inductive Ev where
   /-- Sent a handshake message of this type (KeyUpdate carries its
   request). -/
   | sendHandshake (t : UInt8) (keyUpdateRequest : Option UInt8)
-  | sendApplicationData
+  /-- Sent one Application Data record whose payload (the content, without
+  padding or the inner content type byte) is `len` bytes. -/
+  | sendApplicationData (len : Nat)
   | sendAlert (a : AlertMsg)
   /-- Closed the write side of the transport. -/
   | closeWrite
@@ -2754,16 +2828,29 @@ inductive Ev where
   | fatalError
 
 def Ev.IsSend : Ev → Prop
-  | .sendHandshake _ _ | .sendApplicationData | .sendAlert _ => True
+  | .sendHandshake _ _ | .sendApplicationData _ | .sendAlert _ => True
   | _ => False
+
+/-- The Application Data payload bytes an endpoint sends before its own
+Finished: for a client, its 0-RTT data (§2.3; the other rules of `TraceOk`
+allow no other application data before the Finished). -/
+def earlyAppDataBytes : List Ev → Nat
+  | [] => 0
+  | .sendHandshake t _ :: rest => if t = HsType.finished then 0 else earlyAppDataBytes rest
+  | .sendApplicationData n :: rest => n + earlyAppDataBytes rest
+  | _ :: rest => earlyAppDataBytes rest
 
 /-- The connection-level rules of §2, §4.4.4, §4.5, §4.6.3, §6, §6.1 and
 §6.2 over an endpoint's event sequence. `earlyDataOffered` is whether this
 endpoint is a client whose first ClientHello carried "early_data" (§2.3,
 §4.2.10). A server needs no such flag: it sends its Finished in its first
 flight and "MAY send data after sending their first flight" (§4.4.4), which
-is after its Finished. -/
-def TraceOk (earlyDataOffered : Bool) (tr : List Ev) : Prop :=
+is after its Finished. `maxEarlyData` is, for a client sending 0-RTT data
+with a PSK from a NewSessionTicket, that ticket's max_early_data_size
+(§4.2.10: "The PSK used to encrypt the early data MUST be the first PSK
+listed in the client's "pre_shared_key" extension"); `none` otherwise
+(RFC 8446 sets this limit only through a ticket). -/
+def TraceOk (earlyDataOffered : Bool) (maxEarlyData : Option UInt32) (tr : List Ev) : Prop :=
   -- §6.2 "Upon transmission or receipt of a fatal alert message, both
   -- parties MUST immediately close the connection"; "MUST close the
   -- connection without sending or receiving any additional data".
@@ -2812,12 +2899,17 @@ def TraceOk (earlyDataOffered : Bool) (tr : List Ev) : Prop :=
   -- at a HelloRetryRequest, after which "A client MUST NOT include the
   -- "early_data" extension in its followup ClientHello" (§4.2.10), so no
   -- 0-RTT is offered any more.
-  (∀ j : Nat, tr[j]? = some .sendApplicationData →
+  (∀ (j len : Nat), tr[j]? = some (.sendApplicationData len) →
     (∃ i, i < j ∧ tr[i]? = some (.sendHandshake HsType.finished none)) ∨
     (earlyDataOffered = true ∧
       (∃ i, i < j ∧ tr[i]? = some (.sendHandshake HsType.clientHello none)) ∧
       (∀ i, i < j → tr[i]? ≠ some (.sendHandshake HsType.endOfEarlyData none)) ∧
       (∀ i, i < j → tr[i]? ≠ some .recvRetry))) ∧
+  -- §4.6.1 max_early_data_size: "The maximum amount of 0-RTT data that the
+  -- client is allowed to send when using this ticket, in bytes. Only
+  -- Application Data payload (i.e., plaintext but not padding or the inner
+  -- content type byte) is counted."
+  (∀ m : UInt32, maxEarlyData = some m → earlyAppDataBytes tr ≤ m.toNat) ∧
   -- §4.6.3 "This message can be sent by either peer after it has sent a
   -- Finished message."
   (∀ (j : Nat) (r : Option UInt8), tr[j]? = some (.sendHandshake HsType.keyUpdate r) →
@@ -2828,7 +2920,7 @@ def TraceOk (earlyDataOffered : Bool) (tr : List Ev) : Prop :=
   -- record."
   (∀ i j : Nat, i < j →
     tr[i]? = some (.recvHandshake HsType.keyUpdate (some KeyUpdateRequest.updateRequested)) →
-    tr[j]? = some .sendApplicationData →
+    ∀ len, tr[j]? = some (.sendApplicationData len) →
     ∃ k, i < k ∧ k < j ∧
       tr[k]? = some (.sendHandshake HsType.keyUpdate (some KeyUpdateRequest.updateNotRequested))) ∧
   -- §4.6.3 a KeyUpdate sent carries one of the two defined values.
@@ -2881,6 +2973,38 @@ structure ClientPolicy where
   /-- For each offered PSK, in identity order: its hash and, for a ticket,
   the ticket's age in milliseconds, ticket_age_add and ticket_lifetime. -/
   psks : List (HashAlg × Option (Nat × UInt32 × UInt32))
+
+/-- The PSKs of the second ClientHello: those of the first whose `keep`
+entry is true, in order, each ticket's age taken anew at the time the
+second hello is sent (`ages k` for PSK `k`): §4.1.2 "recomputing the
+"obfuscated_ticket_age" and binder values". -/
+def keptPsks (psks : List (HashAlg × Option (Nat × UInt32 × UInt32))) (ages : Nat → Nat)
+    (keep : List Bool) : List (HashAlg × Option (Nat × UInt32 × UInt32)) :=
+  ((List.range psks.length).zip keep).filterMap fun kb =>
+    if kb.2 then
+      (psks[kb.1]?).map fun p => (p.1, p.2.map fun t => (ages kb.1, t.2.1, t.2.2))
+    else none
+
+/-- What a client knows of each PSK it offers: its hash and, for a ticket,
+the ticket's age in milliseconds when the ClientHello is sent, its
+ticket_age_add and its ticket_lifetime. -/
+abbrev PskInfo := HashAlg × Option (Nat × UInt32 × UInt32)
+
+/-- §4.2.11: the "pre_shared_key" extension a client sends for the PSKs
+`psks`, in identity order. Binders are "one for each value in the
+identities list"; each binder is an HMAC output of the PSK's hash
+(§4.2.11.2: computed "in the same way as the Finished message"); ticket
+ages per §4.2.11.1 ("obfuscated_ticket_age" is the age "added to the
+ticket_age_add value ... modulo 2^32"), and "Clients MUST NOT attempt to
+use tickets which have ages greater than the "ticket_lifetime" value";
+§4.6.1 "Clients MUST NOT cache tickets for longer than 7 days". -/
+def PskOfferOk (psks : List PskInfo) (o : OfferedPsks) : Prop :=
+  o.identities.length = psks.length ∧ o.binders.length = psks.length ∧
+  ∀ k : Nat, k < psks.length → ∀ p, psks[k]? = some p →
+    (∀ b, o.binders[k]? = some b → b.length = p.1.length) ∧
+    ∀ (ageMs : Nat) (add life : UInt32), p.2 = some (ageMs, add, life) →
+      (∀ i, o.identities[k]? = some i → i.obfuscatedTicketAge = obfuscatedAge ageMs add) ∧
+      ageMs ≤ life.toNat * 1000 ∧ ageMs ≤ 604800 * 1000
 
 /-- §4.1.2, §4.2 and the extension sections: the first ClientHello a client
 sends. -/
@@ -2956,13 +3080,7 @@ def ClientHelloOk (pol : ClientPolicy) (ch : ClientHello) : Prop :=
   -- "Clients MUST NOT attempt to use tickets which have ages greater than
   -- the "ticket_lifetime" value", and §4.6.1 "Clients MUST NOT cache
   -- tickets for longer than 7 days".
-  (∀ o, OfferedPsksOf ch o →
-    o.identities.length = pol.psks.length ∧ o.binders.length = pol.psks.length ∧
-    ∀ k : Nat, k < pol.psks.length → ∀ p, pol.psks[k]? = some p →
-      (∀ b, o.binders[k]? = some b → b.length = p.1.length) ∧
-      ∀ (ageMs : Nat) (add life : UInt32), p.2 = some (ageMs, add, life) →
-        (∀ i, o.identities[k]? = some i → i.obfuscatedTicketAge = obfuscatedAge ageMs add) ∧
-        ageMs ≤ life.toNat * 1000 ∧ ageMs ≤ 604800 * 1000) ∧
+  (∀ o, OfferedPsksOf ch o → PskOfferOk pol.psks o) ∧
   -- RFC 6066 §3: one name per type; host names without a trailing dot and
   -- not IP literals.
   (∀ ns, ExtIs ch.exts ExtType.serverName serverNameListG ns →
@@ -2972,9 +3090,32 @@ def ClientHelloOk (pol : ClientPolicy) (ch : ClientHello) : Prop :=
   -- RFC 7685 §3 padding is zeros.
   (∀ e ∈ ch.exts, e.etype = ExtType.padding → PaddingBody e.data)
 
-/-- §4.1.2: the second ClientHello after a HelloRetryRequest. -/
-def SecondClientHelloOk (ch1 : ClientHello) (hrr : ServerHello) (ch2 : ClientHello) : Prop :=
-  clientHelloG.syn ch2 ∧ RetryHelloOk ch1 hrr ch2 ∧
+/-- §4.1.2: the second ClientHello after a HelloRetryRequest, from a client
+with policy `pol` (the one its first ClientHello `ch1` was built from).
+`ages k` is the age in milliseconds of ticket `k` when the second hello is
+sent. The client may remove exactly the PSKs whose hash is not the hash of
+the HelloRetryRequest's cipher suite ("(optionally) removing any PSKs which
+are incompatible with the server's indicated cipher suite"); each kept PSK
+follows the same rules as in the first ClientHello, with its age and binder
+recomputed. -/
+def SecondClientHelloOk (pol : ClientPolicy) (ages : Nat → Nat)
+    (ch1 : ClientHello) (hrr : ServerHello) (ch2 : ClientHello) : Prop :=
+  let droppable : Nat → PskIdentity → Prop := fun k _ =>
+    ∃ p, pol.psks[k]? = some p ∧ suiteHash hrr.cipherSuite ≠ some p.1
+  clientHelloG.syn ch2 ∧ RetryHelloOk droppable ch1 hrr ch2 ∧
+  -- §4.1.2, §4.2.11: the kept PSKs, with recomputed ages and binders of
+  -- their hash's length; the age and lifetime limits as for any ticket.
+  (∀ o1 o2, OfferedPsksOf ch1 o1 → OfferedPsksOf ch2 o2 →
+    ∃ keep, PsksKept droppable o1 keep o2.identities ∧
+      PskOfferOk (keptPsks pol.psks ages keep) o2) ∧
+  -- time runs forward between the two hellos
+  (∀ k p (ageMs : Nat) (add life : UInt32), pol.psks[k]? = some p →
+    p.2 = some (ageMs, add, life) → ageMs ≤ ages k) ∧
+  -- §9.2 holds of this ClientHello too: "If not containing a
+  -- "pre_shared_key" extension, it MUST contain both a
+  -- "signature_algorithms" extension and a "supported_groups" extension."
+  (¬ HasExt ch2.exts ExtType.preSharedKey →
+    HasExt ch2.exts ExtType.signatureAlgorithms ∧ HasExt ch2.exts ExtType.supportedGroups) ∧
   NoDupExts ch2.exts ∧
   (HasExt ch2.exts ExtType.preSharedKey →
     ch2.exts.getLast?.map (·.etype) = some ExtType.preSharedKey) ∧
@@ -3342,6 +3483,22 @@ def CertificateRequestOk (ch : ClientHello) (phase : Phase) (pskAuth : Bool)
     ∀ f ∈ fs, OidIs f.oid oidExtKeyUsage → ∀ oids, EkuValues f.values oids →
       derAnyExtendedKeyUsage ∉ oids)
 
+/-- §4.6.2: the server's receive state after it sends a post-handshake
+CertificateRequest `cr`: "When the client has sent the
+"post_handshake_auth" extension (see Section 4.2.6), a server MAY request client
+authentication at any time after the handshake has completed by sending a
+CertificateRequest message. The client MUST respond with the appropriate
+Authentication messages". The server is past the client's Finished
+(`connected`), the request follows `CertificateRequestOk` for the
+post-handshake phase (`earlierContexts` are the contexts of the server's
+earlier CertificateRequests on this connection), and the client's answer
+to `cr.context` is then expected (`ServerExpects`, `ServerNext.postCert`). -/
+inductive ServerSendNext (ch : ClientHello) (earlierContexts : List Bytes) :
+    ServerState → CertificateRequest → ServerState → Prop where
+  | postRequest (p : PostAuth) (cr : CertificateRequest) :
+      CertificateRequestOk ch .post false earlierContexts cr →
+      ServerSendNext ch earlierContexts (.connected p) cr (.connected (p.request cr.context))
+
 /-- §4.4.2: a Certificate a server sends. -/
 def ServerCertificateOk (ch : ClientHello) (c : Certificate) : Prop :=
   certificateG.syn c ∧
@@ -3474,10 +3631,23 @@ def ServerAcceptsAppData : ServerState → Prop
   | .connected _ => True
   | _ => False
 
-/-- §6.2 "unexpected_message: An inappropriate message (e.g., the wrong
-handshake message, premature Application Data, etc.) was received." -/
-inductive AppDataFault (accepts : Prop) : Strength → UInt8 → Prop where
-  | premature : ¬ accepts → AppDataFault accepts .must Alert.unexpectedMessage
+/-- Rules on a received Application Data record. `accepts` is whether the
+receiver's state accepts application data. `early` is, for 0-RTT data a
+server accepted with a PSK from a NewSessionTicket, the 0-RTT Application
+Data payload received so far including this record (plaintext without
+padding or the inner content type byte) and that ticket's
+max_early_data_size; `none` otherwise. -/
+inductive AppDataFault (accepts : Prop) (early : Option (Nat × UInt32)) :
+    Strength → UInt8 → Prop where
+  /-- §6.2 "unexpected_message: An inappropriate message (e.g., the wrong
+  handshake message, premature Application Data, etc.) was received." -/
+  | premature : ¬ accepts → AppDataFault accepts early .must Alert.unexpectedMessage
+  /-- §4.6.1: "A server receiving more than max_early_data_size bytes of
+  0-RTT data SHOULD terminate the connection with an "unexpected_message"
+  alert." A SHOULD: terminating is allowed, not required. -/
+  | tooMuchEarlyData (total : Nat) (max : UInt32) :
+      early = some (total, max) → max.toNat < total →
+      AppDataFault accepts early .may Alert.unexpectedMessage
 
 /-! ## Which traffic key protects each record (§2, §4.4.4, §4.5, §4.6, §5, §6)
 
