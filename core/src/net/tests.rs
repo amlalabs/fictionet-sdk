@@ -175,7 +175,7 @@ fn a_configuration_of_any_size_makes_a_network() {
     for _ in 0..ports {
         config.attach(Link {
             delay: 0,
-            holds: usize::MAX,
+            holds: u64::MAX,
         });
     }
     for last in 0..=255u8 {
@@ -486,5 +486,139 @@ fn a_step_takes_every_packet_however_many() {
     assert_eq!(stepped.left, 0);
     assert_eq!(stepped.notes.len(), 100);
     assert_eq!(net.taken(), 200);
+    assert!(accounted(&net));
+}
+
+#[test]
+fn routes_match_on_prefix_bits_only_in_their_family() {
+    let mut config: Config = Config::new();
+    for port in 0..4 {
+        assert_eq!(config.attach(Link { delay: 0, holds: 1 }), port);
+    }
+    // Bits past the prefix length do not matter.
+    assert!(config.route(prefix(v4(10, 0, 0, 255), 24), 1));
+    assert!(config.route(prefix(v4(10, 0, 0, 128), 25), 2));
+    assert!(config.route(prefix(Address::V6(0), 0), 3));
+    assert!(config.route(prefix(Address::V6(1 << 127), 1), 0));
+    assert_eq!(config.port_for(v4(10, 0, 0, 7)), Some(1));
+    assert_eq!(config.port_for(v4(10, 0, 0, 200)), Some(2));
+    assert_eq!(config.port_for(v4(10, 0, 1, 7)), None);
+    assert_eq!(config.port_for(Address::V6(5)), Some(3));
+    assert_eq!(config.port_for(Address::V6(u128::MAX)), Some(0));
+}
+
+#[test]
+fn of_overlapping_windows_the_first_added_decides() {
+    let mut config: Config = Config::new();
+    assert_eq!(config.attach(Link { delay: 0, holds: 1 }), 0);
+    assert_eq!(config.attach(Link { delay: 0, holds: 1 }), 1);
+    let window = Window {
+        from: 0,
+        to: 1,
+        start: Time(0),
+        stop: Some(Time(10)),
+        effect: Condition::Open(5),
+    };
+    assert!(config.add_window(window));
+    assert!(config.add_window(Window {
+        start: Time(5),
+        stop: Some(Time(20)),
+        effect: Condition::Drop,
+        ..window
+    }));
+    assert!(config.add_window(Window {
+        from: 1,
+        to: 0,
+        stop: None,
+        effect: Condition::Hold,
+        ..window
+    }));
+    let pair = config.pair(0, 1).unwrap();
+    assert_ne!(config.pair(1, 0), Some(pair));
+    assert!(config.pair(1, 0).is_some());
+    assert_eq!(config.pair(0, 0), None);
+    let cases = [
+        (3, Condition::Open(5), Some(Time(5))),
+        (7, Condition::Open(5), Some(Time(10))),
+        (15, Condition::Drop, Some(Time(20))),
+        (25, Condition::Open(0), None),
+    ];
+    for (now, effect, until) in cases {
+        let phase = config.phase(pair, Time(now));
+        assert_eq!((phase.effect, phase.until), (effect, until));
+    }
+}
+
+#[test]
+fn a_boundary_an_earlier_window_hides_wakes_but_releases_nothing() {
+    let mut config = three();
+    let hold = Window {
+        from: 0,
+        to: 1,
+        start: Time(0),
+        stop: None,
+        effect: Condition::Hold,
+    };
+    assert!(config.add_window(hold));
+    assert!(config.add_window(Window {
+        start: Time(5),
+        stop: Some(Time(10)),
+        effect: Condition::Open(0),
+        ..hold
+    }));
+    let mut net = network(config);
+    assert_eq!(send(&mut net, 0, 0, vec![sample()]).wake, Some(5));
+    assert_eq!(wake(&mut net, 5), Some(10));
+    assert_eq!(pull(&mut net, 1), None);
+    assert_eq!(wake(&mut net, 10), None);
+    assert_eq!(pull(&mut net, 1), None);
+    assert_eq!(net.held(), 1);
+    assert!(accounted(&net));
+}
+
+#[test]
+fn only_pairs_with_held_packets_wake_the_network() {
+    let mut config = three();
+    assert!(config.add_window(Window {
+        from: 0,
+        to: 2,
+        start: Time(3),
+        stop: Some(Time(4)),
+        effect: Condition::Drop,
+    }));
+    assert!(config.add_window(Window {
+        from: 0,
+        to: 1,
+        start: Time(0),
+        stop: Some(Time(20)),
+        effect: Condition::Hold,
+    }));
+    let mut net = network(config);
+    assert_eq!(send(&mut net, 0, 0, vec![sample()]).wake, Some(20));
+}
+
+#[test]
+fn the_wake_follows_the_earliest_link_as_packets_are_pulled() {
+    let mut config: Config = Config::new();
+    assert_eq!(config.attach(Link { delay: 0, holds: 4 }), 0);
+    assert_eq!(
+        config.attach(Link {
+            delay: 10,
+            holds: 4
+        }),
+        1
+    );
+    assert_eq!(config.attach(Link { delay: 3, holds: 4 }), 2);
+    assert!(config.route(prefix(v4(10, 0, 0, 1), 32), 1));
+    assert!(config.route(prefix(v4(10, 0, 0, 2), 32), 2));
+    let mut net = network(config);
+    assert_eq!(send(&mut net, 0, 0, vec![to(1), to(2)]).wake, Some(3));
+    assert_eq!(wake(&mut net, 3), Some(3));
+    assert_eq!(pull(&mut net, 2), Some(to(2)));
+    assert_eq!(wake(&mut net, 3), Some(10));
+    assert_eq!(pull(&mut net, 1), None);
+    assert_eq!(wake(&mut net, 10), Some(10));
+    assert_eq!(pull(&mut net, 1), Some(to(1)));
+    assert_eq!(wake(&mut net, 10), None);
     assert!(accounted(&net));
 }
