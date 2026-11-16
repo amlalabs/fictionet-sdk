@@ -16,7 +16,6 @@ import Std
    - 0-RTT settings (7.2.4.2): the engine does not accept early data.
    - The TCP side of CONNECT and H3_CONNECT_ERROR (4.4): the application owns
      the tunnel; this spec carries its bytes as DATA.
-   - Outgoing GOAWAY (5.2, a SHOULD): the engine closes without one.
    - The 4.3.1 rule that a request for a scheme with no mandatory authority
      MUST NOT carry :authority or Host when the target has none: the server
      cannot see the client's target, so it has nothing to check.
@@ -34,8 +33,10 @@ import Std
    (an error response to a malformed request, 4.1.2; another 4xx status for
    an oversized header section, RFC 9110 5.4; finishing the response after
    the peer resets its request half, 4.1.1; any permitted SETTINGS content,
-   7.2.4.1). Aborting the read side once the response does not need the
-   rest of the request (4.1) is the application's `stopReading` event. -/
+   7.2.4.1; any permitted GOAWAY identifier, 5.2). Aborting the read side
+   once the response does not need the rest of the request (4.1) is the
+   application's `stopReading` event; starting a graceful shutdown (5.2) is
+   its `shutdown` event. -/
 namespace Http3Spec
 
 noncomputable section
@@ -65,10 +66,16 @@ inductive Error where
 /- RFC 9114 section 8: "use of an error code in an unexpected context or
    receipt of an unknown error code MUST be treated as equivalent to
    H3_NO_ERROR". The codes a client can use to reset or stop a request
-   stream are the stream-level ones of 8.1. Connection-level codes
-   (7.1, 6.2, 7.2.4, 7.2.5, 6.2.1; RFC 9204 6), H3_REQUEST_REJECTED
-   (4.1.1: "Clients MUST NOT use the H3_REQUEST_REJECTED error code"), and the
-   server-only H3_REQUEST_INCOMPLETE and H3_VERSION_FALLBACK are unexpected. -/
+   stream are the stream-level ones of 8.1 and QPACK_DECOMPRESSION_FAILED:
+   RFC 9204 7.4, "If an implementation encounters a value larger than it is
+   able to decode, this MUST be treated as a stream error of type
+   QPACK_DECOMPRESSION_FAILED if on a request stream", so a client that
+   cannot decode the response resets the request stream with it.
+   Connection-level codes (7.1, 6.2, 7.2.4, 7.2.5, 6.2.1; RFC 9204 6
+   QPACK_ENCODER_STREAM_ERROR and QPACK_DECODER_STREAM_ERROR),
+   H3_REQUEST_REJECTED (4.1.1: "Clients MUST NOT use the H3_REQUEST_REJECTED
+   error code"), and the server-only H3_REQUEST_INCOMPLETE and
+   H3_VERSION_FALLBACK are unexpected. -/
 def peerStreamError : Error → Error
   | .noError => .noError
   | .generalProtocol => .generalProtocol
@@ -77,6 +84,7 @@ def peerStreamError : Error → Error
   | .requestCancelled => .requestCancelled
   | .messageError => .messageError
   | .connectError => .connectError
+  | .qpackDecompression => .qpackDecompression
   | _ => .noError
 
 /- RFC 9114 sections 4.1, 4.1.1: receive state names match the engine.
@@ -193,26 +201,168 @@ def Fields (fs : List Field) (response trailers : Bool) : Prop :=
   (trailers = false → (∀ f ∈ fs, f.name = ascii "content-length" →
     ∃ n, decimal f.value = some n) ∧ (values fs "content-length").length ≤ 1)
 
-/- RFC 9114 section 4.4 with RFC 9110 sections 7.1 and 9.3.6: the CONNECT
-   :authority is the authority-form, "the host name and port number of the
-   tunnel destination, separated by a colon". "There is no default port; a
-   client MUST send the port number". The host is a uri-host, so it carries
-   no userinfo. The port is the digits after the last colon. -/
-def AuthorityForm (authority : Bytes) : Prop :=
-  ∃ host port, authority = host ++ 58 :: port ∧ host ≠ [] ∧ 64 ∉ host ∧
-    port ≠ [] ∧ ∀ b ∈ port, 48 ≤ b.toNat ∧ b.toNat ≤ 57
+/- RFC 3986 section 3 and Appendix A: the URI syntax the request
+   pseudo-header fields carry. RFC 9114 4.3.1: :scheme "Contains the scheme
+   portion of the target URI (Section 3.1 of [URI])", :authority "Contains
+   the authority portion of the target URI (Section 3.2 of [URI])" and :path
+   "the "path-absolute" production and optionally a ? character (ASCII 0x3f)
+   followed by the "query" production; see Sections 3.3 and 3.4 of [URI]".
+   "An HTTP request that omits mandatory pseudo-header fields or contains
+   invalid values for those pseudo-header fields is malformed." -/
 
-/- RFC 9114 section 4.3.1: ":path ... MUST NOT be empty for "http" or "https"
-   URIs" and holds the path-absolute production with an optional query, or *
-   for an OPTIONS request with no path component. -/
-def HttpPath (method path : Bytes) : Prop :=
-  path.head? = some 47 ∨ (method = ascii "OPTIONS" ∧ path = ascii "*")
+/- RFC 3986 section 2 and RFC 5234 Appendix B.1: ALPHA, DIGIT and HEXDIG.
+   ABNF strings are case-insensitive, so HEXDIG takes "a" to "f" as well. -/
+def isAlpha (b : UInt8) : Bool :=
+  (65 ≤ b.toNat && b.toNat ≤ 90) || (97 ≤ b.toNat && b.toNat ≤ 122)
+
+def isDigit (b : UInt8) : Bool := 48 ≤ b.toNat && b.toNat ≤ 57
+
+def isHex (b : UInt8) : Bool :=
+  isDigit b || (65 ≤ b.toNat && b.toNat ≤ 70) || (97 ≤ b.toNat && b.toNat ≤ 102)
+
+/- RFC 3986 section 2.3: unreserved = ALPHA / DIGIT / "-" / "." / "_" / "~". -/
+def isUnreserved (b : UInt8) : Bool :=
+  isAlpha b || isDigit b || (ascii "-._~").contains b
+
+/- RFC 3986 section 2.2: sub-delims = "!" / "$" / "&" / "'" / "(" / ")" /
+   "*" / "+" / "," / ";" / "=". -/
+def isSubDelim (b : UInt8) : Bool := (ascii "!$&'()*+,;=").contains b
+
+/- RFC 3986 sections 2.1 to 2.3: a run of unreserved characters,
+   pct-encoded triplets ("%" HEXDIG HEXDIG), sub-delims and the characters
+   `extra` admits. Every rule below is a run of this form. -/
+def uriChars (extra : UInt8 → Bool) : Bytes → Bool
+  | [] => true
+  | b :: rest =>
+    if b = 37 then
+      match rest with
+      | h1 :: h2 :: rest' => isHex h1 && isHex h2 && uriChars extra rest'
+      | _ => false
+    else (isUnreserved b || isSubDelim b || extra b) && uriChars extra rest
+
+/- RFC 3986 section 3.3: pchar = unreserved / pct-encoded / sub-delims /
+   ":" / "@"; a path is pchar and "/". -/
+def pathExtra (b : UInt8) : Bool := b == 58 || b == 64 || b == 47
+
+/- RFC 3986 section 3.4: query = *( pchar / "/" / "?" ). -/
+def queryExtra (b : UInt8) : Bool := pathExtra b || b == 63
+
+/- RFC 3986 section 3.2.1: userinfo = *( unreserved / pct-encoded /
+   sub-delims / ":" ). -/
+def userinfoExtra (b : UInt8) : Bool := b == 58
+
+/- RFC 3986 section 3.3: path-absolute = "/" [ segment-nz *( "/" segment ) ],
+   so it begins with "/" but not with "//", and every other character is a
+   pchar or "/". -/
+def PathAbsolute (path : Bytes) : Prop :=
+  path.head? = some 47 ∧ path.take 2 ≠ [47, 47] ∧ uriChars pathExtra path = true
+
+/- RFC 9114 section 4.3.1: path-absolute, then optionally "?" and a query. -/
+def PathAbsoluteQuery (p : Bytes) : Prop :=
+  ∃ path query, p = path ++ query ∧ PathAbsolute path ∧
+    (query = [] ∨ ∃ q, query = 63 :: q ∧ uriChars queryExtra q = true)
+
+/- RFC 3986 section 3.1: scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ). -/
+def Scheme (s : Bytes) : Prop :=
+  ∃ b rest, s = b :: rest ∧ isAlpha b = true ∧
+    ∀ c ∈ rest, isAlpha c = true ∨ isDigit c = true ∨ c ∈ ascii "+-."
+
+/- RFC 3986 section 3.1: "schemes are case-insensitive ... An
+   implementation should accept uppercase letters as equivalent to lowercase
+   in scheme names (e.g., allow "HTTP" as well as "http")". -/
+def lower (bs : Bytes) : Bytes :=
+  bs.map fun b => if 65 ≤ b.toNat ∧ b.toNat ≤ 90 then b + 32 else b
+
+/- RFC 9114 section 4.3.1: the "http" and "https" schemes. -/
+def HttpScheme (scheme : Bytes) : Prop :=
+  lower scheme = ascii "http" ∨ lower scheme = ascii "https"
+
+/- RFC 3986 section 3.2.2: dec-octet, the decimal numbers 0 to 255 written
+   without leading zeros. -/
+def DecOctet (bs : Bytes) : Prop :=
+  bs ≠ [] ∧ bs.length ≤ 3 ∧ (∀ b ∈ bs, isDigit b = true) ∧
+    (2 ≤ bs.length → bs.head? ≠ some 48) ∧ ∃ n, decimal bs = some n ∧ n ≤ 255
+
+/- RFC 3986 section 3.2.2: IPv4address = dec-octet "." dec-octet "."
+   dec-octet "." dec-octet. -/
+def IPv4 (bs : Bytes) : Prop :=
+  ∃ a b c d, bs = a ++ 46 :: b ++ 46 :: c ++ 46 :: d ∧
+    DecOctet a ∧ DecOctet b ∧ DecOctet c ∧ DecOctet d
+
+/- RFC 3986 section 3.2.2: h16 = 1*4HEXDIG. -/
+def H16 (bs : Bytes) : Prop :=
+  1 ≤ bs.length ∧ bs.length ≤ 4 ∧ ∀ b ∈ bs, isHex b = true
+
+/- RFC 3986 section 3.2.2: a colon-separated run of 16-bit pieces whose last
+   piece may be an IPv4address (ls32 = ( h16 ":" h16 ) / IPv4address), which
+   stands for two pieces. `units` is the number of 16-bit pieces. -/
+def Groups (ps : List Bytes) (units : Nat) : Prop :=
+  (ps = [] ∧ units = 0) ∨ ∃ hs last, ps = hs ++ [last] ∧ (∀ h ∈ hs, H16 h) ∧
+    ((H16 last ∧ units = hs.length + 1) ∨ (IPv4 last ∧ units = hs.length + 2))
+
+/- RFC 3986 section 3.2.2, IPv6address: either eight pieces, or "::"
+   standing for at least one zero piece, with h16 pieces before it and
+   pieces (the last possibly an IPv4address) after it, at most seven in all.
+   The nine ABNF alternatives are exactly these. -/
+def IPv6 (a : Bytes) : Prop :=
+  (∃ ps, Groups ps 8 ∧ a = [58].intercalate ps) ∨
+  ∃ l r n, (∀ h ∈ l, H16 h) ∧ Groups r n ∧ l.length + n ≤ 7 ∧
+    a = [58].intercalate l ++ [58, 58] ++ [58].intercalate r
+
+/- RFC 3986 section 3.2.2: IPvFuture = "v" 1*HEXDIG "." 1*( unreserved /
+   sub-delims / ":" ); the "v" is case-insensitive. -/
+def IPvFuture (bs : Bytes) : Prop :=
+  ∃ v h rest, bs = v :: h ++ 46 :: rest ∧ (v = 118 ∨ v = 86) ∧ h ≠ [] ∧
+    (∀ b ∈ h, isHex b = true) ∧ rest ≠ [] ∧ uriChars userinfoExtra rest = true ∧ 37 ∉ rest
+
+/- RFC 3986 section 3.2.2: IP-literal = "[" ( IPv6address / IPvFuture ) "]". -/
+def IPLiteral (bs : Bytes) : Prop :=
+  ∃ inner, bs = 91 :: inner ++ [93] ∧ (IPv6 inner ∨ IPvFuture inner)
+
+/- RFC 3986 section 3.2.2: host = IP-literal / IPv4address / reg-name, with
+   reg-name = *( unreserved / pct-encoded / sub-delims ). Every IPv4address is
+   also a reg-name in syntax ("first-match-wins" only decides its meaning),
+   so the reg-name case covers it. -/
+def Host (bs : Bytes) : Prop :=
+  IPLiteral bs ∨ uriChars (fun _ => false) bs = true
+
+/- RFC 3986 section 3.2.3: port = *DIGIT. -/
+def Port (bs : Bytes) : Prop := ∀ b ∈ bs, isDigit b = true
+
+/- RFC 3986 section 3.2: authority = [ userinfo "@" ] host [ ":" port ].
+   For http and https, RFC 9114 4.3.1: "The authority MUST NOT include the
+   deprecated userinfo subcomponent for URIs of scheme "http" or "https"",
+   and RFC 9110 4.2.1 and 4.2.2: "A sender MUST NOT generate an "http" URI
+   with an empty host identifier. A recipient that processes such a URI
+   reference MUST reject it as invalid" (likewise "https"). -/
+def Authority (a : Bytes) (http : Prop) : Prop :=
+  ∃ u h p, a = u ++ h ++ p ∧
+    (u = [] ∨ ∃ ui, u = ui ++ [64] ∧ ¬ http ∧ uriChars userinfoExtra ui = true) ∧
+    Host h ∧ (http → h ≠ []) ∧ (p = [] ∨ ∃ pt, p = 58 :: pt ∧ Port pt)
+
+/- RFC 9114 section 4.4 with RFC 9110 sections 7.1 and 9.3.6: the CONNECT
+   :authority is the authority-form (authority-form = uri-host ":" port),
+   "the host name and port number of the tunnel destination, separated by a
+   colon". "There is no default port; a client MUST send the port number".
+   The host is a uri-host (RFC 3986 host), so it carries no userinfo. -/
+def AuthorityForm (authority : Bytes) : Prop :=
+  ∃ host port, authority = host ++ 58 :: port ∧ Host host ∧ host ≠ [] ∧
+    port ≠ [] ∧ Port port
+
+/- RFC 9114 section 4.3.1, :path: path-absolute with an optional query;
+   "This pseudo-header field MUST NOT be empty for "http" or "https" URIs";
+   "An OPTIONS request that does not include a path component includes the
+   value * (ASCII 0x2a) for the :path pseudo-header field". Another scheme
+   whose target has no path may leave it empty. -/
+def RequestPath (method scheme path : Bytes) : Prop :=
+  (method = ascii "OPTIONS" ∧ path = ascii "*") ∨
+  (path = [] ∧ ¬ HttpScheme scheme) ∨ PathAbsoluteQuery path
 
 /- RFC 9114 sections 4.3.1 and 4.4: ordinary and CONNECT request control
-   data. The rules that :authority and Host be present, nonempty and equal
-   hold only "If the :scheme pseudo-header field identifies a scheme that has
-   a mandatory authority component"; requiresAuthority names those schemes.
-   The userinfo ban (64 is "@") and the :path rule are for http and https. -/
+   data. Each pseudo-header value has its URI syntax. The rules that
+   :authority and Host be present, nonempty and equal hold only "If the
+   :scheme pseudo-header field identifies a scheme that has a mandatory
+   authority component"; requiresAuthority names those schemes. -/
 def RequestFields (fs : List Field) (requiresAuthority : Bytes → Prop) : Prop :=
   Fields fs false false ∧
   (∃ method, values fs ":method" = [method] ∧ Token method false ∧
@@ -220,9 +370,8 @@ def RequestFields (fs : List Field) (requiresAuthority : Bytes → Prop) : Prop 
       values fs ":scheme" = [] ∧ values fs ":path" = [] ∧
       ∃ authority, values fs ":authority" = [authority] ∧ AuthorityForm authority
     else ∃ scheme path, values fs ":scheme" = [scheme] ∧
-      values fs ":path" = [path] ∧ scheme ≠ [] ∧
-      ((scheme = ascii "http" ∨ scheme = ascii "https") →
-        HttpPath method path ∧ ∀ authority ∈ values fs ":authority", 64 ∉ authority) ∧
+      values fs ":path" = [path] ∧ Scheme scheme ∧ RequestPath method scheme path ∧
+      (∀ authority ∈ values fs ":authority", Authority authority (HttpScheme scheme)) ∧
       (requiresAuthority scheme →
         (values fs ":authority" ≠ [] ∨ values fs "host" ≠ []) ∧
         (∀ authority ∈ values fs ":authority", authority ≠ []) ∧
@@ -640,6 +789,12 @@ structure Connection where
   maxPush : Option Nat := none
   peerFields : Option Nat := none
   now : Nat := 0
+  /- RFC 9114 sections 5.2 and 6.2.1: the server's own control stream, the
+     identifier in the last GOAWAY it sent, and a bound such that every
+     request passed to the application has a lower stream identifier. -/
+  controlStream : Option Nat := none
+  goawaySent : Option Nat := none
+  processedBelow : Nat := 0
 
 /- RFC 9114 sections 6.1 and 10.5: exhausting local admission permits refusal. -/
 def Admission (c : Connection) (limits : Limits) : Prop :=
@@ -673,7 +828,8 @@ def cancel (c : Connection) (id : Nat) (s : Stream) (e : Error) :
    observes the ordered transport prefix; it is not an HTTP/3 input command.
    Reset is the peer's RESET_STREAM and stopSending its STOP_SENDING
    (RFC 9000 sections 19.4 and 19.5). stopReading is the application saying
-   it does not need the rest of the request (4.1). -/
+   it does not need the rest of the request (4.1). shutdown is the
+   application starting a graceful shutdown (5.2). -/
 inductive Event where
   | start
   | opened (stream : Nat) (isLocal : Bool)
@@ -694,6 +850,7 @@ inductive Event where
   | finishResponse (stream : Nat)
   | reject (stream : Nat)
   | stopReading (stream : Nat)
+  | shutdown
   | tick (now : Nat)
   | expire (stream : Nat)
   | sent (stream amount : Nat)
@@ -702,8 +859,7 @@ inductive Event where
 
 /- RFC 9114 sections 4.3.1 and 6: http/https require authority; additional
    scheme requirements are explicit URI semantics, never arbitrary validity flags. -/
-def RequiresAuthority (scheme : Bytes) : Prop :=
-  scheme = ascii "http" ∨ scheme = ascii "https"
+def RequiresAuthority (scheme : Bytes) : Prop := HttpScheme scheme
 
 /- RFC 9114 sections 6.2.1 and 7.2: SETTINGS first and exactly once;
    GOAWAY decreases, MAX_PUSH_ID increases, and no push was ever promised. -/
@@ -833,13 +989,17 @@ def requestFrame (limits : Limits) (c : Connection) (id : Nat) (s : Stream)
                   held.2.2)
               else cancel c id s .messageError
             else if RequestFields fs RequiresAuthority then
+              if ∃ g, c.goawaySent = some g ∧ g ≤ id then cancel c id s .requestRejected
+              else
               let r' := { r with
                 state := next
                 delivered := true
                 contentLength := contentLength fs
                 headRequest := decide (values fs ":method" = [ascii "HEAD"])
                 connectRequest := decide (values fs ":method" = [ascii "CONNECT"]) }
-              (put c id (some { s with request := r' }), [.request id (joinCookies fs)])
+              ({ put c id (some { s with request := r' }) with
+                processedBelow := max c.processedBelow (id + 1) },
+                [.request id (joinCookies fs)])
             else cancel c id s .messageError
     | .data bytes => match transition r.state .data with
       | .error e => fail c e
@@ -980,14 +1140,15 @@ def opened (limits : Limits) (c : Connection) (id : Nat) (isLocal : Bool) :
       if id % 4 = 3 ∧ c.openingControl = true then
         ({ put c id (some ⟨.localControl, {}, true⟩) with
           localControl := true
-          openingControl := false },
+          openingControl := false
+          controlStream := some id },
           [.streamType id 0, .send id (.settings (defaultSettings limits.fields))])
       else fail c .streamCreation
     else if id % 4 = 2 then (put c id (some ⟨.prefix, {}, false⟩), [])
     else if RequestId id then
       let r : Request := { deadline := c.now + limits.timeout }
       let s : Stream := ⟨.request, r, false⟩
-      if Admission c limits then
+      if Admission c limits ∧ ¬ ∃ g, c.goawaySent = some g ∧ g ≤ id then
         ({ put c id (some s) with
           active := c.active + 1
           pending := c.pending + 1 }, [])
@@ -1107,6 +1268,35 @@ def streamEvent (limits : Limits) (c : Connection) (id : Nat) (s : Stream)
       else fail c .internal
     | _ => (c, [])
 
+/- RFC 9114 section 5.2: "The server sends a client-initiated bidirectional
+   stream ID"; "Requests or pushes with the indicated identifier or greater
+   are rejected (Section 4.1.1) by the sender of the GOAWAY"; "the identifier
+   in each frame MUST NOT be greater than the identifier in any previous
+   frame". So a GOAWAY identifier is a request stream identifier, no request
+   already passed to the application is at or above it (those may have been
+   processed), and it does not exceed an earlier one. 2^62-4, which section
+   5.2 suggests for the first frame of a graceful shutdown, is one such
+   identifier while no request at or above it was processed. -/
+def GoawayAllowed (c : Connection) (n : Nat) : Prop :=
+  RequestId n ∧ c.processedBelow ≤ n ∧ ∀ old, c.goawaySent = some old → n ≤ old
+
+/- RFC 9114 sections 5.2, 6.2.1 and 7.2.6: GOAWAY goes on the server's
+   control stream, after the SETTINGS frame that the control stream opened
+   with. Before that stream exists there is nowhere to send it. -/
+def sendGoaway (c : Connection) (n : Nat) : Connection × List Output :=
+  match c.controlStream with
+  | some control => ({ c with goawaySent := some n }, [.send control (.goaway n)])
+  | none => (c, [])
+
+/- RFC 9114 section 5.2: the default identifier is the lowest one above every
+   request passed to the application, so in-flight requests not yet passed on
+   are rejected. "If a client has consumed all available bidirectional stream
+   IDs with requests, the server need not send a GOAWAY frame", and a later
+   shutdown keeps the identifier already sent. -/
+def shutdown (c : Connection) : Connection × List Output :=
+  let n := (c.processedBelow + 3) / 4 * 4
+  if c.goawaySent = none ∧ GoawayAllowed c n then sendGoaway c n else (c, [])
+
 /- The stream an event names, if any. -/
 def eventStream : Event → Option Nat
   | .prefix id _ | .frame id _ _ | .instruction id _ | .malformedFrame id
@@ -1133,6 +1323,7 @@ def step (limits : Limits) (c : Connection) (event : Event) :
     | .opened id isLocal => opened limits c id isLocal
     | .connectionClosed => fail c .noError
     | .tick now => ({ c with now := max c.now now }, [])
+    | .shutdown => shutdown c
     | event => match eventStream event with
       | none => (c, [])
       | some id => match c.streams id with
@@ -1160,6 +1351,8 @@ def errorResponseOutputs (id : Nat) (r : Request) (receiveOpen : Bool) (fs : Lis
      already passed on, the server may keep its response going.
    - settings (7.2.4, 7.2.4.1): the first SETTINGS may hold any permitted
      content, for example several grease settings or no field limit.
+   - goaway (5.2): a shutdown may send any permitted GOAWAY identifier, for
+     example 2^62-4 first and a lower one later.
    After-states are those of `step` except where the choice changes them. -/
 inductive Step (limits : Limits) (before : Connection) (event : Event) :
     Connection → List Output → Prop
@@ -1189,6 +1382,9 @@ inductive Step (limits : Limits) (before : Connection) (event : Event) :
         [.streamType id 0, .send id (.settings (defaultSettings limits.fields))]) →
       LocalSettings limits.fields ss →
       Step limits before event after [.streamType id 0, .send id (.settings ss)]
+  | goaway {n : Nat} :
+      event = .shutdown → before.state = .open → GoawayAllowed before n →
+      Step limits before event (sendGoaway before n).1 (sendGoaway before n).2
 
 /- RFC 9114 sections 5.3 and 5.4: runs are infinite observations, padded
    by constant states after termination, without adding closed-state steps. -/
@@ -1454,11 +1650,10 @@ theorem unexpected_reset_equivalent (limits : Limits) (c : Connection) (id : Nat
     (s : Stream) (e : Error)
     (unexpected : e ∈ [.settingsError, .missingSettings, .frameUnexpected, .frameError,
       .idError, .streamCreation, .closedCriticalStream, .requestRejected,
-      .requestIncomplete, .versionFallback, .qpackDecompression, .qpackEncoder,
-      .qpackDecoder]) :
+      .requestIncomplete, .versionFallback, .qpackEncoder, .qpackDecoder]) :
     streamEvent limits c id s (.reset id e) = streamEvent limits c id s (.reset id .noError) := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at unexpected
-  rcases unexpected with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases unexpected with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp [streamEvent, peerStreamError]
 
 /- RFC 9114 section 6.2.1: a peer request to close the server's control
@@ -1698,6 +1893,102 @@ theorem connect_needs_port (host : Bytes) (noColon : 58 ∉ host) : ¬ Authority
   rw [split]
   simp
 
+/- RFC 3986 sections 2.1 to 2.3: every character of a run is unreserved, a
+   sub-delim, admitted by `extra`, or part of a percent-encoding. -/
+theorem uriChars_mem (extra : UInt8 → Bool) : (bs : Bytes) → uriChars extra bs = true →
+    ∀ b ∈ bs, isUnreserved b = true ∨ isSubDelim b = true ∨ extra b = true ∨ b = 37 ∨
+      isHex b = true
+  | [], _ => by simp
+  | b :: rest, h => by
+    by_cases pct : b = 37
+    · match rest, h with
+      | h1 :: h2 :: rest', h =>
+        simp only [uriChars, pct, ↓reduceIte, Bool.and_eq_true] at h
+        have ih := uriChars_mem extra rest' h.2
+        intro x hx
+        simp only [List.mem_cons] at hx
+        rcases hx with rfl | rfl | rfl | hx
+        · exact Or.inr (Or.inr (Or.inr (Or.inl pct)))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr h.1.1)))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr h.1.2)))
+        · exact ih x hx
+      | [], h => simp [uriChars, pct] at h
+      | [_], h => simp [uriChars, pct] at h
+    · unfold uriChars at h
+      simp only [pct, ↓reduceIte] at h
+      simp only [Bool.and_eq_true, Bool.or_eq_true] at h
+      have ih := uriChars_mem extra rest h.2
+      intro x hx
+      simp only [List.mem_cons] at hx
+      rcases hx with rfl | hx
+      · rcases h.1 with (u | d) | e
+        · exact Or.inl u
+        · exact Or.inr (Or.inl d)
+        · exact Or.inr (Or.inr (Or.inl e))
+      · exact ih x hx
+
+/- RFC 3986 sections 2.1 to 3.4: the characters a path or query may hold are
+   all visible ASCII, so SP (0x20), DEL and obs-text (0x80 to 0xff) are not. -/
+theorem query_char_visible (b : UInt8) :
+    (isUnreserved b = true ∨ isSubDelim b = true ∨ queryExtra b = true ∨ b = 37 ∨
+      isHex b = true) → 32 < b.toNat ∧ b.toNat < 127 := by
+  revert b; decide +kernel
+
+/- RFC 9114 section 4.3.1: a :path value with SP or a byte outside visible
+   ASCII is not path-absolute with an optional query, so a request carrying
+   it (for example ":path: /a b") is malformed. -/
+theorem path_visible (p : Bytes) (h : PathAbsoluteQuery p) :
+    ∀ b ∈ p, 32 < b.toNat ∧ b.toNat < 127 := by
+  obtain ⟨path, query, rfl, ⟨_, _, chars⟩, tail⟩ := h
+  intro b mem
+  rcases List.mem_append.mp mem with inPath | inQuery
+  · apply query_char_visible
+    rcases uriChars_mem _ _ chars b inPath with u | s | e | p | x
+    · exact Or.inl u
+    · exact Or.inr (Or.inl s)
+    · exact Or.inr (Or.inr (Or.inl (by simp [queryExtra, e])))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl p)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr x)))
+  · rcases tail with rfl | ⟨q, rfl, chars⟩
+    · cases inQuery
+    · simp only [List.mem_cons] at inQuery
+      rcases inQuery with rfl | inQ
+      · decide
+      · exact query_char_visible b (uriChars_mem _ _ chars b inQ)
+
+/- RFC 3986 section 3.1: a scheme starts with a letter, so ":scheme: 1x" is
+   malformed. -/
+theorem scheme_starts_alpha (b : UInt8) (rest : Bytes) (h : Scheme (b :: rest)) :
+    isAlpha b = true := by
+  obtain ⟨b', rest', eq, alpha, _⟩ := h
+  cases eq
+  exact alpha
+
+/- RFC 9114 section 5.2: requests at or above a GOAWAY identifier the server
+   sent are never passed to the application. -/
+theorem goaway_unprocessed (limits : Limits) (c : Connection) (id size g : Nat) (s : Stream)
+    (block : Section) (fs : List Field) (sent : c.goawaySent = some g) (above : g ≤ id)
+    (phase : s.request.state = .headers) :
+    Output.request id fs ∉ (requestFrame limits c id s size (.headers block)).2 := by
+  have rejected : ∃ g, c.goawaySent = some g ∧ g ≤ id := ⟨g, sent, above⟩
+  simp only [requestFrame, oversized, phase, transition]
+  (repeat' split) <;> simp_all [cancel, cancelWith, abortOutputs, fail, respondEarly,
+    responseOutputs]
+
+/- RFC 9114 section 5.2: the GOAWAY the engine sends on shutdown carries a
+   permitted identifier. -/
+theorem shutdown_permitted (c : Connection) (control n : Nat)
+    (h : Output.send control (.goaway n) ∈ (shutdown c).2) : GoawayAllowed c n := by
+  unfold shutdown sendGoaway at h
+  dsimp only at h
+  split at h
+  · rename_i allowed
+    split at h
+    · simp only [List.mem_singleton, Output.send.injEq, Frame.goaway.injEq] at h
+      rw [h.2]; exact allowed.2
+    · simp at h
+  · simp at h
+
 /- RFC 9114 sections 5.3 and 5.4: the only stuck states are closed connections. -/
 theorem stopped_exactly_closed (limits : Limits) (c : Connection) (e : Event) :
     step limits c e = none ↔ c.state = .closed := by
@@ -1727,6 +2018,22 @@ theorem closed_no_step (limits : Limits) (c a : Connection) (e : Event) (o : Lis
   | otherStatus _ h _ => simp [step, closed] at h
   | finishAfterPeerReset _ opened => simp [closed] at opened
   | settings h _ => simp [step, closed] at h
+  | goaway _ opened _ => simp [closed] at opened
+
+/- RFC 9114 section 5.2: a GOAWAY changes only what was sent. -/
+theorem sendGoaway_fields (c : Connection) (n : Nat) :
+    (sendGoaway c n).1.streams = c.streams ∧ (sendGoaway c n).1.state = c.state ∧
+    (sendGoaway c n).1.openControl = c.openControl ∧
+    (sendGoaway c n).1.openingControl = c.openingControl ∧ (sendGoaway c n).1.now = c.now := by
+  unfold sendGoaway; split <;> simp
+
+theorem shutdown_fields (c : Connection) :
+    (shutdown c).1.streams = c.streams ∧ (shutdown c).1.state = c.state ∧
+    (shutdown c).1.openControl = c.openControl ∧
+    (shutdown c).1.openingControl = c.openingControl ∧ (shutdown c).1.now = c.now := by
+  unfold shutdown; dsimp only; split
+  · exact sendGoaway_fields _ _
+  · simp
 
 /- The choice in respondEarly is only in what it sends. -/
 theorem respondEarly_state (c : Connection) (id : Nat) (s : Stream) (fs fs' : List Field)
@@ -1734,21 +2041,24 @@ theorem respondEarly_state (c : Connection) (id : Nat) (s : Stream) (fs fs' : Li
   rfl
 
 /- Every permitted after-state is the engine's, except after a peer reset
-   that the server answers by finishing its response. -/
+   that the server answers by finishing its response, and after a shutdown
+   that sends another permitted GOAWAY identifier. -/
 theorem step_after (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
     (h : Step limits c e a o) :
     (∃ o', step limits c e = some (a, o')) ∨
-    ∃ id s e', e = .reset id e' ∧ c.state = .open ∧ c.streams id = some s ∧
+    (∃ id s e', e = .reset id e' ∧ c.state = .open ∧ c.streams id = some s ∧
       s.kind = .request ∧ s.request.state ≠ .resetting ∧ s.request.stopped = false ∧
-      a = (keepResponding c id s e').1 := by
+      a = (keepResponding c id s e').1) ∨
+    ∃ n, e = .shutdown ∧ c.state = .open ∧ a = (sendGoaway c n).1 := by
   cases h with
   | rule h => exact Or.inl ⟨_, h⟩
   | errorResponse _ _ _ _ h _ => exact Or.inl ⟨_, h⟩
   | @otherStatus id s _ fs body _ h _ =>
     exact Or.inl ⟨(respondEarly c id s (statusLine 431) []).2, by rw [h]; rfl⟩
   | finishAfterPeerReset ev opened found kind live running _ _ =>
-    exact Or.inr ⟨_, _, _, ev, opened, found, kind, live, running, rfl⟩
+    exact Or.inr (Or.inl ⟨_, _, _, ev, opened, found, kind, live, running, rfl⟩)
   | settings h _ => exact Or.inl ⟨_, h⟩
+  | goaway ev opened _ => exact Or.inr (Or.inr ⟨_, ev, opened, rfl⟩)
 
 /- Fields that only start, opened and tick change. -/
 def Same (c a : Connection) : Prop :=
@@ -1985,6 +2295,7 @@ theorem step_rows (limits : Limits) (c a : Connection) (e : Event) (o : List Out
   case opened j isLocal => exact (opened_facts limits c j isLocal).2.2.2 id
   case connectionClosed => exact Or.inl (by simp [fail])
   case tick now => exact Or.inr (Or.inl rfl)
+  case shutdown => exact Or.inr (Or.inl (by rw [(shutdown_fields c).1]))
   all_goals
     split
     · exact Or.inr (Or.inl rfl)
@@ -1994,7 +2305,8 @@ theorem step_rows (limits : Limits) (c a : Connection) (e : Event) (o : List Out
 /- RFC 9114 sections 4 through 8: what any permitted step does to the rows. -/
 theorem permitted_rows (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
     (live : c.state = .open) (h : Step limits c e a o) (id : Nat) : RowsStep c a id := by
-  rcases step_after limits c a e o h with ⟨o', engine⟩ | ⟨j, s, e', _, _, found, _, alive, _, rfl⟩
+  rcases step_after limits c a e o h with ⟨o', engine⟩ |
+      ⟨j, s, e', _, _, found, _, alive, _, rfl⟩ | ⟨n, _, _, rfl⟩
   · exact step_rows limits c a e o' live engine id
   · have facts := facts_keepResponding c j s e' alive
     by_cases same : id = j
@@ -2003,6 +2315,7 @@ theorem permitted_rows (limits : Limits) (c a : Connection) (e : Event) (o : Lis
       · exact Or.inl closed
       · exact Or.inr (Or.inr (Or.inl ⟨s, found, row⟩))
     · exact Or.inr (Or.inl (facts.2.1 id same))
+  · exact Or.inr (Or.inl (by rw [(sendGoaway_fields c n).1]))
 
 /- RFC 9114 sections 4.1 and 4.1.1: every permitted step keeps rows good. -/
 theorem good_step (limits : Limits) (c a : Connection) (e : Event) (o : List Output)
@@ -2035,12 +2348,12 @@ theorem due_timer_settles (limits : Limits) (c a : Connection) (o : List Output)
     (s : Stream) (opened : c.state = .open) (found : c.streams id = some s)
     (kind : s.kind = .request) (pending : s.request.pending = true)
     (due : s.request.deadline ≤ c.now) (h : Step limits c (.expire id) a o) : Settled a id := by
-  rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩
+  rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩ | ⟨_, ev, _⟩
   · simp [step, opened, eventStream, found, streamEvent, kind, pending, due] at engine
     have ha : a = (cancel c id s (Cancellation s.request)).1 := by rw [engine]
     rw [ha]
     exact settled_cancelWith _ _ _ _ _ _
-  · cases ev
+  all_goals cases ev
 
 /- RFC 9114 section 4.1.1: a timer that fires before the request headers
    were passed on rejects the request with H3_REQUEST_REJECTED. -/
@@ -2066,7 +2379,7 @@ theorem response_service (limits : Limits) (c a : Connection) (o : List Output) 
     (body : s.request.response = .body) (alive : s.request.state ≠ .resetting)
     (taken : e = .finishResponse id ∨ e = .reject id) (h : Step limits c e a o) :
     Responded a id := by
-  rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩
+  rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩ | ⟨_, ev, _⟩
   · rcases taken with rfl | rfl
     · simp only [step, opened, eventStream, found, streamEvent, kind, finishResponse, alive,
         answered, body, reduceCtorEq, ↓reduceIte, Option.some.injEq,
@@ -2086,7 +2399,7 @@ theorem response_service (limits : Limits) (c a : Connection) (o : List Output) 
       rw [ha]
       exact Or.inr (Or.inr ⟨{ s with request := resetRequest s.request (Cancellation s.request) },
         by simp [cancel, cancelWith, put], Or.inr rfl⟩)
-  · rcases taken with rfl | rfl <;> cases ev
+  all_goals (rcases taken with rfl | rfl <;> cases ev)
 
 /- RFC 9114 sections 5.3 and 5.4: a closed connection stays closed. -/
 theorem run_closed {limits : Limits} (run : Run limits) (n : Nat)
@@ -2117,7 +2430,8 @@ theorem step_same (limits : Limits) (c a : Connection) (e : Event) (o : List Out
     ((e ≠ .start ∨ c.openControl = false) → a.openControl = c.openControl) ∧
     ((∀ j, e ≠ .opened j true) → (e ≠ .start ∨ c.openControl = false) →
       a.openingControl = c.openingControl) := by
-  rcases step_after limits c a e o h with ⟨o', engine⟩ | ⟨j, s, e', _, _, _, _, alive, _, rfl⟩
+  rcases step_after limits c a e o h with ⟨o', engine⟩ |
+      ⟨j, s, e', _, _, _, _, alive, _, rfl⟩ | ⟨n, _, _, rfl⟩
   · have notClosed : c.state ≠ .closed := by simp [live]
     cases e <;> simp only [step, notClosed, ↓reduceIte, Option.some.injEq, eventStream] at engine <;>
       have ha := congrArg Prod.fst engine <;> simp only at ha <;> subst ha
@@ -2133,12 +2447,17 @@ theorem step_same (limits : Limits) (c a : Connection) (e : Event) (o : List Out
       · exact absurd rfl (hj j)
     case connectionClosed => simp [fail]
     case tick now => exact ⟨Nat.le_max_left _ _, fun _ => rfl, fun _ _ => rfl⟩
+    case shutdown =>
+      obtain ⟨_, _, oc, og, nw⟩ := shutdown_fields c
+      exact ⟨by rw [nw]; exact Nat.le_refl _, fun _ => oc, fun _ _ => og⟩
     all_goals
       split
       · exact ⟨Nat.le_refl _, fun _ => rfl, fun _ _ => rfl⟩
       · rename_i s found
         exact same_parts _ _ _ _ _ (facts_streamEvent limits c _ s _ found).1
   · exact same_parts _ _ _ _ _ (facts_keepResponding c j s e' alive).1
+  · obtain ⟨_, _, oc, og, nw⟩ := sendGoaway_fields c n
+    exact ⟨by rw [nw]; exact Nat.le_refl _, fun _ => oc, fun _ _ => og⟩
 
 theorem run_now_mono {limits : Limits} (run : Run limits) (n m : Nat) (le : n ≤ m) :
     (run.state n).now ≤ (run.state m).now := by
@@ -2374,9 +2693,9 @@ theorem transport_service (limits : Limits) (c after : Connection) (id through :
       event = .transportClosed id ∨ event = .connectionClosed)
     (h : Step limits c event after outputs) : ¬ Outstanding after id through := by
   obtain ⟨o', eq⟩ : ∃ o', step limits c event = some (after, o') := by
-    rcases step_after limits c after event outputs h with engine | ⟨_, _, _, ev, _⟩
+    rcases step_after limits c after event outputs h with engine | ⟨_, _, _, ev, _⟩ | ⟨_, ev, _⟩
     · exact engine
-    · rcases taken with ⟨_, rfl, _⟩ | rfl | rfl <;> cases ev
+    all_goals (rcases taken with ⟨_, rfl, _⟩ | rfl | rfl <;> cases ev)
   rcases outstanding with ⟨opened, s, found, live, unacknowledged, sent⟩
   rcases taken with ⟨acknowledged, rfl, covers⟩ | rfl | rfl
   · by_cases valid : s.request.acknowledged ≤ acknowledged ∧ acknowledged ≤ s.request.sent
@@ -2426,11 +2745,11 @@ theorem delivery_progress (limits : Limits) : DeliveryProgress limits := by
 theorem start_step (limits : Limits) (c a : Connection) (o : List Output)
     (live : c.state = .open) (requested : c.openControl = true)
     (h : Step limits c .start a o) : a.openControl = false ∧ a.openingControl = true := by
-  rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩
+  rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩ | ⟨_, ev, _⟩
   · simp [step, live, requested] at engine
     obtain ⟨rfl, _⟩ := engine
     exact ⟨rfl, rfl⟩
-  · cases ev
+  all_goals cases ev
 
 /- RFC 9114 sections 6.2.1 and 7.2.4.2: a local stream opening either fails
    the connection or sends the stream type and SETTINGS as its first frame. -/
@@ -2471,6 +2790,7 @@ theorem opened_local_step (limits : Limits) (c a : Connection) (o : List Output)
     · rw [h''] at outs; simp [respondEarly, responseOutputs] at outs
   | finishAfterPeerReset ev => cases ev
   | settings _ _ => exact Or.inr ⟨_, _, rfl⟩
+  | goaway ev => cases ev
 
 /- RFC 9114 section 6.2.1: once QUIC reports a fresh server-initiated
    unidirectional stream for the requested control stream, SETTINGS goes out. -/
@@ -2483,14 +2803,14 @@ theorem opened_fresh_step (limits : Limits) (c a : Connection) (o : List Output)
   · exfalso
     have opens : (opened limits c j true).1.state = c.state := by
       simp [opened, unused, empty, integer, local3, requested, put]
-    rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩
+    rcases step_after limits c a _ o h with ⟨o', engine⟩ | ⟨_, _, _, ev, _⟩ | ⟨_, ev, _⟩
     · have notClosed : c.state ≠ .closed := by simp [live]
       simp only [step, notClosed, ↓reduceIte, Option.some.injEq] at engine
       have ha := congrArg Prod.fst engine
       simp only at ha
       rw [← ha, opens, live] at closed
       cases closed
-    · cases ev
+    all_goals cases ev
   · exact sent
 
 theorem first_flip (f : Nat → Bool) (h0 : f 0 = true) :
