@@ -13,13 +13,23 @@ Run `lake build` in this directory after regeneration. Before a merge, run
 `cargo xtask verify core`: it checks the translation, then builds this package
 and every Lean package that requires it.
 
-- `Machine.lean`: what a machine's spec is (`Spec`, its `Laws`) and the spec
-  of a lower and an upper machine stepped together (`Spec.over`). Reads no
+- `Machine.lean`: what a two-way machine's spec is (`Spec`, its `Laws`) and
+  the spec of a lower and an upper machine as one machine (`Spec.stack`),
+  which is again a two-way machine's spec. `Spec.stack_laws`: the pair's spec
+  keeps the laws when what each machine guarantees its neighbor is, through
+  the adapter, what the neighbor assumes. A pair's steps end because of a
+  rank on the two machines together (`Joint`), which each adjacent pair owes.
+  `Calm` is a law on one machine that gives every pair of calm machines its
+  rank (`Calm.joint`) and makes their pair calm (`Calm.stack`). Reads no
   translation.
-- `Settle.lean`: what it means for a translated machine to refine its spec
-  (`Refines`), and `settle_refines`: two machines stepped by `settle` refine
-  the pair's spec when what the lower guarantees is what the upper assumes.
-- `ExampleSpec.lean`, `Example.lean`: that theorem applied to two small
-  machines translated from `core/src/settle/example.rs`.
+- `Stack.lean`: what it means for a translated machine to refine its spec
+  (`Refines`), one theorem per translated function of `core/src/stack.rs`,
+  and `stack_refines`: a `Stack` of two machines that refine their specs
+  refines the pair's spec. `Refines.reach`: every state a world can bring a
+  refining machine to is one its spec reaches.
+- `ExampleSpec.lean`, `Example.lean`: `stack_refines` applied twice, to a
+  stack of three layers of small machines translated from
+  `core/src/stack/example.rs`, and `three_layers_hold_evens` about that
+  translated stack.
 
 The timers and the entropy stream have no proofs yet.
