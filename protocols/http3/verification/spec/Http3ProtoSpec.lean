@@ -1372,4 +1372,125 @@ def Frame.dataLen : Frame → Nat
   | .data d => d.length
   | _ => 0
 
+/-! ## Interface: the codec as the engine uses it
+
+Below the codec are the octets of QUIC streams (RFC 9000 Section 2). Above
+it is the HTTP/3 engine (`Http3EngineSpec`), whose adapter calls the codec
+and the QPACK codec (`Qpack.Interface`). A codec is five calls (`Codec`).
+
+* Receive. A peer's unidirectional stream starts with its type, and a push
+  stream then has its push ID, each one variable-length integer
+  (`decodeVarint`, §6.2, §6.2.2). The rest of a control, request or push
+  stream is frames: `splitFrame` takes one frame off the front of the
+  buffered octets, or returns `none` while the octets end inside it (§7.1),
+  and `checkPayload` gives its meaning by type alone, with the errors its
+  layout requires (§7.1, §7.2). The rules that depend on the stream and the
+  connection (placement, order, settings, push IDs) are the engine's.
+* Send. A frame is written as `EncodesFrame` allows, and the header of a
+  unidirectional stream this endpoint opens as `EncodesUniHeader` allows.
+  Each write returns octets whenever some encoding exists.
+
+`CodecObligations`, at the end, is what a codec implementation proves. -/
+
+namespace Interface
+
+/-- A codec's calls. Rust: `ReadStreamHeader`, `ReadFrame` and the frame
+and stream header writers the engine's adapter calls. -/
+structure Codec where
+  /-- Read one variable-length integer: a stream type or a push ID. -/
+  readVarint : Bytes → Option (Nat × Bytes)
+  /-- Take one frame off the front of a stream's frame octets. -/
+  splitFrame : Bytes → Option (RawFrame × Bytes)
+  /-- Check a frame's payload by its type. -/
+  checkPayload : RawFrame → PayloadCheck
+  /-- Write a frame; `none` when it has no encoding. -/
+  writeFrame : Frame → Option Bytes
+  /-- Write a unidirectional stream header; `none` when it has no encoding. -/
+  writeUniHeader : UniHeader → Option Bytes
+
+/-- A frame split from a stream leaves strictly fewer octets, so an adapter
+that splits until `none` stops (§7.1). -/
+theorem splitFrame_shorter {bs rest : Bytes} {r : RawFrame}
+    (h : splitFrame bs = some (r, rest)) : rest.length < bs.length := by
+  unfold splitFrame at h
+  match hb : bs with
+  | [] => simp [decodeVarint] at h
+  | b :: bs' =>
+    rw [← hb] at h
+    cases h1 : decodeVarint bs with
+    | none => simp [h1] at h
+    | some p =>
+      obtain ⟨t, r1⟩ := p
+      have hr1 : r1.length < bs.length := by
+        rw [hb] at h1
+        simp only [decodeVarint] at h1
+        split at h1
+        · simp at h1
+        · simp only [Option.some.injEq, Prod.mk.injEq] at h1
+          rw [← h1.2, hb]
+          simp only [List.length_drop, List.length_cons]
+          have : 1 ≤ varintLength b := Nat.one_le_two_pow
+          omega
+      cases h2 : decodeVarint r1 with
+      | none => simp [h1, h2] at h
+      | some q =>
+        obtain ⟨len, r2⟩ := q
+        have hr2 : r2.length ≤ r1.length := by
+          cases r1 with
+          | nil => simp [decodeVarint] at h2
+          | cons c cs =>
+            simp only [decodeVarint] at h2
+            split at h2
+            · simp at h2
+            · simp only [Option.some.injEq, Prod.mk.injEq] at h2
+              rw [← h2.2]
+              simp
+        simp only [h1, h2] at h
+        split at h
+        · simp at h
+        · simp only [Option.some.injEq, Prod.mk.injEq] at h
+          rw [← h.2]
+          have hlen : bs.length = (b :: bs').length := by rw [hb]
+          simp only [List.length_drop]
+          omega
+
+/-! ### Checks -/
+
+/-- An empty SETTINGS frame, type 0x04 and length 0 (§7.2.4), splits off
+whole and decodes with no error; the GOAWAY after it waits for its last
+octet. -/
+example : (splitFrame [0x04, 0x00, 0x07, 0x01]).map (fun p => (checkPayload p.1, p.2)) =
+    some ({ frame := some (.settings []) }, [0x07, 0x01]) := by decide
+example : splitFrame [0x07, 0x01] = none := by decide
+
+/-- A GOAWAY whose payload has an extra octet after the stream ID is a
+connection error of type H3_FRAME_ERROR (§7.1, §7.2.6). -/
+example : (splitFrame [0x07, 0x02, 0x00, 0x00]).map (fun p => checkPayload p.1) =
+    some { frame := none, must := [.conn .frameError] } := by decide
+
+/-- A push stream header, type 0x01 then push ID 0 (§6.2.2), read as two
+variable-length integers. -/
+example : (decodeVarint [0x01, 0x00]).bind (fun p => decodeVarint p.2) = some (0, []) := by decide
+
+/-! ### Obligations -/
+
+/-- What a codec implementation proves. -/
+structure CodecObligations (c : Codec) : Prop where
+  /-- Variable-length integers are read as RFC 9000 Section 16 states. -/
+  readVarint : ∀ b, c.readVarint b = decodeVarint b
+  /-- Frames are split as §7.1 states. -/
+  splitFrame : ∀ b, c.splitFrame b = splitFrame b
+  /-- Payloads are checked as §7.1 and §7.2 state. -/
+  checkPayload : ∀ r, c.checkPayload r = checkPayload r
+  /-- A written frame is one encoding of it (§7.1, §7.2). -/
+  writeFrameSound : ∀ f b, c.writeFrame f = some b → EncodesFrame f b
+  /-- A frame that has an encoding is written. -/
+  writeFrameComplete : ∀ f, (∃ b, EncodesFrame f b) → ∃ b, c.writeFrame f = some b
+  /-- A written stream header is one encoding of it (§6.2). -/
+  writeUniHeaderSound : ∀ h b, c.writeUniHeader h = some b → EncodesUniHeader h b
+  /-- A stream header that has an encoding is written. -/
+  writeUniHeaderComplete : ∀ h, (∃ b, EncodesUniHeader h b) → ∃ b, c.writeUniHeader h = some b
+
+end Interface
+
 end Http3Spec
