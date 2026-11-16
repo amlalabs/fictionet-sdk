@@ -373,7 +373,11 @@ def isPrintableChar (c : Nat) : Prop :=
 abbrev utf8Tail (t : Nat) : Prop := 0x80 ≤ t ∧ t ≤ 0xBF
 
 /-- The characters of a well-formed UTF-8 string (RFC 3629 section 4: no
-overlong forms, no surrogates, nothing above U+10FFFF), or none. -/
+overlong forms, no surrogates, nothing above U+10FFFF), or none. Every scalar
+value is accepted, whichever version of Unicode assigned it: the UTF8String
+of DirectoryString (RFC 5280 4.1.2.4) is defined in Appendix A.1 with "The
+content of this type conforms to RFC 3629", and RFC 3629 section 3 defines
+UTF-8 for U+0000 to U+10FFFF without the surrogates. -/
 def utf8Decode : List Nat → Option (List Nat)
   | [] => some []
   | b :: rest =>
