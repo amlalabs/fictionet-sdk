@@ -3,6 +3,80 @@ import Std
 /-!
 MPTCP connection behavior from RFC 8684 sections 3, 4 and 5.
 
+## MUST table
+
+Wire lengths, bit requirements and malformed-option handling belong to
+`MptcpProtoSpec` (`decode`, `Encodes`, `CapableErrorReaction`). This table
+covers the stateful v1 endpoint. Random key quality is a duty of the entropy
+service supplying `RandomSource`; this function-valued structure does not
+prove unpredictability. Stateless key regeneration and obsolete v0 behavior
+are outside this endpoint's scope.
+
+| RFC section | MUST or MUST NOT obligation | Definition |
+| --- | --- | --- |
+| 3, 3.4.1, 4 | Do not count non-DSS signaling duplicate ACKs as congestion | `congestionEligible`, `TcpBinding.intercepted` |
+| 3, 3.4.1, 3.4.2 | Validate TCP sequence and ACK before processing signals | `receive`, `tcpAcceptable`, `TcpBinding` |
+| 3.1 | Reply with a version at most the offered version | `receiveSyn` |
+| 3.1 | Keys are unique among live connections | `startOpen`, `receiveSyn`, `tick` |
+| 3.1 | Send MP_CAPABLE on the first ACK even without data | `receiveCapable` |
+| 3.1 | Compromised negotiation stops MPTCP and future options | `receiveCapable`, `Allowed`, `act`, `plain` |
+| 3.1 | Do not establish new paths before DSS is received | `JoinAllowed`, `receiveJoinSyn` |
+| 3.1 | Do not JOIN the first source endpoint when C is set | `JoinAllowed` |
+| 3.1 | SHA256-only endpoints propose H alone; ignore unsupported crypto | `flags`, `usable`, `receiveSyn`, `receiveCapable` |
+| 3.1 | Token is leading 32 digest bits | `token` |
+| 3.1 | IDSN is trailing 64 digest bits | `idsn` |
+| 3.1 | Hash network-order key bytes and take rightmost bits for IDSN | `be64`, `token`, `idsn` |
+| 3.1 | Either checksum requirement enables checksums, including A=0 then A=1 | `receiveSyn`, `receiveCapable` |
+| 3.1 | Reject a checksum requirement the host will not honor | `usable`, `receiveSyn`, `receiveCapable` |
+| 3.1 | Unsupported proposals get no MP_CAPABLE response | `receiveSyn` |
+| 3.1 | Missing capability on any handshake leg causes regular TCP | `receiveSyn`, `receiveCapable`, `plainEstablished` |
+| 3.2 | Store Address ID to address mappings, including initial ID zero | `observe`, `receiveJoinSyn`, `receiveJoin`, `receiveAddress` |
+| 3.2 | ACK the final JOIN packet | `receiveJoin` |
+| 3.2 | Retransmit the final JOIN packet until ACK or TCP retry limit | `joinTimeout`, `TimersServiced` |
+| 3.2 | Reset unknown-token or locally refused JOIN | `receiveJoinSyn` |
+| 3.2 | Reset incorrect SYN/ACK HMAC | `receiveJoin` |
+| 3.2 | Reset missing or incorrect final HMAC | `receiveJoin` |
+| 3.2 | Reset on unexpected JOIN ACK | `receiveJoin`, `tcpAcceptable` |
+| 3.2 | Reset SYN/ACK missing MP_JOIN | `receiveJoin` |
+| 3.2 | Demultiplex SYNs by token | `receiveJoinSyn` (host token lookup is the interface duty below) |
+| 3.3 | Reset when a mapping checksum is missing or unnegotiated | `mappingValid`, `receive` |
+| 3.3.1 | Never change a declared mapping | `Compatible`, `DispatchAllowed`, `mappingValid` |
+| 3.3.1 | Do not send Urgent Pointer over data outside one contiguous mapping | `DispatchAllowed`, `dispatch` |
+| 3.3.1 | Keep full DSNs internally | `State`, `wire`, `resolve` |
+| 3.3.1 | Receive both sequence-number widths | `resolve`, `declaration`, `receiveAck` |
+| 3.3.1 | Send full DSNs when wrapping within MSL is possible | `dispatch`, `ackValue` (always full-width) |
+| 3.3.1 | Promote short DSNs across wraps without false wraps on reordering | `promote`, `resolve` |
+| 3.3.1 | Mapping overlaps its carrying segment | `DispatchAllowed`, `mappingFits` |
+| 3.3.2 | Full-width data gets a full-width Data ACK | `ackValue` |
+| 3.3.2 | Accept either Data ACK width for short-width data | `receiveAck`, `resolve` |
+| 3.3.2 | Do not use a connection window without a Data ACK | `receiveAck`, `receive` |
+| 3.3.2, 3.3.6 | Retain data until Data ACK and all relevant subflow ACKs or failure | `canFree`, `release`, `RetransmissionIntegrity` |
+| 3.3.2 | Omission of unchanged Data ACK remains valid | `missingDataAck`, `receive` |
+| 3.3.3 | Standalone DATA_FIN has SSN zero and length one | `DispatchAllowed`, `sendingDeclaration` |
+| 3.3.3 | Do not close all functioning subflows with outstanding data | `DispatchAllowed`, `Allowed`, `closePaths` |
+| 3.3.3 | Close all remaining subflows after DATA_FIN ACK, with queued-data exception | `receiveAck`, `closePaths` |
+| 3.3.4 | Do not shrink the connection receive window's right edge | `deliver`, `TcpBinding.connectionWindow` |
+| 3.3.5 | Remember each subflow receive window | `Path.window`, `receive` |
+| 3.3.5 | Send capacity is at least receive capacity | `ValidConfig` |
+| 3.3.6 | Retransmitting elsewhere preserves the original subflow queue | `dispatch`, `RetransmissionIntegrity`, `Progress` |
+| 3.4.1 | An Address ID names the same address until removal | `Allowed`, `receiveAddress` |
+| 3.4.1 | Advertisements are soft state | `receiveAddress` (retention is an input choice) |
+| 3.4.1 | Refresh IDs with the same address; remove before reassigning | `Allowed`, `removeLocal`, `receiveRemove` |
+| 3.4.2 | Close functioning subflows with FIN | `removeLocal`, `closePaths` |
+| 3.7 | Include mapping until a Data ACK confirms the path | `DispatchAllowed` |
+| 3.7 | Reset a new subflow that cannot pass Data ACKs | `missingDataAck`, `receive` |
+| 3.7 | Drop out of MPTCP and fall back to regular TCP when data is ACKed without a DSS Data ACK on the first subflow before any additional subflow is added | `missingDataAck`, `receive` |
+| 3.7 | Discard data at and beyond MP_FAIL and never Data ACK it | `checksumFailure`, `receiveFail`, `commitMapping` |
+| 3.7 | Respond to MP_FAIL with MP_FAIL and revert to TCP | `receiveFail`, `dispatch` |
+| 3.7 | Noncontiguous failed data causes RST with MP_FAIL and discard | `checksumFailure`, `receiveFail` |
+| 3.7 | After infinite mapping use only subflow ACKs | `receiveSingle`, `canFree`, `dispatch` |
+| 3.7 | Never return to MPTCP after fallback | `receive`, `Allowed`, `dispatch` |
+| 3.8, 3.9.3 | Incorrect JOIN handshake resets the subflow | `receiveJoin`, `receiveJoinSyn` |
+
+Sections 3.5 and 5 have no uppercase MUST or MUST NOT; fast-close
+authentication, source quality and address authentication still have the
+behavior and interface duties specified below.
+
 INTERFACE
 
 `Initial`, `Input`, `Output`, `Step` and `ConformsExecution` describe one
@@ -17,7 +91,7 @@ complete executions must also satisfy `Progress`.
 
 `FlagsV1`, `Capable`, `SeqField`, `Mapping`, `Dss`, `IpAddr`, `AddAddr`,
 `TcpRstReason` and `MptcpOption` mirror the same named protocol types in
-protocols/mptcp/verification/spec/Spec.lean (`Capable` is its v1 projection).
+protocols/mptcp/verification/spec/MptcpProtoSpec.lean (`Capable` is its v1 projection).
 The codec handles wire lengths, reserved bits, option placement and decoding
 errors; an ignored MP_CAPABLE is absent from the decoded option list.
 
@@ -1685,4 +1759,70 @@ def ConformsExecution (random : RandomSource) (c : Config) (keys : List UInt64)
 #guard sha256 "abc".toUTF8.toList ==
   [0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22, 0x23, 0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad]
 
+/-! ## RFC examples and rejected runs
+
+Section 3.3.3's ten data octets and one DATA_FIN are represented here
+at offsets 80 through 90. The protocol checks the absolute wire DSN
+example; the engine closes the queued byte stream at its final offset.
+The expected state is written explicitly, independently of `act`.
+-/
+namespace Examples
+
+private def dataFinBefore : State :=
+  { config := {}, phase := .established, sendBase := 80, sndNxt := 80,
+    sendQueue := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }
+
+private def dataFinAfter : State :=
+  { dataFinBefore with phase := .closing, fin := some 90 }
+
+private def dataFinRun : List Event :=
+  [⟨0, .close, dataFinAfter⟩]
+
+private def badDataFinRun : List Event :=
+  [⟨0, .close, { dataFinBefore with phase := .closing, fin := some 89 }⟩]
+
+example (random : RandomSource) : Run random dataFinBefore dataFinRun := by
+  simp [Run, Step, Allowed, act, finish, dataFinRun, dataFinBefore, dataFinAfter]
+
+example (random : RandomSource) : ¬ Run random dataFinBefore badDataFinRun := by
+  simp [Run, Step, Allowed, act, finish, badDataFinRun, dataFinBefore]
+
+example (random : RandomSource) : ¬ Allowed random dataFinAfter (.send [10]) := by
+  simp [Allowed, dataFinAfter, dataFinBefore]
+
+-- Section 3.1's checksum negotiation example: A sends A=0, B sends
+-- A=1, so A's final ACK must carry A=1 and both directions use checksums.
+private def tuple : Tuple :=
+  ⟨⟨.v4 [192, 0, 2, 1], 1234⟩, ⟨.v4 [192, 0, 2, 2], 443⟩⟩
+
+private def synSent : State :=
+  { config := { administratorNoChecksum := true }, phase := .synSent,
+    localKey := 1, checksums := false,
+    paths := [{ id := 0, tuple }] }
+
+private def checksumSynAck : Segment :=
+  { path := 0, tuple, syn := true,
+    options := [.capable (.synAckV1 ⟨true, false, 1⟩ 2)] }
+
+example : (receiveCapable synSent { id := 0, tuple } checksumSynAck).checksums = true ∧
+    (receiveCapable synSent { id := 0, tuple } checksumSynAck).output =
+      [.opened tuple true, .transmit
+        { path := 0, tuple, options := [.capable (.ackV1 ⟨true, false, 1⟩ 1 2)] }] := by
+  decide
+
+-- Section 3.2 Figure 8: the sender's nonce and key precede the peer's.
+example : joinMac 1 2 3 4 = hmacSha256
+    [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2]
+    [0, 0, 0, 3, 0, 0, 0, 4] := by rfl
+
+-- Section 3.3.1: reordered short DSNs near a wrap retain their era.
+example : promote (2 ^ 32 + 2) (2 ^ 32 - 1) 32 = 2 ^ 32 - 1 ∧
+    promote (2 ^ 32 - 2) 1 32 = 2 ^ 32 + 1 := by decide
+
+-- Section 3.4.1's refreshed port takes precedence over the initial port.
+example : (defaultJoin { dataFinBefore with original := some tuple } 1
+    (.v4 [192, 0, 2, 1]) (.v4 [192, 0, 2, 3]) 0 1 (some 8443)).map
+      (fun j => j.tuple.remoteEnd.port) = some 8443 := by decide
+
+end Examples
 end MptcpSpec

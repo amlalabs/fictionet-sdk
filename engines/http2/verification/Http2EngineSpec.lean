@@ -1,8 +1,117 @@
 import Std.Tactic
+import Http2ProtoSpec
+import HpackProtoSpec
+import HuffmanProtoSpec
+import PrefixIntProtoSpec
 
 namespace Http2Spec
 
 /-! # HTTP/2 endpoint engine from RFC 9113
+
+## MUST and MUST NOT coverage
+
+Names without a prefix are in `Http2Spec`; boundary names are in `Interface`.
+Single-frame format and HPACK obligations are stated by the imported
+`Http2ProtoSpec`, `HpackProtoSpec`, `HuffmanProtoSpec` and `PrefixIntProtoSpec`.
+Their opening tables enumerate those obligations. This table covers the
+endpoint state and HTTP mapping. Delegated duties are listed separately
+below: the current endpoint does not formally discharge them.
+
+| RFC section | Requirement | Definition |
+| --- | --- | --- |
+| §3.4 | Initial SETTINGS is sent first; reject other initial frames and acknowledge the peer's SETTINGS after the preface. | `Start`, `Interface.initial`, `FrameError`, `ApplySettings` |
+| §4.3 | Field blocks are contiguous and completely decompressed, including discarded blocks. | `Assemble`, `Interface.received`, `Interface.baseAdvance`, `Interface.State.processFields` |
+| §4.3 | Undecodable field blocks terminate the connection with COMPRESSION_ERROR. | `Interface.baseAdvance`, `Fail` |
+| §4.3.1 | Ordered settings reductions update compression contexts before the next block; missing required updates cause COMPRESSION_ERROR. | `Interface.baseAdvance`, `Interface.received`, `Fail`; codec contract below |
+| §5.1 idle | Reject disallowed idle-stream frames and invalid promises with connection PROTOCOL_ERROR. | `Transition`, `FrameError` |
+| §5.1 reserved local | Send only HEADERS, RST_STREAM or PRIORITY; reject received frames other than RST_STREAM, PRIORITY or WINDOW_UPDATE. | `Transition`, `FrameError` |
+| §5.1 reserved remote | Send only RST_STREAM, WINDOW_UPDATE or PRIORITY; reject received frames other than HEADERS, RST_STREAM or PRIORITY. | `Transition`, `FrameError` |
+| §5.1 half closed remote | Disallowed received frames cause stream STREAM_CLOSED. | `Transition`, `ClosedPermitted`, `FrameError` |
+| §5.1 closed | Do not send further stream frames except RFC exceptions; process racing frames affecting compression or connection flow control. | `Transition`, `ClosedPermitted`, `Ignored`, `DiscardData`, `Interface.baseAdvance` |
+| §5.1.1 | Client identifiers are odd, server identifiers even; new identifiers strictly increase; unexpected identifiers cause connection PROTOCOL_ERROR. | `Local`, `Fresh`, `Establish`, `FrameError` |
+| §5.1.2 | Do not exceed the peer's concurrent-stream limit; excess received HEADERS cause stream PROTOCOL_ERROR or REFUSED_STREAM. | `ActiveCount`, `Room`, `ReceiveRoom`, `FrameError`, `Choice` |
+| §5.2.1 | Respect receiver flow-control limits. | `DataAllowed`, `FrameError` |
+| §5.4 | Report detected connection errors. | `FrameError`, `HandleFrame`, `Fail`, `Interface.advance` |
+| §5.4.1 | Close transport after sending GOAWAY for an error. | `Fail`, `Interface.transmission`, `Interface.advance` |
+| §5.4.2 | Continue processing racing frames after sending RST_STREAM. | `ClosedPermitted`, `HandleFrame`, `DiscardData`, `Interface.baseAdvance` |
+| §5.4.2 | Never respond to RST_STREAM with RST_STREAM. | `HandleFrame`, `Reset` |
+| §5.5 | Discard unknown values and frames; an unknown frame interrupting a field block causes connection PROTOCOL_ERROR. | `FrameError`, `HandleFrame`, `ApplySettings` |
+| §6.1 | Reject DATA on an invalid state with stream STREAM_CLOSED and account content and padding. | `Transition`, `FrameError`, `DebitConnection`, `ReceiveDebit` |
+| §6.2, §6.6, §6.10 | Require same-stream CONTINUATION until END_HEADERS; reject interruptions with connection PROTOCOL_ERROR. | `Assemble`, `FrameError`, `Interface.baseAdvance` |
+| §6.4 | Do not send further stream frames after receiving RST_STREAM; tolerate frames racing with a sent reset. | `Reset`, `Transition`, `ClosedPermitted` |
+| §6.4 | Do not send idle-stream RST_STREAM; receipt on idle causes connection PROTOCOL_ERROR. | `Transition`, `FrameError` |
+| §6.5 | Both endpoints send SETTINGS initially and support all defined parameters. | `Start`, `Interface.initial`, `ApplySettings`, `Interface.settingValue` |
+| §6.5.2 | Do not push when peer push is disabled; after disabling is acknowledged reject received push with connection PROTOCOL_ERROR. | `FrameError`, `ReceiveAck` |
+| §6.5.2 | Reject ENABLE_PUSH outside zero and one; servers never advertise one and clients reject one from servers. | `ApplySettings`, `Entries`, `Interface.advertised` |
+| §6.5.2 | Reject INITIAL_WINDOW_SIZE above 2147483647 with connection FLOW_CONTROL_ERROR. | `ApplySettings`, `SettingsAllowed` |
+| §6.5.2 | Advertise MAX_FRAME_SIZE only within 16384 through 16777215; reject other values with connection PROTOCOL_ERROR. | `Settings.Valid`, `ApplySettings`, `Interface.advertised` |
+| §6.5.2 | Ignore unknown setting identifiers. | `ApplySettings`, `Interface.settingValue` |
+| §6.5.3 | Process non-ACK settings promptly in wire order, ignore unknown entries and immediately emit ACK after processing. | `ApplySettings`, `HandleFrame`, `Interface.enqueue` |
+| §6.6 | Promises use a fresh idle server stream and a peer-initiated open or half-closed remote parent. | `Fresh`, `FrameError`, `Transition` |
+| §6.6 | A promise on an invalid receiving parent or with an illegal identifier causes connection PROTOCOL_ERROR; preserve reset-race processing. | `FrameError`, `ClosedPermitted`, `Assemble` |
+| §6.7 | Answer non-ACK PING with ACK and identical data; set ACK on replies and do not reply to ACK. | `HandleFrame`, `Interface.transmission` |
+| §6.8 | Open no new streams after receiving GOAWAY. | `FrameError` |
+| §6.8 | Never increase sent GOAWAY Last-Stream-ID. | `GoawayAllowed`, `GoawayLast`, `Shutdown` |
+| §6.8 | Process discarded compressed fields and count discarded DATA against connection flow control. | `Ignored`, `DiscardData`, `Interface.baseAdvance` |
+| §6.9 | Process non-flow-controlled frames independently of flow-control windows. | `FrameError`, `HandleFrame` |
+| §6.9 | Zero WINDOW_UPDATE is stream PROTOCOL_ERROR or connection PROTOCOL_ERROR on stream zero. | `WindowError`, `HandleFrame` |
+| §6.9 | Do not reject WINDOW_UPDATE merely because a stream is half closed remote or closed. | `Transition`, `HandleFrame` |
+| §6.9 | Account flow-controlled frames against connection credit even on errored streams. | `DebitConnection`, `DiscardData`, `HandleFrame` |
+| §6.9.1 | Send no DATA larger than either window; never exceed the maximum window; overflow causes FLOW_CONTROL_ERROR of the corresponding scope. | `DataAllowed`, `WindowError`, `HandleFrame` |
+| §6.9.2 | Adjust maintained stream windows by initial-window delta; retain negative values and block new DATA until permitted. | `SettingsWindow`, `LocalWindow`, `DataAllowed` |
+| §6.9.2 | A setting change overflowing a stream window causes connection FLOW_CONTROL_ERROR. | `SettingsAllowed`, `ApplySettings` |
+| §6.9.3 | Accept DATA in flight when the receive window was reduced. | `ReceiveWindow`, `PeakOf`, `Projected` |
+| §7 | Unknown error codes cause no special behavior. | `ErrorCode.unknown`, `HandleFrame` |
+| §8.1 | No other frames may interrupt HEADERS and its CONTINUATION frames. | `Assemble`, `FrameError` |
+| §8.1 | Trailers contain no pseudo-fields; receiving them is malformed. | `Interface.classify`, `SequenceAllowed` |
+| §8.1 | END_STREAM before a final response is malformed. | `FrameError`, `SequenceAllowed` |
+| §8.1 | Do not discard a complete response on NO_ERROR RST_STREAM. | `Reset`, `Interface.notice` |
+| §8.1.1 | Never accept malformed responses or forward malformed messages; detected malformation causes stream PROTOCOL_ERROR. | `Interface.classify`, `FrameError`, `HandleFrame`, `Interface.notice`; forwarding duty below |
+| §8.2 | Construct only lowercase field names. | `Interface.fieldValid`, `Interface.classify` |
+| §8.2.1 | Reject forbidden name bytes, uppercase names, extra colons, NUL/CR/LF in values and leading/trailing SP/HTAB. | `Interface.fieldValid`, `Interface.classify` |
+| §8.2.1 | Invalid fields are malformed and are not forwarded. | `Interface.classify`, `Interface.notice`; forwarding duty below |
+| §8.2.2 | Generate no connection-specific fields; receipt is malformed; TE is request-only and contains only trailers. | `Interface.classify` |
+| §8.3 | Use only defined pseudo-fields in their defined request/response context, never in trailers; violations are malformed. | `Interface.classify`, `Interface.ordered` |
+| §8.3 | Pseudo-fields precede ordinary fields and never repeat; violations are malformed. | `Interface.ordered`, `Interface.classify` |
+| §8.3.1 | Do not generate Host disagreeing with authority; authority contains no userinfo. | `Interface.classify`, `Interface.originKey` |
+| §8.3.1 | HTTP and HTTPS paths are nonempty, use slash for empty paths, and asterisk only for OPTIONS. | `Interface.classify` |
+| §8.3.1 | Every request has exactly one valid method, scheme and path except CONNECT. | `Interface.one`, `Interface.classify` |
+| §8.3.2 | Every response includes a status pseudo-field. | `Interface.classify` |
+| §8.4 | Pushed requests are safe and cacheable and indicate no content; unsafe/noncacheable/content-bearing promises reset the promised stream with PROTOCOL_ERROR or CANCEL. | `Interface.validPromise`, `FrameError`; cacheability knowledge supplied by HTTP layer |
+| §8.4 | A promise contains authority; unauthorized push causes stream PROTOCOL_ERROR. | `Interface.validPromise`, `Interface.originKey`, `Interface.baseAdvance` |
+| §8.4 | Servers reject any received PUSH_PROMISE with connection PROTOCOL_ERROR. | `FrameError` |
+| §8.4.1 | Promises contain a valid complete request and safe method; unsafe methods cause promised-stream PROTOCOL_ERROR. | `Interface.classify`, `Interface.validPromise`, `FrameError` |
+| §8.4.2 | Clients never send PUSH_PROMISE; pushed responses begin only on open or half-closed remote streams. | `FrameError`, `Transition` |
+| §8.5 | CONNECT omits scheme and path. | `Interface.classify`, `Interface.connectAuthorityValid` |
+| §8.5 | Connected streams prohibit frames other than DATA, RST_STREAM, WINDOW_UPDATE and PRIORITY and treat forbidden frames as stream PROTOCOL_ERROR. | `FrameError` |
+| §8.5 | A proxy sends TCP RST for a tunnel stream error or HTTP/2 connection error. | `HandleFrame`, `TransportLost`, `Interface.notice`; TCP adapter duty below |
+| §8.7 | Never mark application-processed streams unprocessed, use REFUSED_STREAM for them, or send GOAWAY below them. | `FrameError`, `GoawayAllowed`, `LastProcessed`, `Shutdown` |
+
+The current scope assigns the following MUST duties to other layers. There
+is no Lean predicate in this engine for these duties; naming the prose
+contract does not count as proving them:
+
+| RFC section | Delegated requirement | Owner |
+| --- | --- | --- |
+| §3.1–§3.3 | Do not negotiate h2c with TLS; use TLS negotiation and exchange prefaces. | TLS and codec |
+| §4.1–§4.2, §6 | Reserved bits, flags, padding, payload layouts, frame lengths, stream-zero checks and syntax error scopes. | `Http2ProtoSpec` |
+| §5.2.2 | Read and process frames promptly without depending on application reads. | Driver |
+| §5.5 | Negotiate state-changing extensions in advance; extension-setting defaults cannot enable an extension. | Extension negotiator |
+| §6.8 | Protect persistently stored GOAWAY debug data. | Storage adapter |
+| §8.2.2 | Remove HTTP/1 connection-specific fields before translation. | HTTP translator |
+| §8.2.3 | Join split Cookie fields with semicolon-space before non-HTTP/2 delivery. | HTTP translator |
+| §8.3.1 | Prefer authority over Host, generate authority from the target URI when present, construct forwarded authority from control data, normalize scheme and authority, and use authority for HTTP/1 Host. | HTTP URI layer |
+| §8.4, §8.4.2 | Never cache noncacheable push; validate pushed authority or certificate, or forward as a proxy. | HTTP cache and authority layer |
+| §8.5 | Send TCP RST when the associated tunnel stream or HTTP/2 connection fails. | TCP tunnel adapter |
+| §9.1.1 | Validate reused-connection certificates against origin checks. | Connection manager |
+| §9.2 | TLS at least 1.2, SNI support and server_name for DNS peers. | TLS |
+| §9.2.1 | Disable TLS compression and renegotiation, reject renegotiation with connection PROTOCOL_ERROR, complete permitted preface-time renegotiation first; support prescribed key sizes and accept DHE through 4096 bits. | TLS |
+| §9.2.2 | Do not report INADEQUATE_SECURITY merely for an unlisted negotiated cipher; support the required TLS cipher and curve. | TLS |
+| §9.2.3 | Servers never send TLS post-handshake CertificateRequest; clients reject it with connection PROTOCOL_ERROR. | TLS |
+| §10.3 | Validate translated fields and remove or replace invalid fields before forwarding. | HTTP translator |
+| §10.4 | Prevent tenants pushing for other tenants; never use or cache unauthorized pushes. | Authority and cache layer |
+| §10.5.1 | Process the compression block to preserve state unless closing the connection. | HPACK adapter contract below |
+| §10.6 | Never mix confidential and attacker-controlled compression contexts, disable compression without reliable source identity, and never use generic stream compression. | Content coding and TLS |
 
 ## INTERFACE
 
@@ -46,8 +155,8 @@ resource budgets are endpoint configuration choices. Neither peer progress
 nor application consumption is assumed without the stated fairness premise.
 
 Single-frame syntax, reserved bits, flags, padding bytes and frame lengths
-belong to `protocols/http2/verification/spec/Spec.lean`; HPACK bytes and
-table updates belong to `protocols/hpack/verification/spec/Spec.lean`.
+belong to `protocols/http2/verification/spec/Http2ProtoSpec.lean`; HPACK bytes and
+table updates belong to `protocols/hpack/verification/spec/HpackProtoSpec.lean`.
 The engine specifies contiguity, state-dependent rejection, window
 accounting, ordered settings application and acknowledgment, compression
 context update hooks, message sequencing and content-length across DATA.
@@ -4171,7 +4280,7 @@ theorem goaway_blocks_informational_push_open :
       goawayReceived := some MaxWindow
       streams := fun _ => { state := .reservedLocal } }
       true 2 false [⟨ascii ":status", ascii "103"⟩] = .response 103 none := by
-    native_decide
+    decide +kernel
   simp only [advance, baseAdvance, classified]
   exact ⟨rfl, rfl⟩
 
@@ -4195,5 +4304,108 @@ theorem failed_connection_retains_no_field_fragments :
     let next := advance {} s (.receive (.continuation 1 false [2]) none)
     next.engine.failure = some .compressionError ∧ next.fragments = [] := by
   exact ⟨rfl, rfl⟩
+
+/-! ## RFC 9113 section 8.8 examples
+
+Field lists preserve the order printed in the RFC. The complex request's
+field block can be split across HEADERS and CONTINUATION; classification
+uses the complete decoded list, never a fragment alone.
+-/
+
+namespace Examples
+
+private def field (name value : String) : Field := ⟨ascii name, ascii value⟩
+private def simpleRequest : List Field := [field ":method" "GET", field ":scheme" "https",
+  field ":authority" "example.org", field ":path" "/resource", field "host" "example.org",
+  field "accept" "image/jpeg"]
+private def simpleResponse : List Field := [field ":status" "304", field "etag" "\"xyzzy\"",
+  field "expires" "Thu, 23 Jan ..."]
+private def complexRequest : List Field := [field ":method" "POST", field ":authority" "example.org",
+  field ":path" "/resource", field ":scheme" "https", field "content-type" "image/jpeg",
+  field "host" "example.org", field "content-length" "123"]
+private def responseWithBody : List Field := [field ":status" "200", field "content-type" "image/jpeg",
+  field "content-length" "123"]
+private def informational : List Field := [field ":status" "100", field "extension-field" "bar"]
+private def finalHeaders : List Field := [field ":status" "200", field "content-type" "image/jpeg",
+  field "trailer" "Foo"]
+private def trailers : List Field := [field "foo" "bar"]
+
+/-- Section 8.8.1: GET is complete in HEADERS with END_STREAM. -/
+example : classify { role := .server } false 1 false simpleRequest =
+    .request false false none := by cbv
+example : classify { role := .client } true 1 false simpleRequest =
+    .request false false none := by cbv
+example : Transition .idle .receive (.headers true) = .accept .halfClosedRemote := by decide
+
+/-- Section 8.8.2: 304 is a final response with no content. -/
+example : classify { role := .client, streams := fun _ => { state := .halfClosedLocal } }
+    false 1 false simpleResponse = .response 304 none := by decide +kernel
+example : Transition .halfClosedLocal .receive (.headers true) = .accept .closed := by decide
+
+/-- Section 8.8.3: the complete POST field list declares exactly 123 content octets. -/
+example : classify { role := .server } false 1 false complexRequest =
+    .request false false (some 123) := by cbv
+example : SequenceAllowed .initial (.headers false) = true ∧
+    SequenceAllowed .body (.data 123 0 true) = true ∧
+    Length (some 123) 0 123 true = true := by decide
+
+/-- Section 8.8.4: a final 200 response followed by the declared body. -/
+example : classify { role := .client } false 1 false responseWithBody =
+    .response 200 (some 123) := by decide +kernel
+example : Transition .halfClosedLocal .receive (.headers false) = .accept .halfClosedLocal ∧
+    Transition .halfClosedLocal .receive (.data 123 0 true) = .accept .closed := by decide
+
+/-- Section 8.8.5: informational, final, DATA and trailers, in that order. -/
+example : classify { role := .client } false 1 false informational =
+    .response 100 none := by decide +kernel
+example : classify { role := .client } false 1 false finalHeaders =
+    .response 200 none := by decide +kernel
+example : classify { role := .client, streams := fun _ => { recvPhase := .body } }
+    false 1 false trailers = .trailers false := by decide +kernel
+example : NextPhase .initial (.interim 100) = .initial ∧
+    NextPhase .initial (.headers false) = .body ∧
+    NextPhase .body (.data 291 0 false) = .body ∧
+    NextPhase .body (.headers true) = .ended := by decide
+
+/-- Sections 8.1.1 and 8.3: reject uppercase names, missing pseudo-fields,
+    pseudo-fields after ordinary fields, duplicate status and pseudo-field trailers. -/
+example : classify { role := .server } false 1 false
+    (simpleRequest ++ [field "Host" "example.org"]) = .malformed := by decide +kernel
+example : classify { role := .server } false 1 false
+    [field ":method" "GET", field ":path" "/"] = .malformed := by decide +kernel
+example : classify { role := .client } false 1 false
+    [field "etag" "x", field ":status" "200"] = .malformed := by decide +kernel
+example : classify { role := .client } false 1 false
+    [field ":status" "200", field ":status" "200"] = .malformed := by decide +kernel
+example : classify { role := .client, streams := fun _ => { recvPhase := .body } }
+    false 1 false [field ":status" "200"] = .malformed := by decide +kernel
+example : Length (some 123) 0 122 true = false ∧
+    Length (some 123) 0 124 true = false := by decide
+
+/-- A named valid send trace emits the exact simple request and half closes the stream. -/
+private def readyClient : State := { engine := { role := .client, prefaceReceived := true } }
+private def simpleSend : Input := .sendHeaders 1 true simpleRequest
+
+example :
+    ∃ next, Step readyClient simpleSend next ∧
+      next.wire = [.headers 1 true simpleRequest] ∧
+      (Lookup next.engine 1).state = .halfClosedLocal := by
+  refine ⟨advance {} readyClient simpleSend, ⟨{}, rfl⟩, ?_⟩
+  have classified : classify readyClient.engine true 1 false simpleRequest =
+      .request false false none := by cbv
+  simp only [simpleSend, advance, baseAdvance, classified]
+  exact ⟨rfl, rfl⟩
+
+/-- A bad trace cannot emit DATA on the idle stream while preserving the state. -/
+example : ¬ Step readyClient (.sendData 1 true none [1])
+    { readyClient with wire := [.frame (.data 1 true none [1])] } := by
+  rintro ⟨options, h⟩
+  have hw := congrArg State.wire h
+  have blocked : (Advance {} readyClient.engine (.frame .send 1 (.data 1 0 true))).1.wire = [] := by
+    rfl
+  dsimp only [readyClient] at blocked
+  simp [advance, baseAdvance, readyClient, enqueue, paddingSize, blocked] at hw
+
+end Examples
 
 end Http2Spec.Interface
