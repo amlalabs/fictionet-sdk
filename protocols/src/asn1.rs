@@ -450,6 +450,75 @@ impl Check {
         }
     }
 
+    fn advance_byte(&mut self, byte: u8, rules: Rules) -> Result<(), Error> {
+        if self.tag.class != Class::Universal {
+            return Ok(());
+        }
+        match self.tag.number {
+            1 if self.count != 0 || rules == Rules::Der && !matches!(byte, 0 | 255) => {
+                return Err(Error::Boolean);
+            }
+            2 | 10
+                if self.count == 1
+                    && (self.first == 0 && byte & 128 == 0
+                        || self.first == 255 && byte & 128 != 0) =>
+            {
+                return Err(Error::Integer);
+            }
+            3 if self.count == 0 && byte > 7 => return Err(Error::Bits),
+            5 => return Err(Error::Null),
+            6 => {
+                if self.count >= MAX_OID_LEN || !self.continued && byte == 128 {
+                    return Err(Error::Oid);
+                }
+                self.number = self
+                    .number
+                    .checked_mul(128)
+                    .and_then(|n| n.checked_add(u128::from(byte & 127)))
+                    .ok_or(Error::Oid)?;
+                self.continued = byte & 128 != 0;
+                if !self.continued {
+                    self.number = 0;
+                }
+            }
+            12 => self.utf8(byte)?,
+            18 if !byte.is_ascii_digit() && byte != b' ' => return Err(Error::Charset),
+            19 if !byte.is_ascii_alphanumeric() && !b" '()+,-./:=?".contains(&byte) => {
+                return Err(Error::Charset);
+            }
+            22 if !byte.is_ascii() => return Err(Error::Charset),
+            23 | 24 => self.time_byte(byte, rules)?,
+            26 if !(32..=126).contains(&byte) => return Err(Error::Charset),
+            28 | 30 => {
+                self.code = self
+                    .code
+                    .checked_mul(256)
+                    .and_then(|n| n.checked_add(u32::from(byte)))
+                    .ok_or(Error::Charset)?;
+                self.digits = self.digits.checked_add(1).ok_or(Error::Charset)?;
+                if self.digits == if self.tag.number == 28 { 4 } else { 2 } {
+                    let c = self.code;
+                    if char::from_u32(c).is_none()
+                        || matches!(c, 14 | 15 | 142 | 143)
+                        || self.escape && matches!(c, 32..=47 | 78 | 79 | 110 | 111 | 124..=126)
+                    {
+                        return Err(Error::Charset);
+                    }
+                    self.escape = c == 27;
+                    self.code = 0;
+                    self.digits = 0;
+                }
+            }
+            _ => {}
+        }
+        if self.count == 0 {
+            self.first = byte;
+        }
+        self.last = byte;
+        self.count = self.count.checked_add(1).ok_or(Error::TooLong)?;
+        Ok(())
+    }
+
     fn utf8(&mut self, byte: u8) -> Result<(), Error> {
         if self.digits == 0 {
             let (digits, code, minimum) = match byte {
@@ -1037,75 +1106,7 @@ impl SM<(u8, Rules)> for Check {
             let Some((byte, rules)) = inputs.next() else {
                 break;
             };
-            self.result = (|| {
-                if self.tag.class != Class::Universal {
-                    return Ok(());
-                }
-                match self.tag.number {
-                    1 if self.count != 0 || rules == Rules::Der && !matches!(byte, 0 | 255) => {
-                        return Err(Error::Boolean);
-                    }
-                    2 | 10
-                        if self.count == 1
-                            && (self.first == 0 && byte & 128 == 0
-                                || self.first == 255 && byte & 128 != 0) =>
-                    {
-                        return Err(Error::Integer);
-                    }
-                    3 if self.count == 0 && byte > 7 => return Err(Error::Bits),
-                    5 => return Err(Error::Null),
-                    6 => {
-                        if self.count >= MAX_OID_LEN || !self.continued && byte == 128 {
-                            return Err(Error::Oid);
-                        }
-                        self.number = self
-                            .number
-                            .checked_mul(128)
-                            .and_then(|n| n.checked_add(u128::from(byte & 127)))
-                            .ok_or(Error::Oid)?;
-                        self.continued = byte & 128 != 0;
-                        if !self.continued {
-                            self.number = 0;
-                        }
-                    }
-                    12 => self.utf8(byte)?,
-                    18 if !byte.is_ascii_digit() && byte != b' ' => return Err(Error::Charset),
-                    19 if !byte.is_ascii_alphanumeric() && !b" '()+,-./:=?".contains(&byte) => {
-                        return Err(Error::Charset);
-                    }
-                    22 if !byte.is_ascii() => return Err(Error::Charset),
-                    23 | 24 => self.time_byte(byte, rules)?,
-                    26 if !(32..=126).contains(&byte) => return Err(Error::Charset),
-                    28 | 30 => {
-                        self.code = self
-                            .code
-                            .checked_mul(256)
-                            .and_then(|n| n.checked_add(u32::from(byte)))
-                            .ok_or(Error::Charset)?;
-                        self.digits = self.digits.checked_add(1).ok_or(Error::Charset)?;
-                        if self.digits == if self.tag.number == 28 { 4 } else { 2 } {
-                            let c = self.code;
-                            if char::from_u32(c).is_none()
-                                || matches!(c, 14 | 15 | 142 | 143)
-                                || self.escape
-                                    && matches!(c, 32..=47 | 78 | 79 | 110 | 111 | 124..=126)
-                            {
-                                return Err(Error::Charset);
-                            }
-                            self.escape = c == 27;
-                            self.code = 0;
-                            self.digits = 0;
-                        }
-                    }
-                    _ => {}
-                }
-                if self.count == 0 {
-                    self.first = byte;
-                }
-                self.last = byte;
-                self.count = self.count.checked_add(1).ok_or(Error::TooLong)?;
-                Ok(())
-            })();
+            self.result = self.advance_byte(byte, rules);
             did = true;
         }
         if did { Some(now) } else { None }
