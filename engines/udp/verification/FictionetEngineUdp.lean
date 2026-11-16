@@ -2127,7 +2127,9 @@ def Udp.max_payload
   let capped ← if size < field
                  then ok size
                  else ok field
-  ok (core.num.Usize.saturating_sub capped fictionet_proto_udp.udp.HEADER_LEN)
+  if capped < fictionet_proto_udp.udp.HEADER_LEN
+  then ok 0#usize
+  else capped - fictionet_proto_udp.udp.HEADER_LEN
 
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::command]:
     Source: 'engines/udp/src/lib.rs' -/

@@ -1,4 +1,4 @@
-import MptcpProtoSpec
+import MptcpEngineSpec.ProtocolRules
 
 /-!
 MPTCP connection behavior from RFC 8684 sections 3, 4 and 5.
