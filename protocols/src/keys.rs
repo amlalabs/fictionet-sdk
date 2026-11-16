@@ -744,9 +744,19 @@ impl fmt::Debug for Put<'_> {
 
 impl<'a> Put<'a> {
     fn new(kind: Kind, tag: Tag, parts: [&'a [u8]; 10], count: usize) -> Result<Self, Error> {
+        if count > parts.len() {
+            return Err(Error::Length);
+        }
         let mut length = Some(0usize);
-        for part in parts.get(..count).ok_or(Error::Length)? {
-            length = length.and_then(|n| n.checked_add(part.len()));
+        let mut index = 0usize;
+        for part in parts {
+            if index < count {
+                length = match length {
+                    Some(length) => length.checked_add(part.len()),
+                    None => None,
+                };
+            }
+            index = index.saturating_add(1);
         }
         let length = length.ok_or(Error::Length)?;
         let header = Header {
@@ -763,10 +773,12 @@ impl<'a> Put<'a> {
         let mut parser = Get::new(kind);
         parser.validate(encoded.get(..used).ok_or(Error::Length)?)?;
         let mut result = Ok(());
-        for part in parts.get(..count).ok_or(Error::Length)? {
-            if result.is_ok() {
+        let mut index = 0usize;
+        for part in parts {
+            if index < count && result.is_ok() {
                 result = parser.validate(part);
             }
+            index = index.saturating_add(1);
         }
         result?;
         parser.end()?;
