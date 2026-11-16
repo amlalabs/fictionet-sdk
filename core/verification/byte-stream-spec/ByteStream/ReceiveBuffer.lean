@@ -694,6 +694,23 @@ theorem take_stream {f : Nat → α} {b : ReceiveBuffer α} (hb : Agrees f b) (n
   · rw [ite_eq_right hi, List.getElem?_eq_none (by simp only [List.length_range]; omega)]
     rfl
 
+/-! ## Out-of-order CRYPTO data -/
+
+/-- The fewest bytes of out-of-order CRYPTO data a QUIC endpoint holds. RFC
+9000 section 7.5: "Implementations MUST support buffering at least 4096 bytes
+of data received in out-of-order CRYPTO frames." -/
+def cryptoMinimum : Nat := 4096
+
+/-- A buffer whose reader has taken every readable byte accepts every segment
+that ends at most `n` bytes past the first missing byte, when it has at least
+`n` slots. With `n = cryptoMinimum` this is RFC 9000 section 7.5 as this spec
+reads it: the 4096 bytes are measured from the first missing byte to the end
+of a frame (see "Choices the RFCs leave open" in `ByteStream`). -/
+theorem not_overflows_of_caught_up (b : ReceiveBuffer α) (s : OffsetData α) (n : Nat)
+    (caught : b.frontier = b.base) (room : n ≤ b.capacity) (ends : s.stop ≤ b.frontier + n) :
+    ¬ b.Overflows s :=
+  b.not_overflows s (by unfold rightEdge; omega)
+
 end ReceiveBuffer
 
 end ByteStream
