@@ -1,4 +1,5 @@
 import FictionetEngines
+import Shape
 import Spec
 
 open Aeneas Aeneas.Std Result
@@ -245,11 +246,33 @@ theorem output_backpressure_preserves_machine_and_source {N : Usize} {I : Type}
     cases h : after.error <;>
       simp [http2.Http2.Insts.Fictionet_enginesShapeTakesInput.room, h, full,
         core.option.Option.is_some, core.option.Option.is_none]
-  simp only [http2.Http2.Insts.Fictionet_coreSMInput.step, shape.drive,
-    http2.Http2.Insts.Fictionet_enginesShapeTimed.tick, ticked, bind_ok]
-  unfold shape.drive_loop
-  unfold Aeneas.Std.loop
-  cases did <;> simp [shape.drive_loop.body, woke, room]
+  let TI := http2.Http2.Insts.Fictionet_enginesShapeTakesInput N
+  have room_eq : ∀ m, m = after → TI.room m = ok false := by
+    intro m h
+    subst m
+    exact room
+  have take_eq : ∀ m time x, m = after → false = true → ∃ m1,
+      TI.take m time x = ok m1 ∧ id m1 = id m ∧ m1 = after := by
+    intro m time x h impossible
+    cases impossible
+  have wake_eq : ∀ m, m = after → TI.TimedInst.wake m = ok due := by
+    intro m h
+    subst m
+    exact woke
+  have htick : TI.TimedInst.tick s now = ok (did, after) := by
+    simpa [TI, http2.Http2.Insts.Fictionet_enginesShapeTimed.tick] using ticked
+  obtain ⟨m1, i1, _, hstep, _, _, hgood, hinput⟩ :=
+    ShapeProofs.drive_refines TI source (fun m => m = after) id
+      (fun _ _ => (did, after)) (fun _ => due) (fun _ => false) (fun m _ _ => m)
+      (fun _ => ([] : List http2.Input)) (fun _ => True)
+      room_eq take_eq wake_eq now s after inputs htick rfl rfl
+      (by intro impossible; cases impossible) trivial
+  have input_eq : i1 = inputs := hinput rfl
+  change m1 = after at hgood
+  subst m1
+  subst i1
+  simpa [http2.Http2.Insts.Fictionet_coreSMInput.step, TI,
+    ShapeProofs.answered, ShapeProofs.stepped, ShapeProofs.feed] using hstep
 
 theorem dead_commands_do_nothing {N : Usize} (s : http2.Http2 N) (id : U32)
     (bytes : alloc.vec.Vec U8) (more : Usize) (flag : Bool)
