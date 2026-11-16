@@ -40,3 +40,5 @@ package udpProofs where
 @[default_target] lean_lib ProtoBridge
 
 @[default_target] lean_lib Derived
+
+@[default_target] lean_lib Machine
