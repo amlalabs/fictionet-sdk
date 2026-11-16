@@ -299,9 +299,15 @@ mod tests {
                 };
                 wire.extend_from_slice(bytes);
                 let mut input = Piece::new(bytes);
-                while decoder.step(Time(0), &mut input).is_some() {
-                    if let Some(symbol) = decoder.next() {
+                loop {
+                    let progress = decoder.step(Time(0), &mut input).is_some();
+                    let mut emitted = false;
+                    while let Some(symbol) = decoder.next() {
+                        emitted = true;
                         output.push(symbol?);
+                    }
+                    if !progress && !emitted {
+                        break;
                     }
                 }
                 assert!(input.as_ref().is_empty());

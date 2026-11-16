@@ -1782,8 +1782,11 @@ fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, E
     let mut decoder = Decode::new();
     let mut input = fictionet_core::Piece::new(bytes);
     let mut out = Vec::new();
-    while decoder.step(Time(0), &mut input).is_some() {
-        if let Some(symbol) = decoder.next() {
+    loop {
+        let progress = decoder.step(Time(0), &mut input).is_some();
+        let mut output = false;
+        while let Some(symbol) = decoder.next() {
+            output = true;
             let byte = symbol?;
             let length = out.len().checked_add(1).ok_or(Error::EntryTooLarge)?;
             if u64::try_from(length).map_err(|_| Error::EntryTooLarge)? > capacity {
@@ -1791,6 +1794,9 @@ fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, E
             }
             out.try_reserve(1).map_err(|_| Error::Memory)?;
             out.push(byte);
+        }
+        if !progress && !output {
+            break;
         }
     }
     decoder.end()?;
@@ -1843,10 +1849,13 @@ mod tests {
             wire.get(cut..).ok_or(Error::Cut)?,
         ] {
             let mut piece = Piece::new(bytes);
-            while parser.step(Time(1), &mut piece).is_some() {
+            loop {
+                let progress = parser.step(Time(1), &mut piece).is_some();
                 let left = piece.len();
                 assert!(parser.step(Time(1), &mut piece).is_none() && piece.len() == left);
-                if let Some(output) = parser.next() {
+                let mut emitted = false;
+                while let Some(output) = parser.next() {
+                    emitted = true;
                     let value = output?.found();
                     let mut view = Tree::default();
                     parser.show(
@@ -1860,6 +1869,9 @@ mod tests {
                     );
                     view.closed();
                     found.push(value);
+                }
+                if !progress && !emitted {
+                    break;
                 }
             }
         }
