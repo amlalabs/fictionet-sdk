@@ -2,6 +2,7 @@
 -- [fictionet_codec]
 module
 public import Aeneas
+public import FictionetCore
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -16,7 +17,7 @@ set_option linter.internalConstructors false
 set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
-set_option maxRecDepth 2048
+set_option maxRecDepth 8192
 
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
@@ -647,218 +648,6 @@ def core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr :
   index := core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.index
   index_mut :=
     core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.index_mut
-}
-
-/-- [fictionet_core::Time]
-    Source: 'core/src/lib.rs', lines 16:0-16:15
-    Name pattern: [fictionet_core::Time]
-    Visibility: public -/
-@[reducible, rust_type "fictionet_core::Time"]
-def fictionet_core.Time := Std.U64
-
-/-- Trait declaration: [fictionet_core::Source]
-    Source: 'core/src/lib.rs', lines 19:0-19:19
-    Name pattern: [fictionet_core::Source]
-    Visibility: public -/
-@[rust_trait "fictionet_core::Source"]
-structure fictionet_core.Source (Self : Type _) (T : Type _) where
-  next : Self → Result ((Option T) × Self)
-  ready : Self → Result (Slice T)
-  skip : Self → Std.Usize → Result Self
-
-/-- [fictionet_core::Source::ready]:
-    Source: 'core/src/lib.rs', lines 23:4-23:27
-    Name pattern: [fictionet_core::Source::ready]
-    Visibility: public -/
-@[trait_default, rust_fun "fictionet_core::Source::ready"]
-def fictionet_core.Source.ready.default
-  {Self : Type _} (T : Type _) (self : Self) : Result (Slice T) := do
-  ok (Array.to_slice (Std.Array.empty T))
-
-/-- [fictionet_core::Source::skip]:
-    Source: 'core/src/lib.rs', lines 28:4-28:32
-    Name pattern: [fictionet_core::Source::skip]
-    Visibility: public -/
-@[trait_default, rust_fun "fictionet_core::Source::skip"]
-def fictionet_core.Source.skip.default
-  {Self : Type _} (T : Type _) (self : Self) (n : Std.Usize) :
-  Result Self
-  := do
-  ok self
-
-/-- Trait declaration: [fictionet_core::SM]
-    Source: 'core/src/lib.rs', lines 34:0-34:15
-    Name pattern: [fictionet_core::SM]
-    Visibility: public -/
-@[rust_trait "fictionet_core::SM"]
-structure fictionet_core.SM (Self : Type _) (T : Type _) where
-  step : forall {I : Type} (SourceInst : fictionet_core.Source I T), Self →
-    fictionet_core.Time → I → Result ((Option fictionet_core.Time) × Self
-    × I)
-
-/-- [fictionet_core::piece::Piece]
-    Source: 'core/src/piece.rs', lines 7:0-7:19
-    Name pattern: [fictionet_core::piece::Piece]
-    Visibility: public -/
-@[rust_type "fictionet_core::piece::Piece"]
-structure fictionet_core.piece.Piece (B : Type _) where
-  bytes : B
-  start : Std.Usize
-  «end» : Std.Usize
-
-/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::new]:
-    Source: 'core/src/piece.rs', lines 15:4-15:32
-    Name pattern: [fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::new]
-    Visibility: public -/
-@[rust_fun "fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::new"]
-def fictionet_core.piece.Piece.new
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (bytes : B) :
-  Result (fictionet_core.piece.Piece B)
-  := do
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref bytes
-  let «end» := Slice.len s
-  ok { bytes, start := 0#usize, «end» }
-
-/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::len]:
-    Source: 'core/src/piece.rs', lines 25:4-25:30
-    Name pattern: [fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::len]
-    Visibility: public -/
-@[rust_fun "fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::len"]
-def fictionet_core.piece.Piece.len
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : fictionet_core.piece.Piece B) :
-  Result Std.Usize
-  := do
-  ok (core.num.Usize.saturating_sub self.end self.start)
-
-/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::is_empty]:
-    Source: 'core/src/piece.rs', lines 30:4-30:34
-    Name pattern: [fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::is_empty]
-    Visibility: public -/
-@[rust_fun
-  "fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::is_empty"]
-def fictionet_core.piece.Piece.is_empty
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : fictionet_core.piece.Piece B) :
-  Result Bool
-  := do
-  ok (self.start >= self.end)
-
-/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::start]:
-    Source: 'core/src/piece.rs', lines 35:4-35:32
-    Name pattern: [fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::start]
-    Visibility: public -/
-@[rust_fun "fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::start"]
-def fictionet_core.piece.Piece.impl.start
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : fictionet_core.piece.Piece B) :
-  Result Std.Usize
-  := do
-  ok self.start
-
-/-- [fictionet_core::piece::{impl core::convert::AsRef<[u8]> for fictionet_core::piece::Piece<B>}::as_ref]:
-    Source: 'core/src/piece.rs', lines 53:4-53:29
-    Name pattern: [fictionet_core::piece::{core::convert::AsRef<fictionet_core::piece::Piece<@B>, [u8]>}::as_ref]
-    Visibility: public -/
-@[rust_fun
-  "fictionet_core::piece::{core::convert::AsRef<fictionet_core::piece::Piece<@B>, [u8]>}::as_ref"]
-def fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : fictionet_core.piece.Piece B) :
-  Result (Slice Std.U8)
-  := do
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref self.bytes
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
-      { start := self.start, «end» := self.end }
-  match o with
-  | none => ok (Array.to_slice (Std.Array.empty Std.U8))
-  | some bytes => ok bytes
-
-/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::skip]:
-    Source: 'core/src/piece.rs', lines 87:4-87:32
-    Name pattern: [fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::skip]
-    Visibility: public -/
-@[rust_fun
-  "fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::skip"]
-def fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.skip
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : fictionet_core.piece.Piece B) (n : Std.Usize) :
-  Result (fictionet_core.piece.Piece B)
-  := do
-  let i ← fictionet_core.piece.Piece.len coreconvertAsRefBSliceU8Inst self
-  let i1 ← lift (core.cmp.impls.OrdUsize.min n i)
-  let i2 ← lift (core.num.Usize.saturating_add self.start i1)
-  ok { self with start := i2 }
-
-/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::ready]:
-    Source: 'core/src/piece.rs', lines 83:4-83:28
-    Name pattern: [fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::ready]
-    Visibility: public -/
-@[rust_fun
-  "fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::ready"]
-def fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.ready
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : fictionet_core.piece.Piece B) :
-  Result (Slice Std.U8)
-  := do
-  fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
-    coreconvertAsRefBSliceU8Inst self
-
-/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::next]:
-    Source: 'core/src/piece.rs', lines 74:4-74:36
-    Name pattern: [fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::next]
-    Visibility: public -/
-@[rust_fun
-  "fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::next"]
-def fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : fictionet_core.piece.Piece B) :
-  Result ((Option Std.U8) × (fictionet_core.piece.Piece B))
-  := do
-  let b ←
-    fictionet_core.piece.Piece.is_empty coreconvertAsRefBSliceU8Inst self
-  if b
-  then ok (none, self)
-  else
-    let s ← coreconvertAsRefBSliceU8Inst.as_ref self.bytes
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        self.start
-    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let o1 ← lift (Usize.checked_add self.start 1#usize)
-      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        ok (some val, { self with start := val1 })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o2 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            Std.U8 residual
-        ok (o2, self)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let o1 ←
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          Std.U8 residual
-      ok (o1, self)
-
-/-- Trait implementation: [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs', lines 73:0-73:44
-    Name pattern: [fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>] -/
-@[reducible, rust_trait_impl
-  "fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>"]
-def fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8 {B : Type _}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :
-  fictionet_core.Source (fictionet_core.piece.Piece B) Std.U8 := {
-  next := fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
-    coreconvertAsRefBSliceU8Inst
-  ready := fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.ready
-    coreconvertAsRefBSliceU8Inst
-  skip := fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.skip
-    coreconvertAsRefBSliceU8Inst
 }
 
 /-- [fictionet_codec::ascii::BadEscape]
@@ -10230,8 +10019,136 @@ def
     viewViewInst
 }
 
+/-- [fictionet_codec::layout::run_part]:
+    Source: 'codec/src/layout.rs', lines 888:0-894:1
+    Visibility: public -/
+def layout.run_part
+  {P : Type _} (parseBytewiseInst : parse.Bytewise P) (part : P)
+  (bytes : Slice Std.U8) (used : Std.Usize) (limit : Std.Usize) :
+  Result (Std.Usize × P)
+  := do
+  let i := Slice.len bytes
+  let i1 ← lift (core.num.Usize.saturating_sub core.num.Usize.MAX used)
+  let i2 ← lift (core.cmp.impls.OrdUsize.min i i1)
+  let available ← lift (core.cmp.impls.OrdUsize.min i2 limit)
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
+      bytes { «end» := available }
+  match o with
+  | none => ok (0#usize, part)
+  | some bytes1 => parseBytewiseInst.run part bytes1
+
+/-- [fictionet_codec::layout::Stop]
+    Source: 'codec/src/layout.rs', lines 899:0-902:1
+    Visibility: public -/
+@[discriminant isize]
+inductive layout.Stop (E : Type _) where
+| Part : E → layout.Stop E
+| Flaw : error.Flaw → layout.Stop E
+
+/-- [fictionet_codec::layout::take]:
+    Source: 'codec/src/layout.rs', lines 909:0-939:1
+    Visibility: public -/
+def layout.take
+  {T : Type _} {Clause0_Value : Type _} {Clause0_Error : Type _}
+  {Clause0_Parser : Type _} {Clause0_Emitter : Type _} {Clause0_Clause2_Error :
+  Type _}
+  (LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+  : layout.Layout T Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
+  Clause0_Clause2_Error) (part : Clause0_Parser) (ending : Bool)
+  (boundary : Bool) (untouched : Bool) :
+  Result ((core.result.Result (Option Clause0_Value) (layout.Stop
+    Clause0_Error)) × Clause0_Parser)
+  := do
+  if ending || boundary
+  then
+    let (r, part1) ←
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.«end»
+        part
+    match r with
+    | core.result.Result.Ok _ =>
+      let (o, part2) ←
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+          part1
+      match o with
+      | none =>
+        if (¬ (ending || boundary)) || (untouched && (¬ boundary))
+        then ok (core.result.Result.Ok none, part2)
+        else
+          if boundary
+          then
+            ok (core.result.Result.Err (layout.Stop.Flaw error.Flaw.Short),
+              part2)
+          else
+            ok (core.result.Result.Err (layout.Stop.Flaw error.Flaw.Cut),
+              part2)
+      | some found =>
+        match found with
+        | core.result.Result.Ok fed =>
+          match fed with
+          | parse.Fed.More _ =>
+            if (¬ (ending || boundary)) || (untouched && (¬ boundary))
+            then ok (core.result.Result.Ok none, part2)
+            else
+              if boundary
+              then
+                ok (core.result.Result.Err (layout.Stop.Flaw error.Flaw.Short),
+                  part2)
+              else
+                ok (core.result.Result.Err (layout.Stop.Flaw error.Flaw.Cut),
+                  part2)
+          | parse.Fed.Last found1 =>
+            ok (core.result.Result.Ok (some found1), part2)
+        | core.result.Result.Err failure =>
+          let t ←
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst.into
+              failure
+          ok (core.result.Result.Err (layout.Stop.Part t), part2)
+    | core.result.Result.Err failure =>
+      let t ←
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst.into
+          failure
+      ok (core.result.Result.Err (layout.Stop.Part t), part1)
+  else
+    let (o, part1) ←
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+        part
+    match o with
+    | none =>
+      if (¬ (ending || boundary)) || (untouched && (¬ boundary))
+      then ok (core.result.Result.Ok none, part1)
+      else
+        if boundary
+        then
+          ok (core.result.Result.Err (layout.Stop.Flaw error.Flaw.Short),
+            part1)
+        else
+          ok (core.result.Result.Err (layout.Stop.Flaw error.Flaw.Cut), part1)
+    | some found =>
+      match found with
+      | core.result.Result.Ok fed =>
+        match fed with
+        | parse.Fed.More _ =>
+          if (¬ (ending || boundary)) || (untouched && (¬ boundary))
+          then ok (core.result.Result.Ok none, part1)
+          else
+            if boundary
+            then
+              ok (core.result.Result.Err (layout.Stop.Flaw error.Flaw.Short),
+                part1)
+            else
+              ok (core.result.Result.Err (layout.Stop.Flaw error.Flaw.Cut),
+                part1)
+        | parse.Fed.Last found1 =>
+          ok (core.result.Result.Ok (some found1), part1)
+      | core.result.Result.Err failure =>
+        let t ←
+          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst.into
+            failure
+        ok (core.result.Result.Err (layout.Stop.Part t), part1)
+
 /-- [fictionet_codec::layout::most_in]:
-    Source: 'codec/src/layout.rs', lines 907:0-912:1
+    Source: 'codec/src/layout.rs', lines 963:0-968:1
     Visibility: public -/
 def layout.most_in (width : Std.U32) : Result Std.U64 := do
   let o ← core.num.U64.checked_shl 1#u64 width
@@ -10240,7 +10157,7 @@ def layout.most_in (width : Std.U32) : Result Std.U64 := do
   | some above => ok (core.num.U64.wrapping_sub above 1#u64)
 
 /-- [fictionet_codec::layout::bits_of]:
-    Source: 'codec/src/layout.rs', lines 888:0-894:1
+    Source: 'codec/src/layout.rs', lines 944:0-950:1
     Visibility: public -/
 def layout.bits_of
   (number : Std.U64) (below : Std.U32) (width : Std.U32) : Result Std.U64 := do
@@ -10252,7 +10169,7 @@ def layout.bits_of
   ok (field &&& i)
 
 /-- [fictionet_codec::layout::bits_at]:
-    Source: 'codec/src/layout.rs', lines 898:0-903:1
+    Source: 'codec/src/layout.rs', lines 954:0-959:1
     Visibility: public -/
 def layout.bits_at (field : Std.U64) (below : Std.U32) : Result Std.U64 := do
   let o ← core.num.U64.checked_shl field below
