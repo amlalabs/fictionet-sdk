@@ -70,8 +70,9 @@ that admits every allowed choice and nothing else.
 ## Scope
 
 The messages and fields a Fictionet host or router stack uses: the full IPv4
-header with every RFC 791 option, the full IPv6 header with Hop-by-Hop Options,
-Destination Options, Routing and Fragment headers, fragmentation and reassembly
+header with every RFC 791 option and Router Alert, the full IPv6 header with
+Hop-by-Hop Options, Destination Options, Routing and Fragment headers, Router
+Alert and Jumbo Payload, AH/ESP header handling, fragmentation and reassembly
 for both, forwarding (TTL and Hop Limit), the address rules at hosts and routers
 for both versions, the condition behind every ICMP and ICMPv6 error code, and
 every ICMP and ICMPv6 message type defined in RFC 792 and RFC 4443.
@@ -113,9 +114,13 @@ every ICMP and ICMPv6 message type defined in RFC 792 and RFC 4443.
   security-policy processing need a separate protocol profile. Other type-130
   lengths are opaque on receipt, not assertions that the RFC 1108 contents are
   valid. This encoder originates only the RFC 791 form.
-* Path MTU discovery state (RFC 1191 sections 3 and 6, RFC 8201) and routing
-  table maintenance from Redirects (RFC 1122 3.3.1.2): host state machines
-  outside the wire format. The message fields they read are decoded here.
+
+Path MTU discovery and routing are included at the host-state boundary in
+`engines/ip/verification/Spec.lean`: `PathMtu`, `receivedPmtu`, `ProbeAllowed`,
+`pmtuAgeDue`, `NextHop`, `Machine.redirect` and `Transition.adviseNegative`.
+RFC 1191 sections 3 and 6, RFC 8201 sections 4-5, and RFC 1122 sections
+3.3.1.2-3.3.1.5 govern those caches, timers and updates. Their wire fields and
+per-message validity remain here; they are not excluded endpoint obligations.
 -/
 
 namespace FictionetSpec.Ip
@@ -2517,7 +2522,7 @@ headers in any order and occurring any number of times in the same packet,
 except for the Hop-by-Hop Options header, which is restricted to appear
 immediately after an IPv6 header only" (4.1). -/
 def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : Bool) (pos : Nat)
-    (l : Bytes) (basePayloadLength : Nat := 0) : ChainWalk :=
+    (l : Bytes) (basePayloadLength : Nat := pl) : ChainWalk :=
   if nh = nhNoNext then { exts := [], soft := [], result := .ok (.noNext pos) }
   else if nh = nhHopByHop ∧ ¬ fromIpv6Header then
     { exts := [], soft := [], result := .error [.hopByHopMisplaced nhPos] }
@@ -2586,8 +2591,8 @@ decreasing_by
   all_goals simp [List.length_drop]
   all_goals omega
 
-/-- The payload of `b`: octets 40 ..< 40 + Payload Length. Octets beyond are not
-part of the packet. -/
+/-- The payload of `b`, bounded by the ordinary or Jumbo Payload length.
+Octets beyond that declared IP length are link padding, not packet data. -/
 def v6Payload (b : Bytes) : Bytes := slice b 40 (v6PacketPayloadLength b)
 
 def ipv6Walk (cfg : Ipv6Config) (b : Bytes) : ChainWalk :=
