@@ -49,8 +49,9 @@ Written from the RFC text alone, independent of any implementation:
   MP_CAPABLE option" (`ResponderReply` requires a v1 SYN/ACK, and a v0 SYN
   allows no reply version above 0). After a v1 SYN, an initiator "MAY choose
   to attempt a connection using MPTCP v0"; this host does not (`InitiatorAck`
-  falls back on any SYN/ACK that is not v1). It never sends a v0 form
-  (`capableSenderOk`).
+  falls back on any SYN/ACK that is not v1). The independent wire encoder
+  relation also covers the v0 key forms; choosing a v1 host does not make
+  those RFC 6824 wire forms invalid.
 * MP_CAPABLE layouts with B = 1: §3.1 says the length and the meaning of bits
   D through H "may be altered by setting B=1" by a future specification, so no
   layout exists to state. `decode` returns `capableExtensibility`, and
@@ -393,6 +394,9 @@ inductive DecodeError where
   /-- The Length octet does not equal the number of octets of the option
   (§3: Length counts Kind and Length). -/
   | lengthFieldMismatch
+  /-- RFC 8684 §3 uses TCP options: at most 40 octets fit in the TCP header
+  (RFC 9293 §3.1, four-bit Data Offset and 20-octet fixed header). -/
+  | optionTooLong
   /-- Subtype 0x9 to 0xe: unassigned (§7.2). -/
   | unassignedSubtype (subtype : Nat)
   /-- MP_CAPABLE on a segment that is none of SYN, SYN/ACK, ACK (§3.1). -/
@@ -563,6 +567,7 @@ def decode (ctx : SegFlags) (opt : Bytes) : Except DecodeError MptcpOption :=
   | k :: len :: b2 :: rest =>
     if k.toNat ≠ mptcpKind then .error .notMptcpKind
     else if len.toNat ≠ opt.length then .error .lengthFieldMismatch
+    else if opt.length > 40 then .error .optionTooLong
     else
       let st := b2.toNat / 16
       let lo := b2.toNat % 16
@@ -626,17 +631,28 @@ def senderReservedZero (ctx : SegFlags) (opt : Bytes) : Prop :=
 defines only "H" (HMAC-SHA256), and "an implementation that only supports
 this method MUST set bit H to 1 and bits D through G to 0"; the responder
 "responds with only 1 bit set", which for this specification is H; the
-version field is 1 for this specification. This host speaks v1 only (see
-the header), so it never sends a v0 form. -/
+version field is 1 for this specification. The v0 key forms use HMAC-SHA1
+and crypto bit H alone (RFC 6824 §3.1). Host negotiation below remains v1. -/
 def capableSenderOk : Capable → Prop
   | .synV1 v f => v = 1 ∧ f.crypto = 1
   | .synAckV1 f _ => f.crypto = 1
   | .ackV1 f _ _ => f.crypto = 1
   | .ackDataV1 f _ _ _ _ => f.crypto = 1
-  | .synV0 .. | .synAckV0 .. | .ackV0 .. => False
+  | .synV0 f _ | .synAckV0 f _ | .ackV0 f _ _ => f.crypto = 1
 
+/-- RFC 8684 §3.1, §3.3.3 and RFC 6824 §3.1: sender value restrictions
+independent of negotiated connection state. -/
 def senderValueOk : MptcpOption → Prop
   | .capable c => capableSenderOk c
+  | .dss d => d.dataFin = true → ∃ m, d.mapping = some m ∧ m.dataLevelLength ≠ 0
+  | _ => True
+
+/-- RFC 8684 §3.1, §3.2, §3.5 to §3.7: segment flags required by the
+handshake, reset and failure option forms, independently of connection state. -/
+def senderSegmentOk (ctx : SegFlags) : MptcpOption → Prop
+  | .capable _ | .joinSyn .. | .joinSynAck .. | .joinAck .. => ctx.rst = false
+  | .tcpRst .. => ctx.rst = true
+  | .fastClose _ | .fail _ => ctx.syn = false ∧ (ctx.ack = true ∨ ctx.rst = true)
   | _ => True
 
 /-- What a sender may emit for option value `m` on a segment with flags
@@ -644,7 +660,17 @@ def senderValueOk : MptcpOption → Prop
 choices left open are exactly the RFC's: reserved bits with no sender rule,
 and "a" / "m" when "A" / "M" is clear. -/
 def Encodes (ctx : SegFlags) (m : MptcpOption) (opt : Bytes) : Prop :=
-  decode ctx opt = .ok m ∧ senderReservedZero ctx opt ∧ senderValueOk m
+  decode ctx opt = .ok m ∧ senderReservedZero ctx opt ∧ senderValueOk m ∧ senderSegmentOk ctx m
+
+/-- RFC 8684 §3: multiple options compete with regular TCP options for header
+space. RFC 9293 §3.1 permits at most 40 option octets including padding.
+The RFC specifies no generic ordering or uniqueness restriction on MPTCP
+subtypes; the per-message and mapping consistency rules still apply. -/
+def EncodesOptions (ctx : SegFlags) (values : List MptcpOption) (wire : List Bytes)
+    (otherOptionsAndPadding : Bytes) : Prop :=
+  values.length = wire.length ∧ (∀ p ∈ values.zip wire, Encodes ctx p.1 p.2) ∧
+    (wire.map List.length).sum + otherOptionsAndPadding.length ≤ 40 ∧
+    ((wire.map List.length).sum + otherOptionsAndPadding.length) % 4 = 0
 
 /-! ## Keys, tokens and IDSNs (§3.1) -/
 
@@ -670,8 +696,9 @@ def statelessServerReply (localTokens : List UInt32) (key : UInt64) (canRegenera
 /-- The segment a DSS (or MP_CAPABLE with data) arrives on or is sent on. -/
 structure SegmentView where
   flags : SegFlags
-  /-- Relative subflow sequence number of the first payload octet (the SYN of
-  the subflow is 0), modulo 2^32. -/
+  /-- Unwrapped relative subflow position of the first payload octet (the SYN
+  is 0). Its low 32 bits are the relative TCP sequence number. Keeping the
+  position distinguishes lawful sequence-number reuse (§3.3.1). -/
   relSeq : Nat
   payload : Bytes
 
@@ -711,11 +738,13 @@ MP_CAPABLE `syn`, for this v1-only host.
   MP_CAPABLE".
 * "The responder responds with only 1 bit set -- this is the chosen
   algorithm", chosen from the initiator's proposal: for the same version the
-  bit is one the SYN set. (A SYN with a higher version may lay out its crypto
+  bit is H, the only implemented algorithm, and is one the SYN set.
+  (A SYN with a higher version may lay out its crypto
   bits differently, so the bit is not compared then.) -/
 def synAckAnswers (syn sa : Capable) : Bool :=
-  sa.synAckKey?.isSome && sa.version == 1 && decide (sa.version ≤ syn.version) &&
-    exactlyOneBit sa.crypto && (sa.version != syn.version || sa.crypto &&& syn.crypto == sa.crypto)
+  (match syn with | .synV1 .. => true | _ => false) &&
+    sa.synAckKey?.isSome && sa.version == 1 && decide (sa.version ≤ syn.version) &&
+    sa.crypto == 1 && (sa.version != syn.version || sa.crypto &&& syn.crypto == sa.crypto)
 
 /-- A host's MPTCP policy, the inputs the RFC leaves to the host. -/
 structure HostPolicy where
@@ -790,6 +819,7 @@ def InitiatorAck (p : HostPolicy) (keyA : UInt64) (syn : Capable) (synAck : Opti
     else
       ∃ a, ack = some a ∧
         a.version = sa.version ∧
+        a.crypto = sa.crypto ∧
         a.ackKeys? = (sa.synAckKey?.map fun kb => (keyA, kb)) ∧
         a.checksumRequired = checksumsUsed syn sa ∧
         (match a with
@@ -858,7 +888,7 @@ def handshakeOutcome (syn synAck ack : Option Capable) : HandshakeOutcome :=
     match a.ackKeys?, sa.synAckKey? with
     | some (ka, kb), some kb' =>
       if synAckAnswers s sa = true ∧ kb = kb' ∧ a.version = sa.version ∧
-          a.checksumRequired = checksumsUsed s sa then
+          a.crypto = sa.crypto ∧ a.checksumRequired = checksumsUsed s sa then
         .mptcp a.version (checksumsUsed s sa) ka kb
       else .regularTcp
     | _, _ => .regularTcp
@@ -872,9 +902,9 @@ inductive CapablePlace where
   | firstSynAck
   /-- The third packet of the first subflow's handshake (the first ACK). -/
   | firstAck
-  /-- The initiator's segment on the first subflow that carries the first data
-  octet (relative subflow sequence number 1): "the first packet that carries
-  data", with its retransmissions and segmentation-offload copies. -/
+  /-- The initiator's first data packet, its retransmissions, and all its
+  segmentation-offload copies (§3.1). A copy need not start at SSN 1: it can
+  carry a later slice of the original mapping. -/
   | firstData
   /-- Any other segment: every segment of an MP_JOIN subflow, and every other
   segment of the first subflow. -/
@@ -911,7 +941,8 @@ subflow) the RFC gives it none, so the receiver does not act on it: it changes
 no key, version, flag, mapping or negotiation state. -/
 def CapableReceiveOk (place : CapablePlace) (opts : List MptcpOption) (c : Capable)
     (actedOn : Bool) : Prop :=
-  actedOn = true → capableFits place c = true ∧ ∀ o ∈ opts, o.isJoin = false
+  actedOn = true → MptcpOption.capable c ∈ opts ∧
+    capableFits place c = true ∧ ∀ o ∈ opts, o.isJoin = false
 
 /-- §3.1 flag "C": if the peer set C in its MP_CAPABLE, this host MUST NOT try
 to open additional subflows toward the peer's source address and port of the
@@ -937,8 +968,10 @@ DSN = IDSN + 1; the SYN has relative subflow sequence number 0, so that octet
 has SSN 1. The data parameters of an MP_CAPABLE ACK are "semantically
 equivalent to those in a DSS option": this is the mapping they declare. -/
 def capableDataMapping (keyA : UInt64) : Capable → Option Mapping
-  | .ackDataV1 _ _ _ len cs =>
-    some { dsn := .long (idsn keyA + 1), ssn := 1, dataLevelLength := len, checksum := cs }
+  | .ackDataV1 _ ka _ len cs =>
+    if ka = keyA then
+      some { dsn := .long (idsn ka + 1), ssn := 1, dataLevelLength := len, checksum := cs }
+    else none
   | _ => none
 
 /-- §3.1: new subflows MUST NOT be established until a DSS option has been
@@ -966,6 +999,37 @@ structure JoinKeys where
   keyA : UInt64
   /-- The responder (B). -/
   keyB : UInt64
+
+/-- RFC 8684 §3.2: MP_JOIN SYN demultiplexing selects an existing connection
+by the receiving host's token, independently of the TCP destination port.
+Colliding tokens may select a candidate, but its keys must then pass the
+MP_JOIN HMAC exchange. Unknown tokens select no connection. -/
+def JoinDemultiplexed (connections : List JoinKeys) (syn : MptcpOption)
+    (selected : Option JoinKeys) : Prop :=
+  match syn with
+  | .joinSyn _ _ tok _ =>
+    match selected with
+    | none => ¬ ∃ k ∈ connections, token k.keyB = tok
+    | some k => k ∈ connections ∧ token k.keyB = tok
+  | _ => selected = none
+
+/-- RFC 8684 §3.2: TCP's five-tuple, with the protocol fixed to TCP. -/
+structure SubflowTuple where
+  localAddress : IpAddr
+  remoteAddress : IpAddr
+  localPort : UInt16
+  remotePort : UInt16
+  deriving DecidableEq, Repr
+
+/-- RFC 8684 §3.2: after authentication, the subflow tuple is bound to the
+connection's local token. Established packets use that binding, not a new
+lookup by destination port or a new token taken from the packet. `bindings`
+contains the authenticated, live subflows and their local tokens. -/
+def EstablishedDemultiplexed (bindings : List (SubflowTuple × UInt32))
+    (flow : SubflowTuple) (selected : Option UInt32) : Prop :=
+  match selected with
+  | none => ¬ ∃ t, (flow, t) ∈ bindings
+  | some t => (flow, t) ∈ bindings ∧ ∀ u, (flow, u) ∈ bindings → u = t
 
 /-- §3.2: the MP_JOIN SYN that A sends carries Token-B (the token the receiver
 uses for the connection). -/
@@ -1007,17 +1071,19 @@ inductive Reply where
 * Known token: B SHOULD reply with a SYN/ACK carrying MP_JOIN with its nonce
   and the truncated HMAC-B; refusing with a RST stays allowed by local policy. -/
 def ResponderJoinReply (knownTokens : List UInt32) (keysFor : UInt32 → Option JoinKeys)
-    (syn : MptcpOption) (reply : Reply) : Prop :=
+    (syn : MptcpOption) (reply : Reply) (acceptByPolicy : Bool) : Prop :=
+  (∀ tok, tok ∈ knownTokens ↔ ∃ k, keysFor tok = some k ∧ token k.keyB = tok) ∧
   match syn with
   | .joinSyn _ _ tok nA =>
     let refuse := match reply with
       | .rst _ => True
       | .segment .. => False
-    if tok ∈ knownTokens then
+    if tok ∈ knownTokens ∧ acceptByPolicy = true then
       refuse ∨
       (match reply, keysFor tok with
        | .segment f opts, some k =>
-         f.syn = true ∧ f.ack = true ∧ ∃ o ∈ opts, joinSynAckOk k nA o
+         token k.keyB = tok ∧ f.syn = true ∧ f.ack = true ∧ f.rst = false ∧
+           ∃ o ∈ opts, joinSynAckOk k nA o
        | _, _ => False)
     else refuse
   | _ => True
@@ -1036,7 +1102,8 @@ def InitiatorJoinAck (k : JoinKeys) (nonceA : UInt32) (synAckOpts : List MptcpOp
     if joinSynAckHmac k.keyB k.keyA nB nonceA = h then
       match reply with
       | .segment f opts =>
-        f.syn = false ∧ f.ack = true ∧ replyPayload = [] ∧ ∃ x ∈ opts, joinAckOk k nonceA nB x
+        f.syn = false ∧ f.ack = true ∧ f.rst = false ∧ replyPayload = [] ∧
+          ∃ x ∈ opts, joinAckOk k nonceA nB x
       | .rst _ => False
     else
       match reply with
@@ -1133,12 +1200,23 @@ covers. -/
 def dssChecksum (dsn64 : UInt64) (ssn : UInt32) (dll : UInt16) (data : Bytes) : UInt16 :=
   UInt16.ofNat (65535 - onesSum (pseudoHeader dsn64 ssn dll ++ data))
 
-/-- A receiver's checksum test: the ones'-complement sum over pseudo-header,
-data and checksum is all ones. (This accepts both ones'-complement zeros.)
+/-- RFC 8684 §3.3.1: a receiver's checksum test is the ones'-complement sum
+over pseudo-header, checksum and data. The checksum is an aligned 16-bit word;
+only the final data octet is padded when the payload has odd length.
 What a receiver must do when it fails is `ChecksumFailureHandled`. -/
 def dssChecksumValid (dsn64 : UInt64) (ssn : UInt32) (dll : UInt16) (data : Bytes)
     (cs : UInt16) : Prop :=
-  onesSum (pseudoHeader dsn64 ssn dll ++ data ++ be16 cs) = 65535
+  onesSum (pseudoHeader dsn64 ssn dll ++ be16 cs ++ data) = 65535
+
+/-- RFC 8684 §3.3.1: checksum verification is a decidable arithmetic test. -/
+instance (dsn64 : UInt64) (ssn : UInt32) (dll : UInt16) (data : Bytes) (cs : UInt16) :
+    Decidable (dssChecksumValid dsn64 ssn dll data cs) :=
+  inferInstanceAs (Decidable (onesSum (pseudoHeader dsn64 ssn dll ++ be16 cs ++ data) = 65535))
+
+-- RFC 8684 §3.3.1: odd and even payloads verify, and corruption fails.
+#guard decide (dssChecksumValid 0 1 1 [0x12] (dssChecksum 0 1 1 [0x12]))
+#guard decide (dssChecksumValid 0 1 2 [0x12, 0x34] (dssChecksum 0 1 2 [0x12, 0x34]))
+#guard !decide (dssChecksumValid 0 1 1 [0x13] (dssChecksum 0 1 1 [0x12]))
 
 /-- §3.3: a checksum present without having been negotiated, or absent when
 negotiated: the receiver MUST close the subflow with a RST (an MP_TCPRST
@@ -1168,6 +1246,8 @@ segments).
   checksum covers only the pseudo-header (§3.3.3).
 * Otherwise, when checksums are in use, the checksum is the TCP checksum over
   the pseudo-header and the covered data.
+* Each payload octet in the mapping equals the corresponding covered octet;
+  supplying unrelated bytes cannot satisfy the checksum obligation.
 * The checksum is present iff checksums were negotiated (§3.3). -/
 def MappingSenderOk (negotiated : Bool) (seg : SegmentView) (dataFin : Bool) (m : Mapping)
     (dsn64 : UInt64) (coveredData : Bytes) : Prop :=
@@ -1182,7 +1262,21 @@ def MappingSenderOk (negotiated : Bool) (seg : SegmentView) (dataFin : Bool) (m 
      (seg.payload ≠ [] →
        ∃ i, i < seg.payload.length ∧
          (seg.relSeq + i + 2 ^ 32 - m.ssn.toNat) % 2 ^ 32 < subflowLength m dataFin) ∧
+     (∀ i, i < seg.payload.length →
+       let j := (seg.relSeq + i + 2 ^ 32 - m.ssn.toNat) % 2 ^ 32
+       j < subflowLength m dataFin → seg.payload[i]? = coveredData[j]?) ∧
      (∀ cs, m.checksum = some cs → cs = dssChecksum dsn64 m.ssn m.dataLevelLength coveredData))
+
+/-- §3.1, §3.3.1: MP_CAPABLE data parameters declare the same mapping as DSS,
+starting at the sender's IDSN + 1 and SSN 1. The declared mapping and checksum
+cover the original first data, including when its option is copied onto a
+later segmentation-offload slice. -/
+def CapableDataSenderOk (negotiated : Bool) (seg : SegmentView) (coveredData : Bytes) :
+    Capable → Prop
+  | c@(.ackDataV1 _ ka _ len _) =>
+    len ≠ 0 ∧ ∃ m, capableDataMapping ka c = some m ∧
+      MappingSenderOk negotiated seg false m (idsn ka + 1) coveredData
+  | _ => True
 
 /-! ## The data sequence space (§3.1, §3.3.1)
 
@@ -1193,7 +1287,8 @@ is the first data octet. -/
 
 def dsnAt (idsn : UInt64) (k : Nat) : UInt64 := UInt64.ofNat (idsn.toNat + k)
 
-/-- The offset of DSN `d` in the space that starts at `idsn`. -/
+/-- The offset of DSN `d` modulo one traversal of the 64-bit space. Histories
+use unwrapped offsets to distinguish subsequent traversals (§3.3.1). -/
 def dsnOffset (idsn d : UInt64) : Nat := (d.toNat + 2 ^ 64 - idsn.toNat) % 2 ^ 64
 
 /-- §3.3.3: DATA_FIN occupies the last octet of the mapping, so its DSN is
@@ -1207,7 +1302,10 @@ def dataFinDsn (dsn64 : UInt64) (m : Mapping) : UInt64 :=
 def dataFinAck (dsn64 : UInt64) (m : Mapping) : UInt64 :=
   dsn64 + UInt64.ofNat m.dataLevelLength.toNat
 
-def dssSenderFinOk (d : Dss) : Prop := d.dataFin = true → d.mapping.isSome
+/-- RFC 8684 §3.3.3: DATA_FIN occupies a real final octet of a finite
+mapping; an infinite fallback mapping (§3.7) has no final octet. -/
+def dssSenderFinOk (d : Dss) : Prop :=
+  d.dataFin = true → ∃ m, d.mapping = some m ∧ m.dataLevelLength ≠ 0
 
 /-- §3.3.3: "A DATA_FIN occupies 1 octet (the final octet) of the
 connection-level sequence space." A host has one DATA_FIN: every DSS with F = 1
@@ -1222,49 +1320,61 @@ mapping covers the slice of the stream at its DSN, so the same DSN carries the
 same octet on whichever subflow it is sent or resent. A DATA_FIN is the octet
 right after the last data octet (§3.3.3: "the final octet"). -/
 def MappingCarriesStream (idsn : UInt64) (stream : Bytes) (dsn64 : UInt64) (m : Mapping)
-    (dataFin : Bool) (coveredData : Bytes) : Prop :=
+    (dataFin : Bool) (coveredData : Bytes) (off : Nat) : Prop :=
   m.dataLevelLength ≠ 0 →
-    let off := dsnOffset idsn dsn64
-    1 ≤ off ∧
+    dsnAt idsn off = dsn64 ∧ 1 ≤ off ∧
     coveredData = (stream.drop (off - 1)).take (subflowLength m dataFin) ∧
     coveredData.length = subflowLength m dataFin ∧
-    (dataFin = true → dsnOffset idsn (dataFinDsn dsn64 m) = stream.length + 1)
+    (dataFin = true → off + m.dataLevelLength.toNat - 1 = stream.length + 1)
 
 /-- A finite mapping as declared on one subflow, with its full 64-bit DSN. -/
 structure Declared where
   dsn64 : UInt64
   ssn : UInt32
+  /-- RFC 8684 §3.3.1: unwrapped position of SSN in this subflow. It
+  distinguishes different traversals of the 32-bit sequence space. -/
+  subflowOffset : Nat
   dataLevelLength : UInt16
   dataFin : Bool
   deriving DecidableEq, Repr
 
-def Declared.ofMapping (dsn64 : UInt64) (m : Mapping) (dataFin : Bool) : Declared :=
-  { dsn64 := dsn64, ssn := m.ssn, dataLevelLength := m.dataLevelLength, dataFin := dataFin }
+def Declared.ofMapping (dsn64 : UInt64) (m : Mapping) (dataFin : Bool)
+    (subflowOffset : Nat) : Declared :=
+  { dsn64 := dsn64, ssn := m.ssn, subflowOffset := subflowOffset,
+    dataLevelLength := m.dataLevelLength, dataFin := dataFin }
 
 /-- Subflow octets the mapping covers (the DATA_FIN octet is not on the
 subflow, §3.3.3). -/
 def Declared.subflowLen (d : Declared) : Nat :=
   d.dataLevelLength.toNat - (if d.dataFin then 1 else 0)
 
-/-- The mapping covers relative subflow sequence number `s` (modulo 2^32). -/
+/-- RFC 8684 §3.3.1: the mapping covers unwrapped subflow position `s`. -/
 def Declared.covers (d : Declared) (s : Nat) : Prop :=
-  (s + 2 ^ 32 - d.ssn.toNat) % 2 ^ 32 < d.subflowLen
+  d.subflowOffset ≤ s ∧ s < d.subflowOffset + d.subflowLen
+
+/-- RFC 8684 §3.3.1: an unwrapped declaration agrees with its wire SSN. -/
+def Declared.wellFormed (d : Declared) : Prop :=
+  d.subflowOffset % 2 ^ 32 = d.ssn.toNat
 
 /-- §3.3.1: "A mapping is fixed, in that the subflow sequence number is bound
 to the data sequence number after the mapping has been processed. A sender
 MUST NOT change this mapping after it has been declared". `history` is every
 finite mapping the sender has declared on this subflow (DSS or MP_CAPABLE data
 parameters, which are "semantically equivalent", §3.1). A new finite mapping
-that covers any subflow sequence number an earlier one covers (a
-retransmission, or a copy made by segmentation offload) MUST be that same
-mapping: same DSN, SSN, Data-Level Length and DATA_FIN. The same DSN may be
+that covers any subflow position an earlier one covers MUST preserve the
+DSN of every shared octet. Declaration boundaries may differ. Unwrapped
+positions distinguish different traversals of the TCP sequence space.
+The same DSN may be
 mapped again on a different subflow (§3.3.1), so the rule is per subflow. An
 infinite mapping is excluded: §3.7 makes it act "retroactively" over data an
 earlier mapping covered (`InfiniteMappingOk` ties its start to the earlier
 binding). -/
 def MappingUnchanged (history : List Declared) (m : Declared) : Prop :=
-  m.dataLevelLength ≠ 0 →
-    ∀ h ∈ history, h.dataLevelLength ≠ 0 → (∃ s, h.covers s ∧ m.covers s) → h = m
+  m.wellFormed ∧ (∀ h ∈ history, h.wellFormed) ∧
+  (m.dataLevelLength ≠ 0 →
+    ∀ h ∈ history, h.dataLevelLength ≠ 0 → ∀ s, h.covers s → m.covers s →
+      h.dsn64 + UInt64.ofNat (s - h.subflowOffset) =
+        m.dsn64 + UInt64.ofNat (s - m.subflowOffset))
 
 /-- §3.3.1: "Implementations MUST accept a 32-bit DSN and implicitly promote
 it to a 64-bit quantity by incrementing the upper 32 bits of the sequence
@@ -1320,10 +1430,14 @@ not 64-bit). `prevAckOff` is the offset of the highest Data ACK this host sent
 before, `ackOff` the offset of the one it sends now. The Data ACK acknowledges
 every octet from `prevAckOff` up to `ackOff`; if any one of them was received
 with a 64-bit DSN, the Data ACK is 64 bits. When every newly acknowledged octet
-came with a 32-bit DSN, either width is allowed. -/
-def DataAckWidthOk (receivedWide : Nat → Bool) (prevAckOff ackOff : Nat) (dataAck : SeqField) :
+came with a 32-bit DSN, either width is allowed unless this ACK responds to a
+64-bit mapping (`replyTo`). That also covers repeated Data ACK values. -/
+def DataAckWidthOk (receivedWide : Nat → Bool) (prevAckOff ackOff : Nat) (dataAck : SeqField)
+    (replyTo : Option Dss) :
     Prop :=
-  (∃ k, prevAckOff ≤ k ∧ k < ackOff ∧ receivedWide k = true) → dataAck.wide = true
+  ((∃ k, prevAckOff ≤ k ∧ k < ackOff ∧ receivedWide k = true) ∨
+    (∃ d m, replyTo = some d ∧ d.mapping = some m ∧ m.dsn.wide = true)) →
+      dataAck.wide = true
 
 /-- §3.3.1: an implementation MUST send the full 64-bit DSN if it transmits at
 a rate where the 32-bit value could wrap within the MSL (applies to the
@@ -1333,26 +1447,28 @@ def WideWhenWrapRisk (wrapRisk : Bool) (d : Dss) : Prop :=
     (∀ a, d.dataAck = some a → a.wide = true) ∧ (∀ m, d.mapping = some m → m.dsn.wide = true)
 
 /-- §3.7: until a segment it sent has been acknowledged with a DSS carrying a
-Data ACK, a sender MUST include a DSS with a Data Sequence Mapping in every
-segment (that carries data). -/
+Data ACK, every data segment carries a mapping. The MP_CAPABLE data form
+substitutes for DSS on the first data and its copies (§3.1); `CapableSendOk`
+restricts where it may be used. -/
 def MappingRequiredUntilDataAck (dataAckSeen : Bool) (seg : SegmentView)
     (opts : List MptcpOption) : Prop :=
   dataAckSeen = false → seg.payload ≠ [] →
-    ∃ d, MptcpOption.dss d ∈ opts ∧ d.mapping.isSome
+    (∃ d, MptcpOption.dss d ∈ opts ∧ d.mapping.isSome) ∨
+    (∃ f ka kb len cs, MptcpOption.capable (.ackDataV1 f ka kb len cs) ∈ opts)
 
 /-- §3.3.1: the mapping "does not need to be included in every MPTCP packet,
 as long as the subflow sequence space in that packet is covered by a mapping
 known at the receiver". So every subflow data octet a sender sends is covered
-by a finite mapping it declares on that subflow (in the same segment, an
-earlier one, or a later one: a receiver "MAY hold onto such unmapped data for
-a short while, in the expectation that a mapping will arrive shortly"), unless
-an infinite mapping is in effect on the subflow (§3.7). `declared` is every
-finite mapping the sender declares on the subflow during the connection (DSS
-or MP_CAPABLE data parameters). -/
+by a finite mapping known at the receiver or carried on this segment, unless
+an infinite mapping is in effect on the subflow (§3.7). `declared` contains
+only those mappings at this send event (DSS or MP_CAPABLE data parameters),
+never a future declaration. The receiver's permission to buffer unmapped
+arrivals accommodates reordering; it does not authorize the sender to omit
+a mapping that is not yet known. -/
 def DataCoveredByMapping (declared : List Declared) (infiniteInEffect : Bool) (seg : SegmentView) :
     Prop :=
   infiniteInEffect = false → ∀ i, i < seg.payload.length →
-    ∃ d ∈ declared, d.dataLevelLength ≠ 0 ∧ d.covers (seg.relSeq + i)
+    ∃ d ∈ declared, d.wellFormed ∧ d.dataLevelLength ≠ 0 ∧ d.covers (seg.relSeq + i)
 
 /-! ## What a Data ACK means (§3.3.2, §3.3.3) -/
 
@@ -1373,8 +1489,9 @@ def DataAckValue (peerIdsn : UInt64) (accepted : Nat → Prop) (ack : UInt64) : 
 received at the connection level": a Data ACK beyond the DATA_FIN's offset
 `finOffset` requires every offset up to it accepted. -/
 def DataFinAckOk (peerIdsn : UInt64) (accepted : Nat → Prop) (finOffset : Nat)
-    (ack : UInt64) : Prop :=
-  finOffset < dsnOffset peerIdsn ack → ∀ k, k ≤ finOffset → accepted k
+    (ack : UInt64) (ackOffset : Nat) : Prop :=
+  ack = dsnAt peerIdsn ackOffset ∧
+    (finOffset < ackOffset → ∀ k, k ≤ finOffset → accepted k)
 
 /-! ## Connection-level window and send buffer (§3.3.2, §3.3.4 to §3.3.6) -/
 
@@ -1414,17 +1531,28 @@ def UsesRcvWndOk (opts : List MptcpOption) (usedAtConnectionLevel : Bool) : Prop
 each subflow. The allowed window for subflow i is (ack_i, ack_i + rcv_wnd_i)",
 and "a sender is allowed to send data segments with data-level sequence
 numbers between (DATA_ACK, DATA_ACK + receive_window)". For each octet sent:
-`dsnOff` its offset, `ssn` its relative subflow sequence number, `subAck` and
+`dsnOff` its unwrapped offset, `dataAckOff` the received Data ACK's unwrapped
+offset, `ssn` its relative subflow sequence number, `subAck` and
 `subWnd` the subflow's cumulative ACK and window. `edges` are the
 connection-level right edges (DATA_ACK + window, as offsets) the sender has
-received; it may use any of them (using the largest is a SHOULD). -/
+received; it may use any of them (using the largest is a SHOULD).
+New data cannot precede the Data ACK. Previously sent data may still need
+retransmission at its original SSN on this subflow (§3.3.6): `previous`
+contains those earlier (data offset, subflow sequence number) pairs still
+outstanding at the TCP level, not all historical transmissions. -/
 def SendInWindowOk (edges : List Nat) (subAck : UInt32) (subWnd : Nat) (dsnOff : Nat)
-    (ssn : UInt32) : Prop :=
+    (ssn : UInt32) (dataAckOff : Nat) (previous : List (Nat × UInt32)) : Prop :=
+  (dataAckOff ≤ dsnOff ∨ (dsnOff, ssn) ∈ previous) ∧
   (∃ e ∈ edges, dsnOff < e) ∧ (ssn.toNat + 2 ^ 32 - subAck.toNat) % 2 ^ 32 < subWnd
 
+/-- RFC 8684 §3.3.5: retain each subflow's most recent advertised window,
+even if a larger connection-level window is used for scheduling. -/
+def SubflowWindowsStored (subflows : List Nat) (advertised stored : Nat → Nat) : Prop :=
+  ∀ s ∈ subflows, stored s = advertised s
+
 /-- §3.3.5: "The send buffer MUST, at a minimum, be as big as the receive
-buffer". `receiveBuffer` is the receiver's buffer as the sender knows it: the
-largest connection-level window the receiver has advertised. -/
+buffer". `receiveBuffer` is the receive buffer capacity, not merely a current
+advertised window that may be reduced by occupancy or a middlebox. -/
 def SendBufferSizeOk (sendBuffer receiveBuffer : Nat) : Prop := receiveBuffer ≤ sendBuffer
 
 /-- A range of sent data in the send buffer. -/
@@ -1462,8 +1590,7 @@ relative subflow sequence number the Urgent Pointer gives) that is not
 strictly inside any finite mapping declared on the subflow. -/
 def UrgentOk (declared : List Declared) (urg : Bool) (urgentPoint : Nat) : Prop :=
   urg = true → ∀ d ∈ declared, d.dataLevelLength ≠ 0 →
-    ¬ (0 < (urgentPoint + 2 ^ 32 - d.ssn.toNat) % 2 ^ 32 ∧
-       (urgentPoint + 2 ^ 32 - d.ssn.toNat) % 2 ^ 32 < d.subflowLen)
+    ¬ (d.subflowOffset < urgentPoint ∧ urgentPoint < d.subflowOffset + d.subflowLen)
 
 /-! ## Closing (§3.3.3, §3.4.2) -/
 
@@ -1524,6 +1651,12 @@ structure CloseView where
   peerDataFinAcked : Bool
   /-- This host sent an MP_FASTCLOSE (§3.5). -/
   fastCloseSent : Bool
+  /-- §3.5: the sent fast close used Option R (RSTs on all subflows). -/
+  fastCloseUsedRst : Bool
+  /-- §3.5: Option A's remaining subflow has received its terminating RST. -/
+  fastCloseRstReceived : Bool
+  /-- §3.5: Option A's retransmission policy has given up after timeouts. -/
+  fastCloseTimedOut : Bool
   /-- This host received an MP_FASTCLOSE carrying its own key (§3.5,
   `fastCloseValid`). -/
   fastCloseReceived : Bool
@@ -1547,14 +1680,16 @@ host treats the connection as closed.
   "transitions directly to CLOSED state" (`FastCloseReceiveOk` requires it);
   Host A closes after Option R "immediately", or after Option A once the RST
   arrives or it gives up retransmitting. When Host A closes after Option A is
-  its choice within these cases, so a sent MP_FASTCLOSE allows closing and does
-  not force it. -/
+  its choice within these cases. Sending Option A alone does not permit
+  leaving FASTCLOSE_WAIT before its response or timeout. -/
 def ConnectionClosedOk (v : CloseView) (closed : Bool) : Prop :=
   (v.ownDataFinAcked = true ∧ v.peerDataFinAcked = true → closed = true) ∧
   (v.fastCloseReceived = true → closed = true) ∧
   (closed = true →
     (v.ownDataFinAcked = true ∧ v.peerDataFinAcked = true) ∨
-    v.fastCloseSent = true ∨ v.fastCloseReceived = true ∨ v.sendTimeoutExpired = true)
+    (v.fastCloseSent = true ∧
+      (v.fastCloseUsedRst = true ∨ v.fastCloseRstReceived = true ∨ v.fastCloseTimedOut = true)) ∨
+    v.fastCloseReceived = true ∨ v.sendTimeoutExpired = true)
 
 /-- The cases in which the RFC lets a host reset a subflow that is still
 functioning. -/
@@ -1871,7 +2006,7 @@ def prioApply (current : Bool) : MptcpOption → Bool
 /-- §3.5: MP_FASTCLOSE carries the key of the receiving host as declared in
 the initial handshake, on an ACK (option A) or a RST (option R). -/
 def fastCloseSenderOk (peerKey : UInt64) (seg : SegFlags) : MptcpOption → Prop
-  | .fastClose k => k = peerKey ∧ (seg.ack = true ∨ seg.rst = true)
+  | .fastClose k => k = peerKey ∧ senderSegmentOk seg (.fastClose k)
   | _ => True
 
 /-- §3.5: a receiver accepts MP_FASTCLOSE only with its own key ("containing
@@ -1928,9 +2063,10 @@ def FastCloseReceiveOk (ownKey : UInt64) (subflows : List Nat) (on : Nat) (recei
 
 /-- §3.5: "MP_FASTCLOSE is used to indicate to the peer that the connection
 will be abruptly closed and no data will be accepted anymore": once a host has
-sent MP_FASTCLOSE it accepts no more data on the connection. -/
-def NoDataAfterFastClose (sentFastClose acceptsData : Bool) : Prop :=
-  sentFastClose = true → acceptsData = false
+sent MP_FASTCLOSE, or received one with its own key, it accepts no more data
+on the connection. -/
+def NoDataAfterFastClose (sentFastClose acceptsData : Bool) (receivedValidFastClose : Bool) : Prop :=
+  sentFastClose = true ∨ receivedValidFastClose = true → acceptsData = false
 
 /-! ## MP_TCPRST (§3.6) -/
 
@@ -1982,8 +2118,38 @@ def StopMptcpWhenCompromised (echoBad unexpectedAck otherJudgment : Bool)
 or on the subflow-level ACK (single subflow, contiguous data). Its DSN is the
 DSN at the start of the mapping whose checksum failed. -/
 def failSenderOk (seg : SegFlags) (failedMappingDsn : UInt64) : MptcpOption → Prop
-  | .fail d => d = failedMappingDsn ∧ (seg.rst = true ∨ seg.ack = true)
+  | .fail d => d = failedMappingDsn ∧ senderSegmentOk seg (.fail d)
   | _ => True
+
+/-- RFC 8684 §3.7: outstanding (subflow position, data position) bindings
+form one contiguous interval with a single linear mapping. A hole-free set
+of DSNs alone is insufficient: reinjected data may occur in a different
+order on the subflow. Repeated copies of the same binding are harmless. -/
+def outstandingContiguous : List (Nat × Nat) → Bool
+  | [] => true
+  | p :: ps =>
+    let lo := ps.foldl (fun n q => min n q.1) p.1
+    let hi := ps.foldl (fun n q => max n q.1) p.1
+    ps.all (fun q => q.1 + p.2 == p.1 + q.2) &&
+      (List.range (hi - lo + 1)).all (fun i => (p :: ps).any (fun q => q.1 == lo + i))
+
+/-- RFC 8684 §3.7: the state determining whether checksum fallback can keep
+the current subflow. `outstandingOffsets` lists the unwrapped subflow and data
+positions of every unacknowledged data octet in flight on that subflow,
+including reinjected data from subflows that have already closed. -/
+structure FallbackView where
+  activeSubflows : List Nat
+  outstandingOffsets : List (Nat × Nat)
+
+/-- RFC 8684 §3.7: retaining a checksum-failed path requires that it be the
+only active subflow and all data in flight be contiguous. -/
+def FallbackView.canKeep (v : FallbackView) (subflow : Nat) : Bool :=
+  v.activeSubflows == [subflow] && outstandingContiguous v.outstandingOffsets
+
+-- RFC 8684 §3.7: contiguous DSNs in the wrong subflow order cannot fall back.
+#guard outstandingContiguous [(1, 100), (2, 101), (1, 100)]
+#guard !outstandingContiguous [(1, 101), (2, 100)]
+#guard !outstandingContiguous [(1, 100), (3, 102)]
 
 /-- §3.7: the allowed reactions of a receiver to a DSS checksum failure on a
 mapping starting at `dsn`.
@@ -1998,11 +2164,15 @@ def ChecksumFailureReply (singleSubflowContiguous : Bool) (dsn : UInt64) (reply 
   | .segment f opts => singleSubflowContiguous = true ∧ f.ack = true ∧ f.rst = false ∧
       MptcpOption.fail dsn ∈ opts
 
-/-- One copy of a data octet as a host received it on a subflow. -/
+/-- RFC 8684 §3.3.1, §3.3.3: one received data-sequence octet. A DATA_FIN
+is represented by receipt of its mapping, rather than by a TCP payload byte. -/
 structure Reception where
   /-- Offset of the octet in the peer's data sequence space. -/
   offset : Nat
   subflow : Nat
+  /-- RFC 8684 §3.7: unwrapped position of the copy on its TCP subflow.
+  DSNs need not increase in the order data is sent on a subflow. -/
+  subflowOffset : Nat
   /-- The octet was mapped through a finite mapping (DSS or MP_CAPABLE data
   parameters), not through an infinite mapping in effect on the subflow. -/
   finiteMapping : Bool
@@ -2015,37 +2185,90 @@ data from the start of the segment that failed the checksum onward is not
 trustworthy".
 
 The failed data is what arrived on the failed subflow through its finite
-mappings at or after the DSN of the MP_FAIL, compared in the data sequence
-space modulo 2^64 (`dsnOffset`). Each such copy is discarded (`kept` is false):
-it is never accepted at the connection level. The rule binds the host that
-received the MP_FAIL (the subject of "MUST discard") and the host that detected
-the failure and sent it (the one whose Data ACK "Failed data MUST NOT be
-DATA_ACKed" constrains). Each applies it to the data it receives on that
-subflow.
+mappings at or after the failed DSN, or physically at or after the failed
+mapping's subflow position. The latter also catches later subflow bytes with
+earlier DSNs when the stream is not contiguous. Offsets are unwrapped and the
+failed data offset is tied to the wire DSN. `receptions` is the receiver's
+current data copies, not a log of already-delivered application data.
+
+This is the receiving side of the affected data direction. For a locally
+detected checksum error, its IDSN is the peer's IDSN. An MP_FAIL received from
+the peer instead names this host's outgoing data direction: it must never
+be applied to the unrelated incoming stream using the peer's IDSN. Nor does
+it authorize deleting the sender's retained payload: §3.3.2 and §3.3.6 still
+require retaining that data for retransmission on other subflows (`MayFree`).
 
 The bound lifts by itself: the same octets resent on another subflow, or
 under the infinite mapping that restarts the subflow in the single-subflow case
 (§3.7), are other copies and may be kept. -/
 def FailedDataDiscarded (peerIdsn failDsn : UInt64) (failedSubflow : Nat)
-    (receptions : List Reception) (kept : Reception → Bool) : Prop :=
-  ∀ r ∈ receptions, r.subflow = failedSubflow → r.finiteMapping = true →
-    dsnOffset peerIdsn failDsn ≤ r.offset → kept r = false
+    (receptions : List Reception) (kept : Reception → Bool)
+    (failOffset failedSubflowStart : Nat) : Prop :=
+  dsnAt peerIdsn failOffset = failDsn ∧
+    ∀ r ∈ receptions, r.subflow = failedSubflow → r.finiteMapping = true →
+      (failOffset ≤ r.offset ∨ failedSubflowStart ≤ r.subflowOffset) → kept r = false
 
-/-- A data octet (offset ≥ 1) is accepted at the connection level only from a
-copy the host kept. With `DataAckValue` this is the Data ACK side of the rule
-above: the Data ACK passes the failed DSN only once a kept copy of every octet
-up to it has arrived. -/
+/-- RFC 8684 §3.3.2, §3.7: bytes already covered by the previous cumulative
+Data ACK or already delivered to the application remain accepted after their
+copies are released. Delivery can precede a delayed Data ACK. Every other
+newly accepted data-sequence octet requires a kept copy.
+With `DataAckValue`, the Data ACK passes failed data only after replacement
+copies arrive; choosing to discard current copies cannot revoke a past ACK. -/
 def AcceptedFromKept (receptions : List Reception) (kept : Reception → Bool)
-    (accepted : Nat → Prop) : Prop :=
-  ∀ k, 1 ≤ k → accepted k → ∃ r ∈ receptions, r.offset = k ∧ kept r = true
+    (accepted : Nat → Prop) (previousAckOffset deliveredPrefix : Nat) : Prop :=
+  let retainedBoundary := max previousAckOffset deliveredPrefix
+  1 ≤ previousAckOffset ∧ 1 ≤ deliveredPrefix ∧ (∀ k, k < retainedBoundary → accepted k) ∧
+    ∀ k, retainedBoundary ≤ k → accepted k →
+      ∃ r ∈ receptions, r.offset = k ∧ kept r = true
 
-/-- §3.3.1, §3.7: a finite mapping whose checksum does not verify. `received`
+/-- §3.3.1: the assembled mapping bytes come from received TCP payloads,
+with every covered subflow position present. The list may be out of order and
+contain duplicates; one copy at each position supplies the assembled octet.
+No checksum verdict is made merely because some TCP segments are still absent.
+`start` is the mapping's unwrapped subflow position. -/
+def MappingAssembled (start : Nat) (m : Mapping) (dataFin : Bool)
+    (segments : List SegmentView) (assembled : Bytes) : Prop :=
+  start % 2 ^ 32 = m.ssn.toNat ∧ assembled.length = subflowLength m dataFin ∧
+  ∀ j, j < assembled.length →
+    ∃ s ∈ segments, ∃ i, i < s.payload.length ∧ s.relSeq + i = start + j ∧
+      s.payload[i]? = assembled[j]?
+
+/-- §3.3.1, §3.3.3: accepting an entire finite mapping at connection level requires
+complete mapped bytes and a successful checksum when negotiated. A pure
+DATA_FIN supplies no payload bytes. Presence errors still require the RST in
+`ReplyToChecksumPresence`, and complete checksum failures use
+`ChecksumFailureHandled`. Partial acceptance without checksums is separately
+permitted by `MappingOctetAcceptedOk`. -/
+def MappingAcceptedOk (negotiated : Bool) (start : Nat) (dsn64 : UInt64)
+    (m : Mapping) (dataFin : Bool) (segments : List SegmentView)
+    (assembled : Bytes) (accepted : Bool) : Prop :=
+  accepted = true → m.dataLevelLength ≠ 0 ∧
+    m.dsn.low32 = dsn64.toNat % 2 ^ 32 ∧
+    (m.dsn.wide = true → m.dsn = .long dsn64) ∧
+    MappingAssembled start m dataFin segments assembled ∧
+    checksumPresenceOk negotiated m = true ∧
+    ∀ cs, m.checksum = some cs → dssChecksumValid dsn64 m.ssn m.dataLevelLength assembled cs
+
+/-- RFC 8684 §3.3.1: an arriving mapped payload octet may be accepted before
+the rest of its mapping when checksums are disabled. With checksums enabled,
+the entire mapping must first verify. `j` is the octet's index in the mapping. -/
+def MappingOctetAcceptedOk (negotiated : Bool) (start : Nat) (dsn64 : UInt64)
+    (m : Mapping) (dataFin : Bool) (segments : List SegmentView)
+    (assembled : Bytes) (j : Nat) (accepted : Bool) : Prop :=
+  accepted = true → m.dataLevelLength ≠ 0 ∧ j < subflowLength m dataFin ∧
+    m.dsn.low32 = dsn64.toNat % 2 ^ 32 ∧
+    (m.dsn.wide = true → m.dsn = .long dsn64) ∧
+    start % 2 ^ 32 = m.ssn.toNat ∧ checksumPresenceOk negotiated m = true ∧
+    (∃ s ∈ segments, ∃ i, i < s.payload.length ∧ s.relSeq + i = start + j) ∧
+    (negotiated = true → MappingAcceptedOk negotiated start dsn64 m dataFin segments assembled true)
+
+/-- §3.3.1, §3.7: a complete finite mapping whose checksum does not verify. `received`
 is the subflow data the receiver got in the subflow sequence space the mapping
 covers (`subflowLength` octets; none for a DATA_FIN not attached to data, whose
 checksum covers only the pseudo-header, §3.3.3), and `dsn64` the mapping's full
 DSN. "A checksum will fail if the data has been changed in any way." -/
-def ChecksumFails (dsn64 : UInt64) (m : Mapping) (received : Bytes) : Prop :=
-  m.dataLevelLength ≠ 0 ∧
+def ChecksumFails (dsn64 : UInt64) (m : Mapping) (received : Bytes) (dataFin : Bool) : Prop :=
+  m.dataLevelLength ≠ 0 ∧ received.length = subflowLength m dataFin ∧
     ∃ cs, m.checksum = some cs ∧ ¬ dssChecksumValid dsn64 m.ssn m.dataLevelLength received cs
 
 /-- §3.3.1, §3.7: what a receiver must do when a mapping's checksum fails.
@@ -2070,10 +2293,12 @@ fallback to regular TCP, as documented in Section 3.7."
 receiver sends on the subflow in response. -/
 def ChecksumFailureHandled (peerIdsn dsn64 : UInt64) (m : Mapping) (received : Bytes)
     (subflow : Nat) (receptions : List Reception) (kept : Reception → Bool)
-    (singleSubflowContiguous : Bool) (reply : Option Reply) : Prop :=
-  ChecksumFails dsn64 m received →
-    FailedDataDiscarded peerIdsn dsn64 subflow receptions kept ∧
-    ∃ r, reply = some r ∧ ChecksumFailureReply singleSubflowContiguous dsn64 r
+    (state : FallbackView) (reply : Option Reply) (dataFin : Bool)
+    (failOffset subflowStart : Nat) (segments : List SegmentView) : Prop :=
+  MappingAssembled subflowStart m dataFin segments received →
+  ChecksumFails dsn64 m received dataFin →
+    FailedDataDiscarded peerIdsn dsn64 subflow receptions kept failOffset subflowStart ∧
+    ∃ r, reply = some r ∧ ChecksumFailureReply (state.canKeep subflow) dsn64 r
 
 /-- §3.7: falling back on the first subflow, the sender sends one final DSS
 mapping with Data-Level Length 0 (infinite mapping) and then no MPTCP
@@ -2107,12 +2332,13 @@ inductive InfiniteCause where
   declared on the subflow that covers that subflow sequence number (§3.3.1, a
   mapping is fixed). -/
 def InfiniteMappingOk (negotiated : Bool) (history : List Declared) (cause : InfiniteCause)
-    (dsn64 : UInt64) (m : Mapping) : Prop :=
+    (dsn64 : UInt64) (m : Mapping) (subflowOffset : Nat) : Prop :=
   m.dataLevelLength = 0 ∧ checksumPresenceOk negotiated m = true ∧
+  subflowOffset % 2 ^ 32 = m.ssn.toNat ∧ (∀ h ∈ history, h.wellFormed) ∧
   (∀ cs, m.checksum = some cs → cs = 0) ∧
   m.dsn.low32 = dsn64.toNat % 2 ^ 32 ∧ (m.dsn.wide = true → m.dsn = .long dsn64) ∧
-  (∀ h ∈ history, h.dataLevelLength ≠ 0 → h.covers m.ssn.toNat →
-    dsn64 = h.dsn64 + UInt64.ofNat ((m.ssn.toNat + 2 ^ 32 - h.ssn.toNat) % 2 ^ 32)) ∧
+  (∀ h ∈ history, h.dataLevelLength ≠ 0 → h.covers subflowOffset →
+    dsn64 = h.dsn64 + UInt64.ofNat (subflowOffset - h.subflowOffset)) ∧
   (match cause with
    | .failContiguous d s => dsn64 = d ∧ m.ssn = s
    | .failNonContiguous d => dsn64 = d
@@ -2124,16 +2350,25 @@ the host sends after its infinite mapping. -/
 def SingleSendingSubflow (dataSubflows : List Nat) : Prop :=
   ∀ a ∈ dataSubflows, ∀ b ∈ dataSubflows, a = b
 
+/-- RFC 8684 §3.7: after the final infinite mapping, subsequent new data uses
+that subflow alone and no further MPTCP options are sent. `later` excludes
+retransmitted copies of the final infinite-mapping segment. This applies to
+every infinite-mapping cause, including recovery on a new single subflow
+after a non-contiguous failure. -/
+def InfiniteFallbackOk (on : Nat) (later : List (Nat × SegmentView × List MptcpOption)) : Prop :=
+  ∀ s ∈ later, (s.2.1.payload ≠ [] → s.1 = on) ∧ s.2.2 = []
+
 /-- §3.7: "the receiver of an MP_FAIL MUST also respond with an MP_FAIL in the
 reverse direction and entirely revert to a regular TCP session". `received`
 is the segment that carried the MP_FAIL (on the subflow-level ACK, not a RST);
-`after` is every segment the host sends on the connection from then on. They
+`after` is every new segment the host sends on the connection from then on
+(retransmitted copies do not delay the first new packet). They
 are a first part, each segment of which carries only MP_FAIL and the infinite
 mapping (which the host, as data sender with contiguous data in flight, "will
 signal" on "the first new packet"), with at least one MP_FAIL; then segments
 with no MPTCP option at all. The RFC does not fix the DSN of the reply
 MP_FAIL. -/
-def MustAnswerFail (received : Reply) (contiguous : Bool) (after : List (List MptcpOption)) :
+def MustAnswerFail (received : Reply) (state : FallbackView) (after : List (List MptcpOption)) :
     Prop :=
   match received with
   | .segment _ opts =>
@@ -2141,7 +2376,8 @@ def MustAnswerFail (received : Reply) (contiguous : Bool) (after : List (List Mp
       ∃ pre post, after = pre ++ post ∧
         (∃ o ∈ pre, ∃ d, MptcpOption.fail d ∈ o) ∧
         (∀ o ∈ pre, o ≠ [] ∧ ∀ x ∈ o, (∃ d, x = .fail d) ∨ isInfiniteMapping x) ∧
-        (contiguous = true → ∃ o ∈ pre, ∃ x ∈ o, isInfiniteMapping x) ∧
+        (outstandingContiguous state.outstandingOffsets = true → ∃ first rest, pre = first :: rest ∧
+          ∃ x ∈ first, isInfiniteMapping x) ∧
         NoOptionsAfterFallback post
   | .rst _ => True
 
