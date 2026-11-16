@@ -150,6 +150,16 @@ theorem leNat_eq_beNat_reverse (l : Bytes) : leNat l = beNat l.reverse := by
     rw [leNat, List.reverse_cons, beNat_append_byte, ih]
     ring
 
+theorem leNat_nil : leNat [] = 0 := rfl
+
+theorem leNat_append_byte (a : Bytes) (b : Byte) :
+    leNat (a ++ [b]) = leNat a + b.val * 256 ^ a.length := by
+  induction a with
+  | nil => simp [leNat]
+  | cons x a ih =>
+    simp only [List.cons_append, leNat, ih, List.length_cons, pow_succ]
+    ring
+
 theorem leNat_lt (l : Bytes) : leNat l < 256 ^ l.length := by
   rw [leNat_eq_beNat_reverse, ← List.length_reverse]
   exact beNat_lt _
