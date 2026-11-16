@@ -1,6 +1,7 @@
 //! HPACK and QPACK prefix integers, as specified by RFC 7541 section 5.1.
 
 use fictionet_codec::Emit;
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Fed, Parse};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_core::{SM, Source, Time};
@@ -77,28 +78,31 @@ impl Integer {
     }
 }
 
-impl SM<u8> for Integer {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given {
-            return None;
+impl Bytewise for Integer {
+    fn full(&self) -> bool {
+        (self.given) || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
         }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            match self.take(byte) {
-                Ok(None) => {}
-                Ok(Some(value)) => {
-                    self.out = Some(Ok(Fed::Last(value)));
-                    break;
-                }
-                Err(error) => {
-                    self.given = true;
-                    self.out = Some(Err(error));
-                    break;
-                }
+
+        match self.take(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.given = true;
+                self.out = Some(Err(error));
             }
         }
-        if did { Some(now) } else { None }
+    }
+}
+impl SM<u8> for Integer {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 

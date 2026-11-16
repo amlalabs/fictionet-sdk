@@ -10,6 +10,7 @@
 //! on receipt and emitted as zero. IPv6 framing and neighbor state belong
 //! to the caller.
 
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use core::net::Ipv6Addr;
@@ -433,7 +434,7 @@ impl Message {
         }
         Ok(())
     }
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.total = self
             .total
             .checked_add(1)
@@ -450,18 +451,24 @@ impl Message {
 fn push_address(address: &mut Ipv6Addr, byte: u8) {
     *address = Ipv6Addr::from((u128::from(*address) << 8) | u128::from(byte));
 }
+impl Bytewise for Message {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+        }
+    }
+}
 impl SM<u8> for Message {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done && self.out.is_none() {
-            let Some(byte) = inputs.next() else { break };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Event>, Error>> for Message {

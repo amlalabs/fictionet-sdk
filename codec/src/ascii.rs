@@ -1,0 +1,508 @@
+//! ASCII wire syntax without string pattern machinery.
+
+use crate::emit::Emit;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BadEscape;
+
+pub fn hex_value(c: u8) -> Option<u8> {
+    match c {
+        b'0'..=b'9' => Some(c.wrapping_sub(b'0')),
+        b'a'..=b'f' => Some(c.wrapping_sub(b'a').wrapping_add(10)),
+        b'A'..=b'F' => Some(c.wrapping_sub(b'A').wrapping_add(10)),
+        _ => None,
+    }
+}
+
+pub fn hex_lower(value: u8) -> u8 {
+    match value & 15 {
+        v @ 0..=9 => b'0'.wrapping_add(v),
+        v => b'a'.wrapping_add(v.wrapping_sub(10)),
+    }
+}
+
+pub fn hex_upper(value: u8) -> u8 {
+    match value & 15 {
+        v @ 0..=9 => b'0'.wrapping_add(v),
+        v => b'A'.wrapping_add(v.wrapping_sub(10)),
+    }
+}
+
+pub fn is_tchar(c: u8) -> bool {
+    c.is_ascii_alphanumeric()
+        || matches!(
+            c,
+            b'!' | b'#'
+                | b'$'
+                | b'%'
+                | b'&'
+                | b'\''
+                | b'*'
+                | b'+'
+                | b'-'
+                | b'.'
+                | b'^'
+                | b'_'
+                | b'`'
+                | b'|'
+                | b'~'
+        )
+}
+
+pub fn is_sip_token_byte(c: u8) -> bool {
+    c.is_ascii_alphanumeric()
+        || matches!(
+            c,
+            b'-' | b'.' | b'!' | b'%' | b'*' | b'_' | b'+' | b'`' | b'\'' | b'~'
+        )
+}
+
+pub fn trim_ows(mut bytes: &[u8]) -> &[u8] {
+    while bytes.first().is_some_and(|b| *b == b' ' || *b == b'\t') {
+        bytes = crate::parse::rest(bytes, 1);
+    }
+    while bytes.last().is_some_and(|b| *b == b' ' || *b == b'\t') {
+        bytes = match bytes.get(..bytes.len().saturating_sub(1)) {
+            Some(rest) => rest,
+            None => &[],
+        };
+    }
+    bytes
+}
+
+pub fn trim_ows_str(text: &str) -> &str {
+    let mut start = 0usize;
+    let mut end = text.len();
+    let mut bytes = text.as_bytes();
+    while bytes.first().is_some_and(|b| *b == b' ' || *b == b'\t') {
+        start = start.saturating_add(1);
+        bytes = crate::parse::rest(bytes, 1);
+    }
+    while bytes.last().is_some_and(|b| *b == b' ' || *b == b'\t') {
+        end = end.saturating_sub(1);
+        bytes = match bytes.get(..bytes.len().saturating_sub(1)) {
+            Some(rest) => rest,
+            None => &[],
+        };
+    }
+    match text.get(start..end) {
+        Some(trimmed) => trimmed,
+        None => "",
+    }
+}
+
+pub fn trim_cr(line: &[u8]) -> &[u8] {
+    if line.last() == Some(&b'\r') {
+        match line.get(..line.len().saturating_sub(1)) {
+            Some(rest) => rest,
+            None => &[],
+        }
+    } else {
+        line
+    }
+}
+
+pub fn decimal(digits: &[u8], most_digits: usize, most: u64) -> Option<u64> {
+    let mut valid = true;
+    if digits.is_empty() || digits.len() > most_digits {
+        valid = false;
+    }
+    let mut number = 0u64;
+    for &c in digits {
+        if valid {
+            match c.checked_sub(b'0') {
+                Some(digit) if digit < 10 => {
+                    match number
+                        .checked_mul(10)
+                        .and_then(|n| n.checked_add(u64::from(digit)))
+                    {
+                        Some(n) => {
+                            number = n;
+                            valid = n <= most;
+                        }
+                        None => valid = false,
+                    }
+                }
+                _ => valid = false,
+            }
+        }
+    }
+    if valid { Some(number) } else { None }
+}
+
+pub fn is_percent_encoded(bytes: &[u8], allowed: impl Fn(u8) -> bool) -> bool {
+    let mut valid = true;
+    let mut at = 0usize;
+    while valid && at < bytes.len() {
+        match bytes.get(at) {
+            Some(&b'%') => {
+                let high = bytes.get(at.saturating_add(1));
+                let low = bytes.get(at.saturating_add(2));
+                valid = high.is_some_and(|b| hex_value(*b).is_some())
+                    && low.is_some_and(|b| hex_value(*b).is_some());
+                at = at.saturating_add(3);
+            }
+            Some(&byte) => {
+                valid = allowed(byte);
+                at = at.saturating_add(1);
+            }
+            None => valid = false,
+        }
+    }
+    valid
+}
+
+pub fn is_uri_reg_name_char(c: u8) -> bool {
+    c.is_ascii_alphanumeric()
+        || matches!(
+            c,
+            b'-' | b'.'
+                | b'_'
+                | b'~'
+                | b'!'
+                | b'$'
+                | b'&'
+                | b'\''
+                | b'('
+                | b')'
+                | b'*'
+                | b'+'
+                | b','
+                | b';'
+                | b'='
+        )
+}
+
+pub fn is_uri_component(bytes: &[u8], extra: &[u8]) -> bool {
+    is_percent_encoded(bytes, |c| is_uri_reg_name_char(c) || extra.contains(&c))
+}
+
+fn ipv4(bytes: &[u8]) -> bool {
+    let mut groups = 0usize;
+    let mut digits = 0usize;
+    let mut value = 0u16;
+    let mut zero = false;
+    let mut valid = true;
+    for &byte in bytes {
+        if byte == b'.' {
+            valid = valid && digits != 0;
+            groups = groups.saturating_add(1);
+            digits = 0;
+            value = 0;
+        } else if byte.is_ascii_digit() {
+            valid = valid && !(zero && digits != 0);
+            zero = digits == 0 && byte == b'0';
+            digits = digits.saturating_add(1);
+            value = value
+                .saturating_mul(10)
+                .saturating_add(u16::from(byte.wrapping_sub(b'0')));
+            valid = valid && digits <= 3 && value <= 255;
+        } else {
+            valid = false;
+        }
+    }
+    valid && groups == 3 && digits != 0
+}
+
+fn ipv6(bytes: &[u8]) -> bool {
+    let mut compressed = false;
+    let mut groups = 0usize;
+    let mut valid = !bytes.is_empty();
+    let mut at = 0usize;
+    if bytes.first().copied() == Some(b':') && bytes.get(1).copied() == Some(b':') {
+        compressed = true;
+        at = 2;
+    }
+    while valid && at < bytes.len() {
+        let mut end = at;
+        let mut hex = true;
+        while let Some(byte) = bytes.get(end).copied() {
+            if byte == b':' {
+                break;
+            }
+            hex = hex && hex_value(byte).is_some();
+            end = end.saturating_add(1);
+        }
+        if !hex {
+            valid = ipv4(crate::parse::rest(bytes, at));
+            groups = groups.saturating_add(2);
+            at = bytes.len();
+        } else {
+            let size = end.saturating_sub(at);
+            valid = size != 0 && size <= 4;
+            groups = groups.saturating_add(1);
+            if end == bytes.len() {
+                at = end;
+            } else {
+                at = end.saturating_add(1);
+                if bytes.get(at).copied() == Some(b':') {
+                    valid = valid && !compressed;
+                    compressed = true;
+                    at = at.saturating_add(1);
+                } else {
+                    valid = valid && at < bytes.len();
+                }
+            }
+        }
+    }
+    valid && if compressed { groups < 8 } else { groups == 8 }
+}
+
+fn ipvfuture(bytes: &[u8]) -> bool {
+    let mut valid = true;
+    let mut at = 0usize;
+    let mut dotted = false;
+    while valid && !dotted && at < bytes.len() {
+        match bytes.get(at).copied() {
+            Some(b'.') => dotted = true,
+            Some(byte) => valid = hex_value(byte).is_some(),
+            None => valid = false,
+        }
+        at = at.saturating_add(1);
+    }
+    if !valid || !dotted || at <= 1 || at >= bytes.len() {
+        return false;
+    }
+    while valid && at < bytes.len() {
+        match bytes.get(at).copied() {
+            Some(byte) => valid = is_uri_reg_name_char(byte) || byte == b':',
+            None => valid = false,
+        }
+        at = at.saturating_add(1);
+    }
+    valid
+}
+
+pub fn is_uri_ip_literal(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if matches!(bytes.first().copied(), Some(b'v' | b'V')) {
+        ipvfuture(crate::parse::rest(bytes, 1))
+    } else {
+        ipv6(bytes)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct PercentDecode<'a> {
+    pub(crate) rest: &'a [u8],
+    pub(crate) plus_is_space: bool,
+}
+
+impl<'a> PercentDecode<'a> {
+    pub const fn lenient(bytes: &'a [u8], plus_is_space: bool) -> Self {
+        Self {
+            rest: bytes,
+            plus_is_space,
+        }
+    }
+    pub fn strict(bytes: &'a [u8]) -> Result<Self, BadEscape> {
+        if is_percent_encoded(bytes, |_| true) {
+            Ok(Self::lenient(bytes, false))
+        } else {
+            Err(BadEscape)
+        }
+    }
+}
+
+impl Emit for PercentDecode<'_> {
+    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
+        let mut written = 0usize;
+        while written < out.len() && !self.rest.is_empty() {
+            let Some(first) = self.rest.first().copied() else {
+                break;
+            };
+            let (byte, used) = if first == b'%' {
+                let high = self.rest.get(1).copied().and_then(|b| hex_value(b));
+                let low = self.rest.get(2).copied().and_then(|b| hex_value(b));
+                match (high, low) {
+                    (Some(high), Some(low)) => ((high << 4) | low, 3),
+                    _ => (b'%', 1),
+                }
+            } else {
+                (
+                    if first == b'+' && self.plus_is_space {
+                        b' '
+                    } else {
+                        first
+                    },
+                    1,
+                )
+            };
+            if let Some(slot) = out.get_mut(written) {
+                *slot = byte;
+            }
+            self.rest = crate::parse::rest(self.rest, used);
+            written = written.saturating_add(1);
+        }
+        (written, self.rest.is_empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    #[test]
+    fn address_syntax_agrees_with_the_standard_parser() {
+        for left in 0..=9 {
+            for right in 0..=9 {
+                for group in ["0", "aBcD", "00000", "", "g"] {
+                    let first = std::vec![group; left].join(":");
+                    let last = std::vec![group; right].join(":");
+                    for text in [
+                        std::format!("{first}::{last}"),
+                        std::format!("{first}:{last}"),
+                        std::format!("{first}::{last}::"),
+                    ] {
+                        assert!(
+                            super::is_uri_ip_literal(&text)
+                                == text.parse::<core::net::Ipv6Addr>().is_ok()
+                        );
+                    }
+                }
+            }
+        }
+        for prefix in ["", "::", "::ffff:", "1:2:3:4:5:6:", "1:2:3:4:5::"] {
+            for tail in [
+                "0.0.0.0",
+                "192.168.1.1",
+                "256.0.0.1",
+                "01.2.3.4",
+                "1.2.3",
+                "1.2.3.4:",
+            ] {
+                let text = std::format!("{prefix}{tail}");
+                assert!(
+                    super::is_uri_ip_literal(&text) == text.parse::<core::net::Ipv6Addr>().is_ok()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn trimming_preserves_unicode_and_agrees_with_string_trimming() {
+        for text in ["", " \t", "\tαβ \t", "\t😀\n ", "\u{a0}x\u{a0}", "abc"] {
+            assert!(super::trim_ows_str(text) == text.trim_matches([' ', '\t']));
+        }
+    }
+}
+
+/// A set of byte values, such as the bytes a token may hold.
+pub trait Class {
+    /// Whether `byte` is in the set. A set that `leading` scans is written
+    /// with `|` and `&`, never `||` and `&&`, so the scan compiles to vector
+    /// code.
+    fn has(byte: u8) -> bool;
+}
+
+/// Whether there is a byte and it is in `C`.
+#[inline]
+fn in_class<C: Class>(byte: Option<&u8>) -> bool {
+    match byte {
+        Some(byte) => C::has(*byte),
+        None => false,
+    }
+}
+
+/// How many bytes the wide step of `leading` looks at together.
+const WIDE: usize = 64;
+
+/// The count of leading bytes in `C` among the `WIDE` bytes from `from`, if
+/// there are that many. The bytes are copied to a local array of a fixed
+/// size first: that is what tells the compiler all of them may be read
+/// before it knows where the run ends.
+#[inline]
+fn wide<C: Class>(bytes: &[u8], from: usize) -> Option<usize> {
+    let part = match from.checked_add(WIDE) {
+        Some(end) => bytes.get(from..end),
+        None => None,
+    };
+    match part {
+        Some(part) => {
+            let mut window = [0u8; WIDE];
+            window.copy_from_slice(part);
+            let mut i = 0usize;
+            while in_class::<C>(window.get(i)) {
+                i = i.wrapping_add(1);
+            }
+            Some(i)
+        }
+        None => None,
+    }
+}
+
+/// The count of leading bytes of `bytes` that are in `C`.
+#[inline]
+pub fn leading<C: Class>(bytes: &[u8]) -> usize {
+    let mut n = 0usize;
+    let mut whole = true;
+    let mut found = false;
+    while whole {
+        whole = false;
+        if let Some(count) = wide::<C>(bytes, n) {
+            n = n.wrapping_add(count);
+            if count == WIDE {
+                whole = true;
+            } else {
+                found = true;
+            }
+        }
+    }
+    let mut going = !found;
+    while going {
+        going = in_class::<C>(bytes.get(n));
+        if going {
+            n = n.wrapping_add(1);
+        }
+    }
+    n
+}
+
+/// The count of leading bytes of `bytes` that are in `C`, looked at one at
+/// a time. For parts that are short, like a field name.
+#[inline]
+pub fn leading_short<C: Class>(bytes: &[u8]) -> usize {
+    let mut n = 0usize;
+    let mut going = true;
+    while going {
+        going = in_class::<C>(bytes.get(n));
+        if going {
+            n = n.wrapping_add(1);
+        }
+    }
+    n
+}
+
+/// HTTP token characters (RFC 9110 section 5.6.2).
+#[derive(Clone, Copy, Debug)]
+pub struct Token;
+impl Class for Token {
+    #[inline]
+    fn has(byte: u8) -> bool {
+        is_tchar(byte)
+    }
+}
+
+#[cfg(test)]
+mod run_tests {
+    use super::*;
+
+    #[test]
+    fn a_run_ends_at_the_first_byte_outside_the_class() {
+        for len in 0..200usize {
+            for stop in 0..=len {
+                let mut all = [b'a'; 200];
+                if let Some(byte) = all.get_mut(stop) {
+                    *byte = b' ';
+                }
+                if let Some(byte) = all.get_mut(stop.saturating_add(3)) {
+                    *byte = b':';
+                }
+                let bytes = &all[..len];
+                let want = bytes.iter().take_while(|byte| is_tchar(**byte)).count();
+                assert_eq!(leading_short::<Token>(bytes), want, "{len} {stop}");
+                assert_eq!(leading::<Token>(bytes), want, "{len} {stop}");
+            }
+        }
+    }
+}
