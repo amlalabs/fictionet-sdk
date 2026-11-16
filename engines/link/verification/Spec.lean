@@ -1,0 +1,1217 @@
+namespace LinkEngineSpec
+
+/-! # Host address resolution
+
+INTERFACE
+Inputs: decoded ARP and validated decoded Neighbor Discovery packets, outgoing
+IP packets, address configuration, positive upper-layer progress, link failure,
+and a millisecond tick. Outputs: ordered Ethernet transmissions, multicast
+listening and membership requests, address events, configuration updates, and
+address-unreachable errors. One instance serves one Ethernet interface.
+Its ARP table serves IPv4: hardware type and protocol space are fixed to
+Ethernet and IPv4, so its key is the IPv4 next hop. RFC 826 Packet Reception
+rejects hardware and protocol spaces this instance does not support.
+Dependencies: protocols/link/verification/spec/Spec.lean supplies ARP decoding
+and ND wire validity, including option framing, checksum, hop limit, source
+scope, NS and NA flag checks. The receive action supplies its Message after
+those checks and retains every recognized option. This engine additionally
+checks state-dependent reception, particularly Redirect's current first hop.
+IP selects outgoing interfaces and data-packet source addresses (RFC 4861
+section 5); it delivers ND multicast while listening is requested and observes
+address lifecycle events, accepts deprecated destinations, and discards invalid
+or tentative unicast destinations. Authentication is supplied by the authenticating
+protocol; it is used only by RFC 4862's authenticated lifetime exception.
+Choices are samples in explicitly bounded integer ranges, uniformly drawn by
+the environment where the RFC calls for randomness. All SHOULDs are required.
+Appending a transmission to the output queue is the send event at State.now;
+the adapter drains in order and preserves these emission times. Expired local
+addresses are removed from pending packets before any later send event.
+Exclusions: this is an always-host instance, never an advertising router;
+router RA and Redirect transmission (RFC 4861 sections 6.2.4 and
+8.3 forbid these for hosts), proxy service (section 7.2.8 assigns it to a
+router), MLD wire implementation, source selection, and reactions to duplicates
+discovered after DAD (RFC 4862 section 5.4.4 leaves those outside its scope).
+Router and prefix entries are retained until their lifetimes expire, apart
+from optional bounded router admission. Idle neighbor and destination entries
+may be collected explicitly; active resolution and probing cannot be evicted.
+-/
+
+/-- RFC 826 octets, matching protocol Link.Bytes. -/
+abbrev Bytes := List UInt8
+
+/-- RFC 2464 Ethernet addresses, matching protocol Link.Eth.Mac. -/
+abbrev Eth.Mac := Vector UInt8 6
+
+/-- RFC 2464 section 6 engine shorthand for the canonical Ethernet type. -/
+abbrev Mac := Eth.Mac
+
+/-- RFC 4861 IPv6 address, matching protocol Link.Nd.Ip6. -/
+abbrev Nd.Ip6 := Vector UInt8 16
+
+/-- RFC 4861 section 2.1 engine shorthand for the canonical IPv6 type. -/
+abbrev Ip6 := Nd.Ip6
+
+namespace Arp
+
+/-- RFC 826 Packet format, matching protocol Link.Arp.Packet field for field. -/
+structure Packet where
+  hrd : Nat
+  pro : Nat
+  op : Nat
+  sha : Bytes
+  spa : Bytes
+  tha : Bytes
+  tpa : Bytes
+  deriving DecidableEq, Repr
+
+end Arp
+
+/-- RFC 826 engine shorthand for the canonical protocol packet shape. -/
+abbrev ArpPacket := Arp.Packet
+
+namespace Nd
+
+/-- RFC 4861 section 4.6.2, matching protocol Link.Nd.Lifetime. -/
+inductive Lifetime where
+  | seconds (n : Nat)
+  | infinity
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 section 4.6.2, matching protocol Link.Nd.PrefixInfo. -/
+structure PrefixInfo where
+  prefixLength : Nat
+  onLink : Bool
+  autonomous : Bool
+  validLifetime : Lifetime
+  preferredLifetime : Lifetime
+  prefixAddr : Ip6
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 section 4.6, matching protocol Link.Nd.Option'. -/
+inductive Option' where
+  | sourceLinkAddr (addr : Bytes)
+  | targetLinkAddr (addr : Bytes)
+  | prefixInfo (p : PrefixInfo)
+  | redirectedHeader (data : Bytes)
+  | mtu (value : Nat)
+  | unrecognized (type : Nat) (body : Bytes)
+  | malformed (type : Nat) (body : Bytes)
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 sections 4.1 through 4.5, matching protocol Link.Nd.Body. -/
+inductive Body where
+  | rs
+  | ra (curHopLimit : Option Nat) (managed other : Bool)
+      (routerLifetime : Nat) (reachableTime retransTimer : Option Nat)
+  | ns (target : Ip6)
+  | na (router solicited override : Bool) (target : Ip6)
+  | redirect (target destination : Ip6)
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 section 9, matching protocol Link.Nd.Message; repeats are kept. -/
+structure Message where
+  body : Body
+  options : List Option'
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 section 4, matching protocol Link.Nd.IpFields. The protocol
+validates hop limit and consumes the extension and checksum metadata. -/
+structure IpFields where
+  src : Ip6
+  dst : Ip6
+  hopLimit : Nat
+  extensionHeaders : Bytes := []
+  checksumDestination : Option Ip6 := none
+  deriving DecidableEq, Repr
+
+end Nd
+
+/-- RFC 4861 section 4.6.2 engine shorthand for the canonical lifetime. -/
+abbrev Lifetime := Nd.Lifetime
+
+/-- RFC 4861 section 4.6.2 engine shorthand for canonical prefix information. -/
+abbrev PrefixInfo := Nd.PrefixInfo
+
+/-- RFC 4861 section 4.6 engine shorthand for canonical decoded options. -/
+abbrev NdOption := Nd.Option'
+
+/-- RFC 4861 sections 4.1 through 4.5 engine shorthand for a message body. -/
+abbrev NdBody := Nd.Body
+
+/-- RFC 4861 section 9 engine shorthand for the canonical decoded message. -/
+abbrev NdMessage := Nd.Message
+
+/-- RFC 4861 section 4 engine shorthand for the canonical IP metadata. -/
+abbrev IpFields := Nd.IpFields
+
+/-- RFC 4861 sections 4.1 and 4.3 unspecified address. -/
+def unspecified : Ip6 := Vector.replicate 16 0
+
+/-- RFC 4861 section 2.1 multicast classification. -/
+def multicast (a : Ip6) : Bool := a[0] == 255
+
+/-- RFC 4861 sections 2.1 and 5.1 link-local unicast classification. -/
+def linkLocal (a : Ip6) : Bool := a[0] == 254 && a[1].toNat / 64 == 2
+
+/-- RFC 4861 section 2.3 all-nodes multicast group. -/
+def allNodes : Ip6 := Vector.ofFn fun i =>
+  if i.val = 0 then 255 else if i.val = 1 then 2 else if i.val = 15 then 1 else 0
+
+/-- RFC 4861 section 6.3.7 all-routers multicast group. -/
+def allRouters : Ip6 := Vector.ofFn fun i =>
+  if i.val = 0 then 255 else if i.val = 1 then 2 else if i.val = 15 then 2 else 0
+
+/-- RFC 4861 sections 7.2.1 and 7.2.2 solicited-node group. -/
+def solicitedNode (a : Ip6) : Ip6 := Vector.ofFn fun i =>
+  if i.val < 13 then
+    ([255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] : Bytes).getD i.val 0
+  else a[i]
+
+/-- RFC 2464 section 7 multicast Ethernet mapping. -/
+def multicastMac (a : Ip6) : Mac := Vector.ofFn fun i =>
+  if i.val < 2 then 0x33 else a[i.val + 10]'(by have := i.isLt; omega)
+
+/-- RFC 4861 section 4.6.2: trailing prefix bits have no meaning. -/
+def maskPrefix (a : Ip6) (len : Nat) : Ip6 := Vector.ofFn fun i =>
+  let keep := min 8 (len - 8 * i.val)
+  UInt8.ofNat (a[i].toNat / 2 ^ (8 - keep) * 2 ^ (8 - keep))
+
+/-- RFC 4861 section 5.2 on-link prefix matching. -/
+def matchesPrefix (a p : Ip6) (len : Nat) : Bool := maskPrefix a len == maskPrefix p len
+
+/-- RFC 4861 section 4.6.2 expiry, with none meaning infinity. -/
+abbrev Expiry := Option Nat
+
+/-- RFC 4861 sections 4.6.2 and 6.3.5 seconds converted to absolute milliseconds. -/
+def expiration (now : Nat) : Lifetime → Expiry
+  | .seconds n => some (now + 1000 * n)
+  | .infinity => none
+
+/-- RFC 4861 section 6.3.5 expiry includes the deadline itself. -/
+def alive (now : Nat) : Expiry → Bool
+  | none => true
+  | some deadline => now < deadline
+
+/-- RFC 4862 section 5.5.3 remaining lifetime in milliseconds, infinity preserved. -/
+def remaining (now : Nat) : Expiry → Option Nat
+  | none => none
+  | some deadline => some (deadline - now)
+
+/-- RFC 4862 section 5.5.3 lifetime comparison with infinity greater than finite. -/
+def lifetimeLe : Lifetime → Lifetime → Bool
+  | _, .infinity => true
+  | .infinity, .seconds _ => false
+  | .seconds a, .seconds b => a ≤ b
+
+/-- RFC 4861 sections 6.3.2 and 6.3.7 and RFC 4862 section 5.4.2 bounded
+random samples. A sample of bound zero is necessarily zero. -/
+structure Choices where
+  sample : (draw bound : Nat) → Fin (bound + 1)
+
+/-- RFC 4862 section 5.4.2 independent draw index for each address's DAD. -/
+def addressNumber (a : Ip6) : Nat := a.toList.foldl (fun acc b => 256 * acc + b.toNat) 0
+
+/-- RFC 4861 section 6.3.2 ReachableTime is between one half and three halves
+of BaseReachableTime, sampled uniformly at millisecond resolution. -/
+def reachableSample (c : Choices) (base : Nat) : Nat :=
+  let low := (base + 1) / 2
+  let high := 3 * base / 2
+  low + (c.sample 0 (high - low)).val
+
+/-- RFC 1122 section 2.3.2.1 permits periodic expiry, unicast polling,
+or delivery-failure advice, individually or in combination. Failure advice
+invalidates entries in every mode; advice-only relies on the integrating
+IP or link driver actually reporting delivery problems it detects. -/
+inductive ArpAging where
+  | timeout
+  | poll (attempts : Nat)
+  | advice
+  deriving DecidableEq, Repr
+
+/-- RFC 1122 section 2.3.2.1 configurable timeout; RFC 4861 section 6.3.2
+defaults; RFC 4862 section 5.1 configurable DAD and autoconfiguration. -/
+structure Config where
+  mac : Mac
+  ipv4 : List Bytes
+  arpTimeout : Nat := 60000
+  arpAging : ArpAging := .timeout
+  arpRequestInterval : Nat := 1000
+  arpPollInterval : Nat := 1000
+  arpQueueCapacity : Nat := 1
+  /-- RFC 826 Packet Generation leaves the target hardware bytes open. -/
+  arpRequestHardware : Mac := Vector.replicate 6 0
+  interfaceId : Vector UInt8 8
+  hardwareDerivedId : Bool := true
+  dupAddrDetectTransmits : Nat := 1
+  multicastLoopback : Bool := false
+  autoconfigure : Bool := true
+  defaultHopLimit : Nat := 64
+  queueCapacity : Nat := 3
+  rsLimit : Nat := 3
+  routerCapacity : Option Nat := none
+  manualMtu : Option Nat := none
+  idleRetention : Nat := 600000
+  deriving DecidableEq, Repr
+
+/-- RFC 1122 section 2.3.2.1 expiration cannot be disabled by a zero timeout. -/
+def Config.Valid (c : Config) : Prop :=
+  0 < c.arpTimeout ∧ 1000 ≤ c.arpRequestInterval ∧
+  c.arpRequestInterval ≤ c.arpPollInterval ∧ 0 < c.arpQueueCapacity ∧
+  (match c.arpAging with | .poll attempts => 0 < attempts | _ => True) ∧
+  c.ipv4.all (fun a => a.length == 4) = true ∧
+  0 < c.queueCapacity ∧ 1 ≤ c.rsLimit ∧ c.rsLimit ≤ 3 ∧
+  (∀ n, c.routerCapacity = some n → 2 ≤ n) ∧
+  (∀ n, c.manualMtu = some n → 1280 ≤ n ∧ n ≤ 1500) ∧
+  c.mac[0].toNat % 2 = 0 ∧ c.defaultHopLimit < 256 ∧ 0 < c.idleRetention
+
+/-- RFC 4861 section 5.1 all five neighbor states. -/
+inductive Nud where
+  | incomplete | reachable | stale | delay | probe
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 section 7.2.4: control packets also await address resolution. -/
+inductive Content where
+  | data (bytes : Bytes)
+  | nd (message : NdMessage)
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 sections 5.2 and 7.2.2 a queued IPv6 packet, including its source. -/
+structure Packet6 where
+  source : Ip6
+  destination : Ip6
+  content : Content
+  deriving DecidableEq, Repr
+
+/-- RFC 1122 section 2.3.2.2 IPv4 packet handed down with its IP-selected
+on-link next hop in `destination`. The original remote IP destination stays
+in `bytes`; routing to that destination belongs to IP, not ARP. IP also
+maps its broadcast and multicast sends without unicast ARP resolution. -/
+structure Packet4 where
+  source : Bytes
+  destination : Bytes
+  bytes : Bytes
+  deriving DecidableEq, Repr
+
+/-- RFC 826 translation cache with RFC 1122 section 2.3.2.1 expiration. -/
+structure ArpEntry where
+  spa : Bytes
+  sha : Bytes
+  expires : Nat
+  /-- RFC 1122 section 2.3.2.1 unanswered unicast validation polls. -/
+  polls : Nat := 0
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 section 5.1 neighbor entries are shared by every destination. -/
+structure Neighbor where
+  address : Ip6
+  mac : Option Mac := none
+  isRouter : Bool := false
+  nud : Nud := .incomplete
+  due : Nat := 0
+  probes : Nat := 0
+  source : Ip6
+  queue : List Packet6 := []
+  lastUsed : Nat := 0
+  confirmedAt : Nat := 0
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 section 5.1 independent on-link prefix lifetime. -/
+structure Prefix where
+  address : Ip6
+  length : Nat
+  expires : Expiry
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 sections 5.1 and 6.3.4 default-router lifetime. -/
+structure Router where
+  address : Ip6
+  expires : Nat
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 sections 5.1 and 8.3 destination mapping applies to all flows. -/
+structure Destination where
+  address : Ip6
+  nextHop : Ip6
+  lastUsed : Nat
+  deriving DecidableEq, Repr
+
+/-- RFC 4862 sections 2 and 5.4 address assignment status. -/
+inductive AddressStatus where
+  | tentative | preferred | deprecated
+  deriving DecidableEq, Repr
+
+/-- RFC 4862 sections 5.4 and 5.5.3 address and DAD counters. Anycast is
+administrative knowledge, never guessed from address bits. -/
+structure LocalAddress where
+  address : Ip6
+  status : AddressStatus := .tentative
+  anycast : Bool := false
+  autoconfigured : Bool := false
+  hardwareDerived : Bool := false
+  prefixLength : Nat := 128
+  validUntil : Expiry := none
+  preferredUntil : Expiry := none
+  dadSent : Nat := 0
+  dadReceived : Nat := 0
+  dadDue : Nat := 0
+  joined : Bool := false
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 sections 7.2.4 and 7.2.7 delayed anycast response. -/
+structure Delayed where
+  due : Nat
+  packet : Packet6
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 section 7.2.6 bounded unsolicited announcement series. -/
+structure Announcement where
+  target : Ip6
+  override : Bool
+  sent : Nat := 0
+  limit : Nat := 0
+  due : Nat := 0
+  deriving DecidableEq, Repr
+
+/-- RFC 826 and RFC 4861 output requests preserve packet contents and
+destinations; the protocol package encodes ND with Hop Limit 255. -/
+inductive Output where
+  | arp (destination : Bytes) (packet : ArpPacket)
+  | ipv4 (destination : Bytes) (packet : Packet4)
+  | ipv6 (destination : Mac) (packet : Packet6)
+  | addressUnreachable (packet : Packet6) (code : Nat)
+  | noRoute (packet : Packet6)
+  | invalidSource (packet : Packet6)
+  | listen (group : Ip6)
+  | join (group : Ip6)
+  | leave (group : Ip6)
+  | assigned (address : Ip6)
+  | preferred (address : Ip6)
+  | deprecated (address : Ip6)
+  | invalidated (address : Ip6)
+  | duplicate (address : Ip6)
+  | ipv6Disabled
+  | parameters (hopLimit mtu reachable retrans : Nat)
+  | configurationFlags (managed other : Bool)
+  | noRouters
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 sections 5 and 6.3.2 and RFC 4862 section 5.2 state.
+Solicitation timestamps are separate from the cache so eviction or failed
+resolution cannot bypass the per-neighbor rate limit. -/
+structure State where
+  config : Config
+  now : Nat := 0
+  ipv6Enabled : Bool := true
+  arp : List ArpEntry := []
+  arpPending : List Packet4 := []
+  lastArp : List (Bytes × Nat) := []
+  neighbors : List Neighbor := []
+  destinations : List Destination := []
+  prefixes : List Prefix := []
+  routers : List Router := []
+  routerCursor : Nat := 0
+  routerTried : List Ip6 := []
+  addresses : List LocalAddress := []
+  lastNs : List (Ip6 × Nat) := []
+  lastNa : List (Ip6 × Nat) := []
+  linkMtu : Nat := 1500
+  curHopLimit : Nat := 64
+  baseReachableTime : Nat := 30000
+  reachableTime : Nat := 30000
+  randomizeAt : Nat := 7200000
+  retransTimer : Nat := 1000
+  rsSent : Nat := 0
+  rsDue : Nat := 0
+  rsStopped : Bool := false
+  sawRa : Bool := false
+  reportedNoRouters : Bool := false
+  delayed : List Delayed := []
+  announcements : List Announcement := []
+  out : List Output := []
+  deriving DecidableEq, Repr
+
+/-- RFC 2464 section 6 and RFC 4861 section 4.6.1 an outgoing control
+packet carries the interface's link address at transmission time, including
+packets that were queued or delayed across a link-address change. -/
+def currentLinkAddress (s : State) (p : Packet6) : Packet6 :=
+  match p.content with
+  | .data _ => p
+  | .nd m =>
+    let options := m.options.map fun o => match o with
+      | .sourceLinkAddr _ => .sourceLinkAddr s.config.mac.toList
+      | .targetLinkAddr _ => .targetLinkAddr s.config.mac.toList
+      | other => other
+    { p with content := .nd { m with options } }
+
+/-- RFC 826 and RFC 4861 sections 5.2 and 7.2.2 ordered output queue. -/
+def emit (s : State) (o : Output) : State :=
+  let o := match o with
+    | .ipv6 mac packet => .ipv6 mac (currentLinkAddress s packet)
+    | other => other
+  { s with out := s.out ++ [o] }
+
+/-- RFC 4861 section 5.1 lookup the shared neighbor entry. -/
+def neighbor (s : State) (a : Ip6) : Option Neighbor :=
+  s.neighbors.find? (fun n => n.address == a)
+
+/-- RFC 4861 section 5.1 replace a shared entry without duplicate keys. -/
+def putNeighbor (s : State) (n : Neighbor) : State :=
+  { s with neighbors := s.neighbors.filter (fun x => x.address != n.address) ++ [n] }
+
+/-- RFC 4861 section 6.3.5 invalidate every destination using a removed router. -/
+def removeRouter (s : State) (a : Ip6) : State :=
+  { s with routers := s.routers.filter (fun r => r.address != a)
+           destinations := s.destinations.filter (fun d => d.nextHop != a) }
+
+/-- RFC 4861 section 7.3.3 failed neighbors force next-hop determination again. -/
+def removeNeighbor (s : State) (a : Ip6) : State :=
+  { s with neighbors := s.neighbors.filter (fun n => n.address != a)
+           destinations := s.destinations.filter (fun d => d.nextHop != a) }
+
+/-- RFC 4861 sections 7.2.2 and 7.3.3 failed resolution returns an
+Address Unreachable indication for every retained packet before deletion. -/
+def failNeighbor (s : State) (a : Ip6) : State :=
+  let waiting := (neighbor s a).map (·.queue) |>.getD []
+  removeNeighbor (waiting.foldl (fun acc p => emit acc (.addressUnreachable p 3)) s) a
+
+/-- RFC 4861 section 5.3 optional collection preserves active resolution,
+active probes, queued packets, and the independent solicitation cooldown. -/
+def collectNeighbor (s : State) (a : Ip6) : State :=
+  match neighbor s a with
+  | some n =>
+    if n.queue.isEmpty && (n.nud == .stale || n.nud == .reachable) &&
+        n.lastUsed + s.config.idleRetention ≤ s.now then removeNeighbor s a else s
+  | none => s
+
+/-- RFC 4861 section 5.3 optional destination collection preserves entries
+with queued traffic and recently used mappings. -/
+def collectDestination (s : State) (a : Ip6) : State :=
+  let pending := s.neighbors.any fun n => n.queue.any fun p => p.destination == a
+  { s with destinations := s.destinations.filter fun d =>
+      d.address != a || pending || s.now < d.lastUsed + s.config.idleRetention }
+
+/-- RFC 4862 sections 5.4 and 5.5.4 only assigned, still-valid addresses can
+be sources; deprecated addresses remain valid. -/
+def assigned (s : State) (a : Ip6) : Bool := s.addresses.any fun x =>
+  x.address == a && x.status != .tentative && alive s.now x.validUntil
+
+/-- RFC 4862 section 5.5.4 an immediately deprecated assignment is reported
+as such so IP's source selection and destination acceptance remain correct. -/
+def reportAssigned (s : State) (a : LocalAddress) : State :=
+  let s := emit s (.assigned a.address)
+  if a.status == .deprecated then emit s (.deprecated a.address) else s
+
+/-- RFC 4861 section 7.2.2 prefer the prompting packet's assigned source. -/
+def solicitationSource (s : State) (prompt : Ip6) : Option Ip6 :=
+  if assigned s prompt then some prompt
+  else (s.addresses.find? fun a => a.status != .tentative && alive s.now a.validUntil).map (·.address)
+
+/-- RFC 4861 section 7.2.2 retain a small queue and replace the oldest. -/
+def enqueue (capacity : Nat) (q : List Packet6) (p : Packet6) : List Packet6 :=
+  let next := q ++ [p]
+  next.drop (next.length - capacity)
+
+/-- RFC 4861 sections 7.2.2 and 7.3.3 all NS transmissions share this cooldown. -/
+def nsAllowed (s : State) (a : Ip6) : Bool :=
+  match s.lastNs.find? (fun x => x.1 == a) with
+  | none => true
+  | some (_, time) => time + s.retransTimer ≤ s.now
+
+/-- RFC 4861 section 7.3.3 timestamp survives Neighbor Cache deletion. -/
+def markNs (s : State) (a : Ip6) : State :=
+  { s with lastNs := s.lastNs.filter (fun x => x.1 != a) ++ [(a, s.now)] }
+
+/-- RFC 4861 sections 4.3 and 7.2.2 multicast and unicast NS fields,
+including the required source link-layer option. -/
+def nsPacket (s : State) (source target : Ip6) (unicast : Bool) : Packet6 :=
+  { source, destination := if unicast then target else solicitedNode target
+    content := .nd { body := .ns target, options := [.sourceLinkAddr s.config.mac.toList] } }
+
+/-- RFC 4861 sections 7.2.2 and 7.3.3 one due NS, or fixed failure after
+three unanswered attempts and a complete final RetransTimer interval. -/
+def serviceNeighbor (s : State) (a : Ip6) : State :=
+  match neighbor s a with
+  | none => s
+  | some original =>
+    let n := if original.nud == .delay && original.due ≤ s.now then
+      { original with nud := .probe, probes := 0, due := s.now } else original
+    if n.nud == .reachable && n.confirmedAt + s.reachableTime ≤ s.now then
+      putNeighbor s { n with nud := .stale }
+    else if (n.nud == .incomplete || n.nud == .probe) && n.due ≤ s.now then
+      if n.probes ≥ 3 then failNeighbor s a
+      else if !nsAllowed s a then putNeighbor s n
+      else match solicitationSource s n.source with
+      | none => s
+      | some src =>
+        let p := nsPacket s src a (n.nud == .probe)
+        let mac := if n.nud == .probe then n.mac else some (multicastMac p.destination)
+        match mac with
+        | none => s
+        | some m =>
+          let s := emit (markNs s a) (.ipv6 m p)
+          putNeighbor s { n with probes := n.probes + 1, due := s.now + s.retransTimer }
+    else s
+
+/-- RFC 4861 section 6.3.6 prefer routers not in INCOMPLETE. When none are
+probably reachable, select an untried router or the least recently selected
+current router. Selection history survives removal and admission, and lifetime
+refresh does not change selection order. -/
+def selectRouter (s : State) : Option Ip6 :=
+  let known := s.routers.filter fun r =>
+    match neighbor s r.address with
+    | some n => n.nud != .incomplete
+    | none => false
+  if known.isEmpty then
+    let untried := s.routers.find? fun r => !s.routerTried.contains r.address
+    match untried with
+    | some r => some r.address
+    | none => s.routerTried.find? fun a => s.routers.any fun r => r.address == a
+  else (known[s.routerCursor % known.length]?).map (·.address)
+
+/-- RFC 4861 sections 5.1 and 5.2: link-local is permanently on-link;
+absence of a default router does not imply every destination is on-link. -/
+def determineHop (s : State) (destination : Ip6) : Option Ip6 :=
+  if multicast destination || linkLocal destination ||
+      s.prefixes.any (fun p => alive s.now p.expires && matchesPrefix destination p.address p.length)
+  then some destination else selectRouter s
+
+/-- RFC 4861 sections 5.2 and 8.3 use a destination mapping before recomputation. -/
+def currentHop (s : State) (destination : Ip6) : Option Ip6 :=
+  match s.destinations.find? (fun d => d.address == destination) with
+  | some d => some d.nextHop
+  | none => determineHop s destination
+
+/-- RFC 4861 sections 5.2 and 7.3.3 sending to a known next hop triggers
+STALE to DELAY while continuing ordinary traffic throughout NUD. -/
+def sendToHop (s : State) (p : Packet6) (hop : Ip6) : State :=
+  if multicast p.destination then emit s (.ipv6 (multicastMac p.destination) p)
+  else match neighbor s hop with
+  | none =>
+    let isRouter := s.routers.any (fun r => r.address == hop) ||
+      s.destinations.any (fun d => d.nextHop == hop && d.address != hop)
+    let n : Neighbor := { address := hop, source := p.source, due := s.now,
+                          queue := [p], isRouter, lastUsed := s.now }
+    serviceNeighbor (putNeighbor s n) hop
+  | some n =>
+    match n.mac with
+    | none => serviceNeighbor (putNeighbor s { n with queue := enqueue s.config.queueCapacity n.queue p, lastUsed := s.now }) hop
+    | some m =>
+      let n := if n.nud == .stale || (n.nud == .reachable && n.confirmedAt + s.reachableTime ≤ s.now)
+        then { n with nud := .delay, due := s.now + 5000, probes := 0, lastUsed := s.now }
+        else { n with lastUsed := s.now }
+      emit (putNeighbor s n) (.ipv6 m p)
+
+/-- RFC 4861 section 5.2 next-hop determination and cache insertion. -/
+def routePacket (s : State) (p : Packet6) : State :=
+  match currentHop s p.destination with
+  | none => emit s (.noRoute p)
+  | some hop =>
+    let fresh := !(s.destinations.any fun d => d.address == p.destination)
+    let s := { s with
+      destinations :=
+      s.destinations.filter (fun d => d.address != p.destination) ++
+        [{ address := p.destination, nextHop := hop, lastUsed := s.now }],
+      routerCursor := if fresh && hop != p.destination then s.routerCursor + 1 else s.routerCursor }
+    let s := if fresh && hop != p.destination then
+      { s with routerTried := s.routerTried.filter (fun a => a != hop) ++ [hop] } else s
+    sendToHop s p hop
+
+/-- RFC 4862 sections 5.4 and 5.5.4 prohibit tentative and invalid sources,
+while accepting an application's explicitly selected deprecated source. -/
+def send6 (s : State) (p : Packet6) : State :=
+  if !s.ipv6Enabled then s
+  else if !assigned s p.source then emit s (.invalidSource p)
+  else match p.content with
+    | .data _ => routePacket s p
+    | .nd _ => s
+
+/-- RFC 4861 sections 6.3.4, 7.2.3 and 8.3 learn a link address without
+claiming forward reachability; resolving INCOMPLETE also transmits its queue. -/
+def learn (s : State) (address : Ip6) (mac : Mac) (router : Option Bool) : State :=
+  let prior := neighbor s address
+  let n := prior.getD { address, source := unspecified, due := s.now }
+  let changed := n.mac != some mac
+  let n := { n with
+    mac := some mac,
+    isRouter := router.getD n.isRouter,
+    nud := if prior.isNone || changed then .stale else n.nud,
+    queue := [] }
+  let s := putNeighbor s n
+  (prior.map (·.queue) |>.getD []).foldl (fun acc p =>
+    if assigned acc p.source then emit acc (.ipv6 mac p) else acc) s
+
+/-- RFC 4861 section 4.6.1 Ethernet options contain exactly six octets. -/
+def optionMac (bytes : Bytes) : Option Mac :=
+  if bytes.length = 6 then some (Vector.ofFn fun i => bytes.getD i.val 0) else none
+
+/-- RFC 4861 section 9 repeated link-address options have no specified
+precedence; choose one of the actual usable instances, never an invented MAC. -/
+def sourceMac (m : NdMessage) (c : Choices) : Option Mac :=
+  let addresses := m.options.filterMap fun o => match o with
+    | .sourceLinkAddr b => optionMac b
+    | _ => none
+  addresses[(c.sample 7 (addresses.length - 1)).val]?
+
+/-- RFC 4861 sections 7.2.5 and 8.3 target link-address extraction. -/
+def targetMac (m : NdMessage) (c : Choices) : Option Mac :=
+  let addresses := m.options.filterMap fun o => match o with
+    | .targetLinkAddr b => optionMac b
+    | _ => none
+  addresses[(c.sample 8 (addresses.length - 1)).val]?
+
+/-- RFC 4861 sections 7.2.5 and 7.3.3 router demotion is detected on every
+NA, including an otherwise ignored changed-address advertisement. The
+Override-clear branch preserves the neighbor's IsRouter field as section
+7.2.5 requires, while section 7.3.3 still invalidates forwarding state. -/
+def receiveNa (s : State) (m : NdMessage) (router solicited override : Bool)
+    (target : Ip6) (c : Choices) : State :=
+  match neighbor s target with
+  | none => s
+  | some n =>
+    let s := if n.isRouter && !router then removeRouter s target else s
+    let supplied := targetMac m c
+    if n.nud == .incomplete then
+      match supplied with
+      | none => s
+      | some mac =>
+        let n' := { n with
+          mac := some mac, isRouter := router,
+          nud := if solicited then .reachable else .stale,
+          due := s.now + s.reachableTime, confirmedAt := if solicited then s.now else n.confirmedAt,
+          queue := [], probes := 0 }
+        n.queue.foldl (fun acc p =>
+          if assigned acc p.source then emit acc (.ipv6 mac p) else acc) (putNeighbor s n')
+    else
+      let changed := supplied.isSome && supplied != n.mac
+      if !override && changed then
+        if n.nud == .reachable then putNeighbor s { n with nud := .stale } else s
+      else
+        putNeighbor s { n with
+          mac := supplied.or n.mac, isRouter := router,
+          nud := if solicited then .reachable else if changed then .stale else n.nud,
+          due := if solicited then s.now + s.reachableTime else n.due,
+          confirmedAt := if solicited then s.now else n.confirmedAt,
+          probes := if solicited then 0 else n.probes }
+
+/-- RFC 4861 section 7.3.1 upper-layer forward progress confirms only a
+resolved neighbor; INCOMPLETE is explicitly unaffected. -/
+def confirm (s : State) (nextHop : Ip6) : State :=
+  match neighbor s nextHop with
+  | some n => if n.nud == .incomplete then s else
+      putNeighbor s { n with
+        nud := .reachable, due := s.now + s.reachableTime, confirmedAt := s.now, probes := 0 }
+  | none => s
+
+/-- RFC 4861 section 6.3.4 on-link processing is independent of SLAAC,
+including its two-hour protection; L zero conveys no withdrawal. -/
+def onLinkPrefix (s : State) (p : PrefixInfo) : State :=
+  if !p.onLink || (p.prefixLength ≥ 10 && linkLocal p.prefixAddr) || p.prefixLength > 128 then s else
+  let rest := s.prefixes.filter fun old =>
+    old.length != p.prefixLength || !matchesPrefix old.address p.prefixAddr p.prefixLength
+  let expires := expiration s.now p.validLifetime
+  { s with prefixes := if alive s.now expires then
+      rest ++ [{ address := maskPrefix p.prefixAddr p.prefixLength,
+                 length := p.prefixLength, expires }]
+    else rest }
+
+/-- RFC 4862 section 5.5.3 and RFC 2464 section 4 combine a 64-bit Ethernet
+interface identifier with an advertised 64-bit prefix. -/
+def makeAddress (s : State) (network : Ip6) : Ip6 := Vector.ofFn fun i =>
+  if i.val < 8 then network[i] else s.config.interfaceId[i.val - 8]'(by have := i.isLt; omega)
+
+/-- RFC 4862 sections 5.4.2 and 5.5.3 start listening immediately, and
+delay only membership reporting and the first DAD NS. -/
+def installAddress (s : State) (a : LocalAddress) (c : Choices) (multicastRa : Bool) : State :=
+  if s.addresses.any (fun old => old.address == a.address) || multicast a.address ||
+      a.address == unspecified || !alive s.now a.validUntil then s else
+  let dad := !a.anycast && s.config.dupAddrDetectTransmits != 0
+  let first := s.addresses.isEmpty
+  let delay := if dad && (first || multicastRa) then (c.sample (16 * addressNumber a.address + 2) 1000).val else 0
+  let a := { a with status := if dad then .tentative else
+                    if alive s.now a.preferredUntil then .preferred else .deprecated,
+                    dadDue := s.now + delay, dadSent := 0, dadReceived := 0, joined := !dad }
+  let group := solicitedNode a.address
+  let listening := s.addresses.any fun old => solicitedNode old.address == group
+  let joined := s.addresses.any fun old => old.joined && solicitedNode old.address == group
+  let s := if listening then s else emit s (.listen group)
+  let s := if !dad && !joined then emit s (.join group) else s
+  let s := { s with addresses := s.addresses ++ [a] }
+  if dad then s else reportAssigned s a
+
+/-- RFC 4862 section 5.5.3 authenticated advertisements bypass the two-hour
+floor only in the short-remaining-lifetime case stated by the RFC. -/
+def updatedValid (now : Nat) (old : Expiry) (new : Lifetime) (authenticated : Bool) : Expiry :=
+  match new with
+  | .infinity => none
+  | .seconds seconds =>
+    let advertised := seconds * 1000
+    match remaining now old with
+    | none => if advertised > 7200000 then some (now + advertised) else some (now + 7200000)
+    | some rem =>
+      if advertised > 7200000 || advertised > rem then some (now + advertised)
+      else if rem ≤ 7200000 then if authenticated then some (now + advertised) else old
+      else some (now + 7200000)
+
+/-- RFC 4862 section 5.5.3 SLAAC updates preferred lifetime even when the
+valid lifetime is protected. Manual and DHCP addresses are never overwritten. -/
+def autonomousPrefix (s : State) (p : PrefixInfo) (authenticated multicastRa : Bool)
+    (c : Choices) : State :=
+  if !s.config.autoconfigure || !p.autonomous || linkLocal p.prefixAddr ||
+      !lifetimeLe p.preferredLifetime p.validLifetime || p.prefixLength != 64 then s else
+  let old := s.addresses.find? fun a => a.autoconfigured && a.prefixLength == p.prefixLength &&
+    matchesPrefix a.address p.prefixAddr p.prefixLength
+  match old with
+  | none =>
+    installAddress s {
+      address := makeAddress s p.prefixAddr, autoconfigured := true,
+      prefixLength := p.prefixLength, validUntil := expiration s.now p.validLifetime,
+      preferredUntil := expiration s.now p.preferredLifetime } c multicastRa
+  | some a =>
+    let validUntil := updatedValid s.now a.validUntil p.validLifetime authenticated
+    let preferredUntil := expiration s.now p.preferredLifetime
+    let a' := { a with
+      validUntil, preferredUntil,
+      status := if a.status == .tentative then .tentative
+        else if alive s.now preferredUntil then .preferred else .deprecated }
+    let s := { s with addresses := s.addresses.map fun x => if x.address == a.address then a' else x }
+    if a.status != .deprecated && a'.status == .deprecated then emit s (.deprecated a.address)
+    else if a.status == .deprecated && a'.status == .preferred then emit s (.preferred a.address) else s
+
+/-- RFC 4861 section 6.3.4 valid options are processed independently and
+unrecognized, malformed and irrelevant options have no effect. -/
+def raOption (s : State) (o : NdOption) (authenticated multicastRa : Bool) (c : Choices) : State :=
+  match o with
+  | .prefixInfo p => autonomousPrefix (onLinkPrefix s p) p authenticated multicastRa c
+  | .mtu mtu => if 1280 ≤ mtu && mtu ≤ s.config.manualMtu.getD 1500 then { s with linkMtu := mtu } else s
+  | _ => s
+
+/-- RFC 4861 sections 6.3.4 and 6.3.7 RA union semantics, positive values
+authoritative, unspecified values preserved, and stop only after an RS was sent. -/
+def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
+    (managed other : Bool) (lifetime : Nat) (reachable retrans : Option Nat)
+    (authenticated : Bool) (c : Choices) : State :=
+  let existing := s.routers.any fun r => r.address == ip.src
+  let capacity := s.config.routerCapacity.getD (s.routers.length + 1)
+  let victim := (c.sample 9 s.routers.length).val
+  let s := if lifetime > 0 && !existing && s.routers.length ≥ capacity && victim > 0 then
+    match s.routers[victim - 1]? with
+    | some r => removeRouter s r.address
+    | none => s
+    else s
+  let admit := existing || s.routers.length < capacity
+  let s := if lifetime = 0 then removeRouter s ip.src else if existing then
+    { s with routers := s.routers.map fun r => if r.address == ip.src then
+      { r with expires := s.now + 1000 * lifetime } else r }
+    else if admit then
+    { s with routers := s.routers ++ [{ address := ip.src, expires := s.now + 1000 * lifetime }] }
+    else s
+  let base := match reachable with
+    | some n => if n = 0 then s.baseReachableTime else n
+    | none => s.baseReachableTime
+  let changed := base != s.baseReachableTime
+  let s := { s with
+    curHopLimit := match hop with
+      | some n => if n = 0 then s.curHopLimit else n
+      | none => s.curHopLimit,
+    baseReachableTime := base,
+    reachableTime := if changed then reachableSample c base else s.reachableTime,
+    randomizeAt := if changed then s.now + 7200000 else s.randomizeAt,
+    retransTimer := match retrans with
+      | some n => if n = 0 then s.retransTimer else n
+      | none => s.retransTimer,
+    sawRa := true,
+    rsStopped := s.rsStopped || (s.rsSent > 0 && lifetime > 0) }
+  let s := match sourceMac m c with
+    | some mac => learn s ip.src mac (some true)
+    | none => match neighbor s ip.src with
+      | some n => putNeighbor s { n with isRouter := true }
+      | none => s
+  let s := m.options.foldl (fun acc o => raOption acc o authenticated (multicast ip.dst) c) s
+  emit (emit s (.configurationFlags managed other))
+    (.parameters s.curHopLimit s.linkMtu s.reachableTime s.retransTimer)
+
+/-- RFC 4862 sections 5.4.5 and 5.5.4 remove an address, leaving a shared
+solicited-node membership only when the last address using it disappears. -/
+def removeAddress (s : State) (a : Ip6) : State :=
+  let group := solicitedNode a
+  let wasJoined := s.addresses.any fun old => old.address == a && old.joined
+  let addresses := (s.addresses.filter (fun old => old.address != a)).map fun old =>
+    if wasJoined && solicitedNode old.address == group then { old with joined := true } else old
+  let shared := addresses.any fun old => solicitedNode old.address == group
+  let s := { s with
+    addresses,
+    neighbors := s.neighbors.map (fun n => { n with queue := n.queue.filter (fun p => p.source != a) }),
+    delayed := s.delayed.filter (fun d => d.packet.source != a) }
+  if shared then s else emit s (.leave group)
+
+/-- RFC 4862 section 5.4.5 DAD failure is logged and prevents assignment;
+hardware-derived duplicate link-local identifiers disable IPv6 only. -/
+def duplicateAddress (s : State) (a : Ip6) : State :=
+  let derived := s.addresses.any fun old => old.address == a && old.hardwareDerived
+  let s := emit (removeAddress s a) (.duplicate a)
+  if linkLocal a && derived then
+    emit { s with
+      ipv6Enabled := false, delayed := [], announcements := [],
+      neighbors := s.neighbors.map (fun n => { n with queue := [] }) } .ipv6Disabled
+  else s
+
+/-- RFC 4862 section 5.4.3 DAD NS collision tests use observed counts and
+the interface's fixed multicast loopback semantics, including before first NS. -/
+def dadSolicitation (s : State) (a : LocalAddress) (source : Ip6) : State :=
+  if source != unspecified then s else
+  let received := a.dadReceived + 1
+  let expected := if s.config.multicastLoopback then a.dadSent else 0
+  if a.dadSent = 0 || received > expected then duplicateAddress s a.address else
+  { s with addresses := s.addresses.map fun old =>
+      if old.address == a.address then { old with dadReceived := received } else old }
+
+/-- RFC 4861 sections 7.2.3, 7.2.4 and 7.2.7 NS learning and NA response,
+including a queued control packet when the solicitor has no known MAC. -/
+def receiveNs (s : State) (ip : IpFields) (m : NdMessage) (target : Ip6) (c : Choices) : State :=
+  match s.addresses.find? (fun a => a.address == target && alive s.now a.validUntil) with
+  | none => s
+  | some a =>
+    if a.status == .tentative then dadSolicitation s a ip.src else
+    let s := if ip.src == unspecified then s else
+      match sourceMac m c with
+      | some mac => learn s ip.src mac none
+      | none => s
+    let p : Packet6 :=
+      { source := target, destination := if ip.src == unspecified then allNodes else ip.src
+        content := .nd { body := .na false (ip.src != unspecified) (!a.anycast) target,
+                         options := [.targetLinkAddr s.config.mac.toList] } }
+    if a.anycast then
+      { s with delayed := s.delayed ++ [{ due := s.now + (c.sample (16 * addressNumber target + 3) 1000).val, packet := p }] }
+    else sendToHop s p p.destination
+
+/-- RFC 4861 sections 8.1 and 8.3 derive the redirect sender check from
+current routing state, even if the destination was not previously cached. -/
+def receiveRedirect (s : State) (ip : IpFields) (m : NdMessage) (target destination : Ip6)
+    (c : Choices) : State :=
+  if currentHop s destination != some ip.src || multicast destination ||
+      (!linkLocal target && target != destination) then s else
+  let s := { s with destinations := s.destinations.filter (fun d => d.address != destination) ++
+    [{ address := destination, nextHop := target, lastUsed := s.now }] }
+  match targetMac m c with
+  | none =>
+    if target == destination then s else
+    match neighbor s target with
+    | some n => putNeighbor s { n with isRouter := true }
+    | none => s
+  | some mac => learn s target mac (if target != destination then some true else none)
+
+/-- RFC 4861 sections 6 through 8 and RFC 4862 section 5.4: a host ignores
+RS, never responds to a tentative target, and drops every packet whose IP
+destination is tentative, including an otherwise valid NS or NA. -/
+def receiveNd (s : State) (ip : IpFields) (m : NdMessage) (authenticated : Bool) (c : Choices) : State :=
+  if !s.ipv6Enabled || s.addresses.any (fun a => a.address == ip.dst && a.status == .tentative)
+  then s else
+  match m.body with
+  | .rs => s
+  | .ra hop managed other lifetime reachable retrans =>
+    receiveRa s ip m hop managed other lifetime reachable retrans authenticated c
+  | .ns target => receiveNs s ip m target c
+  | .na router solicited override target =>
+    match s.addresses.find? (fun a => a.address == target) with
+    | some a => if a.status == .tentative then duplicateAddress s target else s
+    | none => receiveNa s m router solicited override target c
+  | .redirect target destination => receiveRedirect s ip m target destination c
+
+/-- RFC 4862 section 5.4.2 DAD NS has unspecified source and no SLLA. -/
+def dadPacket (target : Ip6) : Packet6 :=
+  { source := unspecified, destination := solicitedNode target,
+    content := .nd { body := .ns target, options := [] } }
+
+/-- RFC 4862 sections 5.4.2 and 5.4: join after the selected delay, send
+the configured number of NS, and wait the full final RetransTimer interval. -/
+def serviceDad (s : State) (address : Ip6) : State :=
+  match s.addresses.find? (fun a => a.address == address) with
+  | none => s
+  | some a =>
+    if a.status != .tentative || a.dadDue > s.now then s else
+    if a.dadSent ≥ s.config.dupAddrDetectTransmits then
+      let a' := { a with status := if alive s.now a.preferredUntil then .preferred else .deprecated }
+      reportAssigned { s with addresses := s.addresses.map fun x => if x.address == address then a' else x } a'
+    else if !nsAllowed s address then s else
+      let shared := s.addresses.any fun x => x.joined && solicitedNode x.address == solicitedNode address
+      let s := if !a.joined && !shared then emit s (.join (solicitedNode address)) else s
+      let a' := { a with joined := true, dadSent := a.dadSent + 1, dadDue := s.now + s.retransTimer }
+      let s := { s with addresses := s.addresses.map fun x => if x.address == address then a' else x }
+      emit (markNs s address) (.ipv6 (multicastMac (solicitedNode address)) (dadPacket address))
+
+/-- RFC 4861 section 6.3.7 initial bounded delay, three RS at four-second
+intervals, and a no-router conclusion one second after the final solicitation. -/
+def serviceRs (s : State) : State :=
+  if s.rsStopped || s.rsDue > s.now then s else
+  if s.rsSent ≥ s.config.rsLimit then
+    if !s.sawRa && !s.reportedNoRouters then emit { s with reportedNoRouters := true } .noRouters else s
+  else
+    let source := (solicitationSource s unspecified).getD unspecified
+    let options := if source == unspecified then [] else [.sourceLinkAddr s.config.mac.toList]
+    let p : Packet6 := { source, destination := allRouters, content := .nd { body := .rs, options } }
+    emit { s with rsSent := s.rsSent + 1, rsDue := s.now + (if s.rsSent + 1 = s.config.rsLimit then 1000 else 4000) }
+      (.ipv6 (multicastMac allRouters) p)
+
+/-- RFC 4861 section 7.2.6 unsolicited NAs have S and R clear and TLLA.
+The section literally says RetransTimer seconds, although section 6.3.2
+defines the variable in milliseconds. This model conservatively uses that
+literal minimum, converting it to milliseconds for repeated announcements. -/
+def serviceAnnouncement (s : State) (target : Ip6) : State :=
+  match s.announcements.find? (fun a => a.target == target) with
+  | none => s
+  | some a =>
+    let ready := match s.lastNa.find? (fun old => old.1 == target) with
+      | none => true
+      | some (_, last) => last + 1000 * s.retransTimer ≤ s.now
+    if a.due > s.now || a.sent ≥ a.limit || !assigned s target || !ready then s else
+    let p : Packet6 := {
+      source := target, destination := allNodes,
+      content := .nd { body := .na false false a.override target,
+                       options := [.targetLinkAddr s.config.mac.toList] } }
+    let a' := { a with sent := a.sent + 1, due := s.now + 1000 * s.retransTimer }
+    emit { s with
+      announcements := s.announcements.map (fun x => if x.target == target then a' else x),
+      lastNa := s.lastNa.filter (fun old => old.1 != target) ++ [(target, s.now)] }
+      (.ipv6 (multicastMac allNodes) p)
+
+/-- RFC 1122 section 2.3.2.1 per-destination ARP flood prevention at one
+request per second, independent of cache invalidation. -/
+def arpAllowed (s : State) (a : Bytes) : Bool :=
+  match s.lastArp.find? (fun x => x.1 == a) with
+  | none => true
+  | some (_, time) => time + s.config.arpRequestInterval ≤ s.now
+
+/-- RFC 1122 section 2.3.2.1 the flood limit covers broadcasts and unicast
+polls together, and its history survives translation-table invalidation. -/
+def markArp (s : State) (a : Bytes) : State :=
+  { s with lastArp := s.lastArp.filter (fun x => x.1 != a) ++ [(a, s.now)] }
+
+/-- RFC 1122 section 2.3.2.1 timeout expires an entry even when it is in
+use. Polling retains it until the configured unanswered polls fail;
+advice-only retains it until a delivery-failure event or a replacement. -/
+def arpEntryUsable (s : State) (entry : ArpEntry) : Bool :=
+  match s.config.arpAging with
+  | .timeout => s.now < entry.expires
+  | .poll _ | .advice => true
+
+/-- RFC 1122 section 2.3.2.1 unicast validation polls. A failed sequence
+waits a complete poll interval after the last unanswered request before
+deleting the entry. An accepted ARP sender refresh resets the sequence. -/
+def validateArpEntry (s : State) (address : Bytes) : State :=
+  match s.config.arpAging, s.arp.find? (fun e => e.spa == address) with
+  | .timeout, some entry =>
+    if entry.expires ≤ s.now then
+      { s with arp := s.arp.filter (fun e => e.spa != address) }
+    else s
+  | .poll attempts, some entry =>
+    if entry.expires > s.now then s
+    else if entry.polls ≥ attempts then
+      { s with arp := s.arp.filter (fun e => e.spa != address) }
+    else if !arpAllowed s address then s
+    else match s.config.ipv4.head? with
+      | none => { s with arp := s.arp.filter (fun e => e.spa != address) }
+      | some source =>
+        let request : ArpPacket := {
+          hrd := 1, pro := 0x0800, op := 1,
+          sha := s.config.mac.toList, spa := source,
+          tha := s.config.arpRequestHardware.toList, tpa := address }
+        let s := { s with arp := s.arp.map fun e => if e.spa == address then
+          { e with polls := e.polls + 1, expires := s.now + s.config.arpPollInterval } else e }
+        emit (markArp s address) (.arp entry.sha request)
+  | _, _ => s
+
+/-- RFC 826 Packet Generation and RFC 1122 section 2.3.2.1 throttled retry. -/
+def serviceArp (s : State) (p : Packet4) : State :=
+  if !arpAllowed s p.destination then s else
+  let request : ArpPacket := {
+    hrd := 1, pro := 0x0800, op := 1,
+    sha := s.config.mac.toList, spa := p.source, tha := s.config.arpRequestHardware.toList,
+    tpa := p.destination }
+  emit (markArp s p.destination)
+    (.arp (List.replicate 6 255) request)
+
+/-- RFC 1122 section 2.3.2.2 sends immediately if resolved and otherwise
+retains the latest packet for each destination. IP supplies the IPv4 next hop. -/
+def send4 (s : State) (p : Packet4) : State :=
+  if !s.config.ipv4.contains p.source || p.destination.length != 4 then s else
+  match s.arp.find? (fun e => e.spa == p.destination && arpEntryUsable s e) with
+  | some entry => emit s (.ipv4 entry.sha p)
+  | none =>
+    let waiting := s.arpPending.filter (fun old => old.destination == p.destination) ++ [p]
+    let kept := waiting.drop (waiting.length - s.config.arpQueueCapacity)
+    serviceArp { s with arpPending :=
+      s.arpPending.filter (fun old => old.destination != p.destination) ++ kept } p
+
+/-- RFC 826 Packet Reception: hardware and protocol checks, merge existing
+sender before testing target or opcode, add new sender only when target is
+local, then reply to REQUEST. Optional length checks are both enabled.
+RFC 1122 section 2.3.2.1 resets the sender's timeout on refresh. -/
+def receiveArp (s : State) (p : ArpPacket) : State :=
+  if p.hrd != 1 || p.pro != 0x0800 || p.sha.length != 6 || p.tha.length != 6 ||
+      p.spa.length != 4 || p.tpa.length != 4 then s else
+  let merge := s.arp.any fun e => e.spa == p.spa
+  let targeted := s.config.ipv4.contains p.tpa
+  let s := if merge || targeted then
+    { s with arp := s.arp.filter (fun e => e.spa != p.spa) ++
+      [{ spa := p.spa, sha := p.sha, expires := s.now + s.config.arpTimeout }] }
+    else s
+  let waiting := if merge || targeted then s.arpPending.filter (fun q => q.destination == p.spa) else []
+  let s := if merge || targeted then { s with arpPending := s.arpPending.filter (fun q => q.destination != p.spa) } else s
+  let s := waiting.foldl (fun acc q => emit acc (.ipv4 p.sha q)) s
+  if !targeted || p.op != 1 then s else
+  emit s (.arp p.sha { p with op := 2, sha := s.config.mac.toList, spa := p.tpa, tha := p.sha, tpa := p.spa })
+
+/-- RFC 4862 section 5.5.4 lifetime expiry operates during DAD too;
+preferred expiry deprecates assigned addresses but never assigns a tentative one. -/
+def expireAddress (s : State) (address : Ip6) : State :=
+  match s.addresses.find? (fun a => a.address == address) with
+  | none => s
+  | some a =>
+    if !alive s.now a.validUntil then emit (removeAddress s address) (.invalidated address)
+    else if a.status == .preferred && !alive s.now a.preferredUntil then
+      emit { s with addresses := s.addresses.map fun x =>
+        if x.address == address then { x with status := .deprecated } else x } (.deprecated address)
+    else s
+
+/-- RFC 4861 sections 5.3 and 6.3.5 and RFC 1122 section 2.3.2.1 timer
+expiration. Prefix expiry does not destroy destination mappings; router
+expiry always forces their next-hop determination again. -/
+def expireCaches (s : State) : State :=
+  let s := s.arp.foldl (fun acc e => validateArpEntry acc e.spa) s
+  let s := { s with prefixes := s.prefixes.filter (fun p => alive s.now p.expires) }
+  let expired := s.routers.filter fun r => r.expires ≤ s.now
+  expired.foldl (fun acc r => removeRouter acc r.address) s
+
+/-- RFC 4861 sections 6.3.2, 6.3.7, 7.2 and 7.3 and RFC 4862 section 5.4
+one elapsed millisecond runs every due timer, with no fairness escape hatch. -/
+def tick (s : State) (c : Choices) : State :=
+  let s := expireCaches { s with now := s.now + 1 }
+  let s := s.arpPending.foldl serviceArp s
+  if !s.ipv6Enabled then s else
+  let s := if s.randomizeAt ≤ s.now then
+    { s with reachableTime := reachableSample c s.baseReachableTime, randomizeAt := s.now + 7200000 }
+    else s
+  let s := s.addresses.foldl (fun acc a => expireAddress acc a.address) s
+  let s := s.addresses.foldl (fun acc a => serviceDad acc a.address) s
+  let s := s.neighbors.foldl (fun acc n => serviceNeighbor acc n.address) s
+  let s := serviceRs s
+  let due := s.delayed.filter fun d => d.due ≤ s.now
+  let s := { s with delayed := s.delayed.filter (fun d => d.due > s.now) }
+  let s := due.foldl (fun acc d =>
+    if assigned acc d.packet.source then sendToHop acc d.packet d.packet.destination else acc) s
+  s.announcements.foldl (fun acc a => serviceAnnouncement acc a.target) s
+
+/-- RFC 4862 section 5.3 link-local formation from the interface identifier. -/
+def linkLocalAddress (s : State) : Ip6 :=
+  makeAddress s (Vector.ofFn fun i => if i.val = 0 then 254 else if i.val = 1 then 128 else 0)
+
+/-- RFC 4861 sections 6.3.2, 6.3.3 and 6.3.7, RFC 4862 sections 5.3 and
+5.4 initial values and immediate all-nodes listening. -/
+def initial (config : Config) (c : Choices) : State :=
+  let s : State := {
+    config, curHopLimit := config.defaultHopLimit,
+    reachableTime := reachableSample c 30000, rsDue := (c.sample 1 1000).val,
+    linkMtu := config.manualMtu.getD 1500,
+    out := [.listen allNodes, .join allNodes] }
+  installAddress s {
+    address := linkLocalAddress s, autoconfigured := true,
+    hardwareDerived := config.hardwareDerivedId, prefixLength := 64 } c false
+
+/-- RFC 4861 sections 5 through 8 external events. Address installation
+covers manual and DHCP addresses as well as SLAAC; there is no bypass of DAD. -/
+inductive Action where
+  | tick
+  | send4 (packet : Packet4)
+  | arp (packet : ArpPacket)
+  | send6 (packet : Packet6)
+  | nd (ip : IpFields) (message : NdMessage) (authenticated : Bool)
+  | install (address : LocalAddress)
+  | withdraw (address : Ip6)
+  /-- RFC 4861 section 7.3.1 trusted evidence of recent successful delivery
+  through this actual first hop, rather than an ACK reinterpreted using a
+  destination mapping which might since have changed. -/
+  | progress (nextHop : Ip6)
+  | linkFailure (neighbor : Ip6)
+  | collectNeighbor (neighbor : Ip6)
+  | collectDestination (destination : Ip6)
+  | arpFailure (destination : Bytes)
+  | reinitialize
+  | linkAddressChanged (mac : Mac)
+  | drain
+  deriving DecidableEq, Repr
+
+/-- RFC 4861 section 7.2.6 a genuine link-address change permits zero through
+three unsolicited advertisements per assigned address. Independent timestamps
+prevent a later link-address change from defeating the announcement rate limit. -/
+def linkAddressChanged (s : State) (mac : Mac) (c : Choices) : State :=
+  if s.config.mac == mac || mac[0].toNat % 2 != 0 then s else
+  let config := { s.config with mac }
+  let announcements := (s.addresses.filter (fun a => assigned s a.address)).map fun a =>
+    { target := a.address, override := (c.sample (16 * addressNumber a.address + 4) 1).val == 1,
+      limit := (c.sample (16 * addressNumber a.address + 5) 3).val,
+      due := s.now + (c.sample (16 * addressNumber a.address + 6) 1000).val : Announcement }
+  { s with config, announcements }
+
+/-- RFC 4861 sections 6.3.7 and 7.2.1 reinitialization restarts discovery and
+membership. RFC 4862 sections 5.4 and 5.7 retained addresses retain absolute
+lifetimes and undergo DAD again before assignment on the reinitialized link. -/
+def reinitialize (s : State) (c : Choices) : State :=
+  let retained := s.addresses.filter fun a => alive s.now a.validUntil
+  let s := s.neighbors.foldl (fun acc n => failNeighbor acc n.address) s
+  let s := s.addresses.foldl (fun acc a => emit acc (.invalidated a.address)) s
+  let s := { s with
+    ipv6Enabled := true, rsSent := 0, rsStopped := false, sawRa := false,
+    reportedNoRouters := false, rsDue := s.now + (c.sample 1 1000).val,
+    addresses := [], neighbors := [], destinations := [], prefixes := [], routers := [],
+    routerCursor := 0, routerTried := [],
+    arp := [], arpPending := [], delayed := [], announcements := [] }
+  let s := emit (emit s (.listen allNodes)) (.join allNodes)
+  let s := retained.foldl (fun acc a => installAddress acc a c false) s
+  installAddress s {
+    address := linkLocalAddress s, autoconfigured := true,
+    hardwareDerived := s.config.hardwareDerivedId, prefixLength := 64 } c false
+
+/-- RFC 4861 sections 5 through 8 and RFC 4862 section 5 total runnable
+transition function. Drain removes exactly the oldest output. -/
+def step (s : State) (a : Action) (c : Choices) : Option Output × State :=
+  match a with
+  | .tick => (none, tick s c)
+  | .send4 p => (none, send4 s p)
+  | .arp p => (none, receiveArp s p)
+  | .send6 p => (none, send6 s p)
+  | .nd ip m authenticated => (none, receiveNd s ip m authenticated c)
+  | .install address => (none, if s.ipv6Enabled then
+      installAddress s { address with hardwareDerived := false, autoconfigured := false } c false else s)
+  | .withdraw address => (none, if s.addresses.any (fun a => a.address == address) then
+      emit (removeAddress s address) (.invalidated address) else s)
+  | .progress destination => (none, if s.ipv6Enabled then confirm s destination else s)
+  | .linkFailure address => (none, failNeighbor s address)
+  | .collectNeighbor address => (none, collectNeighbor s address)
+  | .collectDestination address => (none, collectDestination s address)
+  | .arpFailure destination => (none, { s with arp := s.arp.filter (fun e => e.spa != destination) })
+  | .reinitialize => (none, reinitialize s c)
+  | .linkAddressChanged mac => (none, linkAddressChanged s mac c)
+  | .drain => match s.out with
+    | [] => (none, s)
+    | output :: rest => (some output, { s with out := rest })
+
+/-- RFC 4861 host behavior is exactly the computed result for the premise.
+Bounded choices select permitted timing, repeated link-address options,
+router retention and optional announcements; mandatory effects remain fixed. -/
+def Transition (s : State) (a : Action) (output : Option Output) (s' : State) : Prop :=
+  ∃ c : Choices, step s a c = (output, s')
+
+/-- RFC 1122 section 2.3.2.1 and RFC 4861 sections 6.3 and 7.2.2 valid
+initial states enforce positive timers and queue sizes; conformance runs start
+here, rather than from arbitrary records with disabled requirements. -/
+def Initial (s : State) : Prop :=
+  ∃ config c, config.Valid ∧ s = initial config c
+
+/-- RFC 4861 sections 5 through 8 finite executions of the transition relation. -/
+inductive Run : State → List Action → List (Option Output) → State → Prop where
+  | nil (s : State) : Run s [] [] s
+  | cons {s s' s'' : State} {a : Action} {as : List Action}
+      {o : Option Output} {os : List (Option Output)} :
+      Transition s a o s' → Run s' as os s'' → Run s (a :: as) (o :: os) s''
+
+end LinkEngineSpec
