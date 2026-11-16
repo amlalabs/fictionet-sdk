@@ -8,6 +8,7 @@ members = [
     "fictionet",
     "smoltcp",
     "engines",
+    "engines/udp",
 ]
 resolver = "3"
 
