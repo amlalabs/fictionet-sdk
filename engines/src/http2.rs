@@ -1,4 +1,4 @@
-//! HTTP/2 streams after frame syntax, field compression and settings exchange.
+//! HTTP/2 connections after frame syntax and field compression.
 //! Buffers contain DATA payloads. Padding consumes wire credit but is discarded.
 //! The table includes one spare row for a refused stream's unsent reset.
 
@@ -9,6 +9,79 @@ use fictionet_protocols::http2::ErrorCode;
 
 const WINDOW: u32 = 65_535;
 const MAX_WINDOW: u32 = 0x7fff_ffff;
+const MIN_FRAME: u32 = 16_384;
+const MAX_FRAME: u32 = 0xff_ffff;
+
+/// One entry of a SETTINGS frame (RFC 9113 section 6.5.2), with its value
+/// as sent. Unknown entries are carried and ignored.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Setting {
+    HeaderTableSize(u32),
+    EnablePush(u32),
+    MaxConcurrentStreams(u32),
+    InitialWindowSize(u32),
+    MaxFrameSize(u32),
+    MaxHeaderListSize(u32),
+    Unknown { id: u16, value: u32 },
+}
+
+/// The values one endpoint has set (RFC 9113 section 6.5.2). `None` is the
+/// initial unlimited value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Settings {
+    pub header_table_size: u32,
+    pub enable_push: bool,
+    pub max_concurrent_streams: Option<u32>,
+    pub initial_window_size: u32,
+    pub max_frame_size: u32,
+    pub max_header_list_size: Option<u32>,
+}
+
+impl Settings {
+    /// The initial values every endpoint starts from.
+    pub const DEFAULT: Self = Self {
+        header_table_size: 4_096,
+        enable_push: true,
+        max_concurrent_streams: None,
+        initial_window_size: WINDOW,
+        max_frame_size: MIN_FRAME,
+        max_header_list_size: None,
+    };
+
+    /// Whether every value is one RFC 9113 section 6.5.2 allows.
+    pub fn valid(&self) -> bool {
+        self.initial_window_size <= MAX_WINDOW
+            && self.max_frame_size >= MIN_FRAME
+            && self.max_frame_size <= MAX_FRAME
+    }
+
+    /// The entries a SETTINGS frame carries for these values. A server
+    /// leaves out ENABLE_PUSH, which it may only set to zero.
+    fn entries(&self, role: Role) -> Vec<Setting> {
+        let mut entries = Vec::new();
+        entries.push(Setting::HeaderTableSize(self.header_table_size));
+        if role == Role::Client {
+            entries.push(Setting::EnablePush(u32::from(self.enable_push)));
+        }
+        if let Some(limit) = self.max_concurrent_streams {
+            entries.push(Setting::MaxConcurrentStreams(limit));
+        }
+        entries.push(Setting::InitialWindowSize(self.initial_window_size));
+        entries.push(Setting::MaxFrameSize(self.max_frame_size));
+        if let Some(size) = self.max_header_list_size {
+            entries.push(Setting::MaxHeaderListSize(size));
+        }
+        entries
+    }
+}
+
+/// Whether one more stream fits under a concurrency limit.
+fn under(count: u32, limit: Option<u32>) -> bool {
+    match limit {
+        Some(limit) => count < limit,
+        None => true,
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -63,26 +136,34 @@ pub enum Message {
     PingAck {
         data: [u8; 8],
     },
+    /// On stream zero. Values the sender sets, applied in order.
+    Settings(Vec<Setting>),
+    /// On stream zero. Acknowledges the oldest unacknowledged SETTINGS.
+    SettingsAck,
 }
 
 /// Frames that only stream zero may carry.
 fn connection_only(message: &Message) -> bool {
     matches!(
         message,
-        Message::Goaway { .. } | Message::Ping { .. } | Message::PingAck { .. }
+        Message::Goaway { .. }
+            | Message::Ping { .. }
+            | Message::PingAck { .. }
+            | Message::Settings(_)
+            | Message::SettingsAck
     )
 }
 
 pub enum Input {
-    PeerLimit(u32),
-    InitialWindow(u32),
     Frame { stream: u32, message: Message },
 }
 
 /// Commands for dead names are consumed without effect. Open and Promise
 /// allocate names; if admission is unavailable they leave the table unchanged.
 pub enum Command {
-    LocalLimit(u32),
+    /// Sends these values (RFC 9113 section 6.5.3). They take effect when the
+    /// peer acknowledges them. Values that break section 6.5.2 are refused.
+    Settings(Settings),
     Open {
         end_stream: bool,
     },
@@ -166,6 +247,12 @@ pub enum Event {
     /// The peer answered a PING this endpoint sent with this data.
     PingAck {
         data: [u8; 8],
+    },
+    /// The values in effect changed: the peer's after its SETTINGS, ours
+    /// after the peer acknowledged them.
+    Settings {
+        local: Settings,
+        peer: Settings,
     },
     Error(ErrorCode),
 }
@@ -321,19 +408,30 @@ fn initial_window(window: i64, old: u32, new: u32) -> Result<i64, ErrorCode> {
     }
 }
 
-fn received(window: u32, bytes: usize, padding: u16) -> Result<u32, ErrorCode> {
+fn received(window: i64, bytes: usize, padding: u16) -> Result<i64, ErrorCode> {
     if padding > 256 {
         return Err(ErrorCode::FrameSizeError);
     }
-    if bytes > window as usize {
-        return Err(ErrorCode::FlowControlError);
+    let size = match i64::try_from(bytes) {
+        Ok(n) => n.saturating_add(i64::from(padding)),
+        Err(_) => return Err(ErrorCode::FlowControlError),
+    };
+    if size == 0 {
+        Ok(window)
+    } else if size > window {
+        Err(ErrorCode::FlowControlError)
+    } else {
+        Ok(window.saturating_sub(size))
     }
-    match window
-        .saturating_sub(bytes as u32)
-        .checked_sub(padding as u32)
-    {
-        Some(next) => Ok(next),
-        None => Err(ErrorCode::FlowControlError),
+}
+
+/// The WINDOW_UPDATE increment that brings `window` back to `room`.
+fn replenish(room: i64, window: i64) -> u32 {
+    let more = room.saturating_sub(window);
+    if more <= 0 {
+        0
+    } else {
+        u32::try_from(more).unwrap_or(MAX_WINDOW)
     }
 }
 
@@ -401,7 +499,7 @@ struct Slot {
     write_credit: u32,
     read_credit: usize,
     send_window: i64,
-    recv_window: u32,
+    recv_window: i64,
 }
 
 impl Slot {
@@ -425,7 +523,7 @@ impl Slot {
         write_credit: 0,
         read_credit: 0,
         send_window: 0,
-        recv_window: WINDOW,
+        recv_window: WINDOW as i64,
     };
 }
 
@@ -506,13 +604,17 @@ pub struct Http2<const N: usize> {
     tx: Vec<Vec<u8>>,
     local_high: u32,
     remote_high: u32,
-    peer_limit: u32,
-    local_limit: u32,
+    peer: Settings,
+    local: Settings,
+    sent: Vec<Settings>,
+    settings_written: usize,
+    settings_acked: usize,
+    acks_out: u32,
+    settings_event: bool,
     timeout: u64,
-    initial_send: u32,
     send_window: u32,
     reserved: u32,
-    recv_window: u32,
+    recv_window: i64,
     buffered: u32,
     error: Option<ErrorCode>,
     event_error: bool,
@@ -530,7 +632,9 @@ pub struct Http2<const N: usize> {
 }
 
 impl<const N: usize> Http2<N> {
-    pub fn new(role: Role, local_limit: u32, timeout: u64) -> Self {
+    /// `settings` go out first, in the connection preface. Settings that
+    /// break RFC 9113 section 6.5.2 are refused and the initial values stay.
+    pub fn new(role: Role, settings: Settings, timeout: u64) -> Self {
         let mut rx = Vec::new();
         let mut tx = Vec::new();
         let mut i = 0usize;
@@ -546,13 +650,21 @@ impl<const N: usize> Http2<N> {
             tx,
             local_high: 0,
             remote_high: 0,
-            peer_limit: u32::MAX,
-            local_limit,
+            peer: Settings::DEFAULT,
+            local: Settings::DEFAULT,
+            sent: alloc::vec![if settings.valid() {
+                settings
+            } else {
+                Settings::DEFAULT
+            }],
+            settings_written: 0,
+            settings_acked: 0,
+            acks_out: 0,
+            settings_event: false,
             timeout,
-            initial_send: WINDOW,
             send_window: WINDOW,
             reserved: 0,
-            recv_window: WINDOW,
+            recv_window: WINDOW as i64,
             buffered: 0,
             error: None,
             event_error: false,
@@ -759,7 +871,10 @@ impl<const N: usize> Http2<N> {
 
     fn open(&mut self, end_stream: bool, parent: u32) -> bool {
         let (vacant, free) = self.vacancy();
-        if free <= 1 || (parent == 0 && self.active_streams(true) >= self.peer_limit) {
+        if free <= 1
+            || (parent == 0 && !under(self.active_streams(true), self.peer.max_concurrent_streams))
+            || (parent != 0 && !self.peer.enable_push)
+        {
             return false;
         }
         let Some(i) = vacant else {
@@ -805,7 +920,8 @@ impl<const N: usize> Http2<N> {
                 opened: true,
                 headers_out: if parent == 0 { Some(end_stream) } else { None },
                 promise_out: parent != 0,
-                send_window: i64::from(self.initial_send),
+                send_window: i64::from(self.peer.initial_window_size),
+                recv_window: i64::from(self.local.initial_window_size),
                 ..Slot::EMPTY
             }
             .on(RowSignal::Initialize {
@@ -836,7 +952,12 @@ impl<const N: usize> Http2<N> {
             let Some(i) = vacant else {
                 return;
             };
-            if free <= 1 || self.active_streams(false) >= self.local_limit {
+            if free <= 1
+                || !under(
+                    self.active_streams(false),
+                    self.local.max_concurrent_streams,
+                )
+            {
                 self.refuse(i, id);
                 return;
             }
@@ -849,7 +970,8 @@ impl<const N: usize> Http2<N> {
                     request: true,
                     deadline: now.0.saturating_add(self.timeout),
                     end_in: flag,
-                    send_window: i64::from(self.initial_send),
+                    send_window: i64::from(self.peer.initial_window_size),
+                    recv_window: i64::from(self.local.initial_window_size),
                     ..Slot::EMPTY
                 }
                 .on(RowSignal::Initialize {
@@ -877,7 +999,11 @@ impl<const N: usize> Http2<N> {
         };
         if let Some(i) = self.find(id) {
             if let Some(mut slot) = self.slots.get(i).copied() {
-                if state == State::ReservedRemote && self.active_streams(false) >= self.local_limit
+                if state == State::ReservedRemote
+                    && !under(
+                        self.active_streams(false),
+                        self.local.max_concurrent_streams,
+                    )
                 {
                     self.release(i);
                     self.refuse(i, id);
@@ -958,29 +1084,6 @@ impl<const N: usize> Http2<N> {
 
     fn peer(&mut self, now: Time, input: Input) {
         match input {
-            Input::PeerLimit(limit) => self.peer_limit = limit,
-            Input::InitialWindow(new) => {
-                if new > MAX_WINDOW {
-                    self.fail(ErrorCode::FlowControlError);
-                    return;
-                }
-                let mut i = 0usize;
-                while i < N && self.error.is_none() {
-                    if let Some(mut slot) = self.slots.get(i).copied() {
-                        if slot.id != 0 {
-                            match initial_window(slot.send_window, self.initial_send, new) {
-                                Ok(n) => {
-                                    slot.send_window = n;
-                                    self.put(i, slot);
-                                }
-                                Err(e) => self.fail(e),
-                            }
-                        }
-                    }
-                    i = i.saturating_add(1);
-                }
-                self.initial_send = new;
-            }
             Input::Frame { stream, message } => {
                 if stream == 0 {
                     match message {
@@ -994,6 +1097,8 @@ impl<const N: usize> Http2<N> {
                             self.peer_goaway(last_stream, error)
                         }
                         Message::Ping { data } => self.answers.push(data),
+                        Message::Settings(entries) => self.peer_settings(&entries),
+                        Message::SettingsAck => self.settings_ack(),
                         Message::PingAck { data } => self.peer_ping_ack(data),
                         _ => self.fail(ErrorCode::ProtocolError),
                     }
@@ -1091,6 +1196,7 @@ impl<const N: usize> Http2<N> {
                             return;
                         }
                         if self.role != Role::Client
+                            || !self.local.enable_push
                             || stream % 2 == 0
                             || promised % 2 != 0
                             || !matches!(self.state(promised), Ok(State::Idle))
@@ -1113,7 +1219,8 @@ impl<const N: usize> Http2<N> {
                                         promised: true,
                                         pending: true,
                                         deadline: now.0.saturating_add(self.timeout),
-                                        send_window: i64::from(self.initial_send),
+                                        send_window: i64::from(self.peer.initial_window_size),
+                                        recv_window: i64::from(self.local.initial_window_size),
                                         ..Slot::EMPTY
                                     }
                                     .on(RowSignal::Initialize {
@@ -1127,7 +1234,11 @@ impl<const N: usize> Http2<N> {
                             }
                         }
                     }
-                    Message::Goaway { .. } | Message::Ping { .. } | Message::PingAck { .. } => {}
+                    Message::Goaway { .. }
+                    | Message::Ping { .. }
+                    | Message::PingAck { .. }
+                    | Message::Settings(_)
+                    | Message::SettingsAck => {}
                 }
             }
         }
@@ -1170,6 +1281,106 @@ impl<const N: usize> Http2<N> {
         }
     }
 
+    /// RFC 9113 sections 6.5.2 and 6.5.3. Each entry is applied in order;
+    /// an invalid value is a connection error. Once all are applied, an ACK
+    /// is owed.
+    fn peer_settings(&mut self, entries: &[Setting]) {
+        let mut i = 0usize;
+        while i < entries.len() && self.error.is_none() {
+            if let Some(&entry) = entries.get(i) {
+                self.peer_setting(entry);
+            }
+            i = i.saturating_add(1);
+        }
+        if self.error.is_none() {
+            self.acks_out = self.acks_out.saturating_add(1);
+            self.settings_event = true;
+        }
+    }
+
+    fn peer_setting(&mut self, entry: Setting) {
+        match entry {
+            Setting::HeaderTableSize(size) => self.peer.header_table_size = size,
+            Setting::EnablePush(value) => {
+                if value > 1 || (value == 1 && self.role == Role::Client) {
+                    self.fail(ErrorCode::ProtocolError);
+                } else {
+                    self.peer.enable_push = value == 1;
+                }
+            }
+            Setting::MaxConcurrentStreams(limit) => self.peer.max_concurrent_streams = Some(limit),
+            Setting::InitialWindowSize(new) => self.peer_initial_window(new),
+            Setting::MaxFrameSize(size) => {
+                if (MIN_FRAME..=MAX_FRAME).contains(&size) {
+                    self.peer.max_frame_size = size;
+                } else {
+                    self.fail(ErrorCode::ProtocolError);
+                }
+            }
+            Setting::MaxHeaderListSize(size) => self.peer.max_header_list_size = Some(size),
+            Setting::Unknown { .. } => {}
+        }
+    }
+
+    /// RFC 9113 section 6.9.2. Every stream's send window moves by the
+    /// difference; a window above the maximum is a connection error.
+    fn peer_initial_window(&mut self, new: u32) {
+        if new > MAX_WINDOW {
+            self.fail(ErrorCode::FlowControlError);
+            return;
+        }
+        let old = self.peer.initial_window_size;
+        let mut i = 0usize;
+        while i < N && self.error.is_none() {
+            if let Some(mut slot) = self.slots.get(i).copied() {
+                if slot.id != 0 {
+                    match initial_window(slot.send_window, old, new) {
+                        Ok(n) => {
+                            slot.send_window = n;
+                            self.put(i, slot);
+                        }
+                        Err(e) => self.fail(e),
+                    }
+                }
+            }
+            i = i.saturating_add(1);
+        }
+        self.peer.initial_window_size = new;
+    }
+
+    /// RFC 9113 section 6.5.3. The oldest SETTINGS this endpoint sent takes
+    /// effect. Every stream's receive window moves by the difference in
+    /// initial window size (section 6.9.2). An ACK for nothing is ignored.
+    fn settings_ack(&mut self) {
+        if self.settings_acked >= self.settings_written {
+            return;
+        }
+        let Some(&next) = self.sent.get(self.settings_acked) else {
+            return;
+        };
+        let delta = i64::from(next.initial_window_size)
+            .saturating_sub(i64::from(self.local.initial_window_size));
+        let mut i = 0usize;
+        while i < N {
+            match self.slots.get(i).copied() {
+                Some(mut slot) if slot.id != 0 => {
+                    slot.recv_window = slot.recv_window.saturating_add(delta);
+                    self.put(i, slot);
+                }
+                _ => {}
+            }
+            i = i.saturating_add(1);
+        }
+        self.local = next;
+        self.settings_acked = self.settings_acked.saturating_add(1);
+        self.settings_event = true;
+        if self.settings_acked == self.sent.len() {
+            self.sent.clear();
+            self.settings_written = 0;
+            self.settings_acked = 0;
+        }
+    }
+
     /// RFC 9113 section 6.7. An ACK matches a PING this endpoint sent; an
     /// ACK that matches none is ignored.
     fn peer_ping_ack(&mut self, data: [u8; 8]) {
@@ -1191,7 +1402,11 @@ impl<const N: usize> Http2<N> {
 
     fn command(&mut self, command: Command) {
         match command {
-            Command::LocalLimit(limit) => self.local_limit = limit,
+            Command::Settings(settings) => {
+                if settings.valid() {
+                    self.sent.push(settings);
+                }
+            }
             Command::Open { end_stream } => {
                 self.open(end_stream, 0);
             }
@@ -1260,7 +1475,7 @@ impl<const N: usize> Http2<N> {
                             return;
                         }
                         if slot.state == State::ReservedLocal
-                            && self.active_streams(true) >= self.peer_limit
+                            && !under(self.active_streams(true), self.peer.max_concurrent_streams)
                         {
                             return;
                         }
@@ -1348,7 +1563,7 @@ impl<const N: usize> Http2<N> {
             let queued = self.tx.get(i)?.len();
             if queued != 0 && slot.send_window > 0 && self.send_window > 0 {
                 let count = queued
-                    .min(16_384)
+                    .min(self.peer.max_frame_size as usize)
                     .min(slot.send_window as usize)
                     .min(self.send_window as usize);
                 let tx = match self.tx.get_mut(i) {
@@ -1393,12 +1608,13 @@ impl<const N: usize> Http2<N> {
                     },
                 });
             } else {
-                let room = WINDOW.saturating_sub(self.rx.get(i)?.len() as u32);
-                let more = room.saturating_sub(slot.recv_window);
+                let unread = i64::try_from(self.rx.get(i)?.len()).unwrap_or(i64::MAX);
+                let room = i64::from(self.local.initial_window_size).saturating_sub(unread);
+                let more = replenish(room, slot.recv_window);
                 if more == 0 || !active(slot.state) || slot.state == State::HalfClosedRemote {
                     return None;
                 }
-                slot.recv_window = slot.recv_window.saturating_add(more);
+                slot.recv_window = slot.recv_window.saturating_add(i64::from(more));
                 message = Message::WindowUpdate { more };
             }
         }
@@ -1589,6 +1805,21 @@ impl<const N: usize> Source<Wire> for Http2<N> {
             self.closed = true;
             return Some(Wire::Close);
         }
+        // RFC 9113 sections 3.4 and 6.5.3: our SETTINGS, in order.
+        if let Some(&settings) = self.sent.get(self.settings_written) {
+            self.settings_written = self.settings_written.saturating_add(1);
+            return Some(Wire::Frame {
+                stream: 0,
+                message: Message::Settings(settings.entries(self.role)),
+            });
+        }
+        if self.acks_out != 0 {
+            self.acks_out = self.acks_out.saturating_sub(1);
+            return Some(Wire::Frame {
+                stream: 0,
+                message: Message::SettingsAck,
+            });
+        }
         // RFC 9113 section 6.7: answers go before other frames.
         if let Some(data) = self.answers.pull() {
             return Some(Wire::Frame {
@@ -1603,9 +1834,10 @@ impl<const N: usize> Source<Wire> for Http2<N> {
                 message: Message::Ping { data },
             });
         }
-        let more = WINDOW.saturating_sub(self.recv_window.saturating_add(self.buffered));
+        let unread = self.recv_window.saturating_add(i64::from(self.buffered));
+        let more = replenish(i64::from(WINDOW), unread);
         if more != 0 {
-            self.recv_window = self.recv_window.saturating_add(more);
+            self.recv_window = self.recv_window.saturating_add(i64::from(more));
             return Some(Wire::Frame {
                 stream: 0,
                 message: Message::WindowUpdate { more },
@@ -1644,6 +1876,13 @@ impl<const N: usize> Source<Event> for Http2<N> {
         }
         if let Some(data) = self.pongs.pull() {
             return Some(Event::PingAck { data });
+        }
+        if self.settings_event {
+            self.settings_event = false;
+            return Some(Event::Settings {
+                local: self.local,
+                peer: self.peer,
+            });
         }
         match sweep(self, self.event_cursor) {
             Some((row, event)) => {
