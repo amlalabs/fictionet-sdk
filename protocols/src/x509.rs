@@ -295,14 +295,13 @@ macro_rules! message {
                     Some(Self { $($field: *fields.get($slot)?),+ }), _ => None }
             }
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
-                let mut parts = [&[][..]; 10]; let mut count = 0usize;
+                let mut parts = [Span::EMPTY; 10]; let mut count = 0usize;
                 $(
-                    let Some(bytes) = self.$field.of(source) else { return Err(Error::Shape); };
                     let Some(part) = parts.get_mut(count) else { return Err(Error::Limit); };
-                    *part = bytes;
+                    *part = self.$field;
                     count = count.checked_add(1).ok_or(Error::Limit)?;
                 )+
-                Put::new(Kind::$name, $tag, parts, count)
+                Put::new(Kind::$name, $tag, source, parts, count)
             }
         }
     };
@@ -411,15 +410,12 @@ macro_rules! choice {
                 }
             }
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
-                let mut parts = [&[][..]; 10];
-                let Some(bytes) = self.contents.of(source) else {
-                    return Err(Error::Shape);
-                };
+                let mut parts = [Span::EMPTY; 10];
                 let Some(part) = parts.first_mut() else {
                     return Err(Error::Shape);
                 };
-                *part = bytes;
-                Put::new(Kind::$name, self.tag, parts, 1)
+                *part = self.contents;
+                Put::new(Kind::$name, self.tag, source, parts, 1)
             }
         }
     };
@@ -1248,6 +1244,89 @@ pub struct Get {
     year: u32,
 }
 impl Get {
+    fn show_event<V: View>(&self, event: Event, place: Place<'_>, view: &mut V) {
+        match event {
+            Event::Open {
+                name, header, span, ..
+            } => {
+                let at = place.span(span);
+                let end = if let Length::Definite(n) = header.length {
+                    at.end.saturating_add(n)
+                } else {
+                    place.at.end
+                };
+                view.open(
+                    ViewName::Is(name),
+                    Span {
+                        start: at.start,
+                        end,
+                    },
+                );
+                view.field(ViewName::Is("header"), at, place.bytes(at));
+            }
+            Event::Contents { kind, span } => {
+                let at = place.span(span);
+                let tag = match self.depth.checked_sub(1) {
+                    Some(index) => self.frames.get(index).map(|frame| frame.tag),
+                    None => None,
+                };
+                let text = kind == Kind::Time
+                    || kind == Kind::GeneralName
+                        && tag.is_some_and(|t| matches!(t.number, 1 | 2 | 6))
+                    || tag.is_some_and(|t| {
+                        matches!(
+                            t,
+                            Tag::UTF8_STRING
+                                | Tag::PRINTABLE_STRING
+                                | Tag::IA5_STRING
+                                | Tag::NUMERIC_STRING
+                        )
+                    });
+                if text {
+                    match at.of(place.input) {
+                        Some(bytes) => {
+                            view.field(ViewName::Is("contents"), at, ViewValue::Text(bytes))
+                        }
+                        None => view.field(ViewName::Is("contents"), at, ViewValue::Missing),
+                    }
+                } else {
+                    view.field(ViewName::Is("contents"), at, place.bytes(at));
+                }
+            }
+            Event::Close { .. } => view.close(),
+        }
+    }
+
+    fn check_part(
+        &mut self,
+        source: &[u8],
+        span: Span,
+        held: &impl Fn(usize) -> Option<u8>,
+    ) -> Result<(), Error> {
+        let Some(part) = span.of(source) else {
+            return Err(Error::Shape);
+        };
+        let mut piece = Piece::new(part);
+        let mut stopped = false;
+        let mut result = Ok(());
+        while !stopped && result.is_ok() {
+            if self.done {
+                if !piece.is_empty() {
+                    result = Err(Error::Shape);
+                }
+                stopped = true;
+            } else {
+                let progress = self.step(Now(0), &mut piece).is_some();
+                match self.next() {
+                    Some(Ok(_)) => result = self.check_with(held),
+                    Some(Err(error)) => result = Err(error),
+                    None => stopped = !progress,
+                }
+            }
+        }
+        result
+    }
+
     fn new(root: Kind) -> Self {
         Self {
             root,
@@ -1322,16 +1401,14 @@ impl Get {
             }
             (self.root, 0)
         };
-        let (name, issuer_names) = match parent_index {
-            Some(index) => match self.frames.get(index) {
-                Some(parent) => (
-                    parent.field_name(slot, kind),
-                    parent.kind == Kind::GeneralNames && parent.slot == 2,
-                ),
-                None => (kind.name(), false),
-            },
-            None => (kind.name(), false),
+        let parent = match parent_index {
+            Some(index) => self
+                .frames
+                .get(index)
+                .map(|parent| (parent.kind, parent.slot)),
+            None => None,
         };
+        let issuer_names = matches!(parent, Some((Kind::GeneralNames, 2)));
         let distribution_point = match depth.checked_sub(2) {
             Some(index) => match self.frames.get(index) {
                 Some(parent) => parent.kind == Kind::DistributionPoint,
@@ -1357,7 +1434,7 @@ impl Get {
         {
             return Err(Error::Limit);
         }
-        *self.frames.get_mut(depth).ok_or(Error::Limit)? = Frame {
+        let next_frame = Frame {
             kind,
             tag: header.tag,
             span: Span {
@@ -1371,6 +1448,12 @@ impl Get {
             slot,
             ..Frame::EMPTY
         };
+        {
+            let Some(frame) = self.frames.get_mut(depth) else {
+                return Err(Error::Limit);
+            };
+            *frame = next_frame;
+        }
         self.depth = depth.checked_add(1).ok_or(Error::Limit)?;
         if kind == Kind::Extensions {
             self.id_count = 0;
@@ -1404,6 +1487,10 @@ impl Get {
             self.uri = 0;
             self.year = 0;
         }
+        let name = match parent {
+            Some((parent_kind, _)) => Frame::field_name(parent_kind, slot, kind),
+            None => kind.name(),
+        };
         Ok((kind, name))
     }
     fn advance_byte(&mut self, byte: u8) -> Result<Kind, Error> {
@@ -1725,6 +1812,40 @@ impl Get {
         })
     }
 }
+fn held_byte(
+    head: &[u8],
+    source: &[u8],
+    parts: &[Span],
+    count: usize,
+    mut at: usize,
+) -> Option<u8> {
+    if let Some(&byte) = head.get(at) {
+        return Some(byte);
+    }
+    at = at.checked_sub(head.len())?;
+    let mut index = 0usize;
+    let mut found = None;
+    while index < count && found.is_none() {
+        let span = parts.get(index).map(|span| (span.start, span.len()));
+        match span {
+            Some((start, length)) => {
+                if at < length {
+                    found = match start.checked_add(at) {
+                        Some(at) => source.get(at).copied(),
+                        None => None,
+                    };
+                    index = count;
+                } else {
+                    at = at.saturating_sub(length);
+                }
+            }
+            None => index = count,
+        }
+        index = index.saturating_add(1);
+    }
+    found
+}
+
 fn check_ids(held: &impl Fn(usize) -> Option<u8>, ids: &[Span], count: usize) -> Result<(), Error> {
     let at = count.checked_sub(1).ok_or(Error::Shape)?;
     let left = ids
@@ -1837,63 +1958,15 @@ impl Parse for Get {
         *self = Self::new(self.root);
     }
     fn show<V: View>(&self, event: &Event, place: Place<'_>, view: &mut V) {
-        match *event {
-            Event::Open {
-                name, header, span, ..
-            } => {
-                let at = place.span(span);
-                let end = if let Length::Definite(n) = header.length {
-                    at.end.saturating_add(n)
-                } else {
-                    place.at.end
-                };
-                view.open(
-                    ViewName::Is(name),
-                    Span {
-                        start: at.start,
-                        end,
-                    },
-                );
-                view.field(ViewName::Is("header"), at, place.bytes(at));
-            }
-            Event::Contents { kind, span } => {
-                let at = place.span(span);
-                let tag = match self.depth.checked_sub(1) {
-                    Some(index) => self.frames.get(index).map(|frame| frame.tag),
-                    None => None,
-                };
-                let text = kind == Kind::Time
-                    || kind == Kind::GeneralName
-                        && tag.is_some_and(|t| matches!(t.number, 1 | 2 | 6))
-                    || tag.is_some_and(|t| {
-                        matches!(
-                            t,
-                            Tag::UTF8_STRING
-                                | Tag::PRINTABLE_STRING
-                                | Tag::IA5_STRING
-                                | Tag::NUMERIC_STRING
-                        )
-                    });
-                if text {
-                    match at.of(place.input) {
-                        Some(bytes) => {
-                            view.field(ViewName::Is("contents"), at, ViewValue::Text(bytes))
-                        }
-                        None => view.field(ViewName::Is("contents"), at, ViewValue::Missing),
-                    }
-                } else {
-                    view.field(ViewName::Is("contents"), at, place.bytes(at));
-                }
-            }
-            Event::Close { .. } => view.close(),
-        }
+        self.show_event(*event, place, view);
     }
 }
 
 #[derive(Debug)]
 pub struct Put<'a> {
     header: asn1::PutHeader,
-    parts: [&'a [u8]; 10],
+    source: &'a [u8],
+    parts: [Span; 10],
     count: usize,
     at: usize,
     offset: usize,
@@ -1902,6 +1975,7 @@ impl Clone for Put<'_> {
     fn clone(&self) -> Self {
         Self {
             header: self.header.clone(),
+            source: self.source,
             parts: self.parts,
             count: self.count,
             at: self.at,
@@ -1910,19 +1984,35 @@ impl Clone for Put<'_> {
     }
 }
 impl<'a> Put<'a> {
-    fn new(kind: Kind, tag: Tag, parts: [&'a [u8]; 10], count: usize) -> Result<Self, Error> {
+    fn new(
+        kind: Kind,
+        tag: Tag,
+        source: &'a [u8],
+        parts: [Span; 10],
+        count: usize,
+    ) -> Result<Self, Error> {
         if count > parts.len() {
+            return Err(Error::Shape);
+        }
+        let mut index = 0usize;
+        let mut valid = true;
+        let source_len = source.len();
+        while index < count && valid {
+            valid = parts
+                .get(index)
+                .is_some_and(|span| span.start <= span.end && span.end <= source_len);
+            index = index.saturating_add(1);
+        }
+        if !valid {
             return Err(Error::Shape);
         }
         let mut length = Some(0usize);
         let mut index = 0usize;
         while index < count {
-            length = match parts.get(index) {
-                Some(part) => match length {
-                    Some(length) => length.checked_add(part.len()),
-                    None => None,
-                },
-                None => None,
+            let part_length = parts.get(index).map(|span| span.len());
+            length = match (length, part_length) {
+                (Some(length), Some(part_length)) => length.checked_add(part_length),
+                _ => None,
             };
             index = index.saturating_add(1);
         }
@@ -1941,55 +2031,27 @@ impl<'a> Put<'a> {
         let Some(head) = encoded.get(..used) else {
             return Err(Error::Shape);
         };
-        let held = move |mut at: usize| {
-            if let Some(&byte) = head.get(at) {
-                return Some(byte);
-            }
-            at = at.checked_sub(head.len())?;
-            let mut index = 0usize;
-            let mut found = None;
-            while index < count && found.is_none() {
-                match parts.get(index) {
-                    Some(part) => {
-                        found = part.get(at).copied();
-                        if found.is_none() {
-                            at = at.saturating_sub(part.len());
-                        }
-                    }
-                    None => index = count,
-                }
-                index = index.saturating_add(1);
-            }
-            found
-        };
+        let held = move |at| held_byte(head, source, &parts, count, at);
         let mut parser = Get::new(kind);
+        parser.check_part(
+            &encoded,
+            Span {
+                start: 0,
+                end: used,
+            },
+            &held,
+        )?;
         let mut index = 0usize;
         let mut result = Ok(());
-        while index <= count && result.is_ok() {
-            let part = match index.checked_sub(1) {
-                None => head,
-                Some(slot) => match parts.get(slot) {
-                    Some(part) => *part,
-                    None => &[],
-                },
+        while index < count && result.is_ok() {
+            let span = parts.get(index).map(|span| Span {
+                start: span.start,
+                end: span.end,
+            });
+            result = match span {
+                Some(span) => parser.check_part(source, span, &held),
+                None => Err(Error::Shape),
             };
-            let mut piece = Piece::new(part);
-            let mut stopped = false;
-            while !stopped && result.is_ok() {
-                if parser.done {
-                    if !piece.is_empty() {
-                        result = Err(Error::Shape);
-                    }
-                    stopped = true;
-                } else {
-                    let progress = parser.step(Now(0), &mut piece).is_some();
-                    match parser.next() {
-                        Some(Ok(_)) => result = parser.check_with(&held),
-                        Some(Err(error)) => result = Err(error),
-                        None => stopped = !progress,
-                    }
-                }
-            }
             index = index.saturating_add(1);
         }
         result?;
@@ -1999,6 +2061,7 @@ impl<'a> Put<'a> {
         }
         Ok(Self {
             header,
+            source,
             parts,
             count,
             at: 0,
@@ -2013,9 +2076,19 @@ impl Emit for Put<'_> {
             return (used, false);
         }
         let mut stopped = false;
+        let source = self.source;
         while self.at < self.count && !stopped {
-            let progress = match self.parts.get(self.at) {
-                Some(part) => Some(PutBytes::new(rest(part, self.offset)).emit(room(out, used))),
+            let span = self.parts.get(self.at).map(|span| Span {
+                start: span.start,
+                end: span.end,
+            });
+            let progress = match span {
+                Some(span) => match span.of(source) {
+                    Some(part) => {
+                        Some(PutBytes::new(rest(part, self.offset)).emit(room(out, used)))
+                    }
+                    None => None,
+                },
                 None => None,
             };
             match progress {
@@ -2036,8 +2109,8 @@ impl Emit for Put<'_> {
     }
 }
 
-const PEM_BEGIN: &[u8] = b"-----BEGIN ";
-const PEM_END: &[u8] = b"-----END ";
+const PEM_BEGIN: [u8; 11] = *b"-----BEGIN ";
+const PEM_END: [u8; 9] = *b"-----END ";
 const MAX_PEM_CHARS: usize = MAX_PEM_DATA.div_ceil(3) * 4;
 pub const MAX_PEM_FRAME: usize = 2 * MAX_PEM_CHARS + 2 * MAX_PEM_LINE;
 fn valid_label(label: &[u8]) -> bool {
@@ -2153,9 +2226,13 @@ impl PemBlocks {
         Ok(())
     }
     fn boundary(&mut self, byte: u8, at: usize) -> Result<bool, Error> {
-        let prefix = if self.state == 2 { PEM_END } else { PEM_BEGIN };
-        if let Some(expected) = prefix.get(self.prefix) {
-            if *expected != byte {
+        let (expected, length) = if self.state == 2 {
+            (PEM_END.get(self.prefix).copied(), PEM_END.len())
+        } else {
+            (PEM_BEGIN.get(self.prefix).copied(), PEM_BEGIN.len())
+        };
+        if let Some(expected) = expected {
+            if expected != byte {
                 if self.state == 2 {
                     return Err(Error::Pem);
                 }
@@ -2163,7 +2240,7 @@ impl PemBlocks {
                 return Ok(false);
             }
             self.prefix = self.prefix.checked_add(1).ok_or(Error::Limit)?;
-            if self.prefix == prefix.len() {
+            if self.prefix == length {
                 self.label_start = at.checked_add(1).ok_or(Error::Limit)?;
             }
             return Ok(false);
@@ -2623,9 +2700,9 @@ impl Frame {
         flags: 0,
     };
 
-    fn field_name(&self, slot: usize, kind: Kind) -> &'static str {
+    fn field_name(parent: Kind, slot: usize, kind: Kind) -> &'static str {
         use Kind::*;
-        match (self.kind, slot) {
+        match (parent, slot) {
             (Certificate | Crl, 0) => "to be signed",
             (Certificate | Crl, 1) => "signature algorithm",
             (Certificate | Crl, 2) => "signature",
@@ -2692,40 +2769,49 @@ impl Frame {
 
     fn finish(&mut self) -> Result<(), Error> {
         use Kind::*;
-        let enough = match self.kind {
-            Certificate | Crl => self.next == 3,
-            TbsCertificate => self.next >= 7,
-            TbsCertList => self.next >= 4,
-            RevokedCertificate => self.next >= 2,
-            AlgorithmIdentifier => self.next >= 1 && (self.flags != 2 || self.next == 2),
-            PublicKeyInfo | Attribute | Validity | AccessDescription => self.next == 2,
-            Extension => self.next == 3,
-            ExplicitVersion
-            | CertificateExtensions
-            | CrlExtensions
-            | DistributionPointName
-            | OtherValue => self.next == 1,
-            GeneralName if self.tag.number == 0 => self.next == 2,
-            GeneralName if self.tag.number == 4 => self.next == 1,
-            Rdn
-            | RelativeName
-            | Extensions
-            | ExtendedKeyUsage
-            | SubjectAltName
-            | IssuerAltName
-            | GeneralNames
-            | CrlDistributionPoints
-            | AuthorityInfoAccess => self.count != 0,
-            DistributionPoint => {
-                self.fields.first().is_some_and(|s| s.start != Span::EMPTY.start || s.end != Span::EMPTY.end)
-                    || self.fields.get(2).is_some_and(|s| s.start != Span::EMPTY.start || s.end != Span::EMPTY.end)
-            }
-            AuthorityKeyIdentifier => {
-                self.fields.get(1).is_some_and(|s| s.start == Span::EMPTY.start && s.end == Span::EMPTY.end)
-                    == self.fields.get(2).is_some_and(|s| s.start == Span::EMPTY.start && s.end == Span::EMPTY.end)
-            }
-            _ => true,
-        };
+        let enough =
+            match self.kind {
+                Certificate | Crl => self.next == 3,
+                TbsCertificate => self.next >= 7,
+                TbsCertList => self.next >= 4,
+                RevokedCertificate => self.next >= 2,
+                AlgorithmIdentifier => self.next >= 1 && (self.flags != 2 || self.next == 2),
+                PublicKeyInfo | Attribute | Validity | AccessDescription => self.next == 2,
+                Extension => self.next == 3,
+                ExplicitVersion
+                | CertificateExtensions
+                | CrlExtensions
+                | DistributionPointName
+                | OtherValue => self.next == 1,
+                GeneralName if self.tag.number == 0 => self.next == 2,
+                GeneralName if self.tag.number == 4 => self.next == 1,
+                Rdn
+                | RelativeName
+                | Extensions
+                | ExtendedKeyUsage
+                | SubjectAltName
+                | IssuerAltName
+                | GeneralNames
+                | CrlDistributionPoints
+                | AuthorityInfoAccess => self.count != 0,
+                DistributionPoint => {
+                    self.fields
+                        .first()
+                        .is_some_and(|s| s.start != Span::EMPTY.start || s.end != Span::EMPTY.end)
+                        || self.fields.get(2).is_some_and(|s| {
+                            s.start != Span::EMPTY.start || s.end != Span::EMPTY.end
+                        })
+                }
+                AuthorityKeyIdentifier => {
+                    self.fields
+                        .get(1)
+                        .is_some_and(|s| s.start == Span::EMPTY.start && s.end == Span::EMPTY.end)
+                        == self.fields.get(2).is_some_and(|s| {
+                            s.start == Span::EMPTY.start && s.end == Span::EMPTY.end
+                        })
+                }
+                _ => true,
+            };
         if !enough {
             return Err(Error::Shape);
         }
