@@ -1,4 +1,4 @@
-import Std
+import MptcpProtoSpec
 
 /-!
 MPTCP connection behavior from RFC 8684 sections 3, 4 and 5.
@@ -128,122 +128,10 @@ relative subflow position zero. SHOULD clauses are required, with explicit
 RFC exceptions such as administrator-disabled checksums retained as settings.
 MAY choices remain policy parameters or permitted transitions.
 -/
-namespace MptcpSpec
+namespace MptcpEngine
 open Classical
 
-/-- RFC 8684 section 3.3: application and subflow data are octet streams. -/
-abbrev Bytes := List UInt8
-
-/-- RFC 8684 sections 3.1 and 3.2: network order cryptographic integers. -/
-def beNat (bs : Bytes) : Nat := bs.foldl (fun acc b => acc * 256 + b.toNat) 0
-
-/-- RFC 8684 sections 3.1 and 3.2: fixed-width network order hash inputs. -/
-def beBytes (w n : Nat) : Bytes :=
-  (List.range w).reverse.map fun i => UInt8.ofNat (n / 256 ^ i % 256)
-
-/-- RFC 8684 sections 3.3.1 and 3.4.1: length and port inputs. -/
-def be16 (x : UInt16) : Bytes := beBytes 2 x.toNat
-/-- RFC 8684 section 3.2: nonce and token inputs. -/
-def be32 (x : UInt32) : Bytes := beBytes 4 x.toNat
-/-- RFC 8684 section 3.1: key and full DSN inputs. -/
-def be64 (x : UInt64) : Bytes := beBytes 8 x.toNat
-
-/-- RFC 8684 section 3.1: most significant token digest bytes. -/
-def u32 (bs : Bytes) : UInt32 := UInt32.ofNat (beNat bs)
-/-- RFC 8684 sections 3.1, 3.2 and 3.4.1: digest truncation. -/
-def u64 (bs : Bytes) : UInt64 := UInt64.ofNat (beNat bs)
-
-/-! ## SHA-256 and HMAC-SHA256 (RFC 6234 §5.1, §6.2; RFC 2104 §2)
-
-RFC 8684 §3.1 and §3.2 name SHA-256 [RFC6234] and HMAC [RFC2104]. They are
-written out here so the token, IDSN and HMAC rules are complete statements. -/
-
-namespace Sha256
-
-/-- RFC 6234 section 4.2.2, used by RFC 8684 sections 3.1 and 3.2. -/
-def K : Array UInt32 := #[
-  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]
-
-/-- RFC 6234 section 6.2.2: the eight working hash words. -/
-structure State where
-  a : UInt32
-  b : UInt32
-  c : UInt32
-  d : UInt32
-  e : UInt32
-  f : UInt32
-  g : UInt32
-  h : UInt32
-
-/-- RFC 6234 section 5.3.3: initial SHA256 hash value. -/
-def H0 : State :=
-  { a := 0x6a09e667, b := 0xbb67ae85, c := 0x3c6ef372, d := 0xa54ff53a, e := 0x510e527f, f := 0x9b05688c, g := 0x1f83d9ab, h := 0x5be0cd19 }
-
-/-- RFC 6234 section 3: rotation in a word of thirty two bits. -/
-def rotr (x : UInt32) (n : UInt32) : UInt32 := (x >>> n) ||| (x <<< (32 - n))
-
-/-- RFC 6234 §4.1: append 0x80, zeros, and the 64-bit message length in bits,
-so the padded length is a multiple of 64 octets. -/
-def pad (msg : Bytes) : Bytes :=
-  msg ++ [0x80] ++ List.replicate ((119 - msg.length % 64) % 64) 0 ++ beBytes 8 (msg.length * 8)
-
-/-- RFC 6234 section 6.2.2: process the padded message in full blocks. -/
-def blocks : Nat → Bytes → List Bytes
-  | 0, _ => []
-  | fuel + 1, l => if l.isEmpty then [] else l.take 64 :: blocks fuel (l.drop 64)
-
-/-- RFC 6234 section 6.2.2: expand the message schedule. -/
-def schedule (block : Bytes) : Array UInt32 :=
-  let w16 := (List.range 16).map fun i => u32 ((block.drop (4 * i)).take 4)
-  (List.range 48).foldl
-    (fun (w : Array UInt32) t =>
-      let i := t + 16
-      let x := w.getD (i - 15) 0
-      let y := w.getD (i - 2) 0
-      let s0 := rotr x 7 ^^^ rotr x 18 ^^^ (x >>> 3)
-      let s1 := rotr y 17 ^^^ rotr y 19 ^^^ (y >>> 10)
-      w.push (w.getD (i - 16) 0 + s0 + w.getD (i - 7) 0 + s1))
-    w16.toArray
-
-/-- RFC 6234 section 6.2.2: one SHA256 working-state round. -/
-def round (s : State) (kt wt : UInt32) : State :=
-  let S1 := rotr s.e 6 ^^^ rotr s.e 11 ^^^ rotr s.e 25
-  let ch := (s.e &&& s.f) ^^^ ((~~~ s.e) &&& s.g)
-  let t1 := s.h + S1 + ch + kt + wt
-  let S0 := rotr s.a 2 ^^^ rotr s.a 13 ^^^ rotr s.a 22
-  let maj := (s.a &&& s.b) ^^^ (s.a &&& s.c) ^^^ (s.b &&& s.c)
-  { a := t1 + S0 + maj, b := s.a, c := s.b, d := s.c, e := s.d + t1, f := s.e, g := s.f, h := s.g }
-
-/-- RFC 6234 section 6.2.2: add the compressed block to the hash state. -/
-def compress (s : State) (block : Bytes) : State :=
-  let w := schedule block
-  let r := (List.range 64).foldl (fun st t => round st (K.getD t 0) (w.getD t 0)) s
-  { a := s.a + r.a, b := s.b + r.b, c := s.c + r.c, d := s.d + r.d, e := s.e + r.e, f := s.f + r.f, g := s.g + r.g, h := s.h + r.h }
-
-end Sha256
-
-/-- RFC 6234 section 6.2: full digest used by RFC 8684 sections 3.1 and 3.2. -/
-def sha256 (msg : Bytes) : Bytes :=
-  let p := Sha256.pad msg
-  let s := (Sha256.blocks p.length p).foldl Sha256.compress Sha256.H0
-  be32 s.a ++ be32 s.b ++ be32 s.c ++ be32 s.d ++ be32 s.e ++ be32 s.f ++ be32 s.g ++ be32 s.h
-
-/-- HMAC-SHA256 (RFC 2104 §2, block size B = 64). -/
-def hmacSha256 (key msg : Bytes) : Bytes :=
-  let k := if key.length > 64 then sha256 key else key
-  let k0 := k ++ List.replicate (64 - k.length) 0
-  let ipad := k0.map (· ^^^ 0x36)
-  let opad := k0.map (· ^^^ 0x5c)
-  sha256 (opad ++ sha256 (ipad ++ msg))
-
-/-- RFC 8684 section 3.1: network order key hashing and opposite digest ends. -/
-def token (k : UInt64) : UInt32 := u32 ((sha256 (be64 k)).take 4)
-/-- RFC 8684 section 3.1: IDSN is the least significant digest octets. -/
-def idsn (k : UInt64) : UInt64 := u64 ((sha256 (be64 k)).drop 24)
-
-/-- RFC 8684 section 3.2: sender key and nonce precede the peer's. -/
-def joinMac (own peer : UInt64) (nonce other : UInt32) : Bytes :=
-  hmacSha256 (be64 own ++ be64 peer) (be32 nonce ++ be32 other)
+open MptcpSpec
 
 /-- RFC 8684 sections 3.1 and 3.3.1: connection wire residues. -/
 def wire (k : UInt64) (offset : Nat) : UInt64 := idsn k + UInt64.ofNat offset
@@ -1001,7 +889,7 @@ def receiveJoinSyn (random : RandomSource) (s : State) (r : Segment)
     let s := observe (putPath s p) p
     let s := { s with nonceDraw := s.nonceDraw + 1, usedNonces := s.usedNonces ++ [p.nonce], pendingJoin := none }
     emit s { path := p.id, tuple := p.tuple, syn := true, seq := 0, options := [.joinSynAck p.ownBackup p.localId
-        (u64 ((joinMac s.localKey s.peerKey p.nonce nonce).take 8)) p.nonce] }
+        (u64 ((joinHmac s.localKey s.peerKey p.nonce nonce).take 8)) p.nonce] }
 
 /-- RFC 8684 section 3.2: HMAC mismatch or stripping resets only the new path. -/
 def receiveJoin (s : State) (p : Path) (r : Segment) : State :=
@@ -1011,24 +899,24 @@ def receiveJoin (s : State) (p : Path) (r : Segment) : State :=
     | some (.joinSyn _ _ tok nonce) =>
       if tok != token s.localKey || nonce != p.peerNonce then reset s p .mptcpSpecific
       else emit s { path := p.id, tuple := p.tuple, syn := true, seq := 0, options := [.joinSynAck p.ownBackup p.localId
-          (u64 ((joinMac s.localKey s.peerKey p.nonce p.peerNonce).take 8)) p.nonce] }
+          (u64 ((joinHmac s.localKey s.peerKey p.nonce p.peerNonce).take 8)) p.nonce] }
     | _ => reset s p .mptcpSpecific
   else if p.phase == .joinSent then
     match joinOption? r with
     | some (.joinSynAck backup id mac nonce) =>
       if !r.syn || !r.ack ||
-          mac != u64 ((joinMac s.peerKey s.localKey nonce p.nonce).take 8) then
+          mac != u64 ((joinHmac s.peerKey s.localKey nonce p.nonce).take 8) then
         reset s p .mptcpSpecific
       else
         let p := { p with phase := .preEstablished, remoteId := id, peerNonce := nonce, backup := backup, due := some (s.now + p.rto) }
         let s := observe (putPath s p) p
-        emit s { path := p.id, tuple := p.tuple, options := [.joinAck ((joinMac s.localKey s.peerKey p.nonce nonce).take 20)] }
+        emit s { path := p.id, tuple := p.tuple, options := [.joinAck ((joinHmac s.localKey s.peerKey p.nonce nonce).take 20)] }
     | _ => reset s p .mptcpSpecific
   else if p.phase == .joinReceived then
     match joinOption? r with
     | some (.joinAck mac) =>
       if r.syn || !r.ack ||
-          mac != (joinMac s.peerKey s.localKey p.peerNonce p.nonce).take 20 then
+          mac != (joinHmac s.peerKey s.localKey p.peerNonce p.nonce).take 20 then
         reset s p .mptcpSpecific
       else
         let p := { p with phase := .established, due := none }
@@ -1194,7 +1082,7 @@ noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
       else if (joinOption? r).isSome then
         match joinOption? r with
         | some (.joinAck mac) =>
-          if mac == (joinMac s.peerKey s.localKey p.peerNonce p.nonce).take 20 then
+          if mac == (joinHmac s.peerKey s.localKey p.peerNonce p.nonce).take 20 then
             acknowledge s ((getPath s p.id).getD p)
           else reset s p .mptcpSpecific
         | _ => s
@@ -1411,8 +1299,8 @@ def joinTimeout (s : State) (p : Path) : State :=
     let options : List MptcpOption := match p.phase with
       | .joinSent => [.joinSyn p.ownBackup p.localId (token s.peerKey) p.nonce]
       | .joinReceived => [.joinSynAck p.ownBackup p.localId
-          (u64 ((joinMac s.localKey s.peerKey p.nonce p.peerNonce).take 8)) p.nonce]
-      | .preEstablished => [.joinAck ((joinMac s.localKey s.peerKey p.nonce p.peerNonce).take 20)]
+          (u64 ((joinHmac s.localKey s.peerKey p.nonce p.peerNonce).take 8)) p.nonce]
+      | .preEstablished => [.joinAck ((joinHmac s.localKey s.peerKey p.nonce p.peerNonce).take 20)]
       | _ => []
     if options.isEmpty then s
     else emit s { path := p.id, tuple := p.tuple, syn := p.phase != .preEstablished, ack := p.phase != .joinSent, seq := if p.phase == .preEstablished then 1 else 0, options := options }
@@ -1677,11 +1565,11 @@ ordinary duplicate ACK accounting. These obligations do not admit a caller
 provided accept bit. The codec supplies exactly the mirrored decoded values.
 -/
 structure TcpBinding (trace : List Event) : Prop where
-  intercepted : ∀ i before e r keep, trace[i]? = some before → trace[i + 1]? = some e →
+  intercepted : ∀ i before e r keep, (trace)[i]? = some before → (trace)[i + 1]? = some e →
     e.input = .packet r keep → congestionEligible r = false →
     .congestionAck r.path r.subAck ∉ e.state.output.drop before.state.output.length
   connectionWindow : ∀ e ∈ trace, e.state.rcvNxt ≤ e.state.receiveEdge
-  originalTuple : ∀ i e next, trace[i]? = some e → trace[i + 1]? = some next →
+  originalTuple : ∀ i e next, (trace)[i]? = some e → (trace)[i + 1]? = some next →
     e.state.original.isSome = true → next.state.original = e.state.original
 
 /-- RFC 8684 section 3.3.6: retransmission on another path never cancels
@@ -1696,7 +1584,7 @@ def RetransmissionIntegrity (trace : List Event) : Prop :=
 /-- RFC 8684 sections 3.2, 3.3.3 and 3.5: a complete observed interval
 cannot pass an unserviced deadline. Ticks themselves have no arbitrary grace. -/
 def TimersServiced (trace : List Event) : Prop :=
-  ∀ i e next, trace[i]? = some e → trace[i + 1]? = some next →
+  ∀ i e next, (trace)[i]? = some e → (trace)[i + 1]? = some next →
     (expired next.time e.state.due = true ∨ expired next.time e.state.dataFinDue = true ∨
       e.state.paths.any (fun p => expired next.time p.due || expired next.time p.removeDue) = true) →
     next.input = .tick
@@ -1811,7 +1699,7 @@ example : (receiveCapable synSent { id := 0, tuple } checksumSynAck).checksums =
   decide
 
 -- Section 3.2 Figure 8: the sender's nonce and key precede the peer's.
-example : joinMac 1 2 3 4 = hmacSha256
+example : joinHmac 1 2 3 4 = hmacSha256
     [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2]
     [0, 0, 0, 3, 0, 0, 0, 4] := by rfl
 
@@ -1825,4 +1713,4 @@ example : (defaultJoin { dataFinBefore with original := some tuple } 1
       (fun j => j.tuple.remoteEnd.port) = some 8443 := by decide
 
 end Examples
-end MptcpSpec
+end MptcpEngine
