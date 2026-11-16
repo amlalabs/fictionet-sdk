@@ -351,7 +351,6 @@ enum Signal {
     Data(bool),
     Promise,
     Reset,
-    Priority,
     Window,
 }
 
@@ -377,7 +376,6 @@ fn end(state: State, direction: Direction, flag: bool) -> State {
 
 fn transition(state: State, direction: Direction, signal: Signal) -> Result<State, ErrorCode> {
     match signal {
-        Signal::Priority => Ok(state),
         Signal::Reset => match (state, direction) {
             (State::Idle, _) => Err(ErrorCode::ProtocolError),
             (State::Closed | State::Refused, Direction::Send) => Err(ErrorCode::StreamClosed),
@@ -1342,19 +1340,14 @@ impl<const N: usize> Http2<N> {
             Message::Headers {
                 end_stream, fields, ..
             } => self.peer_headers(now, stream, end_stream, fields),
-            Message::Continuation { .. } => self.fail(ErrorCode::ProtocolError),
             Message::Data {
                 bytes,
                 padding,
                 end_stream,
             } => self.peer_data(stream, bytes, padding, end_stream),
-            Message::Priority(_) => {
-                if let Ok(state) = self.state(stream) {
-                    if let Err(e) = transition(state, Direction::Receive, Signal::Priority) {
-                        self.fail(e);
-                    }
-                }
-            }
+            // RFC 9113 section 5.3.2: PRIORITY is ignored in every state.
+            // CONTINUATION never comes here: peer() assembles field blocks.
+            Message::Priority(_) | Message::Continuation { .. } => {}
             Message::Reset { error } => {
                 let state = match self.state(stream) {
                     Ok(s) => s,
