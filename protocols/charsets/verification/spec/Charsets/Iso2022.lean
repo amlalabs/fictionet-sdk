@@ -261,7 +261,8 @@ intermediate and final bytes use columns 3, 2 and 4 to 7 respectively.
 Its note forbids leading zeros in numeric parameter representations;
 a single zero before a fractional separator is not a leading zero.
 Optional control functions and parameter values retain their ISO definitions
-(T.61 E.3.2). Private parameter strings have no standardized numeric meaning
+(T.61 E.3.2). For SGR, E.3.2.2 note 5 forbids combining the default
+parameter value with another value. Private parameter strings have no standardized numeric meaning
 (ISO/IEC 6429 5.4.1 b)). The wider high-bit aliases of ISO/IEC 6429 clause 9
 remain available to UCS strings through `csiSyntax`. -/
 def teletexCsiSyntax (params intermediates : List Nat) (final : Nat) : Bool :=
@@ -270,7 +271,10 @@ def teletexCsiSyntax (params intermediates : List Nat) (final : Nat) : Bool :=
   (params.head?.any (· ≥ 0x3C) ||
     (csiFields params).all (fun field => match field with
       | 0x30 :: d :: _ => !(0x30 ≤ d && d ≤ 0x39)
-      | _ => true))
+      | _ => true)) &&
+  (params.head?.any (· ≥ 0x3C) || intermediates != [] || final != 0x6D ||
+    (let defaults := (csiFields params).map (csiSelection (some 0) (· == 0))
+     defaults.all id || defaults.all (!·)))
 
 /-! ## The control function a control sequence represents
 
@@ -2066,6 +2070,17 @@ theorem teletex_shs_spellings :
   decide +kernel
 
 /-! ## Examples -/
+
+/-- T.61 E.3.2.2 permits combined underlining and italics, but its note 5
+forbids combining the default rendition with another parameter value.
+An omitted field is also the default. -/
+example :
+    IsDer held teletex [0x9B, 0x33, 0x3B, 0x34, 0x6D] ∧
+    IsDer held teletex [0x9B, 0x30, 0x6D] ∧
+    ¬ IsBer held teletex [0x9B, 0x30, 0x3B, 0x34, 0x6D] ∧
+    ¬ IsBer held teletex [0x9B, 0x34, 0x3B, 0x30, 0x6D] ∧
+    ¬ IsBer held teletex [0x9B, 0x3B, 0x34, 0x6D] := by
+  decide +kernel
 
 /-- ECMA-48 clause 9 gives the high-bit bytes the same meanings in a
 GeneralString control sequence. T.61's column restrictions still reject
