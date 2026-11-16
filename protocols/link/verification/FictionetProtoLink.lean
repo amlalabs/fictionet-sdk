@@ -7263,7 +7263,7 @@ def ndp.Message.new
       })
 
 /-- [fictionet_proto_link::ndp::validate_header]:
-    Source: 'protocols/link/src/ndp.rs', lines 663:0-711:1 -/
+    Source: 'protocols/link/src/ndp.rs', lines 676:0-724:1 -/
 def ndp.validate_header
   (header : ndp.Header) (envelope : ndp.Envelope) :
   Result (core.result.Result Unit ndp.Error)
@@ -7335,7 +7335,7 @@ def ndp.validate_header
     else ok (core.result.Result.Err ndp.Error.Source)
 
 /-- [fictionet_proto_link::ndp::push_address]:
-    Source: 'protocols/link/src/ndp.rs', lines 427:0-429:1 -/
+    Source: 'protocols/link/src/ndp.rs', lines 440:0-442:1 -/
 def ndp.push_address
   (address : core.net.ip_addr.Ipv6Addr) (byte : Std.U8) :
   Result core.net.ip_addr.Ipv6Addr
@@ -7950,1301 +7950,532 @@ def ndp.Message.header_byte
             Unit (core.convert.FromSame ndp.Error) residual
         ok (r1, { self with header := h })
 
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_byte]:
-    Source: 'protocols/link/src/ndp.rs', lines 307:4-412:5 -/
-def ndp.Message.option_byte
-  (self : ndp.Message) (byte : Std.U8) :
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_body]:
+    Source: 'protocols/link/src/ndp.rs', lines 395:4-425:5 -/
+def ndp.Message.option_body
+  (self : ndp.Message) («at» : Std.Usize) (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × ndp.Message)
   := do
-  match self.option_have.val with
-  | 0 =>
-    let o ← lift (Usize.checked_sub self.total 1#usize)
+  match self.option with
+  | ndp.NdOption.SourceLinkLayer address =>
+    let o ← lift (Usize.checked_sub «at» 2#usize)
     let r ← core.option.Option.ok_or o ndp.Error.Length
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      match byte with
-      | 1#uscalar =>
-        let b ← core.net.ip_addr.Ipv6Addr.is_unspecified self.envelope.source
-        if b
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut address)
+      let (o1, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          s val
+      match o1 with
+      | none =>
+        let s1 := get_mut_back none
+        let address1 := to_slice_mut_back s1
+        ok (core.result.Result.Err ndp.Error.Length,
+          { self with option := (ndp.NdOption.SourceLinkLayer address1) })
+      | some _ =>
+        let s1 := get_mut_back (some byte)
+        let address1 := to_slice_mut_back s1
+        ok (core.result.Result.Ok (),
+          { self with option := (ndp.NdOption.SourceLinkLayer address1) })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame ndp.Error) residual
+      ok (r1, self)
+  | ndp.NdOption.TargetLinkLayer address =>
+    let o ← lift (Usize.checked_sub «at» 2#usize)
+    let r ← core.option.Option.ok_or o ndp.Error.Length
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut address)
+      let (o1, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          s val
+      match o1 with
+      | none =>
+        let s1 := get_mut_back none
+        let address1 := to_slice_mut_back s1
+        ok (core.result.Result.Err ndp.Error.Length,
+          { self with option := (ndp.NdOption.TargetLinkLayer address1) })
+      | some _ =>
+        let s1 := get_mut_back (some byte)
+        let address1 := to_slice_mut_back s1
+        ok (core.result.Result.Ok (),
+          { self with option := (ndp.NdOption.TargetLinkLayer address1) })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame ndp.Error) residual
+      ok (r1, self)
+  | ndp.NdOption.PrefixInformation «prefix» =>
+    match «at».val with
+    | 2 =>
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            option :=
+              (ndp.NdOption.PrefixInformation
+                { «prefix» with prefix_len := byte })
+        })
+    | 3 =>
+      let i ← lift (byte &&& 128#u8)
+      let i1 ← lift (byte &&& 64#u8)
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            option :=
+              (ndp.NdOption.PrefixInformation
+                {
+                  «prefix»
+                    with
+                    on_link := (i != 0#u8), autonomous := (i1 != 0#u8)
+                })
+        })
+    | _ =>
+      if 4#usize <= «at»
+      then
+        if «at» <= 7#usize
         then
-          let (h, b1) ←
-            match self.header with
-            | ndp.Header.RouterSolicitation =>
-              ok (ndp.Header.RouterSolicitation, true)
-            | ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
-              ok (self.header, false)
-            | ndp.Header.NeighborSolicitation _ => ok (self.header, true)
-            | ndp.Header.NeighborAdvertisement _ _ _ _ =>
-              ok (self.header, false)
-            | ndp.Header.Redirect _ _ => ok (self.header, false)
-          if b1
-          then
-            ok (core.result.Result.Err ndp.Error.SourceLinkLayer,
-              { self with header := h, option_start := val })
-          else
-            let a := Array.repeat 6#usize 0#u8
-            let o1 ← lift (Usize.checked_add self.option_have 1#usize)
-            let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              if val1 >= 2#usize
-              then
-                if val1 = self.option_size
-                then
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        header := h,
-                        option := (ndp.NdOption.SourceLinkLayer a),
-                        option_start := val,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.More
-                            (ndp.Event.Option
-                            (ndp.NdOption.SourceLinkLayer
-                            a)))))
-                    })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        header := h,
-                        option := (ndp.NdOption.SourceLinkLayer a),
-                        option_have := val1,
-                        option_start := val
-                    })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      header := h,
-                      option := (ndp.NdOption.SourceLinkLayer a),
-                      option_have := val1,
-                      option_start := val
-                  })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame ndp.Error) residual
-              ok (r2,
-                {
-                  self
-                    with
-                    header := h,
-                    option := (ndp.NdOption.SourceLinkLayer a),
-                    option_start := val
-                })
-        else
-          let a := Array.repeat 6#usize 0#u8
-          let o1 ← lift (Usize.checked_add self.option_have 1#usize)
-          let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            if val1 >= 2#usize
-            then
-              if val1 = self.option_size
-              then
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      option := (ndp.NdOption.SourceLinkLayer a),
-                      option_start := val,
-                      out :=
-                        (some
-                          (core.result.Result.Ok
-                          (fictionet_codec.parse.Fed.More
-                          (ndp.Event.Option
-                          (ndp.NdOption.SourceLinkLayer
-                          a)))))
-                  })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      option := (ndp.NdOption.SourceLinkLayer a),
-                      option_have := val1,
-                      option_start := val
-                  })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option := (ndp.NdOption.SourceLinkLayer a),
-                    option_have := val1,
-                    option_start := val
-                })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame ndp.Error) residual
-            ok (r2,
-              {
-                self
-                  with
-                  option := (ndp.NdOption.SourceLinkLayer a),
-                  option_start := val
-              })
-      | 2#uscalar =>
-        let a := Array.repeat 6#usize 0#u8
-        let o1 ← lift (Usize.checked_add self.option_have 1#usize)
-        let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          if val1 >= 2#usize
-          then
-            if val1 = self.option_size
-            then
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option := (ndp.NdOption.TargetLinkLayer a),
-                    option_start := val,
-                    out :=
-                      (some
-                        (core.result.Result.Ok
-                        (fictionet_codec.parse.Fed.More
-                        (ndp.Event.Option
-                        (ndp.NdOption.TargetLinkLayer
-                        a)))))
-                })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option := (ndp.NdOption.TargetLinkLayer a),
-                    option_have := val1,
-                    option_start := val
-                })
-          else
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  option := (ndp.NdOption.TargetLinkLayer a),
-                  option_have := val1,
-                  option_start := val
-              })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r2,
+          let i ← «prefix».valid_lifetime <<< 8#i32
+          let i1 ← lift (core.convert.num.FromU32U8.from byte)
+          let i2 ← lift (i ||| i1)
+          ok (core.result.Result.Ok (),
             {
               self
                 with
-                option := (ndp.NdOption.TargetLinkLayer a), option_start := val
+                option :=
+                  (ndp.NdOption.PrefixInformation
+                    { «prefix» with valid_lifetime := i2 })
             })
-      | 3#uscalar =>
-        let ia ← core.net.ip_addr.Ipv6Addr.UNSPECIFIED
-        let o1 ← lift (Usize.checked_add self.option_have 1#usize)
-        let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          if val1 >= 2#usize
+        else
+          if 8#usize <= «at»
           then
-            if val1 = self.option_size
+            if «at» <= 11#usize
             then
+              let i ← «prefix».preferred_lifetime <<< 8#i32
+              let i1 ← lift (core.convert.num.FromU32U8.from byte)
+              let i2 ← lift (i ||| i1)
               ok (core.result.Result.Ok (),
                 {
                   self
                     with
                     option :=
                       (ndp.NdOption.PrefixInformation
-                        {
-                          prefix_len := 0#u8,
-                          on_link := false,
-                          autonomous := false,
-                          valid_lifetime := 0#u32,
-                          preferred_lifetime := 0#u32,
-                          «prefix» := ia
-                        }),
-                    option_start := val,
-                    out :=
-                      (some
-                        (core.result.Result.Ok
-                        (fictionet_codec.parse.Fed.More
-                        (ndp.Event.Option
-                        (ndp.NdOption.PrefixInformation
-                        {
-                          prefix_len := 0#u8,
-                          on_link := false,
-                          autonomous := false,
-                          valid_lifetime := 0#u32,
-                          preferred_lifetime := 0#u32,
-                          «prefix» := ia
-                        })))))
+                        { «prefix» with preferred_lifetime := i2 })
                 })
             else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option :=
-                      (ndp.NdOption.PrefixInformation
-                        {
-                          prefix_len := 0#u8,
-                          on_link := false,
-                          autonomous := false,
-                          valid_lifetime := 0#u32,
-                          preferred_lifetime := 0#u32,
-                          «prefix» := ia
-                        }),
-                    option_have := val1,
-                    option_start := val
-                })
+              if 16#usize <= «at»
+              then
+                if «at» <= 31#usize
+                then
+                  let ia ← ndp.push_address «prefix».prefix byte
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        option :=
+                          (ndp.NdOption.PrefixInformation
+                            { «prefix» with «prefix» := ia })
+                    })
+                else ok (core.result.Result.Ok (), self)
+              else ok (core.result.Result.Ok (), self)
           else
+            if 16#usize <= «at»
+            then
+              if «at» <= 31#usize
+              then
+                let ia ← ndp.push_address «prefix».prefix byte
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      option :=
+                        (ndp.NdOption.PrefixInformation
+                          { «prefix» with «prefix» := ia })
+                  })
+              else ok (core.result.Result.Ok (), self)
+            else ok (core.result.Result.Ok (), self)
+      else
+        if 8#usize <= «at»
+        then
+          if «at» <= 11#usize
+          then
+            let i ← «prefix».preferred_lifetime <<< 8#i32
+            let i1 ← lift (core.convert.num.FromU32U8.from byte)
+            let i2 ← lift (i ||| i1)
             ok (core.result.Result.Ok (),
               {
                 self
                   with
                   option :=
                     (ndp.NdOption.PrefixInformation
-                      {
-                        prefix_len := 0#u8,
-                        on_link := false,
-                        autonomous := false,
-                        valid_lifetime := 0#u32,
-                        preferred_lifetime := 0#u32,
-                        «prefix» := ia
-                      }),
-                  option_have := val1,
-                  option_start := val
+                      { «prefix» with preferred_lifetime := i2 })
               })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r2,
-            {
-              self
-                with
-                option :=
-                  (ndp.NdOption.PrefixInformation
-                    {
-                      prefix_len := 0#u8,
-                      on_link := false,
-                      autonomous := false,
-                      valid_lifetime := 0#u32,
-                      preferred_lifetime := 0#u32,
-                      «prefix» := ia
-                    }),
-                option_start := val
-            })
-      | 4#uscalar =>
-        let o1 ← lift (Usize.checked_add self.option_have 1#usize)
-        let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          if val1 >= 2#usize
-          then
-            if val1 = self.option_size
-            then
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option :=
-                      (ndp.NdOption.RedirectedHeader
-                        fictionet_codec.parse.Span.EMPTY),
-                    option_start := val,
-                    out :=
-                      (some
-                        (core.result.Result.Ok
-                        (fictionet_codec.parse.Fed.More
-                        (ndp.Event.Option
-                        (ndp.NdOption.RedirectedHeader
-                        fictionet_codec.parse.Span.EMPTY)))))
-                })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option :=
-                      (ndp.NdOption.RedirectedHeader
-                        fictionet_codec.parse.Span.EMPTY),
-                    option_have := val1,
-                    option_start := val
-                })
           else
+            if 16#usize <= «at»
+            then
+              if «at» <= 31#usize
+              then
+                let ia ← ndp.push_address «prefix».prefix byte
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      option :=
+                        (ndp.NdOption.PrefixInformation
+                          { «prefix» with «prefix» := ia })
+                  })
+              else ok (core.result.Result.Ok (), self)
+            else ok (core.result.Result.Ok (), self)
+        else
+          if 16#usize <= «at»
+          then
+            if «at» <= 31#usize
+            then
+              let ia ← ndp.push_address «prefix».prefix byte
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    option :=
+                      (ndp.NdOption.PrefixInformation
+                        { «prefix» with «prefix» := ia })
+                })
+            else ok (core.result.Result.Ok (), self)
+          else ok (core.result.Result.Ok (), self)
+  | ndp.NdOption.RedirectedHeader _ => ok (core.result.Result.Ok (), self)
+  | ndp.NdOption.Mtu mtu =>
+    if «at» >= 4#usize
+    then
+      let i ← mtu <<< 8#i32
+      let i1 ← lift (core.convert.num.FromU32U8.from byte)
+      let mtu1 ← lift (i ||| i1)
+      ok (core.result.Result.Ok (),
+        { self with option := (ndp.NdOption.Mtu mtu1) })
+    else ok (core.result.Result.Ok (), self)
+  | ndp.NdOption.Unknown _ _ => ok (core.result.Result.Ok (), self)
+
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::check_option_length]:
+    Source: 'protocols/link/src/ndp.rs', lines 380:4-393:5 -/
+def ndp.Message.check_option_length
+  (self : ndp.Message) (byte : Std.U8) :
+  Result (core.result.Result Unit ndp.Error)
+  := do
+  let required ←
+    match self.option with
+    | ndp.NdOption.SourceLinkLayer _ => ok 1#u8
+    | ndp.NdOption.TargetLinkLayer _ => ok 1#u8
+    | ndp.NdOption.PrefixInformation _ => ok 4#u8
+    | ndp.NdOption.RedirectedHeader _ => ok 0#u8
+    | ndp.NdOption.Mtu _ => ok 1#u8
+    | ndp.NdOption.Unknown _ _ => ok 0#u8
+  if byte = 0#u8
+  then ok (core.result.Result.Err ndp.Error.OptionLength)
+  else
+    if (required != 0#u8) && (byte != required)
+    then ok (core.result.Result.Err ndp.Error.OptionLength)
+    else ok (core.result.Result.Ok ())
+
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_length]:
+    Source: 'protocols/link/src/ndp.rs', lines 354:4-377:5 -/
+def ndp.Message.option_length
+  (self : ndp.Message) (byte : Std.U8) :
+  Result ((core.result.Result Unit ndp.Error) × ndp.Message)
+  := do
+  let r ← ndp.Message.check_option_length self byte
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let i ← lift (core.convert.num.FromUsizeU8.from byte)
+    let o ← lift (Usize.checked_mul i 8#usize)
+    let r1 ← core.option.Option.ok_or o ndp.Error.Length
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let o1 ← lift (Usize.checked_add self.option_start val)
+      let r2 ← core.option.Option.ok_or o1 ndp.Error.Length
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        match self.option with
+        | ndp.NdOption.SourceLinkLayer _ =>
+          ok (core.result.Result.Ok (), { self with option_size := val })
+        | ndp.NdOption.TargetLinkLayer _ =>
+          ok (core.result.Result.Ok (), { self with option_size := val })
+        | ndp.NdOption.PrefixInformation _ =>
+          ok (core.result.Result.Ok (), { self with option_size := val })
+        | ndp.NdOption.RedirectedHeader _ =>
+          let o2 ← lift (Usize.checked_add self.option_start 8#usize)
+          let r3 ← core.option.Option.ok_or o2 ndp.Error.Length
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue val2 =>
             ok (core.result.Result.Ok (),
               {
                 self
                   with
                   option :=
                     (ndp.NdOption.RedirectedHeader
-                      fictionet_codec.parse.Span.EMPTY),
-                  option_have := val1,
-                  option_start := val
+                      { start := val2, «end» := val1 }),
+                  option_size := val
               })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r2,
-            {
-              self
-                with
-                option :=
-                  (ndp.NdOption.RedirectedHeader
-                    fictionet_codec.parse.Span.EMPTY),
-                option_start := val
-            })
-      | 5#uscalar =>
-        let o1 ← lift (Usize.checked_add self.option_have 1#usize)
-        let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          if val1 >= 2#usize
-          then
-            if val1 = self.option_size
-            then
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option := (ndp.NdOption.Mtu 0#u32),
-                    option_start := val,
-                    out :=
-                      (some
-                        (core.result.Result.Ok
-                        (fictionet_codec.parse.Fed.More
-                        (ndp.Event.Option
-                        (ndp.NdOption.Mtu
-                        0#u32)))))
-                })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option := (ndp.NdOption.Mtu 0#u32),
-                    option_have := val1,
-                    option_start := val
-                })
-          else
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  option := (ndp.NdOption.Mtu 0#u32),
-                  option_have := val1,
-                  option_start := val
-              })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r2,
-            { self with option := (ndp.NdOption.Mtu 0#u32), option_start := val
-            })
-      | _ =>
-        let o1 ← lift (Usize.checked_add self.option_have 1#usize)
-        let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          if val1 >= 2#usize
-          then
-            if val1 = self.option_size
-            then
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option :=
-                      (ndp.NdOption.Unknown
-                        byte
-                        fictionet_codec.parse.Span.EMPTY),
-                    option_start := val,
-                    out :=
-                      (some
-                        (core.result.Result.Ok
-                        (fictionet_codec.parse.Fed.More
-                        (ndp.Event.Option
-                        (ndp.NdOption.Unknown
-                        byte
-                        fictionet_codec.parse.Span.EMPTY)))))
-                })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option :=
-                      (ndp.NdOption.Unknown
-                        byte
-                        fictionet_codec.parse.Span.EMPTY),
-                    option_have := val1,
-                    option_start := val
-                })
-          else
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r4 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit (core.convert.FromSame ndp.Error) residual
+            ok (r4, { self with option_size := val })
+        | ndp.NdOption.Mtu _ =>
+          ok (core.result.Result.Ok (), { self with option_size := val })
+        | ndp.NdOption.Unknown i1 _ =>
+          let o2 ← lift (Usize.checked_add self.option_start 2#usize)
+          let r3 ← core.option.Option.ok_or o2 ndp.Error.Length
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue val2 =>
             ok (core.result.Result.Ok (),
               {
                 self
                   with
                   option :=
                     (ndp.NdOption.Unknown
-                      byte
-                      fictionet_codec.parse.Span.EMPTY),
-                  option_have := val1,
-                  option_start := val
+                      i1
+                      { start := val2, «end» := val1 }),
+                  option_size := val
               })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r2,
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r4 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit (core.convert.FromSame ndp.Error) residual
+            ok (r4, { self with option_size := val })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r3 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame ndp.Error) residual
+        ok (r3, { self with option_size := val })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame ndp.Error) residual
+      ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame ndp.Error) residual
+    ok (r1, self)
+
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_kind]:
+    Source: 'protocols/link/src/ndp.rs', lines 321:4-352:5 -/
+def ndp.Message.option_kind
+  (self : ndp.Message) (byte : Std.U8) :
+  Result ((core.result.Result Unit ndp.Error) × ndp.Message)
+  := do
+  let o ← lift (Usize.checked_sub self.total 1#usize)
+  let r ← core.option.Option.ok_or o ndp.Error.Length
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match byte with
+    | 1#uscalar =>
+      let b ← core.net.ip_addr.Ipv6Addr.is_unspecified self.envelope.source
+      let (h, b1) ←
+        match self.header with
+        | ndp.Header.RouterSolicitation =>
+          ok (ndp.Header.RouterSolicitation, true)
+        | ndp.Header.RouterAdvertisement _ _ _ _ _ _ => ok (self.header, false)
+        | ndp.Header.NeighborSolicitation _ => ok (self.header, true)
+        | ndp.Header.NeighborAdvertisement _ _ _ _ => ok (self.header, false)
+        | ndp.Header.Redirect _ _ => ok (self.header, false)
+      if b && b1
+      then
+        ok (core.result.Result.Err ndp.Error.SourceLinkLayer,
+          { self with header := h, option_start := val })
+      else
+        let a := Array.repeat 6#usize 0#u8
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              header := h,
+              option := (ndp.NdOption.SourceLinkLayer a),
+              option_start := val
+          })
+    | 2#uscalar =>
+      let a := Array.repeat 6#usize 0#u8
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            option := (ndp.NdOption.TargetLinkLayer a), option_start := val
+        })
+    | 3#uscalar =>
+      let ia ← core.net.ip_addr.Ipv6Addr.UNSPECIFIED
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            option :=
+              (ndp.NdOption.PrefixInformation
+                {
+                  prefix_len := 0#u8,
+                  on_link := false,
+                  autonomous := false,
+                  valid_lifetime := 0#u32,
+                  preferred_lifetime := 0#u32,
+                  «prefix» := ia
+                }),
+            option_start := val
+        })
+    | 4#uscalar =>
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            option :=
+              (ndp.NdOption.RedirectedHeader fictionet_codec.parse.Span.EMPTY),
+            option_start := val
+        })
+    | 5#uscalar =>
+      ok (core.result.Result.Ok (),
+        { self with option := (ndp.NdOption.Mtu 0#u32), option_start := val })
+    | _ =>
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            option :=
+              (ndp.NdOption.Unknown byte fictionet_codec.parse.Span.EMPTY),
+            option_start := val
+        })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame ndp.Error) residual
+    ok (r1, self)
+
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_byte]:
+    Source: 'protocols/link/src/ndp.rs', lines 307:4-319:5 -/
+def ndp.Message.option_byte
+  (self : ndp.Message) (byte : Std.U8) :
+  Result ((core.result.Result Unit ndp.Error) × ndp.Message)
+  := do
+  match self.option_have.val with
+  | 0 =>
+    let (r, self1) ← ndp.Message.option_kind self byte
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let o ← lift (Usize.checked_add self1.option_have 1#usize)
+      let r1 ← core.option.Option.ok_or o ndp.Error.Length
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        if (val >= 2#usize) && (val = self1.option_size)
+        then
+          ok (core.result.Result.Ok (),
             {
-              self
+              self1
                 with
-                option :=
-                  (ndp.NdOption.Unknown byte fictionet_codec.parse.Span.EMPTY),
-                option_start := val
+                option_have := 0#usize,
+                out :=
+                  (some
+                    (core.result.Result.Ok
+                    (fictionet_codec.parse.Fed.More
+                    (ndp.Event.Option
+                    self1.option))))
             })
+        else ok (core.result.Result.Ok (), { self1 with option_have := val })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame ndp.Error) residual
+        ok (r2, self1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit (core.convert.FromSame ndp.Error) residual
-      ok (r1, self)
+      ok (r1, self1)
   | 1 =>
-    match self.option with
-    | ndp.NdOption.SourceLinkLayer _ =>
-      if byte != 1#u8
-      then ok (core.result.Result.Err ndp.Error.OptionLength, self)
-      else
-        let i ← lift (core.convert.num.FromUsizeU8.from byte)
-        let o ← lift (Usize.checked_mul i 8#usize)
-        let r ← core.option.Option.ok_or o ndp.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let o1 ← lift (Usize.checked_add self.option_start val)
-          let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            let o2 ← lift (Usize.checked_add self.option_have 1#usize)
-            let r2 ← core.option.Option.ok_or o2 ndp.Error.Length
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              if val1 >= 2#usize
-              then
-                if val1 = val
-                then
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        option_have := 0#usize,
-                        option_size := val,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.More
-                            (ndp.Event.Option
-                            self.option))))
-                    })
-                else
-                  ok (core.result.Result.Ok (),
-                    { self with option_have := val1, option_size := val })
-              else
-                ok (core.result.Result.Ok (),
-                  { self with option_have := val1, option_size := val })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame ndp.Error) residual
-              ok (r3, { self with option_size := val })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame ndp.Error) residual
-            ok (r2, { self with option_size := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r1, self)
-    | ndp.NdOption.TargetLinkLayer _ =>
-      if byte != 1#u8
-      then ok (core.result.Result.Err ndp.Error.OptionLength, self)
-      else
-        let i ← lift (core.convert.num.FromUsizeU8.from byte)
-        let o ← lift (Usize.checked_mul i 8#usize)
-        let r ← core.option.Option.ok_or o ndp.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let o1 ← lift (Usize.checked_add self.option_start val)
-          let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            let o2 ← lift (Usize.checked_add self.option_have 1#usize)
-            let r2 ← core.option.Option.ok_or o2 ndp.Error.Length
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              if val1 >= 2#usize
-              then
-                if val1 = val
-                then
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        option_have := 0#usize,
-                        option_size := val,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.More
-                            (ndp.Event.Option
-                            self.option))))
-                    })
-                else
-                  ok (core.result.Result.Ok (),
-                    { self with option_have := val1, option_size := val })
-              else
-                ok (core.result.Result.Ok (),
-                  { self with option_have := val1, option_size := val })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame ndp.Error) residual
-              ok (r3, { self with option_size := val })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame ndp.Error) residual
-            ok (r2, { self with option_size := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r1, self)
-    | ndp.NdOption.PrefixInformation _ =>
-      if byte != 4#u8
-      then ok (core.result.Result.Err ndp.Error.OptionLength, self)
-      else
-        let i ← lift (core.convert.num.FromUsizeU8.from byte)
-        let o ← lift (Usize.checked_mul i 8#usize)
-        let r ← core.option.Option.ok_or o ndp.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let o1 ← lift (Usize.checked_add self.option_start val)
-          let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            let o2 ← lift (Usize.checked_add self.option_have 1#usize)
-            let r2 ← core.option.Option.ok_or o2 ndp.Error.Length
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              if val1 >= 2#usize
-              then
-                if val1 = val
-                then
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        option_have := 0#usize,
-                        option_size := val,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.More
-                            (ndp.Event.Option
-                            self.option))))
-                    })
-                else
-                  ok (core.result.Result.Ok (),
-                    { self with option_have := val1, option_size := val })
-              else
-                ok (core.result.Result.Ok (),
-                  { self with option_have := val1, option_size := val })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame ndp.Error) residual
-              ok (r3, { self with option_size := val })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame ndp.Error) residual
-            ok (r2, { self with option_size := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r1, self)
-    | ndp.NdOption.RedirectedHeader _ =>
-      if byte = 0#u8
-      then ok (core.result.Result.Err ndp.Error.OptionLength, self)
-      else
-        let i ← lift (core.convert.num.FromUsizeU8.from byte)
-        let o ← lift (Usize.checked_mul i 8#usize)
-        let r ← core.option.Option.ok_or o ndp.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let o1 ← lift (Usize.checked_add self.option_start val)
-          let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let o2 ← lift (Usize.checked_add self.option_start 8#usize)
-            let r2 ← core.option.Option.ok_or o2 ndp.Error.Length
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let o3 ← lift (Usize.checked_add self.option_have 1#usize)
-              let r3 ← core.option.Option.ok_or o3 ndp.Error.Length
-              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue val3 =>
-                if val3 >= 2#usize
-                then
-                  if val3 = val
-                  then
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          option :=
-                            (ndp.NdOption.RedirectedHeader
-                              { start := val2, «end» := val1 }),
-                          option_have := 0#usize,
-                          option_size := val,
-                          out :=
-                            (some
-                              (core.result.Result.Ok
-                              (fictionet_codec.parse.Fed.More
-                              (ndp.Event.Option
-                              (ndp.NdOption.RedirectedHeader
-                              { start := val2, «end» := val1 })))))
-                      })
-                  else
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          option :=
-                            (ndp.NdOption.RedirectedHeader
-                              { start := val2, «end» := val1 }),
-                          option_have := val3,
-                          option_size := val
-                      })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        option :=
-                          (ndp.NdOption.RedirectedHeader
-                            { start := val2, «end» := val1 }),
-                        option_have := val3,
-                        option_size := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame ndp.Error) residual
-                ok (r4,
-                  {
-                    self
-                      with
-                      option :=
-                        (ndp.NdOption.RedirectedHeader
-                          { start := val2, «end» := val1 }),
-                      option_size := val
-                  })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame ndp.Error) residual
-              ok (r3, { self with option_size := val })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame ndp.Error) residual
-            ok (r2, { self with option_size := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r1, self)
-    | ndp.NdOption.Mtu _ =>
-      if byte != 1#u8
-      then ok (core.result.Result.Err ndp.Error.OptionLength, self)
-      else
-        let i ← lift (core.convert.num.FromUsizeU8.from byte)
-        let o ← lift (Usize.checked_mul i 8#usize)
-        let r ← core.option.Option.ok_or o ndp.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let o1 ← lift (Usize.checked_add self.option_start val)
-          let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            let o2 ← lift (Usize.checked_add self.option_have 1#usize)
-            let r2 ← core.option.Option.ok_or o2 ndp.Error.Length
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              if val1 >= 2#usize
-              then
-                if val1 = val
-                then
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        option_have := 0#usize,
-                        option_size := val,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.More
-                            (ndp.Event.Option
-                            self.option))))
-                    })
-                else
-                  ok (core.result.Result.Ok (),
-                    { self with option_have := val1, option_size := val })
-              else
-                ok (core.result.Result.Ok (),
-                  { self with option_have := val1, option_size := val })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame ndp.Error) residual
-              ok (r3, { self with option_size := val })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame ndp.Error) residual
-            ok (r2, { self with option_size := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r1, self)
-    | ndp.NdOption.Unknown i _ =>
-      if byte = 0#u8
-      then ok (core.result.Result.Err ndp.Error.OptionLength, self)
-      else
-        let i1 ← lift (core.convert.num.FromUsizeU8.from byte)
-        let o ← lift (Usize.checked_mul i1 8#usize)
-        let r ← core.option.Option.ok_or o ndp.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let o1 ← lift (Usize.checked_add self.option_start val)
-          let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let o2 ← lift (Usize.checked_add self.option_start 2#usize)
-            let r2 ← core.option.Option.ok_or o2 ndp.Error.Length
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let o3 ← lift (Usize.checked_add self.option_have 1#usize)
-              let r3 ← core.option.Option.ok_or o3 ndp.Error.Length
-              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue val3 =>
-                if val3 >= 2#usize
-                then
-                  if val3 = val
-                  then
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          option :=
-                            (ndp.NdOption.Unknown
-                              i
-                              { start := val2, «end» := val1 }),
-                          option_have := 0#usize,
-                          option_size := val,
-                          out :=
-                            (some
-                              (core.result.Result.Ok
-                              (fictionet_codec.parse.Fed.More
-                              (ndp.Event.Option
-                              (ndp.NdOption.Unknown
-                              i
-                              { start := val2, «end» := val1 })))))
-                      })
-                  else
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          option :=
-                            (ndp.NdOption.Unknown
-                              i
-                              { start := val2, «end» := val1 }),
-                          option_have := val3,
-                          option_size := val
-                      })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        option :=
-                          (ndp.NdOption.Unknown
-                            i
-                            { start := val2, «end» := val1 }),
-                        option_have := val3,
-                        option_size := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame ndp.Error) residual
-                ok (r4,
-                  {
-                    self
-                      with
-                      option :=
-                        (ndp.NdOption.Unknown
-                          i
-                          { start := val2, «end» := val1 }),
-                      option_size := val
-                  })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame ndp.Error) residual
-              ok (r3, { self with option_size := val })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame ndp.Error) residual
-            ok (r2, { self with option_size := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r1, self)
-  | _ =>
-    match self.option with
-    | ndp.NdOption.SourceLinkLayer address =>
-      let o ← lift (Usize.checked_sub self.option_have 2#usize)
-      let r ← core.option.Option.ok_or o ndp.Error.Length
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
+    let (r, self1) ← ndp.Message.option_length self byte
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let o ← lift (Usize.checked_add self1.option_have 1#usize)
+      let r1 ← core.option.Option.ok_or o ndp.Error.Length
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val =>
-        let (s, to_slice_mut_back) ← lift (Array.to_slice_mut address)
-        let (o1, get_mut_back) ←
-          core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-            Std.U8) s val
-        match o1 with
-        | none =>
-          let s1 := get_mut_back none
-          let address1 := to_slice_mut_back s1
-          ok (core.result.Result.Err ndp.Error.Length,
-            { self with option := (ndp.NdOption.SourceLinkLayer address1) })
-        | some _ =>
-          let o2 ← lift (Usize.checked_add self.option_have 1#usize)
-          let r1 ← core.option.Option.ok_or o2 ndp.Error.Length
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            if val1 >= 2#usize
-            then
-              if val1 = self.option_size
-              then
-                let s1 := get_mut_back (some byte)
-                let address1 := to_slice_mut_back s1
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      option := (ndp.NdOption.SourceLinkLayer address1),
-                      option_have := 0#usize,
-                      out :=
-                        (some
-                          (core.result.Result.Ok
-                          (fictionet_codec.parse.Fed.More
-                          (ndp.Event.Option
-                          (ndp.NdOption.SourceLinkLayer
-                          address1)))))
-                  })
-              else
-                let s1 := get_mut_back (some byte)
-                let address1 := to_slice_mut_back s1
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      option := (ndp.NdOption.SourceLinkLayer address1),
-                      option_have := val1
-                  })
-            else
-              let s1 := get_mut_back (some byte)
-              let address1 := to_slice_mut_back s1
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option := (ndp.NdOption.SourceLinkLayer address1),
-                    option_have := val1
-                })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame ndp.Error) residual
-            let s1 := get_mut_back (some byte)
-            let address1 := to_slice_mut_back s1
-            ok (r2,
-              { self with option := (ndp.NdOption.SourceLinkLayer address1) })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame ndp.Error) residual
-        ok (r1, self)
-    | ndp.NdOption.TargetLinkLayer address =>
-      let o ← lift (Usize.checked_sub self.option_have 2#usize)
-      let r ← core.option.Option.ok_or o ndp.Error.Length
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let (s, to_slice_mut_back) ← lift (Array.to_slice_mut address)
-        let (o1, get_mut_back) ←
-          core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-            Std.U8) s val
-        match o1 with
-        | none =>
-          let s1 := get_mut_back none
-          let address1 := to_slice_mut_back s1
-          ok (core.result.Result.Err ndp.Error.Length,
-            { self with option := (ndp.NdOption.TargetLinkLayer address1) })
-        | some _ =>
-          let o2 ← lift (Usize.checked_add self.option_have 1#usize)
-          let r1 ← core.option.Option.ok_or o2 ndp.Error.Length
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            if val1 >= 2#usize
-            then
-              if val1 = self.option_size
-              then
-                let s1 := get_mut_back (some byte)
-                let address1 := to_slice_mut_back s1
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      option := (ndp.NdOption.TargetLinkLayer address1),
-                      option_have := 0#usize,
-                      out :=
-                        (some
-                          (core.result.Result.Ok
-                          (fictionet_codec.parse.Fed.More
-                          (ndp.Event.Option
-                          (ndp.NdOption.TargetLinkLayer
-                          address1)))))
-                  })
-              else
-                let s1 := get_mut_back (some byte)
-                let address1 := to_slice_mut_back s1
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      option := (ndp.NdOption.TargetLinkLayer address1),
-                      option_have := val1
-                  })
-            else
-              let s1 := get_mut_back (some byte)
-              let address1 := to_slice_mut_back s1
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option := (ndp.NdOption.TargetLinkLayer address1),
-                    option_have := val1
-                })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame ndp.Error) residual
-            let s1 := get_mut_back (some byte)
-            let address1 := to_slice_mut_back s1
-            ok (r2,
-              { self with option := (ndp.NdOption.TargetLinkLayer address1) })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame ndp.Error) residual
-        ok (r1, self)
-    | ndp.NdOption.PrefixInformation «prefix» =>
-      let prefix1 ←
-        match self.option_have.val with
-        | 2 => ok { «prefix» with prefix_len := byte }
-        | 3 =>
-          do
-          let i ← lift (byte &&& 128#u8)
-          let i1 ← lift (byte &&& 64#u8)
-          ok
-            {
-              «prefix»
-                with
-                on_link := (i != 0#u8), autonomous := (i1 != 0#u8)
-            }
-        | _ =>
-          if 4#usize <= self.option_have
-          then
-            if self.option_have <= 7#usize
-            then
-              do
-              let i ← «prefix».valid_lifetime <<< 8#i32
-              let i1 ← lift (core.convert.num.FromU32U8.from byte)
-              let i2 ← lift (i ||| i1)
-              ok { «prefix» with valid_lifetime := i2 }
-            else
-              if 8#usize <= self.option_have
-              then
-                if self.option_have <= 11#usize
-                then
-                  do
-                  let i ← «prefix».preferred_lifetime <<< 8#i32
-                  let i1 ← lift (core.convert.num.FromU32U8.from byte)
-                  let i2 ← lift (i ||| i1)
-                  ok { «prefix» with preferred_lifetime := i2 }
-                else
-                  if 16#usize <= self.option_have
-                  then
-                    if self.option_have <= 31#usize
-                    then
-                      do
-                      let ia ← ndp.push_address «prefix».prefix byte
-                      ok { «prefix» with «prefix» := ia }
-                    else ok «prefix»
-                  else ok «prefix»
-              else
-                if 16#usize <= self.option_have
-                then
-                  if self.option_have <= 31#usize
-                  then
-                    do
-                    let ia ← ndp.push_address «prefix».prefix byte
-                    ok { «prefix» with «prefix» := ia }
-                  else ok «prefix»
-                else ok «prefix»
-          else
-            if 8#usize <= self.option_have
-            then
-              if self.option_have <= 11#usize
-              then
-                do
-                let i ← «prefix».preferred_lifetime <<< 8#i32
-                let i1 ← lift (core.convert.num.FromU32U8.from byte)
-                let i2 ← lift (i ||| i1)
-                ok { «prefix» with preferred_lifetime := i2 }
-              else
-                if 16#usize <= self.option_have
-                then
-                  if self.option_have <= 31#usize
-                  then
-                    do
-                    let ia ← ndp.push_address «prefix».prefix byte
-                    ok { «prefix» with «prefix» := ia }
-                  else ok «prefix»
-                else ok «prefix»
-            else
-              if 16#usize <= self.option_have
-              then
-                if self.option_have <= 31#usize
-                then
-                  do
-                  let ia ← ndp.push_address «prefix».prefix byte
-                  ok { «prefix» with «prefix» := ia }
-                else ok «prefix»
-              else ok «prefix»
-      let o ← lift (Usize.checked_add self.option_have 1#usize)
-      let r ← core.option.Option.ok_or o ndp.Error.Length
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        if val >= 2#usize
+        if (val >= 2#usize) && (val = self1.option_size)
         then
-          if val = self.option_size
-          then
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  option := (ndp.NdOption.PrefixInformation prefix1),
-                  option_have := 0#usize,
-                  out :=
-                    (some
-                      (core.result.Result.Ok
-                      (fictionet_codec.parse.Fed.More
-                      (ndp.Event.Option
-                      (ndp.NdOption.PrefixInformation
-                      prefix1)))))
-              })
-          else
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  option := (ndp.NdOption.PrefixInformation prefix1),
-                  option_have := val
-              })
-        else
           ok (core.result.Result.Ok (),
             {
-              self
+              self1
                 with
-                option := (ndp.NdOption.PrefixInformation prefix1),
-                option_have := val
+                option_have := 0#usize,
+                out :=
+                  (some
+                    (core.result.Result.Ok
+                    (fictionet_codec.parse.Fed.More
+                    (ndp.Event.Option
+                    self1.option))))
             })
+        else ok (core.result.Result.Ok (), { self1 with option_have := val })
       | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
+        let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Unit (core.convert.FromSame ndp.Error) residual
-        ok (r1,
-          { self with option := (ndp.NdOption.PrefixInformation prefix1) })
-    | ndp.NdOption.RedirectedHeader _ =>
-      let o ← lift (Usize.checked_add self.option_have 1#usize)
-      let r ← core.option.Option.ok_or o ndp.Error.Length
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
+        ok (r2, self1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame ndp.Error) residual
+      ok (r1, self1)
+  | _ =>
+    let (r, self1) ← ndp.Message.option_body self self.option_have byte
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let o ← lift (Usize.checked_add self1.option_have 1#usize)
+      let r1 ← core.option.Option.ok_or o ndp.Error.Length
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val =>
-        if val >= 2#usize
+        if (val >= 2#usize) && (val = self1.option_size)
         then
-          if val = self.option_size
-          then
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  option_have := 0#usize,
-                  out :=
-                    (some
-                      (core.result.Result.Ok
-                      (fictionet_codec.parse.Fed.More
-                      (ndp.Event.Option
-                      self.option))))
-              })
-          else ok (core.result.Result.Ok (), { self with option_have := val })
-        else ok (core.result.Result.Ok (), { self with option_have := val })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame ndp.Error) residual
-        ok (r1, self)
-    | ndp.NdOption.Mtu mtu =>
-      let mtu1 ←
-        if self.option_have >= 4#usize
-        then
-          do
-          let i ← mtu <<< 8#i32
-          let i1 ← lift (core.convert.num.FromU32U8.from byte)
-          ok (i ||| i1)
-        else ok mtu
-      let o ← lift (Usize.checked_add self.option_have 1#usize)
-      let r ← core.option.Option.ok_or o ndp.Error.Length
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        if val >= 2#usize
-        then
-          if val = self.option_size
-          then
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  option := (ndp.NdOption.Mtu mtu1),
-                  option_have := 0#usize,
-                  out :=
-                    (some
-                      (core.result.Result.Ok
-                      (fictionet_codec.parse.Fed.More
-                      (ndp.Event.Option
-                      (ndp.NdOption.Mtu
-                      mtu1)))))
-              })
-          else
-            ok (core.result.Result.Ok (),
-              { self with option := (ndp.NdOption.Mtu mtu1), option_have := val
-              })
-        else
           ok (core.result.Result.Ok (),
-            { self with option := (ndp.NdOption.Mtu mtu1), option_have := val })
+            {
+              self1
+                with
+                option_have := 0#usize,
+                out :=
+                  (some
+                    (core.result.Result.Ok
+                    (fictionet_codec.parse.Fed.More
+                    (ndp.Event.Option
+                    self1.option))))
+            })
+        else ok (core.result.Result.Ok (), { self1 with option_have := val })
       | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
+        let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Unit (core.convert.FromSame ndp.Error) residual
-        ok (r1, { self with option := (ndp.NdOption.Mtu mtu1) })
-    | ndp.NdOption.Unknown _ _ =>
-      let o ← lift (Usize.checked_add self.option_have 1#usize)
-      let r ← core.option.Option.ok_or o ndp.Error.Length
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        if val >= 2#usize
-        then
-          if val = self.option_size
-          then
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  option_have := 0#usize,
-                  out :=
-                    (some
-                      (core.result.Result.Ok
-                      (fictionet_codec.parse.Fed.More
-                      (ndp.Event.Option
-                      self.option))))
-              })
-          else ok (core.result.Result.Ok (), { self with option_have := val })
-        else ok (core.result.Result.Ok (), { self with option_have := val })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame ndp.Error) residual
-        ok (r1, self)
+        ok (r2, self1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame ndp.Error) residual
+      ok (r1, self1)
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte::{closure}]
-    Source: 'protocols/link/src/ndp.rs', lines 417:20-417:49 -/
+    Source: 'protocols/link/src/ndp.rs', lines 430:20-430:49 -/
 @[reducible]
 def ndp.Message.advance_byte.closure := Unit
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte::{impl core::ops::function::FnOnce<(&'_0 usize,), bool> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/link/src/ndp.rs', lines 417:20-417:49 -/
+    Source: 'protocols/link/src/ndp.rs', lines 430:20-430:49 -/
 def
   ndp.Message.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool.call_once
   (c : ndp.Message.advance_byte.closure) (tupled_args : Std.Usize) :
@@ -9253,7 +8484,7 @@ def
   ok (tupled_args <= ndp.MAX_MESSAGE)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte::{impl core::ops::function::FnOnce<(&'_0 usize,), bool> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte::{closure}}]
-    Source: 'protocols/link/src/ndp.rs', lines 417:20-417:49 -/
+    Source: 'protocols/link/src/ndp.rs', lines 430:20-430:49 -/
 @[reducible]
 def
   ndp.Message.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool
@@ -9264,7 +8495,7 @@ def
 }
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte]:
-    Source: 'protocols/link/src/ndp.rs', lines 413:4-425:5 -/
+    Source: 'protocols/link/src/ndp.rs', lines 426:4-438:5 -/
 def ndp.Message.advance_byte
   (self : ndp.Message) (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × ndp.Message)
@@ -9295,7 +8526,7 @@ def ndp.Message.advance_byte
     ok (r1, self)
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message}::full]:
-    Source: 'protocols/link/src/ndp.rs', lines 431:4-433:5
+    Source: 'protocols/link/src/ndp.rs', lines 444:4-446:5
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_codecParseBytewise.full
   (self : ndp.Message) : Result Bool := do
@@ -9304,7 +8535,7 @@ def ndp.Message.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message}::byte]:
-    Source: 'protocols/link/src/ndp.rs', lines 435:4-443:5
+    Source: 'protocols/link/src/ndp.rs', lines 448:4-456:5
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_codecParseBytewise.byte
   (self : ndp.Message) (byte : Std.U8) : Result ndp.Message := do
@@ -9321,7 +8552,7 @@ def ndp.Message.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message}]
-    Source: 'protocols/link/src/ndp.rs', lines 430:0-444:1 -/
+    Source: 'protocols/link/src/ndp.rs', lines 443:0-457:1 -/
 @[reducible]
 def ndp.Message.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise ndp.Message := {
@@ -9331,7 +8562,7 @@ def ndp.Message.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_core::SM<u8> for fictionet_proto_link::ndp::Message}::step]:
-    Source: 'protocols/link/src/ndp.rs', lines 446:4-448:5
+    Source: 'protocols/link/src/ndp.rs', lines 459:4-461:5
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -9342,7 +8573,7 @@ def ndp.Message.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_core::SM<u8> for fictionet_proto_link::ndp::Message}]
-    Source: 'protocols/link/src/ndp.rs', lines 445:0-449:1 -/
+    Source: 'protocols/link/src/ndp.rs', lines 458:0-462:1 -/
 @[reducible]
 def ndp.Message.Insts.Fictionet_coreSMU8 : fictionet_core.SM ndp.Message Std.U8
   := {
@@ -9352,7 +8583,7 @@ def ndp.Message.Insts.Fictionet_coreSMU8 : fictionet_core.SM ndp.Message Std.U8
 }
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_link::ndp::Event>, fictionet_proto_link::ndp::Error>> for fictionet_proto_link::ndp::Message}::next]:
-    Source: 'protocols/link/src/ndp.rs', lines 451:4-461:5
+    Source: 'protocols/link/src/ndp.rs', lines 464:4-474:5
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next
   (self : ndp.Message) :
@@ -9370,7 +8601,7 @@ def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next
   | some _ => ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_link::ndp::Event>, fictionet_proto_link::ndp::Error>> for fictionet_proto_link::ndp::Message}]
-    Source: 'protocols/link/src/ndp.rs', lines 450:0-462:1 -/
+    Source: 'protocols/link/src/ndp.rs', lines 463:0-475:1 -/
 @[reducible]
 def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError :
   fictionet_core.Source ndp.Message (core.result.Result
@@ -9383,7 +8614,7 @@ def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError :
 }
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message}::show]:
-    Source: 'protocols/link/src/ndp.rs', lines 495:4-661:5
+    Source: 'protocols/link/src/ndp.rs', lines 508:4-674:5
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_codecParseParseEventError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -9552,7 +8783,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.show
       "end")) place.at (fictionet_codec.view.Value.Word (toStr "end"))
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message}::reset]:
-    Source: 'protocols/link/src/ndp.rs', lines 480:4-494:5
+    Source: 'protocols/link/src/ndp.rs', lines 493:4-507:5
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_codecParseParseEventError.reset
   (self : ndp.Message) : Result ndp.Message := do
@@ -9577,7 +8808,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.reset
     }
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message}::end]:
-    Source: 'protocols/link/src/ndp.rs', lines 466:4-479:5
+    Source: 'protocols/link/src/ndp.rs', lines 479:4-492:5
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_codecParseParseEventError.end
   (self : ndp.Message) :
@@ -9608,7 +8839,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.end
     else ok (core.result.Result.Err ndp.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message}]
-    Source: 'protocols/link/src/ndp.rs', lines 463:0-662:1 -/
+    Source: 'protocols/link/src/ndp.rs', lines 476:0-675:1 -/
 @[reducible]
 def ndp.Message.Insts.Fictionet_codecParseParseEventError :
   fictionet_codec.parse.Parse ndp.Message ndp.Event ndp.Error := {
@@ -9624,7 +8855,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError :
 }
 
 /-- [fictionet_proto_link::ndp::PutOption]
-    Source: 'protocols/link/src/ndp.rs', lines 714:0-725:1
+    Source: 'protocols/link/src/ndp.rs', lines 727:0-738:1
     Visibility: public -/
 @[discriminant isize]
 inductive ndp.PutOption where
@@ -9640,12 +8871,12 @@ inductive ndp.PutOption where
   ndp.PutOption
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure#1}]
-    Source: 'protocols/link/src/ndp.rs', lines 785:59-785:82 -/
+    Source: 'protocols/link/src/ndp.rs', lines 798:59-798:82 -/
 @[reducible]
 def ndp.PutOption.new.closure_1 := Unit
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure#1}<'a, '_1>}::call_once]:
-    Source: 'protocols/link/src/ndp.rs', lines 785:59-785:82 -/
+    Source: 'protocols/link/src/ndp.rs', lines 798:59-798:82 -/
 def
   ndp.PutOption.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : ndp.PutOption.new.closure_1)
@@ -9655,7 +8886,7 @@ def
   ok ndp.Error.OptionLength
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure#1}<'a, '_1>}]
-    Source: 'protocols/link/src/ndp.rs', lines 785:59-785:82 -/
+    Source: 'protocols/link/src/ndp.rs', lines 798:59-798:82 -/
 @[reducible]
 def
   ndp.PutOption.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -9666,12 +8897,12 @@ def
 }
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure}]
-    Source: 'protocols/link/src/ndp.rs', lines 770:59-770:82 -/
+    Source: 'protocols/link/src/ndp.rs', lines 783:59-783:82 -/
 @[reducible]
 def ndp.PutOption.new.closure := Unit
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure}<'a, '_1>}::call_once]:
-    Source: 'protocols/link/src/ndp.rs', lines 770:59-770:82 -/
+    Source: 'protocols/link/src/ndp.rs', lines 783:59-783:82 -/
 def
   ndp.PutOption.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : ndp.PutOption.new.closure)
@@ -9681,7 +8912,7 @@ def
   ok ndp.Error.OptionLength
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure}<'a, '_1>}]
-    Source: 'protocols/link/src/ndp.rs', lines 770:59-770:82 -/
+    Source: 'protocols/link/src/ndp.rs', lines 783:59-783:82 -/
 @[reducible]
 def
   ndp.PutOption.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -9692,7 +8923,7 @@ def
 }
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new]:
-    Source: 'protocols/link/src/ndp.rs', lines 728:4-792:5
+    Source: 'protocols/link/src/ndp.rs', lines 741:4-805:5
     Visibility: public -/
 def ndp.PutOption.new
   (option : ndp.NdOption) (bytes : Slice Std.U8) :
@@ -9868,7 +9099,7 @@ def ndp.PutOption.new
           ndp.PutOption (core.convert.FromSame ndp.Error) residual
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ndp::PutOption<'_0>}::emit]:
-    Source: 'protocols/link/src/ndp.rs', lines 796:4-814:5
+    Source: 'protocols/link/src/ndp.rs', lines 809:4-827:5
     Visibility: public -/
 def ndp.PutOption.Insts.Fictionet_codecEmitEmit.emit
   (self : ndp.PutOption) (out : Slice Std.U8) :
@@ -9909,7 +9140,7 @@ def ndp.PutOption.Insts.Fictionet_codecEmitEmit.emit
     else ok ((used, false), ndp.PutOption.Unknown head1 pb, out1)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ndp::PutOption<'_0>}]
-    Source: 'protocols/link/src/ndp.rs', lines 795:0-815:1 -/
+    Source: 'protocols/link/src/ndp.rs', lines 808:0-828:1 -/
 @[reducible]
 def ndp.PutOption.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   ndp.PutOption := {
@@ -9917,7 +9148,7 @@ def ndp.PutOption.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_link::ndp::check_reserved]:
-    Source: 'protocols/link/src/ndp.rs', lines 817:0-839:1 -/
+    Source: 'protocols/link/src/ndp.rs', lines 830:0-852:1 -/
 def ndp.check_reserved
   (option : ndp.NdOption) (options : Slice Std.U8) («at» : Std.Usize)
   (size : Std.Usize) (header_length : Std.Usize) :
@@ -10024,7 +9255,7 @@ def ndp.check_reserved
       Unit (core.convert.FromSame ndp.Error) residual
 
 /-- [fictionet_proto_link::ndp::PutMessage]
-    Source: 'protocols/link/src/ndp.rs', lines 844:0-849:1
+    Source: 'protocols/link/src/ndp.rs', lines 857:0-862:1
     Visibility: public -/
 structure ndp.PutMessage where
   header : Array Std.U8 40#usize
@@ -10033,12 +9264,12 @@ structure ndp.PutMessage where
   options : fictionet_codec.emit.PutBytes
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{closure}]
-    Source: 'protocols/link/src/ndp.rs', lines 906:20-906:41 -/
+    Source: 'protocols/link/src/ndp.rs', lines 919:20-919:41 -/
 @[reducible]
 def ndp.PutMessage.new.closure := Unit
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 usize,), bool> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{closure}<'a, '_1>}::call_once]:
-    Source: 'protocols/link/src/ndp.rs', lines 906:20-906:41 -/
+    Source: 'protocols/link/src/ndp.rs', lines 919:20-919:41 -/
 def
   ndp.PutMessage.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1UsizeBool.call_once
   (c : ndp.PutMessage.new.closure) (tupled_args : Std.Usize) :
@@ -10047,7 +9278,7 @@ def
   ok (tupled_args <= ndp.MAX_MESSAGE)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 usize,), bool> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{closure}<'a, '_1>}]
-    Source: 'protocols/link/src/ndp.rs', lines 906:20-906:41 -/
+    Source: 'protocols/link/src/ndp.rs', lines 919:20-919:41 -/
 @[reducible]
 def ndp.PutMessage.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1UsizeBool
   : core.ops.function.FnOnce ndp.PutMessage.new.closure Std.Usize Bool := {
@@ -10056,7 +9287,7 @@ def ndp.PutMessage.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1UsizeBool
 }
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new]: loop 1:
-    Source: 'protocols/link/src/ndp.rs', lines 919:12-934:13
+    Source: 'protocols/link/src/ndp.rs', lines 932:12-947:13
     Visibility: public -/
 @[rust_loop]
 def ndp.PutMessage.new_loop0_loop0
@@ -10112,7 +9343,7 @@ def ndp.PutMessage.new_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new]: loop 0:
-    Source: 'protocols/link/src/ndp.rs', lines 917:8-935:9
+    Source: 'protocols/link/src/ndp.rs', lines 930:8-948:9
     Visibility: public -/
 @[rust_loop]
 def ndp.PutMessage.new_loop0
@@ -10135,7 +9366,7 @@ def ndp.PutMessage.new_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new]:
-    Source: 'protocols/link/src/ndp.rs', lines 852:4-944:5
+    Source: 'protocols/link/src/ndp.rs', lines 865:4-957:5
     Visibility: public -/
 def ndp.PutMessage.new
   (envelope : ndp.Envelope) (header : ndp.Header) (options : Slice Std.U8) :
@@ -10345,7 +9576,7 @@ def ndp.PutMessage.new
       ndp.PutMessage (core.convert.FromSame ndp.Error) residual
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ndp::PutMessage<'_0>}::emit]:
-    Source: 'protocols/link/src/ndp.rs', lines 948:4-960:5
+    Source: 'protocols/link/src/ndp.rs', lines 961:4-973:5
     Visibility: public -/
 def ndp.PutMessage.Insts.Fictionet_codecEmitEmit.emit
   (self : ndp.PutMessage) (out : Slice Std.U8) :
@@ -10385,7 +9616,7 @@ def ndp.PutMessage.Insts.Fictionet_codecEmitEmit.emit
     ok ((i2, done1), { self with «at» := «end», options := pb }, out2)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ndp::PutMessage<'_0>}]
-    Source: 'protocols/link/src/ndp.rs', lines 947:0-961:1 -/
+    Source: 'protocols/link/src/ndp.rs', lines 960:0-974:1 -/
 @[reducible]
 def ndp.PutMessage.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   ndp.PutMessage := {

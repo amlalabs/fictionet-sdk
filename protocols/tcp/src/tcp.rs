@@ -184,12 +184,15 @@ pub struct HeaderParser {
 }
 
 impl HeaderParser {
+    // Byte positions as lists of constants, not ranges: a range pattern is a
+    // chain of comparisons that Charon copies once per way into each arm.
+    #[allow(clippy::manual_range_patterns)]
     fn fixed(&mut self, byte: u8) -> Result<(), Error> {
         match self.at {
-            0..=1 => self.value.source = (self.value.source << 8) | u16::from(byte),
-            2..=3 => self.value.destination = (self.value.destination << 8) | u16::from(byte),
-            4..=7 => self.value.sequence = (self.value.sequence << 8) | u32::from(byte),
-            8..=11 => {
+            0 | 1 => self.value.source = (self.value.source << 8) | u16::from(byte),
+            2 | 3 => self.value.destination = (self.value.destination << 8) | u16::from(byte),
+            4 | 5 | 6 | 7 => self.value.sequence = (self.value.sequence << 8) | u32::from(byte),
+            8 | 9 | 10 | 11 => {
                 self.value.acknowledgment = (self.value.acknowledgment << 8) | u32::from(byte)
             }
             12 => {
@@ -201,9 +204,9 @@ impl HeaderParser {
                 self.value.options.end = self.length;
             }
             13 => self.value.flags = byte,
-            14..=15 => self.value.window = (self.value.window << 8) | u16::from(byte),
-            16..=17 => self.value.checksum = (self.value.checksum << 8) | u16::from(byte),
-            18..=19 => {
+            14 | 15 => self.value.window = (self.value.window << 8) | u16::from(byte),
+            16 | 17 => self.value.checksum = (self.value.checksum << 8) | u16::from(byte),
+            18 | 19 => {
                 self.value.urgent_pointer = (self.value.urgent_pointer << 8) | u16::from(byte)
             }
             _ => return Err(Error::Length),
