@@ -23,8 +23,14 @@ to IP, or lets either IP or UDP do.
   discards the sources it can recognize from the address alone (`invalidSource`).
 * `Datagram.replyAllowed` is IP's verdict on the RFC 1122 3.2.2 cases that UDP
   cannot see: link-layer broadcast, a source that is not a single host
-  (zero, loopback, directed broadcast, Class E), and ICMP rate limits. UDP adds
-  the destination check it can do itself (`groupDestination`).
+  (zero, loopback, directed broadcast, Class E), and ICMP rate limits.
+* `Datagram.directedBroadcast` is IP's verdict that the destination is a
+  directed broadcast: RFC 1122 3.2.1.3 forms (d) { <Network-number>, -1 }, (e)
+  { <Network-number>, <Subnet-number>, -1 } and (f) { <Network-number>, -1, -1
+  }. Telling these apart needs the address masks, which IP holds. UDP adds the
+  destination check it can do from the address alone (`groupDestination`), and
+  together they cover RFC 1122 3.2.2's "a datagram destined to an IP broadcast
+  or IP multicast address" (`broadcastOrMulticast`).
 * On sending, IP builds any IPv6 Routing header. The destination UDP puts in
   the pseudo-header is the final destination, as RFC 8200 8.1 requires: on
   sending it is the destination the application names, on receipt it is the
@@ -66,7 +72,11 @@ to IP, or lets either IP or UDP do.
 
 ## Choices the RFCs leave open, stated as choices
 
-* Ephemeral ports: any free port in 49152..65535 (RFC 6335 section 6 range).
+* Ephemeral ports: any free port in the configured range `ephemeralPorts`,
+  which lies inside 1024..65535. RFC 6056 3.2: "the dynamic ports consist of
+  the range 49152-65535. However, ephemeral port selection algorithms should
+  use the whole range 1024-65535." The range and the choice of port inside it
+  are left open; the whole range 1024..65535 is the recommended setting.
 * Receive buffering: each binding holds unread datagrams up to `receiveBuffer`
   octets; beyond that a datagram is dropped and counted (RFC 1122 4.1.1: UDP
   offers "non-guaranteed datagram delivery"). ICMP errors are never dropped at
@@ -175,7 +185,8 @@ instance (s d : Address) (b : List Octet) (n : Nat) : Decidable (sumChecks s d b
 `specificDestination` is RFC 1122 3.2.1.3's specific-destination address.
 `options` are the IP options as received, opaque (RFC 1122 4.1.3.2 DISCUSSION:
 UDP "should not make any assumptions about the format or content of options").
-`tos` is the received TOS / Traffic Class. -/
+`tos` is the received TOS / Traffic Class. `replyAllowed` and
+`directedBroadcast` are IP's verdicts (see the header). -/
 structure Datagram where
   source : Address
   destination : Address
@@ -184,6 +195,7 @@ structure Datagram where
   options : List Octet
   tos : Octet
   replyAllowed : Bool
+  directedBroadcast : Bool
   deriving DecidableEq
 
 /-- An ICMP error IP received about a datagram this host sent (RFC 1122
@@ -440,6 +452,14 @@ inductive IpTurn where
   | report
   deriving DecidableEq
 
+/-- A range of ephemeral ports inside 1024..65535 (RFC 6056 3.2: selection
+"should use the whole range 1024-65535"). -/
+structure PortRange where
+  low : Word
+  high : Word
+  registered : 1024 ≤ low.val
+  ordered : low.val ≤ high.val
+
 structure State where
   /-- This host's unicast addresses, fixed by IP. -/
   addresses : List Address
@@ -449,6 +469,8 @@ structure State where
   /-- Unread deliveries per binding, oldest first. -/
   inbox : Binding → List Delivery
   receiveBuffer : Nat
+  /-- Where port 0 binds pick from (RFC 6056 3.2). -/
+  ephemeralPorts : PortRange
   reportUnreachable : Bool
   requireChecksum : Bool
   answer : Option Answer
@@ -459,8 +481,9 @@ structure State where
   drops : DropReason → Nat
 
 def initial (addresses : List Address) (ip : IpServices) (receiveBuffer : Nat)
-    (reportUnreachable requireChecksum : Bool) : State :=
-  { addresses, ip, bound := [], inbox := fun _ => [], receiveBuffer, reportUnreachable,
+    (ephemeralPorts : PortRange) (reportUnreachable requireChecksum : Bool) : State :=
+  { addresses, ip, bound := [], inbox := fun _ => [], receiveBuffer, ephemeralPorts,
+    reportUnreachable,
     requireChecksum, answer := none, pending := none, report := none,
     ipTurn := .send, drops := fun _ => 0 }
 
@@ -516,10 +539,16 @@ def received (p : Datagram) (h : Header) : Received :=
     payload := (p.bytes.take h.length).drop 8, options := p.options, tos := p.tos,
     checksummed := h.checksum ≠ 0 }
 
+/-- RFC 1122 3.2.2: "a datagram destined to an IP broadcast or IP multicast
+address": multicast and limited broadcast from the address, directed broadcast
+from IP's verdict. -/
+def broadcastOrMulticast (p : Datagram) : Bool :=
+  groupDestination p.destination || p.directedBroadcast
+
 /-- RFC 1122 4.1.3.1 SHOULD, under RFC 1122 3.2.2's MUST NOTs: no ICMP error for
 a datagram to a broadcast or multicast address, nor where IP forbids it. -/
 def unreachable (s : State) (p : Datagram) : State :=
-  if s.reportUnreachable && p.replyAllowed && !groupDestination p.destination then
+  if s.reportUnreachable && p.replyAllowed && !broadcastOrMulticast p then
     if s.report.isNone then { s with report := some p } else drop s .reportWaiting
   else drop s .noPort
 
@@ -557,7 +586,8 @@ def ipInput (s : State) : IpInput → State
 
 /-! ## Commands -/
 
-def ephemeral (port : Word) : Prop := 49152 ≤ port.val
+/-- RFC 6056 3.2: a port in the configured ephemeral range. -/
+def ephemeral (r : PortRange) (port : Word) : Prop := r.low.val ≤ port.val ∧ port.val ≤ r.high.val
 
 /-- Two bindings on one port overlap when either is a wildcard or they name
 the same address. -/
@@ -585,8 +615,10 @@ def BindResult (s : State) (address : Option Address) (port : Word)
   else if port.val ≠ 0 then
     result = if conflicts s ⟨address, port⟩ then .error .inUse else .ok ⟨address, port⟩
   else
-    (∃ p, ephemeral p ∧ conflicts s ⟨address, p⟩ = false ∧ result = .ok ⟨address, p⟩) ∨
-    ((∀ p, ephemeral p → conflicts s ⟨address, p⟩ = true) ∧ result = .error .noEphemeral)
+    (∃ p, ephemeral s.ephemeralPorts p ∧ conflicts s ⟨address, p⟩ = false ∧
+        result = .ok ⟨address, p⟩) ∨
+    ((∀ p, ephemeral s.ephemeralPorts p → conflicts s ⟨address, p⟩ = true) ∧
+        result = .error .noEphemeral)
 
 def bind (s : State) (address : Option Address) (port : Word)
     (result : Except BindError Binding) : State :=
@@ -849,16 +881,16 @@ theorem port_unreachable_stored (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
     (unbound : lookup s p.specificDestination h.destinationPort = none)
     (reports : s.reportUnreachable = true) (allowed : p.replyAllowed = true)
-    (unicast : groupDestination p.destination = false) (free : s.report = none) :
+    (unicast : broadcastOrMulticast p = false) (free : s.report = none) :
     receive s p = { s with report := some p } := by
   simp [receive, valid, unbound, unreachable, reports, allowed, unicast, free]
 
 /-- RFC 1122 3.2.2: no ICMP error for a datagram sent to a broadcast or
-multicast address. -/
+multicast address, directed broadcasts included. -/
 theorem no_unreachable_for_group (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
     (unbound : lookup s p.specificDestination h.destinationPort = none)
-    (group : groupDestination p.destination = true) :
+    (group : broadcastOrMulticast p = true) :
     receive s p = drop s .noPort := by
   simp [receive, valid, unbound, unreachable, group]
 
@@ -913,7 +945,7 @@ theorem bind_named_in_use (s : State) (address : Option Address) (port : Word)
 
 theorem bind_ephemeral_free (s : State) (address : Option Address) (b : Binding)
     (allowed : BindResult s address ⟨0, by decide⟩ (.ok b)) :
-    ephemeral b.port ∧ conflicts s b = false ∧ b.address = address := by
+    ephemeral s.ephemeralPorts b.port ∧ conflicts s b = false ∧ b.address = address := by
   unfold BindResult at allowed
   by_cases hx : foreign s address = true
   · rw [if_pos hx] at allowed; cases allowed
@@ -1436,7 +1468,7 @@ theorem transition_keeps_noOverlap (s s' : State) (a : Action) (o : Observation)
   | _ => exact inv
 
 theorem initial_noOverlap (addresses : List Address) (ip : IpServices) (n : Nat)
-    (r c : Bool) : NoOverlap (initial addresses ip n r c) := by
+    (e : PortRange) (r c : Bool) : NoOverlap (initial addresses ip n e r c) := by
   intro x mx; simp [initial] at mx
 
 /-- With no overlapping bindings, an address and port a binding covers are
