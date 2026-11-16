@@ -313,7 +313,7 @@ def requestPseudo (v : Version) (otherMandatory : Bytes → Bool) (fs : List Fie
           (!auths.isEmpty || !hosts.isEmpty) && auths.all (fun a => !a.isEmpty) &&
           hosts.all (fun h => !h.isEmpty) &&
           (auths.isEmpty || hosts.all (fun h => auths.all (fun a => a == h)))
-        else !auths.isEmpty || hosts.isEmpty))
+        else true))
     | _, _ => false
   | _ => false
 /-- RFC 9113 section 8.3.2; RFC 9114 sections 4.3.2 and 4.5: one valid
