@@ -38,3 +38,5 @@ package udpProofs where
 @[default_target] lean_lib Validate
 
 @[default_target] lean_lib ProtoBridge
+
+@[default_target] lean_lib Derived
