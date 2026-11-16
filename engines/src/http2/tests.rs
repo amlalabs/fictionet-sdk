@@ -646,3 +646,69 @@ fn pushed_requests_wait_for_one_decision_even_when_the_response_arrives_first() 
         }
     }
 }
+
+#[test]
+fn no_error_reset_after_a_complete_response_keeps_the_response() {
+    let mut m = Http2::<3>::new(Role::Client, 2, 10);
+    let id = client(&mut m);
+    let amount = credit(&mut m, id);
+    command(
+        &mut m,
+        Command::Write {
+            stream: id,
+            bytes: alloc::vec![1; amount as usize],
+        },
+    );
+    peer(&mut m, headers(id, false));
+    let body = alloc::vec![4, 5, 6];
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: id,
+            message: Message::Data {
+                bytes: body.clone(),
+                padding: 0,
+                end_stream: true,
+            },
+        },
+    );
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: id,
+            message: Message::Reset {
+                error: ErrorCode::NoError,
+            },
+        },
+    );
+    assert!(matches!(m.state(id), Ok(State::Closed)));
+    while let Some(w) = wire(&mut m) {
+        assert!(!matches!(
+            w,
+            Wire::Frame {
+                message: Message::Data { .. } | Message::Reset { .. },
+                ..
+            }
+        ));
+    }
+    command(
+        &mut m,
+        Command::Read {
+            stream: id,
+            more: usize::MAX,
+        },
+    );
+    let mut received = Vec::new();
+    let mut ended = false;
+    let mut closed = false;
+    while let Some(e) = event(&mut m) {
+        match e {
+            Event::Data { bytes, .. } => received.extend_from_slice(&bytes),
+            Event::End { .. } => ended = true,
+            Event::Closed { .. } => closed = true,
+            Event::Reset { .. } => panic!("the complete response is kept"),
+            _ => {}
+        }
+    }
+    assert!(received == body && ended && closed);
+}

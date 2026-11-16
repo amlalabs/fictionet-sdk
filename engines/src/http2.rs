@@ -528,6 +528,30 @@ impl<const N: usize> Http2<N> {
         }
     }
 
+    /// A NO_ERROR reset after a complete response (RFC 9113 section 8.1):
+    /// the request stops, and the response stays readable.
+    fn stop_sending(&mut self, i: usize) {
+        let Some(mut slot) = self.slots.get(i).copied() else {
+            return;
+        };
+        self.reserved = self.reserved.saturating_sub(slot.write_credit);
+        if let Some(bytes) = self.tx.get_mut(i) {
+            self.reserved = self.reserved.saturating_sub(bytes.len() as u32);
+            bytes.clear();
+        }
+        slot = slot
+            .on(RowSignal::Protocol {
+                direction: Direction::Receive,
+                signal: Signal::Reset,
+            })
+            .0;
+        slot.write_credit = 0;
+        slot.end_out = false;
+        slot.trailers = false;
+        slot.headers_out = None;
+        self.put(i, slot);
+    }
+
     fn fail(&mut self, error: ErrorCode) {
         if self.error.is_some() {
             return;
@@ -848,7 +872,12 @@ impl<const N: usize> Http2<N> {
                             self.fail(e);
                         } else if let Some(i) = self.find(stream) {
                             if let Some(&slot) = self.slots.get(i) {
-                                if !matches!(slot.state, State::Closed | State::Refused) {
+                                let complete = error == ErrorCode::NoError
+                                    && self.role == Role::Client
+                                    && slot.state == State::HalfClosedRemote;
+                                if complete {
+                                    self.stop_sending(i);
+                                } else if !matches!(slot.state, State::Closed | State::Refused) {
                                     self.reset(i, error, false);
                                 }
                             }
