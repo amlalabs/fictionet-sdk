@@ -88,12 +88,6 @@ def MeetsAt (s : P) (l : Bytes) : Verdict α ε → Prop
   | .short e => ∃ s1, m.feed s l = (s1, []) ∧ m.full s1 = false ∧
       m.next s1 = ok (none, s1) ∧ m.Ends s1 e
 
-/-- The parser at state `s` reads `D`: its transitions are lawful, and on
-every input it does what `D` says. -/
-structure Reads (s : P) (D : Bytes → Verdict α ε) : Prop where
-  lawful : Lawful m.bytes m.full m.byte
-  meets : ∀ l, m.MeetsAt s l (D l)
-
 /-- The states the parser reaches from `s`: by bytes, and past a part that
 `next` gives with more to follow. -/
 inductive Reach (s : P) : P → Prop where
@@ -119,10 +113,10 @@ structure ReadsFrom (s : P) (D : Bytes → Verdict α ε) : Prop where
   lawful : m.LawfulFrom s
   meets : ∀ l, m.MeetsAt s l (D l)
 
-theorem Reads.reads_from {s : P} {D : Bytes → Verdict α ε} (h : m.Reads s D) :
-    m.ReadsFrom s D :=
-  ⟨⟨fun t _ => h.lawful.full_eq t, fun t _ => h.lawful.byte_eq t,
-    fun t _ hf r => h.lawful.run_eq t r hf⟩, h.meets⟩
+/-- A parser lawful on every state is lawful on the states it reaches. The
+leaf parsers (`ReadArray`, `Uint`, `Until`, `Tail`) are. -/
+theorem lawfulFrom_of_lawful (h : Lawful m.bytes m.full m.byte) (s : P) : m.LawfulFrom s :=
+  ⟨fun t _ => h.full_eq t, fun t _ => h.byte_eq t, fun t _ hf r => h.run_eq t r hf⟩
 
 /-- Every state that feeding leaves is reached. -/
 theorem feed_reach {s t : P} (ht : m.Reach s t) (l : Bytes) : m.Reach s (m.feed t l).1 := by
