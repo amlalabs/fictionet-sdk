@@ -1,7 +1,123 @@
 import Std
+import Http3ProtoSpec
+import QpackProtoSpec
 
 /-!
 HTTP/3 endpoint engine, RFC 9114, with the RFC 9204 interaction.
+
+MUST and MUST NOT requirements
+
+Unqualified sections are RFC 9114. Wire decoding obligations are discharged at
+the imported protocol boundary named in the last rows, and are not restated as
+engine parsers. The interface below identifies the external HTTP, TLS, QUIC,
+cache, content-coding and CONNECT services; their algorithms are outside this
+engine's scope. This table names specification rules, not implementation proofs.
+
+| Section | Mandatory requirement | Definition |
+| --- | --- | --- |
+| 3.1 | Verify the origin certificate and do not use an unverified authority. | `NegotiatedValid`, `CanRequest`, `HttpServices.authoritative` |
+| 3.1.2 | Check willingness before requesting a non-HTTPS scheme. | `CanRequest`, `HttpServices` |
+| 3.2 | Support host indication and send SNI for a domain target unless an alternative is used. | `NegotiatedValid` |
+| 3.2, 6.2.1, 7.2.4 | Start one control stream with SETTINGS as its first frame. | `startup`, `FreshUni`, `CoreStep.startup`, `Progress` |
+| 3.3 | Revalidate each new origin and do not reuse an unacceptable authority. | `CanRequest`, `HttpServices.authoritative`, `CoreStep.originInvalid` |
+| 4.1 | Send only one request per stream; reject extra requests or responses after a final response as malformed. | `CanRequest`, `sendHeaders`, `messageHeaders` |
+| 4.1 | Reject invalid frame sequences with connection H3_FRAME_UNEXPECTED. | `placementError`, `messageData`, `messageHeaders`, `receiveFrame` |
+| 4.1 | Never accept PUSH_PROMISE on a push stream. | `placementError`, `CanPromise` |
+| 4.1 | Never generate Transfer-Encoding. | `Fields`, `CanRequest`, `ResponseSendFields`, `PushRequest` |
+| 4.1 | Close sending after the request or final response, independently of receiving a response except for CONNECT. | `finishSending`, `CoreStep.finishSending` |
+| 4.1 | Do not discard a complete response because the request was abruptly terminated. | `receiveReset`, `receiveStop` |
+| 4.1.1 | Do not send H3_REQUEST_REJECTED for a processed server request. | `CanCancelRequest`, `CanGoaway`, `cancelStream` |
+| 4.1.1 | A client sends H3_REQUEST_REJECTED only when the server requested it. | `CanCancelRequest`, `receiveStop`, `receiveReset` |
+| 4.1.2 | Detected malformed messages require stream H3_MESSAGE_ERROR; clients never accept malformed responses. | `messageHeaders`, `LengthComplete`, `processFinish`, `faultResult`, `Result` |
+| 4.1.2 | A content-bearing message with Content-Length differing from its total DATA length is malformed. | `LengthApplies`, `LengthComplete`, `messageData`, `processFinish` |
+| 4.2 | Encode lowercase names; uppercase names are malformed. | `Token`, `Fields`, `messageHeaders`, `sendHeaders`, `CanRequest` |
+| 4.2 | Never generate connection-specific fields; reject them as malformed. | `Fields`, `messageHeaders`, `sendHeaders`, `CanRequest` |
+| 4.2 | TE is allowed only in request headers with value trailers. | `Fields` |
+| 4.2.1 | Join decoded cookie lines with semicolon and space before generic application delivery. | `applicationFields`, `messageHeaders` |
+| 4.3 | Generate only defined pseudo-headers in their proper request or response context; none in trailers; reject violations as malformed. | `Fields`, `RequestFields`, `ResponseFields`, `messageHeaders`, `sendHeaders` |
+| 4.3 | Pseudo-headers precede regular fields; reverse ordering is malformed. | `Fields`, `PseudoOrder`, `messageHeaders` |
+| 4.3.1 | HTTP and HTTPS authority excludes userinfo. | `Authority`, `RequestFields` |
+| 4.3.1 | HTTP and HTTPS path is nonempty; a missing path is slash, except OPTIONS asterisk. | `RequestPath`, `RequestFields` |
+| 4.3.1 | Non-CONNECT requests contain exactly one method, scheme and path. | `RequestFields` |
+| 4.3.1 | A mandatory-authority scheme requires authority or Host; present values are nonempty and agree. | `RequestFields`, `ConfigValid` |
+| 4.3.1 | Omit authority and Host when the target has no authority and the scheme does not require it. | `TargetMatches`, `CanRequest` |
+| 4.3.2 | Every response carries status. | `ResponseFields`, `messageHeaders`, `ResponseSendFields` |
+| 4.4 | CONNECT uses method CONNECT, omits scheme and path, and supplies host and explicit port in authority. | `RequestFields`, `AuthorityForm` |
+| 4.4 | After CONNECT succeeds, reject other known frame types with connection H3_FRAME_UNEXPECTED. | `placementError`, `sendHeaders`, `CanPromise` |
+| 4.4 | Stream or QUIC error, client reset, or aborted reading closes the owned TCP connection. | `receiveReset`, `receiveStop`, `closeNotifications`, `Upper.tunnelClosed` |
+| 4.6 | A push stream without a permitted push ID requires connection H3_ID_ERROR. | `peerPushId` |
+| 4.6, 7.2.5 | Reused promises have identical fields, order, names and values. | `CanPromise`, `promiseFields` |
+| 4.6 | A server pushes only for an authority it serves. | `PushRequest`, `CanPromise` |
+| 4.6 | Verify a pushed origin as for requests; failed verification cannot authorize it. | `promiseFields`, `PushRequest`, `HttpServices.authoritative` |
+| 4.6 | Never use or cache pushed responses to unsafe, uncacheable, content-bearing or unauthorized requests. | `PushRequest`, `promiseFields`, `rejectPush`, `PushReady` |
+| 4.6 | Uncacheable pushed responses cannot enter an HTTP cache. | `HttpServices.cacheableResponse`, `Upper.pushedResponse`, `messageHeaders` |
+| 5.2 | Do not initiate requests or promise new pushes after peer GOAWAY. | `CanRequest`, `CanPromise` |
+| 5.2 | Sent GOAWAY identifiers never increase; increasing receipt requires connection H3_ID_ERROR. | `CanGoaway`, `controlFrame` |
+| 5.4 | Without GOAWAY, unfinished requests might have been processed. | `closeNotifications`, `RetrySafe` |
+| 6.1 | A server-initiated bidirectional stream requires connection H3_STREAM_CREATION_ERROR. | `peerOpen` |
+| 6.2 | Permit at least three peer unidirectional streams. | `ConfigValid` |
+| 6.2 | Stop or discard unknown streams without a connection error. | `peerPrefix`, `CoreStep.ignored` |
+| 6.2, 9 | Do not use types that change existing semantics without negotiation. | `CanOpenUnknown`, `CanSendUnknown`, `UnknownFrame` |
+| 6.2 | Tolerate closure or reset before a unidirectional stream header arrives. | `receiveFinish`, `processFinish`, `receiveReset` |
+| 6.2.1 | A non-SETTINGS first control frame requires connection H3_MISSING_SETTINGS. | `controlFrame` |
+| 6.2.1 | A second control stream requires connection H3_STREAM_CREATION_ERROR. | `peerPrefix` |
+| 6.2.1 | Do not close control or request its closure; peer closure requires connection H3_CLOSED_CRITICAL_STREAM. | `finishSending`, `stopReading`, `processFinish`, `receiveReset`, `receiveStop`, `CoreStep` |
+| 6.2.2 | A client-initiated push stream requires connection H3_STREAM_CREATION_ERROR. | `peerPrefix`, `CanOpenPush` |
+| 6.2.2 | Use each push ID once in a push-stream header; duplicate receipt requires connection H3_ID_ERROR. | `CanOpenPush`, `peerPushId` |
+| 6.2.3 | Reserved streams have no meaning on receipt. | `peerPrefix`, `CoreStep.ignored` |
+| 7.2.1 | DATA belongs to a request or response; on control it requires connection H3_FRAME_UNEXPECTED. | `placementError`, `receiveFrame`, `sendData` |
+| 7.2.2 | HEADERS on control requires connection H3_FRAME_UNEXPECTED. | `placementError`, `receiveFrame` |
+| 7.2.3 | CANCEL_PUSH off control requires connection H3_FRAME_UNEXPECTED. | `placementError`, `CanCancelPush` |
+| 7.2.3 | CANCEL_PUSH above the permitted maximum requires connection H3_ID_ERROR. | `controlFrame`, `CanCancelPush` |
+| 7.2.3 | A server receiving CANCEL_PUSH for an unpromised ID requires connection H3_ID_ERROR. | `controlFrame`, `CanCancelPush` |
+| 7.2.4 | Never send subsequent SETTINGS or send SETTINGS off control; receipt requires connection H3_FRAME_UNEXPECTED. | `startup`, `CoreStep`, `controlFrame`, `placementError` |
+| 7.2.4 | Do not send duplicate setting identifiers; receiver rejection remains optional. | `LocalSettings`, `controlFrame` |
+| 7.2.4, 7.2.4.1 | Ignore unknown and reserved grease settings. | `settingsValues` |
+| 7.2.4.1 | Never send reserved HTTP/2 settings; receipt requires connection H3_SETTINGS_ERROR. | `LocalSettings`, `SettingsWellFormed`, `controlFrame` |
+| 7.2.4.2 | All sends comply with the current peer settings. | `initial`, `controlFrame`, `EncodesFields`, `CanEncodeInstruction`, `WithinPeerFieldLimit` |
+| 7.2.4.2 | Send SETTINGS at the first transport opportunity without requiring peer data. | `startup`, `CoreStep.startup`, `Step`, `Progress` |
+| 7.2.4.2 | A 0-RTT client obeys remembered settings or defaults, then received settings. | `initial`, `controlFrame`, `earlyOutcome` |
+| 7.2.4.2 | Do not accept 0-RTT unless remembered settings are known compatible. | `NegotiatedValid`, `EarlyCompatible` |
+| 7.2.4.2 | Accepted 0-RTT forbids incompatible settings and requires every nondefault setting. | `NegotiatedValid`, `LocalSettings`, `EarlyCompatible`, `startup` |
+| 7.2.4.2 | Incompatible settings or omitted understood nondefault settings after accepted 0-RTT require connection H3_SETTINGS_ERROR. | `controlFrame`, `EarlyCompatible` |
+| 7.2.5 | Do not promise above the maximum; receipt requires connection H3_ID_ERROR. | `CanPromise`, `promiseFields` |
+| 7.2.5 | A detected mismatch in repeated promises requires connection H3_GENERAL_PROTOCOL_ERROR. | `promiseFields` |
+| 7.2.5 | PUSH_PROMISE on control, or received by a server, requires connection H3_FRAME_UNEXPECTED; clients never send it. | `placementError`, `CanPromise` |
+| 7.2.6 | A server GOAWAY uses a client bidirectional stream ID; other types require connection H3_ID_ERROR. | `CanGoaway`, `controlFrame` |
+| 7.2.6 | GOAWAY off control requires connection H3_FRAME_UNEXPECTED. | `placementError` |
+| 7.2.7 | MAX_PUSH_ID off control requires connection H3_FRAME_UNEXPECTED. | `placementError` |
+| 7.2.7 | Servers never send MAX_PUSH_ID; clients reject it with connection H3_FRAME_UNEXPECTED. | `CanIncreasePush`, `controlFrame` |
+| 7.2.7 | Decreasing MAX_PUSH_ID requires connection H3_ID_ERROR. | `CanIncreasePush`, `controlFrame` |
+| 7.2.8 | Reserved grease frames have no meaning. | `UnknownFrame`, `processFrame`, `controlFrame` |
+| 7.2.8 | Never send reserved HTTP/2 frame types; receipt requires connection H3_FRAME_UNEXPECTED. | `UnknownFrame`, `CanSendUnknown`, `placementError` |
+| 8 | Unknown error codes have H3_NO_ERROR semantics. | `peerCode`, `peerConnectionCode` |
+| 9 | Ignore unknown extensible elements and stop or discard unknown streams. | `peerPrefix`, `settingsValues`, `UnknownFrame`, `peerCode`, `peerConnectionCode` |
+| 10.3 | Invalid field names or values make messages malformed. | `Token`, `Value`, `Fields`, `messageHeaders` |
+| 10.4 | Do not permit a tenant to push resources beyond its authority. | `HttpServices.authoritative`, `PushRequest`, `CanPromise` |
+| 10.9 | Apply replay mitigations to accepted early data. | `NegotiatedValid`, `HttpServices.replaySafe`, `CanRequest` |
+| RFC 9204 2.1 | Emit representations in input field order. | `EncodesFields`, `decodeSection` |
+| RFC 9204 2.1.1, 3.2.2, 4.3.1 | Insertions, duplicates and capacity changes cannot evict entries that are not evictable. | `Evictable`, `EvictionAllowed`, `CanEncodeInstruction` |
+| RFC 9204 2.1.2 | Bound potentially blocked streams; excess blocked receipt requires connection QPACK_DECOMPRESSION_FAILED. | `EncodesFields`, `EncodingBlocked`, `BlockedLimitExceeded`, `receiveFrame` |
+| RFC 9204 2.2 | Emit fields in representation order. | `decodeSection`, `decodeFrameSection`, `messageHeaders` |
+| RFC 9204 2.2.1, 2.2.3 | Too-small Required Insert Count, evicted references, or references at or above it require connection QPACK_DECOMPRESSION_FAILED. | `resolveReference`, `decodeFrameSection` |
+| RFC 9204 2.2.2.1 | Acknowledge completed sections with dynamic references. | `decodeFrameSection`, `flushFeedback`, `Progress` |
+| RFC 9204 2.2.3, 3.1 | Invalid dynamic or static encoder references require connection QPACK_ENCODER_STREAM_ERROR. | `nameReference`, `applyEncoder`, `receiveEncoder` |
+| RFC 9204 3.1 | Invalid static field indices require connection QPACK_DECOMPRESSION_FAILED. | `resolveReference`, `decodeFrameSection` |
+| RFC 9204 3.2 | Duplicate dynamic entries are accepted. | `Table.insert`, `applyEncoder` |
+| RFC 9204 3.2.2 | Oversized entries require connection QPACK_ENCODER_STREAM_ERROR. | `applyEncoder`, `receiveEncoder` |
+| RFC 9204 3.2.3, 4.3.1 | Capacity stays within the maximum; excess receipt requires connection QPACK_ENCODER_STREAM_ERROR. | `applyEncoder`, `CanEncodeInstruction`, `receiveEncoder` |
+| RFC 9204 3.2.3 | Repeat a nonzero remembered maximum in server SETTINGS. | `EarlyCompatible`, `NegotiatedValid`, `controlFrame` |
+| RFC 9204 3.2.3 | Maximum zero forbids insertions and every encoder instruction. | `applyEncoder`, `CanEncodeInstruction` |
+| RFC 9204 4.2 | Initiate at most one encoder and one decoder stream; accept the first of each regardless of settings. | `startup`, `CoreStep.startup`, `peerPrefix` |
+| RFC 9204 4.2 | Duplicate critical streams require connection H3_STREAM_CREATION_ERROR. | `peerPrefix` |
+| RFC 9204 4.2 | Do not close critical streams or request their closure; closure requires connection H3_CLOSED_CRITICAL_STREAM. | `finishSending`, `stopReading`, `processFinish`, `receiveReset`, `receiveStop`, `CoreStep` |
+| RFC 9204 4.4.1 | Acknowledging a stream without an unacknowledged nonzero section requires connection QPACK_DECODER_STREAM_ERROR. | `applyDecoder`, `receiveDecoder` |
+| RFC 9204 4.4.3 | Zero increments or increments beyond sent insertions require connection QPACK_DECODER_STREAM_ERROR. | `applyDecoder`, `receiveDecoder` |
+| RFC 9204 4.5.1.1 | An impossible encoded Required Insert Count requires connection QPACK_DECOMPRESSION_FAILED. | `reconstructRequired`, `PrefixValid`, `receiveFrame` |
+| RFC 9204 4.5.1.2 | Base is nonnegative; reject Sign one with Required Insert Count at most Delta Base. | `prefixBase`, `PrefixValid`, `receiveFrame` |
+| RFC 9204 4.5.4, 7.1.3 | Never-indexed occurrences remain literals with the N bit set and cannot authorize insertion. | `resolveLine`, `EncodesFields`, `CanEncodeInstruction` |
+| 7.1, 10.8 | Exact payload fields, redundant lengths and clean-end truncation require H3_FRAME_ERROR at the wire boundary. | `Http3Spec.splitFrame`, `Http3Spec.checkPayload`, `Http3Spec.streamStep`, `CodecFault`, `faultResult` |
+| RFC 9204 4.1.1, 7.4 | Decode integers through 62 bits; route over-limit request values to stream QPACK_DECOMPRESSION_FAILED and instruction values to their connection errors. | `Qpack.Limits`, `Qpack.sectionFail`, `Qpack.processEncoderStream`, `Qpack.processDecoderStream`, `CodecFault`, `faultResult` |
 
 INTERFACE
 Inputs: negotiated QUIC connection facts, ordered decoded stream events, QPACK
@@ -2344,5 +2460,172 @@ def Conforms (c : Config) (states : Nat → Connection) (events : Nat → Event)
   ConfigValid c ∧ NegotiatedValid c (states 0).negotiated ∧
   states 0 = initial c (states 0).negotiated ∧
   (∀ n, Step c (states n) (events n) (states (n + 1))) ∧ Progress c states events
+
+/-! RFC examples at the typed codec boundary. Byte-level versions of all five
+RFC 9204 Appendix B exchanges are checked in the imported QPACK specification.
+These checks exercise the engine's own table and representation semantics. -/
+
+namespace Examples
+
+def authority : FieldLine := ⟨ascii ":authority", ascii "www.example.com", false⟩
+def path : FieldLine := ⟨ascii ":path", ascii "/sample/path", false⟩
+def custom : FieldLine := ⟨ascii "custom-key", ascii "custom-value", false⟩
+def customNext : FieldLine := ⟨ascii "custom-key", ascii "custom-value2", false⟩
+
+def dynamicTable : Table := ⟨220, 2, [⟨0, authority⟩, ⟨1, path⟩]⟩
+def insertedTable : Table := ⟨220, 3, [⟨0, authority⟩, ⟨1, path⟩, ⟨2, custom⟩]⟩
+def duplicatedTable : Table :=
+  ⟨220, 4, [⟨0, authority⟩, ⟨1, path⟩, ⟨2, custom⟩, ⟨3, authority⟩]⟩
+def evictedTable : Table :=
+  ⟨220, 5, [⟨1, path⟩, ⟨2, custom⟩, ⟨3, authority⟩, ⟨4, customNext⟩]⟩
+
+/-- RFC 9204 Appendix B.1: a literal with static name index one. -/
+example : decodeSection normativeStaticTable {}
+    ⟨0, 0, 0, false, 0, [.literalRef false (.static 1) (ascii "/index.html")]⟩ =
+      some ([⟨ascii ":path", ascii "/index.html", false⟩], []) := by decide +kernel
+
+/-- RFC 9204 Appendix B.2: capacity 220, two inserts, post-Base references,
+and Section Acknowledgment on stream four. -/
+example : applyEncoder normativeStaticTable 220 {} (.setCapacity 220) =
+    some ⟨220, 0, []⟩ ∧
+    applyEncoder normativeStaticTable 220 ⟨220, 0, []⟩
+      (.insertNameRef (.static 0) authority.value) = some ⟨220, 1, [⟨0, authority⟩]⟩ ∧
+    applyEncoder normativeStaticTable 220 ⟨220, 1, [⟨0, authority⟩]⟩
+      (.insertNameRef (.static 1) path.value) = some dynamicTable ∧
+    dynamicTable.size = 106 := by decide +kernel
+
+example : decodeSection normativeStaticTable dynamicTable
+    ⟨2, 0, 3, true, 1, [.indexed (.postBase 0), .indexed (.postBase 1)]⟩ =
+      some ([authority, path], [0, 1]) ∧
+    applyDecoder { encoding := dynamicTable, outstanding := [⟨4, 2, [0, 1], false⟩] }
+      (.sectionAck 4) = some { encoding := dynamicTable, knownReceived := 2 } := by decide +kernel
+
+/-- RFC 9204 Appendix B.3: a speculative insertion followed by an increment. -/
+example : applyEncoder normativeStaticTable 220 dynamicTable
+    (.insertLiteral custom.name custom.value) = some insertedTable ∧
+    insertedTable.size = 160 ∧
+    applyDecoder { encoding := insertedTable, knownReceived := 2 }
+      (.insertCountIncrement 1) = some { encoding := insertedTable, knownReceived := 3 } := by decide +kernel
+
+/-- RFC 9204 Appendix B.4: duplicate absolute entry zero, resolve the section
+on stream eight, then cancel its references without advancing acknowledgments. -/
+example : applyEncoder normativeStaticTable 220 insertedTable (.duplicate 2) =
+    some duplicatedTable ∧ duplicatedTable.size = 217 ∧
+    decodeSection normativeStaticTable duplicatedTable
+      ⟨4, 4, 5, false, 0,
+        [.indexed (.relative 0), .indexed (.static 1), .indexed (.relative 1)]⟩ =
+      some ([authority, ⟨ascii ":path", ascii "/", false⟩, custom], [3, 2]) ∧
+    applyDecoder { encoding := duplicatedTable, knownReceived := 3, outstanding := [⟨8, 4, [3, 2], false⟩] }
+      (.streamCancel 8) =
+      some { encoding := duplicatedTable, knownReceived := 3, outstanding := [⟨8, 4, [3, 2], true⟩] } := by
+  decide +kernel
+
+/-- RFC 9204 Appendix B.5: dynamic name reference one resolves before FIFO
+eviction; the remaining entries occupy 215 bytes. -/
+example : applyEncoder normativeStaticTable 220 duplicatedTable
+    (.insertNameRef (.dynamic 1) customNext.value) = some evictedTable ∧
+    evictedTable.size = 215 := by decide +kernel
+
+/-- RFC 9204 Sections 4.5.1.1 and 4.5.1.2: the RFC's examples reconstruct
+Required Insert Count nine from encoded four, then Base six from Sign one
+and Delta Base two. -/
+example : reconstructRequired 100 10 4 = some 9 ∧ prefixBase 9 true 2 = some 6 := by decide
+
+/-- Reject a negative Base, an impossible count, an evicted reference, an
+oversized insertion, and zero or excessive feedback increments. -/
+example : prefixBase 2 true 2 = none ∧ reconstructRequired 100 10 7 = none ∧
+    resolveReference normativeStaticTable evictedTable
+      ⟨5, 0, 6, true, 4, []⟩ (.postBase 0) = none ∧
+    applyEncoder normativeStaticTable 100 {} (.setCapacity 220) = none ∧
+    applyDecoder { encoding := insertedTable, knownReceived := 2 }
+      (.insertCountIncrement 0) = none ∧
+    applyDecoder { encoding := insertedTable, knownReceived := 2 }
+      (.insertCountIncrement 2) = none := by decide +kernel
+
+/-- A concrete client configuration with no authorized origins. Startup does
+not require a request, a peer SETTINGS frame, or peer application data. -/
+def config : Config where
+  role := .client
+  localSettings := [⟨0x21, 0⟩]
+  staticTable := normativeStaticTable
+  http := ⟨fun _ => False, fun _ => False, fun _ => False, fun _ => False,
+    fun _ => False, fun _ _ => False, HttpScheme⟩
+  maxBidirectional := 0
+  bidirectionalCredit := 0
+  maxUnidirectional := 3
+  unidirectionalCredit := 1024
+  pushWaitMilliseconds := 1
+  idleTimeoutMilliseconds := 1000
+  maximumRememberedPushes := 1
+  maximumUnknownBytes := 1024
+  maximumInstructions := 1024
+  receiveFieldLimit := none
+
+def negotiated : Negotiated := ⟨true, true, true, false, true, false, false, none, false⟩
+def fresh : Connection := initial config negotiated
+def started : Connection := flushFeedback (startup config fresh 2 6 10)
+def startupRun : List Event := [.sendOpportunity 2 6 10]
+
+example : ConfigValid config ∧ NegotiatedValid config negotiated := by
+  constructor
+  · refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
+      by decide, by decide, by decide⟩
+    · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [config], 0, rfl⟩⟩
+      intro setting member
+      have same : setting = ⟨0x21, 0⟩ := by simpa [config] using member
+      subst setting
+      unfold VarInt ReservedSetting
+      decide
+    · intro server
+      cases server
+    · intro scheme h
+      exact h
+  · simp [NegotiatedValid, config, negotiated]
+
+/-- RFC 9114 Sections 6.2.1 and 7.2.4.2: an actual startup run sends
+SETTINGS first with no peer input. -/
+example : Run config fresh startupRun started := by
+  apply Run.cons (next := started)
+  · refine Or.inl ⟨rfl, trivial, started, started, ?_, Or.inl rfl, ?_⟩
+    · apply Result.core
+      apply CoreStep.startup
+      · rfl
+      · unfold FreshUni VarInt
+        dsimp [config, fresh, initial]
+        decide
+      · unfold FreshUni VarInt
+        dsimp [config, fresh, initial]
+        decide
+      · unfold FreshUni VarInt
+        dsimp [config, fresh, initial]
+        decide
+      · decide
+    · simp [closeNotifications, fresh, initial, started, flushFeedback, startup, emit, putStream]
+  · exact Run.nil _
+
+/-- The startup output carries the control header and SETTINGS before the
+two QPACK streams, as required by RFC 9114 Section 6.2.1. -/
+example : started.lower = [.open 2 (some 0), .frame 2 (.settings [⟨0x21, 0⟩]),
+    .open 6 (some 2), .open 10 (some 3)] := by rfl
+
+def duplicateStreamRun : List Event := [.sendOpportunity 2 6 6]
+
+/-- RFC 9114 Section 6.2.1 and RFC 9204 Section 4.2: a bad startup history
+reuses one stream for both QPACK directions. No final state makes it a run. -/
+example (final : Connection) : ¬ Run config fresh duplicateStreamRun final := by
+  have impossible : ∀ next, ¬ CoreStep config fresh (.sendOpportunity 2 6 6) next := by
+    intro next h
+    cases h with
+    | startup _ _ _ _ _ _ _ distinct =>
+      exact (by decide : ¬ ([2, 6, 6] : List Nat).Nodup) distinct
+    | feedback _ _ _ alreadyStarted => exact alreadyStarted rfl
+  intro history
+  cases history with
+  | cons _ _ _ _ _ hstep _ =>
+    rcases hstep with ⟨_, _, _, _, result, _, _⟩ | ⟨_, _, event, _⟩
+    · cases result <;> first | exact impossible _ (by assumption) | contradiction
+    · cases event
+
+end Examples
 
 end Http3Engine
