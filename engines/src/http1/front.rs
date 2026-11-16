@@ -27,8 +27,9 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
 
     fn parsed(&mut self, event: Parsed, before: usize, used: usize) -> Result<(), Error> {
         let heard = match event {
-            Parsed::Request { method: span, .. } =>
-                Heard::Method(method(span.of(&self.head).ok_or(Error::Sequence)?)),
+            Parsed::Request { method: span, .. } => {
+                Heard::Method(method(span.of(&self.head).ok_or(Error::Sequence)?))
+            }
             Parsed::Status { status, .. } => Heard::Status(status),
             Parsed::Head { framing, close } => Heard::Head { framing, close },
             Parsed::Body(span) => {

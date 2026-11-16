@@ -12,10 +12,10 @@ use crate::shape::{Takes, Timed, drive};
 #[cfg(test)]
 use fictionet_codec::Fed;
 #[cfg(test)]
-use fictionet_protocols::http1::Event as Parsed;
-#[cfg(test)]
 use fictionet_core::FromIter;
 use fictionet_core::{Piece, SM, Source, Time};
+#[cfg(test)]
+use fictionet_protocols::http1::Event as Parsed;
 use fictionet_protocols::http1::{Framing, Message, Method};
 
 mod front;
@@ -119,8 +119,6 @@ pub struct Http1<B, const HEAD: usize> {
     close_ready: bool,
     eof: bool,
 }
-
-
 
 fn informational(status: u16) -> bool {
     (100..200).contains(&status)
@@ -256,9 +254,6 @@ impl<B, const HEAD: usize> Http1<B, HEAD> {
     }
 }
 
-
-
-
 enum Heard<B> {
     Method(Method),
     Status(u16),
@@ -305,7 +300,6 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Timed for Http1<B, HEAD> {
         None
     }
 }
-
 
 impl<B: AsRef<[u8]> + Clone, const HEAD: usize> SM<Input<B>> for Http1<B, HEAD> {
     fn step<I: Source<Input<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
