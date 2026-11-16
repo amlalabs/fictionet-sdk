@@ -7,7 +7,7 @@ import Proofs
 them all and wants more; ending then refuses, unless no byte came. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec CodecInputProofs Wire
+open fictionet_codec CodecInputProofs Library Wire
 
 namespace CodecMeaning
 
