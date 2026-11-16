@@ -7,6 +7,42 @@ namespace UdpSpec
 What a correct UDP engine must do, stated from the RFC text. The engine sits
 between one IP layer (below) and the applications on one host (above).
 
+## MUST and MUST NOT index
+
+Every mandatory requirement on a UDP host in scope, including the lowercase
+"must" of RFC 8200 8.1 and RFC 1122 4.1.3.6 and the mandatory statements of
+RFC 768, which predates the keywords. Names are in `UdpSpec` unless prefixed
+with `Udp` (the protocol spec) or `FictionetSpec.Ip` (the IP protocol spec).
+The scope and the exclusions below ("Left out") still apply: tunnel
+zero-checksum mode (RFC 6936) is not supported, so its requirements bind the
+protocol spec only.
+
+| RFC section | Mandatory requirement | Definition stating it |
+| --- | --- | --- |
+| 768 Format, Fields | Header of four 16-bit fields, most significant octet first: source port, destination port, Length, checksum | `header`, `word`, `octets`, `datagramFor` |
+| 768 Fields | Length counts header and data, at least eight, within the octets received | `validate` (`DropReason.badLength`), `validated_length`, `received` |
+| 768 Fields; 9293 3.1 | Checksum over the pseudo-header (addresses, zero, protocol 17, UDP Length), header and data padded to 16 bits, with the field taken as zero | `pseudoSum`, `words`, `sumChecks`, `datagramFor` |
+| 768 Fields; 8200 8.1 | A computed zero checksum is transmitted as all ones; zero means none was sent | `datagramFor` (`65535 - sum % 65535` is never 0), `validate` |
+| 768 Fields, User Interface | Source port is the sending process's port; a send gives data, ports and addresses; receive ports are created; a receive gives data, source port and address | `Send`, `Send.binding`, `Command.bind`, `BindResult`, `Received`, `userOutput` |
+| 768 Fields | Destination port has meaning within its destination address: demultiplex by address and port | `lookup`, `Binding`, `receive` |
+| 1122 4.1.3.2 | Pass received IP options to the application unchanged | `received` (`options := p.options`), `Received.options`, `delivery_names_destination` |
+| 1122 4.1.3.2 | The application can give IP options for a send; UDP passes them to IP | `Send.options`, `outgoing`, `Outgoing.options` |
+| 1122 4.1.3.3; 3.4 | Pass every ICMP error received from IP to the application, with the original header and every quoted octet; unread datagrams never keep a report out (the report bound `reportCapacity` is the storage limit for peer-driven input) | `IcmpError`, `IcmpReport`, `receiveIcmp`, `Delivery.icmpError`, `State.reportCapacity`, `icmp_not_blocked_by_data`, `icmp_reaches_sender` |
+| 6633 5 | Silently discard received ICMP Source Quench | `sourceQuench`, `receiveIcmp`, `DropReason.sourceQuench`, `source_quench_discarded` |
+| 1122 4.1.3.4 | Generate and validate checksums | `datagramFor`, `validate`, `sumChecks` |
+| 1122 4.1.3.4 | Checksumming defaults to on | `Send.checksum` (default `true`) |
+| 1122 4.1.3.4 | Silently discard a datagram whose checksum is nonzero and invalid | `validate` (`DropReason.badChecksum`), `bad_checksum_silent` |
+| 1122 4.1.3.5 | Pass the specific-destination address up | `Datagram.specificDestination`, `received`, `Received.specificDestination`, `delivery_names_destination` |
+| 1122 4.1.3.5 | The application can name the source address or leave it unspecified | `Send.source`, `namedSource`, `chooseSource` |
+| 1122 4.1.3.6 | Discard a datagram from an invalid source (broadcast, multicast), by UDP or by IP | `invalidSource`, `validate` (`DropReason.invalidSource`), `invalid_source_dropped`; directed broadcast and outside loopback: `FictionetSpec.Ip.Ipv4SourceInvalid`, `FictionetSpec.Ip.Ipv4HostAccepts` |
+| 1122 4.1.3.6 | The source address of a sent datagram is one of the host's | `chooseSource` (`SendError.sourceNotLocal`), `SourceSound`, `send_source_local` |
+| 1122 4.1.4; 3.4 | Full IP service interface: GET_SRCADDR, GET_MAXSIZES, ADVISE_DELIVPROB, RECV_ICMP | `Command.sourceAddress`, `querySource`, `Command.maxSizes`, `queryMaxSizes`, `maxPayload`, `Command.advise`, `IpOutput.advise`, `Delivery.icmpError` |
+| 1122 4.1.4 | The application sets TTL, TOS and IP options; they go to IP unchanged | `Send.ttl`, `Send.tos`, `Send.options`, `outgoing`, `Outgoing` |
+| 1122 3.2.2 | No ICMP error (Port Unreachable) for a datagram to a broadcast or multicast address, or where IP forbids one | `broadcastOrMulticast`, `Datagram.directedBroadcast`, `Datagram.replyAllowed`, `unreachable`, `no_unreachable_for_group`, `no_unreachable_when_forbidden` |
+| 8200 8.1 | IPv6 pseudo-header: 128-bit addresses, final destination, UDP Length, next header 17 | `pseudoSum`, `Address` |
+| 8200 8.1 | An IPv6 sender always computes the checksum | `sendResult` (`SendError.checksumRequired`), `datagramFor` |
+| 8200 8.1 | An IPv6 receiver discards a zero checksum | `validate` (`DropReason.ipv6ZeroChecksum`), `ipv6_zero_checksum_dropped` |
+
 ## What the IP layer supplies (environment)
 
 The engine relies on the IP layer for these. Each is a job the cited RFC gives
@@ -1710,5 +1746,105 @@ theorem icmp_reaches_sender (s : State) (e : IcmpError) (k : Binding) (inv : NoO
         have found := lookup_finds s inv k mem e.localAddress (word a b) hw.symm covers
         have := icmp_passed_up s e a b c d rest k notQuench (by simpa using quoted) found
         rw [this, hw]
+
+/-! ## RFC examples
+
+The worked datagram of the protocol spec (`Udp` namespace): 192.0.2.1 port
+1234 to 198.51.100.2 port 53 with data "abc", whose RFC 768 checksum is
+0x4A37. Checks are by `decide`, or by `rfl` (kernel evaluation) for results
+of type `Except`, which has no decidable equality. -/
+
+private def exHere : Address := .v4 [192, 0, 2, 1] rfl
+private def exThere : Address := .v4 [198, 51, 100, 2] rfl
+private def exHere6 : Address := .v6 (List.replicate 15 0 ++ [1]) rfl
+private def exThere6 : Address := .v6 (List.replicate 15 0 ++ [2]) rfl
+private def exSend : Send :=
+  { binding := ⟨none, 1234⟩, destination := exThere, destinationPort := 53,
+    payload := [97, 98, 99] }
+private def exArrival (source destination : Address) (bytes : List Octet) : Datagram :=
+  { source, destination, specificDestination := destination, bytes, options := [], tos := 0,
+    replyAllowed := true, directedBroadcast := false }
+
+/-- RFC 768 Fields: the header is source port, destination port, Length
+(header plus data: 11) and the checksum 0x4A37, then the data. -/
+example : datagramFor exSend exHere =
+    [0x04, 0xD2, 0x00, 0x35, 0x00, 0x0B, 0x4A, 0x37, 97, 98, 99] := by decide
+
+/-- RFC 768 and RFC 1122 4.1.3.4: the receiver validates it. -/
+example : validate false (exArrival exHere exThere (datagramFor exSend exHere)) =
+    .ok ⟨1234, 53, 11, 0x4A37⟩ := by rfl
+
+/-- RFC 1122 4.1.3.4: one data octet changed is a bad checksum, silently
+discarded (`bad_checksum_silent`). -/
+example : validate false (exArrival exHere exThere
+    [0x04, 0xD2, 0x00, 0x35, 0x00, 0x0B, 0x4A, 0x37, 97, 98, 100]) = .error .badChecksum := by rfl
+
+/-- RFC 768 Fields and RFC 1122 4.1.3.4: a zero checksum over IPv4 means none
+was sent; it is accepted unless the receiver requires checksums. -/
+example : validate false (exArrival exHere exThere
+    [0x04, 0xD2, 0x00, 0x35, 0x00, 0x0B, 0, 0, 97, 98, 99]) = .ok ⟨1234, 53, 11, 0⟩ := by rfl
+
+example : validate true (exArrival exHere exThere
+    [0x04, 0xD2, 0x00, 0x35, 0x00, 0x0B, 0, 0, 97, 98, 99]) = .error .noChecksum := by rfl
+
+/-- RFC 8200 8.1: "IPv6 receivers must discard UDP packets containing a zero
+checksum". -/
+example : validate false (exArrival exHere6 exThere6
+    [0x04, 0xD2, 0x00, 0x35, 0x00, 0x0B, 0, 0, 97, 98, 99]) = .error .ipv6ZeroChecksum := by rfl
+
+/-- RFC 8200 8.1: an IPv6 send with checksums off is refused. -/
+example (s : State) (bound : exSend.binding ∈ s.bound) :
+    sendResult s { exSend with destination := exThere6, checksum := false } =
+      .error .checksumRequired := by
+  simp [sendResult, bound, exThere6, Address.isV4]
+
+/-- RFC 768 Fields: "the minimum value of the length is eight". -/
+example : validate false (exArrival exHere exThere [0x04, 0xD2, 0x00, 0x35, 0x00, 0x07, 0, 0]) =
+    .error .badLength := by rfl
+
+/-- RFC 1122 4.1.3.6: a broadcast or multicast source is discarded. -/
+example : validate false (exArrival (.v4 [255, 255, 255, 255] rfl) exThere
+    (datagramFor exSend exHere)) = .error .invalidSource := by rfl
+
+example : validate false (exArrival (.v4 [224, 0, 0, 1] rfl) exThere
+    (datagramFor exSend exHere)) = .error .invalidSource := by rfl
+
+/-- RFC 1122 3.2.2: no Port Unreachable for a datagram to a multicast group
+(`no_unreachable_for_group`). -/
+example : broadcastOrMulticast (exArrival exHere (.v4 [224, 0, 0, 1] rfl) []) = true := by
+  decide
+
+/-- An ICMP error about the example datagram, as IP passes it up. -/
+private def exIcmp (sender : Address) (type : Octet) : IcmpError :=
+  { sender, destination := exHere, options := [], type, code := 0, rest := [0, 0, 0, 0],
+    originalHeader := [], localAddress := exHere, remote := exThere,
+    quoted := datagramFor exSend exHere }
+
+/-- RFC 6633 5: an ICMPv4 Source Quench (type 4) is discarded. ICMPv6 type 4
+is Parameter Problem (RFC 4443 3.4) and Destination Unreachable is type 3
+(RFC 792); neither is Source Quench. -/
+example : sourceQuench (exIcmp exThere 4) = true := by decide
+example : sourceQuench (exIcmp exThere6 4) = false := by decide
+example : sourceQuench (exIcmp exThere 3) = false := by decide
+
+/-- RFC 1122 4.1.3.3: with the binding's whole receive buffer taken by an
+unread datagram, a Port Unreachable about the example datagram is still
+queued behind it. -/
+example (ip : IpServices) (r : Received) (fills : r.payload.length + 8 = 16) :
+    let k : Binding := ⟨none, 1234⟩
+    let s : State :=
+      { initial [exHere] ip 16 1 ⟨⟨49152, by decide⟩, ⟨65535, by decide⟩, by decide, by decide⟩
+          true false with
+        bound := [k], inbox := fun x => if x = k then [.datagram r] else [] }
+    used s k = s.receiveBuffer ∧
+    receiveIcmp s (exIcmp exThere 3) = enqueue s k (.icmpError
+      { error := exIcmp exThere 3, localPort := 1234, remotePort := 53 }) := by
+  intro k s
+  refine ⟨by simp [s, used, fills, initial], ?_⟩
+  have found : lookup s exHere (word 0x04 0xD2) = some k := by
+    simp [s, lookup, k, word]; decide
+  have room : reports s k < s.reportCapacity := by simp [s, reports, initial]
+  exact icmp_not_blocked_by_data s (exIcmp exThere 3) 0x04 0xD2 0x00 0x35 _ k
+    (by decide) rfl found room
 
 end UdpSpec
