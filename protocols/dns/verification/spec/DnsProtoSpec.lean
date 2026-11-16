@@ -59,7 +59,7 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 8659 4.1 | CAA tag has nonzero length and only ASCII letters/digits | `decodeExtension` |
 | 9460 2.2 | SVCB/HTTPS target is uncompressed; parameter envelopes fit and keys strictly increase | `decodeExtension`, `decodeRDataNames`, `svcParams` |
 | 8945 4.2 | TSIG algorithm name is uncompressed; MAC and other-data lengths delimit their fields | `decodeExtension`, `decodeRDataNames`, `expectEnd` |
-| 6891 5 | Never generate or pass binary labels: a received extended label (0x40-0x7F) fails decoding, so no decoded message carries one on; a byte-level forwarder passes no message whose decoding reaches one; an encoded message must decode | `readLabels` (agents that decode), `ForwarderNoBinaryLabels` (byte-level forwarders), `Encodes` (generate) |
+| 6891 5 | Never generate or pass binary labels (first octet 0x41): decoding rejects every extended label (0x40-0x7F), so no decoded message carries one on; a byte-level forwarder passes no message, valid or not, whose structure places a binary label at a label position; an encoded message must decode | `readLabels` (agents that decode), `ForwarderNoBinaryLabels`, `placesBinaryLabel` (byte-level forwarders), `Encodes` (generate) |
 | 6891 6.1.1 | OPT only in additional, at most one, root owner; TSIG/SIG(0) last | `decodeRecord`, `plainRRs`, `optCount`, `decodeWith`, `SenderRules` |
 | 6891 6.1.1 | Query OPT requires response OPT; duplicate query OPT requires FORMERR | `ResponseTo`, `MustReplyFormErr`, `FormErrReply` |
 | 6891 6.1.1, 6.2.1 | Never cache, forward, load or store OPT as ordinary DNS data | `Storable`, `CacheEntry`, `OptNotForwarded`, `ZoneStructure` |
@@ -771,35 +771,43 @@ RFC 2230 section 3.1; RFC 6672 section 2.1; RFC 2874 section 3.1.1;
 RFC 4034 sections 2.1, 3.1, 4.1 and 5.1; RFC 7344 sections 3.1 and 3.2;
 RFC 8659 section 4.1;
 RFC 9460 section 2.2; RFC 8945 section 4.2.
-Fixed fields precede the indicated actual name fields. Binary tails are
+Fixed fields precede the indicated actual name fields: this gives, for an
+extension format whose RDATA occupies `[s, e)`, the number of fixed octets
+before the names and the number of adjacent name fields. Binary tails are
 never searched for names. RDLENGTH is checked against consumed wire bytes,
 not the expanded semantic representation. -/
+def extensionLayout (msg : Bytes) (fmt : RDataFormat) (s e : Nat) :
+    Except DecodeError (Nat × Nat) :=
+  match fmt with
+  | .rp => pure (0, 2)
+  | .afsdb | .rt | .kx => pure (2, 1)
+  | .px => pure (2, 2)
+  | .sig | .rrsig => pure (18, 1)
+  | .nxt | .nsec | .dname | .tsig => pure (0, 1)
+  | .srv => pure (6, 1)
+  | .svcb => pure (2, 1)
+  | .key | .ds => pure (4, 0)
+  | .caa => do
+    if s + 2 > e ∨ octet msg (s + 1) = 0 then throw .rdataLengthMismatch
+    pure (2 + octet msg (s + 1), 0)
+  | .a6 => do
+    -- RFC 2874 section 3.1.1: pad bits are ignored on reception.
+    -- The engine's zone-loading predicate checks their creation value.
+    if s = e ∨ octet msg s > 128 then throw .rdataLengthMismatch
+    pure (1 + (128 - octet msg s + 7) / 8, if octet msg s = 0 then 0 else 1)
+  | .naptr => do
+    if s + 4 > e then throw .rdataLengthMismatch
+    let (_, p) ← decodeCharString msg e (s + 4)
+    let (_, p) ← decodeCharString msg e p
+    let (_, p) ← decodeCharString msg e p
+    pure (p - s, 1)
+  | _ => throw .rdataLengthMismatch
+
+/-- Extension RDATA occupying `[s, e)`: the fixed octets and name fields
+`extensionLayout` gives, then the checks on the format's tail. -/
 def decodeExtension (msg : Bytes) (legacy : Bool) (tbl : Table)
     (fmt : RDataFormat) (s e : Nat) : Except DecodeError (RData × Table) := do
-  let (prefixLen, count) ← match fmt with
-    | .rp => pure (0, 2)
-    | .afsdb | .rt | .kx => pure (2, 1)
-    | .px => pure (2, 2)
-    | .sig | .rrsig => pure (18, 1)
-    | .nxt | .nsec | .dname | .tsig => pure (0, 1)
-    | .srv => pure (6, 1)
-    | .svcb => pure (2, 1)
-    | .key | .ds => pure (4, 0)
-    | .caa =>
-      if s + 2 > e ∨ octet msg (s + 1) = 0 then throw .rdataLengthMismatch
-      pure (2 + octet msg (s + 1), 0)
-    | .a6 =>
-      -- RFC 2874 section 3.1.1: pad bits are ignored on reception.
-      -- The engine's zone-loading predicate checks their creation value.
-      if s = e ∨ octet msg s > 128 then throw .rdataLengthMismatch
-      pure (1 + (128 - octet msg s + 7) / 8, if octet msg s = 0 then 0 else 1)
-    | .naptr =>
-      if s + 4 > e then throw .rdataLengthMismatch
-      let (_, p) ← decodeCharString msg e (s + 4)
-      let (_, p) ← decodeCharString msg e p
-      let (_, p) ← decodeCharString msg e p
-      pure (p - s, 1)
-    | _ => throw .rdataLengthMismatch
+  let (prefixLen, count) ← extensionLayout msg fmt s e
   if s + prefixLen > e then throw .rdataLengthMismatch
   let (names, p, tbl) ← decodeRDataNames msg (legacy && fmt.legacy) e count (s + prefixLen) tbl
   match fmt with
@@ -2094,18 +2102,116 @@ discusses sizes), but it is above 512. -/
 def MiddleboxUdpLimit (passes : Bytes → Prop) (limit : Nat) : Prop :=
   512 < limit ∧ ∀ b, Valid b → b.length ≤ limit → passes b
 
+/-! ### Binary labels in messages passed as octets (RFC 6891 section 5)
+
+A binary label is the extended label type 0b000001 (RFC 2673 section 3,
+deprecated by RFC 6891 section 5): a name field label whose first octet is
+0x41. Finding the labels of a message does not need the message to be
+valid. A fault that leaves the rest of the message delimited (an OPT RR
+outside the additional section, a second OPT RR, a name over 255 octets,
+a pointer to no prior name, RDATA that does not fill RDLENGTH, octets after
+the last entry) does not stop the search, so the walk below is not
+`decodeWith`, which stops at the first fault. It stops only where the
+message no longer says where the next field starts: a label or pointer past
+its bound, a label with a reserved or extended type (whose length this
+scope does not define), a question or RR fixed part cut short, or RDATA
+past the end. Inside one RDATA, a fault in the fixed octets before the
+names (`extensionLayout`) ends the search of that RDATA only; the next RR
+starts at the end RDLENGTH gives. -/
+
+/-- One name field at `pos` inside `[pos, limit)`: `.ok` is the offset after
+the field, `.error true` a binary label at a label position, and
+`.error false` a field whose end the octets do not give. A pointer ends the
+field whatever its target (RFC 1035 4.1.4); the labels it points at are
+searched where they occur. -/
+def scanName (msg : Bytes) (limit pos : Nat) : Except Bool Nat :=
+  if _h : pos < limit then
+    let b := octet msg pos
+    if b = 0 then .ok (pos + 1)
+    else if b < 64 then
+      if pos + 1 + b ≤ limit then scanName msg limit (pos + 1 + b) else .error false
+    else if 192 ≤ b then
+      if pos + 2 ≤ limit then .ok (pos + 2) else .error false
+    else .error (b == 65)
+  else .error false
+termination_by limit - pos
+decreasing_by omega
+
+/-- `count` adjacent name fields from `pos` inside `[pos, limit)`. -/
+def scanNames (msg : Bytes) (limit : Nat) : Nat → Nat → Except Bool Nat
+  | 0, pos => .ok pos
+  | k + 1, pos => do scanNames msg limit k (← scanName msg limit pos)
+
+/-- The fixed octets before the name fields of RDATA of format `fmt` at
+`[s, e)`, and the number of name fields: the layouts `decodeRData` reads
+(RFC 1035 3.3, 3.4) and, for extension formats, `extensionLayout`. -/
+def rdataNameLayout (msg : Bytes) (fmt : RDataFormat) (s e : Nat) :
+    Except DecodeError (Nat × Nat) :=
+  match fmt with
+  | .ns | .md | .mf | .cname | .mb | .mg | .mr | .ptr => pure (0, 1)
+  | .soa | .minfo => pure (0, 2)
+  | .mx => pure (2, 1)
+  | .a | .wks | .hinfo | .txt | .null | .aaaa | .unknown => pure (0, 0)
+  | fmt => extensionLayout msg fmt s e
+
+/-- Search the name fields of RDATA at `[s, e)`. Only a binary label is
+reported; any other fault ends the search of this RDATA. -/
+def scanRData (msg : Bytes) (fmt : RDataFormat) (s e : Nat) : Except Bool Unit :=
+  match rdataNameLayout msg fmt s e with
+  | .ok (prefixLen, count) =>
+    if s + prefixLen ≤ e then
+      match scanNames msg e count (s + prefixLen) with
+      | .error true => .error true
+      | _ => .ok ()
+    else .ok ()
+  | .error _ => .ok ()
+
+/-- One question (RFC 1035 4.1.2). -/
+def scanQuestion (msg : Bytes) (pos : Nat) : Except Bool Nat := do
+  let e ← scanName msg msg.length pos
+  if e + 4 > msg.length then throw false
+  pure (e + 4)
+
+/-- One RR or OPT pseudo-RR (RFC 1035 4.1.3; OPT RDATA holds no names,
+RFC 6891 6.1.2). -/
+def scanRecord (msg : Bytes) (pos : Nat) : Except Bool Nat := do
+  let e ← scanName msg msg.length pos
+  if e + 10 > msg.length then throw false
+  let type := be16 msg e
+  let s := e + 10
+  let rend := s + be16 msg (e + 8)
+  if rend > msg.length then throw false
+  if type ≠ RRType.opt then scanRData msg (rdataFormat type (be16 msg (e + 2))) s rend
+  pure rend
+
+def scanEntries (step : Nat → Except Bool Nat) : Nat → Nat → Except Bool Nat
+  | 0, pos => .ok pos
+  | k + 1, pos => do scanEntries step k (← step pos)
+
+/-- Whether the message structure places a binary label: the header, then
+QDCOUNT questions and ANCOUNT + NSCOUNT + ARCOUNT records (RFC 1035 4.1). -/
+def placesBinaryLabel (msg : Bytes) : Bool :=
+  let walk : Except Bool Nat := do
+    if msg.length < 12 then throw false
+    let p ← scanEntries (scanQuestion msg) (be16 msg 4) 12
+    scanEntries (scanRecord msg) (be16 msg 6 + be16 msg 8 + be16 msg 10) p
+  match walk with
+  | .error true => true
+  | _ => false
+
 /-- RFC 6891 section 5: implementations "MUST NOT generate or pass Binary
 Labels in their communications." This is the rule for an agent that passes
 DNS messages on as octets without decoding them, such as a middlebox that
 only forwards queries to a recursive resolver: `passes b` says it passes
-`b` on. It passes no message in which decoding, with or without the RFC
-3597 section 4 legacy layouts, reaches an extended label (first octet
-0x40-0x7F), the label type binary labels use. Decoding stops at the first
-structural fault, and after one no later octet is placed as a label, so
-this covers every label the message structure identifies. Agents that
-decode never pass one on, since `readLabels` rejects it. -/
+`b` on. It passes no message whose structure places a binary label
+(`placesBinaryLabel`), valid or not. The MUST names binary labels only;
+other extended label types (0x40, 0x42-0x7F) get no MUST in section 5, so
+this rule lets a forwarder pass them. Agents that decode pass on no
+extended label at all, since `readLabels` rejects every one: no extended
+label type is defined for use, so a decoder cannot find where such a label
+ends. -/
 def ForwarderNoBinaryLabels (passes : Bytes → Prop) : Prop :=
-  ∀ b, passes b → ∀ opq, decodeWith opq b ≠ .error .extendedLabelType
+  ∀ b, passes b → placesBinaryLabel b = false
 
 /-- RFC 3597 3: "name servers and resolvers MUST handle RRs of unknown type
 transparently. That is, they must treat the RDATA section of such RRs as
@@ -2860,23 +2966,75 @@ example : ([decodeWith false binaryLabelQuery, decodeWith true binaryLabelQuery]
         | .error .extendedLabelType => true
         | _ => false) = true := by decide +kernel
 
-/-- A forwarder that passes every octet string passes binary labels; one
-that passes only decodable messages does not (RFC 6891 section 5). -/
-example : ¬ ForwarderNoBinaryLabels (fun _ => True) ∧
-    ForwarderNoBinaryLabels (fun b => ∀ opq, ∃ m, decodeWith opq b = .ok m) := by
+/-- A forwarder that passes every octet string passes binary labels
+(RFC 6891 section 5). -/
+example : ¬ ForwarderNoBinaryLabels (fun _ => True) := by
+  intro h
+  have places : placesBinaryLabel binaryLabelQuery = true := by decide +kernel
+  have passed := h binaryLabelQuery trivial
+  rw [places] at passed
+  cases passed
+
+/-- An OPT RR in the answer section, then an authority RR whose owner
+starts with 0x41. Decoding stops at the OPT RR (RFC 6891 6.1.1), but the
+message still places the binary label. -/
+private def optThenBinaryLabel : Bytes :=
+  [0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0] ++ [0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 0] ++
+    [65, 8, 170, 0]
+
+example : ([decodeWith false optThenBinaryLabel, decodeWith true optThenBinaryLabel].all
+      fun r => match r with
+        | .error .optOutsideAdditional => true
+        | _ => false) = true ∧
+    placesBinaryLabel optThenBinaryLabel = true := by decide +kernel
+
+/-- A forwarder that passes only that message passes a binary label. -/
+example : ¬ ForwarderNoBinaryLabels (fun b => b = optThenBinaryLabel) := by
+  intro h
+  have places : placesBinaryLabel optThenBinaryLabel = true := by decide +kernel
+  have passed := h optThenBinaryLabel rfl
+  rw [places] at passed
+  cases passed
+
+/-- An SOA RR whose MNAME is a pointer to no prior name and whose RNAME
+starts with 0x41. Decoding stops at the pointer (RFC 1035 4.1.4); the
+pointer still ends MNAME, so RNAME is a name field with a binary label. -/
+private def soaPointerThenBinaryLabel : Bytes :=
+  [0, 0, 128, 0, 0, 0, 0, 1, 0, 0, 0, 0] ++
+    [0, 0, 6, 0, 1, 0, 0, 0, 0, 0, 4, 192, 100, 65, 0]
+
+example : ([decodeWith false soaPointerThenBinaryLabel,
+      decodeWith true soaPointerThenBinaryLabel].all
+      fun r => match r with
+        | .error .pointerNotPrior => true
+        | _ => false) = true ∧
+    placesBinaryLabel soaPointerThenBinaryLabel = true := by decide +kernel
+
+/-- The extended label 0x42 is not a binary label: decoding rejects it, and
+section 5's MUST does not cover passing it. -/
+private def extendedLabelQuery : Bytes :=
+  [0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 66, 0, 0, 1, 0, 1]
+
+example : (match decodeWith false extendedLabelQuery with
+      | .error .extendedLabelType => true
+      | _ => false) = true ∧
+    placesBinaryLabel extendedLabelQuery = false := by decide +kernel
+
+/-- A forwarder that passes only a valid query for `abc` meets the rule. -/
+private def abcQuery : Bytes :=
+  [0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 97, 98, 99, 0, 0, 1, 0, 1]
+
+example : Valid abcQuery ∧ ForwarderNoBinaryLabels (fun b => b = abcQuery) := by
   constructor
-  · intro h
-    apply h binaryLabelQuery trivial false
-    have stops : (match decodeWith false binaryLabelQuery with
-        | .error .extendedLabelType => true
-        | _ => false) = true := by decide +kernel
-    split at stops
-    · assumption
-    · cases stops
-  · intro b ok opq bad
-    obtain ⟨m, good⟩ := ok opq
-    rw [bad] at good
-    cases good
+  · have decodes : (match decode abcQuery with
+        | .ok _ => true
+        | .error _ => false) = true := by decide +kernel
+    split at decodes
+    · exact ⟨_, by assumption⟩
+    · cases decodes
+  · intro b passed
+    subst passed
+    decide +kernel
 
 /-- Four maximum labels exceed the 255-octet name limit. -/
 example : (match decodeName ((List.replicate 4 (63 :: List.replicate 63 97)).flatten ++ [0])
