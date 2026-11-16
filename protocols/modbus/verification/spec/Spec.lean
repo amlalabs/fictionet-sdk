@@ -57,30 +57,34 @@ Every public function code of [APP] section 5.1 (01, 02, 03, 04, 05, 06,
 24, 43/13 and 43/14), exception responses and every exception code of
 [APP] section 7, the function code categories of section 5 and Annex A, and
 the MBAP header with its client and server rules from [TCP]. The serial-line
-only functions (07, 08, 11, 12, 17) are in scope: their PDUs travel over TCP
-like the others, and a server that does not implement them answers
-exception 01.
+only functions (07, 08, 11, 12, 17) are in scope as application semantics
+of serial devices, including serial targets reached through a TCP gateway.
+This does not require a directly connected TCP device to implement them;
+an unsupported function answers exception 01.
 
 ## Left out, with reasons
 
-* Modbus over serial line (RTU and ASCII framing, CRC and LRC, slave address
-  and broadcast behaviour, timing): defined in the separate "MODBUS over
-  Serial Line" document, which is not one of the two sources.
+* Modbus over serial line (RTU and ASCII framing, CRC and LRC calculation,
+  slave address decoding, successful broadcast processing, and timing):
+  defined in the separate "MODBUS over Serial Line" document, which is
+  not one of the two sources. Observed communication faults and messages
+  for other devices still update the application counters and event log
+  through `SerialObservationStep`, as required by [APP] 6.8.1, 6.10 and 7.
 * The content of MEI type 13 (CANopen General Reference, [APP] 6.20): [APP]
   Annex B states that its format is defined by CiA, outside both sources.
   Its PDU is decoded as opaque MEI data with the MEI type echoed.
 * The formats and meanings of user-defined function codes (65-72, 100-110):
   [APP] section 5 leaves them to the user. They decode as opaque data.
-* From [TCP] 4.2: the connection pools, keep-alive, access control and
-  port 502 of 4.2.2-4.2.4, and implementation rules 1 and 3 of 4.2.1
-  ("it is recommended" to manage connections automatically and to open few
-  connections). These recommend how a device manages its sockets; they put
-  no rule on which bytes are sent or how a message is answered. Rules 2
-  (the client accepts a close request from the server and closes the
-  connection: `ClientStep` on `closeRequest`), 4 (`ClientPendingOk`), 5
-  (`SeparateFlows`) and 6 (`OneAduPerSegment`) are in scope. Rule 2's
-  first sentence (keep the connection open rather than open one per
-  transaction) is a recommendation and is left out with rules 1 and 3.
+* The BSD socket API and the underlying TCP algorithms are not Modbus
+  message formats. [TCP] 4.3.1 explicitly permits other stack interfaces;
+  4.3.2 recommends Nagle, keep-alive, reuse-address and retransmission
+  settings without mandating them. These recommendations do not restrict
+  the accepted Modbus messages. The mandatory port, connection-pool,
+  access-control, socket-resource and IP configuration rules of 4.1-4.3
+  are included below, together with the obligations of 4.2.1's
+  implementation rules. Keep-alive and TCP reset events of 4.2.2 are
+  supplied by the underlying transport; the connection model allows
+  closing after a transport error.
 * The [TCP] section 5 implementation guideline: its objective is "to propose an
   example of a messaging service implementation", not a rule on messages.
 
@@ -98,23 +102,20 @@ exception 01.
   Object returned in the response") is used.
 * [APP] 6.10 defines the "Entered Listen Only Mode" event byte as 04 hex,
   and its worked example shows 20 hex for it. Both decode to that event.
-* [APP] 6.14 says the expected response "must not exceed" 253 bytes but no
-  diagram names the exception. Both 02 and 03 are allowed.
+* [APP] 6.14 limits the expected response to 253 bytes and its response
+  data length to 0xF5 bytes, but no diagram names the exception for an
+  oversized expected response. Both 02 and 03 are allowed.
 * [APP] 6.19 and Annex A reserve MEI types 0-12 and 15-255 but name no
   exception for them. As for a reserved Diagnostics sub-function ([APP]
   figure 18) they answer 01.
-* Fixed one-byte requests (07, 11, 12, 17) list only exceptions 01 and 04;
-  a PDU of the wrong length for them may get either.
-* [TCP] 4.4.2.2: "The function code is first controlled : in case of
-  invalidity a MODBUS exception response is built (Exception code 1 :
-  Invalid function)". For function code 0 that response is 80 01. For a
-  function code of 128-255 the exception function code "request function
-  code + 0x80" ([APP] 4.5, 7) does not fit in a byte, and [APP] 4.1 reserves
-  128-255 for exception responses, so the two documents conflict. The
-  allowed choices are no response, or exception 01 sent with the function
-  code byte as received (its exception bit, 0x80, is already set), the only
-  byte that is in the exception range and keeps the request's code. The same
-  form is used for the busy and gateway exceptions such a PDU may get.
+* The exception rows for fixed one-byte requests describe their normal
+  request formats. An incorrect implied length is exception 03 under
+  [APP] section 7, including for these functions.
+* [TCP] 4.4.2.2 requires exception 01 for an invalid function code.
+  [APP] 4.1 describes the exception function code as the original byte
+  with its most significant bit set. This also defines an exception
+  response to an invalid request whose function byte already has that bit
+  set.
 * An empty PDU or one over 253 bytes cannot arrive over TCP: its MBAP Length
   would be 1 or above 254, an "Error on MBAP", and the indication is
   discarded ([TCP] figure 16, `ServerFrameStep`). Such a PDU gets no
@@ -123,8 +124,9 @@ exception 01.
   error flag" without saying where the flag is kept. It is
   `CommState.overrunFlag`; a device may also show it as one bit of its
   device-defined diagnostic register (`Capabilities.overrunFlagBit`), which
-  sub-function 14 then clears. A character overrun does not occur on TCP, so
-  no message sets the flag. Whether Restart Communications, which
+  sub-function 14 then clears. A serial-port overrun observation sets the
+  flag through `SerialObservationStep`; ordinary TCP requests do not.
+  Whether Restart Communications, which
   initializes the port, also resets the flag is not said; both are allowed.
 * Figure 11 of [TCP] joins "Confirmation error" and response timer expiry at
   one retry decision ("Retries number not reached" or "reached"), while
@@ -139,11 +141,9 @@ exception 01.
   device that does not support MEI type 14 and 03 from one that does.
 * [APP] 6.9 exempts "poll commands" from the event counter without defining
   them. The server model carries a device-defined `isPoll` predicate.
-* Return Query Data: the [APP] 6.8 table gives the data as "N x 2 Bytes",
-  while [APP] 6.8.1 sub-function 00 gives "Data Field (Request): Any" and
-  "The data passed in the request data field is to be returned". Both
-  readings are allowed: an odd-length data field is a valid request, and a
-  server may echo it or answer 03.
+* Return Query Data accepts any data values within the "N x 2 Bytes"
+  field specified by [APP] 6.8. The word "Any" in 6.8.1 does not change
+  that field's width.
 * [APP] 6.8.1 sub-function 0B counts messages "detected on the
   communications system", while [APP] 6.10 calls the same count the
   messages "processed" and says it "is identical". On TCP every message the
@@ -414,8 +414,7 @@ def DiagSub.ofCode? (n : Nat) : Option DiagSub :=
 
 /-- A decoded Diagnostics request ([APP] 6.8.1, "Data Field (Request)"). -/
 inductive DiagRequest where
-  /-- 00: "Any" data ([APP] 6.8.1); the [APP] 6.8 table says "N x 2 Bytes"
-  (see the header). -/
+  /-- 00: any values in an "N x 2 Bytes" data field ([APP] 6.8, 6.8.1). -/
   | returnQueryData (data : Bytes)
   /-- 01: data 00 00, or FF 00 which "causes the port's Communications Event
   Log to be cleared also". -/
@@ -449,9 +448,8 @@ def zz : Bytes := [0x00, 0x00]
 /-- The request data field each sub-function admits ([APP] 6.8.1). -/
 def decodeDiagData (sub : DiagSub) (d : Bytes) : Option DiagRequest :=
   match sub with
-  -- "Any" ([APP] 6.8.1); the "N x 2 Bytes" reading of the [APP] 6.8 table is
-  -- the server's choice to answer 03 (`QueryDataOdd`).
-  | .returnQueryData => some (.returnQueryData d)
+  | .returnQueryData =>
+      if d.length % 2 = 0 then some (.returnQueryData d) else none
   | .restartCommunications =>
       if d = zz then some (.restartCommunications false)
       else if d = [0xFF, 0x00] then some (.restartCommunications true)
@@ -561,8 +559,8 @@ inductive Request where
   | canopenGeneralReference (data : Bytes)
   /-- 43 / 14 ([APP] 6.21). -/
   | readDeviceIdentification (code : ReadDevIdCode) (objectId : Nat)
-  /-- Any other function code 1-127: user-defined, reserved or unassigned
-  ([APP] 5). Its data is opaque. -/
+  /-- A user-defined or legacy-reserved function code ([APP] 5).
+  Its data is opaque; unassigned public codes are reserved for future use. -/
   | other (fc : Nat) (data : Bytes)
   deriving DecidableEq, Repr
 
@@ -589,6 +587,13 @@ def Request.functionCode : Request → Nat
   | .readDeviceIdentification .. => 0x2B
   | .other fc _ => fc
 
+/-- Memory Parity Error is specific to file functions 20 and 21 with
+reference type 6 ([APP] section 7). -/
+def Request.usesFileExceptions : Request → Bool
+  | .readFileRecord subs => subs.all (fun s => s.refType == 6)
+  | .writeFileRecord subs => subs.all (fun s => s.refType == 6)
+  | _ => false
+
 /-- Why a request PDU is not a valid request. Each constructor names a rule;
 `RequestError.Raises` gives the exception it calls for. -/
 inductive RequestError where
@@ -598,11 +603,17 @@ inductive RequestError where
   | pduTooLong
   /-- Function code 0 or 128-255 ([APP] 4.1). -/
   | invalidFunctionCode (fc : Nat)
+  /-- An unassigned public function code is reserved for future use
+  ([APP] 5), rather than available as a user-defined function. -/
+  | unassignedFunctionCode
   /-- The PDU's length is not the one its fields imply ([APP] 7, code 03:
   "the implied length is incorrect"). -/
   | lengthMismatch
   /-- A quantity outside its range ([APP] figures 11-14, 21, 22, 27). -/
   | quantityOutOfRange
+  /-- An address span exceeds 65535, or a file reference violates the
+  reference type, file number or record bounds ([APP] 4.4, 6.14-6.15). -/
+  | addressOutOfRange
   /-- Byte Count not equal to what the quantity implies ([APP] figures 21,
   22, 27). -/
   | byteCountMismatch
@@ -626,8 +637,8 @@ inductive RequestError where
   /-- A Read Device Identification request (MEI type 14) that is not exactly
   the Read Device ID code and the Object Id ([APP] 6.21 request table). -/
   | devIdLengthMismatch
-  /-- Read File Record whose expected response exceeds 253 bytes ([APP] 6.14:
-  "must not exceed the allowable length of the MODBUS PDU : 253 bytes"). -/
+  /-- Read File Record whose expected response exceeds its response data
+  length limit or the PDU limit ([APP] 6.14). -/
   | responseTooLong
   deriving DecidableEq, Repr
 
@@ -674,10 +685,10 @@ reference type and 2N bytes ([APP] 6.14). -/
 def readFileResponseSize (subs : List FileReadSub) : Nat :=
   2 + (subs.map fun s => 2 + 2 * s.recordLength).sum
 
-/-- The request format. Checks run in the order of the [APP] state diagrams
-(data value checks; address checks need the server and are in
-`AddressOk`). -/
-def decodeRequest (pdu : Bytes) : Except RequestError Request :=
+/-- Byte layout and data-value checks from the [APP] section 6 diagrams.
+Fixed address constraints follow in `decodeRequest`; device-map checks
+belong to `AddressOk`. -/
+private def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
   match pdu with
   | [] => .error .empty
   | fcb :: d =>
@@ -743,7 +754,7 @@ def decodeRequest (pdu : Bytes) : Except RequestError Request :=
             else match parseReadSubs rest with
               | none => .error .byteCountOutOfRange
               | some subs =>
-                  if readFileResponseSize subs > maxPduLength then .error .responseTooLong
+                  if readFileResponseSize subs > 2 + 0xF5 then .error .responseTooLong
                   else .ok (.readFileRecord subs)
         | [] => .error .lengthMismatch
     | 0x15 =>
@@ -790,7 +801,35 @@ def decodeRequest (pdu : Bytes) : Except RequestError Request :=
               | _ => .error .devIdLengthMismatch
             else .error .reservedMeiType
         | [] => .error .lengthMismatch
-    | _ => .ok (.other fc d)
+    | _ =>
+        if category fc = .publicUnassigned then .error .unassignedFunctionCode
+        else .ok (.other fc d)
+
+/-- Address constraints that do not depend on the device's data map:
+16-bit primary-table spans ([APP] 4.4) and file reference type 6, file
+numbers 1-65535, and records 0-9999 ([APP] 6.14-6.15). -/
+def Request.staticAddressOk : Request → Bool
+  | .readCoils a q | .readDiscreteInputs a q |
+    .readHoldingRegisters a q | .readInputRegisters a q => a + q ≤ 65536
+  | .writeMultipleCoils a vs => a + vs.length ≤ 65536
+  | .writeMultipleRegisters a vs => a + vs.length ≤ 65536
+  | .readWriteMultipleRegisters rs rq ws vs => rs + rq ≤ 65536 && ws + vs.length ≤ 65536
+  | .readFileRecord subs => subs.all fun s =>
+      s.refType = 6 && 1 ≤ s.fileNumber && s.fileNumber ≤ 65535 &&
+      s.recordNumber ≤ 9999 && s.recordNumber + s.recordLength ≤ 10000
+  | .writeFileRecord subs => subs.all fun s =>
+      s.refType = 6 && 1 ≤ s.fileNumber && s.fileNumber ≤ 65535 &&
+      s.recordNumber ≤ 9999 && s.recordNumber + s.data.length ≤ 10000
+  | _ => true
+
+/-- The full device-independent request rules. Value and length checks
+precede address checks in the function diagrams; whether the addressed
+items exist on a particular device is checked by `AddressOk`
+([APP] 4.4, 6.1-6.21, 7). -/
+def decodeRequest (pdu : Bytes) : Except RequestError Request :=
+  match decodeRequestFields pdu with
+  | .error e => .error e
+  | .ok req => if req.staticAddressOk then .ok req else .error .addressOutOfRange
 
 /-- The canonical encoding of a request: the one byte string for each
 request, with Write Multiple Coils padding bits zero. -/
@@ -899,6 +938,16 @@ structure DevIdResponse where
   objects : List (Nat × Bytes)
   deriving DecidableEq, Repr
 
+/-- A stream begins at object zero and continues at the Next Object Id
+from the preceding response ([APP] 6.21). The client retains that response
+for the same target and access code; individual access has no continuation. -/
+def DevIdContinuation (previous : Option DevIdResponse) (code : ReadDevIdCode)
+    (objectId : Nat) : Prop :=
+  code = .specific ∨
+    match previous with
+    | none => objectId = 0
+    | some r => r.code = code ∧ r.moreFollows = true ∧ objectId = r.nextObjectId
+
 inductive NormalResponse where
   /-- 01: the first `qty` bits, LSB first. -/
   | readCoils (bits : List Bool)
@@ -940,12 +989,15 @@ inductive NormalResponse where
 inductive Response where
   | normal (r : NormalResponse)
   /-- "exception-function_code = MODBUS function code + 0x80", then a one
-  byte exception code ([APP] 4.1). The code is kept as sent: a client hands
-  every exception response to the user application ([TCP] 4.4.1.3). -/
+  byte exception code defined in section 7 ([APP] 4.1). The client hands a
+  well-formed exception response to the user application ([TCP] 4.4.1.3). -/
   | exception (fc : Nat) (code : Byte)
   deriving DecidableEq, Repr
 
 inductive ResponseError where
+  /-- A response is relative to a request with the wire format of
+  [APP] sections 4.1 and 6, not an arbitrary unencodable constructor. -/
+  | invalidRequest
   | pduTooLong
   /-- "If the function code is different from the one used in the request
   (=non expected function code) ... an error is signaled" ([TCP] 4.4.1.3). -/
@@ -961,8 +1013,8 @@ inductive ResponseError where
   | badStatusWord
   /-- An event byte of none of the four types ([APP] 6.10). -/
   | badEventByte
-  /-- Report Server ID data with no Run Indicator Status byte 0x00 or 0xFF
-  ([APP] 6.13). -/
+  /-- Report Server ID data with no Server ID followed by a Run Indicator
+  Status byte 0x00 or 0xFF ([APP] 6.13). -/
   | noRunIndicator
   /-- Reference type other than 6 ([APP] 6.14). -/
   | badReferenceType
@@ -977,8 +1029,12 @@ inductive ResponseError where
   must be one with individual access (0x81-0x83), since a level of
   0x01-0x03 means "stream access only". -/
   | badIndividualAccess
-  /-- Stream access: an object of a category above the requested level or
-  above the conformity level the response states. "If the server device is
+  /-- A stream response starts at the requested object (or restarts at
+  zero for an unknown object), returns distinct objects, and identifies a
+  further object when more follows ([APP] 6.21). -/
+  | badDeviceIdStream
+  /-- An object of a category above the conformity level the response
+  states, or above a stream request's level. "If the server device is
   asked for a description level higher that its conformity level, It must
   respond in accordance with its actual conformity level" ([APP] 6.21): a
   server answers at most at the level asked for and at most at its own. -/
@@ -994,6 +1050,12 @@ inductive ResponseError where
   4.4.1.3, "the Protocol Identifier that must be 0x0000"). Set by
   `clientReceive`, not by the PDU decoder. -/
   | badProtocolId
+  /-- A gateway response identifies the same serial device as the request
+  ([TCP] 4.4.1.3). -/
+  | badUnitId
+  /-- The exception code is one of the codes defined in [APP] section 7,
+  as required by the exception PDU definition in [APP] 4.1. -/
+  | badExceptionCode
   deriving DecidableEq, Repr
 
 def statusBusy (s1 s0 : Byte) : Option Bool :=
@@ -1136,7 +1198,8 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
       match d with
       | bc :: data =>
           if data.length ≠ bc.toNat then .error .lengthMismatch
-          else if data.any (fun b => b.toNat = 0x00 || b.toNat = 0xFF) then .ok (.reportServerId data)
+          else if (data.drop 1).any (fun b => b.toNat = 0x00 || b.toNat = 0xFF) then
+            .ok (.reportServerId data)
           else .error .noRunIndicator
       | [] => .error .lengthMismatch
   | .readFileRecord subs =>
@@ -1186,10 +1249,20 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
                 else if code = .specific ∧
                     ¬ (more.toNat = 0 ∧ os.map Prod.fst = [obj] ∧ 0x80 ≤ conf.toNat) then
                   .error .badIndividualAccess
-                else if code ≠ .specific ∧
-                    ¬ os.all (fun o => decide (objCategory o.1 ≤ code.level) &&
-                                       decide (objCategory o.1 ≤ conf.toNat % 0x80)) then
+                else if ¬ os.all (fun o => decide (objCategory o.1 ≤ conf.toNat % 0x80) &&
+                    (code = .specific || decide (objCategory o.1 ≤ code.level))) then
                   .error .objectAboveLevel
+                else if code ≠ .specific ∧
+                    ¬ (os ≠ [] ∧ (os.map Prod.fst).Nodup ∧
+                       (os.head?.map Prod.fst = some obj ∨
+                         (2 < obj ∧ os.head?.map Prod.fst = some 0)) ∧
+                       (more.toNat = 0 ∧ os.head?.map Prod.fst = some 0 →
+                         [0, 1, 2].all (fun i => i ∈ os.map Prod.fst)) ∧
+                       (more.toNat = 0xFF →
+                         next.toNat ∉ os.map Prod.fst ∧
+                         reservedObjectId next.toNat = false ∧
+                         objCategory next.toNat ≤ min code.level (conf.toNat % 0x80))) then
+                  .error .badDeviceIdStream
                 else if os.all objectValueOk = false then .error .notAscii
                 else .ok (.readDeviceIdentification
                   { code := code, conformity := conf.toNat, moreFollows := more.toNat = 0xFF,
@@ -1201,6 +1274,10 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
 response is exactly two bytes: the request function code + 0x80 and the
 exception code ([APP] 4.1, 7). -/
 def decodeResponse (req : Request) (pdu : Bytes) : Except ResponseError Response :=
+  let requestOk := match decodeRequest (encodeRequest req) with
+    | .ok decoded => decoded == req
+    | .error _ => false
+  if !requestOk then .error .invalidRequest else
   match pdu with
   | [] => .error .lengthMismatch
   | fcb :: d =>
@@ -1208,7 +1285,10 @@ def decodeResponse (req : Request) (pdu : Bytes) : Except ResponseError Response
     else if fcb.toNat = req.functionCode then (decodeNormal req pdu d).map .normal
     else if fcb.toNat = exceptionFunctionCode req.functionCode then
       match d with
-      | [code] => .ok (.exception fcb.toNat code)
+      | [code] =>
+          if (ExceptionCode.ofByte? code).isSome ∧
+              (code ≠ 0x08 ∨ req.usesFileExceptions) then .ok (.exception fcb.toNat code)
+          else .error .badExceptionCode
       | _ => .error .lengthMismatch
     else .error .unexpectedFunctionCode
 
@@ -1265,6 +1345,10 @@ structure DataModel where
   /-- Device identification objects by object id ([APP] 6.21). -/
   deviceObjects : Nat → Option Bytes
   conformity : ConformityLevel
+  /-- A stable device-defined enumeration of identification objects.
+  [APP] 6.21 specifies the first object and continuation, but does not
+  require increasing numeric object identifiers. -/
+  objectOrder : List Nat := List.range 256
 
 /-- Invariants the documents put on the data. -/
 structure DataModel.WellFormed (m : DataModel) : Prop where
@@ -1277,7 +1361,10 @@ structure DataModel.WellFormed (m : DataModel) : Prop where
   fifoRegs : ∀ p q, m.fifoQueues p = some q → ∀ v ∈ q, v < 65536
   /-- Server ID, then "Run Indicator Status 0x00 = OFF, 0xFF = ON", then
   additional data ([APP] 6.13). -/
-  serverId : ∃ sid run add, (run = 0x00 ∨ run = 0xFF) ∧ m.serverIdData = sid ++ [run] ++ add
+  serverId : ∃ sid run add, sid ≠ [] ∧ (run = 0x00 ∨ run = 0xFF) ∧
+    m.serverIdData = sid ++ [run] ++ add
+  /-- Report Server ID has one unsegmented response ([APP] 6.13, 4.1). -/
+  serverIdSize : 2 + m.serverIdData.length ≤ maxPduLength
   /-- "Basic Device Identification. All objects of this category are
   mandatory : VendorName, Product code, and revision number" ([APP] 6.21). -/
   basicObjects : ∀ i, i ≤ 2 → (m.deviceObjects i).isSome
@@ -1293,6 +1380,10 @@ structure DataModel.WellFormed (m : DataModel) : Prop where
   length bytes take 9 bytes. -/
   objectSize : ∀ i v, m.deviceObjects i = some v → 9 + v.length ≤ maxPduLength
   conformityLevel : 1 ≤ m.conformity.level ∧ m.conformity.level ≤ 3
+  objectLevel : ∀ i, (m.deviceObjects i).isSome → objCategory i ≤ m.conformity.level
+  objectOrderDistinct : m.objectOrder.Nodup
+  objectOrderComplete : ∀ i, (m.deviceObjects i).isSome → i ∈ m.objectOrder
+  objectOrderStart : m.objectOrder.head? = some 0
 
 /-- Serial-line communication state used by functions 07, 08, 11 and 12. -/
 structure CommState where
@@ -1432,12 +1523,13 @@ def SubUnsupported (c : Capabilities) : Request → Prop
   | .readDeviceIdentification .. => c.supportsMei 0x0E = false
   | _ => False
 
-/-- The objects a stream access returns from, in increasing id order: the
-objects of every category up to `eff` with id `start` or above ([APP]
-6.21). -/
+/-- The objects a stream access returns, in the device's enumeration,
+beginning at the requested object and restricted to the effective
+identification category ([APP] 6.21). -/
 def streamObjects (m : DataModel) (eff start : Nat) : List (Nat × Bytes) :=
-  (List.range 256).filterMap fun id =>
-    if start ≤ id ∧ objCategory id ≤ eff then (m.deviceObjects id).map (id, ·) else none
+  let objects := m.objectOrder.filterMap fun id =>
+    if objCategory id ≤ eff then (m.deviceObjects id).map (id, ·) else none
+  objects.dropWhile (fun o => o.1 != start)
 
 /-- Size of a Read Device Identification normal response carrying `objs`:
 function code, MEI type, ReadDevId code, conformity level, More Follows,
@@ -1569,7 +1661,8 @@ def Confined (c : Capabilities) (req : Request) (m m' : DataModel) : Prop :=
      bitOf m'.exceptionStatus i = bitOf m.exceptionStatus i) ∧
   (∀ f r, ¬ req.fileTargets f r → m'.fileRecords f r = m.fileRecords f r) ∧
   m'.fifoQueues = m.fifoQueues ∧ m'.serverIdData = m.serverIdData ∧
-  m'.deviceObjects = m.deviceObjects ∧ m'.conformity = m.conformity
+  m'.deviceObjects = m.deviceObjects ∧ m'.conformity = m.conformity ∧
+  m'.objectOrder = m.objectOrder
 
 /-- The meaning of each request on success: the data after and the normal
 response ([APP] 6). Reads leave the data unchanged; "The function reads the
@@ -1684,7 +1777,8 @@ def CommEffect (s : Server) (req : Request) (s' : Server) : Prop :=
   | .diagnostics .clearCountersAndDiagnosticRegister =>
       s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.busy = s.comm.busy ∧
       s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧ s'.comm.diagnosticRegister = 0 ∧
-      (s'.comm.eventCounter = 0 ∨ s'.comm.eventCounter = 1) ∧ keepFlag
+      (s'.comm.eventCounter = 0 ∨ s'.comm.eventCounter = 1) ∧
+      (if s.caps.overrunFlagBit.isSome then s'.comm.overrunFlag = false else keepFlag)
   | .diagnostics .clearOverrunCounterAndFlag =>
       s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.busy = s.comm.busy ∧
       s'.comm.diagnosticRegister = overrunClearedRegister s.caps s.comm.diagnosticRegister ∧
@@ -1732,7 +1826,9 @@ def NoAction (s s' : Server) : Prop :=
   s'.comm.overrunFlag = s.comm.overrunFlag
 
 /-- The exception a decode error calls for. -/
-def RaisesFor (c : Capabilities) (fc : Nat) : RequestError → ExceptionCode → Prop
+def RaisesFor (c : Capabilities) (_fc : Nat) : RequestError → ExceptionCode → Prop
+  | .addressOutOfRange, x => x = .illegalDataAddress
+  | .unassignedFunctionCode, x => x = .illegalFunction
   | .reservedSubfunction, x => x = .illegalFunction
   | .reservedMeiType, x => x = .illegalFunction
   -- figure 18: sub-function support is checked before the data value
@@ -1745,9 +1841,7 @@ def RaisesFor (c : Capabilities) (fc : Nat) : RequestError → ExceptionCode →
   | .devIdLengthMismatch, x =>
       x = (if c.supportsMei 0x0E then .illegalDataValue else .illegalFunction)
   | .responseTooLong, x => x = .illegalDataAddress ∨ x = .illegalDataValue
-  | .lengthMismatch, x =>
-      if fc = 7 ∨ fc = 11 ∨ fc = 12 ∨ fc = 17 then x ∈ functionExceptions fc
-      else x = .illegalDataValue
+  | .lengthMismatch, x => x = .illegalDataValue
   | .empty, _ => False
   | .pduTooLong, _ => False
   | .invalidFunctionCode _, _ => False
@@ -1758,10 +1852,6 @@ check and is discarded ([TCP] figure 16). An invalid function code is
 handled in `RegularStep` before decoding. -/
 def RequestError.unanswered : RequestError → Bool
   | .empty | .pduTooLong | .invalidFunctionCode _ => true
-  | _ => false
-
-def Request.usesFileExceptions : Request → Bool
-  | .readFileRecord _ | .writeFileRecord _ => true
   | _ => false
 
 /-- Execution, after every check passed ([APP] figure 9 "Execute MB
@@ -1790,28 +1880,26 @@ def ExecStep (s : Server) (req : Request) (s' : Server) (out : Outcome) : Prop :
     (req.usesFileExceptions = true ∧ out = .exception .memoryParityError ∧
        Confined s.caps req s.data s'.data ∧ keep ∧ s'.comm.busy = s.comm.busy)
   match req with
-  -- user-defined, reserved, unassigned and CANopen requests: their effects
-  -- are outside the sources; the event counter rule still holds
+  -- User-defined, legacy-reserved and CANopen request content is outside
+  -- the sources. The response envelope and exception scope still apply.
   | .other _ _ | .canopenGeneralReference _ =>
       s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧
       s'.comm.overrunFlag = s.comm.overrunFlag ∧
       (match out with
-       | .normal _ => EventCounterRule s req s'
+       | .normal r =>
+           (∃ pdu, EncodesResponse req (.normal r) pdu) ∧ EventCounterRule s req s'
+       | .exception .memoryParityError => False
+       | .exception .gatewayPathUnavailable | .exception .gatewayTargetDeviceFailedToRespond =>
+           s.caps.isGateway = true ∧ s'.comm.eventCounter = s.comm.eventCounter
        | _ => s'.comm.eventCounter = s.comm.eventCounter)
   | _ =>
-      (∃ r, out = .normal r ∧ Executes s req s' r ∧ CommEffect s req s') ∨
+      (∃ r, out = .normal r ∧ Executes s req s' r ∧ CommEffect s req s' ∧
+         ∃ pdu, EncodesResponse req (.normal r) pdu) ∨
       -- "Forces the addressed remote device to its Listen Only Mode ... No
       -- response is returned."
       (req = .diagnostics .forceListenOnly ∧ out = .silent ∧ s'.data = s.data ∧
          CommEffect s req s') ∨
       failure
-
-/-- A Return Query Data request with an odd number of data bytes, which the
-"N x 2 Bytes" reading of the [APP] 6.8 table makes an illegal data value
-(see the header). -/
-def QueryDataOdd : Request → Prop
-  | .diagnostics (.returnQueryData d) => d.length % 2 = 1
-  | _ => False
 
 /-- A decoded request, in the order of the [APP] state diagrams: sub-function
 support (01), data address (02), data value (03), execution. -/
@@ -1822,15 +1910,13 @@ def RequestStep (s : Server) (req : Request) (s' : Server) (out : Outcome) : Pro
   (¬ SubUnsupported s.caps req ∧ AddressOk s.data req ∧ ¬ ValueOk s.data req ∧
      out = .exception .illegalDataValue ∧ NoAction s s') ∨
   (¬ SubUnsupported s.caps req ∧ AddressOk s.data req ∧ ValueOk s.data req ∧
-     QueryDataOdd req ∧ out = .exception .illegalDataValue ∧ NoAction s s') ∨
-  (¬ SubUnsupported s.caps req ∧ AddressOk s.data req ∧ ValueOk s.data req ∧
      ExecStep s req s' out)
 
 /-- A request PDU outside Listen Only Mode ([APP] figure 9: "Validate function
 code" first; [TCP] 4.4.2.2: "The function code is first controlled : in case
 of invalidity a MODBUS exception response is built (Exception code 1 :
-Invalid function)"). Function code 0 is invalid ([APP] 4.1) and gets 01. A
-function code of 128-255 gets no response or 01 (see the header). A
+Invalid function)"). Function code 0 or 128-255 is invalid ([APP] 4.1)
+and gets 01. A
 supported function code also gets 01 while the server is in the wrong state
 for it ([APP] 7: "It could also indicate that the server is in the wrong
 state to process a request of this type"). An empty or over-long PDU cannot
@@ -1842,8 +1928,7 @@ def RegularStep (s : Server) (pdu : Bytes) (s' : Server) (out : Outcome) : Prop 
     let fc := fcb.toNat
     if pdu.length > maxPduLength then out = .silent ∧ NoAction s s'
     else if fc = 0 then out = .exception .illegalFunction ∧ NoAction s s'
-    else if 0x80 ≤ fc then
-      (out = .silent ∨ out = .exception .illegalFunction) ∧ NoAction s s'
+    else if 0x80 ≤ fc then out = .exception .illegalFunction ∧ NoAction s s'
     else if s.caps.supportsFunction fc = false ∨ s.wrongStateFor fc = true then
       out = .exception .illegalFunction ∧ NoAction s s'
     else
@@ -1967,6 +2052,34 @@ def LogStep (s : Server) (pdu : Bytes) (out : Outcome) (s' : Server) : Prop :=
      ((¬ ∃ cl, Restarted s pdu out s' cl) ∧ ¬ Entered s s' ∧
         s'.comm.eventLog = pushEvent snd log1))
 
+/-- Invariants of the communication state: 16-bit counters and register,
+"The event bytes field contains 0-64 bytes" ([APP] 6.8.1, 6.9, 6.10). -/
+structure CommState.WellFormed (c : CommState) : Prop where
+  eventCounter : c.eventCounter < 65536
+  diagnosticRegister : c.diagnosticRegister < 65536
+  counters : ∀ k, c.counters k < 65536
+  eventLog : c.eventLog.length ≤ 64
+
+/-- The data and communication invariants hold at every server boundary
+([APP] 4.3, 6.8-6.21). Occupied transactions cannot exceed the advertised
+capacity ([TCP] 4.4.2.1-4.4.2.2). -/
+def Server.WellFormed (s : Server) : Prop :=
+  s.caps.WellFormed ∧ s.data.WellFormed ∧ s.comm.WellFormed ∧
+  s.openTransactions ≤ s.caps.maxServerTransactions ∧
+  -- The optional diagnostic bit actually represents the flag ([APP] 6.8.1).
+  match s.caps.overrunFlagBit with
+  | none => True
+  | some i => s.comm.diagnosticRegister / 2 ^ i.val % 2 =
+      (if s.comm.overrunFlag then 1 else 0)
+
+/-- At power-up the counters are cleared and the ASCII delimiter defaults
+to LF ([APP] 6.8.1 sub-functions 03 and 0A, 6.9). A new server has no
+instantiated TCP transactions ([TCP] 4.4.2.1-4.4.2.2). Other initial device
+properties remain subject to their ordinary invariants. -/
+def ServerInitial (s : Server) : Prop :=
+  s.WellFormed ∧ s.openTransactions = 0 ∧ s.comm.eventCounter = 0 ∧
+  (∀ counter, s.comm.counters counter = 0) ∧ s.comm.asciiDelimiter = 0x0A
+
 /-- No transaction is available: the other requests the server is serving
 hold all `NumberMaxOfSeverTransaction` of them ([TCP] 4.4.2.1, figure 16
 "[No Transaction available]"). -/
@@ -1985,6 +2098,7 @@ command in progress, is in `ExecStep`. Every message updates the counters
 and the event log. The capabilities, the transactions held by other
 requests and the wrong-state function codes do not change. -/
 def ServerStep (s : Server) (pdu : Bytes) (s' : Server) (out : Outcome) : Prop :=
+  s.WellFormed ∧ s'.WellFormed ∧
   s'.caps = s.caps ∧ s'.openTransactions = s.openTransactions ∧
   s'.wrongStateFor = s.wrongStateFor ∧
   CounterStep s pdu out s' ∧ LogStep s pdu out s' ∧
@@ -2001,12 +2115,14 @@ def ServerStep (s : Server) (pdu : Bytes) (s' : Server) (out : Outcome) : Prop :
 transaction while a free one was left ([TCP] figure 16 "[Transaction
 available]"); it holds it until its response. Nothing else changes. -/
 def TransactionInstantiated (s s' : Server) : Prop :=
+  s.WellFormed ∧ s'.WellFormed ∧
   s.openTransactions < s.caps.maxServerTransactions ∧
   s' = { s with openTransactions := s.openTransactions + 1 }
 
 /-- A request served at the same time sent its response and released its
 transaction. Nothing else changes. -/
 def TransactionReleased (s s' : Server) : Prop :=
+  s.WellFormed ∧ s'.WellFormed ∧
   0 < s.openTransactions ∧ s' = { s with openTransactions := s.openTransactions - 1 }
 
 /-- What the device's own logic may change between requests: the values of
@@ -2016,9 +2132,10 @@ complete ([APP] 6.9), the device-defined diagnostic register ([APP]
 6.8.1 sub-function 02), and the function codes it is in the wrong state for
 ([APP] 7 exception 01, for example as it becomes configured). The items that exist, the identification objects,
 the conformity level, the capabilities, the mode, the event counter, the
-Diagnostics counters, the event log, the delimiter and the overrun flag (a
-character overrun does not occur on TCP) change only with messages. -/
+Diagnostics counters, the event log, the delimiter and the overrun flag
+change only with requests or serial-port observations. -/
 def LocalStep (s s' : Server) : Prop :=
+  s.WellFormed ∧ s'.WellFormed ∧
   s'.caps = s.caps ∧
   (∀ a, (s'.data.coils a).isSome = (s.data.coils a).isSome) ∧
   (∀ a, (s'.data.discreteInputs a).isSome = (s.data.discreteInputs a).isSome) ∧
@@ -2026,18 +2143,82 @@ def LocalStep (s s' : Server) : Prop :=
   (∀ a, (s'.data.holdingRegisters a).isSome = (s.data.holdingRegisters a).isSome) ∧
   (∀ f r, (s'.data.fileRecords f r).isSome = (s.data.fileRecords f r).isSome) ∧
   s'.data.deviceObjects = s.data.deviceObjects ∧ s'.data.conformity = s.data.conformity ∧
+  s'.data.objectOrder = s.data.objectOrder ∧
   s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.eventCounter = s.comm.eventCounter ∧
   s'.comm.counters = s.comm.counters ∧ s'.comm.eventLog = s.comm.eventLog ∧
   s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧ s'.comm.overrunFlag = s.comm.overrunFlag ∧
   s'.openTransactions = s.openTransactions
 
-/-- Invariants of the communication state: 16-bit counters and register,
-"The event bytes field contains 0-64 bytes" ([APP] 6.10). -/
-structure CommState.WellFormed (c : CommState) : Prop where
-  eventCounter : c.eventCounter < 65536
-  diagnosticRegister : c.diagnosticRegister < 65536
-  counters : ∀ k, c.counters k < 65536
-  eventLog : c.eventLog.length ≤ 64
+/-- Facts observed by a serial port, supplied by its framing layer.
+`addressed` means unicast to this device; broadcast is separate. CRC
+errors are distinguished because counter 0C specifically counts CRC
+errors, while the event log records communication errors generally
+([APP] 6.8.1, 6.10, 7). `processingFinished` records whether handling of
+the received message completed, without executing its requested action;
+the documents do not define whether fault handling counts as processing. -/
+structure SerialObservation where
+  addressed : Bool
+  broadcast : Bool
+  crcError : Bool
+  otherCommunicationError : Bool
+  characterOverrun : Bool
+  processingFinished : Bool
+  deriving DecidableEq, Repr
+
+/-- The diagnostic counters count detected messages, CRC errors,
+processed addressed or broadcast messages, unanswered addressed
+messages, and addressed messages lost to overrun ([APP] 6.8.1).
+No exception response is sent for a communication fault ([APP] 7). -/
+def SerialObservation.counterDelta (o : SerialObservation) : DiagCounter → Nat
+  | .busMessage => 1
+  | .busCommunicationError => if o.crcError then 1 else 0
+  | .serverMessage => if o.processingFinished && (o.addressed || o.broadcast) then 1 else 0
+  | .serverNoResponse => if o.addressed then 1 else 0
+  | .busCharacterOverrun => if o.addressed && o.characterOverrun then 1 else 0
+  | _ => 0
+
+/-- A serial-port fault, or a message addressed to another device, does
+not execute a request or return a response ([APP] 7). It still updates
+the counters and Receive Event ([APP] 6.8.1, 6.10). A Send Event with no
+exception flags is stored if message handling finished; such events also
+describe processing that returned no response. The overrun flag and its
+mapped diagnostic bit are set on overrun, with other diagnostic bits
+unchanged. Device-defined changes to those bits use `LocalStep`.
+
+This transition consumes observed facts, not serial bytes. Correctly
+received addressed requests use `ServerStep`; successful broadcast
+processing and the framing algorithms belong to the separate serial-line
+specification. A broadcast is not also an addressed unicast. -/
+def SerialObservationStep (s : Server) (o : SerialObservation) (s' : Server)
+    (out : Outcome) : Prop :=
+  let communicationError := o.crcError || o.otherCommunicationError
+  let received := CommEvent.receive communicationError o.characterOverrun
+    s.comm.listenOnly o.broadcast
+  let log := pushEvent received s.comm.eventLog
+  let register :=
+    if o.characterOverrun then
+      match s.caps.overrunFlagBit with
+      | none => s.comm.diagnosticRegister
+      | some bit => s.comm.diagnosticRegister ||| 2 ^ bit.val
+    else s.comm.diagnosticRegister
+  s.WellFormed ∧ s'.WellFormed ∧ out = .silent ∧
+  ¬ (o.addressed = true ∧ o.broadcast = true) ∧
+  (communicationError = true ∨ o.characterOverrun = true ∨
+    (o.addressed = false ∧ o.broadcast = false)) ∧
+  (o.processingFinished = true → o.addressed = true ∨ o.broadcast = true) ∧
+  s'.caps = s.caps ∧ s'.data = s.data ∧ s'.wrongStateFor = s.wrongStateFor ∧
+  s'.openTransactions = s.openTransactions ∧
+  s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.busy = s.comm.busy ∧
+  s'.comm.eventCounter = s.comm.eventCounter ∧
+  s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧
+  s'.comm.overrunFlag = (s.comm.overrunFlag || o.characterOverrun) ∧
+  s'.comm.diagnosticRegister = register ∧
+  (∀ counter, Bump16 (s.comm.counters counter) (o.counterDelta counter)
+    (s'.comm.counters counter)) ∧
+  s'.comm.eventLog =
+    (if o.processingFinished then
+       pushEvent (.send false false false false false s.comm.listenOnly) log
+     else log)
 
 /-! ## MODBUS on TCP/IP: the MBAP header ([TCP] 3.1.3) -/
 
@@ -2058,6 +2239,22 @@ def mbapLength : Nat := 7
 
 def encodeAdu (a : Adu) : Bytes :=
   u16 a.transactionId ++ u16 a.protocolId ++ u16 (a.pdu.length + 1) ++ [a.unitId] ++ a.pdu
+
+/-- An ADU representable without truncating its fields ([TCP] 3.1.3,
+[APP] 4.1). The protocol identifier is checked separately. -/
+def Adu.WellFormed (a : Adu) : Prop :=
+  a.transactionId < 65536 ∧ a.protocolId < 65536 ∧
+  1 ≤ a.pdu.length ∧ a.pdu.length ≤ maxPduLength
+
+/-- The finite MBAP and PDU bounds are decidable ([TCP] 3.1.3, [APP] 4.1). -/
+instance (a : Adu) : Decidable a.WellFormed := by
+  unfold Adu.WellFormed
+  infer_instance
+
+/-- The encoder emits exactly the big-endian MBAP header and PDU, with
+the derived length and no truncated fields ([TCP] 3.1.3). -/
+def EncodesAdu (a : Adu) (wire : Bytes) : Prop :=
+  a.WellFormed ∧ wire = encodeAdu a
 
 /-- The Length field must count the Unit Identifier and a PDU of 1-253 bytes
 ([TCP] 3.1.3; [APP] 4.1 "TCP MODBUS ADU = 253 bytes + MBAP (7 bytes) = 260
@@ -2092,13 +2289,16 @@ def decodeFrame (bs : Bytes) : Frame :=
 Identifier "copied as it was given within the received MODBUS request",
 Length "the size of the MODBUS PDU plus the Unit Identifier byte" (by
 `encodeAdu`), Protocol Identifier 0x0000, and the request's Transaction
-Identifier. The exception function code is the request's + 0x80 ([APP] 4.5,
-7); for a request code of 128-255, where that does not fit in a byte, it is
-the code as received (see the header). -/
+Identifier. The exception function code sets the request byte's most
+significant bit ([APP] 4.1, 7), including for an invalid request code. -/
 def exceptionFcByte (fcb : Byte) : Byte :=
   if fcb.toNat < 0x80 then fcb + 0x80 else fcb
 
+/-- The response echoes the request's transaction and unit identifiers,
+uses protocol zero, and carries the normal or exception PDU
+([TCP] 4.4.2.5, [APP] 4.1). -/
 def ResponseAdu (req : Adu) (out : Outcome) (rsp : Option Adu) : Prop :=
+  req.WellFormed ∧
   match out with
   | .silent => rsp = none
   | .exception c =>
@@ -2112,9 +2312,12 @@ def ResponseAdu (req : Adu) (out : Outcome) (rsp : Option Adu) : Prop :=
 
 /-- The server over TCP. "The Protocol Identifier field has to be checked :
 If it is different from MODBUS protocol type, the indication is simply
-discarded" ([TCP] 4.4.2.2). -/
+discarded" ([TCP] 4.4.2.2). A gateway discards the non-significant Unit
+Identifier 0xFF instead of routing it to a serial device ([TCP] 4.4.1.2). -/
 def ServerAduStep (s : Server) (req : Adu) (s' : Server) (rsp : Option Adu) : Prop :=
-  if req.protocolId ≠ 0 then rsp = none ∧ s' = s
+  s.WellFormed ∧ s'.WellFormed ∧
+  if ¬ req.WellFormed ∨ req.protocolId ≠ 0 ∨
+      (s.caps.isGateway = true ∧ req.unitId = 0xFF) then rsp = none ∧ s' = s
   else ∃ out, ServerStep s req.pdu s' out ∧ ResponseAdu req out rsp
 
 /-- The server on what `decodeFrame` finds at the head of its receive
@@ -2123,6 +2326,7 @@ Indication discarded": an MBAP Length outside 2-254 gets no response, no
 transaction is instantiated, and the server is unchanged. A whole ADU goes
 to `ServerAduStep`; an incomplete one waits for more bytes. -/
 def ServerFrameStep (s : Server) (f : Frame) (s' : Server) (rsp : Option Adu) : Prop :=
+  s.WellFormed ∧ s'.WellFormed ∧
   match f with
   | .error _ => rsp = none ∧ s' = s
   | .needMore => rsp = none ∧ s' = s
@@ -2162,6 +2366,9 @@ structure Txn where
   req : Request
   target : UnitTarget
   retries : Nat
+  /-- User operation owning a segmented identification stream. Independent
+  operations may read the same device concurrently ([TCP] 4.4.1.2). -/
+  operation : Nat := 0
   deriving DecidableEq, Repr
 
 /-- The client's outstanding requests on one connection: "at a time, on a TCP
@@ -2170,7 +2377,8 @@ most "NumberMaxOfClientTransaction", which "can take a value from 1 to 16"
 ([TCP] 4.4.1.2, 4.2.1 rule 4). -/
 def ClientPendingOk (pending : List Txn) (maxTransactions : Nat) : Prop :=
   (pending.map Txn.tid).Nodup ∧ 1 ≤ maxTransactions ∧ maxTransactions ≤ 16 ∧
-  pending.length ≤ maxTransactions
+  pending.length ≤ maxTransactions ∧
+  ∀ t ∈ pending, t.tid < 65536 ∧ EncodesRequest t.req (encodeRequest t.req)
 
 /-- What a client sends for `req` to `target`, with `pending` the
 transactions outstanding on the connection: the bytes `encodeAdu a`, whose
@@ -2182,11 +2390,18 @@ time, on a TCP connection, this identifier must be unique"), and the Unit
 Identifier for the target ([TCP] 4.4.1.2). The new transaction is then
 pending, within NumberMaxOfClientTransaction ([TCP] 4.2.1). -/
 def ClientSend (pending : List Txn) (maxTransactions : Nat) (target : UnitTarget)
-    (req : Request) (a : Adu) : Prop :=
+    (req : Request) (a : Adu) (previous : Option DevIdResponse := none)
+    (operation : Nat := 0) : Prop :=
   a.protocolId = 0 ∧ a.transactionId < 65536 ∧
   a.transactionId ∉ pending.map Txn.tid ∧
   EncodesRequest req a.pdu ∧ UnitIdOk target a.unitId ∧
-  ClientPendingOk (⟨a.transactionId, req, target, 0⟩ :: pending) maxTransactions
+  ClientPendingOk (⟨a.transactionId, req, target, 0, operation⟩ :: pending) maxTransactions ∧
+  match req with
+  | .readDeviceIdentification code obj =>
+      DevIdContinuation previous code obj ∧
+      (code ≠ .specific → ∀ t ∈ pending, t.operation = operation → t.target = target →
+        ∀ other, t.req ≠ .readDeviceIdentification code other)
+  | _ => True
 
 inductive ClientReceive where
   /-- "If the Transaction Identifier doesn't refer to any MODBUS pending
@@ -2208,7 +2423,23 @@ def clientReceive (pending : List Txn) (a : Adu) : ClientReceive :=
   | none => .discard
   | some t =>
       if a.protocolId ≠ 0 then .confirmation t (.negative .badProtocolId)
-      else .confirmation t (confirm t.req a.pdu)
+      else if ¬ a.WellFormed then .confirmation t (.negative .lengthMismatch)
+      else match t.target with
+        | .direct => .confirmation t (confirm t.req a.pdu)
+        | .gateway slave =>
+            if a.unitId.toNat ≠ slave then .confirmation t (.negative .badUnitId)
+            else .confirmation t (confirm t.req a.pdu)
+
+/-- Progress of one user operation's identification stream. The response
+supplies the next request's identifier; accumulated identifiers prevent
+repeating objects or finishing before mandatory objects have arrived
+([APP] 6.21). -/
+structure DeviceIdStream where
+  operation : Nat
+  target : UnitTarget
+  previous : DevIdResponse
+  receivedIds : List Nat
+  deriving DecidableEq, Repr
 
 /-- The client on one connection ([TCP] 4.4.1, figure 11). The parameters
 NumberMaxOfClientTransaction ([TCP] 4.2.1) and the "Retries number" of
@@ -2219,14 +2450,86 @@ structure Client where
   maxRetries : Nat
   pending : List Txn
   connected : Bool
+  /-- Separate user operations retain separate progress, including when
+  they query the same device with the same access code. -/
+  deviceIdStreams : List DeviceIdStream := []
   deriving DecidableEq, Repr
+
+/-- The retained continuation belongs to this target and access code;
+unrelated responses cannot authorize a continuation ([APP] 6.21). -/
+def Client.deviceIdStream (c : Client) (operation : Nat) (target : UnitTarget)
+    (req : Request) : Option DeviceIdStream :=
+  match req with
+  | .readDeviceIdentification code _ =>
+      c.deviceIdStreams.find? fun p =>
+        p.operation = operation && p.target = target && p.previous.code = code
+  | _ => none
+
+/-- The preceding response of this logical stream supplies its next
+object identifier ([APP] 6.21). -/
+def Client.previousDeviceId (c : Client) (operation : Nat) (target : UnitTarget)
+    (req : Request) : Option DevIdResponse :=
+  (c.deviceIdStream operation target req).map DeviceIdStream.previous
+
+/-- An unknown requested object causes the server to restart at zero
+([APP] 6.21); such a response starts a new accumulation. Otherwise the
+objects continue the same operation's previous pages. -/
+def Client.deviceIdReceived (c : Client) (t : Txn) (r : DevIdResponse) : List Nat :=
+  let previous :=
+    if r.objects.head?.map Prod.fst = some 0 then []
+    else ((c.deviceIdStream t.operation t.target t.req).map DeviceIdStream.receivedIds).getD []
+  previous ++ r.objects.map Prod.fst
+
+/-- Parse a response in its stream context as well as its transaction
+context. A complete stream includes every mandatory basic object; its
+continuation names an object not already returned ([APP] 6.21). -/
+def Client.receive (c : Client) (a : Adu) : ClientReceive :=
+  match clientReceive c.pending a with
+  | .confirmation t (.positive (.normal (.readDeviceIdentification r))) =>
+      let ids := c.deviceIdReceived t r
+      if r.code ≠ .specific ∧
+          ¬ (ids.Nodup ∧
+             (if r.moreFollows then r.nextObjectId ∉ ids
+              else [0, 1, 2].all (fun i => i ∈ ids))) then
+        .confirmation t (.negative .badDeviceIdStream)
+      else .confirmation t (.positive (.normal (.readDeviceIdentification r)))
+  | result => result
+
+/-- Only a successful stream response changes the continuation. Completion
+removes it, so the next stream begins at object zero ([APP] 6.21). -/
+def Client.rememberDeviceId (c : Client) (t : Txn) (r : Response) :
+    List DeviceIdStream :=
+  match r with
+  | .normal (.readDeviceIdentification dr) =>
+      if dr.code = .specific then c.deviceIdStreams
+      else
+        let rest := c.deviceIdStreams.filter fun p =>
+          !(p.operation = t.operation && p.target = t.target && p.previous.code = dr.code)
+        if dr.moreFollows then
+          ⟨t.operation, t.target, dr, c.deviceIdReceived t dr⟩ :: rest
+        else rest
+  | _ => c.deviceIdStreams
+
+/-- Client state respects its transaction bounds and retains only one
+incomplete stream per target and access code ([TCP] 4.4.1.2, [APP] 6.21). -/
+def Client.WellFormed (c : Client) : Prop :=
+  ClientPendingOk c.pending c.maxTransactions ∧
+  (c.deviceIdStreams.map fun p => (p.operation, p.target, p.previous.code)).Nodup ∧
+  ∀ p ∈ c.deviceIdStreams, p.previous.code ≠ .specific ∧ p.previous.moreFollows = true ∧
+    p.receivedIds.Nodup ∧ 0 ∈ p.receivedIds ∧ p.previous.nextObjectId ∉ p.receivedIds
+
+/-- A new client has no transactions or fabricated stream history. Later
+history is populated only by validated responses in `ClientStep`
+([TCP] 4.4.1.2, [APP] 6.21). -/
+def ClientInitial (c : Client) : Prop :=
+  c.WellFormed ∧ c.pending = [] ∧ c.deviceIdStreams = [] ∧ c.connected = false
 
 /-- "A MODBUS client can receive three events" ([TCP] 4.4.1.1), the error
 the TCP management gives back on a send, and the server's close request
 ([TCP] 4.2.1 rule 2). -/
 inductive ClientEvent where
   /-- "A new demand from the user application to send a request". -/
-  | demand (target : UnitTarget) (req : Request)
+  | demand (target : UnitTarget) (req : Request) (operation : Nat := 0)
   /-- "A response from the TCP management": a response ADU. -/
   | response (a : Adu)
   /-- "The expiration of a Time out due to a non-response" for the
@@ -2286,8 +2589,9 @@ reopened if it was closed ("The connection can be reopened when required",
 [TCP] 4.2.1 rule 2). -/
 def Retry (c : Client) (t : Txn) (c' : Client) (acts : List ClientAction) : Prop :=
   t.retries < c.maxRetries ∧
-  ∃ a, ClientSend (c.without t) c.maxTransactions t.target t.req a ∧
-    c'.pending = ⟨a.transactionId, t.req, t.target, t.retries + 1⟩ :: c.without t ∧
+  ∃ a, ClientSend (c.without t) c.maxTransactions t.target t.req a
+      (c.previousDeviceId t.operation t.target t.req) t.operation ∧
+    c'.pending = ⟨a.transactionId, t.req, t.target, t.retries + 1, t.operation⟩ :: c.without t ∧
     c'.connected = true ∧ acts = [.send a]
 
 /-- The client's steps ([TCP] 4.4.1, figures 11 and 12, 4.2.1 rule 2). Its
@@ -2307,18 +2611,25 @@ parameters never change.
   ([TCP] 4.2.1 rule 2). The pending transactions stay; their timers decide
   them. -/
 def ClientStep (c : Client) (ev : ClientEvent) (c' : Client) (acts : List ClientAction) : Prop :=
+  c.WellFormed ∧ c'.WellFormed ∧
   c'.maxTransactions = c.maxTransactions ∧ c'.maxRetries = c.maxRetries ∧
+  c'.deviceIdStreams = (match ev with
+    | .response a => match c.receive a with
+      | .confirmation t (.positive r) => c.rememberDeviceId t r
+      | _ => c.deviceIdStreams
+    | _ => c.deviceIdStreams) ∧
   let same := c'.pending = c.pending ∧ c'.connected = c.connected
   match ev with
-  | .demand target req =>
+  | .demand target req operation =>
       (c.pending.length < c.maxTransactions ∧
-         ∃ a, ClientSend c.pending c.maxTransactions target req a ∧
-           c'.pending = ⟨a.transactionId, req, target, 0⟩ :: c.pending ∧
+         ∃ a, ClientSend c.pending c.maxTransactions target req a
+             (c.previousDeviceId operation target req) operation ∧
+           c'.pending = ⟨a.transactionId, req, target, 0, operation⟩ :: c.pending ∧
            c'.connected = true ∧ acts = [.send a]) ∨
       (c.maxTransactions ≤ c.pending.length ∧ same ∧
          acts = [.negative req none .noTransactionAvailable])
   | .response a =>
-      match clientReceive c.pending a with
+      match c.receive a with
       | .discard => same ∧ acts = []
       | .confirmation t (.positive r) =>
           c'.pending = c.without t ∧ c'.connected = c.connected ∧ acts = [.positive t.tid r]
@@ -2372,8 +2683,190 @@ def boundaries (xs : List Bytes) : List Nat := xs.scanl (fun acc x => acc + x.le
 segments a sender emits carry a sequence of whole ADUs, and every ADU
 boundary is a segment boundary. -/
 def OneAduPerSegment (segments : List Bytes) : Prop :=
-  ∃ adus : List Adu, segments.flatten = (adus.map encodeAdu).flatten ∧
+  ∃ adus : List Adu, (∀ a ∈ adus, a.WellFormed) ∧
+    segments.flatten = (adus.map encodeAdu).flatten ∧
     ∀ b ∈ boundaries (adus.map encodeAdu), b ∈ boundaries segments
+
+/-! ## TCP connection and configuration obligations ([TCP] 4.1-4.3) -/
+
+/-- Port 502 remains available even when an application selects another
+port; it is the default listening port ([TCP] 4.1, 4.2.1.2). -/
+def ListeningPortsOk (selectedPort : Nat) (ports : List Nat) : Prop :=
+  selectedPort ∈ ports ∧ 502 ∈ ports ∧ ∀ p ∈ ports, 1 ≤ p ∧ p < 65536
+
+/-- The default Modbus server port ([TCP] 3.1.3, 4.1). -/
+def defaultServerPort : Nat := 502
+
+/-- A connection's endpoints, role and pool-management facts. `openedAt`
+orders connections by establishment time; `unused` means no communication
+currently needs the connection ([TCP] 4.2.1). -/
+structure TcpConnection where
+  id : Nat
+  peer : UInt32
+  localPort : Nat
+  remotePort : Nat
+  role : FlowRole
+  openedAt : Nat
+  unused : Bool
+  deriving DecidableEq, Repr
+
+/-- Client source ports are above 1024 and distinct for each client
+connection; server connections use a listening port ([TCP] 4.2.1.2).
+Application-specific remote ports are allowed by [TCP] 4.1. -/
+def TcpConnectionsOk (ports : List Nat) (connections : List TcpConnection) : Prop :=
+  ListeningPortsOk defaultServerPort ports ∧
+  (connections.map TcpConnection.id).Nodup ∧
+  ((connections.filter fun c => c.role = .client).map TcpConnection.localPort).Nodup ∧
+  ∀ c ∈ connections, c.localPort < 65536 ∧ 1 ≤ c.remotePort ∧ c.remotePort < 65536 ∧
+    match c.role with
+    | .client => 1024 < c.localPort
+    | .server => c.localPort ∈ ports
+
+/-- In security mode an unconfigured peer is forbidden, as is an explicit
+denial; disabling this optional mode permits connections ([TCP] 4.2.3).
+The policy is fixed configuration, not a choice made for each request. -/
+def ConnectionAuthorized (securityMode : Bool) (policy : UInt32 → Option Bool)
+    (peer : UInt32) : Prop :=
+  securityMode = false ∨ policy peer = some true
+
+/-- Access control is a decision from the configured mode and peer entry
+([TCP] 4.2.3). -/
+instance (mode : Bool) (policy : UInt32 → Option Bool) (peer : UInt32) :
+    Decidable (ConnectionAuthorized mode policy peer) := by
+  unfold ConnectionAuthorized
+  infer_instance
+
+/-- The two automatic-management pools and the configured per-peer limit
+for marked devices ([TCP] 4.2.1.1). Priority connections are never closed
+on local initiative; remote close requests remain valid. -/
+structure ConnectionPolicy where
+  securityMode : Bool
+  permission : UInt32 → Option Bool
+  marked : UInt32 → Bool
+  priorityCapacity : Nat
+  ordinaryCapacity : Nat
+  priorityPeerLimit : UInt32 → Nat
+  /-- Each reserved slot is assigned a peer address ([TCP] 4.2.1.1). -/
+  prioritySlots : List UInt32
+  clientCapacity : Nat
+
+/-- Reserved quotas fit in the priority pool, so another marked peer
+cannot exhaust a peer's reservation ([TCP] 4.2.1.1). -/
+def ConnectionPolicy.WellFormed (p : ConnectionPolicy) : Prop :=
+  p.prioritySlots.length ≤ p.priorityCapacity ∧
+  ∀ peer, (p.marked peer = true ↔ peer ∈ p.prioritySlots) ∧
+    p.priorityPeerLimit peer = p.prioritySlots.count peer
+
+/-- Count only server connections belonging to the selected pool
+([TCP] 4.2.1.1). Client connections have separate resource limits. -/
+def poolConnections (p : ConnectionPolicy) (priority : Bool)
+    (cs : List TcpConnection) : List TcpConnection :=
+  cs.filter fun c => c.role = .server && p.marked c.peer = priority
+
+/-- Both pool limits and every configured marked-peer limit hold
+([TCP] 4.2.1.1). -/
+def PoolsOk (p : ConnectionPolicy) (cs : List TcpConnection) : Prop :=
+  p.WellFormed ∧
+  (cs.filter fun c => c.role = .client).length ≤ p.clientCapacity ∧
+  (poolConnections p true cs).length ≤ p.priorityCapacity ∧
+  (poolConnections p false cs).length ≤ p.ordinaryCapacity ∧
+  ∀ peer, p.marked peer = true →
+    ((poolConnections p true cs).filter fun c => c.peer = peer).length ≤ p.priorityPeerLimit peer
+
+/-- Only an unmarked connection can be closed locally. Remote termination
+must be accepted for either pool ([TCP] 4.2.1.1 and rule 2). -/
+def ConnectionClose (p : ConnectionPolicy) (remoteInitiated : Bool)
+    (cs : List TcpConnection) (victim : TcpConnection) (cs' : List TcpConnection) : Prop :=
+  PoolsOk p cs ∧ PoolsOk p cs' ∧ (cs.map TcpConnection.id).Nodup ∧
+  victim ∈ cs ∧ (remoteInitiated = true ∨ victim.role = .client ∨
+    p.marked victim.peer = false) ∧
+  cs' = cs.filter (fun c => c.id ≠ victim.id)
+
+/-- New server connections obey access control and pool limits. An
+authorized marked peer is admitted when its configured quota has room.
+An unmarked peer displaces the oldest ordinary connection when that pool
+is full ([TCP] 4.2.1.1). Zero capacity or a full marked quota refuses the
+new connection; no priority connection is evicted. -/
+def AcceptConnection (p : ConnectionPolicy) (ports : List Nat)
+    (cs : List TcpConnection) (incoming : TcpConnection)
+    (cs' : List TcpConnection) (accepted : Bool) : Prop :=
+  TcpConnectionsOk ports cs ∧ PoolsOk p cs ∧
+  TcpConnectionsOk ports cs' ∧ PoolsOk p cs' ∧
+  incoming.role = .server ∧ incoming.localPort ∈ ports ∧
+  1 ≤ incoming.remotePort ∧ incoming.remotePort < 65536 ∧
+  incoming.id ∉ cs.map TcpConnection.id ∧
+  (∀ c ∈ cs, c.openedAt ≤ incoming.openedAt) ∧
+  if ¬ ConnectionAuthorized p.securityMode p.permission incoming.peer then
+    accepted = false ∧ cs' = cs
+  else if p.marked incoming.peer then
+    if (poolConnections p true cs).length < p.priorityCapacity ∧
+       ((poolConnections p true cs).filter fun c => c.peer = incoming.peer).length <
+         p.priorityPeerLimit incoming.peer then
+      accepted = true ∧ cs' = cs ++ [incoming]
+    else accepted = false ∧ cs' = cs
+  else if (poolConnections p false cs).length < p.ordinaryCapacity then
+    accepted = true ∧ cs' = cs ++ [incoming]
+  else if p.ordinaryCapacity = 0 then accepted = false ∧ cs' = cs
+  else accepted = true ∧ ∃ oldest ∈ poolConnections p false cs,
+    (∀ c ∈ poolConnections p false cs, oldest.openedAt ≤ c.openedAt) ∧
+    cs' = (cs.filter fun c => c.id ≠ oldest.id) ++ [incoming]
+
+/-- Automatic client connection establishment enforces its resource limit.
+At capacity it may refuse or reclaim an unused client connection; closing
+the oldest unused connection is recommended, not the only policy
+([TCP] 4.2.1.1). `established` is the transport's success or failure
+result (figure 7). Active communication is preserved under 4.2.1.2. -/
+def OpenClientConnection (p : ConnectionPolicy) (ports : List Nat)
+    (cs : List TcpConnection) (incoming : TcpConnection)
+    (cs' : List TcpConnection) (opened : Bool) (established : Bool := true) : Prop :=
+  TcpConnectionsOk ports cs ∧ PoolsOk p cs ∧
+  TcpConnectionsOk ports cs' ∧ PoolsOk p cs' ∧
+  incoming.role = .client ∧ 1024 < incoming.localPort ∧ incoming.localPort < 65536 ∧
+  1 ≤ incoming.remotePort ∧ incoming.remotePort < 65536 ∧
+  incoming.id ∉ cs.map TcpConnection.id ∧
+  (∀ c ∈ cs, c.openedAt ≤ incoming.openedAt) ∧
+  let clients := cs.filter fun c => c.role = .client
+  let idle := clients.filter TcpConnection.unused
+  if established = false then opened = false ∧ cs' = cs
+  else if clients.length < p.clientCapacity then opened = true ∧ cs' = cs ++ [incoming]
+  else (opened = false ∧ cs' = cs) ∨
+    (opened = true ∧ ∃ unused ∈ idle,
+      cs' = (cs.filter fun c => c.id ≠ unused.id) ++ [incoming])
+
+/-- The recommended oldest-unused client reclamation policy
+([TCP] 4.2.1.1, figure 7); it is not a mandatory part of admission. -/
+def OldestUnusedClient (cs : List TcpConnection) (victim : TcpConnection) : Prop :=
+  victim ∈ cs ∧ victim.role = .client ∧ victim.unused = true ∧
+  ∀ c ∈ cs, c.role = .client → c.unused = true → victim.openedAt ≤ c.openedAt
+
+/-- When communications finish, the client initiates closing; while they
+continue, its connection remains open unless the remote closes it
+or the transport reports an error ([TCP] 4.2.1.2, rule 2 and 4.2.2). -/
+def ClientConnectionLifetime (communicationsFinished remoteClosed locallyClosed : Bool)
+    (transportError : Bool := false) : Prop :=
+  (communicationsFinished = true → locallyClosed = true) ∧
+  (remoteClosed = true → locallyClosed = true) ∧
+  (communicationsFinished = false → remoteClosed = false → transportError = false →
+    locallyClosed = false)
+
+/-- IPv4 endpoint configuration required by [TCP] 4.3.3.1. The subnet mask
+retains the address class's network bits. A configured gateway is on the
+same subnet; no-gateway configurations use loopback or the local address,
+never zero. The remaining subnet bits are not prescribed by this source. -/
+def IpConfigurationOk (localAddress mask : UInt32)
+    (gateway : UInt32) : Prop :=
+  let first := localAddress.toNat / 2 ^ 24
+  let classMask : UInt32 :=
+    if first < 128 then 0xFF000000 else if first < 192 then 0xFFFF0000 else 0xFFFFFF00
+  first < 224 ∧ (mask &&& classMask) = classMask ∧ gateway ≠ 0 ∧
+  (gateway = 0x7F000001 ∨ (gateway &&& mask) = (localAddress &&& mask))
+
+/-- Socket high-water marks stay below internal driver resources so the
+TCP window closes before those resources are exhausted ([TCP] 4.3.2).
+The standard gives no fixed sizes. -/
+def SocketBuffersOk (receiveBuffer sendBuffer driverResources : Nat) : Prop :=
+  0 < receiveBuffer ∧ 0 < sendBuffer ∧
+  receiveBuffer < driverResources ∧ sendBuffer < driverResources
 
 /-! ## The documents' worked examples, as checks on the definitions -/
 
@@ -2392,13 +2885,15 @@ example : decodeRequest [0x05, 0x00, 0xAC, 0xFF, 0x00] = .ok (.writeSingleCoil 1
 example : decodeResponse (.writeSingleCoil 172 true) [0x05, 0x00, 0xAC, 0xFF, 0x00] =
     .ok (.normal (.writeSingleCoil 172 true)) := by rfl
 example : decodeRequest [0x05, 0x00, 0xAC, 0x12, 0x34] = .error .illegalCoilValue := by rfl
+-- Public codes awaiting assignment are not user-defined functions.
+example : decodeRequest [0x13] = .error .unassignedFunctionCode := by rfl
 -- [APP] 6.8.2: Return Query Data A5 37
 example : decodeRequest [0x08, 0x00, 0x00, 0xA5, 0x37] =
     .ok (.diagnostics (.returnQueryData [0xA5, 0x37])) := by rfl
 example : decodeRequest [0x08, 0x00, 0x13, 0x00, 0x00] = .error .reservedSubfunction := by rfl
--- [APP] 6.8.1 "Data Field (Request): Any": odd-length query data is a request
+-- [APP] 6.8: query data occupies a whole number of two-byte fields
 example : decodeRequest [0x08, 0x00, 0x00, 0xA5] =
-    .ok (.diagnostics (.returnQueryData [0xA5])) := by rfl
+    .error (.illegalDiagnosticData .returnQueryData) := by rfl
 -- [APP] 6.9 and 6.10
 example : decodeResponse .getCommEventCounter [0x0B, 0xFF, 0xFF, 0x01, 0x08] =
     .ok (.normal (.getCommEventCounter true 264)) := by rfl
@@ -2466,9 +2961,87 @@ example : decodeFrame [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF] = .error (.leng
   rfl
 -- [APP] 7: exception response to a read coils request
 example : decodeResponse (.readCoils 0x04A1 1) [0x81, 0x02] = .ok (.exception 0x81 0x02) := by rfl
+-- Exception PDUs use the codes defined by the protocol.
+example : decodeResponse (.readCoils 0 1) [0x81, 0x00] = .error .badExceptionCode := by rfl
+example : decodeResponse (.readCoils 0 1) [0x81, 0x08] = .error .badExceptionCode := by rfl
+-- Report Server ID includes the Server ID before the Run Indicator Status.
+example : decodeResponse .reportServerId [0x11, 0x01, 0x00] = .error .noRunIndicator := by rfl
+-- An individual extended object cannot claim basic conformity.
+example : decodeResponse (.readDeviceIdentification .specific 0x80)
+    [0x2B, 0x0E, 0x04, 0x81, 0x00, 0x00, 0x01, 0x80, 0x01, 0x41] =
+    .error .objectAboveLevel := by rfl
+-- A complete stream starting at zero includes all mandatory basic objects.
+example : decodeResponse (.readDeviceIdentification .basic 0)
+    [0x2B, 0x0E, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x41] =
+    .error .badDeviceIdStream := by rfl
+-- Object identifiers need not be in increasing numeric order.
+example : decodeResponse (.readDeviceIdentification .basic 0)
+    [0x2B, 0x0E, 0x01, 0x01, 0x00, 0x00, 0x03, 0x00, 0x00, 0x02, 0x00, 0x01, 0x00] =
+    .ok (.normal (.readDeviceIdentification
+      { code := .basic, conformity := 1, moreFollows := false, nextObjectId := 0,
+        objects := [(0, []), (2, []), (1, [])] })) := by rfl
 -- [TCP] 4.4.1.2 example header: transaction 0x1501, length 6, unit 0xFF
 example : decodeFrame [0x15, 0x01, 0x00, 0x00, 0x00, 0x06, 0xFF, 0x03, 0x00, 0x04, 0x00, 0x01] =
     .adu { transactionId := 0x1501, protocolId := 0, unitId := 0xFF,
            pdu := [0x03, 0x00, 0x04, 0x00, 0x01] } [] := by rfl
+
+-- [TCP] 4.4.1.3: gateway replies identify the requested serial device.
+example : clientReceive [⟨1, .readCoils 0 1, .gateway 7, 0, 0⟩]
+    { transactionId := 1, protocolId := 0, unitId := 8, pdu := [1, 1, 1] } =
+    .confirmation ⟨1, .readCoils 0 1, .gateway 7, 0, 0⟩ (.negative .badUnitId) := by rfl
+-- A directly connected server's Unit Identifier is discarded.
+example : clientReceive [⟨1, .readCoils 0 1, .direct, 0, 0⟩]
+    { transactionId := 1, protocolId := 0, unitId := 8, pdu := [1, 1, 1] } =
+    .confirmation ⟨1, .readCoils 0 1, .direct, 0, 0⟩
+      (.positive (.normal (.readCoils [true]))) := by rfl
+-- [APP] 6.1: a zero-quantity request cannot authorize a response.
+example : decodeResponse (.readCoils 0 0) [1, 0] = .error .invalidRequest := by rfl
+-- [APP] 6.14: a response data field larger than 0xF5 cannot be requested.
+example : decodeRequest [0x14, 7, 6, 0, 1, 0, 0, 0, 122] =
+    .error .responseTooLong := by rfl
+-- [APP] 4.4 and 6.14: fixed address bounds do not depend on a server map.
+example : decodeRequest [1, 0xFF, 0xFF, 0, 2] = .error .addressOutOfRange := by rfl
+example : decodeRequest [0x14, 7, 5, 0, 1, 0, 0, 0, 1] =
+    .error .addressOutOfRange := by rfl
+-- [APP] 4.1: setting the exception bit preserves an already-set bit.
+example : exceptionFcByte 0x83 = 0x83 := by rfl
+-- [TCP] 4.2.3: an unconfigured peer is denied in security mode.
+example : ¬ ConnectionAuthorized true (fun _ => none) 1 := by
+  simp [ConnectionAuthorized]
+-- [TCP] 4.1: an additional service port does not replace port 502.
+example : ¬ ListeningPortsOk 1502 [1502] := by
+  simp [ListeningPortsOk]
+
+-- [APP] 6.21: repeating an object from an earlier page is not a continuation.
+example :
+    let client : Client :=
+      { maxTransactions := 2, maxRetries := 1, connected := true,
+        pending := [⟨2, .readDeviceIdentification .basic 1, .direct, 0, 0⟩],
+        deviceIdStreams :=
+          [⟨0, .direct,
+            { code := .basic, conformity := 1, moreFollows := true,
+              nextObjectId := 1, objects := [(0, []), (2, [])] }, [0, 2]⟩] }
+    client.receive
+      { transactionId := 2, protocolId := 0, unitId := 0xFF,
+        pdu := [0x2B, 0x0E, 1, 1, 0, 0, 2, 1, 0, 2, 0] } =
+      .confirmation ⟨2, .readDeviceIdentification .basic 1, .direct, 0, 0⟩
+        (.negative .badDeviceIdStream) := by rfl
+
+-- [APP] 6.21: the last page completes the same stream in its device order.
+example :
+    let client : Client :=
+      { maxTransactions := 2, maxRetries := 1, connected := true,
+        pending := [⟨2, .readDeviceIdentification .basic 1, .direct, 0, 0⟩],
+        deviceIdStreams :=
+          [⟨0, .direct,
+            { code := .basic, conformity := 1, moreFollows := true,
+              nextObjectId := 1, objects := [(0, []), (2, [])] }, [0, 2]⟩] }
+    client.receive
+      { transactionId := 2, protocolId := 0, unitId := 0xFF,
+        pdu := [0x2B, 0x0E, 1, 1, 0, 0, 1, 1, 0] } =
+      .confirmation ⟨2, .readDeviceIdentification .basic 1, .direct, 0, 0⟩
+        (.positive (.normal (.readDeviceIdentification
+          { code := .basic, conformity := 1, moreFollows := false,
+            nextObjectId := 0, objects := [(1, [])] }))) := by rfl
 
 end Modbus
