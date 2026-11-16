@@ -31,11 +31,11 @@ def hkdfT (H : HashFn) (prk info : Bytes) : Nat → Bytes × Bytes
     (t, p.2 ++ t)
 
 /-- RFC 5869 2.3: N = ceil(L / HashLen) blocks. -/
-def hkdfBlocks (H : HashFn) (l : Nat) : Nat := (l + H.outLen - 1) / H.outLen
+def hkdfBlockCount (H : HashFn) (l : Nat) : Nat := (l + H.outLen - 1) / H.outLen
 
 /-- RFC 5869 2.3: OKM, the first L octets of T(1) | ... | T(N). -/
 def hkdfExpand (H : HashFn) (prk info : Bytes) (l : Nat) : Bytes :=
-  (hkdfT H prk info (hkdfBlocks H l)).2.take l
+  (hkdfT H prk info (hkdfBlockCount H l)).2.take l
 
 /-- RFC 5869 2.3: "L length of output keying material in octets (<=
 255*HashLen)". A longer output is not defined (the block counter is one
@@ -79,11 +79,11 @@ theorem hkdfT_prefix (H : HashFn) (prk info : Bytes) {n m : Nat} (h : n ≤ m) :
     · rw [h]
 
 theorem le_hkdfBlocks_mul {H : HashFn} (hv : H.Valid) (l : Nat) :
-    l ≤ hkdfBlocks H l * H.outLen := by
+    l ≤ hkdfBlockCount H l * H.outLen := by
   have hpos := hv.outLen_pos
   have h1 := Nat.div_add_mod (l + H.outLen - 1) H.outLen
   have h2 := Nat.mod_lt (l + H.outLen - 1) hpos
-  unfold hkdfBlocks
+  unfold hkdfBlockCount
   rw [Nat.mul_comm]
   omega
 
@@ -95,7 +95,7 @@ theorem length_hkdfExpand {H : HashFn} (hv : H.Valid) (prk info : Bytes) (l : Na
   exact Nat.min_eq_left (le_hkdfBlocks_mul hv l)
 
 theorem hkdfBlocks_mono (H : HashFn) {l l' : Nat} (h : l ≤ l') :
-    hkdfBlocks H l ≤ hkdfBlocks H l' :=
+    hkdfBlockCount H l ≤ hkdfBlockCount H l' :=
   Nat.div_le_div_right (by omega)
 
 /-- A shorter HKDF-Expand output is the start of a longer one with the same PRK
@@ -104,7 +104,7 @@ info (`hkdfLabel`) for this reason. -/
 theorem hkdfExpand_prefix {H : HashFn} (hv : H.Valid) (prk info : Bytes) {l l' : Nat}
     (h : l ≤ l') : hkdfExpand H prk info l = (hkdfExpand H prk info l').take l := by
   obtain ⟨t, ht⟩ := hkdfT_prefix H prk info (hkdfBlocks_mono H h)
-  have hlen : l ≤ (hkdfT H prk info (hkdfBlocks H l)).2.length := by
+  have hlen : l ≤ (hkdfT H prk info (hkdfBlockCount H l)).2.length := by
     rw [length_hkdfT hv]; exact le_hkdfBlocks_mul hv l
   simp only [hkdfExpand, List.take_take, Nat.min_eq_left h, ← ht, List.take_append_of_le_length hlen]
 

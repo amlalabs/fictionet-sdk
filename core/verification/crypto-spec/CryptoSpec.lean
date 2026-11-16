@@ -52,13 +52,13 @@ numbers reset (RFC 8446 5.3, 4.6.3; RFC 9001 6), mpint encoding (RFC 4251
 | RFC 2104 5 | truncation keeps the leftmost t octets (a choice); t ≥ L/2 and ≥ 80 bits is recommended | `hmacTrunc`, `length_hmacTrunc`, `HmacTruncRecommended` |
 | RFC 2104 3 | keys shorter than L are discouraged, not refused | `HmacKeyRecommended` |
 | RFC 5869 2.2 | PRK = HMAC-Hash(salt, IKM); an absent salt is HashLen zeros | `hkdfExtract`, `length_hkdfExtract`, `hkdfExtract_none` |
-| RFC 5869 2.3 | T(i) = HMAC-Hash(PRK, T(i-1) \| info \| i); OKM is the first L octets of T(1) \| ... \| T(N), N = ceil(L/HashLen) | `hkdfNext`, `hkdfT`, `hkdfBlocks`, `hkdfExpand`, `length_hkdfExpand`, `hkdfExpand_prefix` |
+| RFC 5869 2.3 | T(i) = HMAC-Hash(PRK, T(i-1) \| info \| i); OKM is the first L octets of T(1) \| ... \| T(N), N = ceil(L/HashLen) | `hkdfNext`, `hkdfT`, `hkdfBlockCount`, `hkdfExpand`, `length_hkdfExpand`, `hkdfExpand_prefix` |
 | RFC 5869 2.3 | L ≤ 255 * HashLen, refused beyond; PRK of at least HashLen octets (the callers' domain) | `HkdfExpandOk`, `HkdfPrkOk`, `CryptoImpl.Obligations.hkdfExpand_eq` |
 | RFC 8446 7.1 | HKDF-Expand-Label(Secret, Label, Context, Length) = HKDF-Expand(Secret, HkdfLabel, Length) | `expandLabel`, `length_expandLabel` |
 | RFC 8446 7.1 | HkdfLabel: uint16 length; label<7..255> = "tls13 " + Label; context<0..255> | `hkdfLabel`, `tls13Prefix`, `HkdfLabelOk`, `ExpandLabelOk`, `hkdfLabel_injective` |
 | RFC 8446 7.1 | Derive-Secret(Secret, Label, Messages) = HKDF-Expand-Label(Secret, Label, Transcript-Hash(Messages), Hash.length) | `deriveSecret`, `length_deriveSecret` |
 | RFC 8446 7.1 | labels are ASCII, no trailing NUL | `ascii`, `tls13Prefix`, `ScheduleLabel.text` |
-| RFC 8446 7.1 | Early, Handshake and Master Secret; "derived"; a missing secret is Hash.length zeros, rounds are not skipped | `earlySecret`, `derivedSecret`, `handshakeSecret`, `masterSecret`, `secretOrZero` |
+| RFC 8446 7.1 | Early, Handshake and Master Secret; "derived"; a missing secret is Hash.length zeros, rounds are not skipped | `earlySecret`, `derivedSalt`, `handshakeSecret`, `masterSecret`, `secretOrZero` |
 | RFC 8446 7.1 | the secrets derived from each, with their labels; "ext binder" and "res binder" differ | `ScheduleLabel`, `scheduleSecret` |
 | RFC 8446 7.2 | application_traffic_secret_N+1 with "traffic upd" | `nextTrafficSecret` |
 | RFC 8446 7.3 | write_key with "key", write_iv with "iv" | `trafficKey`, `trafficIv` |
@@ -73,7 +73,7 @@ numbers reset (RFC 8446 5.3, 4.6.3; RFC 9001 6), mpint encoding (RFC 4251
 | RFC 8446 7.4.1 | Z is big-endian, left-padded with zeros up to the size of the prime (no keyword) | `ffdheGroup`, `KeyAgreement.Sound.length_agree`, `ffdheGroup_sound` |
 | RFC 8446 7.4.1 | conventional Diffie-Hellman: both sides compute the same Z | `ffdheGroup_agree_eq` |
 | RFC 8446 4.2.8.2; RFC 5903 3 | UncompressedPointRepresentation: legacy_form 4, X and Y of 32, 48, 66 octets; the curves | `NistCurve`, `NistCurve.encode`, `secp256r1`, `secp384r1`, `secp521r1` |
-| RFC 8446 4.2.8.2 | peers MUST validate Q: not O, x and y in [0, p), on the curve; no subgroup check needed | `NistCurve.decode`, `NistCurve.OnCurve`, `nistGroup`, `KeyAgreement.Sound.refuses`, `nistGroup_sound` |
+| RFC 8446 4.2.8.2 | peers MUST validate Q: not O, x and y in [0, p), on the curve; no subgroup check needed | `NistCurve.decode`, `NistCurve.onCurve`, `nistGroup`, `KeyAgreement.Sound.refuses`, `nistGroup_sound` |
 | RFC 8446 7.4.2 | ECDH per IEEE 1363 ECKAS-DH1, the shared secret is the x-coordinate | `NistCurve.add`, `NistCurve.mul`, `nistGroup` |
 | RFC 8446 7.4.2 | the x-coordinate (FE2OSP) has constant length; leading zeros MUST NOT be truncated | `nistGroup`, `KeyAgreement.Sound.length_agree`, `nistGroup_sound` |
 | RFC 8446 4.2.8.2; RFC 7748 5 | X25519 and X448 values are 32 and 56 octets, other lengths are refused | `montgomeryAgree`, `montgomeryAgree_length`, `x25519Group_sound`, `x448Group_sound` |
@@ -107,14 +107,14 @@ numbers reset (RFC 8446 5.3, 4.6.3; RFC 9001 6), mpint encoding (RFC 4251
 | RFC 5116 5.1 to 5.3; RFC 6655 3; RFC 8439 2.8 | each TLS 1.3 AEAD is its algorithm: an implementation's encryption equals the reference on every accepted input | `AeadAlg.reference`, `aeadOf`, `CryptoImpl.Obligations.aead_encrypt_eq` |
 | FIPS 197 4.2, 5.1.1 | GF(2^8) arithmetic modulo 0x11b; S-box = affine transform of the inverse | `xtime`, `gmul`, `ginv`, `sboxOf`, `sbox` |
 | FIPS 197 5.1, 5.2 | Cipher: AddRoundKey, Nr - 1 rounds of SubBytes, ShiftRows, MixColumns, AddRoundKey, a last round without MixColumns; KeyExpansion; Nr = Nk + 6 | `aesCipher`, `keyExpansion`, `subBytes`, `shiftRows`, `mixColumns`, `addRoundKey`, `aes128`, `aes256` |
-| SP 800-38D 6.2 to 6.5, 7.1 | GF(2^128) product, GHASH, inc_32, GCTR, J_0 for a 96-bit IV, C and T = GCTR(J_0, S) | `gfMul`, `ghash`, `inc32`, `gctr`, `gcmJ0`, `gcmSeal` |
+| SP 800-38D 6.2 to 6.5, 7.1 | GF(2^128) product, GHASH, inc_32, GCTR, J_0 for a 96-bit IV, C and T = GCTR(J_0, S) | `gf128Mul`, `ghash`, `inc32`, `gctr`, `gcmJ0`, `gcmSeal` |
 | RFC 5116 5.1, 5.2 | AEAD_AES_128_GCM, AEAD_AES_256_GCM: 16-octet tag appended | `aes128GcmRef`, `aes256GcmRef` |
-| RFC 3610 2.2; SP 800-38C A.2 | B_0 flags (Adata, M', L'), l(m); the encoding of l(a); padding; CBC-MAC; T is its first M octets | `ccmBlocks`, `ccmAadLen`, `pad16`, `cbcMac`, `ccmSeal` |
-| RFC 3610 2.3 | A_i = flags L - 1, nonce, counter i; S_i = E(K, A_i); C = m XOR S_1 ...; U = T XOR S_0 | `ccmCounter`, `ccmCtr`, `ccmSeal`, `ccmRecover` |
+| RFC 3610 2.2; SP 800-38C A.2 | B_0 flags (Adata, M', L'), l(m); the encoding of l(a); padding; CBC-MAC; T is its first M octets | `ccmBlocks`, `ccmEncodeAadLen`, `pad16`, `cbcMac`, `ccmSeal` |
+| RFC 3610 2.3 | A_i = flags L - 1, nonce, counter i; S_i = E(K, A_i); C = m XOR S_1 ...; U = T XOR S_0 | `ccmCounterBlock`, `ccmCtr`, `ccmSeal`, `ccmRecover` |
 | RFC 5116 5.3; RFC 6655 3 | AEAD_AES_128_CCM (M = 16) and AEAD_AES_128_CCM_8 (M = 8), 12-octet nonces | `aes128CcmRef`, `aes128Ccm8Ref` |
 | RFC 8439 2.1 to 2.4 | quarter round, the block function's state, 20 rounds, adding the input; the cipher with counter + j | `chachaQuarter`, `chachaBlock`, `chachaBlocks`, `chacha20Encrypt`, `chacha20` |
 | RFC 8439 2.5 | Poly1305: r clamped, blocks with 0x01 appended, modulo 2^130 - 5, plus s | `poly1305` |
-| RFC 8439 2.6, 2.8 | the one-time key from block 0; ciphertext from counter 1; the MAC data with padding and 64-bit lengths | `poly1305KeyGen`, `chachaPolySeal`, `chachaPolyRef` |
+| RFC 8439 2.6, 2.8 | the one-time key from block 0; ciphertext from counter 1; the MAC data with padding and 64-bit lengths | `poly1305KeyGen`, `chachaPolySeal`, `chacha20Poly1305Ref` |
 | RFC 7748 5 | X25519 MUST mask the most significant bit of the u-coordinate | `decodeU25519`, `decodeU25519_eq` |
 | RFC 7748 5 | non-canonical u-coordinates MUST be accepted, as if reduced modulo p | `ladder`, `x25519_noncanonical` |
 | RFC 7748 5 | scalar decoding: 2^254 + 8m and 2^447 + 4m | `clamp25519`, `clamp448`, `decodeScalar25519_form`, `decodeScalar448_form` |
@@ -149,20 +149,22 @@ Implementations of the primitives plug in behind the traits; the
 constructions are written once over them. Lean names on the right.
 
 ```text
-trait Hash {                                   HashState σ
+trait IncrementalHash {                        IncrementalHash σ
     const OUT: usize;   const BLOCK: usize;    outLen, blockLen
     type State;
     fn start() -> State;                       init
     fn update(state: &mut State, data: &[u8]); update
     fn finish(state: State, out: &mut [u8]);   finish (out has OUT octets)
 }
-fn hmac<H: Hash>(key, text, out)                                   CryptoImpl.hmac
-fn hkdf_extract<H: Hash>(salt: Option<&[u8]>, ikm, out)            CryptoImpl.hkdfExtract
-fn hkdf_expand<H: Hash>(prk, info, out) -> Result<(), Refused>     CryptoImpl.hkdfExpand
-fn expand_label<H: Hash>(secret, label, context, out)
+fn hmac<H: IncrementalHash>(key, text, out)                        CryptoImpl.hmac
+fn hkdf_extract<H: IncrementalHash>(salt: Option<&[u8]>, ikm, out) CryptoImpl.hkdfExtract
+fn hkdf_expand<H: IncrementalHash>(prk, info, out)
+    -> Result<(), Refused>                                         CryptoImpl.hkdfExpand
+fn expand_label<H: IncrementalHash>(secret, label, context, out)
     -> Result<(), Refused>                                         CryptoImpl.expandLabel
 fn xor_nonce(iv, n: u64, out)                                      CryptoImpl.xorNonce
-fn ssh_key<H: Hash>(k, h, use: SshKeyUse, session_id, out)         CryptoImpl.sshKey
+fn ssh_key<H: IncrementalHash>(k, h, use: SshKeyUse, session_id,
+    out)                                                           CryptoImpl.sshKey
 trait Aead {                                   Aead, AeadParams
     const KEY, NONCE_MIN, NONCE_MAX, TAG: usize;
     const P_MAX, A_MAX: u64;
@@ -182,7 +184,7 @@ trait KeyAgreement {                           KeyAgreement (CryptoImpl.group)
     fn public_key(private, out);               publicKey
     fn agree(private, peer, out)
         -> Result<(), Refused>; }              agree
-trait Signature {                              SignatureScheme
+trait SignatureScheme {                        SignatureScheme
     fn public_key(private, out);
     fn sign(private, message, random, out) -> Result<usize, Refused>;
     fn verify(public, message, signature) -> bool; }

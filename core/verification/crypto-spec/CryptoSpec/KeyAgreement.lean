@@ -240,14 +240,14 @@ structure NistCurve where
 abbrev EcPoint := Option (Nat × Nat)
 
 /-- The curve equation y^2 = x^3 - 3x + b modulo p. -/
-def NistCurve.OnCurve (c : NistCurve) (x y : Nat) : Bool :=
+def NistCurve.onCurve (c : NistCurve) (x y : Nat) : Bool :=
   y * y % c.p == (x * x % c.p * x + (c.p - 3) * x + c.b) % c.p
 
 /-- The inverse modulo p, x^(p-2). Every p here is below 2^528. -/
-def NistCurve.inv (c : NistCurve) (x : Nat) : Nat := powMod c.p 528 x (c.p - 2)
+def NistCurve.fieldInv (c : NistCurve) (x : Nat) : Nat := powMod c.p 528 x (c.p - 2)
 
 /-- Subtraction modulo p for residues. -/
-def NistCurve.sub (c : NistCurve) (a b : Nat) : Nat := (a % c.p + (c.p - b % c.p)) % c.p
+def NistCurve.fieldSub (c : NistCurve) (a b : Nat) : Nat := (a % c.p + (c.p - b % c.p)) % c.p
 
 /-- SEC 1 2.2.1 (the group law IEEE 1363 and RFC 8446 7.4.2 use): O is the
 identity; P + (-P) = O; doubling with slope (3x^2 + a) / 2y, a = -3; else
@@ -259,13 +259,13 @@ def NistCurve.add (c : NistCurve) : EcPoint → EcPoint → EcPoint
     if x1 % c.p = x2 % c.p then
       if (y1 + y2) % c.p = 0 then none
       else
-        let l := (3 * (x1 * x1 % c.p) + (c.p - 3)) % c.p * c.inv (2 * y1 % c.p) % c.p
-        let x3 := c.sub (c.sub (l * l % c.p) x1) x2
-        some (x3, c.sub (l * c.sub x1 x3 % c.p) y1)
+        let l := (3 * (x1 * x1 % c.p) + (c.p - 3)) % c.p * c.fieldInv (2 * y1 % c.p) % c.p
+        let x3 := c.fieldSub (c.fieldSub (l * l % c.p) x1) x2
+        some (x3, c.fieldSub (l * c.fieldSub x1 x3 % c.p) y1)
     else
-      let l := c.sub y2 y1 * c.inv (c.sub x2 x1) % c.p
-      let x3 := c.sub (c.sub (l * l % c.p) x1) x2
-      some (x3, c.sub (l * c.sub x1 x3 % c.p) y1)
+      let l := c.fieldSub y2 y1 * c.fieldInv (c.fieldSub x2 x1) % c.p
+      let x3 := c.fieldSub (c.fieldSub (l * l % c.p) x1) x2
+      some (x3, c.fieldSub (l * c.fieldSub x1 x3 % c.p) y1)
 
 /-- [k]P by double and add over the low `bits` bits of `k`. -/
 def NistCurve.mul (c : NistCurve) (bits k : Nat) (P : EcPoint) : EcPoint :=
@@ -290,7 +290,7 @@ def NistCurve.decode (c : NistCurve) (k : Bytes) : EcPoint :=
     if f.val = 4 ∧ rest.length = 2 * c.coordLen then
       let x := beNat (rest.take c.coordLen)
       let y := beNat (rest.drop c.coordLen)
-      if x < c.p ∧ y < c.p ∧ c.OnCurve x y = true then some (x, y) else none
+      if x < c.p ∧ y < c.p ∧ c.onCurve x y = true then some (x, y) else none
     else none
   | [] => none
 
