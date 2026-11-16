@@ -65,8 +65,10 @@ designating escape sequences and nothing else. So a string has:
   sequences ESC Fs, which are registered as single control functions (6.5),
   not as a G or C set. So nothing is ever invoked in GR, and octets 10/0 to
   15/15 occur only after a single shift with GR as the single-shift area;
-* no ESC Fe form of a C1 control function (ECMA-35 6.4.3): in an 8-bit
-  code a designated C1 set is in columns 08 and 09 (8.5.2);
+* no ESC Fe form of a C1 control function: the held C1 registration 107
+  specifies columns 08 and 09, and lists only its designation escape.
+  ECMA-35 8.5.2 also permits a version using ESC Fe in an 8-bit code;
+  this module does not model that alternative for other registrations;
 * no announcer (X.690 8.23.5.4: "Announcers shall not be used unless
   explicitly permitted by the user of ASN.1").
 
@@ -902,7 +904,9 @@ def Elem.character : Elem → Character
   | .delete => .delete
   | .graphic r cell => .graphic r cell
   | .control r cell => .control r cell
-  | .controlSequence r ps is f => .function r is f (csiMeaning ps is f)
+  | .controlSequence r ps is f =>
+      .function r (is.map (· % 0x80)) (f % 0x80)
+        (csiMeaning (ps.map (· % 0x80)) (is.map (· % 0x80)) (f % 0x80))
 
 /-- Two elements are the same character. -/
 def Elem.Same (x y : Elem) : Prop := x.character = y.character
@@ -1047,16 +1051,21 @@ def ssElem (area : SsArea) (r : Nat) (e : Entry) (rest : List Nat) : Option (Ele
   let cells := (rest.take n).filterMap (ssCell area e.kind)
   if cells.length == n && e.assigned cells then some (.graphic r cells, rest.drop n) else none
 
-/-- The control sequence after CSI of registration `r` (ECMA-48 5.4):
-parameter bytes 3/0 to 3/15, intermediate bytes 2/0 to 2/15, final byte 4/0
-to 7/14, as the type allows. -/
+/-- ECMA-48 clause 9: the high-bit counterpart of a parameter,
+intermediate or final byte has the same syntactic role. -/
+def csiByte (lo hi b : Nat) : Bool := b < 0x100 && inRange lo hi (b % 0x80)
+
+/-- The control sequence after CSI of registration `r` (ECMA-48 5.4 and
+9): parameter, intermediate and final bytes, including their high-bit
+counterparts when the type allows them. T.61 still restricts its bytes to
+the low columns through `teletexCsiSyntax`. -/
 def csiElem (T : StringType) (r : Nat) (rest : List Nat) : Option (Elem × List Nat) :=
-  let ps := rest.takeWhile (inRange 0x30 0x3F)
+  let ps := rest.takeWhile (csiByte 0x30 0x3F)
   let r1 := rest.drop ps.length
-  let is := r1.takeWhile (inRange 0x20 0x2F)
+  let is := r1.takeWhile (csiByte 0x20 0x2F)
   match r1.drop is.length with
   | f :: r2 =>
-    if inRange 0x40 0x7E f && T.csi ps is f then some (.controlSequence r ps is f, r2) else none
+    if csiByte 0x40 0x7E f && T.csi ps is f then some (.controlSequence r ps is f, r2) else none
   | [] => none
 
 /-- Read the octets of a string into its characters, or `none` when they
@@ -1394,8 +1403,8 @@ def StringType.elemOk (T : StringType) (reg : Register) : Elem → Bool
   | .controlSequence r ps is f =>
     match reg.entry? r with
     | some e =>
-      T.defines r e.kind && !e.kind.isGraphic && ps.all (inRange 0x30 0x3F) &&
-        is.all (inRange 0x20 0x2F) && inRange 0x40 0x7E f && T.csi ps is f
+      T.defines r e.kind && !e.kind.isGraphic && ps.all (csiByte 0x30 0x3F) &&
+        is.all (csiByte 0x20 0x2F) && csiByte 0x40 0x7E f && T.csi ps is f
     | none => false
 
 /-! ## The DER coding reads back -/
@@ -1548,25 +1557,32 @@ theorem takeWhile_append_stop {p : Nat → Bool} {rest : List Nat}
 
 /-- A control sequence with bytes in their columns reads back after CSI. -/
 theorem csiElem_append (r : Nat) {ps is : List Nat} {f : Nat}
-    (hps : ps.all (inRange 0x30 0x3F) = true) (his : is.all (inRange 0x20 0x2F) = true)
-    (hf : inRange 0x40 0x7E f = true) (hcsi : T.csi ps is f = true) (tail : List Nat) :
+    (hps : ps.all (csiByte 0x30 0x3F) = true) (his : is.all (csiByte 0x20 0x2F) = true)
+    (hf : csiByte 0x40 0x7E f = true) (hcsi : T.csi ps is f = true) (tail : List Nat) :
     csiElem T r (ps ++ (is ++ f :: tail)) = some (.controlSequence r ps is f, tail) := by
-  have hf' := inRange_iff.1 hf
-  have h2 : (is ++ f :: tail).takeWhile (inRange 0x20 0x2F) = is :=
+  have disjoint {a b c d x : Nat} (h : csiByte a b x = true)
+      (hd : b < c ∨ d < a) : csiByte c d x = false := by
+    apply Bool.eq_false_iff.2
+    intro hn
+    simp only [csiByte, inRange, Bool.and_eq_true, decide_eq_true_eq] at h hn
+    omega
+  have h2 : (is ++ f :: tail).takeWhile (csiByte 0x20 0x2F) = is :=
     takeWhile_append_stop (fun x hx => by
       simp only [List.head?_cons, Option.some.injEq] at hx
-      exact inRange_false (by omega)) is his
-  have h1 : (ps ++ (is ++ f :: tail)).takeWhile (inRange 0x30 0x3F) = ps :=
+      subst x
+      exact disjoint hf (by omega)) is his
+  have h1 : (ps ++ (is ++ f :: tail)).takeWhile (csiByte 0x30 0x3F) = ps :=
     takeWhile_append_stop (fun x hx => by
       cases is with
       | nil =>
         simp only [List.nil_append, List.head?_cons, Option.some.injEq] at hx
-        exact inRange_false (by omega)
+        subst x
+        exact disjoint hf (by omega)
       | cons a is' =>
         simp only [List.cons_append, List.head?_cons, Option.some.injEq, List.all_cons,
           Bool.and_eq_true] at hx his
-        have := inRange_iff.1 his.1
-        exact inRange_false (by omega)) ps hps
+        subst x
+        exact disjoint his.1 (by omega)) ps hps
   simp [csiElem, h1, h2, hf, hcsi]
 
 /-- Invoking an element reads as that shift: the state after has the
@@ -1992,7 +2008,7 @@ theorem derStep_same (reg : Register) (T : StringType) (st : State) {x y : Elem}
     cases y with
     | controlSequence r' ps' is' f' =>
       simp only [Elem.Same, Elem.character, Character.function.injEq] at h
-      obtain ⟨rfl, rfl, rfl, _⟩ := h
+      obtain ⟨rfl, _, _, _⟩ := h
       simp only [derStep]
       cases controlSet reg T st r with
       | none => rfl
@@ -2050,6 +2066,19 @@ theorem teletex_shs_spellings :
   decide +kernel
 
 /-! ## Examples -/
+
+/-- ECMA-48 clause 9 gives the high-bit bytes the same meanings in a
+GeneralString control sequence. T.61's column restrictions still reject
+them in TeletexString. -/
+example :
+    let low := [0x1B, 0x22, 0x48, 0x9B, 0x30, 0x20, 0x4B]
+    let high := [0x1B, 0x22, 0x48, 0x9B, 0xB0, 0xA0, 0xCB]
+    IsBer held general low ∧ IsBer held general high ∧
+      SameString [Elem.controlSequence 107 [0x30] [0x20] 0x4B]
+        [Elem.controlSequence 107 [0xB0] [0xA0] 0xCB] ∧
+      ¬ IsBer held teletex [0x9B, 0xB0, 0xA0, 0xCB] ∧
+      ¬ IsBer held general [0x1B, 0x22, 0x48, 0x9B, 0x130, 0x20, 0x4B] := by
+  decide +kernel
 
 /-- SHS with another parameter value (1) is another character, and SHS with
 a leading zero is not Teletex coding (T.61 4.2.3.1 c), note). -/
