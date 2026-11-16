@@ -58,6 +58,7 @@ requirements currently stated here are indexed too; moving them is separate work
 | 9112 9.8 | Clients send a closure alert before closing; servers attempt a closure-alert exchange. | `TlsTraceOk` |
 | 9110 2.2 | Do not generate elements that violate their grammar or syntax reserved for another role. | `RequestSendOk`, `ResponseSendOk`, `KnownFieldsGrammar` |
 | 9110 2.3 | Parse and process element lengths at least as long as those generated for the same elements in other messages. | GAP: `Limits` bounds reception, but neither `RequestSendOk` nor `ResponseSendOk` relates generated lengths to those limits across messages. |
+| 9110 3.3 | Do not assume requests on one connection share a user agent unless the connection is secured and specific to that agent. | GAP: `ServerTraceOk` orders requests but carries no user agent identity or secured, agent-specific connection evidence. |
 | 9110 4.2.1, 4.2.2 | Do not generate or accept http or https targets with empty hosts. | `AbsUri.httpHostOk`, `RequestSendOk`, `ReconstructedTarget` |
 | 9110 4.2.4 | Do not generate userinfo in http or https request targets. | `RequestSendOk` |
 | 9110 5.3 | Do not repeat field lines unless the field permits list recombination, with the Set-Cookie exception. | `NoForbiddenRepeats` |
@@ -77,6 +78,7 @@ requirements currently stated here are indexed too; moving them is separate work
 | 9110 6.6.1 | Origins with clocks send Date in 2xx, 3xx and 4xx; origins without clocks do not send Date. | `ResponseSendOk` |
 | 9110 7.1 | Authority-form is restricted to CONNECT and asterisk-form to OPTIONS. | `Target.fitsMethod` |
 | 9110 7.2 | A user agent generates Host. | `RequestSendOk` |
+| 9110 7.4 | Unless the connection is from a trusted gateway, reject requests failing the target URI's scheme requirements, including https requests without a connection secured by a certificate valid for that origin. | GAP: `ReconstructedTarget` uses `TargetContext.secured` to choose a scheme but does not require origin-valid certificate evidence, check all scheme requirements, or mandate rejection; `ServerAllowed` has no such connection context. |
 | 9110 7.6.1 | Name connection-specific fields in Connection; never name end-to-end fields as connection options. | `ConnectionOptionsOk` |
 | 9110 7.8 | A 101 names offered protocols in Upgrade and orders switched layers from lower to higher. | `ResponseSendOk`, `ProtocolMatches` |
 | 9110 7.8 | A 426 names acceptable protocols in descending preference. | `ResponseSendOk` |
@@ -4084,5 +4086,166 @@ example : upgradeList upgradeRequiredResponse.headers [str "HTTP/3.0"] ∧
   · exact ⟨str "Upgrade", [str "Upgrade"], by decide,
       recipient_single (by decide) (token_of _ (by decide) (by decide)),
       str "Upgrade", by simp, by decide⟩
+
+private theorem example_host_ok (h : Bytes) (hh : hostValue h) :
+    HostOk http11 [⟨str "Host", h⟩] := by
+  refine ⟨fun _ => ?_, ?_, ?_⟩
+  · simp [countOf, valuesOf, ciEq, lowerBytes, str, chr, lowerByte]
+  · simp [countOf, valuesOf, ciEq, lowerBytes, str, chr, lowerByte]
+  case refine_3 =>
+    intro v hv
+    have heq : v = h := by simpa [valuesOf, ciEq, lowerBytes, str, chr, lowerByte] using hv
+    subst v
+    exact hh
+
+/-- RFC 9112 3.2.1: the Host line accompanying GET /where?q=now. -/
+example : HostOk http11 [⟨str "Host", str "www.example.org"⟩] ∧
+    RecvFieldLine strictChoices (str "Host: www.example.org")
+      ⟨str "Host", str "www.example.org"⟩ := by
+  constructor
+  · exact example_host_ok _
+      ⟨str "www.example.org", [], rfl, named_host _ (by decide), Or.inl rfl⟩
+  · apply plain_field ⟨str "Host", str "www.example.org"⟩
+    · exact token_of _ (by decide) (by decide)
+    · exact visible_value _ (by decide)
+    all_goals decide
+
+/-- RFC 9112 3.2.3: the Host line accompanying CONNECT www.example.com:80. -/
+example : HostOk http11 [⟨str "Host", str "www.example.com"⟩] ∧
+    RecvFieldLine strictChoices (str "Host: www.example.com")
+      ⟨str "Host", str "www.example.com"⟩ := by
+  constructor
+  · exact example_host_ok _
+      ⟨str "www.example.com", [], rfl, named_host _ (by decide), Or.inl rfl⟩
+  · apply plain_field ⟨str "Host", str "www.example.com"⟩
+    · exact token_of _ (by decide) (by decide)
+    · exact visible_value _ (by decide)
+    all_goals decide
+
+/-- RFC 9110 9.3.6: the explicit destination port and the unported Host. -/
+example :
+    let r : RequestLine :=
+      ⟨str "CONNECT", .authority (str "server.example.com") (str "80"), http11⟩
+    r.Valid ∧ connectPortValid (str "80") ∧
+      r.render ++ CRLF ++ str "Host: server.example.com" =
+        str "CONNECT server.example.com:80 HTTP/1.1\r\nHost: server.example.com" ∧
+      HostOk http11 [⟨str "Host", str "server.example.com"⟩] ∧
+      RecvFieldLine strictChoices (str "Host: server.example.com")
+        ⟨str "Host", str "server.example.com"⟩ := by
+  refine ⟨⟨token_of _ (by decide) (by decide),
+    ⟨named_host _ (by decide), star_oneOf _ _ (by decide)⟩,
+    ⟨by decide, by decide⟩, rfl⟩, by dsimp [connectPortValid]; decide, by decide,
+    example_host_ok _
+      ⟨str "server.example.com", [], rfl, named_host _ (by decide), Or.inl rfl⟩, ?_⟩
+  apply plain_field ⟨str "Host", str "server.example.com"⟩
+  · exact token_of _ (by decide) (by decide)
+  · exact visible_value _ (by decide)
+  all_goals decide
+
+/-- RFC 9110 9.3.6: the secured destination's explicit port and Host. -/
+example :
+    let r : RequestLine :=
+      ⟨str "CONNECT", .authority (str "server.example.com") (str "443"), http11⟩
+    r.Valid ∧ connectPortValid (str "443") ∧
+      r.render ++ CRLF ++ str "Host: server.example.com:443" =
+        str "CONNECT server.example.com:443 HTTP/1.1\r\nHost: server.example.com:443" ∧
+      HostOk http11 [⟨str "Host", str "server.example.com:443"⟩] ∧
+      RecvFieldLine strictChoices (str "Host: server.example.com:443")
+        ⟨str "Host", str "server.example.com:443"⟩ ∧
+      RecvFieldLine strictChoices (str "Proxy-Authorization: basic aGVsbG86d29ybGQ=")
+        ⟨str "Proxy-Authorization", str "basic aGVsbG86d29ybGQ="⟩ := by
+  refine ⟨⟨token_of _ (by decide) (by decide),
+    ⟨named_host _ (by decide), star_oneOf _ _ (by decide)⟩,
+    ⟨by decide, by decide⟩, rfl⟩, by dsimp [connectPortValid]; decide, by decide,
+    example_host_ok _ ⟨str "server.example.com", str ":443", rfl,
+      named_host _ (by decide), Or.inr ⟨str ":", str "443", rfl, rfl,
+        star_oneOf _ _ (by decide)⟩⟩, ?_, ?_⟩
+  · apply plain_field ⟨str "Host", str "server.example.com:443"⟩
+    · exact token_of _ (by decide) (by decide)
+    · exact visible_value _ (by decide)
+    all_goals decide
+  · apply plain_field ⟨str "Proxy-Authorization", str "basic aGVsbG86d29ybGQ="⟩
+    · exact token_of _ (by decide) (by decide)
+    · apply spaced_value <;> decide
+    all_goals decide
+
+private def hostRoutingRequest : Request :=
+  ⟨str "GET", .origin (str "/pub/WWW/") none, http11,
+    [⟨str "Host", str "www.example.org"⟩], [], [], [], some (str "www.example.org")⟩
+
+/-- RFC 9110 7.2: receive the example request with its routing Host. -/
+example : HostOk http11 hostRoutingRequest.headers ∧
+    RecvRequest bigLimits strictChoices
+      (str "GET /pub/WWW/ HTTP/1.1\r\nHost: www.example.org\r\n\r\n")
+      .open hostRoutingRequest []
+      (closeRequired strictChoices http11 hostRoutingRequest.headers) := by
+  have hh : HostOk http11 hostRoutingRequest.headers := example_host_ok _
+    ⟨str "www.example.org", [], rfl, named_host _ (by decide), Or.inl rfl⟩
+  refine ⟨hh, str "GET /pub/WWW/ HTTP/1.1", exampleLines hostRoutingRequest.headers, [],
+    ⟨str "GET", .origin (str "/pub/WWW/") none, http11⟩, .none, 0,
+    ?_, ?_, ⟨exampleLines hostRoutingRequest.headers,
+      exampleLines hostRoutingRequest.headers, ?_, ?_⟩, rfl, rfl, rfl, by decide,
+    by decide, by decide, hh, ?_, ?_, ?_, ReadBody.none, rfl, by decide, ?_, Iff.rfl⟩
+  · apply head_from_lines true (str "GET /pub/WWW/ HTTP/1.1")
+      (exampleLines hostRoutingRequest.headers) [] <;> decide
+  · refine ⟨⟨token_of _ (by decide) (by decide), ⟨?_, by simp⟩,
+      ⟨by decide, by decide⟩, by dsimp [Target.fitsMethod]; decide⟩,
+      Or.inl ⟨_, ⟨by decide, rfl⟩, rfl⟩⟩
+    exact ⟨3, by decide, plain_path [str "pub", str "WWW", []] (by decide)⟩
+  · apply plain_fields <;> try decide
+    intro f hf
+    have heq : f = ⟨str "Host", str "www.example.org"⟩ := by simpa [hostRoutingRequest] using hf
+    subst f
+    apply plain_field
+    · exact token_of _ (by decide) (by decide)
+    · exact visible_value _ (by decide)
+    all_goals decide
+  · dsimp [FieldLinesWithin]; decide
+  · intro h p hp; cases hp
+  · intro u hu; cases hu
+  · refine ⟨.absent, ?_, rfl⟩
+    show ContentLength strictChoices hostRoutingRequest.headers .absent
+    simp only [ContentLength, show combinedValue hostRoutingRequest.headers
+      (str "Content-Length") = none by decide]
+  · intro others h; cases h
+
+private def hostRoutingContext : ClientSendCtx :=
+  { peerIs11 := true
+    toProxy := false
+    targetUri := ⟨str "http", some ⟨none, str "www.example.org", none⟩,
+      str "/pub/WWW/", none⟩
+    serverWide := false
+    otherDefaultPort := fun _ => none
+    listBased := fun _ => false
+    trailerAllowed := fun _ => false
+    persistent := true
+    connectionSpecific := fun _ => false
+    endToEnd := fun _ => false
+    waitsFor100 := false }
+
+/-- RFC 9110 7.2: generate the example request for its stated target URI. -/
+example : RequestSendOk hostRoutingContext hostRoutingRequest
+    (str "GET /pub/WWW/ HTTP/1.1\r\nHost: www.example.org\r\n\r\n") := by
+  have hp : absolutePath (str "/pub/WWW/") :=
+    ⟨3, by decide, plain_path [str "pub", str "WWW", []] (by decide)⟩
+  have hh : hostValue (str "www.example.org") :=
+    ⟨str "www.example.org", [], rfl, named_host _ (by decide), Or.inl rfl⟩
+  refine ⟨[str "Host: www.example.org"], [], by decide,
+    ⟨token_of _ (by decide) (by decide), ⟨hp, by simp⟩,
+      ⟨by decide, by decide⟩, by change str "GET" ≠ str "CONNECT"; decide⟩,
+    Or.inl rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · exact ⟨⟨str "h", str "ttp", rfl, ⟨chr 'h', rfl, by decide⟩,
+      star_oneOf _ _ (by decide)⟩,
+      ⟨example_authority, ⟨3, plain_path [str "pub", str "WWW", []] (by decide)⟩⟩,
+      by intro q h; cases h⟩
+  · exact fun _ => ⟨_, rfl, by decide⟩
+  · exact Each2.cons ⟨[bSP], [], by decide, token_of _ (by decide) (by decide),
+      star_oneOf _ _ (by decide), visible_value _ (by decide), ⟨0, rfl⟩⟩ Each2.nil
+  · simpa [KnownFieldsGrammar, hostRoutingRequest, countOf, valuesOf,
+      ciEq, lowerBytes, str, chr, lowerByte] using hh
+  · simp [hostRoutingRequest, hostRoutingContext, NoForbiddenRepeats, valuesOf,
+      countOf, combinedValue, SendBody, ConnectionOptionsOk, connectionSpecificKnown,
+      endToEndKnown, hasExpect100, hasConnectionOption, ciEq, lowerBytes, str, chr,
+      lowerByte, AbsUri.hostInfo, Authority.withoutUserinfo, Authority.render]
 
 end Http1Spec
