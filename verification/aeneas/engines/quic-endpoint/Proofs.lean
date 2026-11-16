@@ -27,10 +27,10 @@ namespace QuicEndpointProofs
 statement uses the translated operation, including parsing and table updates. -/
 def ReceiveRefinement {B A H R T O : Type}
     (buffer : core.convert.AsRef B (Slice U8))
-    (aead : fictionet_crypto.aead.Aead A)
-    (hash : fictionet_crypto.hash.Hash H O)
-    (random : fictionet_crypto.random.Random R)
-    (timers : fictionet_core.timers.Timers T Usize)
+    (aead : fictionet_engines.fictionet_crypto.aead.Aead A)
+    (hash : fictionet_engines.fictionet_crypto.hash.Hash H O)
+    (random : fictionet_engines.fictionet_crypto.random.Random R)
+    (timers : fictionet_engines.fictionet_core.timers.Timers T Usize)
     (abstractEndpoint : Endpoint B A H R T O → QuicEndpointSpec.State)
     (abstractPacket : Datagram B → QuicEndpointSpec.Packet)
     (crypto : QuicEndpointSpec.Crypto) : Prop :=
