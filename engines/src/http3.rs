@@ -292,25 +292,26 @@ fn field_valid(
         if state.regular || trailers {
             return Err(code::MESSAGE_ERROR);
         }
-        let bit = match name {
-            b":method" if !response => {
-                if !token_valid(&field.value, false) {
-                    return Err(code::MESSAGE_ERROR);
-                }
-                state.connect = field.value == b"CONNECT";
-                1
+        let bit = if name == b":method" && !response {
+            if !token_valid(&field.value, false) {
+                return Err(code::MESSAGE_ERROR);
             }
-            b":scheme" if !response => 2,
-            b":path" if !response => 4,
-            b":authority" if !response => 8,
-            b":status" if response => {
-                let status = decimal(&field.value)?;
-                if field.value.len() != 3 || !(200..=599).contains(&status) {
-                    return Err(code::MESSAGE_ERROR);
-                }
-                16
+            state.connect = field.value == b"CONNECT";
+            1
+        } else if name == b":scheme" && !response {
+            2
+        } else if name == b":path" && !response {
+            4
+        } else if name == b":authority" && !response {
+            8
+        } else if name == b":status" && response {
+            let status = decimal(&field.value)?;
+            if field.value.len() != 3 || !(200..=599).contains(&status) {
+                return Err(code::MESSAGE_ERROR);
             }
-            _ => return Err(code::MESSAGE_ERROR),
+            16
+        } else {
+            return Err(code::MESSAGE_ERROR);
         };
         if state.pseudo & bit != 0 || field.value.is_empty() {
             return Err(code::MESSAGE_ERROR);
@@ -318,10 +319,12 @@ fn field_valid(
         state.pseudo |= bit;
     } else {
         state.regular = true;
-        if matches!(
-            name,
-            b"connection" | b"proxy-connection" | b"keep-alive" | b"transfer-encoding" | b"upgrade"
-        ) || (name == b"te" && !field.value.eq_ignore_ascii_case(b"trailers"))
+        if name == b"connection"
+            || name == b"proxy-connection"
+            || name == b"keep-alive"
+            || name == b"transfer-encoding"
+            || name == b"upgrade"
+            || (name == b"te" && !field.value.eq_ignore_ascii_case(b"trailers"))
         {
             return Err(code::MESSAGE_ERROR);
         }
