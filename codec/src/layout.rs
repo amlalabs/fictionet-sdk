@@ -11,7 +11,8 @@ pub use fictionet_core::{Piece, SM, Source, Time};
 use crate::emit::{Emit, PutArray, PutBytes, PutUint};
 use crate::error::Flaw;
 use crate::parse::{
-    Bytewise, Endian, Fed, Parse, ReadArray, Seq, Span, Uint, UintError, pull, rest,
+    Bytewise, Endian, Fed, Number, Parse, ReadArray, Seq, Span, Uint, UintError, count_of, narrow,
+    pull, rest,
 };
 
 impl From<UintError> for Flaw {
@@ -198,7 +199,7 @@ pub struct Counted<P> {
 
 impl<P: Parse<Error: Into<Flaw>> + Bytewise> Counted<P>
 where
-    P::Out: Copy + Into<u64>,
+    P::Out: Number,
 {
     fn settle(&mut self) {
         if self.given {
@@ -208,12 +209,12 @@ where
             match self.length.next() {
                 Some(found) => match found {
                     Ok(fed) => match fed {
-                        Fed::Last(length) => match usize::try_from(length.into()) {
-                            Ok(count) => {
+                        Fed::Last(length) => match count_of(length.wide()) {
+                            Some(count) => {
                                 self.count = count;
                                 self.left = Some(count);
                             }
-                            Err(_) => {
+                            None => {
                                 self.out = Some(Err(Flaw::Long));
                                 self.given = true;
                             }
@@ -228,7 +229,7 @@ where
                 None => {}
             }
         }
-        if !self.given && self.left == Some(0) {
+        if !self.given && matches!(self.left, Some(0)) {
             self.out = Some(match self.head.checked_add(self.count) {
                 Some(end) => Ok(Fed::Last(Span {
                     start: self.head,
@@ -243,10 +244,10 @@ where
 
 impl<P: Parse<Error: Into<Flaw>> + Bytewise> Bytewise for Counted<P>
 where
-    P::Out: Copy + Into<u64>,
+    P::Out: Number,
 {
     fn full(&self) -> bool {
-        self.given || self.left == Some(0) || (self.left.is_none() && self.length.full())
+        self.given || matches!(self.left, Some(0)) || (self.left.is_none() && self.length.full())
     }
 
     fn byte(&mut self, byte: u8) {
@@ -278,7 +279,7 @@ where
 
 impl<P: Parse<Error: Into<Flaw>> + Bytewise> SM<u8> for Counted<P>
 where
-    P::Out: Copy + Into<u64>,
+    P::Out: Number,
 {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         pull(self, now, inputs)
@@ -286,7 +287,7 @@ where
 }
 impl<P: Parse<Error: Into<Flaw>> + Bytewise> Source<Result<Fed<Span>, Flaw>> for Counted<P>
 where
-    P::Out: Copy + Into<u64>,
+    P::Out: Number,
 {
     fn next(&mut self) -> Option<Result<Fed<Span>, Flaw>> {
         self.settle();
@@ -295,7 +296,7 @@ where
 }
 impl<P: Parse<Error: Into<Flaw>> + Bytewise> Parse for Counted<P>
 where
-    P::Out: Copy + Into<u64>,
+    P::Out: Number,
 {
     type Out = Span;
     type Error = Flaw;
@@ -329,7 +330,7 @@ where
 
 impl<'a, P: Layout<'a, Error = Flaw>> Layout<'a> for Prefixed<P>
 where
-    P::Value: Into<u64> + TryFrom<u64>,
+    P::Value: Number,
 {
     type Value = Span;
     type Error = Flaw;
@@ -349,13 +350,18 @@ where
     }
 
     fn emitter(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter, Flaw> {
-        let payload = value.of(bytes).ok_or(Flaw::Span)?;
-        let length = u64::try_from(payload.len()).map_err(|_| Flaw::Size)?;
-        let length = P::Value::try_from(length).map_err(|_| Flaw::Size)?;
-        Ok(Seq::new(
-            P::emitter(&length, bytes)?,
-            PutBytes::new(payload),
-        ))
+        let payload = match value.of(bytes) {
+            Some(payload) => payload,
+            None => return Err(Flaw::Span),
+        };
+        let length = match narrow::<P::Value>(payload.len() as u64) {
+            Some(length) => length,
+            None => return Err(Flaw::Size),
+        };
+        match P::emitter(&length, bytes) {
+            Ok(head) => Ok(Seq::new(head, PutBytes::new(payload))),
+            Err(failure) => Err(failure),
+        }
     }
 
     fn size(value: &Span) -> usize {
@@ -1321,12 +1327,10 @@ impl<F: Fields> Record<F> {
 
     /// Whether a length covers the field being read.
     fn covered(&self) -> bool {
-        match u32::try_from(self.at) {
-            Ok(at) => match F::COVERED.checked_shr(at) {
-                Some(bits) => bits & 1 != 0,
-                None => false,
-            },
-            Err(_) => false,
+        if self.at < 64 {
+            F::COVERED >> self.at & 1 != 0
+        } else {
+            false
         }
     }
 
@@ -1495,28 +1499,23 @@ pub fn choice_show<T: Layout<'static, Value: Into<u128>>, W: Layout<'static>, V:
 /// them. `layout!` uses it.
 #[doc(hidden)]
 pub const fn bits_of(number: u64, below: u32, width: u32) -> u64 {
-    let field = match number.checked_shr(below) {
-        Some(field) => field,
-        None => 0,
-    };
+    let field = if below < 64 { number >> below } else { 0 };
     field & most_in(width)
 }
 
 /// `field` with `below` bits under it. `layout!` uses it.
 #[doc(hidden)]
 pub const fn bits_at(field: u64, below: u32) -> u64 {
-    match field.checked_shl(below) {
-        Some(placed) => placed,
-        None => 0,
-    }
+    if below < 64 { field << below } else { 0 }
 }
 
 /// The largest number `width` bits hold. `layout!` uses it.
 #[doc(hidden)]
 pub const fn most_in(width: u32) -> u64 {
-    match 1u64.checked_shl(width) {
-        Some(above) => above.wrapping_sub(1),
-        None => u64::MAX,
+    if width < 64 {
+        (1u64 << width).wrapping_sub(1)
+    } else {
+        u64::MAX
     }
 }
 
@@ -1867,10 +1866,12 @@ macro_rules! layout {
     // A counted list is told its count, from the field that holds it.
     (@count none $this:ident $path:tt) => {};
     (@count [$count:ident] $this:ident $path:tt) => {
-        $crate::layout!(@part $this $path).set_count(match usize::try_from($this.seen.$count) {
-            Ok(count) => count,
-            Err(_) => return Err(Flaw::Long.into()),
-        });
+        $crate::layout!(@part $this $path).set_count(
+            match $crate::parse::count_of($crate::parse::Number::wide($this.seen.$count)) {
+                Some(count) => count,
+                None => return Err(Flaw::Long.into()),
+            },
+        );
     };
 
     (@boundary plain $this:ident) => { false };
@@ -1923,9 +1924,9 @@ macro_rules! layout {
     (@role plain $this:ident $field:ident) => {};
     (@role inside $this:ident $field:ident) => {};
     (@role opens $this:ident $field:ident) => {
-        $this.left = match usize::try_from($this.seen.$field) {
-            Ok(left) => left,
-            Err(_) => return Err(Flaw::Long.into()),
+        $this.left = match $crate::parse::count_of($crate::parse::Number::wide($this.seen.$field)) {
+            Some(left) => left,
+            None => return Err(Flaw::Long.into()),
         };
     };
     (@role closes $this:ident $field:ident) => {
@@ -1936,18 +1937,22 @@ macro_rules! layout {
 
     // Writing: each length is the size of the fields it covers.
     (@length opens $values:ident $field:ident $path:tt $name:ident) => {
-        $crate::layout!(@in $values $path) = match <<$name as $crate::layout::Writes>::Wires as $crate::layout::Wires>::length(
+        $crate::layout!(@in $values $path) = match $crate::parse::narrow(<<$name as $crate::layout::Writes>::Wires as $crate::layout::Wires>::length(
             &$values, At::$field as usize, <$name as $crate::layout::Fields>::COVERED,
-        ).try_into() {
-            Ok(length) => length,
-            Err(_) => return Err(Flaw::Size.into()),
+        ) as u64) {
+            Some(length) => length,
+            None => return Err(Flaw::Size.into()),
         };
     };
     (@length $other:ident $values:ident $field:ident $path:tt $name:ident) => {};
 
     (@agree none $field:ident) => {};
     (@agree [$count:ident] $field:ident) => {
-        if usize::try_from($count).ok() != Some($field.count) {
+        let agreed = match $crate::parse::count_of($crate::parse::Number::wide($count)) {
+            Some(count) => count == $field.count,
+            None => false,
+        };
+        if !agreed {
             return Err(Flaw::Size.into());
         }
     };
@@ -2217,7 +2222,7 @@ macro_rules! layout {
                 }
 
                 fn settle_tag(&mut self, ending: bool) -> Result<(), $error> {
-                    if self.at == Some(At::Tag) {
+                    if matches!(self.at, Some(At::Tag)) {
                         match $crate::layout::take::<$tag>(&mut self.head, ending, false, true) {
                             Ok(Some(tag)) => self.at = Some(self.place(tag)?),
                             Ok(None) => {}
@@ -2261,7 +2266,7 @@ macro_rules! layout {
                     Ok(())
                 }
                 fn advance_byte(&mut self, byte: u8) -> Result<(), $error> {
-                    if self.at == Some(At::Tag) {
+                    if matches!(self.at, Some(At::Tag)) {
                         self.head.byte(byte);
                         self.base = self.base.checked_add(1).ok_or(Flaw::Long)?;
                     } else {
