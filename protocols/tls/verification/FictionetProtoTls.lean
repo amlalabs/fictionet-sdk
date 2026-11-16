@@ -64,14 +64,6 @@ axiom Usize.Insts.CoreConvertTryFromU32TryFromIntError.try_from
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
 
-/-- [core::ops::bit::{impl core::ops::bit::BitAnd<u8, u8> for &'_0 u8}::bitand]:
-    Source: '/rustc/library/core/src/internal_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/ops/bit.rs'
-    Name pattern: [core::ops::bit::{core::ops::bit::BitAnd<&'0 u8, u8, u8>}::bitand]
-    Visibility: public -/
-@[rust_fun "core::ops::bit::{core::ops::bit::BitAnd<&'0 u8, u8, u8>}::bitand"]
-axiom Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand
-  : Std.U8 → Std.U8 → Result Std.U8
-
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
@@ -37600,9 +37592,7 @@ def
       ok (core.result.Result.Ok (tls.StatusRequest.CODEC.Emitter.Ocsp s))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | tls.StatusRequest.Other tag value1 =>
-    let i ←
-      Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag
-        tls.StatusRequest.CODEC.FLAG
+    let i ← lift (tag &&& tls.StatusRequest.CODEC.FLAG)
     if i != 0#u8
     then
       let e ←
@@ -40274,9 +40264,7 @@ def
         s))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | tls.CertificateStatus.Other tag value1 =>
-    let i ←
-      Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag
-        tls.CertificateStatus.CODEC.FLAG
+    let i ← lift (tag &&& tls.CertificateStatus.CODEC.FLAG)
     if i != 0#u8
     then
       let e ←
