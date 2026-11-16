@@ -27,6 +27,7 @@ namespace fictionet_core
 @[discriminant isize]
 inductive net.Fate where
 | Drop : net.Reason → net.Fate
-| Keep : Std.Usize → Std.U128 → Option Std.U64 → net.Fate
+| Due : Std.Usize → Std.U128 → net.Fate
+| Held : Std.Usize → Std.U128 → Std.Usize → net.Fate
 
 end fictionet_core

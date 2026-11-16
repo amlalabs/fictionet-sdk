@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.table_Table
+public import FictionetCore.Groups.net_setup_Rule
 public import FictionetCore.Groups.net_setup_sooner
-public import FictionetCore.Groups.table_Table_fold_loop_body
+public import FictionetCore.Groups.table_fold_in_loop_body
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,15 +25,12 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config<PORTS, ROUTES, WINDOWS>}::edge]:
+/-- [fictionet_core::net::setup::{fictionet_core::net::setup::Config}::edge]:
     Source: 'core/src/net/setup.rs' -/
 def net.setup.Config.edge
-  {PORTS : Std.Usize} {ROUTES : Std.Usize} {WINDOWS : Std.Usize}
-  (self : net.setup.Config PORTS ROUTES WINDOWS) (now : Time) :
-  Result (Option Time)
-  := do
-  table.Table.fold
-    net.setup.Edge.Insts.Fictionet_coreTableFoldWindowTupleOptionTime
-    self.windows { now } none
+  (self : net.setup.Config) (now : Time) : Result (Option Time) := do
+  let s := alloc.vec.Vec.deref self.rules
+  table.fold_in net.setup.Edge.Insts.Fictionet_coreTableFoldRuleTupleOptionTime
+    s { now } none
 
 end fictionet_core

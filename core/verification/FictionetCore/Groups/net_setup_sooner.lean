@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.net_setup_Condition
+public import FictionetCore.Groups.net_setup_Rule
 public import FictionetCore.Groups.table_Fold
 public import FictionetCore.Groups.net_setup_Edge
 @[expose] public section
@@ -51,21 +52,21 @@ def net.setup.after
                  then net.setup.sooner found stop
                  else ok found
 
-/-- [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Window, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::setup::Edge}::row]:
+/-- [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Rule, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::setup::Edge}::row]:
     Source: 'core/src/net/setup.rs' -/
-def net.setup.Edge.Insts.Fictionet_coreTableFoldWindowTupleOptionTime.row
-  (self : net.setup.Edge) (best : Option Time) (window : net.setup.Window)
+def net.setup.Edge.Insts.Fictionet_coreTableFoldRuleTupleOptionTime.row
+  (self : net.setup.Edge) (best : Option Time) (rule : net.setup.Rule)
   (_ : Unit) :
   Result (Option Time)
   := do
-  net.setup.after window self.now best
+  net.setup.after rule.window self.now best
 
-/-- Trait implementation: [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Window, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::setup::Edge}]
+/-- Trait implementation: [fictionet_core::net::setup::{impl fictionet_core::table::Fold<fictionet_core::net::setup::Rule, (), core::option::Option<fictionet_core::Time>> for fictionet_core::net::setup::Edge}]
     Source: 'core/src/net/setup.rs' -/
 @[reducible]
-def net.setup.Edge.Insts.Fictionet_coreTableFoldWindowTupleOptionTime :
-  table.Fold net.setup.Edge net.setup.Window Unit (Option Time) := {
-  row := net.setup.Edge.Insts.Fictionet_coreTableFoldWindowTupleOptionTime.row
+def net.setup.Edge.Insts.Fictionet_coreTableFoldRuleTupleOptionTime :
+  table.Fold net.setup.Edge net.setup.Rule Unit (Option Time) := {
+  row := net.setup.Edge.Insts.Fictionet_coreTableFoldRuleTupleOptionTime.row
 }
 
 end fictionet_core
