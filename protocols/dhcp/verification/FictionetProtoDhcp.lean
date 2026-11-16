@@ -379,54 +379,44 @@ def dhcp.MAGIC : Array Std.U8 4#usize :=
 @[global_simps, irreducible] def dhcp.opt.END : Std.U8 := 255#u8
 
 /-- [fictionet_proto_dhcp::dhcp::OptionFragment]
-    Source: 'codec/src/layout.rs', lines 1130:8-1132:9; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 structure dhcp.OptionFragment where
   code : Std.U8
   value : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1144:12-1144:35; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[discriminant isize]
 inductive dhcp.OptionFragment.CODEC.At where
 | code : dhcp.OptionFragment.CODEC.At
 | value : dhcp.OptionFragment.CODEC.At
 
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1151:12-1151:74; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
 structure dhcp.OptionFragment.CODEC.Seen where
   code : Std.U8
   value : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1155:12-1155:76; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-structure dhcp.OptionFragment.CODEC.Parts where
-  code : fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U8 1#usize
-  value : fictionet_codec.layout.Counted (fictionet_codec.parse.Uint
-    fictionet_codec.parse.Be Std.U8 1#usize)
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 1161:12-1169:13; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
-structure dhcp.OptionFragment.CODEC.Parser where
-  «at» : Std.Usize
-  used : Std.Usize
-  base : Std.Usize
-  left : Std.Usize
-  seen : dhcp.OptionFragment.CODEC.Seen
-  parts : dhcp.OptionFragment.CODEC.Parts
-  out : Option (core.result.Result (fictionet_codec.parse.Fed
-    dhcp.OptionFragment) fictionet_codec.error.Flaw)
+@[reducible]
+def dhcp.OptionFragment.CODEC.Parts :=
+  ((fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U8 1#usize) ×
+  ((fictionet_codec.layout.Counted (fictionet_codec.parse.Uint
+  fictionet_codec.parse.Be Std.U8 1#usize)) × Unit))
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::OptionFragment}::clone]:
-    Source: 'codec/src/layout.rs', lines 1129:17-1129:22; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 def dhcp.OptionFragment.Insts.CoreCloneClone.clone
   (self : dhcp.OptionFragment) : Result dhcp.OptionFragment := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::OptionFragment}]
-    Source: 'codec/src/layout.rs', lines 1129:17-1129:22; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[reducible]
 def dhcp.OptionFragment.Insts.CoreCloneClone : core.clone.Clone
   dhcp.OptionFragment := {
@@ -434,7 +424,7 @@ def dhcp.OptionFragment.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::OptionFragment}]
-    Source: 'codec/src/layout.rs', lines 1129:24-1129:28; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[reducible]
 def dhcp.OptionFragment.Insts.CoreMarkerCopy : core.marker.Copy
   dhcp.OptionFragment := {
@@ -442,7 +432,7 @@ def dhcp.OptionFragment.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::fmt::Debug for fictionet_proto_dhcp::dhcp::OptionFragment}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1129:30-1129:35; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 def dhcp.OptionFragment.Insts.CoreFmtDebug.fmt
   (self : dhcp.OptionFragment) (f : core.fmt.Formatter) :
@@ -456,7 +446,7 @@ def dhcp.OptionFragment.Insts.CoreFmtDebug.fmt
     (toStr "code") dyn (toStr "value") dyn1
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::fmt::Debug for fictionet_proto_dhcp::dhcp::OptionFragment}]
-    Source: 'codec/src/layout.rs', lines 1129:30-1129:35; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[reducible]
 def dhcp.OptionFragment.Insts.CoreFmtDebug : core.fmt.Debug dhcp.OptionFragment
   := {
@@ -464,14 +454,14 @@ def dhcp.OptionFragment.Insts.CoreFmtDebug : core.fmt.Debug dhcp.OptionFragment
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::OptionFragment}]
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[reducible]
 def dhcp.OptionFragment.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dhcp.OptionFragment := {
 }
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::OptionFragment> for fictionet_proto_dhcp::dhcp::OptionFragment}::eq]:
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 def dhcp.OptionFragment.Insts.CoreCmpPartialEqOptionFragment.eq
   (self : dhcp.OptionFragment) (other : dhcp.OptionFragment) :
@@ -484,7 +474,7 @@ def dhcp.OptionFragment.Insts.CoreCmpPartialEqOptionFragment.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::OptionFragment> for fictionet_proto_dhcp::dhcp::OptionFragment}]
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[reducible]
 impl_def dhcp.OptionFragment.Insts.CoreCmpPartialEqOptionFragment :
   core.cmp.PartialEq dhcp.OptionFragment dhcp.OptionFragment := {
@@ -494,14 +484,14 @@ impl_def dhcp.OptionFragment.Insts.CoreCmpPartialEqOptionFragment :
 }
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::OptionFragment}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1129:48-1129:50; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 def dhcp.OptionFragment.Insts.CoreCmpEq.assert_fields_are_eq
   (self : dhcp.OptionFragment) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::OptionFragment}]
-    Source: 'codec/src/layout.rs', lines 1129:48-1129:50; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[reducible]
 def dhcp.OptionFragment.Insts.CoreCmpEq : core.cmp.Eq dhcp.OptionFragment := {
   partialEqInst := dhcp.OptionFragment.Insts.CoreCmpPartialEqOptionFragment
@@ -510,7 +500,7 @@ def dhcp.OptionFragment.Insts.CoreCmpEq : core.cmp.Eq dhcp.OptionFragment := {
 }
 
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1150:21-1150:26; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 def dhcp.OptionFragment.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : dhcp.OptionFragment.CODEC.Seen) :
@@ -519,7 +509,7 @@ def dhcp.OptionFragment.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1150:21-1150:26; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[reducible]
 def dhcp.OptionFragment.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   dhcp.OptionFragment.CODEC.Seen := {
@@ -527,628 +517,207 @@ def dhcp.OptionFragment.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1150:28-1150:32; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[reducible]
 def dhcp.OptionFragment.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   dhcp.OptionFragment.CODEC.Seen := {
   cloneInst := dhcp.OptionFragment.CODEC.Seen.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::DONE]
-    Source: 'codec/src/layout.rs', lines 1147:12-1147:65; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts}::reset]:
+    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+def dhcp.OptionFragment.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+  (self : dhcp.OptionFragment.CODEC.Parts) :
+  Result dhcp.OptionFragment.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+      core.convert.FromU128U8)))
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
+      (core.convert.IntoFrom core.convert.FromU64U8))
+      (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
+      (core.convert.IntoFrom core.convert.FromU64U8))
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
+  ok p
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts}::run_at]:
+    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+def dhcp.OptionFragment.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  (self : dhcp.OptionFragment.CODEC.Parts) («at» : Std.Usize)
+  (bytes : Slice Std.U8) (used : Std.Usize) (limit : Std.Usize) :
+  Result (Std.Usize × dhcp.OptionFragment.CODEC.Parts)
+  := do
+  let (i, p) ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+      core.convert.FromU128U8)))
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
+      (core.convert.IntoFrom core.convert.FromU64U8))
+      (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
+      (core.convert.IntoFrom core.convert.FromU64U8))
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
+      used limit
+  ok (i, p)
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts}::byte_at]:
+    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+def dhcp.OptionFragment.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  (self : dhcp.OptionFragment.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8)
+  :
+  Result dhcp.OptionFragment.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+      core.convert.FromU128U8)))
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
+      (core.convert.IntoFrom core.convert.FromU64U8))
+      (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
+      (core.convert.IntoFrom core.convert.FromU64U8))
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
+  ok p
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts}::full_at]:
+    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+def dhcp.OptionFragment.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  (self : dhcp.OptionFragment.CODEC.Parts) («at» : Std.Usize) :
+  Result Bool
+  := do
+  fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+    core.convert.FromU128U8)))
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+    (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+    core.convert.FromU128U8))) (core.convert.IntoFrom
+    fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
+    (core.convert.IntoFrom core.convert.FromU64U8))
+    (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
+    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
+    core.convert.FromU128U8))) (core.convert.IntoFrom
+    fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
+    (core.convert.IntoFrom core.convert.FromU64U8))
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts}]
+    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+@[reducible]
+def dhcp.OptionFragment.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
+  fictionet_codec.layout.Parts dhcp.OptionFragment.CODEC.Parts := {
+  full_at :=
+    dhcp.OptionFragment.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  byte_at :=
+    dhcp.OptionFragment.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  run_at :=
+    dhcp.OptionFragment.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  reset :=
+    dhcp.OptionFragment.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts> for fictionet_proto_dhcp::dhcp::OptionFragment}::NOTHING]
+    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
 @[global_simps, irreducible]
-def dhcp.OptionFragment.CODEC.DONE : Result Std.Usize := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  let i1 ← lift (IScalar.hcast .Usize 1#isize)
-  let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
-  ok (Slice.len s)
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 1253:16-1259:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
-    Visibility: public -/
-def dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-  (self : dhcp.OptionFragment.CODEC.Parser) : Result Bool := do
-  let i ← dhcp.OptionFragment.CODEC.DONE
-  if self.at >= i
-  then ok true
-  else
-    let b := core.option.Option.is_some self.out
-    if b
-    then ok true
-    else
-      let i1 ← lift (IScalar.hcast .Usize 0#isize)
-      if self.at = i1
-      then
-        fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
-          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.parts.code
-      else
-        let i2 ← lift (IScalar.hcast .Usize 1#isize)
-        if self.at = i2
-        then
-          fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise.full
-            (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-            1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-            U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-            (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-            core.convert.FromU128U8))) (core.convert.IntoFrom
-            fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
-            (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise
-            1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-            U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-            (core.convert.IntoFrom core.convert.FromU64U8) self.parts.value
-        else ok false
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1178:16-1197:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-def dhcp.OptionFragment.CODEC.Parser.settle_field
-  (self : dhcp.OptionFragment.CODEC.Parser) (ending : Bool) :
-  Result ((core.result.Result Bool fictionet_codec.error.Flaw) ×
-    dhcp.OptionFragment.CODEC.Parser)
-  := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  if self.at = i
-  then
-    let (r, u) ←
-      fictionet_codec.layout.take
-        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-        self.parts.code ending false ((self.used = 0#usize) && (self.at =
-        0#usize))
-    match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none =>
-        ok (core.result.Result.Ok false,
-          { self with parts := { self.parts with code := u } })
-      | some found =>
-        let r1 ←
-          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
-            found self.base
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let (u1, b) ←
-            if 1#u8 <= val
-            then
-              do
-              let b1 ← if val <= 254#u8
-                         then ok true
-                         else ok false
-              ok (u, b1)
-            else ok (u, false)
-          if b
-          then
-            let i1 ← lift (core.num.Usize.saturating_add self.at 1#usize)
-            ok (core.result.Result.Ok true,
-              {
-                self
-                  with
-                  «at» := i1,
-                  base := self.used,
-                  seen := { self.seen with code := val },
-                  parts := { self.parts with code := u1 }
-              })
-          else
-            ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag,
-              {
-                self
-                  with
-                  seen := { self.seen with code := val },
-                  parts := { self.parts with code := u1 }
-              })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Bool (core.convert.FromSame fictionet_codec.error.Flaw) residual
-          ok (r2, { self with parts := { self.parts with code := u } })
-    | core.result.Result.Err s =>
-      match s with
-      | fictionet_codec.layout.Stop.Part failure =>
-        let f ← lift (core.convert.FromSame.from failure)
-        ok (core.result.Result.Err f,
-          { self with parts := { self.parts with code := u } })
-      | fictionet_codec.layout.Stop.Flaw flaw =>
-        let f ← lift (core.convert.FromSame.from flaw)
-        ok (core.result.Result.Err f,
-          { self with parts := { self.parts with code := u } })
-  else
-    let i1 ← lift (IScalar.hcast .Usize 1#isize)
-    if self.at = i1
-    then
-      let (r, c) ←
-        fictionet_codec.layout.take
-          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
-          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-          (core.convert.IntoFrom core.convert.FromU64U8)
-          U8.Insts.CoreConvertTryFromU64TryFromIntError) self.parts.value
-          ending false ((self.used = 0#usize) && (self.at = 0#usize))
-      match r with
-      | core.result.Result.Ok o =>
-        match o with
-        | none =>
-          ok (core.result.Result.Ok false,
-            { self with parts := { self.parts with value := c } })
-        | some found =>
-          let r1 ←
-            fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-              (core.convert.IntoFrom core.convert.FromU64U8)
-              U8.Insts.CoreConvertTryFromU64TryFromIntError found self.base
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let i2 ← lift (core.num.Usize.saturating_add self.at 1#usize)
-            ok (core.result.Result.Ok true,
-              {
-                self
-                  with
-                  «at» := i2,
-                  base := self.used,
-                  seen := { self.seen with value := val },
-                  parts := { self.parts with value := c }
-              })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Bool (core.convert.FromSame fictionet_codec.error.Flaw)
-                residual
-            ok (r2, { self with parts := { self.parts with value := c } })
-      | core.result.Result.Err s =>
-        match s with
-        | fictionet_codec.layout.Stop.Part failure =>
-          let f ← lift (core.convert.FromSame.from failure)
-          ok (core.result.Result.Err f,
-            { self with parts := { self.parts with value := c } })
-        | fictionet_codec.layout.Stop.Flaw flaw =>
-          let f ← lift (core.convert.FromSame.from flaw)
-          ok (core.result.Result.Err f,
-            { self with parts := { self.parts with value := c } })
-    else ok (core.result.Result.Ok false, self)
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::value]:
-    Source: 'codec/src/layout.rs', lines 1172:16-1175:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-def dhcp.OptionFragment.CODEC.Parser.value
-  (self : dhcp.OptionFragment.CODEC.Parser) :
-  Result (dhcp.OptionFragment × dhcp.OptionFragment.CODEC.Parser)
-  := do
-  let i ← dhcp.OptionFragment.CODEC.DONE
-  ok ({ code := self.seen.code, value := self.seen.value },
-    { self with «at» := i })
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::settle]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-@[rust_loop]
-def dhcp.OptionFragment.CODEC.Parser.settle_loop
-  (i : Std.Usize) (self : dhcp.OptionFragment.CODEC.Parser) (ending : Bool)
-  (advancing : Bool)
-  (result : core.result.Result Unit fictionet_codec.error.Flaw) :
-  Result (Std.Usize × Std.Usize × Std.Usize × Std.Usize ×
-    dhcp.OptionFragment.CODEC.Seen × dhcp.OptionFragment.CODEC.Parts ×
-    (Option (core.result.Result (fictionet_codec.parse.Fed dhcp.OptionFragment)
-    fictionet_codec.error.Flaw)) × (core.result.Result Unit
-    fictionet_codec.error.Flaw))
-  := do
-  if self.at < i
-  then
-    if advancing
-    then
-      let b ← core.result.Result.is_ok result
-      if b
-      then
-        let (r, self1) ←
-          dhcp.OptionFragment.CODEC.Parser.settle_field self ending
-        match r with
-        | core.result.Result.Ok moved =>
-          dhcp.OptionFragment.CODEC.Parser.settle_loop i self1 ending moved
-            result
-        | core.result.Result.Err error =>
-          dhcp.OptionFragment.CODEC.Parser.settle_loop i self1 ending advancing
-            (core.result.Result.Err error)
-      else
-        ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-          self.out, result)
-    else
-      ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-        self.out, result)
-  else
-    ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-      self.out, result)
-partial_fixpoint
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::settle]:
-    Source: 'codec/src/layout.rs', lines 1199:16-1214:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-def dhcp.OptionFragment.CODEC.Parser.settle
-  (self : dhcp.OptionFragment.CODEC.Parser) (ending : Bool) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    dhcp.OptionFragment.CODEC.Parser)
-  := do
-  let i ← dhcp.OptionFragment.CODEC.DONE
-  if self.at >= i
-  then ok (core.result.Result.Ok (), self)
-  else
-    let (i1, i2, i3, i4, s, p, o, result) ←
-      dhcp.OptionFragment.CODEC.Parser.settle_loop i self ending true
-        (core.result.Result.Ok ())
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch result
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      if i1 = i
-      then
-        let (of, self1) ←
-          dhcp.OptionFragment.CODEC.Parser.value
-            {
-              «at» := i1,
-              used := i2,
-              base := i3,
-              left := i4,
-              seen := s,
-              parts := p,
-              out := o
-            }
-        ok (core.result.Result.Ok (),
-          {
-            self1
-              with
-              out :=
-                (some
-                  (core.result.Result.Ok
-                  (fictionet_codec.parse.Fed.Last
-                  of)))
-          })
-      else
-        ok (core.result.Result.Ok (),
-          {
-            «at» := i1,
-            used := i2,
-            base := i3,
-            left := i4,
-            seen := s,
-            parts := p,
-            out := o
-          })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame fictionet_codec.error.Flaw) residual
-      ok (r,
-        {
-          «at» := i1,
-          used := i2,
-          base := i3,
-          left := i4,
-          seen := s,
-          parts := p,
-          out := o
-        })
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::ran]:
-    Source: 'codec/src/layout.rs', lines 1241:16-1249:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-def dhcp.OptionFragment.CODEC.Parser.ran
-  (self : dhcp.OptionFragment.CODEC.Parser) (count : Std.Usize)
-  (spent : Std.Usize) :
-  Result (Std.Usize × dhcp.OptionFragment.CODEC.Parser)
-  := do
-  let i ← lift (core.num.Usize.saturating_add self.used count)
-  let i1 ← lift (core.num.Usize.saturating_sub self.left spent)
-  let (r, self1) ←
-    dhcp.OptionFragment.CODEC.Parser.settle { self with used := i, left := i1 }
-      false
-  match r with
-  | core.result.Result.Ok _ => ok (count, self1)
-  | core.result.Result.Err error =>
-    let i2 ← dhcp.OptionFragment.CODEC.DONE
-    ok (count,
-      { self1 with «at» := i2, out := (some (core.result.Result.Err error)) })
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::run]:
-    Source: 'codec/src/layout.rs', lines 1269:16-1282:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
-    Visibility: public -/
-def dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
-  (self : dhcp.OptionFragment.CODEC.Parser) (bytes : Slice Std.U8) :
-  Result (Std.Usize × dhcp.OptionFragment.CODEC.Parser)
-  := do
-  let b ←
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-      self
-  if b
-  then ok (0#usize, self)
-  else
-    let i ← lift (IScalar.hcast .Usize 0#isize)
-    if self.at = i
-    then
-      let (count, u) ←
-        fictionet_codec.layout.run_part
-          (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise
-          1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError) self.parts.code bytes
-          self.used core.num.Usize.MAX
-      if count = 0#usize
-      then ok (0#usize, { self with parts := { self.parts with code := u } })
-      else
-        dhcp.OptionFragment.CODEC.Parser.ran
-          { self with parts := { self.parts with code := u } } count 0#usize
-    else
-      let i1 ← lift (IScalar.hcast .Usize 1#isize)
-      if self.at = i1
-      then
-        let (count, c) ←
-          fictionet_codec.layout.run_part
-            (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
-            (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-            1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-            U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-            (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-            core.convert.FromU128U8))) (core.convert.IntoFrom
-            fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
-            (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise
-            1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-            U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-            (core.convert.IntoFrom core.convert.FromU64U8)) self.parts.value
-            bytes self.used core.num.Usize.MAX
-        if count = 0#usize
-        then
-          ok (0#usize, { self with parts := { self.parts with value := c } })
-        else
-          dhcp.OptionFragment.CODEC.Parser.ran
-            { self with parts := { self.parts with value := c } } count 0#usize
-      else ok (0#usize, self)
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::fed]:
-    Source: 'codec/src/layout.rs', lines 1230:16-1237:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-def dhcp.OptionFragment.CODEC.Parser.fed
-  (self : dhcp.OptionFragment.CODEC.Parser) (spent : Std.Usize) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    dhcp.OptionFragment.CODEC.Parser)
-  := do
-  let o ← lift (Usize.checked_add self.used 1#usize)
-  match o with
-  | none =>
-    let f ←
-      core.convert.IntoFrom.into (core.convert.FromSame
-        fictionet_codec.error.Flaw) fictionet_codec.error.Flaw.Long
-    ok (core.result.Result.Err f, self)
-  | some used =>
-    let i ← lift (core.num.Usize.saturating_sub self.left spent)
-    dhcp.OptionFragment.CODEC.Parser.settle { self with used, left := i } false
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 1217:16-1226:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-def dhcp.OptionFragment.CODEC.Parser.advance_byte
-  (self : dhcp.OptionFragment.CODEC.Parser) (byte : Std.U8) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    dhcp.OptionFragment.CODEC.Parser)
-  := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  if self.at = i
-  then
-    let b ←
-      fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-        U8.Insts.CoreConvertTryFromU64TryFromIntError self.parts.code
-    if b
-    then
-      let f ←
-        core.convert.IntoFrom.into (core.convert.FromSame
-          fictionet_codec.error.Flaw) fictionet_codec.error.Flaw.Empty
-      ok (core.result.Result.Err f, self)
-    else
-      let u ←
-        fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
-          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.parts.code byte
-      dhcp.OptionFragment.CODEC.Parser.fed
-        { self with parts := { self.parts with code := u } } 0#usize
-  else
-    let i1 ← lift (IScalar.hcast .Usize 1#isize)
-    if self.at = i1
-    then
-      let b ←
-        fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise.full
-          (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-          1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-          (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-          core.convert.FromU128U8))) (core.convert.IntoFrom
-          fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
-          (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise
-          1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-          (core.convert.IntoFrom core.convert.FromU64U8) self.parts.value
-      if b
-      then
-        let f ←
-          core.convert.IntoFrom.into (core.convert.FromSame
-            fictionet_codec.error.Flaw) fictionet_codec.error.Flaw.Empty
-        ok (core.result.Result.Err f, self)
-      else
-        let c ←
-          fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise.byte
-            (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-            1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-            U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-            (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-            core.convert.FromU128U8))) (core.convert.IntoFrom
-            fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
-            (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise
-            1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-            U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-            (core.convert.IntoFrom core.convert.FromU64U8) self.parts.value
-            byte
-        dhcp.OptionFragment.CODEC.Parser.fed
-          { self with parts := { self.parts with value := c } } 0#usize
-    else ok (core.result.Result.Ok (), self)
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 1261:16-1267:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
-    Visibility: public -/
-def dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
-  (self : dhcp.OptionFragment.CODEC.Parser) (byte : Std.U8) :
-  Result dhcp.OptionFragment.CODEC.Parser
-  := do
-  let b ←
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-      self
-  if b
-  then ok self
-  else
-    let (r, self1) ← dhcp.OptionFragment.CODEC.Parser.advance_byte self byte
-    match r with
-    | core.result.Result.Ok _ => ok self1
-    | core.result.Result.Err error =>
-      let i ← dhcp.OptionFragment.CODEC.DONE
-      ok
-        { self1 with «at» := i, out := (some (core.result.Result.Err error))
-        }
-
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1252:12-1283:13; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-@[reducible]
-def dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
-  fictionet_codec.parse.Bytewise dhcp.OptionFragment.CODEC.Parser := {
-  full :=
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-  byte :=
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
-  run :=
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
-}
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 1286:16-1290:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
-    Visibility: public -/
-def dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_coreSMU8.step
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : dhcp.OptionFragment.CODEC.Parser) (now : fictionet_core.Time)
-  (inputs : I) :
-  Result ((Option fictionet_core.Time) × dhcp.OptionFragment.CODEC.Parser ×
-    I)
-  := do
-  fictionet_codec.parse.pull
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseBytewise
-    fictionet_coreSourceIU8Inst self now inputs
-
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1285:12-1291:13; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-@[reducible]
-def dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_coreSMU8 :
-  fictionet_core.SM dhcp.OptionFragment.CODEC.Parser Std.U8 := {
-  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
-    Std.U8) => dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_coreSMU8.step
-    fictionet_coreSourcePU8Inst
-}
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_dhcp::dhcp::OptionFragment>, fictionet_codec::error::Flaw>> for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 1293:16-1301:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
-    Visibility: public -/
-def
-  dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_coreSourceResultFedOptionFragmentFlaw.next
-  (self : dhcp.OptionFragment.CODEC.Parser) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
-    dhcp.OptionFragment) fictionet_codec.error.Flaw)) ×
-    dhcp.OptionFragment.CODEC.Parser)
-  := do
-  let b := core.option.Option.is_none self.out
-  let self1 ←
-    if b
-    then
-      do
-      let (r, self2) ← dhcp.OptionFragment.CODEC.Parser.settle self false
-      match r with
-      | core.result.Result.Ok _ => ok self2
-      | core.result.Result.Err error =>
-        let i ← dhcp.OptionFragment.CODEC.DONE
-        ok
-          {
-            self2
-              with
-              «at» := i, out := (some (core.result.Result.Err error))
-          }
-    else ok self
-  let (o, o1) := core.option.Option.take self1.out
-  ok (o, { self1 with out := o1 })
-
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_dhcp::dhcp::OptionFragment>, fictionet_codec::error::Flaw>> for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1292:12-1302:13; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-@[reducible]
-def
-  dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_coreSourceResultFedOptionFragmentFlaw
-  : fictionet_core.Source dhcp.OptionFragment.CODEC.Parser (core.result.Result
-  (fictionet_codec.parse.Fed dhcp.OptionFragment) fictionet_codec.error.Flaw)
-  := {
-  next :=
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_coreSourceResultFedOptionFragmentFlaw.next
-  ready := fictionet_core.Source.ready.default (core.result.Result
-    (fictionet_codec.parse.Fed dhcp.OptionFragment) fictionet_codec.error.Flaw)
-  skip := fictionet_core.Source.skip.default (core.result.Result
-    (fictionet_codec.parse.Fed dhcp.OptionFragment) fictionet_codec.error.Flaw)
-}
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::wire_size]:
-    Source: 'codec/src/layout.rs', lines 1370:12-1373:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-def dhcp.OptionFragment.CODEC.wire_size
-  (value : dhcp.OptionFragment) : Result Std.Usize := do
-  let i ←
-    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      value.code
-  let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
-  let i2 ←
-    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-      (core.convert.IntoFrom core.convert.FromU64U8)
-      U8.Insts.CoreConvertTryFromU64TryFromIntError value.value
-  ok (core.num.Usize.saturating_add i1 i2)
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-def dhcp.OptionFragment.CODEC.show_fields
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (value : dhcp.OptionFragment) («name» : fictionet_codec.view.Name)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
-  Result V
-  := do
-  let i ← dhcp.OptionFragment.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i
-  let output1 ← fictionet_codecviewViewInst.«open» output «name» s
-  let output2 ←
-    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
-      fictionet_codecviewViewInst value.code (fictionet_codec.view.Name.Is
-      (toStr "code")) «at» bytes output1
-  let i1 ←
-    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      value.code
-  let at1 ← lift (core.num.Usize.saturating_add «at» i1)
-  let output3 ←
-    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.show
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-      (core.convert.IntoFrom core.convert.FromU64U8)
-      U8.Insts.CoreConvertTryFromU64TryFromIntError fictionet_codecviewViewInst
-      value.value (fictionet_codec.view.Name.Is (toStr "value")) at1 bytes
-      output2
-  let _ ←
-    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-      (core.convert.IntoFrom core.convert.FromU64U8)
-      U8.Insts.CoreConvertTryFromU64TryFromIntError value.value
-  fictionet_codecviewViewInst.close output3
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 1312:16-1314:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
-    Visibility: public -/
-def
-  dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseParseOptionFragmentFlaw.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : dhcp.OptionFragment.CODEC.Parser) (found : dhcp.OptionFragment)
-  (place : fictionet_codec.view.Place) (output : V) :
-  Result V
-  := do
-  let s ← fictionet_codec.parse.rest place.input place.fed
-  dhcp.OptionFragment.CODEC.show_fields fictionet_codecviewViewInst found
-    (fictionet_codec.view.Name.Is (toStr "OptionFragment")) place.fed s output
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
-@[global_simps, irreducible]
-def dhcp.OptionFragment.CODEC.NOTHING : dhcp.OptionFragment.CODEC.Seen :=
+def dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+  : dhcp.OptionFragment.CODEC.Seen :=
   {
     code :=
       fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
@@ -1160,81 +729,260 @@ def dhcp.OptionFragment.CODEC.NOTHING : dhcp.OptionFragment.CODEC.Seen :=
         U8.Insts.CoreConvertTryFromU64TryFromIntError)
   }
 
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts> for fictionet_proto_dhcp::dhcp::OptionFragment}::COVERED]
+    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts> for fictionet_proto_dhcp::dhcp::OptionFragment}::DONE]
+    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
+  : Result Std.Usize := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 1#isize)
+  let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
+  ok (Slice.len s)
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts> for fictionet_proto_dhcp::dhcp::OptionFragment}::value]:
+    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+def dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+  (seen : dhcp.OptionFragment.CODEC.Seen) : Result dhcp.OptionFragment := do
+  ok { code := seen.code, value := seen.value }
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts> for fictionet_proto_dhcp::dhcp::OptionFragment}::settle_field]:
+    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 def
-  dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseParseOptionFragmentFlaw.reset
-  (self : dhcp.OptionFragment.CODEC.Parser) :
-  Result dhcp.OptionFragment.CODEC.Parser
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
+  (this : fictionet_codec.layout.Record dhcp.OptionFragment
+  fictionet_codec.error.Flaw dhcp.OptionFragment.CODEC.Seen
+  dhcp.OptionFragment.CODEC.Parts) (ending : Bool) :
+  Result ((core.result.Result Bool fictionet_codec.error.Flaw) ×
+    (fictionet_codec.layout.Record dhcp.OptionFragment
+    fictionet_codec.error.Flaw dhcp.OptionFragment.CODEC.Seen
+    dhcp.OptionFragment.CODEC.Parts))
   := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  if this.at = i
+  then
+    let (u, p) := this.parts
+    let (r, u1) ←
+      fictionet_codec.layout.field
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+        (core.convert.FromSame fictionet_codec.error.Flaw)
+        (core.convert.FromSame fictionet_codec.error.Flaw) u ending false
+        ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none =>
+        ok (core.result.Result.Ok false, { this with parts := (u1, p) })
+      | some found =>
+        let (u2, b) ←
+          if 1#u8 <= found
+          then
+            do
+            let b1 ← if found <= 254#u8
+                       then ok true
+                       else ok false
+            ok (u1, b1)
+          else ok (u1, false)
+        if b
+        then
+          let i1 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i1,
+                base := this.used,
+                seen := { this.seen with code := found },
+                parts := (u2, p)
+            })
+        else
+          ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag,
+            {
+              this
+                with
+                seen := { this.seen with code := found }, parts := (u2, p)
+            })
+    | core.result.Result.Err error =>
+      ok (core.result.Result.Err error, { this with parts := (u1, p) })
+  else
+    let i1 ← lift (IScalar.hcast .Usize 1#isize)
+    if this.at = i1
+    then
+      let (u, (c, _)) := this.parts
+      let (r, c1) ←
+        fictionet_codec.layout.field
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (core.convert.IntoFrom core.convert.FromU64U8)
+          U8.Insts.CoreConvertTryFromU64TryFromIntError) (core.convert.FromSame
+          fictionet_codec.error.Flaw) (core.convert.FromSame
+          fictionet_codec.error.Flaw) c ending false ((this.used = 0#usize) &&
+          (this.at = 0#usize)) this.base
+      match r with
+      | core.result.Result.Ok o =>
+        match o with
+        | none =>
+          ok (core.result.Result.Ok false,
+            { this with parts := (u, (c1, ())) })
+        | some found =>
+          let i2 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i2,
+                base := this.used,
+                seen := { this.seen with value := found },
+                parts := (u, (c1, ()))
+            })
+      | core.result.Result.Err error =>
+        ok (core.result.Result.Err error, { this with parts := (u, (c1, ())) })
+    else ok (core.result.Result.Ok false, this)
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts> for fictionet_proto_dhcp::dhcp::OptionFragment}::parts]:
+    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+def dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
+  : Result dhcp.OptionFragment.CODEC.Parts := do
   let u ←
-    fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)) self.parts.code
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
   let c ←
-    fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.reset
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-      1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8))) (core.convert.IntoFrom
-      fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-      (core.convert.IntoFrom core.convert.FromU64U8) self.parts.value
-  ok
-    {
-      «at» := 0#usize,
-      used := 0#usize,
-      base := 0#usize,
-      left := 0#usize,
-      seen := dhcp.OptionFragment.CODEC.NOTHING,
-      parts := { code := u, value := c },
-      out := none
-    }
+    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      (core.convert.IntoFrom core.convert.FromU64U8)
+      U8.Insts.CoreConvertTryFromU64TryFromIntError
+  ok (u, (c, ()))
 
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 1306:16-1306:77; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
-    Visibility: public -/
-def
-  dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseParseOptionFragmentFlaw.end
-  (self : dhcp.OptionFragment.CODEC.Parser) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    dhcp.OptionFragment.CODEC.Parser)
-  := do
-  dhcp.OptionFragment.CODEC.Parser.settle self true
-
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1303:12-1315:13; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts> for fictionet_proto_dhcp::dhcp::OptionFragment}]
+    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[reducible]
-def
-  dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseParseOptionFragmentFlaw
-  : fictionet_codec.parse.Parse dhcp.OptionFragment.CODEC.Parser
-  dhcp.OptionFragment fictionet_codec.error.Flaw := {
-  fictionet_coreSMSelfU8Inst :=
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_coreSourceResultFedOptionFragmentFlaw
-  «end» :=
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseParseOptionFragmentFlaw.end
-  reset :=
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseParseOptionFragmentFlaw.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseParseOptionFragmentFlaw.show
-    fictionet_codecviewViewInst
+def dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
+  fictionet_codec.layout.Fields dhcp.OptionFragment fictionet_codec.error.Flaw
+  dhcp.OptionFragment.CODEC.Seen dhcp.OptionFragment.CODEC.Parts := {
+  DONE :=
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
+  COVERED :=
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
+  NOTHING := ok
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
+    fictionet_codec.error.Flaw
+  coremarkerCopyInst := dhcp.OptionFragment.CODEC.Seen.Insts.CoreMarkerCopy
+  PartsInst := dhcp.OptionFragment.CODEC.Parts.Insts.Fictionet_codecLayoutParts
+  parts :=
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
+  settle_field :=
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
+  value :=
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
 }
 
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1324:16-1324:94; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_dhcp::dhcp::OptionFragment}::NAMES]
+    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 @[global_simps, irreducible]
 def
-  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.EMPTY
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.NAMES
+  : Slice Str :=
+  Array.to_slice (Array.make 2#usize [ toStr "code", toStr "value" ])
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_dhcp::dhcp::OptionFragment}::NAME]
+    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.NAME
+  : Str :=
+  toStr "OptionFragment"
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_dhcp::dhcp::OptionFragment}::OPENS]
+    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_dhcp::dhcp::OptionFragment}::values]:
+    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+def
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.values
+  (value : dhcp.OptionFragment) :
+  Result (Std.U8 × (fictionet_codec.parse.Span × Unit))
+  := do
+  ok (value.code, (value.value, ()))
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_dhcp::dhcp::OptionFragment}::from_values]:
+    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+def
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.from_values
+  (values : (Std.U8 × (fictionet_codec.parse.Span × Unit))) :
+  Result dhcp.OptionFragment
+  := do
+  let (code, (value, _)) := values
+  ok { code, value }
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Prefixed<u8>, ())), fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts, (u8, (fictionet_codec::parse::Span, ()))> for fictionet_proto_dhcp::dhcp::OptionFragment}]
+    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+@[reducible]
+def
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple
+  : fictionet_codec.layout.Writes dhcp.OptionFragment (Std.U8 ×
+  ((fictionet_codec.layout.Prefixed Std.U8) × Unit))
+  fictionet_codec.error.Flaw dhcp.OptionFragment.CODEC.Seen
+  dhcp.OptionFragment.CODEC.Parts (Std.U8 × (fictionet_codec.parse.Span ×
+  Unit)) := {
+  OPENS :=
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.OPENS
+  NAME := ok
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.NAME
+  NAMES := ok
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.NAMES
+  FieldsInst :=
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+  WiresInst := fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+    (core.convert.IntoFrom core.convert.FromU64U8)
+    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)
+  from_values :=
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.from_values
+  values :=
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.values
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.EMPTY
   : dhcp.OptionFragment :=
   {
     code :=
@@ -1247,64 +995,47 @@ def
         U8.Insts.CoreConvertTryFromU64TryFromIntError)
   }
 
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::show]:
-    Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::show]:
+    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 def
-  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.show
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : dhcp.OptionFragment) («name» : fictionet_codec.view.Name)
   («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
   Result V
   := do
-  dhcp.OptionFragment.CODEC.show_fields fictionet_codecviewViewInst value
-    «name» «at» bytes output
+  fictionet_codec.layout.record_show
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple
+    fictionet_codecviewViewInst value «name» «at» bytes output
 
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1358:16-1360:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::shifted]:
+    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 def
-  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.shifted
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.shifted
   (value : dhcp.OptionFragment) («by» : Std.Usize) :
   Result (core.result.Result dhcp.OptionFragment fictionet_codec.error.Flaw)
   := do
-  let r ←
-    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
-      value.code «by»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ←
-      fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-        (core.convert.IntoFrom core.convert.FromU64U8)
-        U8.Insts.CoreConvertTryFromU64TryFromIntError value.value «by»
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { code := val, value := val1 })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dhcp.OptionFragment (core.convert.FromSame fictionet_codec.error.Flaw)
-        residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      dhcp.OptionFragment (core.convert.FromSame fictionet_codec.error.Flaw)
-      residual
+  fictionet_codec.layout.record_shifted
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple
+    value «by»
 
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::size]:
-    Source: 'codec/src/layout.rs', lines 1356:16-1356:68; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::size]:
+    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 def
-  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.size
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.size
   (value : dhcp.OptionFragment) : Result Std.Usize := do
-  dhcp.OptionFragment.CODEC.wire_size value
+  fictionet_codec.layout.record_size
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple
+    value
 
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1339:16-1354:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::emitter]:
+    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
     Visibility: public -/
 def
-  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.emitter
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.emitter
   (value : dhcp.OptionFragment) (bytes : Slice Std.U8) :
   Result (core.result.Result (fictionet_codec.parse.Seq
     (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
@@ -1312,82 +1043,68 @@ def
     fictionet_codec.parse.Be 1#usize) fictionet_codec.emit.PutBytes))
     fictionet_codec.error.Flaw)
   := do
+  let (code, (value1, _)) ←
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.values
+      value
   let b ←
-    if 1#u8 <= value.code
-    then if value.code <= 254#u8
+    if 1#u8 <= code
+    then if code <= 254#u8
          then ok true
          else ok false
     else ok false
   if b
   then
-    let r ←
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
-        value.code bytes
-    match r with
-    | core.result.Result.Ok emitter =>
-      let r1 ←
-        fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-          (core.convert.IntoFrom core.convert.FromU64U8)
-          U8.Insts.CoreConvertTryFromU64TryFromIntError value.value bytes
-      match r1 with
-      | core.result.Result.Ok s =>
-        let s1 ← fictionet_codec.parse.Seq.new emitter s
-        ok (core.result.Result.Ok s1)
-      | core.result.Result.Err failure =>
-        let f ← lift (core.convert.FromSame.from failure)
-        ok (core.result.Result.Err f)
-    | core.result.Result.Err failure =>
-      let f ← lift (core.convert.FromSame.from failure)
-      ok (core.result.Result.Err f)
-  else ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag)
-
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::parser]:
-    Source: 'codec/src/layout.rs', lines 1326:16-1336:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
-    Visibility: public -/
-def
-  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.parser
-  : Result dhcp.OptionFragment.CODEC.Parser := do
-  let u ←
-    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
-  let c ←
-    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
+    fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+      (core.convert.FromSame fictionet_codec.error.Flaw)
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+      (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+      (core.convert.FromSame fictionet_codec.error.Flaw)
+      (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
       fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
       (core.convert.IntoFrom core.convert.FromU64U8)
-      U8.Insts.CoreConvertTryFromU64TryFromIntError
-  ok
-    {
-      «at» := 0#usize,
-      used := 0#usize,
-      base := 0#usize,
-      left := 0#usize,
-      seen := dhcp.OptionFragment.CODEC.NOTHING,
-      parts := { code := u, value := c },
-      out := none
-    }
+      U8.Insts.CoreConvertTryFromU64TryFromIntError)) (code, (value1, ()))
+      bytes
+  else ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag)
 
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}]
-    Source: 'codec/src/layout.rs', lines 1319:12-1368:13; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}::parser]:
+    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1
+    Visibility: public -/
+def
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.parser
+  :
+  Result (fictionet_codec.layout.Record dhcp.OptionFragment
+    fictionet_codec.error.Flaw dhcp.OptionFragment.CODEC.Seen
+    dhcp.OptionFragment.CODEC.Parts)
+  := do
+  fictionet_codec.layout.Record.new
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dhcp::dhcp::OptionFragment, fictionet_codec::error::Flaw, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Seen, fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_dhcp::dhcp::OptionFragment}]
+    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[reducible]
 def
-  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw
+  dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw
   : fictionet_codec.layout.Layout dhcp.OptionFragment dhcp.OptionFragment
-  fictionet_codec.error.Flaw dhcp.OptionFragment.CODEC.Parser
-  (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-  fictionet_codec.parse.Be 1#usize) (fictionet_codec.parse.Seq
+  fictionet_codec.error.Flaw (fictionet_codec.layout.Record dhcp.OptionFragment
+  fictionet_codec.error.Flaw dhcp.OptionFragment.CODEC.Seen
+  dhcp.OptionFragment.CODEC.Parts) (fictionet_codec.parse.Seq
   (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
-  fictionet_codec.emit.PutBytes)) fictionet_codec.error.Flaw := {
+  (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
+  fictionet_codec.parse.Be 1#usize) fictionet_codec.emit.PutBytes))
+  fictionet_codec.error.Flaw := {
   EMPTY := ok
-    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.EMPTY
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.EMPTY
   coremarkerCopyInst := dhcp.OptionFragment.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
     fictionet_codec.error.Flaw
   parseParseInst :=
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseParseOptionFragmentFlaw
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple
   coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
     fictionet_codec.error.Flaw)
   parseBytewiseInst :=
-    dhcp.OptionFragment.CODEC.Parser.Insts.Fictionet_codecParseBytewise
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
   emitEmitInst := fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
     (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
@@ -1396,21 +1113,21 @@ def
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
     fictionet_codec.emit.PutBytes.Insts.Fictionet_codecEmitEmit)
   parser :=
-    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.parser
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.parser
   emitter :=
-    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.emitter
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.emitter
   size :=
-    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.size
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.size
   shifted :=
-    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.shifted
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.shifted
   «show» := fun {V : Type} (fictionet_codecviewViewInst :
     fictionet_codec.view.View V) =>
-    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawParserSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.show
+    dhcp.OptionFragment.Insts.Fictionet_codecLayoutLayoutAOptionFragmentFlawRecordOptionFragmentFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw.show
     fictionet_codecviewViewInst
 }
 
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::OptionFragment}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1135:21-1393:10; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
+    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/dhcp/src/dhcp.rs', lines 45:0-51:1 -/
 @[global_simps, irreducible] def dhcp.OptionFragment.CODEC : Unit := ()
 
 /-- [fictionet_proto_dhcp::dhcp::Error]

@@ -125,6 +125,14 @@ axiom core.num.U8.is_ascii_alphanumeric : Std.U8 → Result Bool
 @[rust_fun "core::num::{u8}::is_ascii_digit"]
 axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
 
+/-- [core::num::{u64}::checked_shr]:
+    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Name pattern: [core::num::{u64}::checked_shr]
+    Visibility: public -/
+@[rust_fun "core::num::{u64}::checked_shr"]
+axiom core.num.U64.checked_shr
+  : Std.U64 → Std.U32 → Result (Option Std.U64)
+
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
     Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
@@ -817,53 +825,43 @@ def http3.allowed_length
   else ok false
 
 /-- [fictionet_proto_http3::http3::FrameHeader]
-    Source: 'codec/src/layout.rs', lines 1130:8-1132:9; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 structure http3.FrameHeader where
   kind : fictionet_proto_quic.quic.varint.VarInt
   length : fictionet_proto_quic.quic.varint.VarInt
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1155:12-1155:76; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-structure http3.FrameHeader.CODEC.Parts where
-  kind : fictionet_proto_quic.quic.varint.Integer
-  length : fictionet_proto_quic.quic.varint.Integer
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1151:12-1151:74; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-structure http3.FrameHeader.CODEC.Seen where
-  kind : fictionet_proto_quic.quic.varint.VarInt
-  length : fictionet_proto_quic.quic.varint.VarInt
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 1161:12-1169:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
-    Visibility: public -/
-structure http3.FrameHeader.CODEC.Parser where
-  «at» : Std.Usize
-  used : Std.Usize
-  base : Std.Usize
-  left : Std.Usize
-  seen : http3.FrameHeader.CODEC.Seen
-  parts : http3.FrameHeader.CODEC.Parts
-  out : Option (core.result.Result (fictionet_codec.parse.Fed
-    http3.FrameHeader) http3.Error)
-
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1144:12-1144:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[discriminant isize]
 inductive http3.FrameHeader.CODEC.At where
 | kind : http3.FrameHeader.CODEC.At
 | length : http3.FrameHeader.CODEC.At
 
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen]
+    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+structure http3.FrameHeader.CODEC.Seen where
+  kind : fictionet_proto_quic.quic.varint.VarInt
+  length : fictionet_proto_quic.quic.varint.VarInt
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts]
+    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+@[reducible]
+def http3.FrameHeader.CODEC.Parts :=
+  (fictionet_proto_quic.quic.varint.Integer ×
+  (fictionet_proto_quic.quic.varint.Integer × Unit))
+
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::FrameHeader}::clone]:
-    Source: 'codec/src/layout.rs', lines 1129:17-1129:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 def http3.FrameHeader.Insts.CoreCloneClone.clone
   (self : http3.FrameHeader) : Result http3.FrameHeader := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'codec/src/layout.rs', lines 1129:17-1129:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[reducible]
 def http3.FrameHeader.Insts.CoreCloneClone : core.clone.Clone http3.FrameHeader
   := {
@@ -871,7 +869,7 @@ def http3.FrameHeader.Insts.CoreCloneClone : core.clone.Clone http3.FrameHeader
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'codec/src/layout.rs', lines 1129:24-1129:28; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[reducible]
 def http3.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http3.FrameHeader
   := {
@@ -879,7 +877,7 @@ def http3.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http3.FrameHeader
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::FrameHeader}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1129:30-1129:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 def http3.FrameHeader.Insts.CoreFmtDebug.fmt
   (self : http3.FrameHeader) (f : core.fmt.Formatter) :
@@ -895,7 +893,7 @@ def http3.FrameHeader.Insts.CoreFmtDebug.fmt
     "kind") dyn (toStr "length") dyn1
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'codec/src/layout.rs', lines 1129:30-1129:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[reducible]
 def http3.FrameHeader.Insts.CoreFmtDebug : core.fmt.Debug http3.FrameHeader
   := {
@@ -903,14 +901,14 @@ def http3.FrameHeader.Insts.CoreFmtDebug : core.fmt.Debug http3.FrameHeader
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[reducible]
 def http3.FrameHeader.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.FrameHeader := {
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::FrameHeader> for fictionet_proto_http3::http3::FrameHeader}::eq]:
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 def http3.FrameHeader.Insts.CoreCmpPartialEqFrameHeader.eq
   (self : http3.FrameHeader) (other : http3.FrameHeader) : Result Bool := do
@@ -924,7 +922,7 @@ def http3.FrameHeader.Insts.CoreCmpPartialEqFrameHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::FrameHeader> for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[reducible]
 impl_def http3.FrameHeader.Insts.CoreCmpPartialEqFrameHeader :
   core.cmp.PartialEq http3.FrameHeader http3.FrameHeader := {
@@ -934,14 +932,14 @@ impl_def http3.FrameHeader.Insts.CoreCmpPartialEqFrameHeader :
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::FrameHeader}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1129:48-1129:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 def http3.FrameHeader.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http3.FrameHeader) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'codec/src/layout.rs', lines 1129:48-1129:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[reducible]
 def http3.FrameHeader.Insts.CoreCmpEq : core.cmp.Eq http3.FrameHeader := {
   partialEqInst := http3.FrameHeader.Insts.CoreCmpPartialEqFrameHeader
@@ -949,8 +947,236 @@ def http3.FrameHeader.Insts.CoreCmpEq : core.cmp.Eq http3.FrameHeader := {
     http3.FrameHeader.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts> for fictionet_proto_http3::http3::FrameHeader}::NOTHING]
+    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
+  : http3.FrameHeader.CODEC.Seen :=
+  {
+    kind :=
+      fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
+    length :=
+      fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY
+  }
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts> for fictionet_proto_http3::http3::FrameHeader}::COVERED]
+    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts> for fictionet_proto_http3::http3::FrameHeader}::DONE]
+    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
+  : Result Std.Usize := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 1#isize)
+  let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
+  ok (Slice.len s)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts> for fictionet_proto_http3::http3::FrameHeader}::value]:
+    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+def http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+  (seen : http3.FrameHeader.CODEC.Seen) : Result http3.FrameHeader := do
+  ok { kind := seen.kind, length := seen.length }
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts> for fictionet_proto_http3::http3::FrameHeader}::settle_field]:
+    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+def
+  http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
+  (this : fictionet_codec.layout.Record http3.FrameHeader http3.Error
+  http3.FrameHeader.CODEC.Seen http3.FrameHeader.CODEC.Parts) (ending : Bool) :
+  Result ((core.result.Result Bool http3.Error) ×
+    (fictionet_codec.layout.Record http3.FrameHeader http3.Error
+    http3.FrameHeader.CODEC.Seen http3.FrameHeader.CODEC.Parts))
+  := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  if this.at = i
+  then
+    let (i1, p) := this.parts
+    let (r, i2) ←
+      fictionet_codec.layout.field
+        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+        http3.Error.Insts.CoreConvertFromFlaw
+        http3.Error.Insts.CoreConvertFromFlaw i1 ending false ((this.used =
+        0#usize) && (this.at = 0#usize)) this.base
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none =>
+        ok (core.result.Result.Ok false, { this with parts := (i2, p) })
+      | some found =>
+        let b ← http3.allowed_kind found.value
+        if b
+        then
+          let i3 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i3,
+                base := this.used,
+                seen := { this.seen with kind := found },
+                parts := (i2, p)
+            })
+        else
+          ok (core.result.Result.Err http3.Error.Kind,
+            {
+              this
+                with
+                seen := { this.seen with kind := found }, parts := (i2, p)
+            })
+    | core.result.Result.Err error =>
+      ok (core.result.Result.Err error, { this with parts := (i2, p) })
+  else
+    let i1 ← lift (IScalar.hcast .Usize 1#isize)
+    if this.at = i1
+    then
+      let (i2, (i3, _)) := this.parts
+      let (r, i4) ←
+        fictionet_codec.layout.field
+          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+          http3.Error.Insts.CoreConvertFromFlaw
+          http3.Error.Insts.CoreConvertFromFlaw i3 ending false ((this.used =
+          0#usize) && (this.at = 0#usize)) this.base
+      match r with
+      | core.result.Result.Ok o =>
+        match o with
+        | none =>
+          ok (core.result.Result.Ok false,
+            { this with parts := (i2, (i4, ())) })
+        | some found =>
+          let b ← http3.allowed_length this.seen.kind.value found.value
+          if b
+          then
+            let i5 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+            ok (core.result.Result.Ok true,
+              {
+                this
+                  with
+                  «at» := i5,
+                  base := this.used,
+                  seen := { this.seen with length := found },
+                  parts := (i2, (i4, ()))
+              })
+          else
+            ok (core.result.Result.Err http3.Error.Length,
+              {
+                this
+                  with
+                  seen := { this.seen with length := found },
+                  parts := (i2, (i4, ()))
+              })
+      | core.result.Result.Err error =>
+        ok (core.result.Result.Err error,
+          { this with parts := (i2, (i4, ())) })
+    else ok (core.result.Result.Ok false, this)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts> for fictionet_proto_http3::http3::FrameHeader}::parts]:
+    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+def http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
+  : Result http3.FrameHeader.CODEC.Parts := do
+  let i ←
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
+  ok (i, (i, ()))
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts}::reset]:
+    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+def http3.FrameHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+  (self : http3.FrameHeader.CODEC.Parts) :
+  Result http3.FrameHeader.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
+  ok p
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts}::run_at]:
+    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+def http3.FrameHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  (self : http3.FrameHeader.CODEC.Parts) («at» : Std.Usize)
+  (bytes : Slice Std.U8) (used : Std.Usize) (limit : Std.Usize) :
+  Result (Std.Usize × http3.FrameHeader.CODEC.Parts)
+  := do
+  let (i, p) ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
+      used limit
+  ok (i, p)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts}::byte_at]:
+    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+def http3.FrameHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  (self : http3.FrameHeader.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
+  Result http3.FrameHeader.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
+  ok p
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts}::full_at]:
+    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+def http3.FrameHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  (self : http3.FrameHeader.CODEC.Parts) («at» : Std.Usize) :
+  Result Bool
+  := do
+  fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
+
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts}]
+    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+@[reducible]
+def http3.FrameHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
+  fictionet_codec.layout.Parts http3.FrameHeader.CODEC.Parts := {
+  full_at :=
+    http3.FrameHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  byte_at :=
+    http3.FrameHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  run_at :=
+    http3.FrameHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  reset := http3.FrameHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+}
+
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl core::clone::Clone for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1150:21-1150:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 def http3.FrameHeader.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : http3.FrameHeader.CODEC.Seen) :
@@ -959,7 +1185,7 @@ def http3.FrameHeader.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl core::clone::Clone for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1150:21-1150:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[reducible]
 def http3.FrameHeader.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   http3.FrameHeader.CODEC.Seen := {
@@ -967,639 +1193,127 @@ def http3.FrameHeader.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl core::marker::Copy for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1150:28-1150:32; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[reducible]
 def http3.FrameHeader.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   http3.FrameHeader.CODEC.Seen := {
   cloneInst := http3.FrameHeader.CODEC.Seen.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::DONE]
-    Source: 'codec/src/layout.rs', lines 1147:12-1147:65; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-@[global_simps, irreducible]
-def http3.FrameHeader.CODEC.DONE : Result Std.Usize := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  let i1 ← lift (IScalar.hcast .Usize 1#isize)
-  let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
-  ok (Slice.len s)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 1253:16-1259:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
-    Visibility: public -/
-def http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-  (self : http3.FrameHeader.CODEC.Parser) : Result Bool := do
-  let i ← http3.FrameHeader.CODEC.DONE
-  if self.at >= i
-  then ok true
-  else
-    let b := core.option.Option.is_some self.out
-    if b
-    then ok true
-    else
-      let i1 ← lift (IScalar.hcast .Usize 0#isize)
-      if self.at = i1
-      then
-        fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-          self.parts.kind
-      else
-        let i2 ← lift (IScalar.hcast .Usize 1#isize)
-        if self.at = i2
-        then
-          fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-            self.parts.length
-        else ok false
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1178:16-1197:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-def http3.FrameHeader.CODEC.Parser.settle_field
-  (self : http3.FrameHeader.CODEC.Parser) (ending : Bool) :
-  Result ((core.result.Result Bool http3.Error) ×
-    http3.FrameHeader.CODEC.Parser)
-  := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  if self.at = i
-  then
-    let (r, i1) ←
-      fictionet_codec.layout.take
-        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
-        self.parts.kind ending false ((self.used = 0#usize) && (self.at =
-        0#usize))
-    match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none =>
-        ok (core.result.Result.Ok false,
-          { self with parts := { self.parts with kind := i1 } })
-      | some found =>
-        let r1 ←
-          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-            found self.base
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let b ← http3.allowed_kind val.value
-          if b
-          then
-            let i2 ← lift (core.num.Usize.saturating_add self.at 1#usize)
-            ok (core.result.Result.Ok true,
-              {
-                self
-                  with
-                  «at» := i2,
-                  base := self.used,
-                  seen := { self.seen with kind := val },
-                  parts := { self.parts with kind := i1 }
-              })
-          else
-            ok (core.result.Result.Err http3.Error.Kind,
-              {
-                self
-                  with
-                  seen := { self.seen with kind := val },
-                  parts := { self.parts with kind := i1 }
-              })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Bool http3.Error.Insts.CoreConvertFromFlaw residual
-          ok (r2, { self with parts := { self.parts with kind := i1 } })
-    | core.result.Result.Err s =>
-      match s with
-      | fictionet_codec.layout.Stop.Part failure =>
-        let e ← http3.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e,
-          { self with parts := { self.parts with kind := i1 } })
-      | fictionet_codec.layout.Stop.Flaw flaw =>
-        let e ← http3.Error.Insts.CoreConvertFromFlaw.from flaw
-        ok (core.result.Result.Err e,
-          { self with parts := { self.parts with kind := i1 } })
-  else
-    let i1 ← lift (IScalar.hcast .Usize 1#isize)
-    if self.at = i1
-    then
-      let (r, i2) ←
-        fictionet_codec.layout.take
-          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
-          self.parts.length ending false ((self.used = 0#usize) && (self.at =
-          0#usize))
-      match r with
-      | core.result.Result.Ok o =>
-        match o with
-        | none =>
-          ok (core.result.Result.Ok false,
-            { self with parts := { self.parts with length := i2 } })
-        | some found =>
-          let r1 ←
-            fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-              found self.base
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let b ← http3.allowed_length self.seen.kind.value val.value
-            if b
-            then
-              let i3 ← lift (core.num.Usize.saturating_add self.at 1#usize)
-              ok (core.result.Result.Ok true,
-                {
-                  self
-                    with
-                    «at» := i3,
-                    base := self.used,
-                    seen := { self.seen with length := val },
-                    parts := { self.parts with length := i2 }
-                })
-            else
-              ok (core.result.Result.Err http3.Error.Length,
-                {
-                  self
-                    with
-                    seen := { self.seen with length := val },
-                    parts := { self.parts with length := i2 }
-                })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Bool http3.Error.Insts.CoreConvertFromFlaw residual
-            ok (r2, { self with parts := { self.parts with length := i2 } })
-      | core.result.Result.Err s =>
-        match s with
-        | fictionet_codec.layout.Stop.Part failure =>
-          let e ← http3.Error.Insts.CoreConvertFromFlaw.from failure
-          ok (core.result.Result.Err e,
-            { self with parts := { self.parts with length := i2 } })
-        | fictionet_codec.layout.Stop.Flaw flaw =>
-          let e ← http3.Error.Insts.CoreConvertFromFlaw.from flaw
-          ok (core.result.Result.Err e,
-            { self with parts := { self.parts with length := i2 } })
-    else ok (core.result.Result.Ok false, self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::value]:
-    Source: 'codec/src/layout.rs', lines 1172:16-1175:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-def http3.FrameHeader.CODEC.Parser.value
-  (self : http3.FrameHeader.CODEC.Parser) :
-  Result (http3.FrameHeader × http3.FrameHeader.CODEC.Parser)
-  := do
-  let i ← http3.FrameHeader.CODEC.DONE
-  ok ({ kind := self.seen.kind, length := self.seen.length },
-    { self with «at» := i })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::settle]: loop 0:
-    Source: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-@[rust_loop]
-def http3.FrameHeader.CODEC.Parser.settle_loop
-  (i : Std.Usize) (self : http3.FrameHeader.CODEC.Parser) (ending : Bool)
-  (advancing : Bool) (result : core.result.Result Unit http3.Error) :
-  Result (Std.Usize × Std.Usize × Std.Usize × Std.Usize ×
-    http3.FrameHeader.CODEC.Seen × http3.FrameHeader.CODEC.Parts × (Option
-    (core.result.Result (fictionet_codec.parse.Fed http3.FrameHeader)
-    http3.Error)) × (core.result.Result Unit http3.Error))
-  := do
-  if self.at < i
-  then
-    if advancing
-    then
-      let b ← core.result.Result.is_ok result
-      if b
-      then
-        let (r, self1) ←
-          http3.FrameHeader.CODEC.Parser.settle_field self ending
-        match r with
-        | core.result.Result.Ok moved =>
-          http3.FrameHeader.CODEC.Parser.settle_loop i self1 ending moved
-            result
-        | core.result.Result.Err error =>
-          http3.FrameHeader.CODEC.Parser.settle_loop i self1 ending advancing
-            (core.result.Result.Err error)
-      else
-        ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-          self.out, result)
-    else
-      ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-        self.out, result)
-  else
-    ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-      self.out, result)
-partial_fixpoint
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::settle]:
-    Source: 'codec/src/layout.rs', lines 1199:16-1214:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-def http3.FrameHeader.CODEC.Parser.settle
-  (self : http3.FrameHeader.CODEC.Parser) (ending : Bool) :
-  Result ((core.result.Result Unit http3.Error) ×
-    http3.FrameHeader.CODEC.Parser)
-  := do
-  let i ← http3.FrameHeader.CODEC.DONE
-  if self.at >= i
-  then ok (core.result.Result.Ok (), self)
-  else
-    let (i1, i2, i3, i4, s, p, o, result) ←
-      http3.FrameHeader.CODEC.Parser.settle_loop i self ending true
-        (core.result.Result.Ok ())
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch result
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      if i1 = i
-      then
-        let (fh, self1) ←
-          http3.FrameHeader.CODEC.Parser.value
-            {
-              «at» := i1,
-              used := i2,
-              base := i3,
-              left := i4,
-              seen := s,
-              parts := p,
-              out := o
-            }
-        ok (core.result.Result.Ok (),
-          {
-            self1
-              with
-              out :=
-                (some
-                  (core.result.Result.Ok
-                  (fictionet_codec.parse.Fed.Last
-                  fh)))
-          })
-      else
-        ok (core.result.Result.Ok (),
-          {
-            «at» := i1,
-            used := i2,
-            base := i3,
-            left := i4,
-            seen := s,
-            parts := p,
-            out := o
-          })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame http3.Error) residual
-      ok (r,
-        {
-          «at» := i1,
-          used := i2,
-          base := i3,
-          left := i4,
-          seen := s,
-          parts := p,
-          out := o
-        })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::ran]:
-    Source: 'codec/src/layout.rs', lines 1241:16-1249:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-def http3.FrameHeader.CODEC.Parser.ran
-  (self : http3.FrameHeader.CODEC.Parser) (count : Std.Usize)
-  (spent : Std.Usize) :
-  Result (Std.Usize × http3.FrameHeader.CODEC.Parser)
-  := do
-  let i ← lift (core.num.Usize.saturating_add self.used count)
-  let i1 ← lift (core.num.Usize.saturating_sub self.left spent)
-  let (r, self1) ←
-    http3.FrameHeader.CODEC.Parser.settle { self with used := i, left := i1 }
-      false
-  match r with
-  | core.result.Result.Ok _ => ok (count, self1)
-  | core.result.Result.Err error =>
-    let i2 ← http3.FrameHeader.CODEC.DONE
-    ok (count,
-      { self1 with «at» := i2, out := (some (core.result.Result.Err error)) })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::run]:
-    Source: 'codec/src/layout.rs', lines 1269:16-1282:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
-    Visibility: public -/
-def http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
-  (self : http3.FrameHeader.CODEC.Parser) (bytes : Slice Std.U8) :
-  Result (Std.Usize × http3.FrameHeader.CODEC.Parser)
-  := do
-  let b ←
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full self
-  if b
-  then ok (0#usize, self)
-  else
-    let i ← lift (IScalar.hcast .Usize 0#isize)
-    if self.at = i
-    then
-      let (count, i1) ←
-        fictionet_codec.layout.run_part
-          fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
-          self.parts.kind bytes self.used core.num.Usize.MAX
-      if count = 0#usize
-      then ok (0#usize, { self with parts := { self.parts with kind := i1 } })
-      else
-        http3.FrameHeader.CODEC.Parser.ran
-          { self with parts := { self.parts with kind := i1 } } count 0#usize
-    else
-      let i1 ← lift (IScalar.hcast .Usize 1#isize)
-      if self.at = i1
-      then
-        let (count, i2) ←
-          fictionet_codec.layout.run_part
-            fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
-            self.parts.length bytes self.used core.num.Usize.MAX
-        if count = 0#usize
-        then
-          ok (0#usize, { self with parts := { self.parts with length := i2 } })
-        else
-          http3.FrameHeader.CODEC.Parser.ran
-            { self with parts := { self.parts with length := i2 } } count
-            0#usize
-      else ok (0#usize, self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::fed]:
-    Source: 'codec/src/layout.rs', lines 1230:16-1237:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-def http3.FrameHeader.CODEC.Parser.fed
-  (self : http3.FrameHeader.CODEC.Parser) (spent : Std.Usize) :
-  Result ((core.result.Result Unit http3.Error) ×
-    http3.FrameHeader.CODEC.Parser)
-  := do
-  let o ← lift (Usize.checked_add self.used 1#usize)
-  match o with
-  | none =>
-    let e ←
-      core.convert.IntoFrom.into http3.Error.Insts.CoreConvertFromFlaw
-        fictionet_codec.error.Flaw.Long
-    ok (core.result.Result.Err e, self)
-  | some used =>
-    let i ← lift (core.num.Usize.saturating_sub self.left spent)
-    http3.FrameHeader.CODEC.Parser.settle { self with used, left := i } false
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 1217:16-1226:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-def http3.FrameHeader.CODEC.Parser.advance_byte
-  (self : http3.FrameHeader.CODEC.Parser) (byte : Std.U8) :
-  Result ((core.result.Result Unit http3.Error) ×
-    http3.FrameHeader.CODEC.Parser)
-  := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  if self.at = i
-  then
-    let b ←
-      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-        self.parts.kind
-    if b
-    then
-      let e ←
-        core.convert.IntoFrom.into http3.Error.Insts.CoreConvertFromFlaw
-          fictionet_codec.error.Flaw.Empty
-      ok (core.result.Result.Err e, self)
-    else
-      let i1 ←
-        fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
-          self.parts.kind byte
-      http3.FrameHeader.CODEC.Parser.fed
-        { self with parts := { self.parts with kind := i1 } } 0#usize
-  else
-    let i1 ← lift (IScalar.hcast .Usize 1#isize)
-    if self.at = i1
-    then
-      let b ←
-        fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-          self.parts.length
-      if b
-      then
-        let e ←
-          core.convert.IntoFrom.into http3.Error.Insts.CoreConvertFromFlaw
-            fictionet_codec.error.Flaw.Empty
-        ok (core.result.Result.Err e, self)
-      else
-        let i2 ←
-          fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
-            self.parts.length byte
-        http3.FrameHeader.CODEC.Parser.fed
-          { self with parts := { self.parts with length := i2 } } 0#usize
-    else ok (core.result.Result.Ok (), self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 1261:16-1267:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
-    Visibility: public -/
-def http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
-  (self : http3.FrameHeader.CODEC.Parser) (byte : Std.U8) :
-  Result http3.FrameHeader.CODEC.Parser
-  := do
-  let b ←
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full self
-  if b
-  then ok self
-  else
-    let (r, self1) ← http3.FrameHeader.CODEC.Parser.advance_byte self byte
-    match r with
-    | core.result.Result.Ok _ => ok self1
-    | core.result.Result.Err error =>
-      let i ← http3.FrameHeader.CODEC.DONE
-      ok
-        { self1 with «at» := i, out := (some (core.result.Result.Err error))
-        }
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1252:12-1283:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts> for fictionet_proto_http3::http3::FrameHeader}]
+    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[reducible]
-def http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
-  fictionet_codec.parse.Bytewise http3.FrameHeader.CODEC.Parser := {
-  full :=
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-  byte :=
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
-  run := http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
+def http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
+  fictionet_codec.layout.Fields http3.FrameHeader http3.Error
+  http3.FrameHeader.CODEC.Seen http3.FrameHeader.CODEC.Parts := {
+  DONE :=
+    http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
+  COVERED :=
+    http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
+  NOTHING := ok
+    http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
+  coreconvertFromSelf_ErrorFlawInst := http3.Error.Insts.CoreConvertFromFlaw
+  coremarkerCopyInst := http3.FrameHeader.CODEC.Seen.Insts.CoreMarkerCopy
+  PartsInst := http3.FrameHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts
+  parts :=
+    http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
+  settle_field :=
+    http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
+  value :=
+    http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
 }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 1286:16-1290:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
-    Visibility: public -/
-def http3.FrameHeader.CODEC.Parser.Insts.Fictionet_coreSMU8.step
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : http3.FrameHeader.CODEC.Parser) (now : fictionet_core.Time)
-  (inputs : I) :
-  Result ((Option fictionet_core.Time) × http3.FrameHeader.CODEC.Parser × I)
-  := do
-  fictionet_codec.parse.pull
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise
-    fictionet_coreSourceIU8Inst self now inputs
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1285:12-1291:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-@[reducible]
-def http3.FrameHeader.CODEC.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
-  http3.FrameHeader.CODEC.Parser Std.U8 := {
-  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
-    Std.U8) => http3.FrameHeader.CODEC.Parser.Insts.Fictionet_coreSMU8.step
-    fictionet_coreSourcePU8Inst
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http3::http3::FrameHeader>, fictionet_proto_http3::http3::Error>> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 1293:16-1301:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
-    Visibility: public -/
-def
-  http3.FrameHeader.CODEC.Parser.Insts.Fictionet_coreSourceResultFedFrameHeaderError.next
-  (self : http3.FrameHeader.CODEC.Parser) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
-    http3.FrameHeader) http3.Error)) × http3.FrameHeader.CODEC.Parser)
-  := do
-  let b := core.option.Option.is_none self.out
-  let self1 ←
-    if b
-    then
-      do
-      let (r, self2) ← http3.FrameHeader.CODEC.Parser.settle self false
-      match r with
-      | core.result.Result.Ok _ => ok self2
-      | core.result.Result.Err error =>
-        let i ← http3.FrameHeader.CODEC.DONE
-        ok
-          {
-            self2
-              with
-              «at» := i, out := (some (core.result.Result.Err error))
-          }
-    else ok self
-  let (o, o1) := core.option.Option.take self1.out
-  ok (o, { self1 with out := o1 })
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http3::http3::FrameHeader>, fictionet_proto_http3::http3::Error>> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1292:12-1302:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-@[reducible]
-def
-  http3.FrameHeader.CODEC.Parser.Insts.Fictionet_coreSourceResultFedFrameHeaderError
-  : fictionet_core.Source http3.FrameHeader.CODEC.Parser (core.result.Result
-  (fictionet_codec.parse.Fed http3.FrameHeader) http3.Error) := {
-  next :=
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_coreSourceResultFedFrameHeaderError.next
-  ready := fictionet_core.Source.ready.default (core.result.Result
-    (fictionet_codec.parse.Fed http3.FrameHeader) http3.Error)
-  skip := fictionet_core.Source.skip.default (core.result.Result
-    (fictionet_codec.parse.Fed http3.FrameHeader) http3.Error)
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::wire_size]:
-    Source: 'codec/src/layout.rs', lines 1370:12-1373:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-def http3.FrameHeader.CODEC.wire_size
-  (value : http3.FrameHeader) : Result Std.Usize := do
-  let i ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.kind
-  let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
-  let i2 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.length
-  ok (core.num.Usize.saturating_add i1 i2)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-def http3.FrameHeader.CODEC.show_fields
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (value : http3.FrameHeader) («name» : fictionet_codec.view.Name)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
-  Result V
-  := do
-  let i ← http3.FrameHeader.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i
-  let output1 ← fictionet_codecviewViewInst.«open» output «name» s
-  let output2 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.show
-      fictionet_codecviewViewInst value.kind (fictionet_codec.view.Name.Is
-      (toStr "kind")) «at» bytes output1
-  let i1 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.kind
-  let at1 ← lift (core.num.Usize.saturating_add «at» i1)
-  let output3 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.show
-      fictionet_codecviewViewInst value.length (fictionet_codec.view.Name.Is
-      (toStr "length")) at1 bytes output2
-  let _ ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.length
-  fictionet_codecviewViewInst.close output3
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 1312:16-1314:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
-    Visibility: public -/
-def
-  http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseParseFrameHeaderError.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : http3.FrameHeader.CODEC.Parser) (found : http3.FrameHeader)
-  (place : fictionet_codec.view.Place) (output : V) :
-  Result V
-  := do
-  let s ← fictionet_codec.parse.rest place.input place.fed
-  http3.FrameHeader.CODEC.show_fields fictionet_codecviewViewInst found
-    (fictionet_codec.view.Name.Is (toStr "FrameHeader")) place.fed s output
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-@[global_simps, irreducible]
-def http3.FrameHeader.CODEC.NOTHING : http3.FrameHeader.CODEC.Seen :=
-  {
-    kind :=
-      fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-    length :=
-      fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY
-  }
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
-    Visibility: public -/
-def
-  http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseParseFrameHeaderError.reset
-  (self : http3.FrameHeader.CODEC.Parser) :
-  Result http3.FrameHeader.CODEC.Parser
-  := do
-  let i ←
-    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
-      self.parts.kind
-  let i1 ←
-    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
-      self.parts.length
-  ok
-    {
-      «at» := 0#usize,
-      used := 0#usize,
-      base := 0#usize,
-      left := 0#usize,
-      seen := http3.FrameHeader.CODEC.NOTHING,
-      parts := { kind := i, length := i1 },
-      out := none
-    }
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 1306:16-1306:77; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
-    Visibility: public -/
-def
-  http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseParseFrameHeaderError.end
-  (self : http3.FrameHeader.CODEC.Parser) :
-  Result ((core.result.Result Unit http3.Error) ×
-    http3.FrameHeader.CODEC.Parser)
-  := do
-  http3.FrameHeader.CODEC.Parser.settle self true
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1303:12-1315:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
-@[reducible]
-def
-  http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseParseFrameHeaderError
-  : fictionet_codec.parse.Parse http3.FrameHeader.CODEC.Parser
-  http3.FrameHeader http3.Error := {
-  fictionet_coreSMSelfU8Inst :=
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_coreSourceResultFedFrameHeaderError
-  «end» :=
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseParseFrameHeaderError.end
-  reset :=
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseParseFrameHeaderError.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseParseFrameHeaderError.show
-    fictionet_codecviewViewInst
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1324:16-1324:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::FrameHeader}::NAMES]
+    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 @[global_simps, irreducible]
 def
-  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.EMPTY
+  http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.NAMES
+  : Slice Str :=
+  Array.to_slice (Array.make 2#usize [ toStr "kind", toStr "length" ])
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::FrameHeader}::NAME]
+    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.NAME
+  : Str :=
+  toStr "FrameHeader"
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::FrameHeader}::OPENS]
+    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::FrameHeader}::values]:
+    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+def
+  http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.values
+  (value : http3.FrameHeader) :
+  Result (fictionet_proto_quic.quic.varint.VarInt ×
+    (fictionet_proto_quic.quic.varint.VarInt × Unit))
+  := do
+  ok (value.kind, (value.length, ()))
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::FrameHeader}::from_values]:
+    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+def
+  http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.from_values
+  (values : (fictionet_proto_quic.quic.varint.VarInt ×
+  (fictionet_proto_quic.quic.varint.VarInt × Unit))) :
+  Result http3.FrameHeader
+  := do
+  let (kind, (length, _)) := values
+  ok { kind, length }
+
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::FrameHeader}]
+    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+@[reducible]
+def
+  http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple
+  : fictionet_codec.layout.Writes http3.FrameHeader
+  (fictionet_proto_quic.quic.varint.VarInt ×
+  (fictionet_proto_quic.quic.varint.VarInt × Unit)) http3.Error
+  http3.FrameHeader.CODEC.Seen http3.FrameHeader.CODEC.Parts
+  (fictionet_proto_quic.quic.varint.VarInt ×
+  (fictionet_proto_quic.quic.varint.VarInt × Unit)) := {
+  OPENS :=
+    http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.OPENS
+  NAME := ok
+    http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.NAME
+  NAMES := ok
+    http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.NAMES
+  FieldsInst :=
+    http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+  WiresInst := fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)
+  from_values :=
+    http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.from_values
+  values :=
+    http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.values
+}
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.EMPTY
   : http3.FrameHeader :=
   {
     kind :=
@@ -1608,215 +1322,178 @@ def
       fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY
   }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1358:16-1360:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::shifted]:
+    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 def
-  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.shifted
+  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.shifted
   (value : http3.FrameHeader) («by» : Std.Usize) :
   Result (core.result.Result http3.FrameHeader fictionet_codec.error.Flaw)
   := do
-  let r ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-      value.kind «by»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ←
-      fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-        value.length «by»
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { kind := val, length := val1 })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        http3.FrameHeader (core.convert.FromSame fictionet_codec.error.Flaw)
-        residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      http3.FrameHeader (core.convert.FromSame fictionet_codec.error.Flaw)
-      residual
+  fictionet_codec.layout.record_shifted
+    http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple
+    value «by»
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::show]:
-    Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::show]:
+    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 def
-  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.show
+  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : http3.FrameHeader) («name» : fictionet_codec.view.Name)
   («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
   Result V
   := do
-  http3.FrameHeader.CODEC.show_fields fictionet_codecviewViewInst value
-    «name» «at» bytes output
+  fictionet_codec.layout.record_show
+    http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple
+    fictionet_codecviewViewInst value «name» «at» bytes output
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::size]:
-    Source: 'codec/src/layout.rs', lines 1356:16-1356:68; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::size]:
+    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 def
-  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.size
+  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.size
   (value : http3.FrameHeader) : Result Std.Usize := do
-  http3.FrameHeader.CODEC.wire_size value
+  fictionet_codec.layout.record_size
+    http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple
+    value
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1339:16-1354:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::emitter]:
+    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 def
-  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.emitter
+  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.emitter
   (value : http3.FrameHeader) (bytes : Slice Std.U8) :
   Result (core.result.Result (fictionet_codec.parse.Seq
     fictionet_proto_quic.quic.varint.PutInteger
     fictionet_proto_quic.quic.varint.PutInteger) http3.Error)
   := do
-  let b ← http3.allowed_kind value.kind.value
+  let (kind, (length, _)) ←
+    http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.values
+      value
+  let b ← http3.allowed_kind kind.value
   if b
   then
-    let b1 ← http3.allowed_length value.kind.value value.length.value
+    let b1 ← http3.allowed_length kind.value length.value
     if b1
     then
-      let r ←
-        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-          value.kind bytes
-      match r with
-      | core.result.Result.Ok emitter =>
-        let r1 ←
-          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-            value.length bytes
-        match r1 with
-        | core.result.Result.Ok emitter1 =>
-          let s ← fictionet_codec.parse.Seq.new emitter emitter1
-          ok (core.result.Result.Ok s)
-        | core.result.Result.Err failure =>
-          let e ← http3.Error.Insts.CoreConvertFromFlaw.from failure
-          ok (core.result.Result.Err e)
-      | core.result.Result.Err failure =>
-        let e ← http3.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e)
+      fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+        http3.Error.Insts.CoreConvertFromFlaw
+        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+        (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+        http3.Error.Insts.CoreConvertFromFlaw
+        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw)
+        (kind, (length, ())) bytes
     else ok (core.result.Result.Err http3.Error.Length)
   else ok (core.result.Result.Err http3.Error.Kind)
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::parser]:
-    Source: 'codec/src/layout.rs', lines 1326:16-1336:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::parser]:
+    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1
     Visibility: public -/
 def
-  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.parser
-  : Result http3.FrameHeader.CODEC.Parser := do
-  let i ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
-  ok
-    {
-      «at» := 0#usize,
-      used := 0#usize,
-      base := 0#usize,
-      left := 0#usize,
-      seen := http3.FrameHeader.CODEC.NOTHING,
-      parts := { kind := i, length := i },
-      out := none
-    }
+  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.parser
+  :
+  Result (fictionet_codec.layout.Record http3.FrameHeader http3.Error
+    http3.FrameHeader.CODEC.Seen http3.FrameHeader.CODEC.Parts)
+  := do
+  fictionet_codec.layout.Record.new
+    http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'codec/src/layout.rs', lines 1319:12-1368:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}]
+    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[reducible]
 def
-  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError
+  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError
   : fictionet_codec.layout.Layout http3.FrameHeader http3.FrameHeader
-  http3.Error http3.FrameHeader.CODEC.Parser (fictionet_codec.parse.Seq
-  fictionet_proto_quic.quic.varint.PutInteger
+  http3.Error (fictionet_codec.layout.Record http3.FrameHeader http3.Error
+  http3.FrameHeader.CODEC.Seen http3.FrameHeader.CODEC.Parts)
+  (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
   fictionet_proto_quic.quic.varint.PutInteger) http3.Error := {
   EMPTY := ok
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.EMPTY
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.EMPTY
   coremarkerCopyInst := http3.FrameHeader.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := http3.Error.Insts.CoreConvertFromFlaw
   parseParseInst :=
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseParseFrameHeaderError
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
+    http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple
   coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
     http3.Error)
   parseBytewiseInst :=
-    http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
+    http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
   emitEmitInst := fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
     fictionet_proto_quic.quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit
     fictionet_proto_quic.quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit
   parser :=
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.parser
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.parser
   emitter :=
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.emitter
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.emitter
   size :=
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.size
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.size
   shifted :=
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.shifted
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.shifted
   «show» := fun {V : Type} (fictionet_codecviewViewInst :
     fictionet_codec.view.View V) =>
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.show
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.show
     fictionet_codecviewViewInst
 }
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1135:21-1393:10; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
+    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 116:0-121:1 -/
 @[global_simps, irreducible] def http3.FrameHeader.CODEC : Unit := ()
 
 /-- [fictionet_proto_http3::http3::Setting]
-    Source: 'codec/src/layout.rs', lines 1130:8-1132:9; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
 structure http3.Setting where
   id : fictionet_proto_quic.quic.varint.VarInt
   value : fictionet_proto_quic.quic.varint.VarInt
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1155:12-1155:76; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-structure http3.Setting.CODEC.Parts where
-  id : fictionet_proto_quic.quic.varint.Integer
-  value : fictionet_proto_quic.quic.varint.Integer
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1151:12-1151:74; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-structure http3.Setting.CODEC.Seen where
-  id : fictionet_proto_quic.quic.varint.VarInt
-  value : fictionet_proto_quic.quic.varint.VarInt
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 1161:12-1169:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
-    Visibility: public -/
-structure http3.Setting.CODEC.Parser where
-  «at» : Std.Usize
-  used : Std.Usize
-  base : Std.Usize
-  left : Std.Usize
-  seen : http3.Setting.CODEC.Seen
-  parts : http3.Setting.CODEC.Parts
-  out : Option (core.result.Result (fictionet_codec.parse.Fed http3.Setting)
-    http3.Error)
-
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1144:12-1144:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
 @[discriminant isize]
 inductive http3.Setting.CODEC.At where
 | id : http3.Setting.CODEC.At
 | value : http3.Setting.CODEC.At
 
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen]
+    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+structure http3.Setting.CODEC.Seen where
+  id : fictionet_proto_quic.quic.varint.VarInt
+  value : fictionet_proto_quic.quic.varint.VarInt
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts]
+    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+@[reducible]
+def http3.Setting.CODEC.Parts :=
+  (fictionet_proto_quic.quic.varint.Integer ×
+  (fictionet_proto_quic.quic.varint.Integer × Unit))
+
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::Setting}::clone]:
-    Source: 'codec/src/layout.rs', lines 1129:17-1129:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
 def http3.Setting.Insts.CoreCloneClone.clone
   (self : http3.Setting) : Result http3.Setting := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::Setting}]
-    Source: 'codec/src/layout.rs', lines 1129:17-1129:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
 @[reducible]
 def http3.Setting.Insts.CoreCloneClone : core.clone.Clone http3.Setting := {
   clone := http3.Setting.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::Setting}]
-    Source: 'codec/src/layout.rs', lines 1129:24-1129:28; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
 @[reducible]
 def http3.Setting.Insts.CoreMarkerCopy : core.marker.Copy http3.Setting := {
   cloneInst := http3.Setting.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Setting}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1129:30-1129:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
 def http3.Setting.Insts.CoreFmtDebug.fmt
   (self : http3.Setting) (f : core.fmt.Formatter) :
@@ -1831,21 +1508,21 @@ def http3.Setting.Insts.CoreFmtDebug.fmt
     "id") dyn (toStr "value") dyn1
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Setting}]
-    Source: 'codec/src/layout.rs', lines 1129:30-1129:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
 @[reducible]
 def http3.Setting.Insts.CoreFmtDebug : core.fmt.Debug http3.Setting := {
   fmt := http3.Setting.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::Setting}]
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
 @[reducible]
 def http3.Setting.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.Setting := {
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::Setting> for fictionet_proto_http3::http3::Setting}::eq]:
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
 def http3.Setting.Insts.CoreCmpPartialEqSetting.eq
   (self : http3.Setting) (other : http3.Setting) : Result Bool := do
@@ -1859,7 +1536,7 @@ def http3.Setting.Insts.CoreCmpPartialEqSetting.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::Setting> for fictionet_proto_http3::http3::Setting}]
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
 @[reducible]
 impl_def http3.Setting.Insts.CoreCmpPartialEqSetting : core.cmp.PartialEq
   http3.Setting http3.Setting := {
@@ -1869,616 +1546,26 @@ impl_def http3.Setting.Insts.CoreCmpPartialEqSetting : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::Setting}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1129:48-1129:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
 def http3.Setting.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http3.Setting) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::Setting}]
-    Source: 'codec/src/layout.rs', lines 1129:48-1129:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
 @[reducible]
 def http3.Setting.Insts.CoreCmpEq : core.cmp.Eq http3.Setting := {
   partialEqInst := http3.Setting.Insts.CoreCmpPartialEqSetting
   assert_fields_are_eq := http3.Setting.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl core::clone::Clone for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1150:21-1150:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts> for fictionet_proto_http3::http3::Setting}::NOTHING]
+    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
-def http3.Setting.CODEC.Seen.Insts.CoreCloneClone.clone
-  (self : http3.Setting.CODEC.Seen) : Result http3.Setting.CODEC.Seen := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl core::clone::Clone for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1150:21-1150:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-@[reducible]
-def http3.Setting.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
-  http3.Setting.CODEC.Seen := {
-  clone := http3.Setting.CODEC.Seen.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl core::marker::Copy for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1150:28-1150:32; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-@[reducible]
-def http3.Setting.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
-  http3.Setting.CODEC.Seen := {
-  cloneInst := http3.Setting.CODEC.Seen.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::DONE]
-    Source: 'codec/src/layout.rs', lines 1147:12-1147:65; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
 @[global_simps, irreducible]
-def http3.Setting.CODEC.DONE : Result Std.Usize := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  let i1 ← lift (IScalar.hcast .Usize 1#isize)
-  let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
-  ok (Slice.len s)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 1253:16-1259:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
-    Visibility: public -/
-def http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-  (self : http3.Setting.CODEC.Parser) : Result Bool := do
-  let i ← http3.Setting.CODEC.DONE
-  if self.at >= i
-  then ok true
-  else
-    let b := core.option.Option.is_some self.out
-    if b
-    then ok true
-    else
-      let i1 ← lift (IScalar.hcast .Usize 0#isize)
-      if self.at = i1
-      then
-        fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-          self.parts.id
-      else
-        let i2 ← lift (IScalar.hcast .Usize 1#isize)
-        if self.at = i2
-        then
-          fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-            self.parts.value
-        else ok false
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1178:16-1197:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-def http3.Setting.CODEC.Parser.settle_field
-  (self : http3.Setting.CODEC.Parser) (ending : Bool) :
-  Result ((core.result.Result Bool http3.Error) × http3.Setting.CODEC.Parser)
-  := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  if self.at = i
-  then
-    let (r, i1) ←
-      fictionet_codec.layout.take
-        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
-        self.parts.id ending false ((self.used = 0#usize) && (self.at =
-        0#usize))
-    match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none =>
-        ok (core.result.Result.Ok false,
-          { self with parts := { self.parts with id := i1 } })
-      | some found =>
-        let r1 ←
-          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-            found self.base
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let (i2, b) ←
-            if 2#u64 <= val.value
-            then
-              do
-              let b1 ← if val.value <= 5#u64
-                         then ok true
-                         else ok false
-              ok (i1, b1)
-            else ok (i1, false)
-          if b
-          then
-            ok (core.result.Result.Err (http3.Error.Http2Setting val.value),
-              {
-                self
-                  with
-                  seen := { self.seen with id := val },
-                  parts := { self.parts with id := i2 }
-              })
-          else
-            let i3 ← lift (core.num.Usize.saturating_add self.at 1#usize)
-            ok (core.result.Result.Ok true,
-              {
-                self
-                  with
-                  «at» := i3,
-                  base := self.used,
-                  seen := { self.seen with id := val },
-                  parts := { self.parts with id := i2 }
-              })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Bool http3.Error.Insts.CoreConvertFromFlaw residual
-          ok (r2, { self with parts := { self.parts with id := i1 } })
-    | core.result.Result.Err s =>
-      match s with
-      | fictionet_codec.layout.Stop.Part failure =>
-        let e ← http3.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e,
-          { self with parts := { self.parts with id := i1 } })
-      | fictionet_codec.layout.Stop.Flaw flaw =>
-        let e ← http3.Error.Insts.CoreConvertFromFlaw.from flaw
-        ok (core.result.Result.Err e,
-          { self with parts := { self.parts with id := i1 } })
-  else
-    let i1 ← lift (IScalar.hcast .Usize 1#isize)
-    if self.at = i1
-    then
-      let (r, i2) ←
-        fictionet_codec.layout.take
-          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
-          self.parts.value ending false ((self.used = 0#usize) && (self.at =
-          0#usize))
-      match r with
-      | core.result.Result.Ok o =>
-        match o with
-        | none =>
-          ok (core.result.Result.Ok false,
-            { self with parts := { self.parts with value := i2 } })
-        | some found =>
-          let r1 ←
-            fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-              found self.base
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            if self.seen.id.value != http3.setting.ENABLE_CONNECT_PROTOCOL
-            then
-              let i3 ← lift (core.num.Usize.saturating_add self.at 1#usize)
-              ok (core.result.Result.Ok true,
-                {
-                  self
-                    with
-                    «at» := i3,
-                    base := self.used,
-                    seen := { self.seen with value := val },
-                    parts := { self.parts with value := i2 }
-                })
-            else
-              if val.value <= 1#u64
-              then
-                let i3 ← lift (core.num.Usize.saturating_add self.at 1#usize)
-                ok (core.result.Result.Ok true,
-                  {
-                    self
-                      with
-                      «at» := i3,
-                      base := self.used,
-                      seen := { self.seen with value := val },
-                      parts := { self.parts with value := i2 }
-                  })
-              else
-                ok (core.result.Result.Err http3.Error.SettingValue,
-                  {
-                    self
-                      with
-                      seen := { self.seen with value := val },
-                      parts := { self.parts with value := i2 }
-                  })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Bool http3.Error.Insts.CoreConvertFromFlaw residual
-            ok (r2, { self with parts := { self.parts with value := i2 } })
-      | core.result.Result.Err s =>
-        match s with
-        | fictionet_codec.layout.Stop.Part failure =>
-          let e ← http3.Error.Insts.CoreConvertFromFlaw.from failure
-          ok (core.result.Result.Err e,
-            { self with parts := { self.parts with value := i2 } })
-        | fictionet_codec.layout.Stop.Flaw flaw =>
-          let e ← http3.Error.Insts.CoreConvertFromFlaw.from flaw
-          ok (core.result.Result.Err e,
-            { self with parts := { self.parts with value := i2 } })
-    else ok (core.result.Result.Ok false, self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::value]:
-    Source: 'codec/src/layout.rs', lines 1172:16-1175:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-def http3.Setting.CODEC.Parser.value
-  (self : http3.Setting.CODEC.Parser) :
-  Result (http3.Setting × http3.Setting.CODEC.Parser)
-  := do
-  let i ← http3.Setting.CODEC.DONE
-  ok ({ id := self.seen.id, value := self.seen.value },
-    { self with «at» := i })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::settle]: loop 0:
-    Source: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-@[rust_loop]
-def http3.Setting.CODEC.Parser.settle_loop
-  (i : Std.Usize) (self : http3.Setting.CODEC.Parser) (ending : Bool)
-  (advancing : Bool) (result : core.result.Result Unit http3.Error) :
-  Result (Std.Usize × Std.Usize × Std.Usize × Std.Usize ×
-    http3.Setting.CODEC.Seen × http3.Setting.CODEC.Parts × (Option
-    (core.result.Result (fictionet_codec.parse.Fed http3.Setting) http3.Error))
-    × (core.result.Result Unit http3.Error))
-  := do
-  if self.at < i
-  then
-    if advancing
-    then
-      let b ← core.result.Result.is_ok result
-      if b
-      then
-        let (r, self1) ← http3.Setting.CODEC.Parser.settle_field self ending
-        match r with
-        | core.result.Result.Ok moved =>
-          http3.Setting.CODEC.Parser.settle_loop i self1 ending moved result
-        | core.result.Result.Err error =>
-          http3.Setting.CODEC.Parser.settle_loop i self1 ending advancing
-            (core.result.Result.Err error)
-      else
-        ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-          self.out, result)
-    else
-      ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-        self.out, result)
-  else
-    ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-      self.out, result)
-partial_fixpoint
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::settle]:
-    Source: 'codec/src/layout.rs', lines 1199:16-1214:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-def http3.Setting.CODEC.Parser.settle
-  (self : http3.Setting.CODEC.Parser) (ending : Bool) :
-  Result ((core.result.Result Unit http3.Error) × http3.Setting.CODEC.Parser)
-  := do
-  let i ← http3.Setting.CODEC.DONE
-  if self.at >= i
-  then ok (core.result.Result.Ok (), self)
-  else
-    let (i1, i2, i3, i4, s, p, o, result) ←
-      http3.Setting.CODEC.Parser.settle_loop i self ending true
-        (core.result.Result.Ok ())
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch result
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      if i1 = i
-      then
-        let (s1, self1) ←
-          http3.Setting.CODEC.Parser.value
-            {
-              «at» := i1,
-              used := i2,
-              base := i3,
-              left := i4,
-              seen := s,
-              parts := p,
-              out := o
-            }
-        ok (core.result.Result.Ok (),
-          {
-            self1
-              with
-              out :=
-                (some
-                  (core.result.Result.Ok
-                  (fictionet_codec.parse.Fed.Last
-                  s1)))
-          })
-      else
-        ok (core.result.Result.Ok (),
-          {
-            «at» := i1,
-            used := i2,
-            base := i3,
-            left := i4,
-            seen := s,
-            parts := p,
-            out := o
-          })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame http3.Error) residual
-      ok (r,
-        {
-          «at» := i1,
-          used := i2,
-          base := i3,
-          left := i4,
-          seen := s,
-          parts := p,
-          out := o
-        })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::ran]:
-    Source: 'codec/src/layout.rs', lines 1241:16-1249:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-def http3.Setting.CODEC.Parser.ran
-  (self : http3.Setting.CODEC.Parser) (count : Std.Usize) (spent : Std.Usize) :
-  Result (Std.Usize × http3.Setting.CODEC.Parser)
-  := do
-  let i ← lift (core.num.Usize.saturating_add self.used count)
-  let i1 ← lift (core.num.Usize.saturating_sub self.left spent)
-  let (r, self1) ←
-    http3.Setting.CODEC.Parser.settle { self with used := i, left := i1 } false
-  match r with
-  | core.result.Result.Ok _ => ok (count, self1)
-  | core.result.Result.Err error =>
-    let i2 ← http3.Setting.CODEC.DONE
-    ok (count,
-      { self1 with «at» := i2, out := (some (core.result.Result.Err error)) })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::run]:
-    Source: 'codec/src/layout.rs', lines 1269:16-1282:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
-    Visibility: public -/
-def http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
-  (self : http3.Setting.CODEC.Parser) (bytes : Slice Std.U8) :
-  Result (Std.Usize × http3.Setting.CODEC.Parser)
-  := do
-  let b ←
-    http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full self
-  if b
-  then ok (0#usize, self)
-  else
-    let i ← lift (IScalar.hcast .Usize 0#isize)
-    if self.at = i
-    then
-      let (count, i1) ←
-        fictionet_codec.layout.run_part
-          fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
-          self.parts.id bytes self.used core.num.Usize.MAX
-      if count = 0#usize
-      then ok (0#usize, { self with parts := { self.parts with id := i1 } })
-      else
-        http3.Setting.CODEC.Parser.ran
-          { self with parts := { self.parts with id := i1 } } count 0#usize
-    else
-      let i1 ← lift (IScalar.hcast .Usize 1#isize)
-      if self.at = i1
-      then
-        let (count, i2) ←
-          fictionet_codec.layout.run_part
-            fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
-            self.parts.value bytes self.used core.num.Usize.MAX
-        if count = 0#usize
-        then
-          ok (0#usize, { self with parts := { self.parts with value := i2 } })
-        else
-          http3.Setting.CODEC.Parser.ran
-            { self with parts := { self.parts with value := i2 } } count
-            0#usize
-      else ok (0#usize, self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::fed]:
-    Source: 'codec/src/layout.rs', lines 1230:16-1237:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-def http3.Setting.CODEC.Parser.fed
-  (self : http3.Setting.CODEC.Parser) (spent : Std.Usize) :
-  Result ((core.result.Result Unit http3.Error) × http3.Setting.CODEC.Parser)
-  := do
-  let o ← lift (Usize.checked_add self.used 1#usize)
-  match o with
-  | none =>
-    let e ←
-      core.convert.IntoFrom.into http3.Error.Insts.CoreConvertFromFlaw
-        fictionet_codec.error.Flaw.Long
-    ok (core.result.Result.Err e, self)
-  | some used =>
-    let i ← lift (core.num.Usize.saturating_sub self.left spent)
-    http3.Setting.CODEC.Parser.settle { self with used, left := i } false
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 1217:16-1226:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-def http3.Setting.CODEC.Parser.advance_byte
-  (self : http3.Setting.CODEC.Parser) (byte : Std.U8) :
-  Result ((core.result.Result Unit http3.Error) × http3.Setting.CODEC.Parser)
-  := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  if self.at = i
-  then
-    let b ←
-      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-        self.parts.id
-    if b
-    then
-      let e ←
-        core.convert.IntoFrom.into http3.Error.Insts.CoreConvertFromFlaw
-          fictionet_codec.error.Flaw.Empty
-      ok (core.result.Result.Err e, self)
-    else
-      let i1 ←
-        fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
-          self.parts.id byte
-      http3.Setting.CODEC.Parser.fed
-        { self with parts := { self.parts with id := i1 } } 0#usize
-  else
-    let i1 ← lift (IScalar.hcast .Usize 1#isize)
-    if self.at = i1
-    then
-      let b ←
-        fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-          self.parts.value
-      if b
-      then
-        let e ←
-          core.convert.IntoFrom.into http3.Error.Insts.CoreConvertFromFlaw
-            fictionet_codec.error.Flaw.Empty
-        ok (core.result.Result.Err e, self)
-      else
-        let i2 ←
-          fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
-            self.parts.value byte
-        http3.Setting.CODEC.Parser.fed
-          { self with parts := { self.parts with value := i2 } } 0#usize
-    else ok (core.result.Result.Ok (), self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 1261:16-1267:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
-    Visibility: public -/
-def http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
-  (self : http3.Setting.CODEC.Parser) (byte : Std.U8) :
-  Result http3.Setting.CODEC.Parser
-  := do
-  let b ←
-    http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full self
-  if b
-  then ok self
-  else
-    let (r, self1) ← http3.Setting.CODEC.Parser.advance_byte self byte
-    match r with
-    | core.result.Result.Ok _ => ok self1
-    | core.result.Result.Err error =>
-      let i ← http3.Setting.CODEC.DONE
-      ok
-        { self1 with «at» := i, out := (some (core.result.Result.Err error))
-        }
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1252:12-1283:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-@[reducible]
-def http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
-  fictionet_codec.parse.Bytewise http3.Setting.CODEC.Parser := {
-  full := http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-  byte := http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
-  run := http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 1286:16-1290:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
-    Visibility: public -/
-def http3.Setting.CODEC.Parser.Insts.Fictionet_coreSMU8.step
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : http3.Setting.CODEC.Parser) (now : fictionet_core.Time) (inputs : I)
-  :
-  Result ((Option fictionet_core.Time) × http3.Setting.CODEC.Parser × I)
-  := do
-  fictionet_codec.parse.pull
-    http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise
-    fictionet_coreSourceIU8Inst self now inputs
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1285:12-1291:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-@[reducible]
-def http3.Setting.CODEC.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
-  http3.Setting.CODEC.Parser Std.U8 := {
-  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
-    Std.U8) => http3.Setting.CODEC.Parser.Insts.Fictionet_coreSMU8.step
-    fictionet_coreSourcePU8Inst
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http3::http3::Setting>, fictionet_proto_http3::http3::Error>> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 1293:16-1301:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
-    Visibility: public -/
-def
-  http3.Setting.CODEC.Parser.Insts.Fictionet_coreSourceResultFedSettingError.next
-  (self : http3.Setting.CODEC.Parser) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed http3.Setting)
-    http3.Error)) × http3.Setting.CODEC.Parser)
-  := do
-  let b := core.option.Option.is_none self.out
-  let self1 ←
-    if b
-    then
-      do
-      let (r, self2) ← http3.Setting.CODEC.Parser.settle self false
-      match r with
-      | core.result.Result.Ok _ => ok self2
-      | core.result.Result.Err error =>
-        let i ← http3.Setting.CODEC.DONE
-        ok
-          {
-            self2
-              with
-              «at» := i, out := (some (core.result.Result.Err error))
-          }
-    else ok self
-  let (o, o1) := core.option.Option.take self1.out
-  ok (o, { self1 with out := o1 })
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http3::http3::Setting>, fictionet_proto_http3::http3::Error>> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1292:12-1302:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-@[reducible]
-def http3.Setting.CODEC.Parser.Insts.Fictionet_coreSourceResultFedSettingError
-  : fictionet_core.Source http3.Setting.CODEC.Parser (core.result.Result
-  (fictionet_codec.parse.Fed http3.Setting) http3.Error) := {
-  next :=
-    http3.Setting.CODEC.Parser.Insts.Fictionet_coreSourceResultFedSettingError.next
-  ready := fictionet_core.Source.ready.default (core.result.Result
-    (fictionet_codec.parse.Fed http3.Setting) http3.Error)
-  skip := fictionet_core.Source.skip.default (core.result.Result
-    (fictionet_codec.parse.Fed http3.Setting) http3.Error)
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::wire_size]:
-    Source: 'codec/src/layout.rs', lines 1370:12-1373:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-def http3.Setting.CODEC.wire_size
-  (value : http3.Setting) : Result Std.Usize := do
-  let i ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.id
-  let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
-  let i2 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.value
-  ok (core.num.Usize.saturating_add i1 i2)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-def http3.Setting.CODEC.show_fields
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (value : http3.Setting) («name» : fictionet_codec.view.Name)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
-  Result V
-  := do
-  let i ← http3.Setting.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i
-  let output1 ← fictionet_codecviewViewInst.«open» output «name» s
-  let output2 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.show
-      fictionet_codecviewViewInst value.id (fictionet_codec.view.Name.Is (toStr
-      "id")) «at» bytes output1
-  let i1 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.id
-  let at1 ← lift (core.num.Usize.saturating_add «at» i1)
-  let output3 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.show
-      fictionet_codecviewViewInst value.value (fictionet_codec.view.Name.Is
-      (toStr "value")) at1 bytes output2
-  let _ ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.value
-  fictionet_codecviewViewInst.close output3
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 1312:16-1314:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
-    Visibility: public -/
-def http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : http3.Setting.CODEC.Parser) (found : http3.Setting)
-  (place : fictionet_codec.view.Place) (output : V) :
-  Result V
-  := do
-  let s ← fictionet_codec.parse.rest place.input place.fed
-  http3.Setting.CODEC.show_fields fictionet_codecviewViewInst found
-    (fictionet_codec.view.Name.Is (toStr "Setting")) place.fed s output
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 1306:16-1306:77; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
-    Visibility: public -/
-def http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError.end
-  (self : http3.Setting.CODEC.Parser) :
-  Result ((core.result.Result Unit http3.Error) × http3.Setting.CODEC.Parser)
-  := do
-  http3.Setting.CODEC.Parser.settle self true
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
-@[global_simps, irreducible]
-def http3.Setting.CODEC.NOTHING : http3.Setting.CODEC.Seen :=
+def http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
+  : http3.Setting.CODEC.Seen :=
   {
     id :=
       fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
@@ -2486,55 +1573,366 @@ def http3.Setting.CODEC.NOTHING : http3.Setting.CODEC.Seen :=
       fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY
   }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts> for fictionet_proto_http3::http3::Setting}::COVERED]
+    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
-def
-  http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError.reset
-  (self : http3.Setting.CODEC.Parser) : Result http3.Setting.CODEC.Parser := do
-  let i ←
-    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
-      self.parts.id
-  let i1 ←
-    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
-      self.parts.value
-  ok
-    {
-      «at» := 0#usize,
-      used := 0#usize,
-      base := 0#usize,
-      left := 0#usize,
-      seen := http3.Setting.CODEC.NOTHING,
-      parts := { id := i, value := i1 },
-      out := none
-    }
+@[global_simps, irreducible]
+def http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
 
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1303:12-1315:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts> for fictionet_proto_http3::http3::Setting}::DONE]
+    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
+  : Result Std.Usize := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 1#isize)
+  let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
+  ok (Slice.len s)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts> for fictionet_proto_http3::http3::Setting}::value]:
+    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+def http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+  (seen : http3.Setting.CODEC.Seen) : Result http3.Setting := do
+  ok { id := seen.id, value := seen.value }
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts> for fictionet_proto_http3::http3::Setting}::settle_field]:
+    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+def http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
+  (this : fictionet_codec.layout.Record http3.Setting http3.Error
+  http3.Setting.CODEC.Seen http3.Setting.CODEC.Parts) (ending : Bool) :
+  Result ((core.result.Result Bool http3.Error) ×
+    (fictionet_codec.layout.Record http3.Setting http3.Error
+    http3.Setting.CODEC.Seen http3.Setting.CODEC.Parts))
+  := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  if this.at = i
+  then
+    let (i1, p) := this.parts
+    let (r, i2) ←
+      fictionet_codec.layout.field
+        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+        http3.Error.Insts.CoreConvertFromFlaw
+        http3.Error.Insts.CoreConvertFromFlaw i1 ending false ((this.used =
+        0#usize) && (this.at = 0#usize)) this.base
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none =>
+        ok (core.result.Result.Ok false, { this with parts := (i2, p) })
+      | some found =>
+        let (i3, b) ←
+          if 2#u64 <= found.value
+          then
+            do
+            let b1 ← if found.value <= 5#u64
+                       then ok true
+                       else ok false
+            ok (i2, b1)
+          else ok (i2, false)
+        if b
+        then
+          ok (core.result.Result.Err (http3.Error.Http2Setting found.value),
+            {
+              this
+                with
+                seen := { this.seen with id := found }, parts := (i3, p)
+            })
+        else
+          let i4 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i4,
+                base := this.used,
+                seen := { this.seen with id := found },
+                parts := (i3, p)
+            })
+    | core.result.Result.Err error =>
+      ok (core.result.Result.Err error, { this with parts := (i2, p) })
+  else
+    let i1 ← lift (IScalar.hcast .Usize 1#isize)
+    if this.at = i1
+    then
+      let (i2, (i3, _)) := this.parts
+      let (r, i4) ←
+        fictionet_codec.layout.field
+          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+          http3.Error.Insts.CoreConvertFromFlaw
+          http3.Error.Insts.CoreConvertFromFlaw i3 ending false ((this.used =
+          0#usize) && (this.at = 0#usize)) this.base
+      match r with
+      | core.result.Result.Ok o =>
+        match o with
+        | none =>
+          ok (core.result.Result.Ok false,
+            { this with parts := (i2, (i4, ())) })
+        | some found =>
+          if this.seen.id.value != http3.setting.ENABLE_CONNECT_PROTOCOL
+          then
+            let i5 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+            ok (core.result.Result.Ok true,
+              {
+                this
+                  with
+                  «at» := i5,
+                  base := this.used,
+                  seen := { this.seen with value := found },
+                  parts := (i2, (i4, ()))
+              })
+          else
+            if found.value <= 1#u64
+            then
+              let i5 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+              ok (core.result.Result.Ok true,
+                {
+                  this
+                    with
+                    «at» := i5,
+                    base := this.used,
+                    seen := { this.seen with value := found },
+                    parts := (i2, (i4, ()))
+                })
+            else
+              ok (core.result.Result.Err http3.Error.SettingValue,
+                {
+                  this
+                    with
+                    seen := { this.seen with value := found },
+                    parts := (i2, (i4, ()))
+                })
+      | core.result.Result.Err error =>
+        ok (core.result.Result.Err error,
+          { this with parts := (i2, (i4, ())) })
+    else ok (core.result.Result.Ok false, this)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts> for fictionet_proto_http3::http3::Setting}::parts]:
+    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+def http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
+  : Result http3.Setting.CODEC.Parts := do
+  let i ←
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
+  ok (i, (i, ()))
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts}::reset]:
+    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+def http3.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+  (self : http3.Setting.CODEC.Parts) : Result http3.Setting.CODEC.Parts := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
+  ok p
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts}::run_at]:
+    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+def http3.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  (self : http3.Setting.CODEC.Parts) («at» : Std.Usize)
+  (bytes : Slice Std.U8) (used : Std.Usize) (limit : Std.Usize) :
+  Result (Std.Usize × http3.Setting.CODEC.Parts)
+  := do
+  let (i, p) ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
+      used limit
+  ok (i, p)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts}::byte_at]:
+    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+def http3.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  (self : http3.Setting.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
+  Result http3.Setting.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
+  ok p
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts}::full_at]:
+    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+def http3.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  (self : http3.Setting.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
+  fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
+
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts}]
+    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
 @[reducible]
-def http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError :
-  fictionet_codec.parse.Parse http3.Setting.CODEC.Parser http3.Setting
-  http3.Error := {
-  fictionet_coreSMSelfU8Inst :=
-    http3.Setting.CODEC.Parser.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    http3.Setting.CODEC.Parser.Insts.Fictionet_coreSourceResultFedSettingError
-  «end» :=
-    http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError.end
-  reset :=
-    http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError.show
-    fictionet_codecviewViewInst
+def http3.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
+  fictionet_codec.layout.Parts http3.Setting.CODEC.Parts := {
+  full_at := http3.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  byte_at := http3.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  run_at := http3.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  reset := http3.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
 }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1324:16-1324:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl core::clone::Clone for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen}::clone]:
+    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+def http3.Setting.CODEC.Seen.Insts.CoreCloneClone.clone
+  (self : http3.Setting.CODEC.Seen) : Result http3.Setting.CODEC.Seen := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl core::clone::Clone for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen}]
+    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+@[reducible]
+def http3.Setting.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
+  http3.Setting.CODEC.Seen := {
+  clone := http3.Setting.CODEC.Seen.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl core::marker::Copy for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen}]
+    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+@[reducible]
+def http3.Setting.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
+  http3.Setting.CODEC.Seen := {
+  cloneInst := http3.Setting.CODEC.Seen.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts> for fictionet_proto_http3::http3::Setting}]
+    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+@[reducible]
+def http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
+  fictionet_codec.layout.Fields http3.Setting http3.Error
+  http3.Setting.CODEC.Seen http3.Setting.CODEC.Parts := {
+  DONE := http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
+  COVERED :=
+    http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
+  NOTHING := ok
+    http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
+  coreconvertFromSelf_ErrorFlawInst := http3.Error.Insts.CoreConvertFromFlaw
+  coremarkerCopyInst := http3.Setting.CODEC.Seen.Insts.CoreMarkerCopy
+  PartsInst := http3.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts
+  parts := http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
+  settle_field :=
+    http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
+  value := http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+}
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::Setting}::NAMES]
+    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
 @[global_simps, irreducible]
 def
-  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.EMPTY
+  http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.NAMES
+  : Slice Str :=
+  Array.to_slice (Array.make 2#usize [ toStr "id", toStr "value" ])
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::Setting}::NAME]
+    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.NAME
+  : Str :=
+  toStr "Setting"
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::Setting}::OPENS]
+    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::Setting}::values]:
+    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+def
+  http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.values
+  (value : http3.Setting) :
+  Result (fictionet_proto_quic.quic.varint.VarInt ×
+    (fictionet_proto_quic.quic.varint.VarInt × Unit))
+  := do
+  ok (value.id, (value.value, ()))
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::Setting}::from_values]:
+    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+def
+  http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.from_values
+  (values : (fictionet_proto_quic.quic.varint.VarInt ×
+  (fictionet_proto_quic.quic.varint.VarInt × Unit))) :
+  Result http3.Setting
+  := do
+  let (id, (value, _)) := values
+  ok { id, value }
+
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ())), fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_proto_quic::quic::varint::VarInt, ()))> for fictionet_proto_http3::http3::Setting}]
+    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+@[reducible]
+def
+  http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple
+  : fictionet_codec.layout.Writes http3.Setting
+  (fictionet_proto_quic.quic.varint.VarInt ×
+  (fictionet_proto_quic.quic.varint.VarInt × Unit)) http3.Error
+  http3.Setting.CODEC.Seen http3.Setting.CODEC.Parts
+  (fictionet_proto_quic.quic.varint.VarInt ×
+  (fictionet_proto_quic.quic.varint.VarInt × Unit)) := {
+  OPENS :=
+    http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.OPENS
+  NAME := ok
+    http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.NAME
+  NAMES := ok
+    http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.NAMES
+  FieldsInst := http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+  WiresInst := fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)
+  from_values :=
+    http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.from_values
+  values :=
+    http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.values
+}
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.EMPTY
   : http3.Setting :=
   {
     id :=
@@ -2543,175 +1941,138 @@ def
       fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY
   }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::show]:
-    Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::show]:
+    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
 def
-  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.show
+  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : http3.Setting) («name» : fictionet_codec.view.Name)
   («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
   Result V
   := do
-  http3.Setting.CODEC.show_fields fictionet_codecviewViewInst value «name»
-    «at» bytes output
+  fictionet_codec.layout.record_show
+    http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple
+    fictionet_codecviewViewInst value «name» «at» bytes output
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1358:16-1360:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::shifted]:
+    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
 def
-  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.shifted
+  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.shifted
   (value : http3.Setting) («by» : Std.Usize) :
   Result (core.result.Result http3.Setting fictionet_codec.error.Flaw)
   := do
-  let r ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-      value.id «by»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ←
-      fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-        value.value «by»
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { id := val, value := val1 })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        http3.Setting (core.convert.FromSame fictionet_codec.error.Flaw)
-        residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      http3.Setting (core.convert.FromSame fictionet_codec.error.Flaw) residual
+  fictionet_codec.layout.record_shifted
+    http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple
+    value «by»
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::size]:
-    Source: 'codec/src/layout.rs', lines 1356:16-1356:68; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::size]:
+    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
 def
-  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.size
+  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.size
   (value : http3.Setting) : Result Std.Usize := do
-  http3.Setting.CODEC.wire_size value
+  fictionet_codec.layout.record_size
+    http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple
+    value
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1339:16-1354:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::emitter]:
+    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
 def
-  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.emitter
+  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.emitter
   (value : http3.Setting) (bytes : Slice Std.U8) :
   Result (core.result.Result (fictionet_codec.parse.Seq
     fictionet_proto_quic.quic.varint.PutInteger
     fictionet_proto_quic.quic.varint.PutInteger) http3.Error)
   := do
+  let (id, (value1, _)) ←
+    http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.values
+      value
   let b ←
-    if 2#u64 <= value.id.value
-    then if value.id.value <= 5#u64
+    if 2#u64 <= id.value
+    then if id.value <= 5#u64
          then ok true
          else ok false
     else ok false
   if b
-  then ok (core.result.Result.Err (http3.Error.Http2Setting value.id.value))
+  then ok (core.result.Result.Err (http3.Error.Http2Setting id.value))
   else
-    if value.id.value != http3.setting.ENABLE_CONNECT_PROTOCOL
+    if id.value != http3.setting.ENABLE_CONNECT_PROTOCOL
     then
-      let r ←
-        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-          value.id bytes
-      match r with
-      | core.result.Result.Ok emitter =>
-        let r1 ←
-          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-            value.value bytes
-        match r1 with
-        | core.result.Result.Ok emitter1 =>
-          let s ← fictionet_codec.parse.Seq.new emitter emitter1
-          ok (core.result.Result.Ok s)
-        | core.result.Result.Err failure =>
-          let e ← http3.Error.Insts.CoreConvertFromFlaw.from failure
-          ok (core.result.Result.Err e)
-      | core.result.Result.Err failure =>
-        let e ← http3.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e)
+      fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+        http3.Error.Insts.CoreConvertFromFlaw
+        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+        (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+        http3.Error.Insts.CoreConvertFromFlaw
+        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw)
+        (id, (value1, ())) bytes
     else
-      if value.value.value <= 1#u64
+      if value1.value <= 1#u64
       then
-        let r ←
-          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-            value.id bytes
-        match r with
-        | core.result.Result.Ok emitter =>
-          let r1 ←
-            fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-              value.value bytes
-          match r1 with
-          | core.result.Result.Ok emitter1 =>
-            let s ← fictionet_codec.parse.Seq.new emitter emitter1
-            ok (core.result.Result.Ok s)
-          | core.result.Result.Err failure =>
-            let e ← http3.Error.Insts.CoreConvertFromFlaw.from failure
-            ok (core.result.Result.Err e)
-        | core.result.Result.Err failure =>
-          let e ← http3.Error.Insts.CoreConvertFromFlaw.from failure
-          ok (core.result.Result.Err e)
+        fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+          http3.Error.Insts.CoreConvertFromFlaw
+          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+          (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+          http3.Error.Insts.CoreConvertFromFlaw
+          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw)
+          (id, (value1, ())) bytes
       else ok (core.result.Result.Err http3.Error.SettingValue)
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::parser]:
-    Source: 'codec/src/layout.rs', lines 1326:16-1336:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::parser]:
+    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1
     Visibility: public -/
 def
-  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.parser
-  : Result http3.Setting.CODEC.Parser := do
-  let i ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
-  ok
-    {
-      «at» := 0#usize,
-      used := 0#usize,
-      base := 0#usize,
-      left := 0#usize,
-      seen := http3.Setting.CODEC.NOTHING,
-      parts := { id := i, value := i },
-      out := none
-    }
+  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.parser
+  :
+  Result (fictionet_codec.layout.Record http3.Setting http3.Error
+    http3.Setting.CODEC.Seen http3.Setting.CODEC.Parts)
+  := do
+  fictionet_codec.layout.Record.new
+    http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
 
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}]
-    Source: 'codec/src/layout.rs', lines 1319:12-1368:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}]
+    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
 @[reducible]
 def
-  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError
+  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError
   : fictionet_codec.layout.Layout http3.Setting http3.Setting http3.Error
-  http3.Setting.CODEC.Parser (fictionet_codec.parse.Seq
-  fictionet_proto_quic.quic.varint.PutInteger
+  (fictionet_codec.layout.Record http3.Setting http3.Error
+  http3.Setting.CODEC.Seen http3.Setting.CODEC.Parts)
+  (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
   fictionet_proto_quic.quic.varint.PutInteger) http3.Error := {
   EMPTY := ok
-    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.EMPTY
+    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.EMPTY
   coremarkerCopyInst := http3.Setting.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := http3.Error.Insts.CoreConvertFromFlaw
   parseParseInst :=
-    http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
+    http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple
   coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
     http3.Error)
   parseBytewiseInst :=
-    http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
+    http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
   emitEmitInst := fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
     fictionet_proto_quic.quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit
     fictionet_proto_quic.quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit
   parser :=
-    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.parser
+    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.parser
   emitter :=
-    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.emitter
+    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.emitter
   size :=
-    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.size
+    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.size
   shifted :=
-    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.shifted
+    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.shifted
   «show» := fun {V : Type} (fictionet_codecviewViewInst :
     fictionet_codec.view.View V) =>
-    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.show
+    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.show
     fictionet_codecviewViewInst
 }
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1135:21-1393:10; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
+    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 123:0-128:1 -/
 @[global_simps, irreducible] def http3.Setting.CODEC : Unit := ()
 
 /-- [fictionet_proto_http3::http3::Settings]
@@ -2806,7 +2167,8 @@ def http3.Settings.Insts.CoreCmpEq : core.cmp.Eq http3.Settings := {
     Source: 'protocols/http3/src/http3.rs', lines 135:0-143:1
     Visibility: public -/
 structure http3.ReadSettings where
-  entry : http3.Setting.CODEC.Parser
+  entry : fictionet_codec.layout.Record http3.Setting http3.Error
+    http3.Setting.CODEC.Seen http3.Setting.CODEC.Parts
   ids : Array Std.U64 128#usize
   count : Std.Usize
   used : Std.Usize
@@ -2858,11 +2220,12 @@ def http3.ReadSettings.advance_byte
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let parser ←
-      http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
+      fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.byte
+        http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
         self.entry byte
     let (o2, parser1) ←
-      http3.Setting.CODEC.Parser.Insts.Fictionet_coreSourceResultFedSettingError.next
-        parser
+      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+        http3.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts parser
     let r1 ← core.option.OptionResult.transpose o2
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
@@ -2907,7 +2270,8 @@ def http3.ReadSettings.advance_byte
               match cf3 with
               | core.ops.control_flow.ControlFlow.Continue val3 =>
                 let parser2 ←
-                  http3.Setting.CODEC.Parser.Insts.Fictionet_codecParseParseSettingError.reset
+                  fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse.reset
+                    http3.Setting.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple
                     parser1
                 let s2 := get_mut_back (some entry.id.value)
                 let a := to_slice_mut_back s2
@@ -3052,7 +2416,7 @@ def http3.Settings.show_fields
   Result V
   := do
   fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.show
-    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError
+    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError
     fictionet_codecviewViewInst value.entries «name» «at» bytes view
 
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Settings, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadSettings}::show]:
@@ -3074,12 +2438,12 @@ def http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.show
 def
   http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.parser
   : Result http3.ReadSettings := do
-  let p ←
-    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError.parser
+  let r ←
+    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.parser
   let a := Array.repeat 128#usize 0#u64
   ok
     {
-      entry := p,
+      entry := r,
       ids := a,
       count := 0#usize,
       used := 0#usize,
@@ -3168,7 +2532,7 @@ def
   := do
   let r ←
     fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.shifted
-      http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorParserSeqPutIntegerPutIntegerError
+      http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError
       value.entries «by»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -3296,53 +2660,43 @@ def
 }
 
 /-- [fictionet_proto_http3::http3::PushPromise]
-    Source: 'codec/src/layout.rs', lines 1130:8-1132:9; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 structure http3.PushPromise where
   push_id : fictionet_proto_quic.quic.varint.VarInt
   field_section : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1144:12-1144:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[discriminant isize]
 inductive http3.PushPromise.CODEC.At where
 | push_id : http3.PushPromise.CODEC.At
 | field_section : http3.PushPromise.CODEC.At
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1151:12-1151:74; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
 structure http3.PushPromise.CODEC.Seen where
   push_id : fictionet_proto_quic.quic.varint.VarInt
   field_section : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1155:12-1155:76; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-structure http3.PushPromise.CODEC.Parts where
-  push_id : fictionet_proto_quic.quic.varint.Integer
-  field_section : fictionet_codec.layout.Tail
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 1161:12-1169:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
-structure http3.PushPromise.CODEC.Parser where
-  «at» : Std.Usize
-  used : Std.Usize
-  base : Std.Usize
-  left : Std.Usize
-  seen : http3.PushPromise.CODEC.Seen
-  parts : http3.PushPromise.CODEC.Parts
-  out : Option (core.result.Result (fictionet_codec.parse.Fed
-    http3.PushPromise) fictionet_codec.error.Flaw)
+@[reducible]
+def http3.PushPromise.CODEC.Parts :=
+  (fictionet_proto_quic.quic.varint.Integer × (fictionet_codec.layout.Tail ×
+  Unit))
 
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::PushPromise}::clone]:
-    Source: 'codec/src/layout.rs', lines 1129:17-1129:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 def http3.PushPromise.Insts.CoreCloneClone.clone
   (self : http3.PushPromise) : Result http3.PushPromise := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'codec/src/layout.rs', lines 1129:17-1129:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[reducible]
 def http3.PushPromise.Insts.CoreCloneClone : core.clone.Clone http3.PushPromise
   := {
@@ -3350,7 +2704,7 @@ def http3.PushPromise.Insts.CoreCloneClone : core.clone.Clone http3.PushPromise
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'codec/src/layout.rs', lines 1129:24-1129:28; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[reducible]
 def http3.PushPromise.Insts.CoreMarkerCopy : core.marker.Copy http3.PushPromise
   := {
@@ -3358,7 +2712,7 @@ def http3.PushPromise.Insts.CoreMarkerCopy : core.marker.Copy http3.PushPromise
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::PushPromise}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1129:30-1129:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 def http3.PushPromise.Insts.CoreFmtDebug.fmt
   (self : http3.PushPromise) (f : core.fmt.Formatter) :
@@ -3374,7 +2728,7 @@ def http3.PushPromise.Insts.CoreFmtDebug.fmt
     "push_id") dyn (toStr "field_section") dyn1
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'codec/src/layout.rs', lines 1129:30-1129:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[reducible]
 def http3.PushPromise.Insts.CoreFmtDebug : core.fmt.Debug http3.PushPromise
   := {
@@ -3382,14 +2736,14 @@ def http3.PushPromise.Insts.CoreFmtDebug : core.fmt.Debug http3.PushPromise
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[reducible]
 def http3.PushPromise.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.PushPromise := {
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::PushPromise> for fictionet_proto_http3::http3::PushPromise}::eq]:
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 def http3.PushPromise.Insts.CoreCmpPartialEqPushPromise.eq
   (self : http3.PushPromise) (other : http3.PushPromise) : Result Bool := do
@@ -3403,7 +2757,7 @@ def http3.PushPromise.Insts.CoreCmpPartialEqPushPromise.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::PushPromise> for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[reducible]
 impl_def http3.PushPromise.Insts.CoreCmpPartialEqPushPromise :
   core.cmp.PartialEq http3.PushPromise http3.PushPromise := {
@@ -3413,14 +2767,14 @@ impl_def http3.PushPromise.Insts.CoreCmpPartialEqPushPromise :
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::PushPromise}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1129:48-1129:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 def http3.PushPromise.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http3.PushPromise) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'codec/src/layout.rs', lines 1129:48-1129:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[reducible]
 def http3.PushPromise.Insts.CoreCmpEq : core.cmp.Eq http3.PushPromise := {
   partialEqInst := http3.PushPromise.Insts.CoreCmpPartialEqPushPromise
@@ -3429,7 +2783,7 @@ def http3.PushPromise.Insts.CoreCmpEq : core.cmp.Eq http3.PushPromise := {
 }
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl core::clone::Clone for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1150:21-1150:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 def http3.PushPromise.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : http3.PushPromise.CODEC.Seen) :
@@ -3438,7 +2792,7 @@ def http3.PushPromise.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl core::clone::Clone for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1150:21-1150:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[reducible]
 def http3.PushPromise.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   http3.PushPromise.CODEC.Seen := {
@@ -3446,557 +2800,101 @@ def http3.PushPromise.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl core::marker::Copy for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1150:28-1150:32; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[reducible]
 def http3.PushPromise.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   http3.PushPromise.CODEC.Seen := {
   cloneInst := http3.PushPromise.CODEC.Seen.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::DONE]
-    Source: 'codec/src/layout.rs', lines 1147:12-1147:65; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts}::reset]:
+    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+def http3.PushPromise.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+  (self : http3.PushPromise.CODEC.Parts) :
+  Result http3.PushPromise.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
+  ok p
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts}::run_at]:
+    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+def http3.PushPromise.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  (self : http3.PushPromise.CODEC.Parts) («at» : Std.Usize)
+  (bytes : Slice Std.U8) (used : Std.Usize) (limit : Std.Usize) :
+  Result (Std.Usize × http3.PushPromise.CODEC.Parts)
+  := do
+  let (i, p) ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
+      used limit
+  ok (i, p)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts}::byte_at]:
+    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+def http3.PushPromise.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  (self : http3.PushPromise.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
+  Result http3.PushPromise.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
+  ok p
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts}::full_at]:
+    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+def http3.PushPromise.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  (self : http3.PushPromise.CODEC.Parts) («at» : Std.Usize) :
+  Result Bool
+  := do
+  fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+    fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
+    fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
+
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts}]
+    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+@[reducible]
+def http3.PushPromise.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
+  fictionet_codec.layout.Parts http3.PushPromise.CODEC.Parts := {
+  full_at :=
+    http3.PushPromise.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  byte_at :=
+    http3.PushPromise.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  run_at :=
+    http3.PushPromise.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  reset := http3.PushPromise.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+}
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts> for fictionet_proto_http3::http3::PushPromise}::NOTHING]
+    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
 @[global_simps, irreducible]
-def http3.PushPromise.CODEC.DONE : Result Std.Usize := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  let i1 ← lift (IScalar.hcast .Usize 1#isize)
-  let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
-  ok (Slice.len s)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 1253:16-1259:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
-    Visibility: public -/
-def http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-  (self : http3.PushPromise.CODEC.Parser) : Result Bool := do
-  let i ← http3.PushPromise.CODEC.DONE
-  if self.at >= i
-  then ok true
-  else
-    let b := core.option.Option.is_some self.out
-    if b
-    then ok true
-    else
-      let i1 ← lift (IScalar.hcast .Usize 0#isize)
-      if self.at = i1
-      then
-        fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-          self.parts.push_id
-      else
-        let i2 ← lift (IScalar.hcast .Usize 1#isize)
-        if self.at = i2
-        then
-          fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise.full
-            self.parts.field_section
-        else ok false
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1178:16-1197:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-def http3.PushPromise.CODEC.Parser.settle_field
-  (self : http3.PushPromise.CODEC.Parser) (ending : Bool) :
-  Result ((core.result.Result Bool fictionet_codec.error.Flaw) ×
-    http3.PushPromise.CODEC.Parser)
-  := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  if self.at = i
-  then
-    let (r, i1) ←
-      fictionet_codec.layout.take
-        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
-        self.parts.push_id ending false ((self.used = 0#usize) && (self.at =
-        0#usize))
-    match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none =>
-        ok (core.result.Result.Ok false,
-          { self with parts := { self.parts with push_id := i1 } })
-      | some found =>
-        let r1 ←
-          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-            found self.base
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let i2 ← lift (core.num.Usize.saturating_add self.at 1#usize)
-          ok (core.result.Result.Ok true,
-            {
-              self
-                with
-                «at» := i2,
-                base := self.used,
-                seen := { self.seen with push_id := val },
-                parts := { self.parts with push_id := i1 }
-            })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Bool (core.convert.FromSame fictionet_codec.error.Flaw) residual
-          ok (r2, { self with parts := { self.parts with push_id := i1 } })
-    | core.result.Result.Err s =>
-      match s with
-      | fictionet_codec.layout.Stop.Part failure =>
-        let f ← lift (core.convert.FromSame.from failure)
-        ok (core.result.Result.Err f,
-          { self with parts := { self.parts with push_id := i1 } })
-      | fictionet_codec.layout.Stop.Flaw flaw =>
-        let f ← lift (core.convert.FromSame.from flaw)
-        ok (core.result.Result.Err f,
-          { self with parts := { self.parts with push_id := i1 } })
-  else
-    let i1 ← lift (IScalar.hcast .Usize 1#isize)
-    if self.at = i1
-    then
-      let (r, t) ←
-        fictionet_codec.layout.take
-          fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
-          self.parts.field_section ending false ((self.used = 0#usize) &&
-          (self.at = 0#usize))
-      match r with
-      | core.result.Result.Ok o =>
-        match o with
-        | none =>
-          ok (core.result.Result.Ok false,
-            { self with parts := { self.parts with field_section := t } })
-        | some found =>
-          let r1 ←
-            fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.shifted
-              found self.base
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let i2 ← lift (core.num.Usize.saturating_add self.at 1#usize)
-            ok (core.result.Result.Ok true,
-              {
-                self
-                  with
-                  «at» := i2,
-                  base := self.used,
-                  seen := { self.seen with field_section := val },
-                  parts := { self.parts with field_section := t }
-              })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Bool (core.convert.FromSame fictionet_codec.error.Flaw)
-                residual
-            ok (r2,
-              { self with parts := { self.parts with field_section := t } })
-      | core.result.Result.Err s =>
-        match s with
-        | fictionet_codec.layout.Stop.Part failure =>
-          let f ← lift (core.convert.FromSame.from failure)
-          ok (core.result.Result.Err f,
-            { self with parts := { self.parts with field_section := t } })
-        | fictionet_codec.layout.Stop.Flaw flaw =>
-          let f ← lift (core.convert.FromSame.from flaw)
-          ok (core.result.Result.Err f,
-            { self with parts := { self.parts with field_section := t } })
-    else ok (core.result.Result.Ok false, self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::value]:
-    Source: 'codec/src/layout.rs', lines 1172:16-1175:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-def http3.PushPromise.CODEC.Parser.value
-  (self : http3.PushPromise.CODEC.Parser) :
-  Result (http3.PushPromise × http3.PushPromise.CODEC.Parser)
-  := do
-  let i ← http3.PushPromise.CODEC.DONE
-  ok
-    ({ push_id := self.seen.push_id, field_section := self.seen.field_section },
-    { self with «at» := i })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::settle]: loop 0:
-    Source: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-@[rust_loop]
-def http3.PushPromise.CODEC.Parser.settle_loop
-  (i : Std.Usize) (self : http3.PushPromise.CODEC.Parser) (ending : Bool)
-  (advancing : Bool)
-  (result : core.result.Result Unit fictionet_codec.error.Flaw) :
-  Result (Std.Usize × Std.Usize × Std.Usize × Std.Usize ×
-    http3.PushPromise.CODEC.Seen × http3.PushPromise.CODEC.Parts × (Option
-    (core.result.Result (fictionet_codec.parse.Fed http3.PushPromise)
-    fictionet_codec.error.Flaw)) × (core.result.Result Unit
-    fictionet_codec.error.Flaw))
-  := do
-  if self.at < i
-  then
-    if advancing
-    then
-      let b ← core.result.Result.is_ok result
-      if b
-      then
-        let (r, self1) ←
-          http3.PushPromise.CODEC.Parser.settle_field self ending
-        match r with
-        | core.result.Result.Ok moved =>
-          http3.PushPromise.CODEC.Parser.settle_loop i self1 ending moved
-            result
-        | core.result.Result.Err error =>
-          http3.PushPromise.CODEC.Parser.settle_loop i self1 ending advancing
-            (core.result.Result.Err error)
-      else
-        ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-          self.out, result)
-    else
-      ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-        self.out, result)
-  else
-    ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-      self.out, result)
-partial_fixpoint
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::settle]:
-    Source: 'codec/src/layout.rs', lines 1199:16-1214:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-def http3.PushPromise.CODEC.Parser.settle
-  (self : http3.PushPromise.CODEC.Parser) (ending : Bool) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    http3.PushPromise.CODEC.Parser)
-  := do
-  let i ← http3.PushPromise.CODEC.DONE
-  if self.at >= i
-  then ok (core.result.Result.Ok (), self)
-  else
-    let (i1, i2, i3, i4, s, p, o, result) ←
-      http3.PushPromise.CODEC.Parser.settle_loop i self ending true
-        (core.result.Result.Ok ())
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch result
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      if i1 = i
-      then
-        let (pp, self1) ←
-          http3.PushPromise.CODEC.Parser.value
-            {
-              «at» := i1,
-              used := i2,
-              base := i3,
-              left := i4,
-              seen := s,
-              parts := p,
-              out := o
-            }
-        ok (core.result.Result.Ok (),
-          {
-            self1
-              with
-              out :=
-                (some
-                  (core.result.Result.Ok
-                  (fictionet_codec.parse.Fed.Last
-                  pp)))
-          })
-      else
-        ok (core.result.Result.Ok (),
-          {
-            «at» := i1,
-            used := i2,
-            base := i3,
-            left := i4,
-            seen := s,
-            parts := p,
-            out := o
-          })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame fictionet_codec.error.Flaw) residual
-      ok (r,
-        {
-          «at» := i1,
-          used := i2,
-          base := i3,
-          left := i4,
-          seen := s,
-          parts := p,
-          out := o
-        })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::ran]:
-    Source: 'codec/src/layout.rs', lines 1241:16-1249:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-def http3.PushPromise.CODEC.Parser.ran
-  (self : http3.PushPromise.CODEC.Parser) (count : Std.Usize)
-  (spent : Std.Usize) :
-  Result (Std.Usize × http3.PushPromise.CODEC.Parser)
-  := do
-  let i ← lift (core.num.Usize.saturating_add self.used count)
-  let i1 ← lift (core.num.Usize.saturating_sub self.left spent)
-  let (r, self1) ←
-    http3.PushPromise.CODEC.Parser.settle { self with used := i, left := i1 }
-      false
-  match r with
-  | core.result.Result.Ok _ => ok (count, self1)
-  | core.result.Result.Err error =>
-    let i2 ← http3.PushPromise.CODEC.DONE
-    ok (count,
-      { self1 with «at» := i2, out := (some (core.result.Result.Err error)) })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::run]:
-    Source: 'codec/src/layout.rs', lines 1269:16-1282:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
-    Visibility: public -/
-def http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
-  (self : http3.PushPromise.CODEC.Parser) (bytes : Slice Std.U8) :
-  Result (Std.Usize × http3.PushPromise.CODEC.Parser)
-  := do
-  let b ←
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full self
-  if b
-  then ok (0#usize, self)
-  else
-    let i ← lift (IScalar.hcast .Usize 0#isize)
-    if self.at = i
-    then
-      let (count, i1) ←
-        fictionet_codec.layout.run_part
-          fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
-          self.parts.push_id bytes self.used core.num.Usize.MAX
-      if count = 0#usize
-      then
-        ok (0#usize, { self with parts := { self.parts with push_id := i1 } })
-      else
-        http3.PushPromise.CODEC.Parser.ran
-          { self with parts := { self.parts with push_id := i1 } } count
-          0#usize
-    else
-      let i1 ← lift (IScalar.hcast .Usize 1#isize)
-      if self.at = i1
-      then
-        let (count, t) ←
-          fictionet_codec.layout.run_part
-            fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
-            self.parts.field_section bytes self.used core.num.Usize.MAX
-        if count = 0#usize
-        then
-          ok (0#usize,
-            { self with parts := { self.parts with field_section := t } })
-        else
-          http3.PushPromise.CODEC.Parser.ran
-            { self with parts := { self.parts with field_section := t } } count
-            0#usize
-      else ok (0#usize, self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::fed]:
-    Source: 'codec/src/layout.rs', lines 1230:16-1237:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-def http3.PushPromise.CODEC.Parser.fed
-  (self : http3.PushPromise.CODEC.Parser) (spent : Std.Usize) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    http3.PushPromise.CODEC.Parser)
-  := do
-  let o ← lift (Usize.checked_add self.used 1#usize)
-  match o with
-  | none =>
-    let f ←
-      core.convert.IntoFrom.into (core.convert.FromSame
-        fictionet_codec.error.Flaw) fictionet_codec.error.Flaw.Long
-    ok (core.result.Result.Err f, self)
-  | some used =>
-    let i ← lift (core.num.Usize.saturating_sub self.left spent)
-    http3.PushPromise.CODEC.Parser.settle { self with used, left := i } false
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 1217:16-1226:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-def http3.PushPromise.CODEC.Parser.advance_byte
-  (self : http3.PushPromise.CODEC.Parser) (byte : Std.U8) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    http3.PushPromise.CODEC.Parser)
-  := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  if self.at = i
-  then
-    let b ←
-      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-        self.parts.push_id
-    if b
-    then
-      let f ←
-        core.convert.IntoFrom.into (core.convert.FromSame
-          fictionet_codec.error.Flaw) fictionet_codec.error.Flaw.Empty
-      ok (core.result.Result.Err f, self)
-    else
-      let i1 ←
-        fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
-          self.parts.push_id byte
-      http3.PushPromise.CODEC.Parser.fed
-        { self with parts := { self.parts with push_id := i1 } } 0#usize
-  else
-    let i1 ← lift (IScalar.hcast .Usize 1#isize)
-    if self.at = i1
-    then
-      let b ←
-        fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise.full
-          self.parts.field_section
-      if b
-      then
-        let f ←
-          core.convert.IntoFrom.into (core.convert.FromSame
-            fictionet_codec.error.Flaw) fictionet_codec.error.Flaw.Empty
-        ok (core.result.Result.Err f, self)
-      else
-        let t ←
-          fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise.byte
-            self.parts.field_section byte
-        http3.PushPromise.CODEC.Parser.fed
-          { self with parts := { self.parts with field_section := t } } 0#usize
-    else ok (core.result.Result.Ok (), self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 1261:16-1267:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
-    Visibility: public -/
-def http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
-  (self : http3.PushPromise.CODEC.Parser) (byte : Std.U8) :
-  Result http3.PushPromise.CODEC.Parser
-  := do
-  let b ←
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full self
-  if b
-  then ok self
-  else
-    let (r, self1) ← http3.PushPromise.CODEC.Parser.advance_byte self byte
-    match r with
-    | core.result.Result.Ok _ => ok self1
-    | core.result.Result.Err error =>
-      let i ← http3.PushPromise.CODEC.DONE
-      ok
-        { self1 with «at» := i, out := (some (core.result.Result.Err error))
-        }
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1252:12-1283:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-@[reducible]
-def http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
-  fictionet_codec.parse.Bytewise http3.PushPromise.CODEC.Parser := {
-  full :=
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-  byte :=
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
-  run := http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 1286:16-1290:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
-    Visibility: public -/
-def http3.PushPromise.CODEC.Parser.Insts.Fictionet_coreSMU8.step
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : http3.PushPromise.CODEC.Parser) (now : fictionet_core.Time)
-  (inputs : I) :
-  Result ((Option fictionet_core.Time) × http3.PushPromise.CODEC.Parser × I)
-  := do
-  fictionet_codec.parse.pull
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseBytewise
-    fictionet_coreSourceIU8Inst self now inputs
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1285:12-1291:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-@[reducible]
-def http3.PushPromise.CODEC.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
-  http3.PushPromise.CODEC.Parser Std.U8 := {
-  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
-    Std.U8) => http3.PushPromise.CODEC.Parser.Insts.Fictionet_coreSMU8.step
-    fictionet_coreSourcePU8Inst
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http3::http3::PushPromise>, fictionet_codec::error::Flaw>> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 1293:16-1301:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
-    Visibility: public -/
-def
-  http3.PushPromise.CODEC.Parser.Insts.Fictionet_coreSourceResultFedPushPromiseFlaw.next
-  (self : http3.PushPromise.CODEC.Parser) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
-    http3.PushPromise) fictionet_codec.error.Flaw)) ×
-    http3.PushPromise.CODEC.Parser)
-  := do
-  let b := core.option.Option.is_none self.out
-  let self1 ←
-    if b
-    then
-      do
-      let (r, self2) ← http3.PushPromise.CODEC.Parser.settle self false
-      match r with
-      | core.result.Result.Ok _ => ok self2
-      | core.result.Result.Err error =>
-        let i ← http3.PushPromise.CODEC.DONE
-        ok
-          {
-            self2
-              with
-              «at» := i, out := (some (core.result.Result.Err error))
-          }
-    else ok self
-  let (o, o1) := core.option.Option.take self1.out
-  ok (o, { self1 with out := o1 })
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http3::http3::PushPromise>, fictionet_codec::error::Flaw>> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1292:12-1302:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-@[reducible]
-def
-  http3.PushPromise.CODEC.Parser.Insts.Fictionet_coreSourceResultFedPushPromiseFlaw
-  : fictionet_core.Source http3.PushPromise.CODEC.Parser (core.result.Result
-  (fictionet_codec.parse.Fed http3.PushPromise) fictionet_codec.error.Flaw)
-  := {
-  next :=
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_coreSourceResultFedPushPromiseFlaw.next
-  ready := fictionet_core.Source.ready.default (core.result.Result
-    (fictionet_codec.parse.Fed http3.PushPromise) fictionet_codec.error.Flaw)
-  skip := fictionet_core.Source.skip.default (core.result.Result
-    (fictionet_codec.parse.Fed http3.PushPromise) fictionet_codec.error.Flaw)
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::wire_size]:
-    Source: 'codec/src/layout.rs', lines 1370:12-1373:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-def http3.PushPromise.CODEC.wire_size
-  (value : http3.PushPromise) : Result Std.Usize := do
-  let i ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.push_id
-  let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
-  let i2 ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
-      value.field_section
-  ok (core.num.Usize.saturating_add i1 i2)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-def http3.PushPromise.CODEC.show_fields
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (value : http3.PushPromise) («name» : fictionet_codec.view.Name)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
-  Result V
-  := do
-  let i ← http3.PushPromise.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i
-  let output1 ← fictionet_codecviewViewInst.«open» output «name» s
-  let output2 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.show
-      fictionet_codecviewViewInst value.push_id (fictionet_codec.view.Name.Is
-      (toStr "push_id")) «at» bytes output1
-  let i1 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.push_id
-  let at1 ← lift (core.num.Usize.saturating_add «at» i1)
-  let output3 ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
-      fictionet_codecviewViewInst value.field_section
-      (fictionet_codec.view.Name.Is (toStr "field_section")) at1 bytes output2
-  let _ ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
-      value.field_section
-  fictionet_codecviewViewInst.close output3
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 1312:16-1314:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
-    Visibility: public -/
-def
-  http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseParsePushPromiseFlaw.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : http3.PushPromise.CODEC.Parser) (found : http3.PushPromise)
-  (place : fictionet_codec.view.Place) (output : V) :
-  Result V
-  := do
-  let s ← fictionet_codec.parse.rest place.input place.fed
-  http3.PushPromise.CODEC.show_fields fictionet_codecviewViewInst found
-    (fictionet_codec.view.Name.Is (toStr "PushPromise")) place.fed s output
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
-@[global_simps, irreducible]
-def http3.PushPromise.CODEC.NOTHING : http3.PushPromise.CODEC.Seen :=
+def http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+  : http3.PushPromise.CODEC.Seen :=
   {
     push_id :=
       fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
@@ -4004,69 +2902,235 @@ def http3.PushPromise.CODEC.NOTHING : http3.PushPromise.CODEC.Seen :=
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
   }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts> for fictionet_proto_http3::http3::PushPromise}::COVERED]
+    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+@[global_simps, irreducible]
+def http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts> for fictionet_proto_http3::http3::PushPromise}::DONE]
+    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+@[global_simps, irreducible]
+def http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
+  : Result Std.Usize := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 1#isize)
+  let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
+  ok (Slice.len s)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts> for fictionet_proto_http3::http3::PushPromise}::value]:
+    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+def http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+  (seen : http3.PushPromise.CODEC.Seen) : Result http3.PushPromise := do
+  ok { push_id := seen.push_id, field_section := seen.field_section }
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts> for fictionet_proto_http3::http3::PushPromise}::settle_field]:
+    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 def
-  http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseParsePushPromiseFlaw.reset
-  (self : http3.PushPromise.CODEC.Parser) :
-  Result http3.PushPromise.CODEC.Parser
+  http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
+  (this : fictionet_codec.layout.Record http3.PushPromise
+  fictionet_codec.error.Flaw http3.PushPromise.CODEC.Seen
+  http3.PushPromise.CODEC.Parts) (ending : Bool) :
+  Result ((core.result.Result Bool fictionet_codec.error.Flaw) ×
+    (fictionet_codec.layout.Record http3.PushPromise fictionet_codec.error.Flaw
+    http3.PushPromise.CODEC.Seen http3.PushPromise.CODEC.Parts))
   := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  if this.at = i
+  then
+    let (i1, p) := this.parts
+    let (r, i2) ←
+      fictionet_codec.layout.field
+        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+        (core.convert.FromSame fictionet_codec.error.Flaw)
+        (core.convert.FromSame fictionet_codec.error.Flaw) i1 ending false
+        ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none =>
+        ok (core.result.Result.Ok false, { this with parts := (i2, p) })
+      | some found =>
+        let i3 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+        ok (core.result.Result.Ok true,
+          {
+            this
+              with
+              «at» := i3,
+              base := this.used,
+              seen := { this.seen with push_id := found },
+              parts := (i2, p)
+          })
+    | core.result.Result.Err error =>
+      ok (core.result.Result.Err error, { this with parts := (i2, p) })
+  else
+    let i1 ← lift (IScalar.hcast .Usize 1#isize)
+    if this.at = i1
+    then
+      let (i2, (t, _)) := this.parts
+      let (r, t1) ←
+        fictionet_codec.layout.field
+          fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
+          (core.convert.FromSame fictionet_codec.error.Flaw)
+          (core.convert.FromSame fictionet_codec.error.Flaw) t ending false
+          ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+      match r with
+      | core.result.Result.Ok o =>
+        match o with
+        | none =>
+          ok (core.result.Result.Ok false,
+            { this with parts := (i2, (t1, ())) })
+        | some found =>
+          let i3 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i3,
+                base := this.used,
+                seen := { this.seen with field_section := found },
+                parts := (i2, (t1, ()))
+            })
+      | core.result.Result.Err error =>
+        ok (core.result.Result.Err error,
+          { this with parts := (i2, (t1, ())) })
+    else ok (core.result.Result.Ok false, this)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts> for fictionet_proto_http3::http3::PushPromise}::parts]:
+    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+def http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
+  : Result http3.PushPromise.CODEC.Parts := do
   let i ←
-    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
-      self.parts.push_id
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
   let t ←
-    fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.reset
-      self.parts.field_section
-  ok
-    {
-      «at» := 0#usize,
-      used := 0#usize,
-      base := 0#usize,
-      left := 0#usize,
-      seen := http3.PushPromise.CODEC.NOTHING,
-      parts := { push_id := i, field_section := t },
-      out := none
-    }
+    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
+  ok (i, (t, ()))
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 1306:16-1306:77; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
-    Visibility: public -/
-def
-  http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseParsePushPromiseFlaw.end
-  (self : http3.PushPromise.CODEC.Parser) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    http3.PushPromise.CODEC.Parser)
-  := do
-  http3.PushPromise.CODEC.Parser.settle self true
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1303:12-1315:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts> for fictionet_proto_http3::http3::PushPromise}]
+    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[reducible]
-def
-  http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseParsePushPromiseFlaw
-  : fictionet_codec.parse.Parse http3.PushPromise.CODEC.Parser
-  http3.PushPromise fictionet_codec.error.Flaw := {
-  fictionet_coreSMSelfU8Inst :=
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_coreSourceResultFedPushPromiseFlaw
-  «end» :=
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseParsePushPromiseFlaw.end
-  reset :=
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseParsePushPromiseFlaw.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseParsePushPromiseFlaw.show
-    fictionet_codecviewViewInst
+def http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
+  fictionet_codec.layout.Fields http3.PushPromise fictionet_codec.error.Flaw
+  http3.PushPromise.CODEC.Seen http3.PushPromise.CODEC.Parts := {
+  DONE := http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
+  COVERED :=
+    http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
+  NOTHING := ok
+    http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
+    fictionet_codec.error.Flaw
+  coremarkerCopyInst := http3.PushPromise.CODEC.Seen.Insts.CoreMarkerCopy
+  PartsInst := http3.PushPromise.CODEC.Parts.Insts.Fictionet_codecLayoutParts
+  parts :=
+    http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
+  settle_field :=
+    http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
+  value :=
+    http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
 }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1324:16-1324:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PushPromise}::NAMES]
+    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 @[global_simps, irreducible]
 def
-  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.EMPTY
+  http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.NAMES
+  : Slice Str :=
+  Array.to_slice
+    (Array.make 2#usize [ toStr "push_id", toStr "field_section" ])
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PushPromise}::NAME]
+    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.NAME
+  : Str :=
+  toStr "PushPromise"
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PushPromise}::OPENS]
+    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PushPromise}::values]:
+    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+def
+  http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.values
+  (value : http3.PushPromise) :
+  Result (fictionet_proto_quic.quic.varint.VarInt ×
+    (fictionet_codec.parse.Span × Unit))
+  := do
+  ok (value.push_id, (value.field_section, ()))
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PushPromise}::from_values]:
+    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+def
+  http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.from_values
+  (values : (fictionet_proto_quic.quic.varint.VarInt ×
+  (fictionet_codec.parse.Span × Unit))) :
+  Result http3.PushPromise
+  := do
+  let (push_id, (field_section, _)) := values
+  ok { push_id, field_section }
+
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PushPromise}]
+    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+@[reducible]
+def
+  http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple
+  : fictionet_codec.layout.Writes http3.PushPromise
+  (fictionet_proto_quic.quic.varint.VarInt × (fictionet_codec.layout.ToEnd ×
+  Unit)) fictionet_codec.error.Flaw http3.PushPromise.CODEC.Seen
+  http3.PushPromise.CODEC.Parts (fictionet_proto_quic.quic.varint.VarInt ×
+  (fictionet_codec.parse.Span × Unit)) := {
+  OPENS :=
+    http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.OPENS
+  NAME := ok
+    http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.NAME
+  NAMES := ok
+    http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.NAMES
+  FieldsInst :=
+    http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+  WiresInst := fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)
+  from_values :=
+    http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.from_values
+  values :=
+    http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.values
+}
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.EMPTY
   : http3.PushPromise :=
   {
     push_id :=
@@ -4075,196 +3139,159 @@ def
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
   }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::parser]:
-    Source: 'codec/src/layout.rs', lines 1326:16-1336:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::parser]:
+    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 def
-  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.parser
-  : Result http3.PushPromise.CODEC.Parser := do
-  let i ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
-  let t ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  ok
-    {
-      «at» := 0#usize,
-      used := 0#usize,
-      base := 0#usize,
-      left := 0#usize,
-      seen := http3.PushPromise.CODEC.NOTHING,
-      parts := { push_id := i, field_section := t },
-      out := none
-    }
+  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.parser
+  :
+  Result (fictionet_codec.layout.Record http3.PushPromise
+    fictionet_codec.error.Flaw http3.PushPromise.CODEC.Seen
+    http3.PushPromise.CODEC.Parts)
+  := do
+  fictionet_codec.layout.Record.new
+    http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::show]:
-    Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::show]:
+    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 def
-  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.show
+  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : http3.PushPromise) («name» : fictionet_codec.view.Name)
   («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
   Result V
   := do
-  http3.PushPromise.CODEC.show_fields fictionet_codecviewViewInst value
-    «name» «at» bytes output
+  fictionet_codec.layout.record_show
+    http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple
+    fictionet_codecviewViewInst value «name» «at» bytes output
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1358:16-1360:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::shifted]:
+    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 def
-  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.shifted
+  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.shifted
   (value : http3.PushPromise) («by» : Std.Usize) :
   Result (core.result.Result http3.PushPromise fictionet_codec.error.Flaw)
   := do
-  let r ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-      value.push_id «by»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ←
-      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.shifted
-        value.field_section «by»
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { push_id := val, field_section := val1 })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        http3.PushPromise (core.convert.FromSame fictionet_codec.error.Flaw)
-        residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      http3.PushPromise (core.convert.FromSame fictionet_codec.error.Flaw)
-      residual
+  fictionet_codec.layout.record_shifted
+    http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple
+    value «by»
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1339:16-1354:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::emitter]:
+    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 def
-  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.emitter
+  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.emitter
   (value : http3.PushPromise) (bytes : Slice Std.U8) :
   Result (core.result.Result (fictionet_codec.parse.Seq
     fictionet_proto_quic.quic.varint.PutInteger fictionet_codec.emit.PutBytes)
     fictionet_codec.error.Flaw)
   := do
-  let r ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-      value.push_id bytes
-  match r with
-  | core.result.Result.Ok emitter =>
-    let r1 ←
-      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.emitter
-        value.field_section bytes
-    match r1 with
-    | core.result.Result.Ok pb =>
-      let s ← fictionet_codec.parse.Seq.new emitter pb
-      ok (core.result.Result.Ok s)
-    | core.result.Result.Err failure =>
-      let f ← lift (core.convert.FromSame.from failure)
-      ok (core.result.Result.Err f)
-  | core.result.Result.Err failure =>
-    let f ← lift (core.convert.FromSame.from failure)
-    ok (core.result.Result.Err f)
+  let (push_id, (field_section, _)) ←
+    http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.values
+      value
+  fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+    (core.convert.FromSame fictionet_codec.error.Flaw)
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+    (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+    (core.convert.FromSame fictionet_codec.error.Flaw)
+    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw)
+    (push_id, (field_section, ())) bytes
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::size]:
-    Source: 'codec/src/layout.rs', lines 1356:16-1356:68; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}::size]:
+    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77
     Visibility: public -/
 def
-  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.size
+  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.size
   (value : http3.PushPromise) : Result Std.Usize := do
-  http3.PushPromise.CODEC.wire_size value
+  fictionet_codec.layout.record_size
+    http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple
+    value
 
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'codec/src/layout.rs', lines 1319:12-1368:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PushPromise, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PushPromise}]
+    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[reducible]
 def
-  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw
+  http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw
   : fictionet_codec.layout.Layout http3.PushPromise http3.PushPromise
-  fictionet_codec.error.Flaw http3.PushPromise.CODEC.Parser
-  (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
-  fictionet_codec.emit.PutBytes) fictionet_codec.error.Flaw := {
+  fictionet_codec.error.Flaw (fictionet_codec.layout.Record http3.PushPromise
+  fictionet_codec.error.Flaw http3.PushPromise.CODEC.Seen
+  http3.PushPromise.CODEC.Parts) (fictionet_codec.parse.Seq
+  fictionet_proto_quic.quic.varint.PutInteger fictionet_codec.emit.PutBytes)
+  fictionet_codec.error.Flaw := {
   EMPTY := ok
-    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.EMPTY
+    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.EMPTY
   coremarkerCopyInst := http3.PushPromise.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
     fictionet_codec.error.Flaw
   parseParseInst :=
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseParsePushPromiseFlaw
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
+    http3.PushPromise.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple
   coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
     fictionet_codec.error.Flaw)
   parseBytewiseInst :=
-    http3.PushPromise.CODEC.Parser.Insts.Fictionet_codecParseBytewise
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
+    http3.PushPromise.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
   emitEmitInst := fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
     fictionet_proto_quic.quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit
     fictionet_codec.emit.PutBytes.Insts.Fictionet_codecEmitEmit
   parser :=
-    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.parser
+    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.parser
   emitter :=
-    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.emitter
+    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.emitter
   size :=
-    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.size
+    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.size
   shifted :=
-    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.shifted
+    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.shifted
   «show» := fun {V : Type} (fictionet_codecviewViewInst :
     fictionet_codec.view.View V) =>
-    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.show
+    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.show
     fictionet_codecviewViewInst
 }
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1135:21-1393:10; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
+    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 294:0-294:77 -/
 @[global_simps, irreducible] def http3.PushPromise.CODEC : Unit := ()
 
 /-- [fictionet_proto_http3::http3::PriorityUpdate]
-    Source: 'codec/src/layout.rs', lines 1130:8-1132:9; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 structure http3.PriorityUpdate where
   element : fictionet_proto_quic.quic.varint.VarInt
   value : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1144:12-1144:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[discriminant isize]
 inductive http3.PriorityUpdate.CODEC.At where
 | element : http3.PriorityUpdate.CODEC.At
 | value : http3.PriorityUpdate.CODEC.At
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1151:12-1151:74; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
 structure http3.PriorityUpdate.CODEC.Seen where
   element : fictionet_proto_quic.quic.varint.VarInt
   value : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1155:12-1155:76; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-structure http3.PriorityUpdate.CODEC.Parts where
-  element : fictionet_proto_quic.quic.varint.Integer
-  value : fictionet_codec.layout.Tail
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 1161:12-1169:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
-structure http3.PriorityUpdate.CODEC.Parser where
-  «at» : Std.Usize
-  used : Std.Usize
-  base : Std.Usize
-  left : Std.Usize
-  seen : http3.PriorityUpdate.CODEC.Seen
-  parts : http3.PriorityUpdate.CODEC.Parts
-  out : Option (core.result.Result (fictionet_codec.parse.Fed
-    http3.PriorityUpdate) fictionet_codec.error.Flaw)
+@[reducible]
+def http3.PriorityUpdate.CODEC.Parts :=
+  (fictionet_proto_quic.quic.varint.Integer × (fictionet_codec.layout.Tail ×
+  Unit))
 
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::PriorityUpdate}::clone]:
-    Source: 'codec/src/layout.rs', lines 1129:17-1129:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 def http3.PriorityUpdate.Insts.CoreCloneClone.clone
   (self : http3.PriorityUpdate) : Result http3.PriorityUpdate := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::PriorityUpdate}]
-    Source: 'codec/src/layout.rs', lines 1129:17-1129:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[reducible]
 def http3.PriorityUpdate.Insts.CoreCloneClone : core.clone.Clone
   http3.PriorityUpdate := {
@@ -4272,7 +3299,7 @@ def http3.PriorityUpdate.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::PriorityUpdate}]
-    Source: 'codec/src/layout.rs', lines 1129:24-1129:28; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[reducible]
 def http3.PriorityUpdate.Insts.CoreMarkerCopy : core.marker.Copy
   http3.PriorityUpdate := {
@@ -4280,7 +3307,7 @@ def http3.PriorityUpdate.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::PriorityUpdate}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1129:30-1129:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 def http3.PriorityUpdate.Insts.CoreFmtDebug.fmt
   (self : http3.PriorityUpdate) (f : core.fmt.Formatter) :
@@ -4296,7 +3323,7 @@ def http3.PriorityUpdate.Insts.CoreFmtDebug.fmt
     (toStr "element") dyn (toStr "value") dyn1
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::PriorityUpdate}]
-    Source: 'codec/src/layout.rs', lines 1129:30-1129:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[reducible]
 def http3.PriorityUpdate.Insts.CoreFmtDebug : core.fmt.Debug
   http3.PriorityUpdate := {
@@ -4304,14 +3331,14 @@ def http3.PriorityUpdate.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::PriorityUpdate}]
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[reducible]
 def http3.PriorityUpdate.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.PriorityUpdate := {
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::PriorityUpdate> for fictionet_proto_http3::http3::PriorityUpdate}::eq]:
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 def http3.PriorityUpdate.Insts.CoreCmpPartialEqPriorityUpdate.eq
   (self : http3.PriorityUpdate) (other : http3.PriorityUpdate) :
@@ -4327,7 +3354,7 @@ def http3.PriorityUpdate.Insts.CoreCmpPartialEqPriorityUpdate.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::PriorityUpdate> for fictionet_proto_http3::http3::PriorityUpdate}]
-    Source: 'codec/src/layout.rs', lines 1129:37-1129:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[reducible]
 impl_def http3.PriorityUpdate.Insts.CoreCmpPartialEqPriorityUpdate :
   core.cmp.PartialEq http3.PriorityUpdate http3.PriorityUpdate := {
@@ -4337,14 +3364,14 @@ impl_def http3.PriorityUpdate.Insts.CoreCmpPartialEqPriorityUpdate :
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::PriorityUpdate}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1129:48-1129:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 def http3.PriorityUpdate.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http3.PriorityUpdate) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::PriorityUpdate}]
-    Source: 'codec/src/layout.rs', lines 1129:48-1129:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[reducible]
 def http3.PriorityUpdate.Insts.CoreCmpEq : core.cmp.Eq http3.PriorityUpdate
   := {
@@ -4354,7 +3381,7 @@ def http3.PriorityUpdate.Insts.CoreCmpEq : core.cmp.Eq http3.PriorityUpdate
 }
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl core::clone::Clone for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1150:21-1150:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 def http3.PriorityUpdate.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : http3.PriorityUpdate.CODEC.Seen) :
@@ -4363,7 +3390,7 @@ def http3.PriorityUpdate.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl core::clone::Clone for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1150:21-1150:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[reducible]
 def http3.PriorityUpdate.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   http3.PriorityUpdate.CODEC.Seen := {
@@ -4371,560 +3398,103 @@ def http3.PriorityUpdate.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl core::marker::Copy for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1150:28-1150:32; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[reducible]
 def http3.PriorityUpdate.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   http3.PriorityUpdate.CODEC.Seen := {
   cloneInst := http3.PriorityUpdate.CODEC.Seen.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::DONE]
-    Source: 'codec/src/layout.rs', lines 1147:12-1147:65; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts}::reset]:
+    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+def http3.PriorityUpdate.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+  (self : http3.PriorityUpdate.CODEC.Parts) :
+  Result http3.PriorityUpdate.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
+  ok p
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts}::run_at]:
+    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+def http3.PriorityUpdate.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  (self : http3.PriorityUpdate.CODEC.Parts) («at» : Std.Usize)
+  (bytes : Slice Std.U8) (used : Std.Usize) (limit : Std.Usize) :
+  Result (Std.Usize × http3.PriorityUpdate.CODEC.Parts)
+  := do
+  let (i, p) ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
+      used limit
+  ok (i, p)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts}::byte_at]:
+    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+def http3.PriorityUpdate.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  (self : http3.PriorityUpdate.CODEC.Parts) («at» : Std.Usize)
+  (byte : Std.U8) :
+  Result http3.PriorityUpdate.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
+      fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
+  ok p
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts}::full_at]:
+    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+def http3.PriorityUpdate.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  (self : http3.PriorityUpdate.CODEC.Parts) («at» : Std.Usize) :
+  Result Bool
+  := do
+  fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw
+    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+    fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
+    fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
+
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts}]
+    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+@[reducible]
+def http3.PriorityUpdate.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
+  fictionet_codec.layout.Parts http3.PriorityUpdate.CODEC.Parts := {
+  full_at :=
+    http3.PriorityUpdate.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  byte_at :=
+    http3.PriorityUpdate.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  run_at :=
+    http3.PriorityUpdate.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  reset :=
+    http3.PriorityUpdate.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+}
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts> for fictionet_proto_http3::http3::PriorityUpdate}::NOTHING]
+    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
 @[global_simps, irreducible]
-def http3.PriorityUpdate.CODEC.DONE : Result Std.Usize := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  let i1 ← lift (IScalar.hcast .Usize 1#isize)
-  let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
-  ok (Slice.len s)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 1253:16-1259:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
-    Visibility: public -/
-def http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-  (self : http3.PriorityUpdate.CODEC.Parser) : Result Bool := do
-  let i ← http3.PriorityUpdate.CODEC.DONE
-  if self.at >= i
-  then ok true
-  else
-    let b := core.option.Option.is_some self.out
-    if b
-    then ok true
-    else
-      let i1 ← lift (IScalar.hcast .Usize 0#isize)
-      if self.at = i1
-      then
-        fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-          self.parts.element
-      else
-        let i2 ← lift (IScalar.hcast .Usize 1#isize)
-        if self.at = i2
-        then
-          fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise.full
-            self.parts.value
-        else ok false
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1178:16-1197:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-def http3.PriorityUpdate.CODEC.Parser.settle_field
-  (self : http3.PriorityUpdate.CODEC.Parser) (ending : Bool) :
-  Result ((core.result.Result Bool fictionet_codec.error.Flaw) ×
-    http3.PriorityUpdate.CODEC.Parser)
-  := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  if self.at = i
-  then
-    let (r, i1) ←
-      fictionet_codec.layout.take
-        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
-        self.parts.element ending false ((self.used = 0#usize) && (self.at =
-        0#usize))
-    match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none =>
-        ok (core.result.Result.Ok false,
-          { self with parts := { self.parts with element := i1 } })
-      | some found =>
-        let r1 ←
-          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-            found self.base
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let i2 ← lift (core.num.Usize.saturating_add self.at 1#usize)
-          ok (core.result.Result.Ok true,
-            {
-              self
-                with
-                «at» := i2,
-                base := self.used,
-                seen := { self.seen with element := val },
-                parts := { self.parts with element := i1 }
-            })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Bool (core.convert.FromSame fictionet_codec.error.Flaw) residual
-          ok (r2, { self with parts := { self.parts with element := i1 } })
-    | core.result.Result.Err s =>
-      match s with
-      | fictionet_codec.layout.Stop.Part failure =>
-        let f ← lift (core.convert.FromSame.from failure)
-        ok (core.result.Result.Err f,
-          { self with parts := { self.parts with element := i1 } })
-      | fictionet_codec.layout.Stop.Flaw flaw =>
-        let f ← lift (core.convert.FromSame.from flaw)
-        ok (core.result.Result.Err f,
-          { self with parts := { self.parts with element := i1 } })
-  else
-    let i1 ← lift (IScalar.hcast .Usize 1#isize)
-    if self.at = i1
-    then
-      let (r, t) ←
-        fictionet_codec.layout.take
-          fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
-          self.parts.value ending false ((self.used = 0#usize) && (self.at =
-          0#usize))
-      match r with
-      | core.result.Result.Ok o =>
-        match o with
-        | none =>
-          ok (core.result.Result.Ok false,
-            { self with parts := { self.parts with value := t } })
-        | some found =>
-          let r1 ←
-            fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.shifted
-              found self.base
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let i2 ← lift (core.num.Usize.saturating_add self.at 1#usize)
-            ok (core.result.Result.Ok true,
-              {
-                self
-                  with
-                  «at» := i2,
-                  base := self.used,
-                  seen := { self.seen with value := val },
-                  parts := { self.parts with value := t }
-              })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Bool (core.convert.FromSame fictionet_codec.error.Flaw)
-                residual
-            ok (r2, { self with parts := { self.parts with value := t } })
-      | core.result.Result.Err s =>
-        match s with
-        | fictionet_codec.layout.Stop.Part failure =>
-          let f ← lift (core.convert.FromSame.from failure)
-          ok (core.result.Result.Err f,
-            { self with parts := { self.parts with value := t } })
-        | fictionet_codec.layout.Stop.Flaw flaw =>
-          let f ← lift (core.convert.FromSame.from flaw)
-          ok (core.result.Result.Err f,
-            { self with parts := { self.parts with value := t } })
-    else ok (core.result.Result.Ok false, self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::value]:
-    Source: 'codec/src/layout.rs', lines 1172:16-1175:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-def http3.PriorityUpdate.CODEC.Parser.value
-  (self : http3.PriorityUpdate.CODEC.Parser) :
-  Result (http3.PriorityUpdate × http3.PriorityUpdate.CODEC.Parser)
-  := do
-  let i ← http3.PriorityUpdate.CODEC.DONE
-  ok ({ element := self.seen.element, value := self.seen.value },
-    { self with «at» := i })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::settle]: loop 0:
-    Source: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-@[rust_loop]
-def http3.PriorityUpdate.CODEC.Parser.settle_loop
-  (i : Std.Usize) (self : http3.PriorityUpdate.CODEC.Parser) (ending : Bool)
-  (advancing : Bool)
-  (result : core.result.Result Unit fictionet_codec.error.Flaw) :
-  Result (Std.Usize × Std.Usize × Std.Usize × Std.Usize ×
-    http3.PriorityUpdate.CODEC.Seen × http3.PriorityUpdate.CODEC.Parts ×
-    (Option (core.result.Result (fictionet_codec.parse.Fed
-    http3.PriorityUpdate) fictionet_codec.error.Flaw)) × (core.result.Result
-    Unit fictionet_codec.error.Flaw))
-  := do
-  if self.at < i
-  then
-    if advancing
-    then
-      let b ← core.result.Result.is_ok result
-      if b
-      then
-        let (r, self1) ←
-          http3.PriorityUpdate.CODEC.Parser.settle_field self ending
-        match r with
-        | core.result.Result.Ok moved =>
-          http3.PriorityUpdate.CODEC.Parser.settle_loop i self1 ending moved
-            result
-        | core.result.Result.Err error =>
-          http3.PriorityUpdate.CODEC.Parser.settle_loop i self1 ending
-            advancing (core.result.Result.Err error)
-      else
-        ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-          self.out, result)
-    else
-      ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-        self.out, result)
-  else
-    ok (self.at, self.used, self.base, self.left, self.seen, self.parts,
-      self.out, result)
-partial_fixpoint
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::settle]:
-    Source: 'codec/src/layout.rs', lines 1199:16-1214:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-def http3.PriorityUpdate.CODEC.Parser.settle
-  (self : http3.PriorityUpdate.CODEC.Parser) (ending : Bool) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    http3.PriorityUpdate.CODEC.Parser)
-  := do
-  let i ← http3.PriorityUpdate.CODEC.DONE
-  if self.at >= i
-  then ok (core.result.Result.Ok (), self)
-  else
-    let (i1, i2, i3, i4, s, p, o, result) ←
-      http3.PriorityUpdate.CODEC.Parser.settle_loop i self ending true
-        (core.result.Result.Ok ())
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch result
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      if i1 = i
-      then
-        let (pu, self1) ←
-          http3.PriorityUpdate.CODEC.Parser.value
-            {
-              «at» := i1,
-              used := i2,
-              base := i3,
-              left := i4,
-              seen := s,
-              parts := p,
-              out := o
-            }
-        ok (core.result.Result.Ok (),
-          {
-            self1
-              with
-              out :=
-                (some
-                  (core.result.Result.Ok
-                  (fictionet_codec.parse.Fed.Last
-                  pu)))
-          })
-      else
-        ok (core.result.Result.Ok (),
-          {
-            «at» := i1,
-            used := i2,
-            base := i3,
-            left := i4,
-            seen := s,
-            parts := p,
-            out := o
-          })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame fictionet_codec.error.Flaw) residual
-      ok (r,
-        {
-          «at» := i1,
-          used := i2,
-          base := i3,
-          left := i4,
-          seen := s,
-          parts := p,
-          out := o
-        })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::ran]:
-    Source: 'codec/src/layout.rs', lines 1241:16-1249:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-def http3.PriorityUpdate.CODEC.Parser.ran
-  (self : http3.PriorityUpdate.CODEC.Parser) (count : Std.Usize)
-  (spent : Std.Usize) :
-  Result (Std.Usize × http3.PriorityUpdate.CODEC.Parser)
-  := do
-  let i ← lift (core.num.Usize.saturating_add self.used count)
-  let i1 ← lift (core.num.Usize.saturating_sub self.left spent)
-  let (r, self1) ←
-    http3.PriorityUpdate.CODEC.Parser.settle
-      { self with used := i, left := i1 } false
-  match r with
-  | core.result.Result.Ok _ => ok (count, self1)
-  | core.result.Result.Err error =>
-    let i2 ← http3.PriorityUpdate.CODEC.DONE
-    ok (count,
-      { self1 with «at» := i2, out := (some (core.result.Result.Err error)) })
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::run]:
-    Source: 'codec/src/layout.rs', lines 1269:16-1282:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
-    Visibility: public -/
-def http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
-  (self : http3.PriorityUpdate.CODEC.Parser) (bytes : Slice Std.U8) :
-  Result (Std.Usize × http3.PriorityUpdate.CODEC.Parser)
-  := do
-  let b ←
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-      self
-  if b
-  then ok (0#usize, self)
-  else
-    let i ← lift (IScalar.hcast .Usize 0#isize)
-    if self.at = i
-    then
-      let (count, i1) ←
-        fictionet_codec.layout.run_part
-          fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise
-          self.parts.element bytes self.used core.num.Usize.MAX
-      if count = 0#usize
-      then
-        ok (0#usize, { self with parts := { self.parts with element := i1 } })
-      else
-        http3.PriorityUpdate.CODEC.Parser.ran
-          { self with parts := { self.parts with element := i1 } } count
-          0#usize
-    else
-      let i1 ← lift (IScalar.hcast .Usize 1#isize)
-      if self.at = i1
-      then
-        let (count, t) ←
-          fictionet_codec.layout.run_part
-            fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
-            self.parts.value bytes self.used core.num.Usize.MAX
-        if count = 0#usize
-        then
-          ok (0#usize, { self with parts := { self.parts with value := t } })
-        else
-          http3.PriorityUpdate.CODEC.Parser.ran
-            { self with parts := { self.parts with value := t } } count 0#usize
-      else ok (0#usize, self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::fed]:
-    Source: 'codec/src/layout.rs', lines 1230:16-1237:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-def http3.PriorityUpdate.CODEC.Parser.fed
-  (self : http3.PriorityUpdate.CODEC.Parser) (spent : Std.Usize) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    http3.PriorityUpdate.CODEC.Parser)
-  := do
-  let o ← lift (Usize.checked_add self.used 1#usize)
-  match o with
-  | none =>
-    let f ←
-      core.convert.IntoFrom.into (core.convert.FromSame
-        fictionet_codec.error.Flaw) fictionet_codec.error.Flaw.Long
-    ok (core.result.Result.Err f, self)
-  | some used =>
-    let i ← lift (core.num.Usize.saturating_sub self.left spent)
-    http3.PriorityUpdate.CODEC.Parser.settle { self with used, left := i }
-      false
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 1217:16-1226:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-def http3.PriorityUpdate.CODEC.Parser.advance_byte
-  (self : http3.PriorityUpdate.CODEC.Parser) (byte : Std.U8) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    http3.PriorityUpdate.CODEC.Parser)
-  := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  if self.at = i
-  then
-    let b ←
-      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
-        self.parts.element
-    if b
-    then
-      let f ←
-        core.convert.IntoFrom.into (core.convert.FromSame
-          fictionet_codec.error.Flaw) fictionet_codec.error.Flaw.Empty
-      ok (core.result.Result.Err f, self)
-    else
-      let i1 ←
-        fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
-          self.parts.element byte
-      http3.PriorityUpdate.CODEC.Parser.fed
-        { self with parts := { self.parts with element := i1 } } 0#usize
-  else
-    let i1 ← lift (IScalar.hcast .Usize 1#isize)
-    if self.at = i1
-    then
-      let b ←
-        fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise.full
-          self.parts.value
-      if b
-      then
-        let f ←
-          core.convert.IntoFrom.into (core.convert.FromSame
-            fictionet_codec.error.Flaw) fictionet_codec.error.Flaw.Empty
-        ok (core.result.Result.Err f, self)
-      else
-        let t ←
-          fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise.byte
-            self.parts.value byte
-        http3.PriorityUpdate.CODEC.Parser.fed
-          { self with parts := { self.parts with value := t } } 0#usize
-    else ok (core.result.Result.Ok (), self)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 1261:16-1267:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
-    Visibility: public -/
-def http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
-  (self : http3.PriorityUpdate.CODEC.Parser) (byte : Std.U8) :
-  Result http3.PriorityUpdate.CODEC.Parser
-  := do
-  let b ←
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-      self
-  if b
-  then ok self
-  else
-    let (r, self1) ← http3.PriorityUpdate.CODEC.Parser.advance_byte self byte
-    match r with
-    | core.result.Result.Ok _ => ok self1
-    | core.result.Result.Err error =>
-      let i ← http3.PriorityUpdate.CODEC.DONE
-      ok
-        { self1 with «at» := i, out := (some (core.result.Result.Err error))
-        }
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1252:12-1283:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-@[reducible]
-def http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
-  fictionet_codec.parse.Bytewise http3.PriorityUpdate.CODEC.Parser := {
-  full :=
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
-  byte :=
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
-  run :=
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 1286:16-1290:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
-    Visibility: public -/
-def http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_coreSMU8.step
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : http3.PriorityUpdate.CODEC.Parser) (now : fictionet_core.Time)
-  (inputs : I) :
-  Result ((Option fictionet_core.Time) × http3.PriorityUpdate.CODEC.Parser ×
-    I)
-  := do
-  fictionet_codec.parse.pull
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseBytewise
-    fictionet_coreSourceIU8Inst self now inputs
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1285:12-1291:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-@[reducible]
-def http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_coreSMU8 :
-  fictionet_core.SM http3.PriorityUpdate.CODEC.Parser Std.U8 := {
-  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
-    Std.U8) => http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_coreSMU8.step
-    fictionet_coreSourcePU8Inst
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http3::http3::PriorityUpdate>, fictionet_codec::error::Flaw>> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 1293:16-1301:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
-    Visibility: public -/
-def
-  http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_coreSourceResultFedPriorityUpdateFlaw.next
-  (self : http3.PriorityUpdate.CODEC.Parser) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
-    http3.PriorityUpdate) fictionet_codec.error.Flaw)) ×
-    http3.PriorityUpdate.CODEC.Parser)
-  := do
-  let b := core.option.Option.is_none self.out
-  let self1 ←
-    if b
-    then
-      do
-      let (r, self2) ← http3.PriorityUpdate.CODEC.Parser.settle self false
-      match r with
-      | core.result.Result.Ok _ => ok self2
-      | core.result.Result.Err error =>
-        let i ← http3.PriorityUpdate.CODEC.DONE
-        ok
-          {
-            self2
-              with
-              «at» := i, out := (some (core.result.Result.Err error))
-          }
-    else ok self
-  let (o, o1) := core.option.Option.take self1.out
-  ok (o, { self1 with out := o1 })
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http3::http3::PriorityUpdate>, fictionet_codec::error::Flaw>> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1292:12-1302:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-@[reducible]
-def
-  http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_coreSourceResultFedPriorityUpdateFlaw
-  : fictionet_core.Source http3.PriorityUpdate.CODEC.Parser (core.result.Result
-  (fictionet_codec.parse.Fed http3.PriorityUpdate) fictionet_codec.error.Flaw)
-  := {
-  next :=
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_coreSourceResultFedPriorityUpdateFlaw.next
-  ready := fictionet_core.Source.ready.default (core.result.Result
-    (fictionet_codec.parse.Fed http3.PriorityUpdate)
-    fictionet_codec.error.Flaw)
-  skip := fictionet_core.Source.skip.default (core.result.Result
-    (fictionet_codec.parse.Fed http3.PriorityUpdate)
-    fictionet_codec.error.Flaw)
-}
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::wire_size]:
-    Source: 'codec/src/layout.rs', lines 1370:12-1373:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-def http3.PriorityUpdate.CODEC.wire_size
-  (value : http3.PriorityUpdate) : Result Std.Usize := do
-  let i ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.element
-  let i1 ← lift (core.num.Usize.saturating_add 0#usize i)
-  let i2 ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
-      value.value
-  ok (core.num.Usize.saturating_add i1 i2)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 1375:12-1390:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-def http3.PriorityUpdate.CODEC.show_fields
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (value : http3.PriorityUpdate) («name» : fictionet_codec.view.Name)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
-  Result V
-  := do
-  let i ← http3.PriorityUpdate.CODEC.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i
-  let output1 ← fictionet_codecviewViewInst.«open» output «name» s
-  let output2 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.show
-      fictionet_codecviewViewInst value.element (fictionet_codec.view.Name.Is
-      (toStr "element")) «at» bytes output1
-  let i1 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.element
-  let at1 ← lift (core.num.Usize.saturating_add «at» i1)
-  let output3 ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
-      fictionet_codecviewViewInst value.value (fictionet_codec.view.Name.Is
-      (toStr "value")) at1 bytes output2
-  let _ ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
-      value.value
-  fictionet_codecviewViewInst.close output3
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 1312:16-1314:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
-    Visibility: public -/
-def
-  http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseParsePriorityUpdateFlaw.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : http3.PriorityUpdate.CODEC.Parser) (found : http3.PriorityUpdate)
-  (place : fictionet_codec.view.Place) (output : V) :
-  Result V
-  := do
-  let s ← fictionet_codec.parse.rest place.input place.fed
-  http3.PriorityUpdate.CODEC.show_fields fictionet_codecviewViewInst found
-    (fictionet_codec.view.Name.Is (toStr "PriorityUpdate")) place.fed s output
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1153:12-1153:90; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
-@[global_simps, irreducible]
-def http3.PriorityUpdate.CODEC.NOTHING : http3.PriorityUpdate.CODEC.Seen :=
+def http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+  : http3.PriorityUpdate.CODEC.Seen :=
   {
     element :=
       fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
@@ -4932,69 +3502,237 @@ def http3.PriorityUpdate.CODEC.NOTHING : http3.PriorityUpdate.CODEC.Seen :=
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
   }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 1307:16-1311:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts> for fictionet_proto_http3::http3::PriorityUpdate}::COVERED]
+    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+@[global_simps, irreducible]
+def http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts> for fictionet_proto_http3::http3::PriorityUpdate}::DONE]
+    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+@[global_simps, irreducible]
+def http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
+  : Result Std.Usize := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 1#isize)
+  let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
+  ok (Slice.len s)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts> for fictionet_proto_http3::http3::PriorityUpdate}::value]:
+    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+def http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+  (seen : http3.PriorityUpdate.CODEC.Seen) : Result http3.PriorityUpdate := do
+  ok { element := seen.element, value := seen.value }
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts> for fictionet_proto_http3::http3::PriorityUpdate}::settle_field]:
+    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 def
-  http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseParsePriorityUpdateFlaw.reset
-  (self : http3.PriorityUpdate.CODEC.Parser) :
-  Result http3.PriorityUpdate.CODEC.Parser
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
+  (this : fictionet_codec.layout.Record http3.PriorityUpdate
+  fictionet_codec.error.Flaw http3.PriorityUpdate.CODEC.Seen
+  http3.PriorityUpdate.CODEC.Parts) (ending : Bool) :
+  Result ((core.result.Result Bool fictionet_codec.error.Flaw) ×
+    (fictionet_codec.layout.Record http3.PriorityUpdate
+    fictionet_codec.error.Flaw http3.PriorityUpdate.CODEC.Seen
+    http3.PriorityUpdate.CODEC.Parts))
   := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  if this.at = i
+  then
+    let (i1, p) := this.parts
+    let (r, i2) ←
+      fictionet_codec.layout.field
+        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+        (core.convert.FromSame fictionet_codec.error.Flaw)
+        (core.convert.FromSame fictionet_codec.error.Flaw) i1 ending false
+        ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none =>
+        ok (core.result.Result.Ok false, { this with parts := (i2, p) })
+      | some found =>
+        let i3 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+        ok (core.result.Result.Ok true,
+          {
+            this
+              with
+              «at» := i3,
+              base := this.used,
+              seen := { this.seen with element := found },
+              parts := (i2, p)
+          })
+    | core.result.Result.Err error =>
+      ok (core.result.Result.Err error, { this with parts := (i2, p) })
+  else
+    let i1 ← lift (IScalar.hcast .Usize 1#isize)
+    if this.at = i1
+    then
+      let (i2, (t, _)) := this.parts
+      let (r, t1) ←
+        fictionet_codec.layout.field
+          fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
+          (core.convert.FromSame fictionet_codec.error.Flaw)
+          (core.convert.FromSame fictionet_codec.error.Flaw) t ending false
+          ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+      match r with
+      | core.result.Result.Ok o =>
+        match o with
+        | none =>
+          ok (core.result.Result.Ok false,
+            { this with parts := (i2, (t1, ())) })
+        | some found =>
+          let i3 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i3,
+                base := this.used,
+                seen := { this.seen with value := found },
+                parts := (i2, (t1, ()))
+            })
+      | core.result.Result.Err error =>
+        ok (core.result.Result.Err error,
+          { this with parts := (i2, (t1, ())) })
+    else ok (core.result.Result.Ok false, this)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts> for fictionet_proto_http3::http3::PriorityUpdate}::parts]:
+    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+def http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
+  : Result http3.PriorityUpdate.CODEC.Parts := do
   let i ←
-    fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
-      self.parts.element
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
   let t ←
-    fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.reset
-      self.parts.value
-  ok
-    {
-      «at» := 0#usize,
-      used := 0#usize,
-      base := 0#usize,
-      left := 0#usize,
-      seen := http3.PriorityUpdate.CODEC.NOTHING,
-      parts := { element := i, value := t },
-      out := none
-    }
+    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
+  ok (i, (t, ()))
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 1306:16-1306:77; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
-    Visibility: public -/
-def
-  http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseParsePriorityUpdateFlaw.end
-  (self : http3.PriorityUpdate.CODEC.Parser) :
-  Result ((core.result.Result Unit fictionet_codec.error.Flaw) ×
-    http3.PriorityUpdate.CODEC.Parser)
-  := do
-  http3.PriorityUpdate.CODEC.Parser.settle self true
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1303:12-1315:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts> for fictionet_proto_http3::http3::PriorityUpdate}]
+    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[reducible]
-def
-  http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseParsePriorityUpdateFlaw
-  : fictionet_codec.parse.Parse http3.PriorityUpdate.CODEC.Parser
-  http3.PriorityUpdate fictionet_codec.error.Flaw := {
-  fictionet_coreSMSelfU8Inst :=
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_coreSourceResultFedPriorityUpdateFlaw
-  «end» :=
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseParsePriorityUpdateFlaw.end
-  reset :=
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseParsePriorityUpdateFlaw.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseParsePriorityUpdateFlaw.show
-    fictionet_codecviewViewInst
+def http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
+  fictionet_codec.layout.Fields http3.PriorityUpdate fictionet_codec.error.Flaw
+  http3.PriorityUpdate.CODEC.Seen http3.PriorityUpdate.CODEC.Parts := {
+  DONE :=
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
+  COVERED :=
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
+  NOTHING := ok
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
+    fictionet_codec.error.Flaw
+  coremarkerCopyInst := http3.PriorityUpdate.CODEC.Seen.Insts.CoreMarkerCopy
+  PartsInst :=
+    http3.PriorityUpdate.CODEC.Parts.Insts.Fictionet_codecLayoutParts
+  parts :=
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
+  settle_field :=
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
+  value :=
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
 }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1324:16-1324:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PriorityUpdate}::NAMES]
+    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 @[global_simps, irreducible]
 def
-  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.EMPTY
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.NAMES
+  : Slice Str :=
+  Array.to_slice (Array.make 2#usize [ toStr "element", toStr "value" ])
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PriorityUpdate}::NAME]
+    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.NAME
+  : Str :=
+  toStr "PriorityUpdate"
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PriorityUpdate}::OPENS]
+    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PriorityUpdate}::values]:
+    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+def
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.values
+  (value : http3.PriorityUpdate) :
+  Result (fictionet_proto_quic.quic.varint.VarInt ×
+    (fictionet_codec.parse.Span × Unit))
+  := do
+  ok (value.element, (value.value, ()))
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PriorityUpdate}::from_values]:
+    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+def
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.from_values
+  (values : (fictionet_proto_quic.quic.varint.VarInt ×
+  (fictionet_codec.parse.Span × Unit))) :
+  Result http3.PriorityUpdate
+  := do
+  let (element, (value, _)) := values
+  ok { element, value }
+
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::layout::ToEnd, ())), fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts, (fictionet_proto_quic::quic::varint::VarInt, (fictionet_codec::parse::Span, ()))> for fictionet_proto_http3::http3::PriorityUpdate}]
+    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+@[reducible]
+def
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple
+  : fictionet_codec.layout.Writes http3.PriorityUpdate
+  (fictionet_proto_quic.quic.varint.VarInt × (fictionet_codec.layout.ToEnd ×
+  Unit)) fictionet_codec.error.Flaw http3.PriorityUpdate.CODEC.Seen
+  http3.PriorityUpdate.CODEC.Parts (fictionet_proto_quic.quic.varint.VarInt ×
+  (fictionet_codec.parse.Span × Unit)) := {
+  OPENS :=
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.OPENS
+  NAME := ok
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.NAME
+  NAMES := ok
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.NAMES
+  FieldsInst :=
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+  WiresInst := fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)
+  from_values :=
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.from_values
+  values :=
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.values
+}
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::EMPTY]
+    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.EMPTY
   : http3.PriorityUpdate :=
   {
     element :=
@@ -5003,146 +3741,119 @@ def
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
   }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::parser]:
-    Source: 'codec/src/layout.rs', lines 1326:16-1336:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::parser]:
+    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 def
-  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.parser
-  : Result http3.PriorityUpdate.CODEC.Parser := do
-  let i ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
-  let t ←
-    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser
-  ok
-    {
-      «at» := 0#usize,
-      used := 0#usize,
-      base := 0#usize,
-      left := 0#usize,
-      seen := http3.PriorityUpdate.CODEC.NOTHING,
-      parts := { element := i, value := t },
-      out := none
-    }
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.parser
+  :
+  Result (fictionet_codec.layout.Record http3.PriorityUpdate
+    fictionet_codec.error.Flaw http3.PriorityUpdate.CODEC.Seen
+    http3.PriorityUpdate.CODEC.Parts)
+  := do
+  fictionet_codec.layout.Record.new
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::show]:
-    Source: 'codec/src/layout.rs', lines 1365:16-1367:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::show]:
+    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 def
-  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.show
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : http3.PriorityUpdate) («name» : fictionet_codec.view.Name)
   («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
   Result V
   := do
-  http3.PriorityUpdate.CODEC.show_fields fictionet_codecviewViewInst value
-    «name» «at» bytes output
+  fictionet_codec.layout.record_show
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple
+    fictionet_codecviewViewInst value «name» «at» bytes output
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1358:16-1360:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::shifted]:
+    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 def
-  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.shifted
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.shifted
   (value : http3.PriorityUpdate) («by» : Std.Usize) :
   Result (core.result.Result http3.PriorityUpdate fictionet_codec.error.Flaw)
   := do
-  let r ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-      value.element «by»
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ←
-      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.shifted
-        value.value «by»
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { element := val, value := val1 })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        http3.PriorityUpdate (core.convert.FromSame fictionet_codec.error.Flaw)
-        residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      http3.PriorityUpdate (core.convert.FromSame fictionet_codec.error.Flaw)
-      residual
+  fictionet_codec.layout.record_shifted
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple
+    value «by»
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1339:16-1354:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::emitter]:
+    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 def
-  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.emitter
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.emitter
   (value : http3.PriorityUpdate) (bytes : Slice Std.U8) :
   Result (core.result.Result (fictionet_codec.parse.Seq
     fictionet_proto_quic.quic.varint.PutInteger fictionet_codec.emit.PutBytes)
     fictionet_codec.error.Flaw)
   := do
-  let r ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-      value.element bytes
-  match r with
-  | core.result.Result.Ok emitter =>
-    let r1 ←
-      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.emitter
-        value.value bytes
-    match r1 with
-    | core.result.Result.Ok pb =>
-      let s ← fictionet_codec.parse.Seq.new emitter pb
-      ok (core.result.Result.Ok s)
-    | core.result.Result.Err failure =>
-      let f ← lift (core.convert.FromSame.from failure)
-      ok (core.result.Result.Err f)
-  | core.result.Result.Err failure =>
-    let f ← lift (core.convert.FromSame.from failure)
-    ok (core.result.Result.Err f)
+  let (element, (value1, _)) ←
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple.values
+      value
+  fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+    (core.convert.FromSame fictionet_codec.error.Flaw)
+    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+    (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+    (core.convert.FromSame fictionet_codec.error.Flaw)
+    fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw)
+    (element, (value1, ())) bytes
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::size]:
-    Source: 'codec/src/layout.rs', lines 1356:16-1356:68; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}::size]:
+    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72
     Visibility: public -/
 def
-  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.size
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.size
   (value : http3.PriorityUpdate) : Result Std.Usize := do
-  http3.PriorityUpdate.CODEC.wire_size value
+  fictionet_codec.layout.record_size
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple
+    value
 
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parser, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}]
-    Source: 'codec/src/layout.rs', lines 1319:12-1368:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http3::http3::PriorityUpdate, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::PriorityUpdate}]
+    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[reducible]
 def
-  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw
+  http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw
   : fictionet_codec.layout.Layout http3.PriorityUpdate http3.PriorityUpdate
-  fictionet_codec.error.Flaw http3.PriorityUpdate.CODEC.Parser
+  fictionet_codec.error.Flaw (fictionet_codec.layout.Record
+  http3.PriorityUpdate fictionet_codec.error.Flaw
+  http3.PriorityUpdate.CODEC.Seen http3.PriorityUpdate.CODEC.Parts)
   (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
   fictionet_codec.emit.PutBytes) fictionet_codec.error.Flaw := {
   EMPTY := ok
-    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.EMPTY
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.EMPTY
   coremarkerCopyInst := http3.PriorityUpdate.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
     fictionet_codec.error.Flaw
   parseParseInst :=
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseParsePriorityUpdateFlaw
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleFlawSeenPartsPairVarIntPairSpanTuple
   coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
     fictionet_codec.error.Flaw)
   parseBytewiseInst :=
-    http3.PriorityUpdate.CODEC.Parser.Insts.Fictionet_codecParseBytewise
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
   emitEmitInst := fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
     fictionet_proto_quic.quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit
     fictionet_codec.emit.PutBytes.Insts.Fictionet_codecEmitEmit
   parser :=
-    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.parser
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.parser
   emitter :=
-    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.emitter
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.emitter
   size :=
-    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.size
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.size
   shifted :=
-    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.shifted
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.shifted
   «show» := fun {V : Type} (fictionet_codecviewViewInst :
     fictionet_codec.view.View V) =>
-    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.show
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.show
     fictionet_codecviewViewInst
 }
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1135:21-1393:10; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
+    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/http3/src/http3.rs', lines 295:0-295:72 -/
 @[global_simps, irreducible] def http3.PriorityUpdate.CODEC : Unit := ()
 
 /-- [fictionet_proto_http3::http3::Payload]
@@ -5449,7 +4160,7 @@ def http3.Payload.size (self : http3.Payload) : Result Std.Usize := do
     http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.size
       s
   | http3.Payload.PushPromise p =>
-    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.size
+    http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.size
       p
   | http3.Payload.Goaway n =>
     fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
@@ -5458,10 +4169,10 @@ def http3.Payload.size (self : http3.Payload) : Result Std.Usize := do
     fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
       n
   | http3.Payload.PriorityUpdateRequest p =>
-    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.size
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.size
       p
   | http3.Payload.PriorityUpdatePush p =>
-    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.size
+    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.size
       p
   | http3.Payload.Unknown s => fictionet_codec.parse.Span.len s
 
@@ -5649,7 +4360,8 @@ impl_def http3.FrameAt.Insts.CoreCmpEq : core.cmp.Eq http3.FrameAt := {
     Source: 'protocols/http3/src/http3.rs', lines 356:0-368:1
     Visibility: public -/
 structure http3.ReadFrame where
-  head : http3.FrameHeader.CODEC.Parser
+  head : fictionet_codec.layout.Record http3.FrameHeader http3.Error
+    http3.FrameHeader.CODEC.Seen http3.FrameHeader.CODEC.Parts
   header : http3.FrameHeader
   integer : fictionet_proto_quic.quic.varint.Integer
   id : fictionet_proto_quic.quic.varint.VarInt
@@ -5901,10 +4613,12 @@ def http3.ReadFrame.advance_byte
     if b
     then
       let parser ←
-        http3.FrameHeader.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
+        fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.byte
+          http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
           self.head byte
       let (o1, parser1) ←
-        http3.FrameHeader.CODEC.Parser.Insts.Fictionet_coreSourceResultFedFrameHeaderError.next
+        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+          http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
           parser
       let r1 ← core.option.OptionResult.transpose o1
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -6692,7 +5406,7 @@ def http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError :
     Source: 'protocols/http3/src/http3.rs', lines 681:4-683:5 -/
 def http3.Frame.wire_size (value : http3.Frame) : Result Std.Usize := do
   let i ←
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.size
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.size
       value.header
   let i1 ← http3.Payload.size value.payload
   ok (core.num.Usize.saturating_add i i1)
@@ -6707,12 +5421,12 @@ def http3.Frame.show_fields
   := do
   let size ← http3.Frame.wire_size value
   let header_size ←
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.size
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.size
       value.header
   let s ← fictionet_codec.layout.span_at «at» size
   let view1 ← fictionet_codecviewViewInst.«open» view «name» s
   let view2 ←
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.show
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.show
       fictionet_codecviewViewInst value.header (fictionet_codec.view.Name.Is
       (toStr "header")) «at» bytes view1
   let at1 ← lift (core.num.Usize.saturating_add «at» header_size)
@@ -6761,7 +5475,7 @@ def http3.Frame.show_fields
     fictionet_codecviewViewInst.close view3
   | http3.Payload.PushPromise p =>
     let view3 ←
-      http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.show
+      http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.show
         fictionet_codecviewViewInst p (fictionet_codec.view.Name.Is (toStr
         "promise")) at1 bytes view2
     fictionet_codecviewViewInst.close view3
@@ -6779,13 +5493,13 @@ def http3.Frame.show_fields
     fictionet_codecviewViewInst.close view3
   | http3.Payload.PriorityUpdateRequest p =>
     let view3 ←
-      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.show
+      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.show
         fictionet_codecviewViewInst p (fictionet_codec.view.Name.Is (toStr
         "priority update")) at1 bytes view2
     fictionet_codecviewViewInst.close view3
   | http3.Payload.PriorityUpdatePush p =>
     let view3 ←
-      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.show
+      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.show
         fictionet_codecviewViewInst p (fictionet_codec.view.Name.Is (toStr
         "priority update")) at1 bytes view2
     fictionet_codecviewViewInst.close view3
@@ -6824,17 +5538,17 @@ def http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.show
 def
   http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.parser
   : Result http3.ReadFrame := do
-  let p ←
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.parser
+  let r ←
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.parser
   let i ←
     fictionet_proto_quic.quic.varint.Integer.Insts.CoreDefaultDefault.default
   let rs ←
     http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.parser
   ok
     {
-      head := p,
+      head := r,
       header :=
-        http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.EMPTY,
+        http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.EMPTY,
       integer := i,
       id :=
         fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
@@ -7003,7 +5717,7 @@ def
         http3.Frame (core.convert.FromSame fictionet_codec.error.Flaw) residual
   | http3.Payload.PushPromise p =>
     let r ←
-      http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.shifted
+      http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.shifted
         p «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -7017,7 +5731,7 @@ def
   | http3.Payload.MaxPushId _ => ok (core.result.Result.Ok value)
   | http3.Payload.PriorityUpdateRequest p =>
     let r ←
-      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.shifted
+      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.shifted
         p «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -7029,7 +5743,7 @@ def
         http3.Frame (core.convert.FromSame fictionet_codec.error.Flaw) residual
   | http3.Payload.PriorityUpdatePush p =>
     let r ←
-      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.shifted
+      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.shifted
         p «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -7154,7 +5868,7 @@ def
     fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload) http3.Error)
   := do
   let r ←
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.emitter
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.emitter
       value.header bytes
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -7243,7 +5957,7 @@ def
                 (core.convert.FromSame http3.Error) residual
           | http3.Payload.PushPromise p =>
             let r3 ←
-              http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawParserSeqPutIntegerPutBytesFlaw.emitter
+              http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.emitter
                 p bytes
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf2 with
@@ -7310,7 +6024,7 @@ def
                 if valid
                 then
                   let r4 ←
-                    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.emitter
+                    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.emitter
                       p bytes
                   let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                   match cf3 with
@@ -7353,7 +6067,7 @@ def
                 if valid
                 then
                   let r4 ←
-                    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawParserSeqPutIntegerPutBytesFlaw.emitter
+                    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.emitter
                       p bytes
                   let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                   match cf3 with
@@ -7416,7 +6130,7 @@ def
   : http3.Frame :=
   {
     header :=
-      http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorParserSeqPutIntegerPutIntegerError.EMPTY,
+      http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.EMPTY,
     payload := (http3.Payload.Data fictionet_codec.parse.Span.EMPTY)
   }
 
