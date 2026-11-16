@@ -8,9 +8,9 @@ mod state;
 use fictionet_codec::Parse;
 #[cfg(test)]
 use fictionet_codec::layout::Layout;
-use front::{contains_algorithm, first_algorithm, put, string};
 #[cfg(test)]
-use front::{emit, read};
+use front::read;
+use front::{contains_algorithm, emit, first_algorithm, put, string};
 pub use state::State;
 
 use crate::shape::{Due, Gives, Row, Takes, Timed, drive, each, earliest, offer, sweep};
@@ -36,6 +36,8 @@ const ADDRESS: usize = 255;
 const PROHIBITED: u32 = 1;
 const UNKNOWN: u32 = 3;
 const RESOURCE: u32 = 4;
+/// Room for an exit-signal's name, message and language tag.
+const EXIT: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -109,6 +111,12 @@ pub enum Event {
         channel: u32,
         request: channel::SessionRequest,
     },
+    /// A request that takes no decision and gets no reply: exit-status and
+    /// exit-signal (RFC 4254 section 6.10).
+    Notice {
+        channel: u32,
+        request: channel::SessionRequest,
+    },
     Eof {
         channel: u32,
     },
@@ -125,6 +133,9 @@ pub enum Event {
 /// asked for port 0. Forward opens a forwarded-tcpip channel for a
 /// listener the peer had bound; Confirmed or Refused answers its token.
 /// X11 opens an x11 channel while a session has X11 forwarding accepted.
+/// ExitStatus and ExitSignal report that the program ended; the notice
+/// leaves after the channel's queued data and before its EOF and CLOSE,
+/// and no data is taken after it. One exit per channel.
 pub enum Command<B> {
     Authenticate {
         pending: u64,
@@ -150,6 +161,17 @@ pub enum Command<B> {
         token: u64,
         originator: Piece<B>,
         originator_port: u32,
+    },
+    ExitStatus {
+        channel: u32,
+        status: u32,
+    },
+    ExitSignal {
+        channel: u32,
+        signal: Piece<B>,
+        core_dumped: bool,
+        message: Piece<B>,
+        language: Piece<B>,
     },
     Read {
         channel: u32,
@@ -178,6 +200,21 @@ enum Protection<A> {
 enum Opening {
     Forwarded { port: u32, originator_port: u32 },
     X11 { originator_port: u32 },
+}
+
+/// An exit notification the application reported, waiting to be sent
+/// before EOF and CLOSE (RFC 4254 section 6.10). Signal strings wait in
+/// the channel's exit buffer, one after another.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Exit {
+    None,
+    Status(u32),
+    Signal {
+        core_dumped: bool,
+        signal: usize,
+        message: usize,
+        language: usize,
+    },
 }
 
 /// X11 forwarding a session allowed, RFC 4254 section 6.3.1: for one
@@ -249,6 +286,8 @@ struct Channel {
     closed: bool,
     started: bool,
     x11: X11Grant,
+    exit: Exit,
+    exited: bool,
 }
 impl Channel {
     const EMPTY: Self = Self {
@@ -278,6 +317,8 @@ impl Channel {
         closed: false,
         started: false,
         x11: X11Grant::Off,
+        exit: Exit::None,
+        exited: false,
     };
 }
 
@@ -324,6 +365,8 @@ enum ChannelSignal {
     Started,
     Grant(X11Grant),
     X11Used,
+    Exit(Exit),
+    SentExit,
     Confirmed,
     SentData(usize),
     SentEof,
@@ -430,6 +473,7 @@ impl Row<ChannelSignal> for Channel {
                 self.local = Local::Refused(reason);
             }
             ChannelSignal::Reset => {
+                self.exit = Exit::None;
                 self.sent_close = true;
                 self.emit_close = true;
                 self.outgoing = 0;
@@ -448,6 +492,7 @@ impl Row<ChannelSignal> for Channel {
                 self.eof = !self.sent_close;
             }
             ChannelSignal::PeerClose => {
+                self.exit = Exit::None;
                 if !self.sent_close {
                     self.sent_close = true;
                     self.emit_close = true;
@@ -505,6 +550,15 @@ impl Row<ChannelSignal> for Channel {
             }
             ChannelSignal::Started => self.started = true,
             ChannelSignal::Grant(grant) => self.x11 = grant,
+            ChannelSignal::Exit(exit) => {
+                if self.sent_close || self.exited {
+                    return (self, false);
+                }
+                self.exit = exit;
+                self.exited = true;
+                self.credit = 0;
+            }
+            ChannelSignal::SentExit => self.exit = Exit::None,
             ChannelSignal::X11Used => {
                 if self.x11 == X11Grant::Single {
                     self.x11 = X11Grant::Off;
@@ -666,6 +720,7 @@ enum PendingSignal {
         offset: usize,
     },
     Report,
+    Notice,
     Answer {
         accepted: bool,
         port: u32,
@@ -705,6 +760,7 @@ impl Row<PendingSignal> for Pending {
                 };
             }
             PendingSignal::Report => self.reported = true,
+            PendingSignal::Notice => self.answer = Some(true),
             PendingSignal::Answer { accepted, port } => {
                 self.answer = Some(accepted);
                 self.port = port;
@@ -774,6 +830,7 @@ pub struct Server<K: KeyExchange, S: Sign, H: Hash, A, R, const N: usize> {
     extended: [[u32; RECEIVE]; N],
     is_extended: [[bool; RECEIVE]; N],
     sending: [[u8; BUFFER]; N],
+    exits: [[u8; EXIT]; N],
     pending: [Pending; N],
     listeners: [Listener; N],
     refused: Option<(u64, u32)>,
@@ -917,6 +974,7 @@ where
             extended: [[0; RECEIVE]; N],
             is_extended: [[false; RECEIVE]; N],
             sending: [[0; BUFFER]; N],
+            exits: [[0; EXIT]; N],
             pending: [Pending::EMPTY; N],
             listeners: [Listener::EMPTY; N],
             refused: None,
@@ -1170,6 +1228,60 @@ where
             }
         }
         found
+    }
+
+    /// A channel that can still report its program's exit: open, not
+    /// closing, and with no exit reported yet.
+    fn exiting(&self, id: u32) -> Result<Option<usize>, Error> {
+        let Some(index) = self.channel(id) else {
+            return Ok(None);
+        };
+        let slot = self.channels.get(index).ok_or(Error::Channel)?;
+        if slot.sent_close || slot.exited {
+            Ok(None)
+        } else {
+            Ok(Some(index))
+        }
+    }
+
+    /// Keeps an exit-signal's strings for sending. Strings that do not fit
+    /// or that RFC 4254 section 6.10 does not allow close the channel.
+    fn exit_signal(
+        &mut self,
+        index: usize,
+        core_dumped: bool,
+        signal: &[u8],
+        message: &[u8],
+        language: &[u8],
+    ) -> Result<(), Error> {
+        let fits = signal
+            .len()
+            .checked_add(message.len())
+            .and_then(|length| length.checked_add(language.len()))
+            .is_some_and(|length| length <= EXIT);
+        if !fits {
+            return self.reset(index);
+        }
+        let buffer = self.exits.get_mut(index).ok_or(Error::Channel)?;
+        let at = put(buffer, 0, signal)?;
+        let after = put(buffer, at, message)?;
+        let end = put(buffer, after, language)?;
+        let value = exit_signal(core_dumped, signal.len(), message.len(), language.len())?;
+        let mut scratch = [0; EXIT + 16];
+        let valid =
+            end <= EXIT && emit::<channel::ExitSignal>(&mut scratch, &value, buffer).is_ok();
+        if !valid {
+            return self.reset(index);
+        }
+        self.channel_signal(
+            index,
+            ChannelSignal::Exit(Exit::Signal {
+                core_dumped,
+                signal: signal.len(),
+                message: message.len(),
+                language: language.len(),
+            }),
+        )
     }
 
     fn vacant(&self) -> Option<usize> {
@@ -1495,12 +1607,6 @@ where
                 self.cancel(value.recipient)?;
             }
             channel::Message::ChannelRequest(value) => {
-                if matches!(
-                    value.request.request,
-                    channel::SessionRequest::ExitStatus(_) | channel::SessionRequest::ExitSignal(_)
-                ) {
-                    return Err(Error::State);
-                }
                 let index = self.channel(value.recipient).ok_or(Error::Channel)?;
                 let slot = *self.channels.get(index).ok_or(Error::Channel)?;
                 if slot.sent_close {
@@ -1520,7 +1626,9 @@ where
                 };
                 match self.insert(question) {
                     Ok(index) => {
-                        if starts && slot.started {
+                        if notice(value.request.request) {
+                            self.pending_signal(index, PendingSignal::Notice)?;
+                        } else if starts && slot.started {
                             self.pending_signal(index, PendingSignal::Reject)?;
                         }
                     }
@@ -1676,7 +1784,7 @@ where
                     return Ok(());
                 }
                 let count = match u32::try_from(data.len()) {
-                    Ok(count) if count <= slot.credit && !slot.sent_eof => count,
+                    Ok(count) if count <= slot.credit && !slot.sent_eof && !slot.exited => count,
                     _ => return self.reset(index),
                 };
                 let end = slot.outgoing.checked_add(data.len()).ok_or(Error::Limit)?;
@@ -1687,6 +1795,31 @@ where
                     .ok_or(Error::Limit)?
                     .copy_from_slice(data.as_ref());
                 self.channel_signal(index, ChannelSignal::Write { count, end })?;
+            }
+            Command::ExitStatus {
+                channel: id,
+                status,
+            } => {
+                if let Some(index) = self.exiting(id)? {
+                    self.channel_signal(index, ChannelSignal::Exit(Exit::Status(status)))?;
+                }
+            }
+            Command::ExitSignal {
+                channel: id,
+                signal,
+                core_dumped,
+                message,
+                language,
+            } => {
+                if let Some(index) = self.exiting(id)? {
+                    self.exit_signal(
+                        index,
+                        core_dumped,
+                        signal.as_ref(),
+                        message.as_ref(),
+                        language.as_ref(),
+                    )?;
+                }
             }
             Command::Eof { channel: id } | Command::Close { channel: id } => {
                 let close = matches!(command, Command::Close { .. });
@@ -1904,11 +2037,17 @@ where
                 },
                 Question::Request {
                     channel, request, ..
-                } => Event::Request {
-                    pending: slot.id,
-                    channel,
-                    request,
-                },
+                } => {
+                    if notice(request) {
+                        Event::Notice { channel, request }
+                    } else {
+                        Event::Request {
+                            pending: slot.id,
+                            channel,
+                            request,
+                        }
+                    }
+                }
                 Question::Open { channel, request } => Event::Open {
                     pending: slot.id,
                     channel,
@@ -1953,7 +2092,7 @@ where
                 None => Event::Opened { channel: slot.id },
             }));
         }
-        if !slot.sent_eof && !slot.sent_close {
+        if !slot.sent_eof && !slot.sent_close && !slot.exited {
             let more = grant(
                 slot.send,
                 u32::try_from(slot.outgoing).map_err(|_| Error::Limit)?,
@@ -2028,6 +2167,39 @@ where
         }
         Ok(None)
     }
+}
+
+/// The exit-signal fields over strings kept one after another.
+fn exit_signal(
+    core_dumped: bool,
+    signal: usize,
+    message: usize,
+    language: usize,
+) -> Result<channel::ExitSignal, Error> {
+    let after = signal.checked_add(message).ok_or(Error::Limit)?;
+    let end = after.checked_add(language).ok_or(Error::Limit)?;
+    Ok(channel::ExitSignal {
+        signal: Span {
+            start: 0,
+            end: signal,
+        },
+        core_dumped: wire::Boolean {
+            value: u8::from(core_dumped),
+        },
+        message: Span {
+            start: signal,
+            end: after,
+        },
+        language: Span { start: after, end },
+    })
+}
+
+/// Requests that take no decision and get no reply.
+fn notice(request: channel::SessionRequest) -> bool {
+    matches!(
+        request,
+        channel::SessionRequest::ExitStatus(_) | channel::SessionRequest::ExitSignal(_)
+    )
 }
 
 fn advance(index: usize, length: usize) -> usize {

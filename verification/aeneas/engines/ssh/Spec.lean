@@ -9,8 +9,8 @@ namespace SshSpec
    sections 4, 5, 6 define the obligations below. Cryptographic primitives,
    byte decoding, and application policy are parameters, not proved facts.
    RFC 4252 sections 5 and 8 supply the password service boundary only.
-   RFC 4254 sections 6.3 (X11 forwarding) and 7 (TCP/IP forwarding) are
-   specified below.
+   RFC 4254 sections 6.3 (X11 forwarding), 6.10 (exit notifications, sent
+   and received), and 7 (TCP/IP forwarding) are specified below.
 
    Left out on purpose: SSH versions before 2.0; SHA-1 key exchange and
    MACs, the MODP Diffie-Hellman groups, CBC ciphers and arcfour, which
@@ -18,10 +18,9 @@ namespace SshSpec
    which the transport leaves out by choice. Terminal execution and
    terminal-mode interpretation are application policy.
 
-   Left out because the engine does not implement them yet: exit
-   notifications (RFC 4254 section 6.10), the xon-xoff request (section
-   6.8), and window-change and signal as notifications without a decision
-   (sections 6.7 and 6.9). -/
+   Left out because the engine does not implement them yet: the xon-xoff
+   request (RFC 4254 section 6.8), and window-change and signal as
+   notifications without a decision (sections 6.7 and 6.9). -/
 
 /- RFC 4253 sections 6.4 and 7.1; RFC 4254 section 5.2. -/
 def modulus : Nat := 2 ^ 32
@@ -184,6 +183,12 @@ inductive OpenKind where
   | other
   deriving DecidableEq
 
+/- RFC 4254 section 6.10: how the program at a channel ended. -/
+inductive Exit where
+  | status (status : Nat)
+  | signal (name : String) (coreDumped : Bool) (message language : List UInt8)
+  deriving DecidableEq
+
 /- RFC 4253 sections 4.2, 7.1, 7.3, 10, 11.4; RFC 4254 sections 4 and 5.
    Channel recipients are peer numbers on output, local numbers on input.
    Pending names are local observations, never identifiers added to the wire. -/
@@ -195,6 +200,7 @@ inductive Output where
   | openConfirmation (peer localId window packet : Nat)
   | openFailure (peer reason : Nat)
   | channelOpen (localId window packet : Nat) (kind : OpenKind)
+  | exit (peer : Nat) (exit : Exit)
   | globalReply (accepted : Bool) (bound : Option Nat)
   | data (peer bytes : Nat)
   | windowAdjust (peer bytes : Nat)
@@ -206,7 +212,7 @@ inductive Output where
 /- RFC 4254 sections 5.4, 6.2, 6.3.1, 6.4, 6.5, 6.7 and 6.9. Request
    payloads are delivered unchanged to application policy; that policy owns
    terminal allocation, environment filtering and execution authorization.
-   Exit notifications are server-to-client messages, not accepted requests. -/
+   Exit notifications from the peer (section 6.10) are notices. -/
 inductive Request where
   | pty (terminal : String) (columns rows pixelWidth pixelHeight : Nat) (modes : List UInt8)
   | x11 (single : Bool) (protocol cookie : List UInt8) (screen : Nat)
@@ -216,8 +222,15 @@ inductive Request where
   | subsystem (name : String)
   | windowChange (columns rows pixelWidth pixelHeight : Nat)
   | signal (name : String)
+  | exitStatus (status : Nat)
+  | exitSignal (name : String) (coreDumped : Bool) (message language : List UInt8)
   | unsupported
   deriving DecidableEq
+
+/- RFC 4254 section 6.10: notices take no decision and get no reply. -/
+def Request.notice : Request → Bool
+  | .exitStatus _ | .exitSignal .. => true
+  | _ => false
 
 /- RFC 4254 section 6.5: only one program-start request may succeed. -/
 def Request.starts : Request → Bool
@@ -232,6 +245,7 @@ inductive Delivery where
   | writable (localId more : Nat)
   | data (localId bytes : Nat) (extended : Option Nat)
   | request (pending localId : Nat) (request : Request)
+  | notice (localId : Nat) (request : Request)
   | «open» (pending localId : Nat) (kind : OpenKind)
   | global (pending : Nat) (request : Global)
   | confirmed (token localId : Nat)
@@ -402,6 +416,8 @@ structure Channel where
   reset : Bool := false
   started : Bool := false
   x11 : X11Grant := .off
+  exit : Option Exit := none
+  exited : Bool := false
   emitted : Nat := 0
   received : Nat := 0
   delivered : Nat := 0
@@ -437,6 +453,7 @@ inductive ChannelMessage where
   | deliverEof
   | consumed (bytes : Nat)
   | eof | sendEof | sendClose | close | reset
+  | exit (exit : Exit) | sendExit
   deriving DecidableEq
 
 /- RFC 4254 sections 5.1, 5.2, 5.3, 6.6. List segments are already
@@ -456,7 +473,7 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
         buffered := c.buffered ++ [(kind, bytes)],
         received := c.received + bytes } [] []
   | send (c bytes) (hc : c.sentClose = false) (he : c.sentEof = false)
-      (hw : bytes ≤ c.credit) (hs : bytes ≤ c.send) (hb : c.queued + bytes ≤ 4096) :
+      (hx : c.exited = false) (hw : bytes ≤ c.credit) (hs : bytes ≤ c.send) (hb : c.queued + bytes ≤ 4096) :
       ChannelStep c (.send bytes) { c with
         send := c.send - bytes,
         credit := c.credit - bytes,
@@ -469,7 +486,7 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
         queued := c.queued - bytes,
         emitted := c.emitted + bytes } [.data c.peer bytes] []
   | writable (c more) (hc : c.sentClose = false) (he : c.sentEof = false)
-      (hn : 0 < more) (hw : c.credit + more ≤ c.send)
+      (hx : c.exited = false) (hn : 0 < more) (hw : c.credit + more ≤ c.send)
       (hb : c.queued + c.credit + more ≤ 4096) :
       ChannelStep c (.writable more) { c with credit := c.credit + more }
         [] [.writable c.localId more]
@@ -494,12 +511,12 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
       (hd : c.eofDelivered = false) :
       ChannelStep c .deliverEof { c with eofDelivered := true } [] [.eof c.localId]
   | sendEof (c) (he : c.sentEof = false) (hc : c.sentClose = false)
-      (hq : c.queued = 0) (hconfirm : c.confirmed = true) :
+      (hq : c.queued = 0) (hconfirm : c.confirmed = true) (hx : c.exit = none) :
       ChannelStep c .sendEof { c with
         sentEof := true,
         credit := 0 } [.eof c.peer] []
   | sendClose (c) (hc : c.sentClose = false) (hq : c.queued = 0)
-      (hconfirm : c.confirmed = true) :
+      (hconfirm : c.confirmed = true) (hx : c.exit = none) :
       ChannelStep c .sendClose { c with
         sentClose := true,
         credit := 0 } [.close c.peer] []
@@ -509,7 +526,8 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
         sentClose := true,
         credit := 0,
         queued := 0,
-        adjust := 0 }
+        adjust := 0,
+        exit := none }
         (if c.sentClose then [] else [.close c.peer]) []
   | reset (c) (hc : ¬c.Terminal) (hr : c.reset = false) :
       ChannelStep c .reset { c with
@@ -518,8 +536,14 @@ inductive ChannelStep : Channel → ChannelMessage → Channel → List Output �
         credit := 0,
         queued := 0,
         buffered := [],
-        adjust := 0 }
+        adjust := 0,
+        exit := none }
         (if c.sentClose then [] else [.close c.peer]) [.closed c.localId]
+  | exit (c e) (hc : c.sentClose = false) (hx : c.exited = false) :
+      ChannelStep c (.exit e) { c with exit := some e, exited := true, credit := 0 } [] []
+  | sendExit (c e) (he : c.exit = some e) (hq : c.queued = 0)
+      (hconfirm : c.confirmed = true) (hc : c.sentClose = false) (hr : c.reset = false) :
+      ChannelStep c .sendExit { c with exit := none } [.exit c.peer e] []
 
 /- RFC 4254 section 5.2: window subtraction never wraps; extended data
    consumes precisely the same allowance as ordinary data. -/
@@ -653,7 +677,7 @@ def Pending.owner (q : Pending) : Owner := q.question.owner
 def Pending.delivery (q : Pending) : Delivery :=
   match q.question with
   | .password => .password q.id
-  | .request id r => .request q.id id r
+  | .request id r => if r.notice then .notice id r else .request q.id id r
   | .open id k => .open q.id id k
   | .global g => .global q.id g
 
@@ -1089,7 +1113,7 @@ inductive Step : State → Input → State → List Emission → List Delivery �
         (emissions s.transport outputs) deliveries
   | badWrite (s c bytes d outputs deliveries)
       (hp : s.transport.phase = .connection) (hc : c ∈ s.channels)
-      (hclose : c.sentClose = false) (hbad : c.credit < bytes ∨ c.sentEof = true)
+      (hclose : c.sentClose = false) (hbad : c.credit < bytes ∨ c.sentEof = true ∨ c.exited = true)
       (hr : ChannelStep c .reset d outputs deliveries) :
       Step s (.channel c.localId (.send bytes)) { s with
         transport := account s.transport s.transport false outputs,
@@ -1109,6 +1133,7 @@ inductive Step : State → Input → State → List Emission → List Delivery �
         (emissions s.transport outputs) deliveries
   | request (s c request reply bytes) (hp : s.transport.phase = .connection)
       (hc : c ∈ s.channels) (hclose : c.sentClose = false)
+      (hw : request.notice = true → reply = false)
       (hcap : s.pending.length < s.capacity) (ht : 0 < s.timeout)
       (hb : bytes ≤ 32768 ∧ pendingBytes s.pending + bytes ≤ 35016)
       (hn : s.nextPending + 1 < 2 ^ 64) (hd : s.now + s.timeout < 2 ^ 64) :
@@ -1119,8 +1144,10 @@ inductive Step : State → Input → State → List Emission → List Delivery �
           id := s.nextPending,
           question := .request c.localId request,
           wantReply := reply,
-          reported := request = .unsupported || (request.starts && c.started),
-          answer := if request = .unsupported ∨ (request.starts = true ∧ c.started = true) then some false else none,
+          reported := !request.notice && (request = .unsupported || (request.starts && c.started)),
+          answer := if request.notice then some true
+            else if request = .unsupported ∨ (request.starts = true ∧ c.started = true) then some false
+            else none,
           deadline := s.now + s.timeout,
           bytes }] } [] []
   | requestAnswer (s c q request proposed)
@@ -1619,5 +1646,52 @@ theorem only_x11_grants (r : Request) (accepted : Bool) (g : X11Grant)
     (h : grantAfter r accepted g ≠ g) :
     accepted = true ∧ ∃ single protocol cookie screen, r = .x11 single protocol cookie screen := by
   cases r <;> cases accepted <;> simp_all [grantAfter]
+
+
+/- RFC 4254 section 6.10: a reported exit leaves before the channel's EOF. -/
+theorem exit_precedes_eof (c d : Channel) (o a) (h : ChannelStep c .sendEof d o a) :
+    c.exit = none := by
+  cases h
+  assumption
+
+/- RFC 4254 section 6.10: a reported exit leaves before the channel's CLOSE. -/
+theorem exit_precedes_close (c d : Channel) (o a) (h : ChannelStep c .sendClose d o a) :
+    c.exit = none := by
+  cases h
+  assumption
+
+/- RFC 4254 section 6.10: the notice follows the queued data and carries
+   the reported exit to the peer's channel number. -/
+theorem exit_after_data (c d : Channel) (o a) (h : ChannelStep c .sendExit d o a) :
+    c.queued = 0 ∧ ∃ e, c.exit = some e ∧ o = [.exit c.peer e] ∧ d.exit = none := by
+  cases h with
+  | sendExit e he hq => exact ⟨hq, e, he, rfl, rfl⟩
+
+/- RFC 4254 section 6.10: no data is taken once the program has ended. -/
+theorem no_write_after_exit (c d : Channel) (n : Nat) (o a)
+    (h : ChannelStep c (.send n) d o a) : c.exited = false := by
+  cases h
+  assumption
+
+/- RFC 4254 section 6.10: a channel reports one exit. -/
+theorem exit_once (c d : Channel) (e : Exit) (o a) (h : ChannelStep c (.exit e) d o a) :
+    c.exited = false ∧ d.exited = true ∧ d.exit = some e := by
+  cases h
+  simp_all
+
+/- RFC 4254 section 6.10: an ended program stays ended. -/
+theorem exited_stays (c d : Channel) (m : ChannelMessage) (o a)
+    (h : ChannelStep c m d o a) (hx : c.exited = true) : d.exited = true := by
+  cases h <;> simp_all
+
+/- RFC 4254 section 6.10: an exit notice from the peer takes no decision
+   and owes no reply; the application is told it as a notice. -/
+theorem notice_needs_no_decision (s t : State) (localId : Nat) (r : Request) (reply : Bool)
+    (bytes : Nat) (o a) (h : Step s (.request localId r reply bytes) t o a)
+    (hn : r.notice = true) :
+    ∀ q ∈ t.pending, q ∉ s.pending →
+      q.answer = some true ∧ q.wantReply = false ∧ q.delivery = .notice localId r := by
+  intro q hq hs
+  cases h <;> simp_all [Pending.delivery, List.mem_filter]
 
 end SshSpec
