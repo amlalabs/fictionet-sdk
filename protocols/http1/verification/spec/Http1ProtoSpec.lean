@@ -4120,6 +4120,10 @@ inductive Event where
   15.5.14). For a response, `e` is `badChunked` and the response is
   incomplete. -/
   | brokenBody (e : RequestError)
+  /-- The body ended, but its trailer fields hold control characters outside a
+  safe context, which makes the message invalid (RFC 9110 5.5). The message is
+  dropped and the connection closed. -/
+  | unsafeTrailers
 deriving DecidableEq, Repr
 
 /-- The kinds that frame no octets after the head, so the message is complete
@@ -4192,27 +4196,37 @@ def RequestHeadOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (r : Re
     ¬ ∃ e, RequestErrorAt cfg.limits cfg.choices cfg.understood
       (input.take (input.length - ah.length)) conn e ∧ ErrorOptional e = false
 
-/-- A rejected request head whose body the decoder still frames (RFC 9112 5.1,
-5.2, 9.3). -/
+/-- A rejected request head whose body the decoder still frames, on a
+connection that persists after it, so the server reads on at the next request
+(RFC 9112 5.1, 5.2, 9.3, 9.6; `RequestEnd`). -/
 def RejectedRequestOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (r : Request)
     (kind : BodyKind) (e : RequestError) : Prop :=
   RequestErrorAt cfg.limits cfg.choices cfg.understood input conn e ∧
   ErrorMustClose e = false ∧
-  ∃ rl fs ah, headFrames cfg.choices input rl fs ah ∧
+  ∃ rl fs ah, headFrames cfg.choices input rl fs ah ∧ ¬ closeRequired cfg.choices rl.version fs ∧
     Framing cfg.choices ⟨true, [], 0, fs⟩ (.ok kind) ∧ r = headRequest rl fs kind
 
-/-- After a request head: the rest of the request, more content to come, or a
-body that cannot end (RFC 9112 6.3, 7.1, 8, 9.3). `whole` states the outcome of a
-request read to its end. -/
+/-- The last event of a request the decoder stops after its head, and what the
+server may then answer: an error found on the octets so far, also in a body
+that frames correctly (RFC 9112 5.2, 7.1; RFC 9110 5.4, 15.5.14), or trailer
+fields with unsafe controls (RFC 9110 5.5). Either way the server closes. -/
+def RequestStopOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) : Event → Prop
+  | .brokenBody e => RequestErrorAt cfg.limits cfg.choices cfg.understood input conn e ∧
+      ∀ s, ErrorStatusOk e s → ServerOk cfg input conn (.reject s none)
+  | .unsafeTrailers => ∀ s, isErrorStatus s = true → ServerOk cfg input conn (.reject s none)
+  | _ => False
+
+/-- After a request head: the rest of the request, more content to come, a stop
+on an error, or a body cut short by the end of the stream (RFC 9112 6.3, 7.1, 8,
+9.3). `whole` states the outcome of a request read to its end. -/
 def RequestBodyOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (kind : BodyKind)
     (whole : Bytes → List Field → Bytes → Prop) (rep : Report) (evs : List Event) : Prop :=
   (∃ content trailers rest, BodyEvents kind content trailers evs ∧
     rep.stop = some (.next rest) ∧ whole content trailers rest) ∨
   (∃ c, ContentEvents c evs ∧ rep.stop = none ∧ conn = .open ∧
     bodyPending cfg.choices input conn) ∨
-  (∃ c pre e, ContentEvents c pre ∧ evs = pre ++ [.brokenBody e] ∧ rep.stop = some .close ∧
-    RequestErrorAt cfg.limits cfg.choices cfg.understood input conn e ∧
-    ¬ RequestBodyEnds cfg input conn) ∨
+  (∃ c pre last, headOnly kind = false ∧ ContentEvents c pre ∧ evs = pre ++ [last] ∧
+    rep.stop = some .close ∧ RequestStopOk cfg input conn last) ∨
   (∃ c, ContentEvents c evs ∧ conn ≠ .open ∧ rep.stop = some .close ∧
     ¬ RequestBodyEnds cfg input conn)
 
@@ -4222,11 +4236,8 @@ def RequestReportOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (rep 
     Prop :=
   match rep.events with
   | [] =>
-    -- waiting, or reading on to the end of a request it cannot deliver
-    (conn = .open ∧ rep.stop = none ∧
-      (ServerOk cfg input conn .wait ∨
-        ((∃ rl fs ah, headDecodes cfg.choices input rl fs ah ∧ ¬ FieldsSafe cfg.defs fs) ∧
-          ¬ ∃ req rest mc, RecvRequest cfg.limits cfg.choices input conn req rest mc))) ∨
+    -- waiting, also when reading on to the end of a request it cannot deliver
+    (conn = .open ∧ rep.stop = none ∧ ServerOk cfg input conn .wait) ∨
     -- the stream ended before a request head (RFC 9112 8)
     (conn ≠ .open ∧ rep.stop = some .close ∧
       (input ≠ [] → ∀ s, isErrorStatus s = true → ServerOk cfg input conn (.reject s none)))
@@ -4239,7 +4250,10 @@ def RequestReportOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (rep 
   | .rejectedRequest r kind e :: evs =>
     RejectedRequestOk cfg input conn r kind e ∧
     RequestBodyOk cfg input conn kind
-      (fun _ _ rest => ∀ s, ErrorStatusOk e s → ServerOk cfg input conn (.reject s (some rest)))
+      (fun content trailers rest =>
+        (∃ rl fs ah tlen, headFrames cfg.choices input rl fs ah ∧
+          ReadBody cfg.choices true conn kind ah content trailers (some rest) tlen) ∧
+        ∀ s, ErrorStatusOk e s → ServerOk cfg input conn (.reject s (some rest)))
       rep evs
   | .rejectedHead e _ :: evs =>
     evs = [] ∧ rep.stop = some .close ∧
@@ -4274,7 +4288,10 @@ def ResponseReportOk (cfg : DecoderConfig) (method : Bytes) (requestFields : Lis
       (∃ c, ContentEvents c evs ∧ rep.stop = none ∧
         ClientOk cfg method requestFields input conn .wait) ∨
       ((∃ c, ContentEvents c evs ∨ ∃ pre, ContentEvents c pre ∧ evs = pre ++ [.brokenBody .badChunked]) ∧
-        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .incomplete))
+        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .incomplete) ∨
+      -- RFC 9110 5.5: trailer fields with unsafe controls; close and discard
+      (∃ c pre, headOnly kind = false ∧ ContentEvents c pre ∧ evs = pre ++ [.unsafeTrailers] ∧
+        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .discard))
   | .rejectedResponse framing :: evs =>
     evs = [] ∧ rep.stop = some .close ∧
     ClientOk cfg method requestFields input conn .discard ∧
@@ -4381,6 +4398,31 @@ structure EncoderObligations {σ : Type} (enc : Encoder σ) : Prop where
     Framing strictChoices ⟨false, ctx.method, r.status, r.headers⟩ (.ok kind) →
     ResponseSendRecommended ctx { r with content := concat pieces, trailers } bytes closes →
     enc.message kind (enc.response ctx r kind closes) pieces trailers ≠ none
+
+/-- The head of a request a user agent may send is not refused. -/
+theorem EncoderObligations.requestHead {σ : Type} {enc : Encoder σ} (h : EncoderObligations enc)
+    {ctx : ClientSendCtx} {r : Request} {kind : BodyKind} {pieces : List Bytes}
+    {trailers : List Field} {bytes : Bytes} (hc : r.content = []) (ht : r.trailers = [])
+    (hp : ∀ p ∈ pieces, p ≠ []) (ho : headOnly kind = true → pieces = [] ∧ trailers = [])
+    (hf : Framing strictChoices ⟨true, [], 0, r.headers⟩ (.ok kind))
+    (hs : RequestSendOk ctx { r with content := concat pieces, trailers } bytes) :
+    enc.request ctx r kind ≠ none := by
+  intro hn
+  exact h.requestComplete ctx r kind pieces trailers bytes hc ht hp ho hf hs
+    (by rw [hn]; cases pieces <;> cases trailers <;> rfl)
+
+/-- The head of a response an origin server may send is not refused. -/
+theorem EncoderObligations.responseHead {σ : Type} {enc : Encoder σ} (h : EncoderObligations enc)
+    {ctx : ServerSendCtx} {r : Response} {kind : BodyKind} {closes : Bool}
+    {pieces : List Bytes} {trailers : List Field} {bytes : Bytes} (hc : r.content = [])
+    (ht : r.trailers = []) (hp : ∀ p ∈ pieces, p ≠ [])
+    (ho : headOnly kind = true → pieces = [] ∧ trailers = [])
+    (hf : Framing strictChoices ⟨false, ctx.method, r.status, r.headers⟩ (.ok kind))
+    (hs : ResponseSendRecommended ctx { r with content := concat pieces, trailers } bytes closes) :
+    enc.response ctx r kind closes ≠ none := by
+  intro hn
+  exact h.responseComplete ctx r kind closes pieces trailers bytes hc ht hp ho hf hs
+    (by rw [hn]; cases pieces <;> cases trailers <;> rfl)
 
 end Interface
 
