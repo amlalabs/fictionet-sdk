@@ -56,6 +56,8 @@ def destination : Field error.Flaw Seen Parts where
   into := fun _ => .Cut
   set := fun s v => { s with destination := v }
   rule := fun _ => none
+  role := .plain
+  length := fun _ => 0
   get := fun pt => pt.1
   put := fun pt p => (p, pt.2)
 
@@ -69,6 +71,8 @@ def source : Field error.Flaw Seen Parts where
   into := fun _ => .Cut
   set := fun s v => { s with source := v }
   rule := fun s => if s.source.val[0]! &&& 1#u8 = 0#u8 then none else some .Tag
+  role := .plain
+  length := fun _ => 0
   get := fun pt => pt.2.1
   put := fun pt p => (pt.1, (p, pt.2.2))
 
@@ -85,6 +89,8 @@ def lengthType : Field error.Flaw Seen Parts where
   set := fun s v => { s with length_type := v }
   rule := fun s => if s.length_type ≤ 1500#u16 then none
     else if s.length_type ≥ 1536#u16 then none else some .Tag
+  role := .plain
+  length := fun v => v.val
   get := fun pt => pt.2.2.1
   put := fun pt p => (pt.1, (pt.2.1, (p, ())))
 
@@ -112,7 +118,7 @@ theorem uint_single (l : Bytes) (v : U16) (n : Nat) (rest : Verdict U16 parse.Ui
   repeat' split
   all_goals simp
 
-theorem destination_laws : destination.Laws error.Flaw.Cut where
+theorem destination_laws : destination.Laws Refusals.flaw where
   reads := (array_reads 6#usize arrayStart array_start)
   single := array_single
   opens := ⟨.nothing, by simp [destination, arrayReads]⟩
@@ -121,11 +127,13 @@ theorem destination_laws : destination.Laws error.Flaw.Cut where
     simp [destination, core.convert.IntoFrom.into, error.Flaw.Insts.CoreConvertFromCut.from,
       core.convert.FromSame.from]
   cut := rfl
+  short := fun h => by simp [destination, Role.covered] at h
+  ends_full := fun h => by simp [destination, Role.covered] at h
   get_put := fun _ _ => rfl
   put_get := fun _ => rfl
   put_put := fun _ _ _ => rfl
 
-theorem source_laws : source.Laws error.Flaw.Cut where
+theorem source_laws : source.Laws Refusals.flaw where
   reads := (array_reads 6#usize arrayStart array_start)
   single := array_single
   opens := ⟨.nothing, by simp [source, arrayReads]⟩
@@ -134,11 +142,13 @@ theorem source_laws : source.Laws error.Flaw.Cut where
     simp [source, core.convert.IntoFrom.into, error.Flaw.Insts.CoreConvertFromCut.from,
       core.convert.FromSame.from]
   cut := rfl
+  short := fun h => by simp [source, Role.covered] at h
+  ends_full := fun h => by simp [source, Role.covered] at h
   get_put := fun _ _ => rfl
   put_get := fun _ => rfl
   put_put := fun _ _ _ => rfl
 
-theorem lengthType_laws : lengthType.Laws error.Flaw.Cut where
+theorem lengthType_laws : lengthType.Laws Refusals.flaw where
   reads := (u16_be_reads uintStart rfl)
   single := uint_single
   opens := ⟨.nothing, by simp [lengthType, uintReads]⟩
@@ -147,6 +157,8 @@ theorem lengthType_laws : lengthType.Laws error.Flaw.Cut where
     cases e <;> simp [lengthType, core.convert.IntoFrom.into,
       error.Flaw.Insts.CoreConvertFromUintError.from, core.convert.FromSame.from]
   cut := rfl
+  short := fun h => by simp [lengthType, Role.covered] at h
+  ends_full := fun h => by simp [lengthType, Role.covered] at h
   get_put := fun _ _ => rfl
   put_get := fun _ => rfl
   put_put := fun _ _ _ => rfl
@@ -178,7 +190,7 @@ theorem header_parts :
 
 theorem settle_destination (R : layout.Record ethernet.Header error.Flaw Seen Parts)
     (ending : Bool) (ha : R.at.val = 0) :
-    (HeaderFields).settle_field R ending = settleAt destination R ending := by
+    (HeaderFields).settle_field R ending = settleAt destination Refusals.flaw R ending := by
   obtain ⟨a, u, b, lf, sn, ⟨p0, p1⟩, o⟩ := R
   simp only at ha
   simp [ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field, settleAt,
@@ -187,12 +199,12 @@ theorem settle_destination (R : layout.Record ethernet.Header error.Flaw Seen Pa
   funext x
   obtain ⟨r, p⟩ := x
   cases r with
-  | Ok o => cases o <;> rfl
+  | Ok o => cases o <;> simp [moved, uintOf_self]
   | Err e => rfl
 
 theorem settle_source (R : layout.Record ethernet.Header error.Flaw Seen Parts)
     (ending : Bool) (ha : R.at.val = 1) :
-    (HeaderFields).settle_field R ending = settleAt source R ending := by
+    (HeaderFields).settle_field R ending = settleAt source Refusals.flaw R ending := by
   obtain ⟨a, u, b, lf, sn, ⟨p0, p1, p2⟩, o⟩ := R
   simp only at ha
   simp [ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field, settleAt,
@@ -210,12 +222,12 @@ theorem settle_source (R : layout.Record ethernet.Header error.Flaw Seen Parts)
         obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec (Array.index_usize_spec v 0#usize (by simp))
         rw [hx, hxv]
         rfl
-      by_cases hc : v.val[0]'(by simp) &&& 1#u8 = 0#u8 <;> simp [hc, hidx]
+      by_cases hc : v.val[0]'(by simp) &&& 1#u8 = 0#u8 <;> simp [hc, hidx, moved, uintOf_self]
   | Err e => rfl
 
 theorem settle_lengthType (R : layout.Record ethernet.Header error.Flaw Seen Parts)
     (ending : Bool) (ha : R.at.val = 2) :
-    (HeaderFields).settle_field R ending = settleAt lengthType R ending := by
+    (HeaderFields).settle_field R ending = settleAt lengthType Refusals.flaw R ending := by
   obtain ⟨a, u, b, lf, sn, ⟨p0, p1, p2, ⟨⟩⟩, o⟩ := R
   simp only at ha
   simp [ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field, settleAt,
@@ -229,7 +241,7 @@ theorem settle_lengthType (R : layout.Record ethernet.Header error.Flaw Seen Par
     cases o with
     | none => rfl
     | some v =>
-      by_cases h1 : v.val ≤ 1500 <;> by_cases h2 : 1536 ≤ v.val <;> simp [h1, h2]
+      by_cases h1 : v.val ≤ 1500 <;> by_cases h2 : 1536 ≤ v.val <;> simp [h1, h2, moved, uintOf_self]
   | Err e => rfl
 
 
@@ -291,14 +303,14 @@ theorem later_eq (i : Nat) (f : Field error.Flaw Seen Parts) (j : Nat) (g : Fiel
 
 theorem settle_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
     (R : layout.Record ethernet.Header error.Flaw Seen Parts) (ending : Bool) (ha : R.at.val = i) :
-    (HeaderFields).settle_field R ending = settleAt f R ending := by
+    (HeaderFields).settle_field R ending = settleAt f Refusals.flaw R ending := by
   rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
   · exact settle_destination R ending ha
   · exact settle_source R ending ha
   · exact settle_lengthType R ending ha
 
 theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f) :
-    f.Laws error.Flaw.Cut := by
+    f.Laws Refusals.flaw := by
   rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
   · exact destination_laws
   · exact source_laws
@@ -322,12 +334,14 @@ theorem first_nothing (f : Field error.Flaw Seen Parts) (hf : fields[0]? = some 
 
 /-- The header's `Shape`: its field list and the code `layout!` wrote for it. -/
 theorem header_shape :
-    Shape HeaderWrites fields value error.Flaw.Cut error.Flaw.Long nothing where
+    Shape HeaderWrites fields value Refusals.flaw nothing where
   fields := laws_eq
   nonempty := by simp [fields]
+  first_plain := fun f hf => by simp [fields] at hf; subst hf; rfl
   first_nothing := first_nothing
   done := ⟨3#usize, header_done, rfl⟩
-  covered := header_covered
+  covered := ⟨0#u64, header_covered, covered_none (fun i f hf => by
+    rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl)⟩
   nothing := rfl
   parts := ⟨_, header_parts, fun i f hf => by
     rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl⟩
@@ -365,7 +379,7 @@ def headerReads (l : Bytes) : Verdict ethernet.Header error.Flaw :=
 theorem max_ge : 14 ≤ Usize.max := by scalar_tac
 
 theorem reads_eq (l : Bytes) :
-    recordReads value error.Flaw.Cut error.Flaw.Long fields nothing l = headerReads l := by
+    recordReads value Refusals.flaw fields nothing l = headerReads l := by
   have hmax := max_ge
   by_cases h6 : 6 ≤ l.length
   · by_cases h12 : 12 ≤ l.length
@@ -385,7 +399,7 @@ theorem reads_eq (l : Bytes) :
           rw [h2] at hn
           have hu : (uintOf .U16 (beNat ((l.drop 12).take 2))).val = beNat ((l.drop 12).take 2) := by
             rw [uintOf_val]; exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
-          simp [recordReads, fields, readFields, destination, source, lengthType, arrayReads,
+          simp [recordReads, fields, readFields_nil, readFields_plain, destination, source, lengthType, arrayReads,
             uintReads, h6, h12, h14, show 6 ≤ l.length - 6 by omega, show 2 ≤ l.length - 12 by omega,
             Array.from_val, hb, heven, headerReads, h6b, hodd, after, capped, hu,
             show beNat ((l.drop 12).take 2) ≤ 65535 by omega, Nat.add_comm]
@@ -394,22 +408,22 @@ theorem reads_eq (l : Bytes) :
           · by_cases r2 : 1536 ≤ beNat ((l.drop 12).take 2)
             · simp [r1, r2, show 14 ≤ Usize.max by omega]; rfl
             · simp [r1, r2, show 14 ≤ Usize.max by omega]
-        · simp [recordReads, fields, readFields, destination, source, lengthType, arrayReads,
+        · simp [recordReads, fields, readFields_plain, destination, source, lengthType, arrayReads,
             uintReads, h6, h12, h14, show 6 ≤ l.length - 6 by omega,
             show ¬ 2 ≤ l.length - 12 by omega, Array.from_val, hb, heven, headerReads, h6b, hodd, after,
             capped, endWith, endRest, show l.length ≤ Usize.max by omega,
             show l ≠ [] by intro h; subst h; simp at h6]
           by_cases h13 : l.length ≤ 12 <;> simp [h13]
       · have hodd' : ¬ (l[6]'(by omega) &&& 1#u8 = 0#u8) := fun h => hodd (hbit.mp h)
-        simp [recordReads, fields, readFields, destination, source, arrayReads, h6, h12,
+        simp [recordReads, fields, readFields_plain, destination, source, arrayReads, h6, h12,
           show 6 ≤ l.length - 6 by omega, Array.from_val, hb, hodd', headerReads, h6b, hodd, after,
           capped, show 12 ≤ Usize.max by omega]
     · have hne : l ≠ [] := by intro h; subst h; simp at h6
-      simp [recordReads, fields, readFields, destination, source, lengthType, arrayReads, h6,
+      simp [recordReads, fields, readFields_plain, Role.covered, destination, source, lengthType, arrayReads, h6,
         headerReads, h12, show ¬ 14 ≤ l.length by omega, hne, after, capped, endWith, endRest,
         show ¬ 6 ≤ l.length - 6 by omega]
       by_cases h7 : l.length ≤ 6 <;> simp [h7, show l.length ≤ Usize.max by omega]
-  · simp [recordReads, fields, readFields, destination, arrayReads, h6, headerReads,
+  · simp [recordReads, fields, readFields_plain, destination, arrayReads, h6, headerReads,
       show ¬ 12 ≤ l.length by omega, show ¬ 14 ≤ l.length by omega, capped, endWith]
     by_cases hl : l = [] <;> simp [hl, show l.length ≤ Usize.max by omega]
 
@@ -419,9 +433,9 @@ every input: 14 bytes as destination, source and length/type, refusing
 theorem header_reads (s : layout.Record ethernet.Header error.Flaw Seen Parts)
     (hs : (HeaderLayout).parser = ok s) :
     (layoutParser HeaderLayout).ReadsFrom s headerReads := by
-  have h := record_reads HeaderWrites fields value error.Flaw.Cut error.Flaw.Long nothing
+  have h := record_reads HeaderWrites fields value Refusals.flaw nothing
     header_shape s hs
-  have he : recordReads value error.Flaw.Cut error.Flaw.Long fields nothing =
+  have he : recordReads value Refusals.flaw fields nothing =
       headerReads := funext reads_eq
   rw [he] at h
   exact h

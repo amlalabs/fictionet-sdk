@@ -13,5 +13,9 @@ unsafe_code = "forbid"
 [dependencies]
 
 [[bench]]
+name = "domain_names"
+harness = false
+
+[[bench]]
 name = "entropy"
 harness = false
