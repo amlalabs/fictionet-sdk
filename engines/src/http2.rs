@@ -2,6 +2,7 @@
 //! Buffers contain DATA payloads. Padding consumes wire credit but is discarded.
 //! The table includes one spare row for a refused stream's unsent reset.
 
+use crate::shape::{Due, Gives, Takes, Timed, drive, earliest, sweep};
 use alloc::vec::Vec;
 use fictionet_core::{SM, Source, Time};
 use fictionet_protocols::http2::ErrorCode;
@@ -479,26 +480,20 @@ impl<const N: usize> Http2<N> {
         }
     }
 
-    fn tick(&mut self, now: Time) -> Option<Time> {
-        let mut due = None;
+    /// Cancels every pending stream whose deadline has come.
+    fn expire(&mut self, now: Time) -> bool {
+        let mut did = false;
         let mut i = 0usize;
         while i < N {
             if let Some(slot) = self.slots.get(i).copied() {
-                if slot.id != 0 && slot.pending {
-                    if now.0 >= slot.deadline {
-                        self.reset(i, ErrorCode::Cancel, true);
-                        due = Some(now);
-                    } else {
-                        due = Some(Time(match due {
-                            Some(Time(t)) => t.min(slot.deadline),
-                            None => slot.deadline,
-                        }));
-                    }
+                if slot.id != 0 && slot.pending && now.0 >= slot.deadline {
+                    self.reset(i, ErrorCode::Cancel, true);
+                    did = true;
                 }
             }
             i = i.saturating_add(1);
         }
-        due
+        did
     }
 
     fn refuse(&mut self, i: usize, id: u32) {
@@ -1121,32 +1116,86 @@ impl<const N: usize> Http2<N> {
     }
 }
 
+impl Due for Slot {
+    fn due(&self) -> Option<Time> {
+        if self.id != 0 && self.pending {
+            Some(Time(self.deadline))
+        } else {
+            None
+        }
+    }
+}
+
+impl<const N: usize> Timed for Http2<N> {
+    fn tick(&mut self, now: Time) -> bool {
+        self.expire(now)
+    }
+
+    fn wake(&self) -> Option<Time> {
+        earliest(&self.slots)
+    }
+}
+
+impl<const N: usize> Takes<Input> for Http2<N> {
+    fn room(&self) -> bool {
+        self.error.is_none() && self.vacancy().0.is_some()
+    }
+
+    fn take(&mut self, now: Time, item: Input) {
+        self.peer(now, item);
+    }
+}
+
+impl<const N: usize> Takes<Command> for Http2<N> {
+    fn room(&self) -> bool {
+        true
+    }
+
+    fn take(&mut self, _now: Time, item: Command) {
+        if self.error.is_none() {
+            self.command(item);
+        }
+    }
+}
+
 impl<const N: usize> SM<Input> for Http2<N> {
     fn step<I: Source<Input>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let due = self.tick(now);
-        let mut did = false;
-        while self.error.is_none() && self.vacancy().0.is_some() {
-            let Some(input) = inputs.next() else {
-                break;
-            };
-            self.peer(now, input);
-            did = true;
-        }
-        if did { Some(now) } else { due }
+        drive(self, now, inputs)
     }
 }
 
 impl<const N: usize> SM<Command> for Http2<N> {
     fn step<I: Source<Command>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let due = self.tick(now);
-        let mut did = false;
-        while let Some(command) = inputs.next() {
-            if self.error.is_none() {
-                self.command(command);
-            }
-            did = true;
-        }
-        if did { Some(now) } else { due }
+        drive(self, now, inputs)
+    }
+}
+
+impl<const N: usize> Gives<Wire> for Http2<N> {
+    fn rows(&self) -> usize {
+        N
+    }
+
+    fn give(&mut self, row: usize) -> Option<Wire> {
+        self.wire(row)
+    }
+}
+
+impl<const N: usize> Gives<Event> for Http2<N> {
+    fn rows(&self) -> usize {
+        N
+    }
+
+    fn give(&mut self, row: usize) -> Option<Event> {
+        self.event(row)
+    }
+}
+
+/// The row after `row`, going round.
+fn after(row: usize, rows: usize) -> usize {
+    if row.saturating_add(1) >= rows {
+        0
+    } else {
+        row.saturating_add(1)
     }
 }
 
@@ -1167,20 +1216,13 @@ impl<const N: usize> Source<Wire> for Http2<N> {
                 message: Message::WindowUpdate { more },
             });
         }
-        let mut scanned = 0usize;
-        while scanned < N {
-            let i = self.wire_cursor;
-            self.wire_cursor = if i.saturating_add(1) >= N {
-                0
-            } else {
-                i.saturating_add(1)
-            };
-            if let Some(wire) = self.wire(i) {
-                return Some(wire);
+        match sweep(self, self.wire_cursor) {
+            Some((row, wire)) => {
+                self.wire_cursor = after(row, N);
+                Some(wire)
             }
-            scanned = scanned.saturating_add(1);
+            None => None,
         }
-        None
     }
 }
 
@@ -1193,20 +1235,13 @@ impl<const N: usize> Source<Event> for Http2<N> {
             self.event_error = false;
             return Some(Event::Error(error));
         }
-        let mut scanned = 0usize;
-        while scanned < N {
-            let i = self.event_cursor;
-            self.event_cursor = if i.saturating_add(1) >= N {
-                0
-            } else {
-                i.saturating_add(1)
-            };
-            if let Some(event) = self.event(i) {
-                return Some(event);
+        match sweep(self, self.event_cursor) {
+            Some((row, event)) => {
+                self.event_cursor = after(row, N);
+                Some(event)
             }
-            scanned = scanned.saturating_add(1);
+            None => None,
         }
-        None
     }
 }
 

@@ -126,6 +126,11 @@ behavioral laws about those opaque declarations.
 
 ## Extraction
 
+The two `step` loops and the two `next` scans are now the shared ones in
+engines/src/shape.rs (`drive` and `sweep`), so the extraction starts from
+`crate::shape` as well. `output_backpressure_preserves_machine_and_source`
+is restated over the shared driver. Every other theorem is unchanged.
+
 There was no HTTP engine translation script in this checkout. The existing
 protocol translation script targets a different crate and a different target
 directory. No script is added. These are the complete extraction commands run
@@ -151,7 +156,7 @@ for dir in "$http2_deps"/build/*/*/out "$CARGO_TARGET_DIR"/debug/build/*/*/out; 
   http2_libraries+=(-L "dependency=$dir")
 done
 "$charon" rustc --preset=aeneas --error-on-warnings \
-  --start-from crate::http2 --include fictionet_core::Source \
+  --start-from crate::http2 --start-from crate::shape --include fictionet_core::Source \
   --include fictionet_core::SM --include fictionet_core::Time \
   --include fictionet_protocols::http2::ErrorCode --include core::option \
   --dest-file verification/aeneas/engines/http2/.lake/http2_engine.llbc -- \

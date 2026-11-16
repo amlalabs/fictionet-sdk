@@ -170,15 +170,15 @@ inductive fictionet_protocols.http2.ErrorCode where
 | Http11Required : fictionet_protocols.http2.ErrorCode
 
 /-- [http2_engine::http2::WINDOW]
-    Source: 'engines/src/http2.rs', lines 9:0-9:27 -/
+    Source: 'engines/src/http2.rs', lines 10:0-10:27 -/
 @[global_simps, irreducible] def http2.WINDOW : Std.U32 := 65535#u32
 
 /-- [http2_engine::http2::MAX_WINDOW]
-    Source: 'engines/src/http2.rs', lines 10:0-10:36 -/
+    Source: 'engines/src/http2.rs', lines 11:0-11:36 -/
 @[global_simps, irreducible] def http2.MAX_WINDOW : Std.U32 := 2147483647#u32
 
 /-- [http2_engine::http2::Role]
-    Source: 'engines/src/http2.rs', lines 13:0-16:1
+    Source: 'engines/src/http2.rs', lines 14:0-17:1
     Visibility: public -/
 @[discriminant isize]
 inductive http2.Role where
@@ -186,14 +186,14 @@ inductive http2.Role where
 | Server : http2.Role
 
 /-- [http2_engine::http2::{impl core::clone::Clone for http2_engine::http2::Role}::clone]:
-    Source: 'engines/src/http2.rs', lines 12:9-12:14
+    Source: 'engines/src/http2.rs', lines 13:9-13:14
     Visibility: public -/
 def http2.Role.Insts.CoreCloneClone.clone
   (self : http2.Role) : Result http2.Role := do
   ok self
 
 /-- Trait implementation: [http2_engine::http2::{impl core::clone::Clone for http2_engine::http2::Role}]
-    Source: 'engines/src/http2.rs', lines 12:9-12:14 -/
+    Source: 'engines/src/http2.rs', lines 13:9-13:14 -/
 @[reducible]
 impl_def http2.Role.Insts.CoreCloneClone : core.clone.Clone http2.Role := {
   clone := http2.Role.Insts.CoreCloneClone.clone
@@ -202,21 +202,21 @@ impl_def http2.Role.Insts.CoreCloneClone : core.clone.Clone http2.Role := {
 }
 
 /-- Trait implementation: [http2_engine::http2::{impl core::marker::Copy for http2_engine::http2::Role}]
-    Source: 'engines/src/http2.rs', lines 12:16-12:20 -/
+    Source: 'engines/src/http2.rs', lines 13:16-13:20 -/
 @[reducible]
 def http2.Role.Insts.CoreMarkerCopy : core.marker.Copy http2.Role := {
   cloneInst := http2.Role.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [http2_engine::http2::{impl core::marker::StructuralPartialEq for http2_engine::http2::Role}]
-    Source: 'engines/src/http2.rs', lines 12:22-12:31 -/
+    Source: 'engines/src/http2.rs', lines 13:22-13:31 -/
 @[reducible]
 def http2.Role.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.Role := {
 }
 
 /-- [http2_engine::http2::{impl core::cmp::PartialEq<http2_engine::http2::Role> for http2_engine::http2::Role}::eq]:
-    Source: 'engines/src/http2.rs', lines 12:22-12:31
+    Source: 'engines/src/http2.rs', lines 13:22-13:31
     Visibility: public -/
 def http2.Role.Insts.CoreCmpPartialEqRole.eq
   (self : http2.Role) (other : http2.Role) : Result Bool := do
@@ -225,7 +225,7 @@ def http2.Role.Insts.CoreCmpPartialEqRole.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [http2_engine::http2::{impl core::cmp::PartialEq<http2_engine::http2::Role> for http2_engine::http2::Role}]
-    Source: 'engines/src/http2.rs', lines 12:22-12:31 -/
+    Source: 'engines/src/http2.rs', lines 13:22-13:31 -/
 @[reducible]
 impl_def http2.Role.Insts.CoreCmpPartialEqRole : core.cmp.PartialEq http2.Role
   http2.Role := {
@@ -235,14 +235,14 @@ impl_def http2.Role.Insts.CoreCmpPartialEqRole : core.cmp.PartialEq http2.Role
 }
 
 /-- Trait implementation: [http2_engine::http2::{impl core::cmp::Eq for http2_engine::http2::Role}]
-    Source: 'engines/src/http2.rs', lines 12:33-12:35 -/
+    Source: 'engines/src/http2.rs', lines 13:33-13:35 -/
 @[reducible]
 def http2.Role.Insts.CoreCmpEq : core.cmp.Eq http2.Role := {
   partialEqInst := http2.Role.Insts.CoreCmpPartialEqRole
 }
 
 /-- [http2_engine::http2::State]
-    Source: 'engines/src/http2.rs', lines 19:0-28:1
+    Source: 'engines/src/http2.rs', lines 20:0-29:1
     Visibility: public -/
 @[discriminant isize]
 inductive http2.State where
@@ -256,14 +256,14 @@ inductive http2.State where
 | Refused : http2.State
 
 /-- [http2_engine::http2::{impl core::clone::Clone for http2_engine::http2::State}::clone]:
-    Source: 'engines/src/http2.rs', lines 18:9-18:14
+    Source: 'engines/src/http2.rs', lines 19:9-19:14
     Visibility: public -/
 def http2.State.Insts.CoreCloneClone.clone
   (self : http2.State) : Result http2.State := do
   ok self
 
 /-- Trait implementation: [http2_engine::http2::{impl core::clone::Clone for http2_engine::http2::State}]
-    Source: 'engines/src/http2.rs', lines 18:9-18:14 -/
+    Source: 'engines/src/http2.rs', lines 19:9-19:14 -/
 @[reducible]
 impl_def http2.State.Insts.CoreCloneClone : core.clone.Clone http2.State := {
   clone := http2.State.Insts.CoreCloneClone.clone
@@ -272,21 +272,21 @@ impl_def http2.State.Insts.CoreCloneClone : core.clone.Clone http2.State := {
 }
 
 /-- Trait implementation: [http2_engine::http2::{impl core::marker::Copy for http2_engine::http2::State}]
-    Source: 'engines/src/http2.rs', lines 18:16-18:20 -/
+    Source: 'engines/src/http2.rs', lines 19:16-19:20 -/
 @[reducible]
 def http2.State.Insts.CoreMarkerCopy : core.marker.Copy http2.State := {
   cloneInst := http2.State.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [http2_engine::http2::{impl core::marker::StructuralPartialEq for http2_engine::http2::State}]
-    Source: 'engines/src/http2.rs', lines 18:22-18:31 -/
+    Source: 'engines/src/http2.rs', lines 19:22-19:31 -/
 @[reducible]
 def http2.State.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.State := {
 }
 
 /-- [http2_engine::http2::{impl core::cmp::PartialEq<http2_engine::http2::State> for http2_engine::http2::State}::eq]:
-    Source: 'engines/src/http2.rs', lines 18:22-18:31
+    Source: 'engines/src/http2.rs', lines 19:22-19:31
     Visibility: public -/
 def http2.State.Insts.CoreCmpPartialEqState.eq
   (self : http2.State) (other : http2.State) : Result Bool := do
@@ -295,7 +295,7 @@ def http2.State.Insts.CoreCmpPartialEqState.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [http2_engine::http2::{impl core::cmp::PartialEq<http2_engine::http2::State> for http2_engine::http2::State}]
-    Source: 'engines/src/http2.rs', lines 18:22-18:31 -/
+    Source: 'engines/src/http2.rs', lines 19:22-19:31 -/
 @[reducible]
 impl_def http2.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
   http2.State http2.State := {
@@ -305,14 +305,14 @@ impl_def http2.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [http2_engine::http2::{impl core::cmp::Eq for http2_engine::http2::State}]
-    Source: 'engines/src/http2.rs', lines 18:33-18:35 -/
+    Source: 'engines/src/http2.rs', lines 19:33-19:35 -/
 @[reducible]
 def http2.State.Insts.CoreCmpEq : core.cmp.Eq http2.State := {
   partialEqInst := http2.State.Insts.CoreCmpPartialEqState
 }
 
 /-- [http2_engine::http2::Message]
-    Source: 'engines/src/http2.rs', lines 32:0-51:1
+    Source: 'engines/src/http2.rs', lines 33:0-52:1
     Visibility: public -/
 @[discriminant isize]
 inductive http2.Message where
@@ -324,7 +324,7 @@ inductive http2.Message where
 | WindowUpdate : Std.U32 → http2.Message
 
 /-- [http2_engine::http2::Input]
-    Source: 'engines/src/http2.rs', lines 53:0-57:1
+    Source: 'engines/src/http2.rs', lines 54:0-58:1
     Visibility: public -/
 @[discriminant isize]
 inductive http2.Input where
@@ -333,7 +333,7 @@ inductive http2.Input where
 | Frame : Std.U32 → http2.Message → http2.Input
 
 /-- [http2_engine::http2::Command]
-    Source: 'engines/src/http2.rs', lines 61:0-73:1
+    Source: 'engines/src/http2.rs', lines 62:0-74:1
     Visibility: public -/
 @[discriminant isize]
 inductive http2.Command where
@@ -350,7 +350,7 @@ inductive http2.Command where
 | Reset : Std.U32 → http2.Command
 
 /-- [http2_engine::http2::Event]
-    Source: 'engines/src/http2.rs', lines 75:0-86:1
+    Source: 'engines/src/http2.rs', lines 76:0-87:1
     Visibility: public -/
 @[discriminant isize]
 inductive http2.Event where
@@ -366,7 +366,7 @@ inductive http2.Event where
 | Error : fictionet_protocols.http2.ErrorCode → http2.Event
 
 /-- [http2_engine::http2::Wire]
-    Source: 'engines/src/http2.rs', lines 88:0-91:1
+    Source: 'engines/src/http2.rs', lines 89:0-92:1
     Visibility: public -/
 @[discriminant isize]
 inductive http2.Wire where
@@ -374,21 +374,21 @@ inductive http2.Wire where
 | Goaway : fictionet_protocols.http2.ErrorCode → http2.Wire
 
 /-- [http2_engine::http2::Direction]
-    Source: 'engines/src/http2.rs', lines 94:0-97:1 -/
+    Source: 'engines/src/http2.rs', lines 95:0-98:1 -/
 @[discriminant isize]
 inductive http2.Direction where
 | Send : http2.Direction
 | Receive : http2.Direction
 
 /-- [http2_engine::http2::{impl core::clone::Clone for http2_engine::http2::Direction}::clone]:
-    Source: 'engines/src/http2.rs', lines 93:9-93:14
+    Source: 'engines/src/http2.rs', lines 94:9-94:14
     Visibility: public -/
 def http2.Direction.Insts.CoreCloneClone.clone
   (self : http2.Direction) : Result http2.Direction := do
   ok self
 
 /-- Trait implementation: [http2_engine::http2::{impl core::clone::Clone for http2_engine::http2::Direction}]
-    Source: 'engines/src/http2.rs', lines 93:9-93:14 -/
+    Source: 'engines/src/http2.rs', lines 94:9-94:14 -/
 @[reducible]
 impl_def http2.Direction.Insts.CoreCloneClone : core.clone.Clone
   http2.Direction := {
@@ -398,7 +398,7 @@ impl_def http2.Direction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [http2_engine::http2::{impl core::marker::Copy for http2_engine::http2::Direction}]
-    Source: 'engines/src/http2.rs', lines 93:16-93:20 -/
+    Source: 'engines/src/http2.rs', lines 94:16-94:20 -/
 @[reducible]
 def http2.Direction.Insts.CoreMarkerCopy : core.marker.Copy http2.Direction
   := {
@@ -406,14 +406,14 @@ def http2.Direction.Insts.CoreMarkerCopy : core.marker.Copy http2.Direction
 }
 
 /-- Trait implementation: [http2_engine::http2::{impl core::marker::StructuralPartialEq for http2_engine::http2::Direction}]
-    Source: 'engines/src/http2.rs', lines 93:22-93:31 -/
+    Source: 'engines/src/http2.rs', lines 94:22-94:31 -/
 @[reducible]
 def http2.Direction.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.Direction := {
 }
 
 /-- [http2_engine::http2::{impl core::cmp::PartialEq<http2_engine::http2::Direction> for http2_engine::http2::Direction}::eq]:
-    Source: 'engines/src/http2.rs', lines 93:22-93:31
+    Source: 'engines/src/http2.rs', lines 94:22-94:31
     Visibility: public -/
 def http2.Direction.Insts.CoreCmpPartialEqDirection.eq
   (self : http2.Direction) (other : http2.Direction) : Result Bool := do
@@ -422,7 +422,7 @@ def http2.Direction.Insts.CoreCmpPartialEqDirection.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [http2_engine::http2::{impl core::cmp::PartialEq<http2_engine::http2::Direction> for http2_engine::http2::Direction}]
-    Source: 'engines/src/http2.rs', lines 93:22-93:31 -/
+    Source: 'engines/src/http2.rs', lines 94:22-94:31 -/
 @[reducible]
 impl_def http2.Direction.Insts.CoreCmpPartialEqDirection : core.cmp.PartialEq
   http2.Direction http2.Direction := {
@@ -432,14 +432,14 @@ impl_def http2.Direction.Insts.CoreCmpPartialEqDirection : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [http2_engine::http2::{impl core::cmp::Eq for http2_engine::http2::Direction}]
-    Source: 'engines/src/http2.rs', lines 93:33-93:35 -/
+    Source: 'engines/src/http2.rs', lines 94:33-94:35 -/
 @[reducible]
 def http2.Direction.Insts.CoreCmpEq : core.cmp.Eq http2.Direction := {
   partialEqInst := http2.Direction.Insts.CoreCmpPartialEqDirection
 }
 
 /-- [http2_engine::http2::Signal]
-    Source: 'engines/src/http2.rs', lines 100:0-107:1 -/
+    Source: 'engines/src/http2.rs', lines 101:0-108:1 -/
 @[discriminant isize]
 inductive http2.Signal where
 | Headers : Bool → http2.Signal
@@ -450,14 +450,14 @@ inductive http2.Signal where
 | Window : http2.Signal
 
 /-- [http2_engine::http2::{impl core::clone::Clone for http2_engine::http2::Signal}::clone]:
-    Source: 'engines/src/http2.rs', lines 99:9-99:14
+    Source: 'engines/src/http2.rs', lines 100:9-100:14
     Visibility: public -/
 def http2.Signal.Insts.CoreCloneClone.clone
   (self : http2.Signal) : Result http2.Signal := do
   ok self
 
 /-- Trait implementation: [http2_engine::http2::{impl core::clone::Clone for http2_engine::http2::Signal}]
-    Source: 'engines/src/http2.rs', lines 99:9-99:14 -/
+    Source: 'engines/src/http2.rs', lines 100:9-100:14 -/
 @[reducible]
 impl_def http2.Signal.Insts.CoreCloneClone : core.clone.Clone http2.Signal := {
   clone := http2.Signal.Insts.CoreCloneClone.clone
@@ -466,14 +466,14 @@ impl_def http2.Signal.Insts.CoreCloneClone : core.clone.Clone http2.Signal := {
 }
 
 /-- Trait implementation: [http2_engine::http2::{impl core::marker::Copy for http2_engine::http2::Signal}]
-    Source: 'engines/src/http2.rs', lines 99:16-99:20 -/
+    Source: 'engines/src/http2.rs', lines 100:16-100:20 -/
 @[reducible]
 def http2.Signal.Insts.CoreMarkerCopy : core.marker.Copy http2.Signal := {
   cloneInst := http2.Signal.Insts.CoreCloneClone
 }
 
 /-- [http2_engine::http2::active]:
-    Source: 'engines/src/http2.rs', lines 109:0-114:1 -/
+    Source: 'engines/src/http2.rs', lines 110:0-115:1 -/
 def http2.active (state : http2.State) : Result Bool := do
   match state with
   | http2.State.Idle => ok false
@@ -486,7 +486,7 @@ def http2.active (state : http2.State) : Result Bool := do
   | http2.State.Refused => ok false
 
 /-- [http2_engine::http2::end]:
-    Source: 'engines/src/http2.rs', lines 116:0-127:1 -/
+    Source: 'engines/src/http2.rs', lines 117:0-128:1 -/
 def http2.end
   (state : http2.State) (direction : http2.Direction) (flag : Bool) :
   Result http2.State
@@ -514,7 +514,7 @@ def http2.end
   else ok state
 
 /-- [http2_engine::http2::transition]:
-    Source: 'engines/src/http2.rs', lines 129:0-183:1 -/
+    Source: 'engines/src/http2.rs', lines 130:0-184:1 -/
 def http2.transition
   (state : http2.State) (direction : http2.Direction) (signal : http2.Signal) :
   Result (core.result.Result http2.State fictionet_protocols.http2.ErrorCode)
@@ -768,7 +768,7 @@ def http2.transition
       | http2.Direction.Receive => ok (core.result.Result.Ok state)
 
 /-- [http2_engine::http2::grant]:
-    Source: 'engines/src/http2.rs', lines 186:0-193:1 -/
+    Source: 'engines/src/http2.rs', lines 187:0-194:1 -/
 def http2.grant
   (queued : Std.U32) (credit : Std.U32) (window : Std.I64)
   (connection : Std.U32) :
@@ -784,7 +784,7 @@ def http2.grant
   ok (core.cmp.impls.OrdU32.min i4 connection)
 
 /-- [http2_engine::http2::written]:
-    Source: 'engines/src/http2.rs', lines 195:0-201:1 -/
+    Source: 'engines/src/http2.rs', lines 196:0-202:1 -/
 def http2.written
   (credit : Std.U32) (bytes : Std.Usize) : Result (Option Std.U32) := do
   let i ← lift (UScalar.cast .Usize credit)
@@ -796,7 +796,7 @@ def http2.written
     ok (some i2)
 
 /-- [http2_engine::http2::window_update]:
-    Source: 'engines/src/http2.rs', lines 203:0-216:1 -/
+    Source: 'engines/src/http2.rs', lines 204:0-217:1 -/
 def http2.window_update
   (window : Std.I64) (more : Std.U32) :
   Result (core.result.Result Std.I64 fictionet_protocols.http2.ErrorCode)
@@ -826,7 +826,7 @@ def http2.window_update
         else ok (core.result.Result.Ok next)
 
 /-- [http2_engine::http2::initial_window]:
-    Source: 'engines/src/http2.rs', lines 218:0-232:1 -/
+    Source: 'engines/src/http2.rs', lines 219:0-233:1 -/
 def http2.initial_window
   (window : Std.I64) (old : Std.U32) (new : Std.U32) :
   Result (core.result.Result Std.I64 fictionet_protocols.http2.ErrorCode)
@@ -853,7 +853,7 @@ def http2.initial_window
       else ok (core.result.Result.Ok next)
 
 /-- [http2_engine::http2::received]:
-    Source: 'engines/src/http2.rs', lines 234:0-248:1 -/
+    Source: 'engines/src/http2.rs', lines 235:0-249:1 -/
 def http2.received
   (window : Std.U32) (bytes : Std.Usize) (padding : Std.U16) :
   Result (core.result.Result Std.U32 fictionet_protocols.http2.ErrorCode)
@@ -880,7 +880,7 @@ def http2.received
       | some next => ok (core.result.Result.Ok next)
 
 /-- [http2_engine::http2::Slot]
-    Source: 'engines/src/http2.rs', lines 251:0-272:1 -/
+    Source: 'engines/src/http2.rs', lines 252:0-273:1 -/
 structure http2.Slot where
   id : Std.U32
   state : http2.State
@@ -904,14 +904,14 @@ structure http2.Slot where
   recv_window : Std.U32
 
 /-- [http2_engine::http2::{impl core::clone::Clone for http2_engine::http2::Slot}::clone]:
-    Source: 'engines/src/http2.rs', lines 250:9-250:14
+    Source: 'engines/src/http2.rs', lines 251:9-251:14
     Visibility: public -/
 def http2.Slot.Insts.CoreCloneClone.clone
   (self : http2.Slot) : Result http2.Slot := do
   ok self
 
 /-- Trait implementation: [http2_engine::http2::{impl core::clone::Clone for http2_engine::http2::Slot}]
-    Source: 'engines/src/http2.rs', lines 250:9-250:14 -/
+    Source: 'engines/src/http2.rs', lines 251:9-251:14 -/
 @[reducible]
 impl_def http2.Slot.Insts.CoreCloneClone : core.clone.Clone http2.Slot := {
   clone := http2.Slot.Insts.CoreCloneClone.clone
@@ -920,14 +920,14 @@ impl_def http2.Slot.Insts.CoreCloneClone : core.clone.Clone http2.Slot := {
 }
 
 /-- Trait implementation: [http2_engine::http2::{impl core::marker::Copy for http2_engine::http2::Slot}]
-    Source: 'engines/src/http2.rs', lines 250:16-250:20 -/
+    Source: 'engines/src/http2.rs', lines 251:16-251:20 -/
 @[reducible]
 def http2.Slot.Insts.CoreMarkerCopy : core.marker.Copy http2.Slot := {
   cloneInst := http2.Slot.Insts.CoreCloneClone
 }
 
 /-- [http2_engine::http2::{http2_engine::http2::Slot}::EMPTY]
-    Source: 'engines/src/http2.rs', lines 275:4-296:6 -/
+    Source: 'engines/src/http2.rs', lines 276:4-297:6 -/
 @[global_simps, irreducible]
 def http2.Slot.EMPTY : http2.Slot :=
   {
@@ -954,7 +954,7 @@ def http2.Slot.EMPTY : http2.Slot :=
   }
 
 /-- [http2_engine::http2::Http2]
-    Source: 'engines/src/http2.rs', lines 303:0-323:1
+    Source: 'engines/src/http2.rs', lines 304:0-324:1
     Visibility: public -/
 structure http2.Http2 (N : Std.Usize) where
   role : http2.Role
@@ -978,7 +978,7 @@ structure http2.Http2 (N : Std.Usize) where
   event_cursor : Std.Usize
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::new]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 330:8-334:9
+    Source: 'engines/src/http2.rs', lines 331:8-335:9
     Visibility: public -/
 @[rust_loop_body]
 def http2.Http2.new_loop.body
@@ -997,7 +997,7 @@ def http2.Http2.new_loop.body
   else ok (done (rx, tx))
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::new]: loop 0:
-    Source: 'engines/src/http2.rs', lines 330:8-334:9
+    Source: 'engines/src/http2.rs', lines 331:8-335:9
     Visibility: public -/
 @[rust_loop]
 def http2.Http2.new_loop
@@ -1011,7 +1011,7 @@ def http2.Http2.new_loop
     (rx, tx, i)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::new]:
-    Source: 'engines/src/http2.rs', lines 326:4-356:5
+    Source: 'engines/src/http2.rs', lines 327:4-357:5
     Visibility: public -/
 def http2.Http2.new
   (N : Std.Usize) (role : http2.Role) (local_limit : Std.U32)
@@ -1046,7 +1046,7 @@ def http2.Http2.new
     }
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::local]:
-    Source: 'engines/src/http2.rs', lines 358:4-363:5 -/
+    Source: 'engines/src/http2.rs', lines 359:4-364:5 -/
 def http2.Http2.local
   {N : Std.Usize} (self : http2.Http2 N) (id : Std.U32) : Result Bool := do
   match self.role with
@@ -1056,7 +1056,7 @@ def http2.Http2.local
                          ok (i = 0#u32)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::find]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 370:8-378:5 -/
+    Source: 'engines/src/http2.rs', lines 371:8-379:5 -/
 @[rust_loop_body]
 def http2.Http2.find_loop.body
   {N : Std.Usize} (self : http2.Http2 N) (id : Std.U32) (i : Std.Usize) :
@@ -1084,7 +1084,7 @@ def http2.Http2.find_loop.body
   else ok (done none)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::find]: loop 0:
-    Source: 'engines/src/http2.rs', lines 370:8-378:5 -/
+    Source: 'engines/src/http2.rs', lines 371:8-379:5 -/
 @[rust_loop]
 def http2.Http2.find_loop
   {N : Std.Usize} (self : http2.Http2 N) (id : Std.U32) (i : Std.Usize) :
@@ -1095,7 +1095,7 @@ def http2.Http2.find_loop
     i
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::find]:
-    Source: 'engines/src/http2.rs', lines 365:4-378:5 -/
+    Source: 'engines/src/http2.rs', lines 366:4-379:5 -/
 def http2.Http2.find
   {N : Std.Usize} (self : http2.Http2 N) (id : Std.U32) :
   Result (Option Std.Usize)
@@ -1105,7 +1105,7 @@ def http2.Http2.find
   else http2.Http2.find_loop self id 0#usize
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::vacancy]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 384:8-394:9 -/
+    Source: 'engines/src/http2.rs', lines 385:8-395:9 -/
 @[rust_loop_body]
 def http2.Http2.vacancy_loop.body
   {N : Std.Usize} (self : http2.Http2 N) (first : Option Std.Usize)
@@ -1138,7 +1138,7 @@ def http2.Http2.vacancy_loop.body
   else ok (done (first, count))
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::vacancy]: loop 0:
-    Source: 'engines/src/http2.rs', lines 384:8-394:9 -/
+    Source: 'engines/src/http2.rs', lines 385:8-395:9 -/
 @[rust_loop]
 def http2.Http2.vacancy_loop
   {N : Std.Usize} (self : http2.Http2 N) (first : Option Std.Usize)
@@ -1151,7 +1151,7 @@ def http2.Http2.vacancy_loop
     (first, count, i)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::vacancy]:
-    Source: 'engines/src/http2.rs', lines 380:4-396:5 -/
+    Source: 'engines/src/http2.rs', lines 381:4-397:5 -/
 @[reducible]
 def http2.Http2.vacancy
   {N : Std.Usize} (self : http2.Http2 N) :
@@ -1160,7 +1160,7 @@ def http2.Http2.vacancy
   http2.Http2.vacancy_loop self none 0#usize 0#usize
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::state]:
-    Source: 'engines/src/http2.rs', lines 398:4-417:5
+    Source: 'engines/src/http2.rs', lines 399:4-418:5
     Visibility: public -/
 def http2.Http2.state
   {N : Std.Usize} (self : http2.Http2 N) (id : Std.U32) :
@@ -1203,7 +1203,7 @@ def http2.Http2.state
         | some slot => ok (core.result.Result.Ok slot.state)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::active_streams]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 422:8-429:9
+    Source: 'engines/src/http2.rs', lines 423:8-430:9
     Visibility: public -/
 @[rust_loop_body]
 def http2.Http2.active_streams_loop.body
@@ -1238,7 +1238,7 @@ def http2.Http2.active_streams_loop.body
   else ok (done count)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::active_streams]: loop 0:
-    Source: 'engines/src/http2.rs', lines 422:8-429:9
+    Source: 'engines/src/http2.rs', lines 423:8-430:9
     Visibility: public -/
 @[rust_loop]
 def http2.Http2.active_streams_loop
@@ -1252,7 +1252,7 @@ def http2.Http2.active_streams_loop
     (count, i)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::active_streams]:
-    Source: 'engines/src/http2.rs', lines 419:4-431:5
+    Source: 'engines/src/http2.rs', lines 420:4-432:5
     Visibility: public -/
 @[reducible]
 def http2.Http2.active_streams
@@ -1262,7 +1262,7 @@ def http2.Http2.active_streams
   http2.Http2.active_streams_loop self «local» 0#u32 0#usize
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::put]:
-    Source: 'engines/src/http2.rs', lines 433:4-437:5 -/
+    Source: 'engines/src/http2.rs', lines 434:4-438:5 -/
 def http2.Http2.put
   {N : Std.Usize} (self : http2.Http2 N) (i : Std.Usize) (slot : http2.Slot) :
   Result (http2.Http2 N)
@@ -1282,7 +1282,7 @@ def http2.Http2.put
     ok { self with slots := a }
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::release]:
-    Source: 'engines/src/http2.rs', lines 439:4-452:5 -/
+    Source: 'engines/src/http2.rs', lines 440:4-453:5 -/
 def http2.Http2.release
   {N : Std.Usize} (self : http2.Http2 N) (i : Std.Usize) :
   Result (http2.Http2 N)
@@ -1338,7 +1338,7 @@ def http2.Http2.release
     http2.Slot.EMPTY
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::reset]:
-    Source: 'engines/src/http2.rs', lines 454:4-466:5 -/
+    Source: 'engines/src/http2.rs', lines 455:4-467:5 -/
 def http2.Http2.reset
   {N : Std.Usize} (self : http2.Http2 N) (i : Std.Usize)
   (error : fictionet_protocols.http2.ErrorCode) (send : Bool) :
@@ -1367,7 +1367,7 @@ def http2.Http2.reset
       }
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::fail]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 476:8-479:9 -/
+    Source: 'engines/src/http2.rs', lines 477:8-480:9 -/
 @[rust_loop_body]
 def http2.Http2.fail_loop.body
   {N : Std.Usize} (self : http2.Http2 N) (i : Std.Usize) :
@@ -1381,7 +1381,7 @@ def http2.Http2.fail_loop.body
   else ok (done self)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::fail]: loop 0:
-    Source: 'engines/src/http2.rs', lines 476:8-479:9 -/
+    Source: 'engines/src/http2.rs', lines 477:8-480:9 -/
 @[rust_loop]
 def http2.Http2.fail_loop
   {N : Std.Usize} (self : http2.Http2 N) (i : Std.Usize) :
@@ -1392,7 +1392,7 @@ def http2.Http2.fail_loop
     (self, i)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::fail]:
-    Source: 'engines/src/http2.rs', lines 468:4-480:5 -/
+    Source: 'engines/src/http2.rs', lines 469:4-481:5 -/
 def http2.Http2.fail
   {N : Std.Usize} (self : http2.Http2 N)
   (error : fictionet_protocols.http2.ErrorCode) :
@@ -1409,15 +1409,14 @@ def http2.Http2.fail
           error := (some error), wire_error := true, event_error := true
       } 0#usize
 
-/-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::tick]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 485:8-500:9 -/
+/-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::expire]: loop body 0:
+    Source: 'engines/src/http2.rs', lines 487:8-495:9 -/
 @[rust_loop_body]
-def http2.Http2.tick_loop.body
+def http2.Http2.expire_loop.body
   {N : Std.Usize} (self : http2.Http2 N) (now : fictionet_core.Time)
-  (due : Option fictionet_core.Time) (i : Std.Usize) :
-  Result (ControlFlow ((http2.Http2 N) × fictionet_core.Time × (Option
-    fictionet_core.Time) × Std.Usize) ((Option fictionet_core.Time) ×
-    (http2.Http2 N)))
+  (did : Bool) (i : Std.Usize) :
+  Result (ControlFlow ((http2.Http2 N) × fictionet_core.Time × Bool ×
+    Std.Usize) (Bool × (http2.Http2 N)))
   := do
   if i < N
   then
@@ -1427,61 +1426,55 @@ def http2.Http2.tick_loop.body
         i
     let o1 ←
       core.option.OptionShared0T.copied http2.Slot.Insts.CoreMarkerCopy o
-    let (self1, now1, due1) ←
+    let (self1, now1, did1) ←
       match o1 with
-      | none => ok (self, now, due)
+      | none => ok (self, now, did)
       | some slot =>
         if slot.id != 0#u32
         then
           if slot.pending
           then
             do
-            let (h, i1) ←
+            let (h, b) ←
               if now >= slot.deadline
               then
                 do
                 let self2 ←
                   http2.Http2.reset self i
                     fictionet_protocols.http2.ErrorCode.Cancel true
-                ok (self2, now)
-              else
-                do
-                let i2 ←
-                  match due with
-                  | none => ok slot.deadline
-                  | some t => ok (core.cmp.impls.OrdU64.min t slot.deadline)
-                ok (self, i2)
-            ok (h, now, some i1)
-          else ok (self, now, due)
-        else ok (self, now, due)
+                ok (self2, true)
+              else ok (self, did)
+            ok (h, now, b)
+          else ok (self, now, did)
+        else ok (self, now, did)
     let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    ok (cont (self1, now1, due1, i1))
-  else ok (done (due, self))
+    ok (cont (self1, now1, did1, i1))
+  else ok (done (did, self))
 
-/-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::tick]: loop 0:
-    Source: 'engines/src/http2.rs', lines 485:8-500:9 -/
+/-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::expire]: loop 0:
+    Source: 'engines/src/http2.rs', lines 487:8-495:9 -/
 @[rust_loop]
-def http2.Http2.tick_loop
+def http2.Http2.expire_loop
   {N : Std.Usize} (self : http2.Http2 N) (now : fictionet_core.Time)
-  (due : Option fictionet_core.Time) (i : Std.Usize) :
-  Result ((Option fictionet_core.Time) × (http2.Http2 N))
+  (did : Bool) (i : Std.Usize) :
+  Result (Bool × (http2.Http2 N))
   := do
   loop
-    (fun (self1, now1, due1, i1) => http2.Http2.tick_loop.body self1 now1 due1
-      i1)
-    (self, now, due, i)
+    (fun (self1, now1, did1, i1) => http2.Http2.expire_loop.body self1 now1
+      did1 i1)
+    (self, now, did, i)
 
-/-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::tick]:
-    Source: 'engines/src/http2.rs', lines 482:4-502:5 -/
+/-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::expire]:
+    Source: 'engines/src/http2.rs', lines 484:4-497:5 -/
 @[reducible]
-def http2.Http2.tick
+def http2.Http2.expire
   {N : Std.Usize} (self : http2.Http2 N) (now : fictionet_core.Time) :
-  Result ((Option fictionet_core.Time) × (http2.Http2 N))
+  Result (Bool × (http2.Http2 N))
   := do
-  http2.Http2.tick_loop self now none 0#usize
+  http2.Http2.expire_loop self now false 0#usize
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::refuse]:
-    Source: 'engines/src/http2.rs', lines 504:4-515:5 -/
+    Source: 'engines/src/http2.rs', lines 499:4-510:5 -/
 def http2.Http2.refuse
   {N : Std.Usize} (self : http2.Http2 N) (i : Std.Usize) (id : Std.U32) :
   Result (http2.Http2 N)
@@ -1497,7 +1490,7 @@ def http2.Http2.refuse
     }
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::open]:
-    Source: 'engines/src/http2.rs', lines 517:4-575:5 -/
+    Source: 'engines/src/http2.rs', lines 512:4-570:5 -/
 def http2.Http2.open
   {N : Std.Usize} (self : http2.Http2 N) (end_stream : Bool) (parent : Std.U32)
   :
@@ -3159,7 +3152,7 @@ def http2.Http2.open
                       ok (true, self1)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::peer_headers]:
-    Source: 'engines/src/http2.rs', lines 577:4-644:5 -/
+    Source: 'engines/src/http2.rs', lines 572:4-639:5 -/
 def http2.Http2.peer_headers
   {N : Std.Usize} (self : http2.Http2 N) (now : fictionet_core.Time)
   (id : Std.U32) (flag : Bool) :
@@ -3333,7 +3326,7 @@ def http2.Http2.peer_headers
   | core.result.Result.Err e => http2.Http2.fail self e
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::peer_data]:
-    Source: 'engines/src/http2.rs', lines 646:4-696:5 -/
+    Source: 'engines/src/http2.rs', lines 641:4-691:5 -/
 def http2.Http2.peer_data
   {N : Std.Usize} (self : http2.Http2 N) (id : Std.U32)
   (bytes : alloc.vec.Vec Std.U8) (padding : Std.U16) (flag : Bool) :
@@ -3466,7 +3459,7 @@ def http2.Http2.peer_data
   | core.result.Result.Err e => http2.Http2.fail self e
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::peer]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 707:16-720:17 -/
+    Source: 'engines/src/http2.rs', lines 702:16-715:17 -/
 @[rust_loop_body]
 def http2.Http2.peer_loop.body
   {N : Std.Usize} (new : Std.U32) (self : http2.Http2 N) (i : Std.Usize) :
@@ -3503,7 +3496,7 @@ def http2.Http2.peer_loop.body
   else ok (done self)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::peer]: loop 0:
-    Source: 'engines/src/http2.rs', lines 707:16-720:17 -/
+    Source: 'engines/src/http2.rs', lines 702:16-715:17 -/
 @[rust_loop]
 def http2.Http2.peer_loop
   {N : Std.Usize} (self : http2.Http2 N) (new : Std.U32) (i : Std.Usize) :
@@ -3514,7 +3507,7 @@ def http2.Http2.peer_loop
     (self, i)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::peer]:
-    Source: 'engines/src/http2.rs', lines 698:4-841:5 -/
+    Source: 'engines/src/http2.rs', lines 693:4-836:5 -/
 def http2.Http2.peer
   {N : Std.Usize} (self : http2.Http2 N) (now : fictionet_core.Time)
   (input : http2.Input) :
@@ -3735,7 +3728,7 @@ def http2.Http2.peer
           | core.result.Result.Err e => http2.Http2.fail self e
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::command]:
-    Source: 'engines/src/http2.rs', lines 843:4-960:5 -/
+    Source: 'engines/src/http2.rs', lines 838:4-955:5 -/
 def http2.Http2.command
   {N : Std.Usize} (self : http2.Http2 N) (command : http2.Command) :
   Result (http2.Http2 N)
@@ -4208,7 +4201,7 @@ def http2.Http2.command
             true
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::wire]:
-    Source: 'engines/src/http2.rs', lines 962:4-1041:5 -/
+    Source: 'engines/src/http2.rs', lines 957:4-1036:5 -/
 def http2.Http2.wire
   {N : Std.Usize} (self : http2.Http2 N) (i : Std.Usize) :
   Result ((Option http2.Wire) × (http2.Http2 N))
@@ -4632,7 +4625,7 @@ def http2.Http2.wire
     ok (o1, self)
 
 /-- [http2_engine::http2::{http2_engine::http2::Http2<N>}::event]:
-    Source: 'engines/src/http2.rs', lines 1043:4-1121:5 -/
+    Source: 'engines/src/http2.rs', lines 1038:4-1116:5 -/
 def http2.Http2.event
   {N : Std.Usize} (self : http2.Http2 N) (i : Std.Usize) :
   Result ((Option http2.Event) × (http2.Http2 N))
@@ -8651,74 +8644,262 @@ def http2.Http2.event
         http2.Event residual
     ok (o1, self)
 
-/-- [http2_engine::http2::{impl fictionet_core::SM<http2_engine::http2::Input> for http2_engine::http2::Http2<N>}::step]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 1128:8-1134:9
+/-- Trait declaration: [http2_engine::shape::Due]
+    Source: 'engines/src/shape.rs', lines 92:0-94:1
+    Visibility: public -/
+structure shape.Due (Self : Type _) where
+  due : Self → Result (Option fictionet_core.Time)
+
+/-- [http2_engine::http2::{impl http2_engine::shape::Due for http2_engine::http2::Slot}::due]:
+    Source: 'engines/src/http2.rs', lines 1120:4-1126:5
+    Visibility: public -/
+def http2.Slot.Insts.Http2_engineShapeDue.due
+  (self : http2.Slot) : Result (Option fictionet_core.Time) := do
+  if self.id != 0#u32
+  then if self.pending
+       then ok (some self.deadline)
+       else ok none
+  else ok none
+
+/-- Trait implementation: [http2_engine::http2::{impl http2_engine::shape::Due for http2_engine::http2::Slot}]
+    Source: 'engines/src/http2.rs', lines 1119:0-1127:1 -/
+@[reducible]
+def http2.Slot.Insts.Http2_engineShapeDue : shape.Due http2.Slot := {
+  due := http2.Slot.Insts.Http2_engineShapeDue.due
+}
+
+/-- Trait declaration: [http2_engine::shape::Timed]
+    Source: 'engines/src/shape.rs', lines 11:0-17:1
+    Visibility: public -/
+structure shape.Timed (Self : Type _) where
+  tick : Self → fictionet_core.Time → Result (Bool × Self)
+  wake : Self → Result (Option fictionet_core.Time)
+
+/-- [http2_engine::shape::sooner]:
+    Source: 'engines/src/shape.rs', lines 114:0-126:1 -/
+def shape.sooner
+  (a : Option fictionet_core.Time) (b : Option fictionet_core.Time) :
+  Result (Option fictionet_core.Time)
+  := do
+  match a with
+  | none => ok b
+  | some x =>
+    match b with
+    | none => ok a
+    | some y => if x <= y
+                then ok (some x)
+                else ok (some y)
+
+/-- [http2_engine::shape::due_at]:
+    Source: 'engines/src/shape.rs', lines 107:0-112:1 -/
+def shape.due_at
+  {R : Type _} (DueInst : shape.Due R) (rows : Slice R) (i : Std.Usize) :
+  Result (Option fictionet_core.Time)
+  := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice R) rows i
+  match o with
+  | none => ok none
+  | some row => DueInst.due row
+
+/-- [http2_engine::shape::earliest]: loop body 0:
+    Source: 'engines/src/shape.rs', lines 100:4-103:5
     Visibility: public -/
 @[rust_loop_body]
-def http2.Http2.Insts.Fictionet_coreSMInput.step_loop.body
-  {I : Type _} {N : Std.Usize} (fictionet_coreSourceIInputInst :
-  fictionet_core.Source I http2.Input) (now : fictionet_core.Time)
-  (self : http2.Http2 N) (inputs : I) (did : Bool) :
-  Result (ControlFlow ((http2.Http2 N) × I × Bool) (http2.Role × (Array
-    http2.Slot N) × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × (alloc.vec.Vec
-    (alloc.vec.Vec Std.U8)) × Std.U32 × Std.U32 × Std.U32 × Std.U32 ×
-    Std.U64 × Std.U32 × Std.U32 × Std.U32 × Std.U32 × Std.U32 × (Option
-    fictionet_protocols.http2.ErrorCode) × Bool × Bool × Std.Usize ×
-    Std.Usize × I × Bool))
+def shape.earliest_loop.body
+  {R : Type _} (DueInst : shape.Due R) (rows : Slice R)
+  (first : Option fictionet_core.Time) (i : Std.Usize) :
+  Result (ControlFlow ((Option fictionet_core.Time) × Std.Usize) (Option
+    fictionet_core.Time))
   := do
+  let i1 := Slice.len rows
+  if i < i1
+  then
+    let o ← shape.due_at DueInst rows i
+    let first1 ← shape.sooner first o
+    let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
+    ok (cont (first1, i2))
+  else ok (done first)
+
+/-- [http2_engine::shape::earliest]: loop 0:
+    Source: 'engines/src/shape.rs', lines 100:4-103:5
+    Visibility: public -/
+@[rust_loop]
+def shape.earliest_loop
+  {R : Type _} (DueInst : shape.Due R) (rows : Slice R)
+  (first : Option fictionet_core.Time) (i : Std.Usize) :
+  Result (Option fictionet_core.Time)
+  := do
+  loop
+    (fun (first1, i1) => shape.earliest_loop.body DueInst rows first1 i1)
+    (first, i)
+
+/-- [http2_engine::shape::earliest]:
+    Source: 'engines/src/shape.rs', lines 97:0-105:1
+    Visibility: public -/
+@[reducible]
+def shape.earliest
+  {R : Type _} (DueInst : shape.Due R) (rows : Slice R) :
+  Result (Option fictionet_core.Time)
+  := do
+  shape.earliest_loop DueInst rows none 0#usize
+
+/-- [http2_engine::http2::{impl http2_engine::shape::Timed for http2_engine::http2::Http2<N>}::wake]:
+    Source: 'engines/src/http2.rs', lines 1134:4-1136:5
+    Visibility: public -/
+def http2.Http2.Insts.Http2_engineShapeTimed.wake
+  {N : Std.Usize} (self : http2.Http2 N) :
+  Result (Option fictionet_core.Time)
+  := do
+  let s ← lift (Array.to_slice self.slots)
+  shape.earliest http2.Slot.Insts.Http2_engineShapeDue s
+
+/-- [http2_engine::http2::{impl http2_engine::shape::Timed for http2_engine::http2::Http2<N>}::tick]:
+    Source: 'engines/src/http2.rs', lines 1130:4-1132:5
+    Visibility: public -/
+def http2.Http2.Insts.Http2_engineShapeTimed.tick
+  {N : Std.Usize} (self : http2.Http2 N) (now : fictionet_core.Time) :
+  Result (Bool × (http2.Http2 N))
+  := do
+  http2.Http2.expire self now
+
+/-- Trait implementation: [http2_engine::http2::{impl http2_engine::shape::Timed for http2_engine::http2::Http2<N>}]
+    Source: 'engines/src/http2.rs', lines 1129:0-1137:1 -/
+@[reducible]
+def http2.Http2.Insts.Http2_engineShapeTimed (N : Std.Usize) : shape.Timed
+  (http2.Http2 N) := {
+  tick := http2.Http2.Insts.Http2_engineShapeTimed.tick
+  wake := http2.Http2.Insts.Http2_engineShapeTimed.wake
+}
+
+/-- Trait declaration: [http2_engine::shape::Takes]
+    Source: 'engines/src/shape.rs', lines 21:0-26:1
+    Visibility: public -/
+structure shape.Takes (Self : Type _) (T : Type _) where
+  TimedInst : shape.Timed Self
+  room : Self → Result Bool
+  take : Self → fictionet_core.Time → T → Result Self
+
+/-- [http2_engine::http2::{impl http2_engine::shape::Takes<http2_engine::http2::Input> for http2_engine::http2::Http2<N>}::take]:
+    Source: 'engines/src/http2.rs', lines 1144:4-1146:5
+    Visibility: public -/
+def http2.Http2.Insts.Http2_engineShapeTakesInput.take
+  {N : Std.Usize} (self : http2.Http2 N) (now : fictionet_core.Time)
+  (item : http2.Input) :
+  Result (http2.Http2 N)
+  := do
+  http2.Http2.peer self now item
+
+/-- [http2_engine::http2::{impl http2_engine::shape::Takes<http2_engine::http2::Input> for http2_engine::http2::Http2<N>}::room]:
+    Source: 'engines/src/http2.rs', lines 1140:4-1142:5
+    Visibility: public -/
+def http2.Http2.Insts.Http2_engineShapeTakesInput.room
+  {N : Std.Usize} (self : http2.Http2 N) : Result Bool := do
   let b := core.option.Option.is_none self.error
   if b
   then
     let (o, _) ← http2.Http2.vacancy self
-    let b1 := core.option.Option.is_some o
-    if b1
-    then
-      let (o1, inputs1) ← fictionet_coreSourceIInputInst.next inputs
-      match o1 with
-      | none =>
-        ok (done (self.role, self.slots, self.rx, self.tx, self.local_high,
-          self.remote_high, self.peer_limit, self.local_limit, self.timeout,
-          self.initial_send, self.send_window, self.reserved, self.recv_window,
-          self.buffered, self.error, self.wire_error, self.event_error,
-          self.wire_cursor, self.event_cursor, inputs1, did))
-      | some input =>
-        let self1 ← http2.Http2.peer self now input
-        ok (cont (self1, inputs1, true))
-    else
-      ok (done (self.role, self.slots, self.rx, self.tx, self.local_high,
-        self.remote_high, self.peer_limit, self.local_limit, self.timeout,
-        self.initial_send, self.send_window, self.reserved, self.recv_window,
-        self.buffered, self.error, self.wire_error, self.event_error,
-        self.wire_cursor, self.event_cursor, inputs, did))
-  else
-    ok (done (self.role, self.slots, self.rx, self.tx, self.local_high,
-      self.remote_high, self.peer_limit, self.local_limit, self.timeout,
-      self.initial_send, self.send_window, self.reserved, self.recv_window,
-      self.buffered, self.error, self.wire_error, self.event_error,
-      self.wire_cursor, self.event_cursor, inputs, did))
+    ok (core.option.Option.is_some o)
+  else ok false
 
-/-- [http2_engine::http2::{impl fictionet_core::SM<http2_engine::http2::Input> for http2_engine::http2::Http2<N>}::step]: loop 0:
-    Source: 'engines/src/http2.rs', lines 1128:8-1134:9
+/-- Trait implementation: [http2_engine::http2::{impl http2_engine::shape::Takes<http2_engine::http2::Input> for http2_engine::http2::Http2<N>}]
+    Source: 'engines/src/http2.rs', lines 1139:0-1147:1 -/
+@[reducible]
+def http2.Http2.Insts.Http2_engineShapeTakesInput (N : Std.Usize) : shape.Takes
+  (http2.Http2 N) http2.Input := {
+  TimedInst := http2.Http2.Insts.Http2_engineShapeTimed N
+  room := http2.Http2.Insts.Http2_engineShapeTakesInput.room
+  take := http2.Http2.Insts.Http2_engineShapeTakesInput.take
+}
+
+/-- [http2_engine::http2::{impl http2_engine::shape::Takes<http2_engine::http2::Command> for http2_engine::http2::Http2<N>}::take]:
+    Source: 'engines/src/http2.rs', lines 1154:4-1158:5
+    Visibility: public -/
+def http2.Http2.Insts.Http2_engineShapeTakesCommand.take
+  {N : Std.Usize} (self : http2.Http2 N) (_now : fictionet_core.Time)
+  (item : http2.Command) :
+  Result (http2.Http2 N)
+  := do
+  let b := core.option.Option.is_none self.error
+  if b
+  then http2.Http2.command self item
+  else ok self
+
+/-- [http2_engine::http2::{impl http2_engine::shape::Takes<http2_engine::http2::Command> for http2_engine::http2::Http2<N>}::room]:
+    Source: 'engines/src/http2.rs', lines 1150:4-1152:5
+    Visibility: public -/
+def http2.Http2.Insts.Http2_engineShapeTakesCommand.room
+  {N : Std.Usize} (self : http2.Http2 N) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [http2_engine::http2::{impl http2_engine::shape::Takes<http2_engine::http2::Command> for http2_engine::http2::Http2<N>}]
+    Source: 'engines/src/http2.rs', lines 1149:0-1159:1 -/
+@[reducible]
+def http2.Http2.Insts.Http2_engineShapeTakesCommand (N : Std.Usize) :
+  shape.Takes (http2.Http2 N) http2.Command := {
+  TimedInst := http2.Http2.Insts.Http2_engineShapeTimed N
+  room := http2.Http2.Insts.Http2_engineShapeTakesCommand.room
+  take := http2.Http2.Insts.Http2_engineShapeTakesCommand.take
+}
+
+/-- [http2_engine::shape::drive]: loop body 0:
+    Source: 'engines/src/shape.rs', lines 37:4-46:5
+    Visibility: public -/
+@[rust_loop_body]
+def shape.drive_loop.body
+  {T : Type _} {M : Type _} {I : Type _} (TakesInst : shape.Takes M T)
+  (fictionet_coreSourceInst : fictionet_core.Source I T)
+  (now : fictionet_core.Time) (machine : M) (inputs : I) (did : Bool)
+  (going : Bool) :
+  Result (ControlFlow (M × I × Bool × Bool) (M × I × Bool))
+  := do
+  if going
+  then
+    let (o, inputs1) ← fictionet_coreSourceInst.next inputs
+    match o with
+    | none => ok (cont (machine, inputs1, did, false))
+    | some item =>
+      let machine1 ← TakesInst.take machine now item
+      let going1 ← TakesInst.room machine1
+      ok (cont (machine1, inputs1, true, going1))
+  else ok (done (machine, inputs, did))
+
+/-- [http2_engine::shape::drive]: loop 0:
+    Source: 'engines/src/shape.rs', lines 37:4-46:5
     Visibility: public -/
 @[rust_loop]
-def http2.Http2.Insts.Fictionet_coreSMInput.step_loop
-  {I : Type _} {N : Std.Usize} (fictionet_coreSourceIInputInst :
-  fictionet_core.Source I http2.Input) (self : http2.Http2 N)
-  (now : fictionet_core.Time) (inputs : I) (did : Bool) :
-  Result (http2.Role × (Array http2.Slot N) × (alloc.vec.Vec (alloc.vec.Vec
-    Std.U8)) × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.U32 × Std.U32 ×
-    Std.U32 × Std.U32 × Std.U64 × Std.U32 × Std.U32 × Std.U32 × Std.U32
-    × Std.U32 × (Option fictionet_protocols.http2.ErrorCode) × Bool × Bool
-    × Std.Usize × Std.Usize × I × Bool)
+def shape.drive_loop
+  {T : Type _} {M : Type _} {I : Type _} (TakesInst : shape.Takes M T)
+  (fictionet_coreSourceInst : fictionet_core.Source I T) (machine : M)
+  (now : fictionet_core.Time) (inputs : I) (did : Bool) (going : Bool) :
+  Result (M × I × Bool)
   := do
   loop
-    (fun (self1, inputs1, did1) =>
-      http2.Http2.Insts.Fictionet_coreSMInput.step_loop.body
-      fictionet_coreSourceIInputInst now self1 inputs1 did1)
-    (self, inputs, did)
+    (fun (machine1, inputs1, did1, going1) => shape.drive_loop.body TakesInst
+      fictionet_coreSourceInst now machine1 inputs1 did1 going1)
+    (machine, inputs, did, going)
+
+/-- [http2_engine::shape::drive]:
+    Source: 'engines/src/shape.rs', lines 30:0-48:1
+    Visibility: public -/
+def shape.drive
+  {T : Type _} {M : Type _} {I : Type _} (TakesInst : shape.Takes M T)
+  (fictionet_coreSourceInst : fictionet_core.Source I T) (machine : M)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × M × I)
+  := do
+  let (did, machine1) ← TakesInst.TimedInst.tick machine now
+  let going ← TakesInst.room machine1
+  let (machine2, inputs1, did1) ←
+    shape.drive_loop TakesInst fictionet_coreSourceInst machine1 now inputs did
+      going
+  if did1
+  then ok (some now, machine2, inputs1)
+  else let o ← TakesInst.TimedInst.wake machine2
+       ok (o, machine2, inputs1)
 
 /-- [http2_engine::http2::{impl fictionet_core::SM<http2_engine::http2::Input> for http2_engine::http2::Http2<N>}::step]:
-    Source: 'engines/src/http2.rs', lines 1125:4-1136:5
+    Source: 'engines/src/http2.rs', lines 1162:4-1164:5
     Visibility: public -/
 def http2.Http2.Insts.Fictionet_coreSMInput.step
   {I : Type _} {N : Std.Usize} (fictionet_coreSourceIInputInst :
@@ -8726,61 +8907,11 @@ def http2.Http2.Insts.Fictionet_coreSMInput.step
   (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (http2.Http2 N) × I)
   := do
-  let (due, self1) ← http2.Http2.tick self now
-  let (r, a, v, v1, i, i1, i2, i3, i4, i5, i6, i7, i8, i9, o, b, b1, i10, i11,
-    inputs1, did) ←
-    http2.Http2.Insts.Fictionet_coreSMInput.step_loop
-      fictionet_coreSourceIInputInst self1 now inputs false
-  if did
-  then
-    ok (some now,
-      {
-        role := r,
-        slots := a,
-        rx := v,
-        tx := v1,
-        local_high := i,
-        remote_high := i1,
-        peer_limit := i2,
-        local_limit := i3,
-        timeout := i4,
-        initial_send := i5,
-        send_window := i6,
-        reserved := i7,
-        recv_window := i8,
-        buffered := i9,
-        error := o,
-        wire_error := b,
-        event_error := b1,
-        wire_cursor := i10,
-        event_cursor := i11
-      }, inputs1)
-  else
-    ok (due,
-      {
-        role := r,
-        slots := a,
-        rx := v,
-        tx := v1,
-        local_high := i,
-        remote_high := i1,
-        peer_limit := i2,
-        local_limit := i3,
-        timeout := i4,
-        initial_send := i5,
-        send_window := i6,
-        reserved := i7,
-        recv_window := i8,
-        buffered := i9,
-        error := o,
-        wire_error := b,
-        event_error := b1,
-        wire_cursor := i10,
-        event_cursor := i11
-      }, inputs1)
+  shape.drive (http2.Http2.Insts.Http2_engineShapeTakesInput N)
+    fictionet_coreSourceIInputInst self now inputs
 
 /-- Trait implementation: [http2_engine::http2::{impl fictionet_core::SM<http2_engine::http2::Input> for http2_engine::http2::Http2<N>}]
-    Source: 'engines/src/http2.rs', lines 1124:0-1137:1 -/
+    Source: 'engines/src/http2.rs', lines 1161:0-1165:1 -/
 @[reducible]
 def http2.Http2.Insts.Fictionet_coreSMInput (N : Std.Usize) : fictionet_core.SM
   (http2.Http2 N) http2.Input := {
@@ -8789,46 +8920,8 @@ def http2.Http2.Insts.Fictionet_coreSMInput (N : Std.Usize) : fictionet_core.SM
     http2.Http2.Insts.Fictionet_coreSMInput.step fictionet_coreSourcePInputInst
 }
 
-/-- [http2_engine::http2::{impl fictionet_core::SM<http2_engine::http2::Command> for http2_engine::http2::Http2<N>}::step]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 1143:8-1148:9
-    Visibility: public -/
-@[rust_loop_body]
-def http2.Http2.Insts.Fictionet_coreSMCommand.step_loop.body
-  {I : Type _} {N : Std.Usize} (fictionet_coreSourceICommandInst :
-  fictionet_core.Source I http2.Command) (inputs : I) (self : http2.Http2 N)
-  (did : Bool) :
-  Result (ControlFlow (I × (http2.Http2 N) × Bool) ((http2.Http2 N) × I ×
-    Bool))
-  := do
-  let (o, inputs1) ← fictionet_coreSourceICommandInst.next inputs
-  match o with
-  | none => ok (done (self, inputs1, did))
-  | some command =>
-    let b := core.option.Option.is_none self.error
-    if b
-    then
-      let self1 ← http2.Http2.command self command
-      ok (cont (inputs1, self1, true))
-    else ok (cont (inputs1, self, true))
-
-/-- [http2_engine::http2::{impl fictionet_core::SM<http2_engine::http2::Command> for http2_engine::http2::Http2<N>}::step]: loop 0:
-    Source: 'engines/src/http2.rs', lines 1143:8-1148:9
-    Visibility: public -/
-@[rust_loop]
-def http2.Http2.Insts.Fictionet_coreSMCommand.step_loop
-  {I : Type _} {N : Std.Usize} (fictionet_coreSourceICommandInst :
-  fictionet_core.Source I http2.Command) (inputs : I) (self : http2.Http2 N)
-  (did : Bool) :
-  Result ((http2.Http2 N) × I × Bool)
-  := do
-  loop
-    (fun (inputs1, self1, did1) =>
-      http2.Http2.Insts.Fictionet_coreSMCommand.step_loop.body
-      fictionet_coreSourceICommandInst inputs1 self1 did1)
-    (inputs, self, did)
-
 /-- [http2_engine::http2::{impl fictionet_core::SM<http2_engine::http2::Command> for http2_engine::http2::Http2<N>}::step]:
-    Source: 'engines/src/http2.rs', lines 1140:4-1150:5
+    Source: 'engines/src/http2.rs', lines 1168:4-1170:5
     Visibility: public -/
 def http2.Http2.Insts.Fictionet_coreSMCommand.step
   {I : Type _} {N : Std.Usize} (fictionet_coreSourceICommandInst :
@@ -8836,16 +8929,11 @@ def http2.Http2.Insts.Fictionet_coreSMCommand.step
   (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (http2.Http2 N) × I)
   := do
-  let (due, self1) ← http2.Http2.tick self now
-  let (self2, inputs1, did) ←
-    http2.Http2.Insts.Fictionet_coreSMCommand.step_loop
-      fictionet_coreSourceICommandInst inputs self1 false
-  if did
-  then ok (some now, self2, inputs1)
-  else ok (due, self2, inputs1)
+  shape.drive (http2.Http2.Insts.Http2_engineShapeTakesCommand N)
+    fictionet_coreSourceICommandInst self now inputs
 
 /-- Trait implementation: [http2_engine::http2::{impl fictionet_core::SM<http2_engine::http2::Command> for http2_engine::http2::Http2<N>}]
-    Source: 'engines/src/http2.rs', lines 1139:0-1151:1 -/
+    Source: 'engines/src/http2.rs', lines 1167:0-1171:1 -/
 @[reducible]
 def http2.Http2.Insts.Fictionet_coreSMCommand (N : Std.Usize) :
   fictionet_core.SM (http2.Http2 N) http2.Command := {
@@ -8855,46 +8943,131 @@ def http2.Http2.Insts.Fictionet_coreSMCommand (N : Std.Usize) :
     fictionet_coreSourcePCommandInst
 }
 
-/-- [http2_engine::http2::{impl fictionet_core::Source<http2_engine::http2::Wire> for http2_engine::http2::Http2<N>}::next]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 1171:8-1184:5
+/-- Trait declaration: [http2_engine::shape::Gives]
+    Source: 'engines/src/shape.rs', lines 129:0-134:1
     Visibility: public -/
-@[rust_loop_body]
-def http2.Http2.Insts.Fictionet_coreSourceWire.next_loop.body
-  {N : Std.Usize} (self : http2.Http2 N) (scanned : Std.Usize) :
-  Result (ControlFlow ((http2.Http2 N) × Std.Usize) ((Option http2.Wire) ×
-    (http2.Http2 N)))
-  := do
-  if scanned < N
-  then
-    let i ← lift (core.num.Usize.saturating_add self.wire_cursor 1#usize)
-    let i1 ←
-      if i >= N
-      then ok 0#usize
-      else ok (core.num.Usize.saturating_add self.wire_cursor 1#usize)
-    let (o, self1) ←
-      http2.Http2.wire { self with wire_cursor := i1 } self.wire_cursor
-    match o with
-    | none =>
-      let scanned1 ← lift (core.num.Usize.saturating_add scanned 1#usize)
-      ok (cont (self1, scanned1))
-    | some _ => ok (done (o, self1))
-  else ok (done (none, self))
+structure shape.Gives (Self : Type _) (O : Type _) where
+  rows : Self → Result Std.Usize
+  give : Self → Std.Usize → Result ((Option O) × Self)
 
-/-- [http2_engine::http2::{impl fictionet_core::Source<http2_engine::http2::Wire> for http2_engine::http2::Http2<N>}::next]: loop 0:
-    Source: 'engines/src/http2.rs', lines 1171:8-1184:5
+/-- [http2_engine::http2::{impl http2_engine::shape::Gives<http2_engine::http2::Wire> for http2_engine::http2::Http2<N>}::give]:
+    Source: 'engines/src/http2.rs', lines 1178:4-1180:5
     Visibility: public -/
-@[rust_loop]
-def http2.Http2.Insts.Fictionet_coreSourceWire.next_loop
-  {N : Std.Usize} (self : http2.Http2 N) (scanned : Std.Usize) :
+def http2.Http2.Insts.Http2_engineShapeGivesWire.give
+  {N : Std.Usize} (self : http2.Http2 N) (row : Std.Usize) :
   Result ((Option http2.Wire) × (http2.Http2 N))
   := do
+  http2.Http2.wire self row
+
+/-- [http2_engine::http2::{impl http2_engine::shape::Gives<http2_engine::http2::Wire> for http2_engine::http2::Http2<N>}::rows]:
+    Source: 'engines/src/http2.rs', lines 1174:4-1176:5
+    Visibility: public -/
+def http2.Http2.Insts.Http2_engineShapeGivesWire.rows
+  {N : Std.Usize} (self : http2.Http2 N) : Result Std.Usize := do
+  ok N
+
+/-- Trait implementation: [http2_engine::http2::{impl http2_engine::shape::Gives<http2_engine::http2::Wire> for http2_engine::http2::Http2<N>}]
+    Source: 'engines/src/http2.rs', lines 1173:0-1181:1 -/
+@[reducible]
+def http2.Http2.Insts.Http2_engineShapeGivesWire (N : Std.Usize) : shape.Gives
+  (http2.Http2 N) http2.Wire := {
+  rows := http2.Http2.Insts.Http2_engineShapeGivesWire.rows
+  give := http2.Http2.Insts.Http2_engineShapeGivesWire.give
+}
+
+/-- [http2_engine::http2::{impl http2_engine::shape::Gives<http2_engine::http2::Event> for http2_engine::http2::Http2<N>}::give]:
+    Source: 'engines/src/http2.rs', lines 1188:4-1190:5
+    Visibility: public -/
+def http2.Http2.Insts.Http2_engineShapeGivesEvent.give
+  {N : Std.Usize} (self : http2.Http2 N) (row : Std.Usize) :
+  Result ((Option http2.Event) × (http2.Http2 N))
+  := do
+  http2.Http2.event self row
+
+/-- [http2_engine::http2::{impl http2_engine::shape::Gives<http2_engine::http2::Event> for http2_engine::http2::Http2<N>}::rows]:
+    Source: 'engines/src/http2.rs', lines 1184:4-1186:5
+    Visibility: public -/
+def http2.Http2.Insts.Http2_engineShapeGivesEvent.rows
+  {N : Std.Usize} (self : http2.Http2 N) : Result Std.Usize := do
+  ok N
+
+/-- Trait implementation: [http2_engine::http2::{impl http2_engine::shape::Gives<http2_engine::http2::Event> for http2_engine::http2::Http2<N>}]
+    Source: 'engines/src/http2.rs', lines 1183:0-1191:1 -/
+@[reducible]
+def http2.Http2.Insts.Http2_engineShapeGivesEvent (N : Std.Usize) : shape.Gives
+  (http2.Http2 N) http2.Event := {
+  rows := http2.Http2.Insts.Http2_engineShapeGivesEvent.rows
+  give := http2.Http2.Insts.Http2_engineShapeGivesEvent.give
+}
+
+/-- [http2_engine::http2::after]:
+    Source: 'engines/src/http2.rs', lines 1194:0-1200:1 -/
+def http2.after (row : Std.Usize) (rows : Std.Usize) : Result Std.Usize := do
+  let i ← lift (core.num.Usize.saturating_add row 1#usize)
+  if i >= rows
+  then ok 0#usize
+  else ok (core.num.Usize.saturating_add row 1#usize)
+
+/-- [http2_engine::shape::sweep]: loop body 0:
+    Source: 'engines/src/shape.rs', lines 143:4-152:5
+    Visibility: public -/
+@[rust_loop_body]
+def shape.sweep_loop.body
+  {O : Type _} {M : Type _} (GivesInst : shape.Gives M O) (rows : Std.Usize)
+  (machine : M) (found : Option (Std.Usize × O)) (asked : Std.Usize)
+  (row : Std.Usize) :
+  Result (ControlFlow (M × (Option (Std.Usize × O)) × Std.Usize ×
+    Std.Usize) ((Option (Std.Usize × O)) × M))
+  := do
+  if asked < rows
+  then
+    let b := core.option.Option.is_none found
+    if b
+    then
+      let (o, machine1) ← GivesInst.give machine row
+      let found1 ←
+        match o with
+        | none => ok found
+        | some output => ok (some (row, output))
+      let asked1 ← lift (core.num.Usize.saturating_add asked 1#usize)
+      let row1 ← lift (core.num.Usize.saturating_add row 1#usize)
+      if row1 >= rows
+      then ok (cont (machine1, found1, asked1, 0#usize))
+      else ok (cont (machine1, found1, asked1, row1))
+    else ok (done (found, machine))
+  else ok (done (found, machine))
+
+/-- [http2_engine::shape::sweep]: loop 0:
+    Source: 'engines/src/shape.rs', lines 143:4-152:5
+    Visibility: public -/
+@[rust_loop]
+def shape.sweep_loop
+  {O : Type _} {M : Type _} (GivesInst : shape.Gives M O) (machine : M)
+  (rows : Std.Usize) (found : Option (Std.Usize × O)) (asked : Std.Usize)
+  (row : Std.Usize) :
+  Result ((Option (Std.Usize × O)) × M)
+  := do
   loop
-    (fun (self1, scanned1) =>
-      http2.Http2.Insts.Fictionet_coreSourceWire.next_loop.body self1 scanned1)
-    (self, scanned)
+    (fun (machine1, found1, asked1, row1) => shape.sweep_loop.body GivesInst
+      rows machine1 found1 asked1 row1)
+    (machine, found, asked, row)
+
+/-- [http2_engine::shape::sweep]:
+    Source: 'engines/src/shape.rs', lines 138:0-154:1
+    Visibility: public -/
+def shape.sweep
+  {O : Type _} {M : Type _} (GivesInst : shape.Gives M O) (machine : M)
+  («from» : Std.Usize) :
+  Result ((Option (Std.Usize × O)) × M)
+  := do
+  let rows ← GivesInst.rows machine
+  let row ← if «from» < rows
+              then ok «from»
+              else ok 0#usize
+  shape.sweep_loop GivesInst machine rows none 0#usize row
 
 /-- [http2_engine::http2::{impl fictionet_core::Source<http2_engine::http2::Wire> for http2_engine::http2::Http2<N>}::next]:
-    Source: 'engines/src/http2.rs', lines 1154:4-1184:5
+    Source: 'engines/src/http2.rs', lines 1203:4-1226:5
     Visibility: public -/
 def http2.Http2.Insts.Fictionet_coreSourceWire.next
   {N : Std.Usize} (self : http2.Http2 N) :
@@ -8909,68 +9082,47 @@ def http2.Http2.Insts.Fictionet_coreSourceWire.next
       let i1 ← lift (core.num.U32.saturating_add self.recv_window more)
       ok (some (http2.Wire.Frame 0#u32 (http2.Message.WindowUpdate more)),
         { self with recv_window := i1 })
-    else http2.Http2.Insts.Fictionet_coreSourceWire.next_loop self 0#usize
+    else
+      let (o, self1) ←
+        shape.sweep (http2.Http2.Insts.Http2_engineShapeGivesWire N) self
+          self.wire_cursor
+      match o with
+      | none => ok (none, self1)
+      | some p =>
+        let (row, wire) := p
+        let i1 ← http2.after row N
+        ok (some wire, { self1 with wire_cursor := i1 })
   | some error =>
     if self.wire_error
     then ok (some (http2.Wire.Goaway error), { self with wire_error := false })
     else ok (none, self)
 
 /-- Trait implementation: [http2_engine::http2::{impl fictionet_core::Source<http2_engine::http2::Wire> for http2_engine::http2::Http2<N>}]
-    Source: 'engines/src/http2.rs', lines 1153:0-1185:1 -/
+    Source: 'engines/src/http2.rs', lines 1202:0-1227:1 -/
 @[reducible]
 def http2.Http2.Insts.Fictionet_coreSourceWire (N : Std.Usize) :
   fictionet_core.Source (http2.Http2 N) http2.Wire := {
   next := http2.Http2.Insts.Fictionet_coreSourceWire.next
 }
 
-/-- [http2_engine::http2::{impl fictionet_core::Source<http2_engine::http2::Event> for http2_engine::http2::Http2<N>}::next]: loop body 0:
-    Source: 'engines/src/http2.rs', lines 1197:8-1210:5
-    Visibility: public -/
-@[rust_loop_body]
-def http2.Http2.Insts.Fictionet_coreSourceEvent.next_loop.body
-  {N : Std.Usize} (self : http2.Http2 N) (scanned : Std.Usize) :
-  Result (ControlFlow ((http2.Http2 N) × Std.Usize) ((Option http2.Event) ×
-    (http2.Http2 N)))
-  := do
-  if scanned < N
-  then
-    let i ← lift (core.num.Usize.saturating_add self.event_cursor 1#usize)
-    let i1 ←
-      if i >= N
-      then ok 0#usize
-      else ok (core.num.Usize.saturating_add self.event_cursor 1#usize)
-    let (o, self1) ←
-      http2.Http2.event { self with event_cursor := i1 } self.event_cursor
-    match o with
-    | none =>
-      let scanned1 ← lift (core.num.Usize.saturating_add scanned 1#usize)
-      ok (cont (self1, scanned1))
-    | some _ => ok (done (o, self1))
-  else ok (done (none, self))
-
-/-- [http2_engine::http2::{impl fictionet_core::Source<http2_engine::http2::Event> for http2_engine::http2::Http2<N>}::next]: loop 0:
-    Source: 'engines/src/http2.rs', lines 1197:8-1210:5
-    Visibility: public -/
-@[rust_loop]
-def http2.Http2.Insts.Fictionet_coreSourceEvent.next_loop
-  {N : Std.Usize} (self : http2.Http2 N) (scanned : Std.Usize) :
-  Result ((Option http2.Event) × (http2.Http2 N))
-  := do
-  loop
-    (fun (self1, scanned1) =>
-      http2.Http2.Insts.Fictionet_coreSourceEvent.next_loop.body self1
-      scanned1)
-    (self, scanned)
-
 /-- [http2_engine::http2::{impl fictionet_core::Source<http2_engine::http2::Event> for http2_engine::http2::Http2<N>}::next]:
-    Source: 'engines/src/http2.rs', lines 1188:4-1210:5
+    Source: 'engines/src/http2.rs', lines 1230:4-1245:5
     Visibility: public -/
 def http2.Http2.Insts.Fictionet_coreSourceEvent.next
   {N : Std.Usize} (self : http2.Http2 N) :
   Result ((Option http2.Event) × (http2.Http2 N))
   := do
   match self.error with
-  | none => http2.Http2.Insts.Fictionet_coreSourceEvent.next_loop self 0#usize
+  | none =>
+    let (o, self1) ←
+      shape.sweep (http2.Http2.Insts.Http2_engineShapeGivesEvent N) self
+        self.event_cursor
+    match o with
+    | none => ok (none, self1)
+    | some p =>
+      let (row, event) := p
+      let i ← http2.after row N
+      ok (some event, { self1 with event_cursor := i })
   | some error =>
     if self.event_error
     then
@@ -8978,11 +9130,133 @@ def http2.Http2.Insts.Fictionet_coreSourceEvent.next
     else ok (none, self)
 
 /-- Trait implementation: [http2_engine::http2::{impl fictionet_core::Source<http2_engine::http2::Event> for http2_engine::http2::Http2<N>}]
-    Source: 'engines/src/http2.rs', lines 1187:0-1211:1 -/
+    Source: 'engines/src/http2.rs', lines 1229:0-1246:1 -/
 @[reducible]
 def http2.Http2.Insts.Fictionet_coreSourceEvent (N : Std.Usize) :
   fictionet_core.Source (http2.Http2 N) http2.Event := {
   next := http2.Http2.Insts.Fictionet_coreSourceEvent.next
 }
+
+/-- Trait declaration: [http2_engine::shape::Row]
+    Source: 'engines/src/shape.rs', lines 52:0-54:1
+    Visibility: public -/
+structure shape.Row (Self : Type _) (S : Type _) where
+  on : Self → S → Result (Self × Bool)
+
+/-- [http2_engine::shape::turn]:
+    Source: 'engines/src/shape.rs', lines 80:0-89:1 -/
+def shape.turn
+  {S : Type _} {R : Type _} (RowInst : shape.Row R S) (coremarkerCopyInst :
+  core.marker.Copy R) (rows : Slice R) (i : Std.Usize) (signal : S) :
+  Result (Bool × (Slice R))
+  := do
+  let (o, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice R) rows i
+  match o with
+  | none => let rows1 := get_mut_back none
+            ok (false, rows1)
+  | some place =>
+    let (next, did) ← RowInst.on place signal
+    let rows1 := get_mut_back (some next)
+    ok (did, rows1)
+
+/-- [http2_engine::shape::each]: loop body 0:
+    Source: 'engines/src/shape.rs', lines 60:4-65:5
+    Visibility: public -/
+@[rust_loop_body]
+def shape.each_loop.body
+  {S : Type _} {R : Type _} (RowInst : shape.Row R S) (coremarkerCopyInst :
+  core.marker.Copy R) (signal : S) (rows : Slice R) (changed : Std.Usize)
+  (i : Std.Usize) :
+  Result (ControlFlow ((Slice R) × Std.Usize × Std.Usize) (Std.Usize ×
+    (Slice R)))
+  := do
+  let i1 := Slice.len rows
+  if i < i1
+  then
+    let (b, rows1) ← shape.turn RowInst coremarkerCopyInst rows i signal
+    let changed1 ←
+      if b
+      then ok (core.num.Usize.saturating_add changed 1#usize)
+      else ok changed
+    let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
+    ok (cont (rows1, changed1, i2))
+  else ok (done (changed, rows))
+
+/-- [http2_engine::shape::each]: loop 0:
+    Source: 'engines/src/shape.rs', lines 60:4-65:5
+    Visibility: public -/
+@[rust_loop]
+def shape.each_loop
+  {S : Type _} {R : Type _} (RowInst : shape.Row R S) (coremarkerCopyInst :
+  core.marker.Copy R) (rows : Slice R) (signal : S) (changed : Std.Usize)
+  (i : Std.Usize) :
+  Result (Std.Usize × (Slice R))
+  := do
+  loop
+    (fun (rows1, changed1, i1) => shape.each_loop.body RowInst
+      coremarkerCopyInst signal rows1 changed1 i1)
+    (rows, changed, i)
+
+/-- [http2_engine::shape::each]:
+    Source: 'engines/src/shape.rs', lines 57:0-67:1
+    Visibility: public -/
+@[reducible]
+def shape.each
+  {S : Type _} {R : Type _} (coremarkerCopyInst : core.marker.Copy S) (RowInst
+  : shape.Row R S) (coremarkerCopyInst1 : core.marker.Copy R) (rows : Slice R)
+  (signal : S) :
+  Result (Std.Usize × (Slice R))
+  := do
+  shape.each_loop RowInst coremarkerCopyInst1 rows signal 0#usize 0#usize
+
+/-- [http2_engine::shape::offer]: loop body 0:
+    Source: 'engines/src/shape.rs', lines 73:4-76:5
+    Visibility: public -/
+@[rust_loop_body]
+def shape.offer_loop.body
+  {S : Type _} {R : Type _} (RowInst : shape.Row R S) (coremarkerCopyInst :
+  core.marker.Copy R) (signal : S) (rows : Slice R) (taken : Bool)
+  (i : Std.Usize) :
+  Result (ControlFlow ((Slice R) × Bool × Std.Usize) (Bool × (Slice R)))
+  := do
+  let i1 := Slice.len rows
+  if i < i1
+  then
+    if taken
+    then ok (done (taken, rows))
+    else
+      let (taken1, rows1) ←
+        shape.turn RowInst coremarkerCopyInst rows i signal
+      let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
+      ok (cont (rows1, taken1, i2))
+  else ok (done (taken, rows))
+
+/-- [http2_engine::shape::offer]: loop 0:
+    Source: 'engines/src/shape.rs', lines 73:4-76:5
+    Visibility: public -/
+@[rust_loop]
+def shape.offer_loop
+  {S : Type _} {R : Type _} (RowInst : shape.Row R S) (coremarkerCopyInst :
+  core.marker.Copy R) (rows : Slice R) (signal : S) (taken : Bool)
+  (i : Std.Usize) :
+  Result (Bool × (Slice R))
+  := do
+  loop
+    (fun (rows1, taken1, i1) => shape.offer_loop.body RowInst
+      coremarkerCopyInst signal rows1 taken1 i1)
+    (rows, taken, i)
+
+/-- [http2_engine::shape::offer]:
+    Source: 'engines/src/shape.rs', lines 70:0-78:1
+    Visibility: public -/
+@[reducible]
+def shape.offer
+  {S : Type _} {R : Type _} (coremarkerCopyInst : core.marker.Copy S) (RowInst
+  : shape.Row R S) (coremarkerCopyInst1 : core.marker.Copy R) (rows : Slice R)
+  (signal : S) :
+  Result (Bool × (Slice R))
+  := do
+  shape.offer_loop RowInst coremarkerCopyInst1 rows signal false 0#usize
 
 end http2_engine

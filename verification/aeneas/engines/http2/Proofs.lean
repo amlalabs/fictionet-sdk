@@ -235,16 +235,21 @@ theorem receive_accounts_for_payload_and_padding (before after : U32)
 
 theorem output_backpressure_preserves_machine_and_source {N : Usize} {I : Type}
     (source : fictionet_core.Source I http2.Input) (s after : http2.Http2 N)
-    (now : U64) (inputs : I) (due : Option U64) (free : Usize)
-    (ticked : http2.Http2.tick s now = ok (due, after))
-    (full : http2.Http2.vacancy after = ok (none, free)) :
+    (now : U64) (inputs : I) (did : Bool) (due : Option U64) (free : Usize)
+    (ticked : http2.Http2.expire s now = ok (did, after))
+    (full : http2.Http2.vacancy after = ok (none, free))
+    (woke : http2.Http2.Insts.Http2_engineShapeTimed.wake after = ok due) :
     http2.Http2.Insts.Fictionet_coreSMInput.step source s now inputs =
-      ok (due, after, inputs) := by
-  simp only [http2.Http2.Insts.Fictionet_coreSMInput.step, ticked, bind_ok]
-  unfold http2.Http2.Insts.Fictionet_coreSMInput.step_loop
+      ok (if did then some now else due, after, inputs) := by
+  have room : http2.Http2.Insts.Http2_engineShapeTakesInput.room after = ok false := by
+    cases h : after.error <;>
+      simp [http2.Http2.Insts.Http2_engineShapeTakesInput.room, h, full,
+        core.option.Option.is_some, core.option.Option.is_none]
+  simp only [http2.Http2.Insts.Fictionet_coreSMInput.step, shape.drive,
+    http2.Http2.Insts.Http2_engineShapeTimed.tick, ticked, bind_ok]
+  unfold shape.drive_loop
   unfold Aeneas.Std.loop
-  simp [http2.Http2.Insts.Fictionet_coreSMInput.step_loop.body, full,
-    core.option.Option.is_some, core.option.Option.is_none]
+  cases did <;> simp [shape.drive_loop.body, woke, room]
 
 theorem dead_commands_do_nothing {N : Usize} (s : http2.Http2 N) (id : U32)
     (bytes : alloc.vec.Vec U8) (more : Usize) (flag : Bool)
