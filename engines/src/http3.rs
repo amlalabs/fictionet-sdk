@@ -4,12 +4,10 @@
 //! table row until QUIC reports closure, including while reset delivery stalls.
 
 mod front;
+use fictionet_codec::layout::Layout;
 use front::{append, encode, frame};
 #[cfg(test)]
-use front::{decode, literal, emit, integer};
-use fictionet_codec::layout::Layout;
-#[cfg(test)]
-use fictionet_codec::{Emit, Parse};
+use front::{decode, emit, integer, literal};
 
 use crate::shape::{Gives, Takes, Timed, drive, sweep};
 use alloc::collections::VecDeque;
@@ -169,13 +167,13 @@ struct Slot<B> {
 }
 
 impl<B> Slot<B> {
-
-
     fn reset(&mut self, error: u64) {
         if self.state == State::Resetting {
             return;
         }
-        if self.state.advance(Signal::Reset).is_err() { return; }
+        if self.state.advance(Signal::Reset).is_err() {
+            return;
+        }
         self.pending = false;
         self.request = false;
         self.trailers = false;
@@ -217,30 +215,6 @@ pub struct Http3<B> {
     max_push: Option<u64>,
     peer_fields: Option<u64>,
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 fn decimal(bytes: &[u8]) -> Result<u64, u64> {
     if bytes.is_empty() {
@@ -407,8 +381,6 @@ fn fields_valid(fields: &[Field], trailers: bool, response: bool) -> Result<Opti
     Ok(state.length)
 }
 
-
-
 fn field_size(fields: &[Field]) -> Result<u64, u64> {
     let mut size = Some(0u64);
     for field in fields {
@@ -560,14 +532,6 @@ impl<B: Bytes> Http3<B> {
         }
         changed
     }
-
-
-
-
-
-
-
-
 
     fn input(&mut self, now: Time, event: QuicEvent<B>) -> Result<(), u64> {
         match event {
@@ -952,7 +916,7 @@ impl<B: Bytes> Gives<Event<B>> for Http3<B> {
                             });
                             if slot.left == 0 {
                                 slot.frame = false;
-                                slot.head.reset();
+                                slot.next_frame();
                             }
                         }
                     }
