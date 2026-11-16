@@ -92,26 +92,6 @@ axiom core.num.U64.checked_shr
 axiom core.num.U64.checked_shl
   : Std.U64 → Std.U32 → Result (Option Std.U64)
 
-/-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
-    Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch"]
-axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
-  {T : Type _} :
-  Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
-
-/-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
-    Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual"]
-axiom
-  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-  (T : Type _) : Option Never → Result (Option T)
-
 /-- Trait declaration: [fictionet_codec::emit::Emit]
     Source: 'codec/src/emit.rs', lines 15:0-15:14
     Name pattern: [fictionet_codec::emit::Emit]
@@ -155,7 +135,7 @@ def fictionet_codec.emit.PutUint.new
   ok { value, «at» := 0#u8, order := () }
 
 /-- Trait declaration: [fictionet_codec::parse::Endian]
-    Source: 'codec/src/parse.rs', lines 77:0-77:16
+    Source: 'codec/src/parse.rs', lines 118:0-118:16
     Name pattern: [fictionet_codec::parse::Endian]
     Visibility: public -/
 @[rust_trait "fictionet_codec::parse::Endian"]
@@ -249,7 +229,7 @@ inductive fictionet_codec.error.Flaw where
 | Size : fictionet_codec.error.Flaw
 
 /-- [fictionet_codec::parse::UintError]
-    Source: 'codec/src/parse.rs', lines 129:0-129:18
+    Source: 'codec/src/parse.rs', lines 170:0-170:18
     Name pattern: [fictionet_codec::parse::UintError]
     Visibility: public -/
 @[discriminant isize, rust_type "fictionet_codec::parse::UintError"]
@@ -258,7 +238,7 @@ inductive fictionet_codec.parse.UintError where
 | Cut : fictionet_codec.parse.UintError
 
 /-- [fictionet_codec::layout::{impl core::convert::From<fictionet_codec::parse::UintError> for fictionet_codec::error::Flaw}::from]:
-    Source: 'codec/src/layout.rs', lines 16:4-16:37
+    Source: 'codec/src/layout.rs', lines 18:4-18:37
     Name pattern: [fictionet_codec::layout::{core::convert::From<fictionet_codec::error::Flaw, fictionet_codec::parse::UintError>}::from]
     Visibility: public -/
 @[rust_fun
@@ -272,7 +252,7 @@ def fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError.from
   | fictionet_codec.parse.UintError.Cut => ok fictionet_codec.error.Flaw.Cut
 
 /-- Trait implementation: [fictionet_codec::layout::{impl core::convert::From<fictionet_codec::parse::UintError> for fictionet_codec::error::Flaw}]
-    Source: 'codec/src/layout.rs', lines 15:0-15:29
+    Source: 'codec/src/layout.rs', lines 17:0-17:29
     Name pattern: [core::convert::From<fictionet_codec::error::Flaw, fictionet_codec::parse::UintError>] -/
 @[reducible, rust_trait_impl
   "core::convert::From<fictionet_codec::error::Flaw, fictionet_codec::parse::UintError>"]
@@ -306,7 +286,7 @@ inductive fictionet_codec.view.Name where
 | Nth : Std.Usize → fictionet_codec.view.Name
 
 /-- [fictionet_codec::parse::Span]
-    Source: 'codec/src/parse.rs', lines 44:0-44:15
+    Source: 'codec/src/parse.rs', lines 85:0-85:15
     Name pattern: [fictionet_codec::parse::Span]
     Visibility: public -/
 @[rust_type "fictionet_codec::parse::Span"]
@@ -326,6 +306,16 @@ structure fictionet_codec.view.View (Self : Type _) where
     fictionet_codec.view.Value → Result Self
   close : Self → Result Self
 
+/-- Trait declaration: [fictionet_codec::parse::Bytewise]
+    Source: 'codec/src/parse.rs', lines 43:0-43:18
+    Name pattern: [fictionet_codec::parse::Bytewise]
+    Visibility: public -/
+@[rust_trait "fictionet_codec::parse::Bytewise"]
+structure fictionet_codec.parse.Bytewise (Self : Type _) where
+  full : Self → Result Bool
+  byte : Self → Std.U8 → Result Self
+  run : Self → Slice Std.U8 → Result (Std.Usize × Self)
+
 /-- Trait declaration: [fictionet_core::Source]
     Source: 'core/src/lib.rs', lines 19:0-19:19
     Name pattern: [fictionet_core::Source]
@@ -333,6 +323,8 @@ structure fictionet_codec.view.View (Self : Type _) where
 @[rust_trait "fictionet_core::Source"]
 structure fictionet_core.Source (Self : Type _) (T : Type _) where
   next : Self → Result ((Option T) × Self)
+  ready : Self → Result (Slice T)
+  skip : Self → Std.Usize → Result Self
 
 /-- [fictionet_core::Time]
     Source: 'core/src/lib.rs', lines 16:0-16:15
@@ -342,7 +334,7 @@ structure fictionet_core.Source (Self : Type _) (T : Type _) where
 def fictionet_core.Time := Std.U64
 
 /-- Trait declaration: [fictionet_core::SM]
-    Source: 'core/src/lib.rs', lines 24:0-24:15
+    Source: 'core/src/lib.rs', lines 34:0-34:15
     Name pattern: [fictionet_core::SM]
     Visibility: public -/
 @[rust_trait "fictionet_core::SM"]
@@ -387,11 +379,11 @@ structure fictionet_codec.parse.Parse (Self : Type _) (Self_Out : Type _)
     Self → Self_Out → fictionet_codec.view.Place → V → Result V
 
 /-- Trait declaration: [fictionet_codec::layout::Layout]
-    Source: 'codec/src/layout.rs', lines 32:0-32:20
+    Source: 'codec/src/layout.rs', lines 34:0-34:20
     Name pattern: [fictionet_codec::layout::Layout]
     Visibility: public -/
 @[rust_trait "fictionet_codec::layout::Layout"
-  (parentClauses := ["coremarkerCopyInst", "coreconvertFromSelf_ErrorFlawInst", "parseParseInst", "coreconvertIntoInst", "emitEmitInst"])
+  (parentClauses := ["coremarkerCopyInst", "coreconvertFromSelf_ErrorFlawInst", "parseParseInst", "coreconvertIntoInst", "parseBytewiseInst", "emitEmitInst"])
   (consts := ["EMPTY"])]
 structure fictionet_codec.layout.Layout (Self : Type _) (Self_Value : Type _)
   (Self_Error : Type _) (Self_Parser : Type _) (Self_Emitter : Type _)
@@ -403,6 +395,7 @@ structure fictionet_codec.layout.Layout (Self : Type _) (Self_Value : Type _)
   parseParseInst : fictionet_codec.parse.Parse Self_Parser Self_Value
     Self_Clause2_Error
   coreconvertIntoInst : core.convert.Into Self_Clause2_Error Self_Error
+  parseBytewiseInst : fictionet_codec.parse.Bytewise Self_Parser
   emitEmitInst : fictionet_codec.emit.Emit Self_Emitter
   parser : Result Self_Parser
   emitter : Self_Value → Slice Std.U8 → Result (core.result.Result
@@ -415,7 +408,7 @@ structure fictionet_codec.layout.Layout (Self : Type _) (Self_Value : Type _)
     V → Result V
 
 /-- [fictionet_codec::layout::span_at]:
-    Source: 'codec/src/layout.rs', lines 68:0-68:52
+    Source: 'codec/src/layout.rs', lines 70:0-70:52
     Name pattern: [fictionet_codec::layout::span_at]
     Visibility: public -/
 @[rust_fun "fictionet_codec::layout::span_at"]
@@ -427,7 +420,7 @@ def fictionet_codec.layout.span_at
   ok { start := «at», «end» := i }
 
 /-- [fictionet_codec::parse::Uint]
-    Source: 'codec/src/parse.rs', lines 136:0-136:43
+    Source: 'codec/src/parse.rs', lines 177:0-177:43
     Name pattern: [fictionet_codec::parse::Uint]
     Visibility: public -/
 @[rust_type "fictionet_codec::parse::Uint"]
@@ -441,7 +434,7 @@ structure fictionet_codec.parse.Uint (E : Type _) (T : Type _) (N : Std.Usize)
   kind : core.marker.PhantomData E
 
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Uint<E, T, N>}::new]:
-    Source: 'codec/src/parse.rs', lines 145:4-145:30
+    Source: 'codec/src/parse.rs', lines 186:4-186:30
     Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Uint<@E, @T, @N>}::new]
     Visibility: public -/
 @[rust_fun
@@ -460,7 +453,7 @@ def fictionet_codec.parse.Uint.new
     }
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u16, 2usize>, fictionet_codec::emit::PutUint<E, 2usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u16, E>}::parser]:
-    Source: 'codec/src/layout.rs', lines 125:12-125:39; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 147:0-147:32
+    Source: 'codec/src/layout.rs', lines 127:12-127:39; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
     Name pattern: [fictionet_codec::layout::{fictionet_codec::layout::Layout<'a, fictionet_codec::layout::Int<u16, @E>, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<@E, u16, 2>, fictionet_codec::emit::PutUint<@E, 2>, fictionet_codec::parse::UintError>}::parser]
     Visibility: public -/
 @[rust_fun
@@ -473,7 +466,7 @@ def
   fictionet_codec.parse.Uint.new E Std.U16 2#usize
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<E, u16, 2usize>, fictionet_codec::emit::PutUint<E, 2usize>, fictionet_codec::parse::UintError> for fictionet_codec::layout::Int<u16, E>}::emitter]:
-    Source: 'codec/src/layout.rs', lines 129:12-129:79; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 147:0-147:32
+    Source: 'codec/src/layout.rs', lines 131:12-131:79; this code is generated from a macro invocation at: 'codec/src/layout.rs', lines 149:0-149:32
     Name pattern: [fictionet_codec::layout::{fictionet_codec::layout::Layout<'a, fictionet_codec::layout::Int<u16, @E>, u16, fictionet_codec::error::Flaw, fictionet_codec::parse::Uint<@E, u16, 2>, fictionet_codec::emit::PutUint<@E, 2>, fictionet_codec::parse::UintError>}::emitter]
     Visibility: public -/
 @[rust_fun
@@ -490,7 +483,7 @@ def
   ok (core.result.Result.Ok pu)
 
 /-- [fictionet_codec::layout::most_in]:
-    Source: 'codec/src/layout.rs', lines 823:0-823:39
+    Source: 'codec/src/layout.rs', lines 884:0-884:39
     Name pattern: [fictionet_codec::layout::most_in]
     Visibility: public -/
 @[rust_fun "fictionet_codec::layout::most_in"]
@@ -501,7 +494,7 @@ def fictionet_codec.layout.most_in (width : Std.U32) : Result Std.U64 := do
   | some above => ok (core.num.U64.wrapping_sub above 1#u64)
 
 /-- [fictionet_codec::layout::bits_of]:
-    Source: 'codec/src/layout.rs', lines 804:0-804:64
+    Source: 'codec/src/layout.rs', lines 865:0-865:64
     Name pattern: [fictionet_codec::layout::bits_of]
     Visibility: public -/
 @[rust_fun "fictionet_codec::layout::bits_of"]
@@ -515,7 +508,7 @@ def fictionet_codec.layout.bits_of
   ok (field &&& i)
 
 /-- [fictionet_codec::layout::bits_at]:
-    Source: 'codec/src/layout.rs', lines 814:0-814:51
+    Source: 'codec/src/layout.rs', lines 875:0-875:51
     Name pattern: [fictionet_codec::layout::bits_at]
     Visibility: public -/
 @[rust_fun "fictionet_codec::layout::bits_at"]
@@ -557,8 +550,83 @@ def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
   call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
 }
 
+/-- [fictionet_codec::parse::Bytewise::run]:
+    Source: 'codec/src/parse.rs', lines 49:4-49:44
+    Name pattern: [fictionet_codec::parse::Bytewise::run]
+    Visibility: public -/
+@[trait_default, rust_fun "fictionet_codec::parse::Bytewise::run"]
+def fictionet_codec.parse.Bytewise.run.default
+  {Self : Type _} (self : Self) (bytes : Slice Std.U8) :
+  Result (Std.Usize × Self)
+  := do
+  ok (0#usize, self)
+
+/-- [fictionet_codec::parse::pull]: loop 0:
+    Source: 'codec/src/parse.rs', lines 60:4-79:5
+    Name pattern: [fictionet_codec::parse::pull]
+    Visibility: public -/
+@[rust_loop, rust_fun "fictionet_codec::parse::pull"]
+def fictionet_codec.parse.pull_loop
+  {P : Type _} {I : Type _} (BytewiseInst : fictionet_codec.parse.Bytewise P)
+  (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8) (parser : P)
+  (inputs : I) (did : Bool) (going : Bool) :
+  Result (P × I × Bool)
+  := do
+  if going
+  then
+    let ready ← fictionet_coreSourceIU8Inst.ready inputs
+    let b ← core.slice.Slice.is_empty ready
+    let (parser1, inputs1, did1) ←
+      if b
+      then ok (parser, inputs, did)
+      else
+        do
+        let (taken, parser2) ← BytewiseInst.run parser ready
+        let inputs2 ← fictionet_coreSourceIU8Inst.skip inputs taken
+        let b1 ← if did
+                   then ok true
+                   else ok (taken != 0#usize)
+        ok (parser2, inputs2, b1)
+    let b1 ← BytewiseInst.full parser1
+    if b1
+    then
+      fictionet_codec.parse.pull_loop BytewiseInst fictionet_coreSourceIU8Inst
+        parser1 inputs1 did1 false
+    else
+      let (o, inputs2) ← fictionet_coreSourceIU8Inst.next inputs1
+      match o with
+      | none =>
+        fictionet_codec.parse.pull_loop BytewiseInst
+          fictionet_coreSourceIU8Inst parser1 inputs2 did1 false
+      | some byte =>
+        let parser2 ← BytewiseInst.byte parser1 byte
+        let b2 ← BytewiseInst.full parser2
+        fictionet_codec.parse.pull_loop BytewiseInst
+          fictionet_coreSourceIU8Inst parser2 inputs2 true (¬ b2)
+  else ok (parser, inputs, did)
+partial_fixpoint
+
+/-- [fictionet_codec::parse::pull]:
+    Source: 'codec/src/parse.rs', lines 57:0-57:98
+    Name pattern: [fictionet_codec::parse::pull]
+    Visibility: public -/
+@[rust_fun "fictionet_codec::parse::pull"]
+def fictionet_codec.parse.pull
+  {P : Type _} {I : Type _} (BytewiseInst : fictionet_codec.parse.Bytewise P)
+  (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8) (parser : P)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × P × I)
+  := do
+  let b ← BytewiseInst.full parser
+  let (parser1, inputs1, did) ←
+    fictionet_codec.parse.pull_loop BytewiseInst fictionet_coreSourceIU8Inst
+      parser inputs false (¬ b)
+  if did
+  then ok (some now, parser1, inputs1)
+  else ok (none, parser1, inputs1)
+
 /-- [fictionet_codec::parse::rest]:
-    Source: 'codec/src/parse.rs', lines 69:0-69:47
+    Source: 'codec/src/parse.rs', lines 110:0-110:47
     Name pattern: [fictionet_codec::parse::rest]
     Visibility: public -/
 @[rust_fun "fictionet_codec::parse::rest"]
@@ -572,14 +640,14 @@ def fictionet_codec.parse.rest
   | some bytes => ok bytes
 
 /-- [fictionet_codec::parse::Le]
-    Source: 'codec/src/parse.rs', lines 91:0-91:13
+    Source: 'codec/src/parse.rs', lines 132:0-132:13
     Name pattern: [fictionet_codec::parse::Le]
     Visibility: public -/
 @[reducible, rust_type "fictionet_codec::parse::Le"]
 def fictionet_codec.parse.Le := Unit
 
 /-- [fictionet_codec::parse::shifted_down]:
-    Source: 'codec/src/parse.rs', lines 93:0-93:45
+    Source: 'codec/src/parse.rs', lines 134:0-134:45
     Name pattern: [fictionet_codec::parse::shifted_down] -/
 @[rust_fun "fictionet_codec::parse::shifted_down"]
 def fictionet_codec.parse.shifted_down
@@ -591,7 +659,7 @@ def fictionet_codec.parse.shifted_down
   | some low => ok (UScalar.cast .U8 low)
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Le}::byte]:
-    Source: 'codec/src/parse.rs', lines 122:4-122:49
+    Source: 'codec/src/parse.rs', lines 163:4-163:49
     Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Endian<fictionet_codec::parse::Le>}::byte]
     Visibility: public -/
 @[rust_fun
@@ -601,7 +669,7 @@ def fictionet_codec.parse.Le.Insts.Fictionet_codecParseEndian.byte
   fictionet_codec.parse.shifted_down value index
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Le}::push]:
-    Source: 'codec/src/parse.rs', lines 114:4-114:52
+    Source: 'codec/src/parse.rs', lines 155:4-155:52
     Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Endian<fictionet_codec::parse::Le>}::push]
     Visibility: public -/
 @[rust_fun
@@ -618,7 +686,7 @@ def fictionet_codec.parse.Le.Insts.Fictionet_codecParseEndian.push
   | some placed => ok (so_far ||| placed)
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Le}]
-    Source: 'codec/src/parse.rs', lines 112:0-112:18
+    Source: 'codec/src/parse.rs', lines 153:0-153:18
     Name pattern: [fictionet_codec::parse::Endian<fictionet_codec::parse::Le>] -/
 @[reducible, rust_trait_impl
   "fictionet_codec::parse::Endian<fictionet_codec::parse::Le>"]
@@ -628,159 +696,111 @@ def fictionet_codec.parse.Le.Insts.Fictionet_codecParseEndian :
   byte := fictionet_codec.parse.Le.Insts.Fictionet_codecParseEndian.byte
 }
 
-/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step::{closure}]
-    Source: 'codec/src/parse.rs', lines 187:29-187:32
-    Name pattern: [fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step::closure] -/
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::full]:
+    Source: 'codec/src/parse.rs', lines 203:4-203:26
+    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::full]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::full"]
+def fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
+  {E : Type _} {T : Type _} {Clause1_Error : Type _} {N : Std.Usize}
+  (EndianInst : fictionet_codec.parse.Endian E)
+  (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
+  Clause1_Error) (self : fictionet_codec.parse.Uint E T N) :
+  Result Bool
+  := do
+  if self.given
+  then ok true
+  else if N = 0#usize
+       then ok true
+       else ok (N > 8#usize)
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{closure}]
+    Source: 'codec/src/parse.rs', lines 217:29-217:32
+    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::byte::closure] -/
 @[reducible, rust_type
-  "fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step::closure"]
-def fictionet_codec.parse.SMUintU8.step.closure (E : Type _) (T : Type _) (I :
-  Type _) (Clause1_Error : Type _) (N : Std.Usize) :=
+  "fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::byte::closure"]
+def fictionet_codec.parse.BytewiseUint.byte.closure (E : Type _) (T : Type _)
+  (Clause1_Error : Type _) (N : Std.Usize) :=
 Unit
 
-/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step::{impl core::ops::function::FnOnce<(Clause1_Error,), fictionet_codec::parse::UintError> for fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step::{closure}<E, T, I, Clause1_Error, N>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 187:29-187:32
-    Name pattern: [fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step::{core::ops::function::FnOnce<fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step::closure<@E, @T, @I, @Clause1_Error, @N>, (@Clause1_Error), fictionet_codec::parse::UintError>}::call_once] -/
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{impl core::ops::function::FnOnce<(Clause1_Error,), fictionet_codec::parse::UintError> for fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{closure}<E, T, Clause1_Error, N>}::call_once]:
+    Source: 'codec/src/parse.rs', lines 217:29-217:32
+    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::byte::{core::ops::function::FnOnce<fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::byte::closure<@E, @T, @Clause1_Error, @N>, (@Clause1_Error), fictionet_codec::parse::UintError>}::call_once] -/
 @[rust_fun
-  "fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step::{core::ops::function::FnOnce<fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step::closure<@E, @T, @I, @Clause1_Error, @N>, (@Clause1_Error), fictionet_codec::parse::UintError>}::call_once"]
+  "fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::byte::{core::ops::function::FnOnce<fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::byte::closure<@E, @T, @Clause1_Error, @N>, (@Clause1_Error), fictionet_codec::parse::UintError>}::call_once"]
 def
-  fictionet_codec.parse.SMUintU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError.call_once
-  {E : Type _} {T : Type _} {I : Type _} {Clause1_Error : Type _} {N :
-  Std.Usize} (EndianInst : fictionet_codec.parse.Endian E)
+  fictionet_codec.parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError.call_once
+  {E : Type _} {T : Type _} {Clause1_Error : Type _} {N : Std.Usize}
+  (EndianInst : fictionet_codec.parse.Endian E)
   (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (c : fictionet_codec.parse.SMUintU8.step.closure E T I Clause1_Error N)
+  Clause1_Error)
+  (c : fictionet_codec.parse.BytewiseUint.byte.closure E T Clause1_Error N)
   (tupled_args : Clause1_Error) :
   Result fictionet_codec.parse.UintError
   := do
   ok fictionet_codec.parse.UintError.Large
 
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step::{impl core::ops::function::FnOnce<(Clause1_Error,), fictionet_codec::parse::UintError> for fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step::{closure}<E, T, I, Clause1_Error, N>}]
-    Source: 'codec/src/parse.rs', lines 187:29-187:32
-    Name pattern: [core::ops::function::FnOnce<fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step::closure<@E, @T, @I, @Clause1_Error, @N>, (@Clause1_Error), fictionet_codec::parse::UintError>] -/
+/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{impl core::ops::function::FnOnce<(Clause1_Error,), fictionet_codec::parse::UintError> for fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte::{closure}<E, T, Clause1_Error, N>}]
+    Source: 'codec/src/parse.rs', lines 217:29-217:32
+    Name pattern: [core::ops::function::FnOnce<fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::byte::closure<@E, @T, @Clause1_Error, @N>, (@Clause1_Error), fictionet_codec::parse::UintError>] -/
 @[reducible, rust_trait_impl
-  "core::ops::function::FnOnce<fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step::closure<@E, @T, @I, @Clause1_Error, @N>, (@Clause1_Error), fictionet_codec::parse::UintError>"]
+  "core::ops::function::FnOnce<fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::byte::closure<@E, @T, @Clause1_Error, @N>, (@Clause1_Error), fictionet_codec::parse::UintError>"]
 def
-  fictionet_codec.parse.SMUintU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError
-  {E : Type _} {T : Type _} {I : Type _} {Clause1_Error : Type _} (N :
-  Std.Usize) (EndianInst : fictionet_codec.parse.Endian E)
+  fictionet_codec.parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError
+  {E : Type _} {T : Type _} {Clause1_Error : Type _} (N : Std.Usize)
+  (EndianInst : fictionet_codec.parse.Endian E)
   (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  : core.ops.function.FnOnce (fictionet_codec.parse.SMUintU8.step.closure E T I
-  Clause1_Error N) Clause1_Error fictionet_codec.parse.UintError := {
+  Clause1_Error) : core.ops.function.FnOnce
+  (fictionet_codec.parse.BytewiseUint.byte.closure E T Clause1_Error N)
+  Clause1_Error fictionet_codec.parse.UintError := {
   call_once :=
-    fictionet_codec.parse.SMUintU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError.call_once
+    fictionet_codec.parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError.call_once
     EndianInst coreconvertTryFromTU64Clause1_ErrorInst
-    fictionet_coreSourceIU8Inst
 }
 
-/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step]: loop 0:
-    Source: 'codec/src/parse.rs', lines 173:8-182:9
-    Name pattern: [fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step]
-    Visibility: public -/
-@[rust_loop, rust_fun
-  "fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step"]
-def fictionet_codec.parse.Uint.Insts.Fictionet_coreSMU8.step_loop
-  {E : Type _} {I : Type _} (N : Std.Usize) (EndianInst :
-  fictionet_codec.parse.Endian E) (fictionet_coreSourceIU8Inst :
-  fictionet_core.Source I Std.U8) (i : Std.U64) (i1 : Std.Usize) (inputs : I)
-  (did : Bool) (exhausted : Bool) :
-  Result (Std.U64 × Std.Usize × I × Bool)
-  := do
-  if i1 < N
-  then
-    if exhausted
-    then ok (i, i1, inputs, did)
-    else
-      let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
-      match o with
-      | none =>
-        fictionet_codec.parse.Uint.Insts.Fictionet_coreSMU8.step_loop N
-          EndianInst fictionet_coreSourceIU8Inst i i1 inputs1 did true
-      | some byte =>
-        let i2 ← lift (UScalar.cast .U32 i1)
-        let i3 ← EndianInst.push i i2 byte
-        let i4 ← lift (core.num.Usize.saturating_add i1 1#usize)
-        fictionet_codec.parse.Uint.Insts.Fictionet_coreSMU8.step_loop N
-          EndianInst fictionet_coreSourceIU8Inst i3 i4 inputs1 true exhausted
-  else ok (i, i1, inputs, did)
-partial_fixpoint
-
-/-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step]:
-    Source: 'codec/src/parse.rs', lines 162:4-162:80
-    Name pattern: [fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step]
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::byte]:
+    Source: 'codec/src/parse.rs', lines 207:4-207:32
+    Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::byte]
     Visibility: public -/
 @[rust_fun
-  "fictionet_codec::parse::{fictionet_core::SM<fictionet_codec::parse::Uint<@E, @T, @N>, u8>}::step"]
-def fictionet_codec.parse.Uint.Insts.Fictionet_coreSMU8.step
-  {E : Type _} {T : Type _} {I : Type _} {Clause1_Error : Type _} {N :
-  Std.Usize} (EndianInst : fictionet_codec.parse.Endian E)
+  "fictionet_codec::parse::{fictionet_codec::parse::Bytewise<fictionet_codec::parse::Uint<@E, @T, @N>>}::byte"]
+def fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
+  {E : Type _} {T : Type _} {Clause1_Error : Type _} {N : Std.Usize}
+  (EndianInst : fictionet_codec.parse.Endian E)
   (coreconvertTryFromTU64Clause1_ErrorInst : core.convert.TryFrom T Std.U64
-  Clause1_Error) (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : fictionet_codec.parse.Uint E T N) (now : fictionet_core.Time)
-  (inputs : I) :
-  Result ((Option fictionet_core.Time) × (fictionet_codec.parse.Uint E T N) ×
-    I)
+  Clause1_Error) (self : fictionet_codec.parse.Uint E T N) (byte : Std.U8) :
+  Result (fictionet_codec.parse.Uint E T N)
   := do
-  if self.given
-  then ok (none, self, inputs)
+  let b ←
+    fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
+      EndianInst coreconvertTryFromTU64Clause1_ErrorInst self
+  if b
+  then ok self
   else
-    if N = 0#usize
+    let i ← lift (UScalar.cast .U32 self.have)
+    let i1 ← EndianInst.push self.so_far i byte
+    let i2 ← lift (core.num.Usize.saturating_add self.have 1#usize)
+    if i2 >= N
     then
-      ok (some now,
+      let r ← coreconvertTryFromTU64Clause1_ErrorInst.try_from i1
+      let r1 ←
+        core.result.Result.map (P.Insts.CoreOpsFunctionFnOnceTupleTFed T) r
+          (fictionet_codec.parse.Fed.Last.constructor)
+      let r2 ←
+        core.result.Result.map_err
+          (fictionet_codec.parse.BytewiseUint.byte.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError
+          N EndianInst coreconvertTryFromTU64Clause1_ErrorInst) r1 ()
+      ok
         {
           self
             with
-            given := true,
-            out :=
-              (some
-                (core.result.Result.Err
-                fictionet_codec.parse.UintError.Large))
-        }, inputs)
-    else
-      if N > 8#usize
-      then
-        ok (some now,
-          {
-            self
-              with
-              given := true,
-              out :=
-                (some
-                  (core.result.Result.Err
-                  fictionet_codec.parse.UintError.Large))
-          }, inputs)
-      else
-        let (i, i1, inputs1, did) ←
-          fictionet_codec.parse.Uint.Insts.Fictionet_coreSMU8.step_loop N
-            EndianInst fictionet_coreSourceIU8Inst self.so_far self.have inputs
-            false false
-        let (b, o, did1) ←
-          if i1 >= N
-          then
-            do
-            let r ← coreconvertTryFromTU64Clause1_ErrorInst.try_from i
-            let r1 ←
-              core.result.Result.map (P.Insts.CoreOpsFunctionFnOnceTupleTFed T)
-                r (fictionet_codec.parse.Fed.Last.constructor)
-            let r2 ←
-              core.result.Result.map_err
-                (fictionet_codec.parse.SMUintU8.step.closure.Insts.CoreOpsFunctionFnOnceTupleClause1_ErrorUintError
-                N EndianInst coreconvertTryFromTU64Clause1_ErrorInst
-                fictionet_coreSourceIU8Inst) r1 ()
-            ok (true, some r2, true)
-          else ok (self.given, self.out, did)
-        if did1
-        then
-          ok (some now,
-            { self with so_far := i, «have» := i1, given := b, out := o },
-            inputs1)
-        else
-          ok (none,
-            { self with so_far := i, «have» := i1, given := b, out := o },
-            inputs1)
+            so_far := i1, «have» := i2, given := true, out := (some r2)
+        }
+    else ok { self with so_far := i1, «have» := i2 }
 
 /-- [fictionet_codec::parse::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<T>, fictionet_codec::parse::UintError>> for fictionet_codec::parse::Uint<E, T, N>}::next]:
-    Source: 'codec/src/parse.rs', lines 196:4-196:59
+    Source: 'codec/src/parse.rs', lines 229:4-229:59
     Name pattern: [fictionet_codec::parse::{fictionet_core::Source<fictionet_codec::parse::Uint<@E, @T, @N>, core::result::Result<fictionet_codec::parse::Fed<@T>, fictionet_codec::parse::UintError>>}::next]
     Visibility: public -/
 @[rust_fun
@@ -792,11 +812,26 @@ def
   Result ((Option (core.result.Result (fictionet_codec.parse.Fed T)
     fictionet_codec.parse.UintError)) × (fictionet_codec.parse.Uint E T N))
   := do
-  let (o, o1) := core.option.Option.take self.out
-  ok (o, { self with out := o1 })
+  if self.given
+  then
+    let (o, o1) := core.option.Option.take self.out
+    ok (o, { self with out := o1 })
+  else
+    if N = 0#usize
+    then
+      ok (some (core.result.Result.Err fictionet_codec.parse.UintError.Large),
+        { self with given := true })
+    else
+      if N > 8#usize
+      then
+        ok (some (core.result.Result.Err
+          fictionet_codec.parse.UintError.Large), { self with given := true })
+      else
+        let (o, o1) := core.option.Option.take self.out
+        ok (o, { self with out := o1 })
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}::end]:
-    Source: 'codec/src/parse.rs', lines 207:4-207:46
+    Source: 'codec/src/parse.rs', lines 244:4-244:46
     Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Parse<fictionet_codec::parse::Uint<@E, @T, @N>, @T, fictionet_codec::parse::UintError>}::end]
     Visibility: public -/
 @[rust_fun
@@ -819,7 +854,7 @@ def fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.end
     else ok (core.result.Result.Err fictionet_codec.parse.UintError.Cut, self)
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}::reset]:
-    Source: 'codec/src/parse.rs', lines 214:4-214:23
+    Source: 'codec/src/parse.rs', lines 251:4-251:23
     Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Parse<fictionet_codec::parse::Uint<@E, @T, @N>, @T, fictionet_codec::parse::UintError>}::reset]
     Visibility: public -/
 @[rust_fun
@@ -835,103 +870,35 @@ def fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
   := do
   fictionet_codec.parse.Uint.new E T N
 
-/-- [fictionet_core::piece::Piece]
-    Source: 'core/src/piece.rs', lines 7:0-7:19
-    Name pattern: [fictionet_core::piece::Piece]
+/-- [fictionet_core::Source::ready]:
+    Source: 'core/src/lib.rs', lines 23:4-23:27
+    Name pattern: [fictionet_core::Source::ready]
     Visibility: public -/
-@[rust_type "fictionet_core::piece::Piece"]
-structure fictionet_core.piece.Piece (B : Type _) where
-  bytes : B
-  start : Std.Usize
-  «end» : Std.Usize
+@[trait_default, rust_fun "fictionet_core::Source::ready"]
+def fictionet_core.Source.ready.default
+  {Self : Type _} (T : Type _) (self : Self) : Result (Slice T) := do
+  ok (Array.to_slice (Std.Array.empty T))
 
-/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::new]:
-    Source: 'core/src/piece.rs', lines 15:4-15:32
-    Name pattern: [fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::new]
+/-- [fictionet_core::Source::skip]:
+    Source: 'core/src/lib.rs', lines 28:4-28:32
+    Name pattern: [fictionet_core::Source::skip]
     Visibility: public -/
-@[rust_fun "fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::new"]
-def fictionet_core.piece.Piece.new
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (bytes : B) :
-  Result (fictionet_core.piece.Piece B)
+@[trait_default, rust_fun "fictionet_core::Source::skip"]
+def fictionet_core.Source.skip.default
+  {Self : Type _} (T : Type _) (self : Self) (n : Std.Usize) :
+  Result Self
   := do
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref bytes
-  let «end» := Slice.len s
-  ok { bytes, start := 0#usize, «end» }
-
-/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::is_empty]:
-    Source: 'core/src/piece.rs', lines 30:4-30:34
-    Name pattern: [fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::is_empty]
-    Visibility: public -/
-@[rust_fun
-  "fictionet_core::piece::{fictionet_core::piece::Piece<@B>}::is_empty"]
-def fictionet_core.piece.Piece.is_empty
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : fictionet_core.piece.Piece B) :
-  Result Bool
-  := do
-  ok (self.start >= self.end)
-
-/-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::next]:
-    Source: 'core/src/piece.rs', lines 62:4-62:36
-    Name pattern: [fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::next]
-    Visibility: public -/
-@[rust_fun
-  "fictionet_core::piece::{fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>}::next"]
-def fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : fictionet_core.piece.Piece B) :
-  Result ((Option Std.U8) × (fictionet_core.piece.Piece B))
-  := do
-  let b ←
-    fictionet_core.piece.Piece.is_empty coreconvertAsRefBSliceU8Inst self
-  if b
-  then ok (none, self)
-  else
-    let s ← coreconvertAsRefBSliceU8Inst.as_ref self.bytes
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        self.start
-    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let o1 ← lift (Usize.checked_add self.start 1#usize)
-      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        ok (some val, { self with start := val1 })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o2 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            Std.U8 residual
-        ok (o2, self)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let o1 ←
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          Std.U8 residual
-      ok (o1, self)
-
-/-- Trait implementation: [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs', lines 61:0-61:44
-    Name pattern: [fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>] -/
-@[reducible, rust_trait_impl
-  "fictionet_core::Source<fictionet_core::piece::Piece<@B>, u8>"]
-def fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8 {B : Type _}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :
-  fictionet_core.Source (fictionet_core.piece.Piece B) Std.U8 := {
-  next := fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
-    coreconvertAsRefBSliceU8Inst
-}
+  ok self
 
 /-- [codec_layouts::Split]
-    Source: 'codec/src/layout.rs', lines 1366:8-1368:9; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1459:8-1461:9; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 structure Split where
   top : Std.U16
   low : Std.U16
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 1387:12-1391:13; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1480:12-1484:13; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 structure Split.CODEC.Parser where
   number : fictionet_codec.parse.Uint fictionet_codec.parse.Le Std.U16 2#usize
@@ -940,38 +907,38 @@ structure Split.CODEC.Parser where
   given : Bool
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Parse<codec_layouts::Split, fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::end::{closure}]
-    Source: 'codec/src/layout.rs', lines 1435:84-1435:137; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1531:84-1531:137; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.CODEC.ParseParserSplitFlaw.end.closure := Unit
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}::emitter::{closure}]
-    Source: 'codec/src/layout.rs', lines 1469:85-1469:118; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1565:85-1565:118; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.CODEC.LayoutASplitSplitFlawParserPutUintLe2Flaw.emitter.closure :=
 Unit
 
 /-- [codec_layouts::{impl core::clone::Clone for codec_layouts::Split}::clone]:
-    Source: 'codec/src/layout.rs', lines 1365:17-1365:22; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1458:17-1458:22; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def Split.Insts.CoreCloneClone.clone (self : Split) : Result Split := do
   ok self
 
 /-- Trait implementation: [codec_layouts::{impl core::clone::Clone for codec_layouts::Split}]
-    Source: 'codec/src/layout.rs', lines 1365:17-1365:22; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1458:17-1458:22; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.Insts.CoreCloneClone : core.clone.Clone Split := {
   clone := Split.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [codec_layouts::{impl core::marker::Copy for codec_layouts::Split}]
-    Source: 'codec/src/layout.rs', lines 1365:24-1365:28; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1458:24-1458:28; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.Insts.CoreMarkerCopy : core.marker.Copy Split := {
   cloneInst := Split.Insts.CoreCloneClone
 }
 
 /-- [codec_layouts::{impl core::fmt::Debug for codec_layouts::Split}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1365:30-1365:35; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1458:30-1458:35; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def Split.Insts.CoreFmtDebug.fmt
   (self : Split) (f : core.fmt.Formatter) :
@@ -983,21 +950,21 @@ def Split.Insts.CoreFmtDebug.fmt
     dyn (toStr "low") dyn1
 
 /-- Trait implementation: [codec_layouts::{impl core::fmt::Debug for codec_layouts::Split}]
-    Source: 'codec/src/layout.rs', lines 1365:30-1365:35; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1458:30-1458:35; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.Insts.CoreFmtDebug : core.fmt.Debug Split := {
   fmt := Split.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [codec_layouts::{impl core::marker::StructuralPartialEq for codec_layouts::Split}]
-    Source: 'codec/src/layout.rs', lines 1365:37-1365:46; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1458:37-1458:46; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Split := {
 }
 
 /-- [codec_layouts::{impl core::cmp::PartialEq<codec_layouts::Split> for codec_layouts::Split}::eq]:
-    Source: 'codec/src/layout.rs', lines 1365:37-1365:46; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1458:37-1458:46; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def Split.Insts.CoreCmpPartialEqSplit.eq
   (self : Split) (other : Split) : Result Bool := do
@@ -1006,34 +973,41 @@ def Split.Insts.CoreCmpPartialEqSplit.eq
   else ok false
 
 /-- Trait implementation: [codec_layouts::{impl core::cmp::PartialEq<codec_layouts::Split> for codec_layouts::Split}]
-    Source: 'codec/src/layout.rs', lines 1365:37-1365:46; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1458:37-1458:46; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.Insts.CoreCmpPartialEqSplit : core.cmp.PartialEq Split Split := {
   eq := Split.Insts.CoreCmpPartialEqSplit.eq
 }
 
 /-- [codec_layouts::{impl core::cmp::Eq for codec_layouts::Split}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1365:48-1365:50; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1458:48-1458:50; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def Split.Insts.CoreCmpEq.assert_fields_are_eq
   (self : Split) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [codec_layouts::{impl core::cmp::Eq for codec_layouts::Split}]
-    Source: 'codec/src/layout.rs', lines 1365:48-1365:50; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1458:48-1458:50; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.Insts.CoreCmpEq : core.cmp.Eq Split := {
   partialEqInst := Split.Insts.CoreCmpPartialEqSplit
   assert_fields_are_eq := Split.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Bytewise for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::full]:
+    Source: 'codec/src/layout.rs', lines 1510:16-1510:53; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Visibility: public -/
+def Split.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
+  (self : Split.CODEC.Parser) : Result Bool := do
+  ok self.given
+
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::BITS]
-    Source: 'codec/src/layout.rs', lines 1377:12-1377:43; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1470:12-1470:43; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[global_simps, irreducible]
 def Split.CODEC.BITS : Std.U32 := core.num.U16.BITS
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{codec_layouts::{codec_layouts::Split}::CODEC::Parser}::split]:
-    Source: 'codec/src/layout.rs', lines 1394:16-1403:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1487:16-1496:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 def Split.CODEC.Parser.split
   (number : Std.U16) :
   Result (core.result.Result Split fictionet_codec.error.Flaw)
@@ -1047,19 +1021,14 @@ def Split.CODEC.Parser.split
   let low ← lift (UScalar.cast .U16 i1)
   ok (core.result.Result.Ok { top, low })
 
-/-- [codec_layouts::{codec_layouts::Split}::CODEC::{codec_layouts::{codec_layouts::Split}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 1404:16-1415:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
-def Split.CODEC.Parser.byte
+/-- [codec_layouts::{codec_layouts::Split}::CODEC::{codec_layouts::{codec_layouts::Split}::CODEC::Parser}::advance_byte]:
+    Source: 'codec/src/layout.rs', lines 1497:16-1507:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+def Split.CODEC.Parser.advance_byte
   (self : Split.CODEC.Parser) (byte : Std.U8) : Result Split.CODEC.Parser := do
-  let one ←
-    fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
-      1#usize) (Array.make 1#usize [ byte ])
-  let (_, u, _) ←
-    fictionet_codec.parse.Uint.Insts.Fictionet_coreSMU8.step
+  let u ←
+    fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
       fictionet_codec.parse.Le.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError
-      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-      (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize)) self.number 0#u64 one
+      U16.Insts.CoreConvertTryFromU64TryFromIntError self.number byte
   let (o, u1) ←
     fictionet_codec.parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next
       u
@@ -1097,49 +1066,40 @@ def Split.CODEC.Parser.byte
           given := true
         }
 
-/-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_core::SM<u8> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::step]: loop 0:
-    Source: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+/-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Bytewise for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::byte]:
+    Source: 'codec/src/layout.rs', lines 1512:16-1515:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
-@[rust_loop]
-def Split.CODEC.Parser.Insts.Fictionet_coreSMU8.step_loop
-  {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : Split.CODEC.Parser) (inputs : I) (did : Bool) :
-  Result ((fictionet_codec.parse.Uint fictionet_codec.parse.Le Std.U16 2#usize)
-    × (Option (core.result.Result (fictionet_codec.parse.Fed Split)
-    fictionet_codec.error.Flaw)) × Bool × I × Bool)
-  := do
-  if self.given
-  then ok (self.number, self.out, self.given, inputs, did)
-  else
-    let (o, inputs1) ← fictionet_coreSourceIU8Inst.next inputs
-    match o with
-    | none => ok (self.number, self.out, self.given, inputs1, did)
-    | some byte =>
-      let self1 ← Split.CODEC.Parser.byte self byte
-      Split.CODEC.Parser.Insts.Fictionet_coreSMU8.step_loop
-        fictionet_coreSourceIU8Inst self1 inputs1 true
-partial_fixpoint
+def Split.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
+  (self : Split.CODEC.Parser) (byte : Std.U8) : Result Split.CODEC.Parser := do
+  let b ← Split.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full self
+  if b
+  then ok self
+  else Split.CODEC.Parser.advance_byte self byte
+
+/-- Trait implementation: [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Bytewise for codec_layouts::{codec_layouts::Split}::CODEC::Parser}]
+    Source: 'codec/src/layout.rs', lines 1509:12-1516:13; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+@[reducible]
+def Split.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
+  fictionet_codec.parse.Bytewise Split.CODEC.Parser := {
+  full := Split.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
+  byte := Split.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
+  run := fictionet_codec.parse.Bytewise.run.default
+}
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_core::SM<u8> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 1418:16-1427:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1519:16-1523:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def Split.CODEC.Parser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
   (self : Split.CODEC.Parser) (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × Split.CODEC.Parser × I)
   := do
-  if self.given
-  then ok (none, self, inputs)
-  else
-    let (u, o, b, inputs1, did) ←
-      Split.CODEC.Parser.Insts.Fictionet_coreSMU8.step_loop
-        fictionet_coreSourceIU8Inst self inputs false
-    if did
-    then ok (some now, { number := u, out := o, given := b }, inputs1)
-    else ok (none, { number := u, out := o, given := b }, inputs1)
+  fictionet_codec.parse.pull
+    Split.CODEC.Parser.Insts.Fictionet_codecParseBytewise
+    fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_core::SM<u8> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1417:12-1428:13; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1518:12-1524:13; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.CODEC.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   Split.CODEC.Parser Std.U8 := {
@@ -1149,7 +1109,7 @@ def Split.CODEC.Parser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<codec_layouts::Split>, fictionet_codec::error::Flaw>> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 1430:16-1430:92; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1526:16-1526:92; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def Split.CODEC.Parser.Insts.Fictionet_coreSourceResultFedSplitFlaw.next
   (self : Split.CODEC.Parser) :
@@ -1160,16 +1120,20 @@ def Split.CODEC.Parser.Insts.Fictionet_coreSourceResultFedSplitFlaw.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<codec_layouts::Split>, fictionet_codec::error::Flaw>> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1429:12-1431:13; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1525:12-1527:13; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.CODEC.Parser.Insts.Fictionet_coreSourceResultFedSplitFlaw :
   fictionet_core.Source Split.CODEC.Parser (core.result.Result
   (fictionet_codec.parse.Fed Split) fictionet_codec.error.Flaw) := {
   next := Split.CODEC.Parser.Insts.Fictionet_coreSourceResultFedSplitFlaw.next
+  ready := fictionet_core.Source.ready.default (core.result.Result
+    (fictionet_codec.parse.Fed Split) fictionet_codec.error.Flaw)
+  skip := fictionet_core.Source.skip.default (core.result.Result
+    (fictionet_codec.parse.Fed Split) fictionet_codec.error.Flaw)
 }
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 1490:12-1513:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1586:12-1609:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 def Split.CODEC.show_fields
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : Split) («name» : fictionet_codec.view.Name) («at» : Std.Usize)
@@ -1193,7 +1157,7 @@ def Split.CODEC.show_fields
   fictionet_codecviewViewInst.close output3
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Parse<codec_layouts::Split, fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 1437:16-1439:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1533:16-1535:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def Split.CODEC.Parser.Insts.Fictionet_codecParseParseSplitFlaw.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -1206,7 +1170,7 @@ def Split.CODEC.Parser.Insts.Fictionet_codecParseParseSplitFlaw.show
     (fictionet_codec.view.Name.Is (toStr "Split")) place.fed s output
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Parse<codec_layouts::Split, fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 1436:16-1436:97; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1532:16-1532:97; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def Split.CODEC.Parser.Insts.Fictionet_codecParseParseSplitFlaw.reset
   (self : Split.CODEC.Parser) : Result Split.CODEC.Parser := do
@@ -1219,7 +1183,7 @@ def Split.CODEC.Parser.Insts.Fictionet_codecParseParseSplitFlaw.reset
   ok { number := u, out := none, given := false }
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Parse<codec_layouts::Split, fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::end::{impl core::ops::function::FnOnce<(fictionet_codec::parse::UintError,), fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Parse<codec_layouts::Split, fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::end::{closure}}::call_once]:
-    Source: 'codec/src/layout.rs', lines 1435:84-1435:137; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1531:84-1531:137; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 def
   Split.CODEC.ParseParserSplitFlaw.end.closure.Insts.CoreOpsFunctionFnOnceTupleUintErrorFlaw.call_once
   (c : Split.CODEC.ParseParserSplitFlaw.end.closure)
@@ -1232,7 +1196,7 @@ def
   ok (core.convert.FromSame.from f)
 
 /-- Trait implementation: [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Parse<codec_layouts::Split, fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::end::{impl core::ops::function::FnOnce<(fictionet_codec::parse::UintError,), fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Parse<codec_layouts::Split, fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::end::{closure}}]
-    Source: 'codec/src/layout.rs', lines 1435:84-1435:137; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1531:84-1531:137; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def
   Split.CODEC.ParseParserSplitFlaw.end.closure.Insts.CoreOpsFunctionFnOnceTupleUintErrorFlaw
@@ -1243,7 +1207,7 @@ def
 }
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Parse<codec_layouts::Split, fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 1435:16-1435:140; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1531:16-1531:140; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def Split.CODEC.Parser.Insts.Fictionet_codecParseParseSplitFlaw.end
   (self : Split.CODEC.Parser) :
@@ -1263,7 +1227,7 @@ def Split.CODEC.Parser.Insts.Fictionet_codecParseParseSplitFlaw.end
   ok (r1, { self with number := u })
 
 /-- Trait implementation: [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::parse::Parse<codec_layouts::Split, fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 1432:12-1440:13; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1528:12-1536:13; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.CODEC.Parser.Insts.Fictionet_codecParseParseSplitFlaw :
   fictionet_codec.parse.Parse Split.CODEC.Parser Split
@@ -1280,7 +1244,7 @@ def Split.CODEC.Parser.Insts.Fictionet_codecParseParseSplitFlaw :
 }
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1447:16-1447:62; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1543:16-1543:62; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 @[global_simps, irreducible]
 def Split.Insts.Fictionet_codecLayoutLayoutASplitFlawParserPutUintLe2Flaw.EMPTY
@@ -1288,7 +1252,7 @@ def Split.Insts.Fictionet_codecLayoutLayoutASplitFlawParserPutUintLe2Flaw.EMPTY
   { top := 0#u16, low := 0#u16 }
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}::show]:
-    Source: 'codec/src/layout.rs', lines 1481:16-1483:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1577:16-1579:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def Split.Insts.Fictionet_codecLayoutLayoutASplitFlawParserPutUintLe2Flaw.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -1300,7 +1264,7 @@ def Split.Insts.Fictionet_codecLayoutLayoutASplitFlawParserPutUintLe2Flaw.show
     bytes output
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1474:16-1476:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1570:16-1572:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def
   Split.Insts.Fictionet_codecLayoutLayoutASplitFlawParserPutUintLe2Flaw.shifted
@@ -1310,20 +1274,20 @@ def
   ok (core.result.Result.Ok value)
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::wire_size]:
-    Source: 'codec/src/layout.rs', lines 1486:12-1488:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1582:12-1584:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 def Split.CODEC.wire_size (s : Split) : Result Std.Usize := do
   let i ← Split.CODEC.BITS / 8#u32
   ok (UScalar.cast .Usize i)
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}::size]:
-    Source: 'codec/src/layout.rs', lines 1472:16-1472:68; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1568:16-1568:68; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def Split.Insts.Fictionet_codecLayoutLayoutASplitFlawParserPutUintLe2Flaw.size
   (value : Split) : Result Std.Usize := do
   Split.CODEC.wire_size value
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}::emitter::{impl core::ops::function::FnOnce<(fictionet_codec::error::Flaw,), fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}::emitter::{closure}<'a, '_1>}::call_once]:
-    Source: 'codec/src/layout.rs', lines 1469:85-1469:118; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1565:85-1565:118; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 def
   Split.CODEC.LayoutASplitSplitFlawParserPutUintLe2Flaw.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleFlawFlaw.call_once
   (c : Split.CODEC.LayoutASplitSplitFlawParserPutUintLe2Flaw.emitter.closure)
@@ -1333,7 +1297,7 @@ def
   ok (core.convert.FromSame.from tupled_args)
 
 /-- Trait implementation: [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}::emitter::{impl core::ops::function::FnOnce<(fictionet_codec::error::Flaw,), fictionet_codec::error::Flaw> for codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}::emitter::{closure}<'a, '_1>}]
-    Source: 'codec/src/layout.rs', lines 1469:85-1469:118; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1565:85-1565:118; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def
   Split.CODEC.LayoutASplitSplitFlawParserPutUintLe2Flaw.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleFlawFlaw
@@ -1345,7 +1309,7 @@ def
 }
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1454:16-1470:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1550:16-1566:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def
   Split.Insts.Fictionet_codecLayoutLayoutASplitFlawParserPutUintLe2Flaw.emitter
@@ -1385,7 +1349,7 @@ def
         r ()
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}::parser]:
-    Source: 'codec/src/layout.rs', lines 1449:16-1451:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
+    Source: 'codec/src/layout.rs', lines 1545:16-1547:17; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1
     Visibility: public -/
 def
   Split.Insts.Fictionet_codecLayoutLayoutASplitFlawParserPutUintLe2Flaw.parser
@@ -1396,7 +1360,7 @@ def
   ok { number := u, out := none, given := false }
 
 /-- Trait implementation: [codec_layouts::{codec_layouts::Split}::CODEC::{impl fictionet_codec::layout::Layout<'a, codec_layouts::Split, fictionet_codec::error::Flaw, codec_layouts::{codec_layouts::Split}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Le, 2usize>, fictionet_codec::error::Flaw> for codec_layouts::Split}]
-    Source: 'codec/src/layout.rs', lines 1442:12-1484:13; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1538:12-1580:13; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[reducible]
 def Split.Insts.Fictionet_codecLayoutLayoutASplitFlawParserPutUintLe2Flaw :
   fictionet_codec.layout.Layout Split Split fictionet_codec.error.Flaw
@@ -1410,6 +1374,7 @@ def Split.Insts.Fictionet_codecLayoutLayoutASplitFlawParserPutUintLe2Flaw :
   parseParseInst := Split.CODEC.Parser.Insts.Fictionet_codecParseParseSplitFlaw
   coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
     fictionet_codec.error.Flaw)
+  parseBytewiseInst := Split.CODEC.Parser.Insts.Fictionet_codecParseBytewise
   emitEmitInst := fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit
     2#usize fictionet_codec.parse.Le.Insts.Fictionet_codecParseEndian
   parser :=
@@ -1427,11 +1392,11 @@ def Split.Insts.Fictionet_codecLayoutLayoutASplitFlawParserPutUintLe2Flaw :
 }
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1371:21-1516:10; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1464:21-1612:10; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[global_simps, irreducible] def Split.CODEC : Unit := ()
 
 /-- [codec_layouts::{codec_layouts::Split}::CODEC::_]
-    Source: 'codec/src/layout.rs', lines 1378:12-1385:14; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
+    Source: 'codec/src/layout.rs', lines 1471:12-1478:14; this code is generated from a macro invocation at: 'verification/aeneas/codec/layout.rs', lines 5:0-11:1 -/
 @[global_simps, irreducible]
 def Split.CODEC._ : Result Unit := do
   massert (4#i32 >= 1#i32)
