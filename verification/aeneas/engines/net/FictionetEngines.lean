@@ -23,6 +23,16 @@ noncomputable section
 
 namespace fictionet_engines
 
+/-- Trait implementation: [core::array::equality::{impl core::cmp::PartialEq<[U; N]> for [T; N]}]
+    Source: '/rustc/library/core/src/array/equality.rs', lines 5:0-7:28
+    Name pattern: [core::cmp::PartialEq<[@T; @N], [@U; @N]>] -/
+@[reducible, rust_trait_impl "core::cmp::PartialEq<[@T; @N], [@U; @N]>"]
+def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
+  (cmpPartialEqInst : core.cmp.PartialEq T U) : core.cmp.PartialEq (Array T N)
+  (Array U N) := {
+  eq := core.array.equality.PartialEqArray.eq cmpPartialEqInst
+}
+
 /-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
     Source: '/rustc/library/core/src/convert/mod.rs', lines 719:4-719:26
     Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
@@ -66,6 +76,35 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
 axiom Shared0U8.Insts.CoreOpsBitShrI32U8.shr
   : Std.U8 → Std.I32 → Result Std.U8
 
+/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
+    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
+    Visibility: public -/
+@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
+axiom core.option.Option.Insts.CoreFmtDebug.fmt
+  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
+  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
+    core.fmt.Error) × core.fmt.Formatter)
+
+/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
+    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
+def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
+  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
+  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
+}
+
+/-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
+    Source: '/rustc/library/core/src/option.rs', lines 2441:4-2441:38
+    Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
+    Visibility: public -/
+@[rust_fun
+  "core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq"]
+axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
+  {T : Type _} (cmpPartialEqInst : core.cmp.PartialEq T T) :
+  Option T → Option T → Result Bool
+
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
     Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
@@ -86,22 +125,51 @@ axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
 
-/-- Trait implementation: [core::slice::cmp::{impl core::cmp::PartialEq<[U]> for [T]}]
-    Source: '/rustc/library/core/src/slice/cmp.rs', lines 14:0-16:28
-    Name pattern: [core::cmp::PartialEq<[@T], [@U]>] -/
-@[reducible, rust_trait_impl "core::cmp::PartialEq<[@T], [@U]>"]
-def Slice.Insts.CoreCmpPartialEqSlice {T : Type _} {U : Type _}
-  (cmpPartialEqInst : core.cmp.PartialEq T U) : core.cmp.PartialEq (Slice T)
-  (Slice U) := {
-  eq := core.slice.cmp.PartialEqSlice.eq cmpPartialEqInst
-}
-
 /-- [core::slice::{[T]}::first]:
     Source: '/rustc/library/core/src/slice/mod.rs', lines 157:4-157:43
     Name pattern: [core::slice::{[@T]}::first]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::first"]
 axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
+
+/-- [alloc::collections::vec_deque::VecDeque]
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 104:0-107:1
+    Name pattern: [alloc::collections::vec_deque::VecDeque]
+    Visibility: public -/
+@[rust_type "alloc::collections::vec_deque::VecDeque"]
+axiom alloc.collections.vec_deque.VecDeque (T : Type _) (A : Type _) : Type
+
+/-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, alloc::alloc::Global>}::new]:
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 851:4-851:37
+    Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, alloc::alloc::Global>}::new]
+    Visibility: public -/
+@[rust_fun
+  "alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, alloc::alloc::Global>}::new"]
+axiom alloc.collections.vec_deque.VecDequeTGlobal.new
+  (T : Type _) :
+  Result (alloc.collections.vec_deque.VecDeque T alloc.alloc.Global)
+
+/-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::pop_front]:
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 2242:4-2242:44
+    Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::pop_front]
+    Visibility: public -/
+@[rust_fun
+  "alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::pop_front"]
+axiom alloc.collections.vec_deque.VecDeque.pop_front
+  {T : Type _} {A : Type _} :
+  alloc.collections.vec_deque.VecDeque T A → Result ((Option T) ×
+    (alloc.collections.vec_deque.VecDeque T A))
+
+/-- [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<T, A>}::push_back]:
+    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs', lines 2385:4-2385:41
+    Name pattern: [alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::push_back]
+    Visibility: public -/
+@[rust_fun
+  "alloc::collections::vec_deque::{alloc::collections::vec_deque::VecDeque<@T, @A>}::push_back"]
+axiom alloc.collections.vec_deque.VecDeque.push_back
+  {T : Type _} {A : Type _} :
+  alloc.collections.vec_deque.VecDeque T A → T → Result
+    (alloc.collections.vec_deque.VecDeque T A)
 
 /-- [fictionet_codec::error::Flaw]
     Source: 'codec/src/error.rs', lines 26:0-26:13
@@ -142,6 +210,39 @@ structure fictionet_codec.parse.Span where
     Visibility: public -/
 @[reducible, rust_type "fictionet_core::Time"]
 def fictionet_core.Time := Std.U64
+
+/-- [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}::fmt]:
+    Source: 'core/src/lib.rs', lines 15:22-15:27
+    Name pattern: [fictionet_core::{core::fmt::Debug<fictionet_core::Time>}::fmt]
+    Visibility: public -/
+@[rust_fun "fictionet_core::{core::fmt::Debug<fictionet_core::Time>}::fmt"]
+def fictionet_core.Time.Insts.CoreFmtDebug.fmt
+  (self : fictionet_core.Time) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self
+  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Time") dyn
+
+/-- Trait implementation: [fictionet_core::{impl core::fmt::Debug for fictionet_core::Time}]
+    Source: 'core/src/lib.rs', lines 15:22-15:27
+    Name pattern: [core::fmt::Debug<fictionet_core::Time>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<fictionet_core::Time>"]
+def fictionet_core.Time.Insts.CoreFmtDebug : core.fmt.Debug fictionet_core.Time
+  := {
+  fmt := fictionet_core.Time.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}::eq]:
+    Source: 'core/src/lib.rs', lines 15:29-15:38
+    Name pattern: [fictionet_core::{core::cmp::PartialEq<fictionet_core::Time, fictionet_core::Time>}::eq]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_core::{core::cmp::PartialEq<fictionet_core::Time, fictionet_core::Time>}::eq"]
+def fictionet_core.Time.Insts.CoreCmpPartialEqTime.eq
+  (self : fictionet_core.Time) (other : fictionet_core.Time) :
+  Result Bool
+  := do
+  ok (self = other)
 
 /-- Trait declaration: [fictionet_core::Source]
     Source: 'core/src/lib.rs', lines 19:0-19:19
@@ -482,6 +583,64 @@ inductive ip.Address where
 | V4 : Array Std.U8 4#usize → ip.Address
 | V6 : Array Std.U8 16#usize → ip.Address
 
+/-- [fictionet_engines::ip::{impl core::fmt::Debug for fictionet_engines::ip::Address}::fmt]:
+    Source: 'engines/src/ip.rs', lines 24:22-24:27
+    Visibility: public -/
+def ip.Address.Insts.CoreFmtDebug.fmt
+  (self : ip.Address) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | ip.Address.V4 __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 4#usize
+        core.fmt.DebugU8)) __self_0
+    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V4") __self_01
+  | ip.Address.V6 __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 16#usize
+        core.fmt.DebugU8)) __self_0
+    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V6") __self_01
+
+/-- Trait implementation: [fictionet_engines::ip::{impl core::fmt::Debug for fictionet_engines::ip::Address}]
+    Source: 'engines/src/ip.rs', lines 24:22-24:27 -/
+@[reducible]
+def ip.Address.Insts.CoreFmtDebug : core.fmt.Debug ip.Address := {
+  fmt := ip.Address.Insts.CoreFmtDebug.fmt
+}
+
+/-- [fictionet_engines::ip::{impl core::cmp::PartialEq<fictionet_engines::ip::Address> for fictionet_engines::ip::Address}::eq]:
+    Source: 'engines/src/ip.rs', lines 24:29-24:38
+    Visibility: public -/
+def ip.Address.Insts.CoreCmpPartialEqAddress.eq
+  (self : ip.Address) (other : ip.Address) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | ip.Address.V4 __self_0 =>
+      match other with
+      | ip.Address.V4 __arg1_0 =>
+        core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_0
+          __arg1_0
+      | ip.Address.V6 _ => fail panic
+    | ip.Address.V6 __self_0 =>
+      match other with
+      | ip.Address.V4 _ => fail panic
+      | ip.Address.V6 __arg1_0 =>
+        core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_0
+          __arg1_0
+  else ok false
+
+/-- Trait implementation: [fictionet_engines::ip::{impl core::cmp::PartialEq<fictionet_engines::ip::Address> for fictionet_engines::ip::Address}]
+    Source: 'engines/src/ip.rs', lines 24:29-24:38 -/
+@[reducible]
+def ip.Address.Insts.CoreCmpPartialEqAddress : core.cmp.PartialEq ip.Address
+  ip.Address := {
+  eq := ip.Address.Insts.CoreCmpPartialEqAddress.eq
+}
+
 /-- [fictionet_engines::net::front::destination]:
     Source: 'engines/src/net/front.rs', lines 8:0-28:1 -/
 def net.front.destination
@@ -557,7 +716,7 @@ structure shape.Takes (Self : Type _) (T : Type _) where
   take : Self → fictionet_core.Time → T → Result Self
 
 /-- [fictionet_engines::net::Flight]
-    Source: 'engines/src/net.rs', lines 52:0-57:1 -/
+    Source: 'engines/src/net.rs', lines 71:0-76:1 -/
 structure net.Flight (P : Type _) where
   due : fictionet_core.Time
   order : Std.U64
@@ -565,20 +724,39 @@ structure net.Flight (P : Type _) where
   packet : P
 
 /-- [fictionet_engines::net::Slot]
-    Source: 'engines/src/net.rs', lines 69:0-72:1 -/
+    Source: 'engines/src/net.rs', lines 88:0-91:1 -/
 @[discriminant isize]
 inductive net.Slot (P : Type _) where
 | Empty : net.Slot P
 | Held : net.Flight P → net.Slot P
 
 /-- [fictionet_engines::net::Route]
-    Source: 'engines/src/net.rs', lines 47:0-50:1 -/
+    Source: 'engines/src/net.rs', lines 65:0-69:1 -/
 structure net.Route where
-  address : ip.Address
+  «prefix» : ip.Address
+  length : Std.U8
   port : Std.Usize
 
+/-- [fictionet_engines::net::Place]
+    Source: 'engines/src/net.rs', lines 49:0-53:1
+    Visibility: public -/
+@[discriminant isize]
+inductive net.Place where
+| Malformed : net.Place
+| Unrouted : net.Place
+| Full : net.Place
+
+/-- [fictionet_engines::net::Dropped]
+    Source: 'engines/src/net.rs', lines 57:0-62:1
+    Visibility: public -/
+structure net.Dropped where
+  «at» : fictionet_core.Time
+  «from» : Std.Usize
+  «to» : Option ip.Address
+  place : net.Place
+
 /-- [fictionet_engines::net::Drops]
-    Source: 'engines/src/net.rs', lines 37:0-44:1
+    Source: 'engines/src/net.rs', lines 38:0-45:1
     Visibility: public -/
 structure net.Drops where
   malformed : Std.U64
@@ -586,28 +764,28 @@ structure net.Drops where
   full : Std.U64
 
 /-- [fictionet_engines::net::Link]
-    Source: 'engines/src/net.rs', lines 30:0-33:1
+    Source: 'engines/src/net.rs', lines 31:0-34:1
     Visibility: public -/
 structure net.Link where
   delay : Std.U64
   holds : Std.Usize
 
 /-- [fictionet_engines::net::Net]
-    Source: 'engines/src/net.rs', lines 74:0-84:1
+    Source: 'engines/src/net.rs', lines 93:0-103:1
     Visibility: public -/
 structure net.Net (P : Type _) where
   links : alloc.vec.Vec net.Link
   routes : alloc.vec.Vec net.Route
   slots : alloc.vec.Vec (net.Slot P)
+  notes : alloc.collections.vec_deque.VecDeque net.Dropped alloc.alloc.Global
   «at» : Std.Usize
   now : fictionet_core.Time
-  order : Std.U64
   taken : Std.U64
   delivered : Std.U64
   drops : net.Drops
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::next_due]: loop 0:
-    Source: 'engines/src/net.rs', lines 315:8-325:9 -/
+    Source: 'engines/src/net.rs', lines 372:8-382:9 -/
 @[rust_loop]
 def net.Net.next_due_loop
   {P : Type _} (self : net.Net P) (first : Option fictionet_core.Time)
@@ -650,20 +828,20 @@ def net.Net.next_due_loop
 partial_fixpoint
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::next_due]:
-    Source: 'engines/src/net.rs', lines 312:4-327:5 -/
+    Source: 'engines/src/net.rs', lines 369:4-384:5 -/
 @[reducible]
 def net.Net.next_due
   {P : Type _} (self : net.Net P) : Result (Option fictionet_core.Time) := do
   net.Net.next_due_loop self none 0#usize
 
 /-- [fictionet_engines::net::{impl fictionet_engines::shape::Timed for fictionet_engines::net::Net<P>}::wake]:
-    Source: 'engines/src/net.rs', lines 346:4-348:5 -/
+    Source: 'engines/src/net.rs', lines 422:4-424:5 -/
 def net.Net.Insts.Fictionet_enginesShapeTimed.wake
   {P : Type _} (self : net.Net P) : Result (Option fictionet_core.Time) := do
   net.Net.next_due self
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::arrived]: loop 0:
-    Source: 'engines/src/net.rs', lines 299:8-307:9 -/
+    Source: 'engines/src/net.rs', lines 356:8-364:9 -/
 @[rust_loop]
 def net.Net.arrived_loop
   {P : Type _} (self : net.Net P) (before : fictionet_core.Time)
@@ -705,7 +883,7 @@ def net.Net.arrived_loop
 partial_fixpoint
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::arrived]:
-    Source: 'engines/src/net.rs', lines 296:4-309:5 -/
+    Source: 'engines/src/net.rs', lines 353:4-366:5 -/
 @[reducible]
 def net.Net.arrived
   {P : Type _} (self : net.Net P) (before : fictionet_core.Time)
@@ -715,7 +893,7 @@ def net.Net.arrived
   net.Net.arrived_loop self before now false 0#usize
 
 /-- [fictionet_engines::net::{impl fictionet_engines::shape::Timed for fictionet_engines::net::Net<P>}::tick]:
-    Source: 'engines/src/net.rs', lines 339:4-345:5 -/
+    Source: 'engines/src/net.rs', lines 415:4-421:5 -/
 def net.Net.Insts.Fictionet_enginesShapeTimed.tick
   {P : Type _} (self : net.Net P) (now : fictionet_core.Time) :
   Result (Bool × (net.Net P))
@@ -728,7 +906,7 @@ def net.Net.Insts.Fictionet_enginesShapeTimed.tick
   ok (b, { self with now := i1 })
 
 /-- Trait implementation: [fictionet_engines::net::{impl fictionet_engines::shape::Timed for fictionet_engines::net::Net<P>}]
-    Source: 'engines/src/net.rs', lines 338:0-349:1 -/
+    Source: 'engines/src/net.rs', lines 414:0-425:1 -/
 @[reducible]
 def net.Net.Insts.Fictionet_enginesShapeTimed (P : Type _) : shape.Timed
   (net.Net P) := {
@@ -737,7 +915,7 @@ def net.Net.Insts.Fictionet_enginesShapeTimed (P : Type _) : shape.Timed
 }
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::holding]: loop 0:
-    Source: 'engines/src/net.rs', lines 176:8-183:9 -/
+    Source: 'engines/src/net.rs', lines 210:8-217:9 -/
 @[rust_loop]
 def net.Net.holding_loop
   {P : Type _} (self : net.Net P) (port : Std.Usize) (count : Std.Usize)
@@ -767,22 +945,61 @@ def net.Net.holding_loop
 partial_fixpoint
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::holding]:
-    Source: 'engines/src/net.rs', lines 173:4-185:5 -/
+    Source: 'engines/src/net.rs', lines 207:4-219:5 -/
 @[reducible]
 def net.Net.holding
   {P : Type _} (self : net.Net P) (port : Std.Usize) : Result Std.Usize := do
   net.Net.holding_loop self port 0#usize 0#usize
 
-/-- [fictionet_engines::net::same]:
-    Source: 'engines/src/net.rs', lines 330:0-336:1 -/
-def net.same (a : ip.Address) (b : ip.Address) : Result Bool := do
+/-- [fictionet_engines::net::prefix]: loop 0:
+    Source: 'engines/src/net.rs', lines 398:4-412:1 -/
+@[rust_loop]
+def net.prefix_loop
+  (a : Slice Std.U8) (b : Slice Std.U8) (left : Std.U8) (i : Std.Usize) :
+  Result Bool
+  := do
+  if left > 0#u8
+  then
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) a i
+    let o1 ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) b i
+    match o with
+    | none => ok false
+    | some x =>
+      match o1 with
+      | none => ok false
+      | some y =>
+        let shift ← lift (core.num.U8.saturating_sub 8#u8 left)
+        let i1 ← x >>> shift
+        let i2 ← y >>> shift
+        if i1 != i2
+        then ok false
+        else
+          let left1 ← lift (core.num.U8.saturating_sub left 8#u8)
+          let i3 ← lift (core.num.Usize.saturating_add i 1#usize)
+          net.prefix_loop a b left1 i3
+  else ok true
+partial_fixpoint
+
+/-- [fictionet_engines::net::prefix]:
+    Source: 'engines/src/net.rs', lines 395:0-412:1 -/
+@[reducible]
+def net.prefix
+  (a : Slice Std.U8) (b : Slice Std.U8) (length : Std.U8) : Result Bool := do
+  net.prefix_loop a b length 0#usize
+
+/-- [fictionet_engines::net::matches]:
+    Source: 'engines/src/net.rs', lines 387:0-393:1 -/
+def net.matches
+  (a : ip.Address) (b : ip.Address) (length : Std.U8) : Result Bool := do
   match a with
   | ip.Address.V4 x =>
     match b with
     | ip.Address.V4 y =>
       let s ← lift (Array.to_slice x)
       let s1 ← lift (Array.to_slice y)
-      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s s1
+      net.prefix s s1 length
     | ip.Address.V6 _ => ok false
   | ip.Address.V6 x =>
     match b with
@@ -790,52 +1007,60 @@ def net.same (a : ip.Address) (b : ip.Address) : Result Bool := do
     | ip.Address.V6 y =>
       let s ← lift (Array.to_slice x)
       let s1 ← lift (Array.to_slice y)
-      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s s1
+      net.prefix s s1 length
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::lookup]: loop 0:
-    Source: 'engines/src/net.rs', lines 162:8-169:9 -/
+    Source: 'engines/src/net.rs', lines 194:8-203:9 -/
 @[rust_loop]
 def net.Net.lookup_loop
   {P : Type _} (self : net.Net P) («to» : ip.Address)
-  (found : Option Std.Usize) (i : Std.Usize) :
+  (found : Option Std.Usize) (longest : Std.U8) (i : Std.Usize) :
   Result (Option Std.Usize)
   := do
   let i1 := alloc.vec.Vec.len self.routes
   if i < i1
   then
-    let b := core.option.Option.is_none found
-    if b
-    then
-      let s := alloc.vec.Vec.deref self.routes
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice net.Route)
-          s i
-      let found1 ←
-        match o with
-        | none => ok found
-        | some route =>
+    let s := alloc.vec.Vec.deref self.routes
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice net.Route) s
+        i
+    let (found1, longest1) ←
+      match o with
+      | none => ok (found, longest)
+      | some route =>
+        let b := core.option.Option.is_none found
+        if b
+        then
           do
-          let b1 ← net.same route.address «to»
+          let b1 ← net.matches route.prefix «to» route.length
           if b1
-          then ok (some route.port)
-          else ok found
-      let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
-      net.Net.lookup_loop self «to» found1 i2
-    else ok found
+          then ok (some route.port, route.length)
+          else ok (found, longest)
+        else
+          if route.length > longest
+          then
+            do
+            let b1 ← net.matches route.prefix «to» route.length
+            if b1
+            then ok (some route.port, route.length)
+            else ok (found, longest)
+          else ok (found, longest)
+    let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
+    net.Net.lookup_loop self «to» found1 longest1 i2
   else ok found
 partial_fixpoint
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::lookup]:
-    Source: 'engines/src/net.rs', lines 159:4-171:5 -/
+    Source: 'engines/src/net.rs', lines 190:4-205:5 -/
 @[reducible]
 def net.Net.lookup
   {P : Type _} (self : net.Net P) («to» : ip.Address) :
   Result (Option Std.Usize)
   := do
-  net.Net.lookup_loop self «to» none 0#usize
+  net.Net.lookup_loop self «to» none 0#u8 0#usize
 
 /-- [fictionet_engines::net::Fate]
-    Source: 'engines/src/net.rs', lines 62:0-67:1 -/
+    Source: 'engines/src/net.rs', lines 81:0-86:1 -/
 @[discriminant isize]
 inductive net.Fate where
 | Malformed : net.Fate
@@ -844,7 +1069,7 @@ inductive net.Fate where
 | Due : Std.Usize → fictionet_core.Time → net.Fate
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::fate]:
-    Source: 'engines/src/net.rs', lines 255:4-273:5 -/
+    Source: 'engines/src/net.rs', lines 289:4-307:5 -/
 def net.Net.fate
   {P : Type _} (self : net.Net P) (now : fictionet_core.Time)
   («from» : Std.Usize) («to» : Option ip.Address) :
@@ -880,7 +1105,7 @@ def net.Net.fate
             ok (net.Fate.Due port i2)
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::free]: loop 0:
-    Source: 'engines/src/net.rs', lines 190:8-195:9 -/
+    Source: 'engines/src/net.rs', lines 224:8-229:9 -/
 @[rust_loop]
 def net.Net.free_loop
   {P : Type _} (self : net.Net P) (found : Option Std.Usize) (i : Std.Usize) :
@@ -910,14 +1135,14 @@ def net.Net.free_loop
 partial_fixpoint
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::free]:
-    Source: 'engines/src/net.rs', lines 187:4-197:5 -/
+    Source: 'engines/src/net.rs', lines 221:4-231:5 -/
 @[reducible]
 def net.Net.free
   {P : Type _} (self : net.Net P) : Result (Option Std.Usize) := do
   net.Net.free_loop self none 0#usize
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::place]:
-    Source: 'engines/src/net.rs', lines 199:4-211:5 -/
+    Source: 'engines/src/net.rs', lines 233:4-245:5 -/
 def net.Net.place
   {P : Type _} (self : net.Net P) (flight : net.Flight P) :
   Result (net.Net P)
@@ -951,14 +1176,14 @@ def net.Net.place
         ok { self with slots := v1 }
 
 /-- [fictionet_engines::net::Sent]
-    Source: 'engines/src/net.rs', lines 21:0-25:1 -/
+    Source: 'engines/src/net.rs', lines 22:0-26:1 -/
 structure net.Sent (P : Type _) where
   «from» : Std.Usize
   «to» : Option ip.Address
   packet : P
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::arrive]:
-    Source: 'engines/src/net.rs', lines 275:4-293:5 -/
+    Source: 'engines/src/net.rs', lines 309:4-350:5 -/
 def net.Net.arrive
   {P : Type _} (self : net.Net P) (now : fictionet_core.Time)
   (sent : net.Sent P) :
@@ -969,17 +1194,55 @@ def net.Net.arrive
   match f with
   | net.Fate.Malformed =>
     let i1 ← lift (core.num.U64.saturating_add self.drops.malformed 1#u64)
-    ok { self with taken := i, drops := { self.drops with malformed := i1 } }
+    let vd ←
+      alloc.collections.vec_deque.VecDeque.push_back self.notes
+        ({
+           «at» := now,
+           «from» := sent.from,
+           «to» := sent.to,
+           place := net.Place.Malformed
+         } : net.Dropped)
+    ok
+      {
+        self
+          with
+          notes := vd, taken := i, drops := { self.drops with malformed := i1 }
+      }
   | net.Fate.Unrouted =>
     let i1 ← lift (core.num.U64.saturating_add self.drops.unrouted 1#u64)
-    ok { self with taken := i, drops := { self.drops with unrouted := i1 } }
+    let vd ←
+      alloc.collections.vec_deque.VecDeque.push_back self.notes
+        ({
+           «at» := now,
+           «from» := sent.from,
+           «to» := sent.to,
+           place := net.Place.Unrouted
+         } : net.Dropped)
+    ok
+      {
+        self
+          with
+          notes := vd, taken := i, drops := { self.drops with unrouted := i1 }
+      }
   | net.Fate.Full =>
     let i1 ← lift (core.num.U64.saturating_add self.drops.full 1#u64)
-    ok { self with taken := i, drops := { self.drops with full := i1 } }
+    let vd ←
+      alloc.collections.vec_deque.VecDeque.push_back self.notes
+        ({
+           «at» := now,
+           «from» := sent.from,
+           «to» := sent.to,
+           place := net.Place.Full
+         } : net.Dropped)
+    ok
+      {
+        self
+          with
+          notes := vd, taken := i, drops := { self.drops with full := i1 }
+      }
   | net.Fate.Due port «at» =>
-    let i1 ← lift (core.num.U64.saturating_add self.order 1#u64)
-    net.Net.place { self with order := i1, taken := i }
-      { due := «at», order := self.order, port, packet := sent.packet }
+    net.Net.place { self with taken := i }
+      { due := «at», order := i, port, packet := sent.packet }
 
 /-- [fictionet_engines::net::front::{impl fictionet_engines::shape::Takes<P> for fictionet_engines::net::Net<P>}::take]:
     Source: 'engines/src/net/front.rs', lines 34:4-38:5 -/
@@ -1079,7 +1342,7 @@ def net.Net.Insts.Fictionet_coreSM {P : Type _} (coreconvertAsRefPSliceU8Inst :
 }
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::first]: loop 0:
-    Source: 'engines/src/net.rs', lines 220:8-233:9 -/
+    Source: 'engines/src/net.rs', lines 254:8-267:9 -/
 @[rust_loop]
 def net.Net.first_loop
   {P : Type _} (self : net.Net P) (port : Std.Usize) (found : Option Std.Usize)
@@ -1130,7 +1393,7 @@ def net.Net.first_loop
 partial_fixpoint
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::first]:
-    Source: 'engines/src/net.rs', lines 215:4-235:5 -/
+    Source: 'engines/src/net.rs', lines 249:4-269:5 -/
 @[reducible]
 def net.Net.first
   {P : Type _} (self : net.Net P) (port : Std.Usize) :
@@ -1139,7 +1402,7 @@ def net.Net.first
   net.Net.first_loop self port none 0#u64 0#u64 0#usize
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::deliver]:
-    Source: 'engines/src/net.rs', lines 238:4-252:5 -/
+    Source: 'engines/src/net.rs', lines 272:4-286:5 -/
 def net.Net.deliver
   {P : Type _} (self : net.Net P) (port : Std.Usize) :
   Result ((Option P) × (net.Net P))
@@ -1174,42 +1437,66 @@ def net.Net.deliver
     Source: 'engines/src/net/front.rs', lines 48:4-51:5
     Visibility: public -/
 def net.Net.Insts.Fictionet_coreSource.next
-  {P : Type _} (self : net.Net P) : Result ((Option P) × (net.Net P)) := do
+  {P : Type _} (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice
+  Std.U8)) (self : net.Net P) :
+  Result ((Option P) × (net.Net P))
+  := do
   net.Net.deliver self self.at
 
 /-- Trait implementation: [fictionet_engines::net::front::{impl fictionet_core::Source<P> for fictionet_engines::net::Net<P>}]
     Source: 'engines/src/net/front.rs', lines 47:0-52:1 -/
 @[reducible]
-def net.Net.Insts.Fictionet_coreSource (P : Type _) : fictionet_core.Source
-  (net.Net P) P := {
-  next := net.Net.Insts.Fictionet_coreSource.next
+def net.Net.Insts.Fictionet_coreSource {P : Type _}
+  (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice Std.U8)) :
+  fictionet_core.Source (net.Net P) P := {
+  next := net.Net.Insts.Fictionet_coreSource.next coreconvertAsRefPSliceU8Inst
   ready := fictionet_core.Source.ready.default P
   skip := fictionet_core.Source.skip.default P
 }
 
+/-- [fictionet_engines::net::front::{impl fictionet_core::Source<fictionet_engines::net::Dropped> for fictionet_engines::net::Net<P>}::next]:
+    Source: 'engines/src/net/front.rs', lines 55:4-57:5
+    Visibility: public -/
+def net.Net.Insts.Fictionet_coreSourceDropped.next
+  {P : Type _} (self : net.Net P) :
+  Result ((Option net.Dropped) × (net.Net P))
+  := do
+  let (o, vd) ← alloc.collections.vec_deque.VecDeque.pop_front self.notes
+  ok (o, { self with notes := vd })
+
+/-- Trait implementation: [fictionet_engines::net::front::{impl fictionet_core::Source<fictionet_engines::net::Dropped> for fictionet_engines::net::Net<P>}]
+    Source: 'engines/src/net/front.rs', lines 54:0-58:1 -/
+@[reducible]
+def net.Net.Insts.Fictionet_coreSourceDropped (P : Type _) :
+  fictionet_core.Source (net.Net P) net.Dropped := {
+  next := net.Net.Insts.Fictionet_coreSourceDropped.next
+  ready := fictionet_core.Source.ready.default net.Dropped
+  skip := fictionet_core.Source.skip.default net.Dropped
+}
+
 /-- [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Link}::clone]:
-    Source: 'engines/src/net.rs', lines 29:9-29:14
+    Source: 'engines/src/net.rs', lines 30:9-30:14
     Visibility: public -/
 def net.Link.Insts.CoreCloneClone.clone
   (self : net.Link) : Result net.Link := do
   ok self
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Link}]
-    Source: 'engines/src/net.rs', lines 29:9-29:14 -/
+    Source: 'engines/src/net.rs', lines 30:9-30:14 -/
 @[reducible]
 def net.Link.Insts.CoreCloneClone : core.clone.Clone net.Link := {
   clone := net.Link.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::marker::Copy for fictionet_engines::net::Link}]
-    Source: 'engines/src/net.rs', lines 29:16-29:20 -/
+    Source: 'engines/src/net.rs', lines 30:16-30:20 -/
 @[reducible]
 def net.Link.Insts.CoreMarkerCopy : core.marker.Copy net.Link := {
   cloneInst := net.Link.Insts.CoreCloneClone
 }
 
 /-- [fictionet_engines::net::{impl core::fmt::Debug for fictionet_engines::net::Link}::fmt]:
-    Source: 'engines/src/net.rs', lines 29:22-29:27
+    Source: 'engines/src/net.rs', lines 30:22-30:27
     Visibility: public -/
 def net.Link.Insts.CoreFmtDebug.fmt
   (self : net.Link) (f : core.fmt.Formatter) :
@@ -1221,21 +1508,21 @@ def net.Link.Insts.CoreFmtDebug.fmt
     "delay") dyn (toStr "holds") dyn1
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::fmt::Debug for fictionet_engines::net::Link}]
-    Source: 'engines/src/net.rs', lines 29:22-29:27 -/
+    Source: 'engines/src/net.rs', lines 30:22-30:27 -/
 @[reducible]
 def net.Link.Insts.CoreFmtDebug : core.fmt.Debug net.Link := {
   fmt := net.Link.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::marker::StructuralPartialEq for fictionet_engines::net::Link}]
-    Source: 'engines/src/net.rs', lines 29:29-29:38 -/
+    Source: 'engines/src/net.rs', lines 30:29-30:38 -/
 @[reducible]
 def net.Link.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.Link := {
 }
 
 /-- [fictionet_engines::net::{impl core::cmp::PartialEq<fictionet_engines::net::Link> for fictionet_engines::net::Link}::eq]:
-    Source: 'engines/src/net.rs', lines 29:29-29:38
+    Source: 'engines/src/net.rs', lines 30:29-30:38
     Visibility: public -/
 def net.Link.Insts.CoreCmpPartialEqLink.eq
   (self : net.Link) (other : net.Link) : Result Bool := do
@@ -1244,7 +1531,7 @@ def net.Link.Insts.CoreCmpPartialEqLink.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::cmp::PartialEq<fictionet_engines::net::Link> for fictionet_engines::net::Link}]
-    Source: 'engines/src/net.rs', lines 29:29-29:38 -/
+    Source: 'engines/src/net.rs', lines 30:29-30:38 -/
 @[reducible]
 def net.Link.Insts.CoreCmpPartialEqLink : core.cmp.PartialEq net.Link net.Link
   := {
@@ -1252,14 +1539,14 @@ def net.Link.Insts.CoreCmpPartialEqLink : core.cmp.PartialEq net.Link net.Link
 }
 
 /-- [fictionet_engines::net::{impl core::cmp::Eq for fictionet_engines::net::Link}::assert_fields_are_eq]:
-    Source: 'engines/src/net.rs', lines 29:40-29:42
+    Source: 'engines/src/net.rs', lines 30:40-30:42
     Visibility: public -/
 def net.Link.Insts.CoreCmpEq.assert_fields_are_eq
   (self : net.Link) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::cmp::Eq for fictionet_engines::net::Link}]
-    Source: 'engines/src/net.rs', lines 29:40-29:42 -/
+    Source: 'engines/src/net.rs', lines 30:40-30:42 -/
 @[reducible]
 def net.Link.Insts.CoreCmpEq : core.cmp.Eq net.Link := {
   partialEqInst := net.Link.Insts.CoreCmpPartialEqLink
@@ -1267,28 +1554,28 @@ def net.Link.Insts.CoreCmpEq : core.cmp.Eq net.Link := {
 }
 
 /-- [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Drops}::clone]:
-    Source: 'engines/src/net.rs', lines 36:9-36:14
+    Source: 'engines/src/net.rs', lines 37:9-37:14
     Visibility: public -/
 def net.Drops.Insts.CoreCloneClone.clone
   (self : net.Drops) : Result net.Drops := do
   ok self
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Drops}]
-    Source: 'engines/src/net.rs', lines 36:9-36:14 -/
+    Source: 'engines/src/net.rs', lines 37:9-37:14 -/
 @[reducible]
 def net.Drops.Insts.CoreCloneClone : core.clone.Clone net.Drops := {
   clone := net.Drops.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::marker::Copy for fictionet_engines::net::Drops}]
-    Source: 'engines/src/net.rs', lines 36:16-36:20 -/
+    Source: 'engines/src/net.rs', lines 37:16-37:20 -/
 @[reducible]
 def net.Drops.Insts.CoreMarkerCopy : core.marker.Copy net.Drops := {
   cloneInst := net.Drops.Insts.CoreCloneClone
 }
 
 /-- [fictionet_engines::net::{impl core::fmt::Debug for fictionet_engines::net::Drops}::fmt]:
-    Source: 'engines/src/net.rs', lines 36:22-36:27
+    Source: 'engines/src/net.rs', lines 37:22-37:27
     Visibility: public -/
 def net.Drops.Insts.CoreFmtDebug.fmt
   (self : net.Drops) (f : core.fmt.Formatter) :
@@ -1301,14 +1588,14 @@ def net.Drops.Insts.CoreFmtDebug.fmt
     "malformed") dyn (toStr "unrouted") dyn1 (toStr "full") dyn2
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::fmt::Debug for fictionet_engines::net::Drops}]
-    Source: 'engines/src/net.rs', lines 36:22-36:27 -/
+    Source: 'engines/src/net.rs', lines 37:22-37:27 -/
 @[reducible]
 def net.Drops.Insts.CoreFmtDebug : core.fmt.Debug net.Drops := {
   fmt := net.Drops.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_engines::net::{impl core::default::Default for fictionet_engines::net::Drops}::default]:
-    Source: 'engines/src/net.rs', lines 36:29-36:36
+    Source: 'engines/src/net.rs', lines 37:29-37:36
     Visibility: public -/
 def net.Drops.Insts.CoreDefaultDefault.default : Result net.Drops := do
   ok
@@ -1319,21 +1606,21 @@ def net.Drops.Insts.CoreDefaultDefault.default : Result net.Drops := do
     }
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::default::Default for fictionet_engines::net::Drops}]
-    Source: 'engines/src/net.rs', lines 36:29-36:36 -/
+    Source: 'engines/src/net.rs', lines 37:29-37:36 -/
 @[reducible]
 def net.Drops.Insts.CoreDefaultDefault : core.default.Default net.Drops := {
   default := net.Drops.Insts.CoreDefaultDefault.default
 }
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::marker::StructuralPartialEq for fictionet_engines::net::Drops}]
-    Source: 'engines/src/net.rs', lines 36:38-36:47 -/
+    Source: 'engines/src/net.rs', lines 37:38-37:47 -/
 @[reducible]
 def net.Drops.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.Drops := {
 }
 
 /-- [fictionet_engines::net::{impl core::cmp::PartialEq<fictionet_engines::net::Drops> for fictionet_engines::net::Drops}::eq]:
-    Source: 'engines/src/net.rs', lines 36:38-36:47
+    Source: 'engines/src/net.rs', lines 37:38-37:47
     Visibility: public -/
 def net.Drops.Insts.CoreCmpPartialEqDrops.eq
   (self : net.Drops) (other : net.Drops) : Result Bool := do
@@ -1345,7 +1632,7 @@ def net.Drops.Insts.CoreCmpPartialEqDrops.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::cmp::PartialEq<fictionet_engines::net::Drops> for fictionet_engines::net::Drops}]
-    Source: 'engines/src/net.rs', lines 36:38-36:47 -/
+    Source: 'engines/src/net.rs', lines 37:38-37:47 -/
 @[reducible]
 def net.Drops.Insts.CoreCmpPartialEqDrops : core.cmp.PartialEq net.Drops
   net.Drops := {
@@ -1353,88 +1640,256 @@ def net.Drops.Insts.CoreCmpPartialEqDrops : core.cmp.PartialEq net.Drops
 }
 
 /-- [fictionet_engines::net::{impl core::cmp::Eq for fictionet_engines::net::Drops}::assert_fields_are_eq]:
-    Source: 'engines/src/net.rs', lines 36:49-36:51
+    Source: 'engines/src/net.rs', lines 37:49-37:51
     Visibility: public -/
 def net.Drops.Insts.CoreCmpEq.assert_fields_are_eq
   (self : net.Drops) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::cmp::Eq for fictionet_engines::net::Drops}]
-    Source: 'engines/src/net.rs', lines 36:49-36:51 -/
+    Source: 'engines/src/net.rs', lines 37:49-37:51 -/
 @[reducible]
 def net.Drops.Insts.CoreCmpEq : core.cmp.Eq net.Drops := {
   partialEqInst := net.Drops.Insts.CoreCmpPartialEqDrops
   assert_fields_are_eq := net.Drops.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Place}::clone]:
+    Source: 'engines/src/net.rs', lines 48:9-48:14
+    Visibility: public -/
+def net.Place.Insts.CoreCloneClone.clone
+  (self : net.Place) : Result net.Place := do
+  ok self
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Place}]
+    Source: 'engines/src/net.rs', lines 48:9-48:14 -/
+@[reducible]
+def net.Place.Insts.CoreCloneClone : core.clone.Clone net.Place := {
+  clone := net.Place.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::marker::Copy for fictionet_engines::net::Place}]
+    Source: 'engines/src/net.rs', lines 48:16-48:20 -/
+@[reducible]
+def net.Place.Insts.CoreMarkerCopy : core.marker.Copy net.Place := {
+  cloneInst := net.Place.Insts.CoreCloneClone
+}
+
+/-- [fictionet_engines::net::{impl core::fmt::Debug for fictionet_engines::net::Place}::fmt]:
+    Source: 'engines/src/net.rs', lines 48:22-48:27
+    Visibility: public -/
+def net.Place.Insts.CoreFmtDebug.fmt
+  (self : net.Place) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | net.Place.Malformed => core.fmt.Formatter.write_str f (toStr "Malformed")
+  | net.Place.Unrouted => core.fmt.Formatter.write_str f (toStr "Unrouted")
+  | net.Place.Full => core.fmt.Formatter.write_str f (toStr "Full")
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::fmt::Debug for fictionet_engines::net::Place}]
+    Source: 'engines/src/net.rs', lines 48:22-48:27 -/
+@[reducible]
+def net.Place.Insts.CoreFmtDebug : core.fmt.Debug net.Place := {
+  fmt := net.Place.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::marker::StructuralPartialEq for fictionet_engines::net::Place}]
+    Source: 'engines/src/net.rs', lines 48:29-48:38 -/
+@[reducible]
+def net.Place.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq net.Place := {
+}
+
+/-- [fictionet_engines::net::{impl core::cmp::PartialEq<fictionet_engines::net::Place> for fictionet_engines::net::Place}::eq]:
+    Source: 'engines/src/net.rs', lines 48:29-48:38
+    Visibility: public -/
+def net.Place.Insts.CoreCmpPartialEqPlace.eq
+  (self : net.Place) (other : net.Place) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::cmp::PartialEq<fictionet_engines::net::Place> for fictionet_engines::net::Place}]
+    Source: 'engines/src/net.rs', lines 48:29-48:38 -/
+@[reducible]
+def net.Place.Insts.CoreCmpPartialEqPlace : core.cmp.PartialEq net.Place
+  net.Place := {
+  eq := net.Place.Insts.CoreCmpPartialEqPlace.eq
+}
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::cmp::Eq for fictionet_engines::net::Place}]
+    Source: 'engines/src/net.rs', lines 48:40-48:42 -/
+@[reducible]
+impl_def net.Place.Insts.CoreCmpEq : core.cmp.Eq net.Place := {
+  partialEqInst := net.Place.Insts.CoreCmpPartialEqPlace
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    net.Place.Insts.CoreCmpEq
+}
+
+/-- [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Dropped}::clone]:
+    Source: 'engines/src/net.rs', lines 56:9-56:14
+    Visibility: public -/
+def net.Dropped.Insts.CoreCloneClone.clone
+  (self : net.Dropped) : Result net.Dropped := do
+  ok self
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Dropped}]
+    Source: 'engines/src/net.rs', lines 56:9-56:14 -/
+@[reducible]
+def net.Dropped.Insts.CoreCloneClone : core.clone.Clone net.Dropped := {
+  clone := net.Dropped.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::marker::Copy for fictionet_engines::net::Dropped}]
+    Source: 'engines/src/net.rs', lines 56:16-56:20 -/
+@[reducible]
+def net.Dropped.Insts.CoreMarkerCopy : core.marker.Copy net.Dropped := {
+  cloneInst := net.Dropped.Insts.CoreCloneClone
+}
+
+/-- [fictionet_engines::net::{impl core::fmt::Debug for fictionet_engines::net::Dropped}::fmt]:
+    Source: 'engines/src/net.rs', lines 56:22-56:27
+    Visibility: public -/
+def net.Dropped.Insts.CoreFmtDebug.fmt
+  (self : net.Dropped) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ fictionet_core.Time.Insts.CoreFmtDebug self.at
+  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.from
+  let dyn2 :=
+    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
+      ip.Address.Insts.CoreFmtDebug) self.to
+  let dyn3 :=
+    Dyn.mk _ (core.fmt.DebugShared net.Place.Insts.CoreFmtDebug) self.place
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Dropped") (toStr
+    "at") dyn (toStr "from") dyn1 (toStr "to") dyn2 (toStr "place") dyn3
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::fmt::Debug for fictionet_engines::net::Dropped}]
+    Source: 'engines/src/net.rs', lines 56:22-56:27 -/
+@[reducible]
+def net.Dropped.Insts.CoreFmtDebug : core.fmt.Debug net.Dropped := {
+  fmt := net.Dropped.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::marker::StructuralPartialEq for fictionet_engines::net::Dropped}]
+    Source: 'engines/src/net.rs', lines 56:29-56:38 -/
+@[reducible]
+def net.Dropped.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq net.Dropped := {
+}
+
+/-- [fictionet_engines::net::{impl core::cmp::PartialEq<fictionet_engines::net::Dropped> for fictionet_engines::net::Dropped}::eq]:
+    Source: 'engines/src/net.rs', lines 56:29-56:38
+    Visibility: public -/
+def net.Dropped.Insts.CoreCmpPartialEqDropped.eq
+  (self : net.Dropped) (other : net.Dropped) : Result Bool := do
+  let b ← fictionet_core.Time.Insts.CoreCmpPartialEqTime.eq self.at other.at
+  if b
+  then
+    if self.from = other.from
+    then
+      let b1 ←
+        core.option.Option.Insts.CoreCmpPartialEqOption.eq
+          ip.Address.Insts.CoreCmpPartialEqAddress self.to other.to
+      if b1
+      then net.Place.Insts.CoreCmpPartialEqPlace.eq self.place other.place
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::cmp::PartialEq<fictionet_engines::net::Dropped> for fictionet_engines::net::Dropped}]
+    Source: 'engines/src/net.rs', lines 56:29-56:38 -/
+@[reducible]
+def net.Dropped.Insts.CoreCmpPartialEqDropped : core.cmp.PartialEq net.Dropped
+  net.Dropped := {
+  eq := net.Dropped.Insts.CoreCmpPartialEqDropped.eq
+}
+
+/-- [fictionet_engines::net::{impl core::cmp::Eq for fictionet_engines::net::Dropped}::assert_fields_are_eq]:
+    Source: 'engines/src/net.rs', lines 56:40-56:42
+    Visibility: public -/
+def net.Dropped.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : net.Dropped) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_engines::net::{impl core::cmp::Eq for fictionet_engines::net::Dropped}]
+    Source: 'engines/src/net.rs', lines 56:40-56:42 -/
+@[reducible]
+def net.Dropped.Insts.CoreCmpEq : core.cmp.Eq net.Dropped := {
+  partialEqInst := net.Dropped.Insts.CoreCmpPartialEqDropped
+  assert_fields_are_eq := net.Dropped.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 /-- [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Route}::clone]:
-    Source: 'engines/src/net.rs', lines 46:9-46:14
+    Source: 'engines/src/net.rs', lines 64:9-64:14
     Visibility: public -/
 def net.Route.Insts.CoreCloneClone.clone
   (self : net.Route) : Result net.Route := do
   ok self
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Route}]
-    Source: 'engines/src/net.rs', lines 46:9-46:14 -/
+    Source: 'engines/src/net.rs', lines 64:9-64:14 -/
 @[reducible]
 def net.Route.Insts.CoreCloneClone : core.clone.Clone net.Route := {
   clone := net.Route.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::marker::Copy for fictionet_engines::net::Route}]
-    Source: 'engines/src/net.rs', lines 46:16-46:20 -/
+    Source: 'engines/src/net.rs', lines 64:16-64:20 -/
 @[reducible]
 def net.Route.Insts.CoreMarkerCopy : core.marker.Copy net.Route := {
   cloneInst := net.Route.Insts.CoreCloneClone
 }
 
 /-- [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Fate}::clone]:
-    Source: 'engines/src/net.rs', lines 61:9-61:14
+    Source: 'engines/src/net.rs', lines 80:9-80:14
     Visibility: public -/
 def net.Fate.Insts.CoreCloneClone.clone
   (self : net.Fate) : Result net.Fate := do
   ok self
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::clone::Clone for fictionet_engines::net::Fate}]
-    Source: 'engines/src/net.rs', lines 61:9-61:14 -/
+    Source: 'engines/src/net.rs', lines 80:9-80:14 -/
 @[reducible]
 def net.Fate.Insts.CoreCloneClone : core.clone.Clone net.Fate := {
   clone := net.Fate.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::marker::Copy for fictionet_engines::net::Fate}]
-    Source: 'engines/src/net.rs', lines 61:16-61:20 -/
+    Source: 'engines/src/net.rs', lines 80:16-80:20 -/
 @[reducible]
 def net.Fate.Insts.CoreMarkerCopy : core.marker.Copy net.Fate := {
   cloneInst := net.Fate.Insts.CoreCloneClone
 }
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::new]:
-    Source: 'engines/src/net.rs', lines 93:4-109:5
+    Source: 'engines/src/net.rs', lines 112:4-128:5
     Visibility: public -/
 def net.Net.new (P : Type _) : Result (net.Net P) := do
+  let vd ← alloc.collections.vec_deque.VecDequeTGlobal.new net.Dropped
   ok
     {
       links := (alloc.vec.Vec.new net.Link),
       routes := (alloc.vec.Vec.new net.Route),
       slots := (alloc.vec.Vec.new (net.Slot P)),
+      notes := vd,
       «at» := 0#usize,
       now := 0#u64,
-      order := 0#u64,
       taken := 0#u64,
       delivered := 0#u64,
       drops := { malformed := 0#u64, unrouted := 0#u64, full := 0#u64 }
     }
 
 /-- [fictionet_engines::net::{impl core::default::Default for fictionet_engines::net::Net<P>}::default]:
-    Source: 'engines/src/net.rs', lines 87:4-89:5
+    Source: 'engines/src/net.rs', lines 106:4-108:5
     Visibility: public -/
 def net.Net.Insts.CoreDefaultDefault.default
   (P : Type _) : Result (net.Net P) := do
   net.Net.new P
 
 /-- Trait implementation: [fictionet_engines::net::{impl core::default::Default for fictionet_engines::net::Net<P>}]
-    Source: 'engines/src/net.rs', lines 86:0-90:1 -/
+    Source: 'engines/src/net.rs', lines 105:0-109:1 -/
 @[reducible]
 def net.Net.Insts.CoreDefaultDefault (P : Type _) : core.default.Default
   (net.Net P) := {
@@ -1442,7 +1897,7 @@ def net.Net.Insts.CoreDefaultDefault (P : Type _) : core.default.Default
 }
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::attach]:
-    Source: 'engines/src/net.rs', lines 112:4-116:5
+    Source: 'engines/src/net.rs', lines 131:4-135:5
     Visibility: public -/
 def net.Net.attach
   {P : Type _} (self : net.Net P) (link : net.Link) :
@@ -1453,17 +1908,26 @@ def net.Net.attach
   ok (port, { self with links := v })
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::route]:
-    Source: 'engines/src/net.rs', lines 120:4-122:5
+    Source: 'engines/src/net.rs', lines 139:4-153:5
     Visibility: public -/
 def net.Net.route
-  {P : Type _} (self : net.Net P) (address : ip.Address) (port : Std.Usize) :
-  Result (net.Net P)
+  {P : Type _} (self : net.Net P) («prefix» : ip.Address) (length : Std.U8)
+  (port : Std.Usize) :
+  Result (Bool × (net.Net P))
   := do
-  let v ← alloc.vec.Vec.push self.routes ({ address, port } : net.Route)
-  ok { self with routes := v }
+  let width ←
+    match «prefix» with
+    | ip.Address.V4 _ => ok 32#u8
+    | ip.Address.V6 _ => ok 128#u8
+  if length > width
+  then ok (false, self)
+  else
+    let v ←
+      alloc.vec.Vec.push self.routes ({ «prefix», length, port } : net.Route)
+    ok (true, { self with routes := v })
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::at]:
-    Source: 'engines/src/net.rs', lines 126:4-129:5
+    Source: 'engines/src/net.rs', lines 157:4-160:5
     Visibility: public -/
 def net.Net.impl.at
   {P : Type _} (self : net.Net P) (port : Std.Usize) :
@@ -1472,26 +1936,26 @@ def net.Net.impl.at
   ok ({ self with «at» := port }, fun self1 => self1)
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::taken]:
-    Source: 'engines/src/net.rs', lines 132:4-134:5
+    Source: 'engines/src/net.rs', lines 163:4-165:5
     Visibility: public -/
 def net.Net.impl.taken {P : Type _} (self : net.Net P) : Result Std.U64 := do
   ok self.taken
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::delivered]:
-    Source: 'engines/src/net.rs', lines 137:4-139:5
+    Source: 'engines/src/net.rs', lines 168:4-170:5
     Visibility: public -/
 def net.Net.impl.delivered
   {P : Type _} (self : net.Net P) : Result Std.U64 := do
   ok self.delivered
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::drops]:
-    Source: 'engines/src/net.rs', lines 142:4-144:5
+    Source: 'engines/src/net.rs', lines 173:4-175:5
     Visibility: public -/
 def net.Net.impl.drops {P : Type _} (self : net.Net P) : Result net.Drops := do
   ok self.drops
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::held]: loop 0:
-    Source: 'engines/src/net.rs', lines 150:8-155:9
+    Source: 'engines/src/net.rs', lines 181:8-186:9
     Visibility: public -/
 @[rust_loop]
 def net.Net.held_loop
@@ -1518,7 +1982,7 @@ def net.Net.held_loop
 partial_fixpoint
 
 /-- [fictionet_engines::net::{fictionet_engines::net::Net<P>}::held]:
-    Source: 'engines/src/net.rs', lines 147:4-157:5
+    Source: 'engines/src/net.rs', lines 178:4-188:5
     Visibility: public -/
 @[reducible]
 def net.Net.held {P : Type _} (self : net.Net P) : Result Std.Usize := do

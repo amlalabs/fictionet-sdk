@@ -12,6 +12,7 @@
 
 use crate::ip::Address;
 use crate::shape::Timed;
+use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use fictionet_core::Time;
 
@@ -43,9 +44,27 @@ pub struct Drops {
     pub full: u64,
 }
 
+/// The counted place where a packet was dropped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Malformed,
+    Unrouted,
+    Full,
+}
+
+/// One dropped packet, retained until the world pulls its note.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dropped {
+    pub at: Time,
+    pub from: usize,
+    pub to: Option<Address>,
+    pub place: Place,
+}
+
 #[derive(Clone, Copy)]
 struct Route {
-    address: Address,
+    prefix: Address,
+    length: u8,
     port: usize,
 }
 
@@ -75,9 +94,9 @@ pub struct Net<P> {
     links: Vec<Link>,
     routes: Vec<Route>,
     slots: Vec<Slot<P>>,
+    notes: VecDeque<Dropped>,
     at: usize,
     now: Time,
-    order: u64,
     taken: u64,
     delivered: u64,
     drops: Drops,
@@ -95,9 +114,9 @@ impl<P> Net<P> {
             links: Vec::new(),
             routes: Vec::new(),
             slots: Vec::new(),
+            notes: VecDeque::new(),
             at: 0,
             now: Time(0),
-            order: 0,
             taken: 0,
             delivered: 0,
             drops: Drops {
@@ -115,10 +134,22 @@ impl<P> Net<P> {
         port
     }
 
-    /// Packets for `address` go to `port`. The first route for an address
-    /// is the one used.
-    pub fn route(&mut self, address: Address, port: usize) {
-        self.routes.push(Route { address, port });
+    /// Adds a prefix route. The longest match wins, first added among
+    /// equals. A length beyond the address family is refused.
+    pub fn route(&mut self, prefix: Address, length: u8, port: usize) -> bool {
+        let width = match prefix {
+            Address::V4(_) => 32,
+            Address::V6(_) => 128,
+        };
+        if length > width {
+            return false;
+        }
+        self.routes.push(Route {
+            prefix,
+            length,
+            port,
+        });
+        true
     }
 
     /// The network as seen from `port`: what is stepped in next is sent
@@ -158,12 +189,15 @@ impl<P> Net<P> {
 
     fn lookup(&self, to: Address) -> Option<usize> {
         let mut found = None;
+        let mut longest = 0u8;
         let mut i = 0usize;
-        while i < self.routes.len() && found.is_none() {
+        while i < self.routes.len() {
             if let Some(route) = self.routes.get(i)
-                && same(route.address, to)
+                && (found.is_none() || route.length > longest)
+                && matches(route.prefix, to, route.length)
             {
                 found = Some(route.port);
+                longest = route.length;
             }
             i = i.saturating_add(1);
         }
@@ -276,17 +310,40 @@ impl<P> Net<P> {
         let Sent { from, to, packet } = sent;
         self.taken = self.taken.saturating_add(1);
         match self.fate(now, from, to) {
-            Fate::Malformed => self.drops.malformed = self.drops.malformed.saturating_add(1),
-            Fate::Unrouted => self.drops.unrouted = self.drops.unrouted.saturating_add(1),
-            Fate::Full => self.drops.full = self.drops.full.saturating_add(1),
+            Fate::Malformed => {
+                self.drops.malformed = self.drops.malformed.saturating_add(1);
+                self.notes.push_back(Dropped {
+                    at: now,
+                    from,
+                    to,
+                    place: Place::Malformed,
+                });
+            }
+            Fate::Unrouted => {
+                self.drops.unrouted = self.drops.unrouted.saturating_add(1);
+                self.notes.push_back(Dropped {
+                    at: now,
+                    from,
+                    to,
+                    place: Place::Unrouted,
+                });
+            }
+            Fate::Full => {
+                self.drops.full = self.drops.full.saturating_add(1);
+                self.notes.push_back(Dropped {
+                    at: now,
+                    from,
+                    to,
+                    place: Place::Full,
+                });
+            }
             Fate::Due { port, at } => {
                 let flight = Flight {
                     due: at,
-                    order: self.order,
+                    order: self.taken,
                     port,
                     packet,
                 };
-                self.order = self.order.saturating_add(1);
                 self.place(flight);
             }
         }
@@ -327,12 +384,31 @@ impl<P> Net<P> {
     }
 }
 
-fn same(a: Address, b: Address) -> bool {
+fn matches(a: Address, b: Address, length: u8) -> bool {
     match (a, b) {
-        (Address::V4(x), Address::V4(y)) => x.as_slice() == y.as_slice(),
-        (Address::V6(x), Address::V6(y)) => x.as_slice() == y.as_slice(),
+        (Address::V4(x), Address::V4(y)) => prefix(x.as_slice(), y.as_slice(), length),
+        (Address::V6(x), Address::V6(y)) => prefix(x.as_slice(), y.as_slice(), length),
         _ => false,
     }
+}
+
+fn prefix(a: &[u8], b: &[u8], length: u8) -> bool {
+    let mut left = length;
+    let mut i = 0usize;
+    while left > 0 {
+        match (a.get(i), b.get(i)) {
+            (Some(x), Some(y)) => {
+                let shift = 8u8.saturating_sub(left);
+                if (*x >> shift) != (*y >> shift) {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+        left = left.saturating_sub(8);
+        i = i.saturating_add(1);
+    }
+    true
 }
 
 impl<P> Timed for Net<P> {

@@ -44,9 +44,15 @@ impl<P: AsRef<[u8]>> SM<P> for Net<P> {
     }
 }
 
-impl<P> Source<P> for Net<P> {
+impl<P: AsRef<[u8]>> Source<P> for Net<P> {
     fn next(&mut self) -> Option<P> {
         let port = self.at;
         self.deliver(port)
+    }
+}
+
+impl<P> Source<Dropped> for Net<P> {
+    fn next(&mut self) -> Option<Dropped> {
+        self.notes.pop_front()
     }
 }
