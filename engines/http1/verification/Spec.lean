@@ -70,8 +70,11 @@ Left out, with the reason:
   the application's. The engine checks the request-target's form and
   octets (3.2), the Host field (3.2) and the CONNECT port (9110 9.3.6).
   Method semantics appear only where framing depends on them (HEAD,
-  CONNECT, OPTIONS). A method longer than any implemented (3, a SHOULD for
-  501) is the application's to answer, since methods pass through.
+  CONNECT, OPTIONS). A method within the request-line limit passes through,
+  and a method the application does not implement is the application's to
+  answer (9110 9.1, 15.6.2). A method longer than the request-line limit is
+  longer than any the engine passes on, so the engine answers it with 501
+  itself (3, `Fault.methodTooLong`).
 - Transfer codings other than chunked (7.2, 7.3): decoding them is outside
   the engine; `Config.decodes` says which the application can decode, and a
   request using another gets 501 (6.1).
@@ -79,8 +82,10 @@ Left out, with the reason:
   fields, then delivered separately or discarded, which 7.1.2 allows; they
   are never merged into the header section (7.1.2 MUST NOT). The engine
   writes no trailers and no chunk extensions.
-- Content-Length accuracy for HEAD and 304 responses (9110 8.6): it depends
-  on the representation, which only the application knows.
+- Content-Length accuracy for HEAD and 304 responses the application writes
+  (9110 8.6): it depends on the representation, which only the application
+  knows. For the error responses the engine writes itself, the rule is
+  stated (`Wire.error`).
 - Host identity with the target URI for origin-form requests (3.2): the
   target URI is the application's; the engine checks identity where the
   request-target carries the authority (absolute-form).
@@ -856,6 +861,10 @@ structure Config where
   /-- Client: requests go to a configured proxy rather than directly to the
   origin server (3.2.1, 3.2.2). -/
   toProxy : Bool
+  /-- Server: the content of the error response the engine writes with each
+  status to a request other than HEAD. A HEAD request gets the same head
+  with no content (9110 9.3.2, 8.6). -/
+  errorBody : Nat → Octets
 
 /-- 3: senders and recipients are RECOMMENDED to support request-lines of at
 least 8000 octets. The other bounds are the engine's; acceptance of valid
@@ -906,8 +915,12 @@ inductive Fault where
   | chunkedTwice
   /-- 6.1: a coding the server does not understand. -/
   | unknownCoding
-  /-- 3: a request-line beyond the configured limit. -/
+  /-- 3: a request-line beyond the configured limit because its
+  request-target is. -/
   | lineTooLong
+  /-- 3: a request-line beyond the configured limit because its method is:
+  longer than any method the engine passes on. -/
+  | methodTooLong
   /-- 9110 5.4: a header or trailer section beyond the configured limit. -/
   | headTooLarge
   /-- 7.1.1: a chunk-size line (with its extensions) beyond the limit. -/
@@ -928,6 +941,9 @@ def Fault.Status : Fault → Nat → Prop
   | .version, s => s = 505 ∨ s = 400
   /- 3: "MUST respond with a 414". -/
   | .lineTooLong, s => s = 414
+  /- 3: "A server that receives a method longer than any that it implements
+     SHOULD respond with a 501 (Not Implemented) status code." -/
+  | .methodTooLong, s => s = 501
   /- 9110 5.4: "an appropriate 4xx". -/
   | .headTooLarge, s => 400 ≤ s ∧ s < 500
   /- 7.1.1: "an appropriate 4xx". -/
@@ -1110,8 +1126,29 @@ def readSizeLine (cfg : Config) (l : RawLine) : SizeLine :=
 
 /-! ## Receiving: from octets to pieces -/
 
+/-- Which part of a request-line runs past the limit (3): the method, the
+request-target, or neither (the method and target end within the limit, so
+what overflows follows the target, where the request-line allows only SP
+and the 8-octet HTTP-version). -/
+inductive LinePart where
+  | method | target | rest
+  deriving DecidableEq, Repr
+
+def notLooseWS (b : UInt8) : Bool := !isLooseWS b
+
+/-- 3: the part of the request-line `l` (octets before its LF) that runs past
+`limit` octets, reading words as the lenient parser does (3 MAY), so no
+choice of parsing places the overflow in an earlier part. -/
+def linePart (limit : Nat) (l : Octets) : LinePart :=
+  let s := l.dropWhile isLooseWS
+  let m := s.takeWhile notLooseWS
+  let t := ((s.drop m.length).dropWhile isLooseWS).takeWhile notLooseWS
+  if limit < m.length then .method
+  else if limit < m.length + 1 + t.length then .target
+  else .rest
+
 inductive Limit where
-  | line | head | sizeLine | trailers
+  | line (part : LinePart) | head | sizeLine | trailers
   deriving DecidableEq, Repr
 
 /-- What the engine takes from the received octets in one step. -/
@@ -1178,7 +1215,9 @@ inductive NextPiece (cfg : Config) : Recv → Octets → Piece → Octets → Pr
       (lines.head?.map (·.body)) ≠ some [] → lineLength s ≤ cfg.maxLine + 1 →
       s.length - rest.length ≤ cfg.maxHead → NextPiece cfg .start s (.head lines) rest
   | longLine (s : Octets) : cfg.maxLine + 1 < lineLength s →
-      NextPiece cfg .start s (.overflow .line (leadMethod (s.takeWhile (fun b => b != LF)))) []
+      NextPiece cfg .start s
+        (.overflow (.line (linePart cfg.maxLine (s.takeWhile (fun b => b != LF))))
+          (leadMethod (s.takeWhile (fun b => b != LF)))) []
   | longHead (s : Octets) : lineLength s ≤ cfg.maxLine + 1 → sectionTooLong cfg.maxHead s = true →
       NextPiece cfg .start s (.overflow .head (leadMethod (s.takeWhile (fun b => b != LF)))) []
   /- 7.1.1: the limit counts the line's octets before its LF, a CR included,
@@ -1305,28 +1344,59 @@ inductive Out where
   | close
   deriving DecidableEq, Repr
 
+/-- 9110 5.6.1.1: no empty list elements in the list fields the engine reads;
+9110 5.3 and 8.6: Content-Length is a singleton holding one decimal. -/
+def fieldsOk (h : Head) : Bool :=
+  ["connection", "transfer-encoding", "te", "expect"].all (fun n => (valuesOf n h).all noEmptyMembers) &&
+  (match valuesOf "content-length" h with
+   | [] => true
+   | [v] => (decimal v).isSome
+   | _ => false)
+
 def Role.peer : Role → Role
   | .client => .server
   | .server => .client
 
 /-- The octets each write puts on the wire. Chunks carry no extensions and
 the last chunk no trailers (7.1). -/
-inductive Wire (role : Role) : Out → Octets → Prop
-  | head (h : Head) (w : Octets) : Serializes role.peer h w → Wire role (.writeHead h) w
-  | data (n : Nat) (w : Octets) : w.length = n → Wire role (.writeData n) w
+inductive Wire (cfg : Config) : Out → Octets → Prop
+  | head (h : Head) (w : Octets) : Serializes cfg.role.peer h w → Wire cfg (.writeHead h) w
+  | data (n : Nat) (w : Octets) : w.length = n → Wire cfg (.writeData n) w
   | chunk (n : Nat) (digits w : Octets) : hexadecimal digits = some n → 0 < n → w.length = n →
-      Wire role (.writeChunk n) (digits ++ [CR, LF] ++ w ++ [CR, LF])
+      Wire cfg (.writeChunk n) (digits ++ [CR, LF] ++ w ++ [CR, LF])
   | lastChunk (zeros : Nat) : 0 < zeros →
-      Wire role .writeLastChunk (List.replicate zeros 48 ++ [CR, LF, CR, LF])
+      Wire cfg .writeLastChunk (List.replicate zeros 48 ++ [CR, LF, CR, LF])
   /- 9.6: "close" in the response; 6.2: a self-delimited body; 9110 9.3.2:
-     "the server MUST NOT send content in the response" to HEAD; 3.2: a 301
+     "the server MUST NOT send content in the response" to HEAD; 9110 8.6: a
+     response to HEAD carries no Content-Length, or the length the same
+     request with GET would have had as content ("MUST NOT send
+     Content-Length in such a response unless its field value equals the
+     decimal number of octets that would have been sent in the content of a
+     response if the same request had used the GET method"); 3.2: a 301
      carries the request-target properly encoded, in Location (9110 15.4.2,
      10.2.2). -/
-  | error (s : Nat) (m : Method) (h : Head) (w content : Octets) : role = .server →
-      h.start = .status ⟨1, 1⟩ s → hasOption "close" h = true → lengthField h = .valid content.length →
-      present "transfer-encoding" h = false → (m = .head → content = []) →
+  | error (s : Nat) (m : Method) (h : Head) (w content : Octets) : cfg.role = .server →
+      h.start = .status ⟨1, 1⟩ s → hasOption "close" h = true →
+      present "transfer-encoding" h = false → fieldsOk h = true →
+      (m ≠ .head → content = cfg.errorBody s ∧ lengthField h = .valid content.length) →
+      (m = .head → content = [] ∧
+        (lengthField h = .absent ∨ lengthField h = .valid (cfg.errorBody s).length)) →
       (s = 301 → ∃ v, valuesOf "location" h = [v] ∧ (originForm v || absoluteForm v) = true) →
-      Serializes .client h w → Wire role (.writeError s m) (w ++ content)
+      Serializes .client h w → Wire cfg (.writeError s m) (w ++ content)
+
+/-- The outputs that put octets on the wire. -/
+def Out.writes : Out → Bool
+  | .writeHead _ | .writeData _ | .writeChunk _ | .writeLastChunk | .writeError _ _ => true
+  | _ => false
+
+/-- The octets a step's outputs write, in order: each write as `Wire` says,
+and nothing for the other outputs. -/
+inductive Writes (cfg : Config) : List Out → Octets → Prop
+  | nil : Writes cfg [] []
+  | write (o : Out) (os : List Out) (w ws : Octets) :
+      Wire cfg o w → Writes cfg os ws → Writes cfg (o :: os) (w ++ ws)
+  | silent (o : Out) (os : List Out) (ws : Octets) :
+      o.writes = false → Writes cfg os ws → Writes cfg (o :: os) ws
 
 /-! ## Sender rules -/
 
@@ -1350,15 +1420,6 @@ def outBody (m : Method) (h : Head) : Body :=
       | .valid n => .fixed n
       | _ => .untilClose
 
-/-- 9110 5.6.1.1: no empty list elements in the list fields the engine reads;
-9110 5.3 and 8.6: Content-Length is a singleton holding one decimal. -/
-def fieldsOk (h : Head) : Bool :=
-  ["connection", "transfer-encoding", "te", "expect"].all (fun n => (valuesOf n h).all noEmptyMembers) &&
-  (match valuesOf "content-length" h with
-   | [] => true
-   | [v] => (decimal v).isSome
-   | _ => false)
-
 /-- What a client may send as a request head. -/
 def RequestOk (cfg : Config) (c : Conn) (h : Head) : Prop :=
   ∃ m t, h.start = .request m t ⟨1, 1⟩ ∧
@@ -1381,9 +1442,17 @@ def RequestOk (cfg : Config) (c : Conn) (h : Head) : Prop :=
       ∃ cs, codingsOf h = some cs ∧ chunkedFinal cs = true ∧ chunkedCount cs = 1) ∧
     /- 9110 10.1.1: no 100-continue in a request without content. -/
     (expects100 h = true → outBody .other h ≠ .fixed 0) ∧
-    /- 7.4: no chunked in TE, and "TE" listed in Connection. -/
+    /- 9110 9.3.6: "A CONNECT request message does not have content." -/
+    (methodOf m = .connect → outBody .other h = .fixed 0) ∧
+    /- 7.4: no chunked in TE, and "TE" listed in Connection. 9110 10.1.4:
+       t-codings = "trailers" / ( transfer-coding [ weight ] ), so each
+       member is read as a coding name with parameters (a weight is one)
+       and the name compared. -/
     (present "te" h = true →
-      (membersOf "te" h).all (fun x => lowerAll x != CHUNKED) = true ∧ hasOption "te" h = true) ∧
+      (membersOf "te" h).all (fun x =>
+        match parseCoding x with
+        | some c => c.name != CHUNKED
+        | none => false) = true ∧ hasOption "te" h = true) ∧
     /- Scope: the engine offers no Upgrade. -/
     present "upgrade" h = false
 
@@ -1603,10 +1672,13 @@ inductive Move (cfg : Config) : Conn → Input → List Out → Conn → Prop
       cfg.role = .server → c.recv = .start → ReadHead .server lines (.ok h) →
       RequestFraming cfg h (.fault f) → f.Status s →
       Move cfg c (.piece (.head lines)) [] (c.failServer h.method s)
-  /- 3: 414 for a request-line beyond the limit; 9110 5.4: 4xx for fields. -/
+  /- 3: 414 for a request-target beyond the limit, 501 for a method beyond
+     it; past both, the request-line breaks its grammar (400 or 301, 3.2).
+     9110 5.4: 4xx for fields. -/
   | serverOverflow (c : Conn) (l : Limit) (m : Method) (f : Fault) (s : Nat) :
       cfg.role = .server → c.recv = .start →
-      ((l = .line ∧ f = .lineTooLong) ∨ (l = .head ∧ f = .headTooLarge)) → f.Status s →
+      ((l = .line .target ∧ f = .lineTooLong) ∨ (l = .line .method ∧ f = .methodTooLong) ∨
+        (l = .line .rest ∧ f = .syntax .startLine) ∨ (l = .head ∧ f = .headTooLarge)) → f.Status s →
       Move cfg c (.piece (.overflow l m)) [] (c.failServer m s)
   /- 8: a server MAY send an error response to an incomplete request. A
      client half-close leaves earlier responses owed (9.6). The partial
@@ -1805,6 +1877,13 @@ inductive Move (cfg : Config) : Conn → Input → List Out → Conn → Prop
   | serverProceed (c : Conn) (e : Exchange) (rest : List Exchange) :
       cfg.role = .server → c.send = .ready → c.queue = e :: rest → e.error = none → e.expect = true →
       Move cfg c (.app .proceed) [.writeHead continueHead] { c with queue := { e with expect := false } :: rest }
+  /- 9110 10.1.1: the obligation is the origin server's, so the engine sends
+     100 itself when the application has not answered: an origin server "MUST
+     send either: an immediate response with a final status code ... or an
+     immediate 100 (Continue) response". -/
+  | serverContinue (c : Conn) (e : Exchange) (rest : List Exchange) :
+      cfg.role = .server → c.send = .ready → c.queue = e :: rest → e.error = none → e.expect = true →
+      Move cfg c .idle [.writeHead continueHead] { c with queue := { e with expect := false } :: rest }
   | serverFinal (c : Conn) (h : Head) (e : Exchange) (rest : List Exchange) (s : Nat) :
       cfg.role = .server → c.send = .ready → c.queue = e :: rest → e.error = none →
       ResponseOk e h → statusOf h = some s → informational s = false →
@@ -1859,16 +1938,21 @@ inductive Step (cfg : Config) : Conn → Input → List Out → Conn → Prop
 /-! ## Runs and liveness -/
 
 /-- A run of the engine against its environment: the octets buffered from
-the peer (`stream`), what arrives at each step (`arrive`), and the inputs,
-outputs and states. Pieces come from the buffered octets (`NextPiece`). -/
+the peer (`stream`), what arrives at each step (`arrive`), the octets the
+engine writes at each step (`wire`), and the inputs, outputs and states.
+Pieces come from the buffered octets (`NextPiece`); the written octets are
+the ones the step's outputs write (`Writes`, `Wire`), so every sender rule
+on octets binds the engine. -/
 structure Run (cfg : Config) where
   conn : Nat → Conn
   input : Nat → Input
   out : Nat → List Out
   stream : Nat → Octets
   arrive : Nat → Octets
+  wire : Nat → Octets
   init : conn 0 = Conn.initial ∧ stream 0 = []
   step : ∀ n, Step cfg (conn n) (input n) (out n) (conn (n + 1))
+  written : ∀ n, Writes cfg (out n) (wire n)
   feed : ∀ n,
     (∀ p, input n = .piece p →
       ∃ rest, NextPiece cfg (conn n).recv (stream n) p rest ∧ stream (n + 1) = rest ++ arrive n) ∧
@@ -1881,32 +1965,67 @@ def finalHead (h : Head) : Bool :=
   | some s => !informational s
   | none => false
 
-/-- Fairness of the application: the application is part of the origin
-server, so 9110 10.1.1 and 15.2 obligations on the server are met only if
-the application eventually answers each request it was given, and finishes
-each body it starts. Every liveness statement below assumes this, and
-nothing about the peer. For a request with 100-continue the application
-holds none of the content until 100 or a final status is written
-(`BodyOpen`), so this assumption cannot be met by an application that waits
-for the content: the answer 9110 10.1.1 requires is one made from the
-method, target and header fields alone. -/
+/-- A piece can be cut from the received octets and the engine has a move
+for it: the connection is live, `NextPiece` cuts a piece in the current
+reading state, and some `Move` takes that piece (so reading a 100-continue
+request's content is not enabled before 100 or a final status, `BodyOpen`). -/
+def PieceReady (cfg : Config) (c : Conn) (s : Octets) : Prop :=
+  c.live = true ∧ ∃ p rest o c', NextPiece cfg c.recv s p rest ∧ Move cfg c (.piece p) o c'
+
+/-- Weak fairness on reading (2.2, 3.2, 9.2, 9.3.2): received octets the
+engine can take are taken. If a piece is ready at step `n`, then at some
+later step a piece is taken, or no piece is ready any more. Without it an
+engine that never reads would conform, and a complete request head could
+wait in the received octets forever without its response or its 400. This
+asks nothing of the peer or the application: the octets are already
+received and the move is the engine's own. -/
+def ReadLive {cfg : Config} (r : Run cfg) : Prop :=
+  ∀ n, PieceReady cfg (r.conn n) (r.stream n) →
+    ∃ m, n ≤ m ∧ ((∃ p, r.input m = .piece p) ∨ ¬ PieceReady cfg (r.conn m) (r.stream m))
+
+/-- Server: the oldest outstanding request is completely received: a later
+request has been read after it, or its content is not being read (it had
+none, it ended, its reading failed, or it is a CONNECT waiting for its
+answer). -/
+def HeadComplete (c : Conn) : Prop :=
+  ∃ e rest, c.queue = e :: rest ∧ (rest ≠ [] ∨ ∀ r a, c.recv ≠ .body r a)
+
+/-- Fairness of the application, which is part of the origin server and
+chooses each final response (9110 15): once a request has been completely
+received (9110 10.1.1: "once it receives and processes the request
+content"), the application eventually answers it with a final status, and
+it finishes each body it starts. Nothing is assumed about the peer: a
+request whose content never arrives is owed no answer by the application,
+and the engine's own obligations (100 below, error responses, closure,
+reading) do not rest on the application answering. -/
 def AppFair {cfg : Config} (r : Run cfg) : Prop :=
   (∀ n e rest, (r.conn n).queue = e :: rest → e.error = none →
+    (rest ≠ [] ∨ ∀ rd a, (r.conn n).recv ≠ .body rd a) →
     ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨ ∃ h, r.input m = .app (.respond h) ∧ finalHead h = true)) ∧
   (∀ n w cl, (r.conn n).send = .body w cl →
     ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨ (r.conn m).send = .ready ∨ (r.conn m).send = .shut))
 
 /-- 9110 10.1.1: an origin server that receives 100-continue sends 100 or a
-final status, without waiting for the content. -/
+final status, without waiting for the content. This is the engine's
+obligation: the application's fairness gives no answer for a request whose
+content has not arrived, and the content is not read before 100 or a final
+status (`BodyOpen`), so the engine sends 100 itself (`serverContinue`) when
+the application does not answer. Only the second clause of `AppFair` is
+used: a response body already being written to an earlier request must end
+before the 100 (9.2, 9.3.2: responses in request order). -/
 def ContinueLive {cfg : Config} (r : Run cfg) : Prop :=
   ∀ n e rest, (r.conn n).queue = e :: rest → e.expect = true →
     ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨
       ∃ h, Out.writeHead h ∈ r.out m ∧ (statusOf h = some 100 ∨ finalHead h = true))
 
-/-- 9110 10.1.1: a server that sends 100 ultimately sends a final status,
-unless the connection closes first. -/
+/-- 9110 10.1.1: "A server that sends a 100 (Continue) response MUST
+ultimately send a final status code, once it receives and processes the
+request content, unless the connection is closed prematurely." The final
+status is owed once the request answered with 100 (the oldest outstanding
+one, which it stays until its final response) is completely received. -/
 def FinalLive {cfg : Config} (r : Run cfg) : Prop :=
   ∀ n, Out.writeHead continueHead ∈ r.out n →
+    (∃ k, n ≤ k ∧ HeadComplete (r.conn k)) →
     ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨ (∃ h, Out.writeHead h ∈ r.out m ∧ finalHead h = true) ∨
       ∃ s meth, Out.writeError s meth ∈ r.out m)
 
@@ -1922,13 +2041,14 @@ def ClosureLive {cfg : Config} (r : Run cfg) : Prop :=
   ∀ n h, cfg.role = .server → Out.writeHead h ∈ r.out n → finalHead h = true → hasOption "close" h = true →
     ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨ Out.shutWrite ∈ r.out m)
 
-/-- The liveness an engine owes, under application fairness. -/
+/-- The liveness an engine owes: reading without any assumption, the rest
+under application fairness. -/
 def Liveness {cfg : Config} (r : Run cfg) : Prop :=
-  AppFair r → ContinueLive r ∧ FinalLive r ∧ ErrorLive r ∧ ClosureLive r
+  ReadLive r ∧ (AppFair r → ContinueLive r ∧ FinalLive r ∧ ErrorLive r ∧ ClosureLive r)
 
 /-- An engine conforms when every run it produces is a `Run` (each step a
-`Step`, pieces cut by `NextPiece`, writes as `Wire` says) and satisfies
-`Liveness`. -/
+`Step`, pieces cut by `NextPiece`, the written octets as `Writes` and `Wire`
+say) and satisfies `Liveness`. -/
 def Conforms (cfg : Config) (runs : Run cfg → Prop) : Prop :=
   cfg.Valid ∧ ∀ r, runs r → Liveness r
 
@@ -1995,5 +2115,19 @@ theorem request_chunked_final (cfg : Config) (h : Head) (o : Outcome) (b : Body)
   | old o _ _ t => exact key o t b ca (.inr ob)
   | transfer o _ _ _ t => exact key o t b ca (.inl ob)
   | length o nte _ => simp [te] at nte
+
+/-- 7.4 and 9110 10.1.4: a TE member with a weight still names its coding,
+so "chunked;q=0.5" names chunked. -/
+theorem te_weight_names_coding :
+    (parseCoding (bytes "chunked;q=0.5")).map (·.name) = some CHUNKED := by
+  decide
+
+/-- 3: a request-line whose method alone runs past the limit overflows in
+its method (501), not its target (414). -/
+theorem long_method_part : linePart 3 (bytes "LONGMETHOD / HTTP/1.1") = .method := by
+  decide
+
+theorem long_target_part : linePart 6 (bytes "GET /longpath HTTP/1.1") = .target := by
+  decide
 
 end HttpSpec
