@@ -28,7 +28,7 @@ def valRes : core.result.Result fictionet_proto_udp.udp.Header DropReason →
   | .Err e => .error (reason e)
 
 theorem beNat_two (x y : U8) : beNat [x, y] = UdpSpec.word (octet x) (octet y) := by
-  simp [beNat, UdpSpec.word, octet]
+  simp [beNat, UdpSpec.word_val, octet]
   ring
 
 theorem eight (l : List U8) (h8 : 8 ≤ l.length) :
@@ -43,7 +43,7 @@ theorem spec_header (l : List U8) (h8 : 8 ≤ l.length) :
   have v : ∀ k, k + 2 ≤ 8 → (UdpHeader.field16 (b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest) k).val =
       beNat (((b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest).drop k).take 2) :=
     fun k h => UdpHeader.field16_val _ k (by simp; omega)
-  simp only [UdpSpec.header, List.map_cons, hdr, UdpHeader.headerValue, v 0 (by omega),
+  simp only [List.map_cons, UdpSpec.header_eight, hdr, UdpHeader.headerValue, v 0 (by omega),
     v 2 (by omega), v 4 (by omega), v 6 (by omega)]
   simp [beNat_two]
 
@@ -331,11 +331,11 @@ theorem validate_wire (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     ∃ r, Udp.validate ipI asRef s p = ok r ∧
       match r with
       | .Ok v => Udp.Receive (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs)
-          ((bytes p.bytes).map UdpBridge.toU)
+          ((bytes p.bytes).map UdpSpec.toU)
           (.accept (UdpBridge.delivered (datagram bytes p) (hdr v) addrs))
       | .Err _ => ∃ re, Udp.Receive
           (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs)
-          ((bytes p.bytes).map UdpBridge.toU) (.reject re false false) := by
+          ((bytes p.bytes).map UdpSpec.toU) (.reject re false false) := by
   obtain ⟨r, hr, hrv⟩ := validate_refines bytes ipI asRef hasRef s p
   refine ⟨r, hr, ?_⟩
   cases r with
@@ -351,7 +351,7 @@ theorem receive_isolation (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
     (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a) (p : Datagram B) (c : Binding)
     (hc : ∀ hd, UdpSpec.validate a.requireChecksum (datagram bytes p) = .ok hd →
-      UdpSpec.lookup a (addr p.specific_destination) hd.destinationPort ≠ some (binding c)) :
+      UdpSpec.lookup a (addr p.specific_destination) hd.dstPort ≠ some (binding c)) :
     ∃ s', Udp.receive ipI asRef s p = ok s' ∧ Holding bytes s' c (a.inbox (binding c)) := by
   obtain ⟨s', hs', hrel, -⟩ := receive_refines bytes ipI asRef hasRef s a h p
   refine ⟨s', hs', ?_⟩
@@ -370,7 +370,7 @@ theorem receive_isolation (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       · rfl
       · simp only [UdpSpec.enqueue]
         have : binding c ≠ k := fun e' => hl (by
-          have hk' : UdpSpec.lookup a (addr p.specific_destination) hd.destinationPort = some k := hk
+          have hk' : UdpSpec.lookup a (addr p.specific_destination) hd.dstPort = some k := hk
           rw [hk', e'])
         simp [this]
     · unfold UdpSpec.unreachable
