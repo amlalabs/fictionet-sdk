@@ -37,7 +37,6 @@ are outside this endpoint's scope.
 | 3.2 | Reset unknown-token or locally refused JOIN | `receiveJoinSyn` |
 | 3.2 | Reset incorrect SYN/ACK HMAC | `receiveJoin` |
 | 3.2 | Reset missing or incorrect final HMAC | `receiveJoin` |
-| 3.2 | Reset on unexpected JOIN ACK | `receiveJoin`, `tcpAcceptable` |
 | 3.2 | Reset SYN/ACK missing MP_JOIN | `receiveJoin` |
 | 3.2 | Demultiplex SYNs by token | `receiveJoinSyn` (host token lookup is the interface duty below) |
 | 3.3 | Reset when a mapping checksum is missing or unnegotiated | `mappingValid`, `receive` |
@@ -72,7 +71,7 @@ are outside this endpoint's scope.
 | 3.7 | Noncontiguous failed data causes RST with MP_FAIL and discard | `checksumFailure`, `receiveFail` |
 | 3.7 | After infinite mapping use only subflow ACKs | `receiveSingle`, `canFree`, `dispatch` |
 | 3.7 | Never return to MPTCP after fallback | `receive`, `Allowed`, `dispatch` |
-| 3.8, 3.9.3 | Incorrect JOIN handshake resets the subflow | `receiveJoin`, `receiveJoinSyn` |
+| 3.8, 3.9.3 | Reset JOIN for an unknown token, failed HMAC authentication, or missing MP_JOIN in SYN/ACK | `receiveJoin`, `receiveJoinSyn` |
 
 Sections 3.5 and 5 have no uppercase MUST or MUST NOT; fast-close
 authentication, source quality and address authentication still have the
