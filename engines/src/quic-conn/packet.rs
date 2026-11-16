@@ -1,5 +1,10 @@
 use super::*;
 use fictionet_codec::layout::List;
+use fictionet_codec::{
+    emit::Emit,
+    layout::Layout,
+    parse::{Fed, Parse},
+};
 
 pub(super) struct Keys<A: Aead> {
     cipher: A,
@@ -303,7 +308,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
     }
 
     fn payload(
-        &self, space: Space, close: bool, done: bool, probe: bool, body_bytes: &mut [u8; 1200],
+        &self,
+        space: Space,
+        close: bool,
+        done: bool,
+        probe: bool,
+        body_bytes: &mut [u8; 1200],
     ) -> Result<(usize, u64, usize, Option<usize>, usize, bool), Error> {
         let mut body_length = 0usize;
         let mut crypto_offset = 0;
@@ -419,10 +429,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
             }
         }
 
-        Ok((body_length, crypto_offset, crypto_length, selected, first_byte, eliciting))
+        Ok((
+            body_length,
+            crypto_offset,
+            crypto_length,
+            selected,
+            first_byte,
+            eliciting,
+        ))
     }
 
-    fn protect(&mut self, space: Space, buffer: &mut B, body_bytes: &[u8]) -> Result<(u64, usize), Error> {
+    fn protect(
+        &mut self,
+        space: Space,
+        buffer: &mut B,
+        body_bytes: &[u8],
+    ) -> Result<(u64, usize), Error> {
         let slot = self.space_mut(space)?;
         let (number, next) = state::reserve(slot.next).ok_or(Error::Exhausted)?;
         slot.next = next;
@@ -571,7 +593,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
             self.sent.try_reserve(1).or(Err(Error::Capacity))?;
         }
         let (number, length) = self.protect(
-            space, buffer, body_bytes.get(..body_length).ok_or(Error::Capacity)?,
+            space,
+            buffer,
+            body_bytes.get(..body_length).ok_or(Error::Capacity)?,
         )?;
         if let Some(at) = selected {
             let transmit = self
@@ -662,5 +686,367 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Source<Datagram<B>>
                 None
             }
         }
+    }
+}
+
+pub(super) fn parse<P: Parse>(mut parser: P, bytes: &[u8]) -> Result<(P::Out, usize), Error> {
+    let mut piece = Piece::new(bytes);
+    parser.step(Time(0), &mut piece);
+    let result = match parser.next() {
+        Some(Ok(Fed::Last(value))) => Some(value),
+        Some(Err(_)) | Some(Ok(Fed::More(_))) => return Err(Error::Encoding),
+        None => None,
+    };
+    let value = match result {
+        Some(value) => value,
+        None => {
+            parser.end().or(Err(Error::Encoding))?;
+            match parser.next() {
+                Some(Ok(Fed::Last(value))) => value,
+                _ => return Err(Error::Encoding),
+            }
+        }
+    };
+    Ok((value, piece.start()))
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
+    pub(super) fn check_parameters(&self, bytes: &[u8]) -> Result<u8, Error> {
+        let mut at = 0usize;
+        let mut exponent = 3u8;
+        let mut source_id = false;
+        let mut original_id = false;
+        let mut retry_id = false;
+        let mut identifiers = Vec::new();
+        while at < bytes.len() {
+            let rest = bytes.get(at..).ok_or(Error::TransportParameter)?;
+            let (parameter, used) = parse(wire::TransportParameter::parser(), rest)
+                .or(Err(Error::TransportParameter))?;
+            if used == 0 {
+                return Err(Error::TransportParameter);
+            }
+            let id = parameter.id.value;
+            identifiers.try_reserve(1).or(Err(Error::Capacity))?;
+            identifiers.push(id);
+            if self.settings.role == Role::Server && matches!(id, 0 | 2 | 13 | 16) {
+                return Err(Error::TransportParameter);
+            }
+            if id == 10
+                && let wire::ParameterValue::Number(value) = parameter.value
+            {
+                exponent = u8::try_from(value.value).or(Err(Error::TransportParameter))?;
+            }
+            if id == 0 || id == 15 || id == 16 {
+                let data = match parameter.value {
+                    wire::ParameterValue::Bytes(span) => {
+                        span.of(rest).ok_or(Error::TransportParameter)?
+                    }
+                    _ => return Err(Error::TransportParameter),
+                };
+                let expected = if id == 0 {
+                    self.settings.original_id.bytes()
+                } else if id == 15 {
+                    self.settings.peer_id.bytes()
+                } else {
+                    self.settings
+                        .retry_id
+                        .as_ref()
+                        .ok_or(Error::TransportParameter)?
+                        .bytes()
+                };
+                if data != expected {
+                    return Err(Error::TransportParameter);
+                }
+                source_id |= id == 15;
+                original_id |= id == 0;
+                retry_id |= id == 16;
+            }
+            at = at.checked_add(used).ok_or(Error::TransportParameter)?;
+        }
+        if !source_id
+            || self.settings.role == Role::Client
+                && (!original_id || retry_id != self.settings.retry_id.is_some())
+        {
+            return Err(Error::TransportParameter);
+        }
+        identifiers.sort_unstable();
+        let mut previous = None;
+        let mut unique = true;
+        for id in identifiers {
+            unique &= previous != Some(id);
+            previous = Some(id);
+        }
+        if !unique {
+            return Err(Error::TransportParameter);
+        }
+        Ok(exponent)
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H> {
+    pub(super) fn frames(&mut self, space: Space, bytes: &[u8]) -> Result<bool, Error> {
+        let mut at = 0;
+        let mut eliciting = false;
+        let mut result = Ok(());
+        while at < bytes.len() && result.is_ok() && state::receiving(self.state) {
+            let remaining = bytes.get(at..).ok_or(Error::Encoding)?;
+            match parse(wire::Frame::parser(), remaining) {
+                Ok((frame, used)) if used > 0 => {
+                    eliciting |= !matches!(
+                        frame,
+                        wire::Frame::Padding(_)
+                            | wire::Frame::Ack(_)
+                            | wire::Frame::AckEcn(_)
+                            | wire::Frame::ConnectionClose(_)
+                            | wire::Frame::ApplicationClose(_)
+                    );
+                    result = self.frame(space, frame, remaining);
+                    at = at.checked_add(used).ok_or(Error::Encoding)?;
+                }
+                _ => result = Err(Error::Encoding),
+            }
+        }
+        result?;
+        Ok(eliciting)
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H> {
+    pub(super) fn encode_stream(frame: &Frame<B>, output: &mut [u8]) -> Result<usize, Error> {
+        let (wire, bytes) = match frame {
+            Frame::Stream {
+                stream,
+                offset,
+                bytes,
+                length,
+                fin,
+            } => {
+                let data = wire::Octets {
+                    width: integer(u64::try_from(*length).or(Err(Error::Encoding))?)?.width,
+                    data: span(0, *length)?,
+                };
+                let stream = wire::StreamOffsetLength {
+                    id: integer(*stream)?,
+                    offset: integer(*offset)?,
+                    data,
+                };
+                (
+                    if *fin {
+                        wire::Frame::StreamOffsetLengthFin(stream)
+                    } else {
+                        wire::Frame::StreamOffsetLength(stream)
+                    },
+                    bytes.as_ref(),
+                )
+            }
+            Frame::ResetStream {
+                stream,
+                error,
+                final_size,
+            } => (
+                wire::Frame::ResetStream(wire::ResetStream {
+                    stream: integer(*stream)?,
+                    error_code: integer(*error)?,
+                    final_size: integer(*final_size)?,
+                }),
+                &[][..],
+            ),
+            Frame::StopSending { stream, error } => (
+                wire::Frame::StopSending(wire::StopSending {
+                    stream: integer(*stream)?,
+                    error_code: integer(*error)?,
+                }),
+                &[][..],
+            ),
+            Frame::MaxData { maximum } => (
+                wire::Frame::MaxData(wire::Limit {
+                    value: integer(*maximum)?,
+                }),
+                &[][..],
+            ),
+            Frame::MaxStreamData { stream, maximum } => (
+                wire::Frame::MaxStreamData(wire::StreamLimit {
+                    stream: integer(*stream)?,
+                    value: integer(*maximum)?,
+                }),
+                &[][..],
+            ),
+            Frame::MaxStreams {
+                unidirectional,
+                maximum,
+            } => {
+                let count = wire::StreamCount {
+                    value: integer(*maximum)?,
+                };
+                (
+                    if *unidirectional {
+                        wire::Frame::MaxStreamsUni(count)
+                    } else {
+                        wire::Frame::MaxStreamsBidi(count)
+                    },
+                    &[][..],
+                )
+            }
+            Frame::DataBlocked { maximum } => (
+                wire::Frame::DataBlocked(wire::Limit {
+                    value: integer(*maximum)?,
+                }),
+                &[][..],
+            ),
+            Frame::StreamDataBlocked { stream, maximum } => (
+                wire::Frame::StreamDataBlocked(wire::StreamLimit {
+                    stream: integer(*stream)?,
+                    value: integer(*maximum)?,
+                }),
+                &[][..],
+            ),
+            Frame::StreamsBlocked {
+                unidirectional,
+                maximum,
+            } => {
+                let count = wire::StreamCount {
+                    value: integer(*maximum)?,
+                };
+                (
+                    if *unidirectional {
+                        wire::Frame::StreamsBlockedUni(count)
+                    } else {
+                        wire::Frame::StreamsBlockedBidi(count)
+                    },
+                    &[][..],
+                )
+            }
+            Frame::Close { .. } => return Err(Error::Protocol),
+        };
+        Self::emit_frame(wire, bytes, output)
+    }
+
+    pub(super) fn stream_frame(
+        frame: wire::Frame,
+        bytes: &Piece<B>,
+        start: usize,
+    ) -> Result<Option<Frame<B>>, Error> {
+        let stream = match frame {
+            wire::Frame::Stream(f) | wire::Frame::StreamFin(f) => Some((
+                f.id.value,
+                0,
+                f.data,
+                matches!(frame, wire::Frame::StreamFin(_)),
+            )),
+            wire::Frame::StreamLength(f) | wire::Frame::StreamLengthFin(f) => Some((
+                f.id.value,
+                0,
+                f.data.data,
+                matches!(frame, wire::Frame::StreamLengthFin(_)),
+            )),
+            wire::Frame::StreamOffset(f) | wire::Frame::StreamOffsetFin(f) => Some((
+                f.id.value,
+                f.offset.value,
+                f.data,
+                matches!(frame, wire::Frame::StreamOffsetFin(_)),
+            )),
+            wire::Frame::StreamOffsetLength(f) | wire::Frame::StreamOffsetLengthFin(f) => Some((
+                f.id.value,
+                f.offset.value,
+                f.data.data,
+                matches!(frame, wire::Frame::StreamOffsetLengthFin(_)),
+            )),
+            _ => None,
+        };
+        if let Some((stream, offset, data, fin)) = stream {
+            let skip = bytes
+                .start()
+                .checked_add(start)
+                .and_then(|n| n.checked_add(data.start))
+                .ok_or(Error::Encoding)?;
+            let mut payload = Piece::new(bytes.buffer().clone());
+            for _ in 0..skip {
+                let _ = Source::<u8>::next(&mut payload);
+            }
+            payload.truncate(data.len());
+            return Ok(Some(Frame::Stream {
+                stream,
+                offset,
+                length: data.len(),
+                bytes: payload,
+                fin,
+            }));
+        }
+        Ok(match frame {
+            wire::Frame::ResetStream(f) => Some(Frame::ResetStream {
+                stream: f.stream.value,
+                error: f.error_code.value,
+                final_size: f.final_size.value,
+            }),
+            wire::Frame::StopSending(f) => Some(Frame::StopSending {
+                stream: f.stream.value,
+                error: f.error_code.value,
+            }),
+            wire::Frame::MaxData(f) => Some(Frame::MaxData {
+                maximum: f.value.value,
+            }),
+            wire::Frame::MaxStreamData(f) => Some(Frame::MaxStreamData {
+                stream: f.stream.value,
+                maximum: f.value.value,
+            }),
+            wire::Frame::MaxStreamsBidi(f) | wire::Frame::MaxStreamsUni(f) => {
+                Some(Frame::MaxStreams {
+                    unidirectional: matches!(frame, wire::Frame::MaxStreamsUni(_)),
+                    maximum: f.value.value,
+                })
+            }
+            wire::Frame::DataBlocked(f) => Some(Frame::DataBlocked {
+                maximum: f.value.value,
+            }),
+            wire::Frame::StreamDataBlocked(f) => Some(Frame::StreamDataBlocked {
+                stream: f.stream.value,
+                maximum: f.value.value,
+            }),
+            wire::Frame::StreamsBlockedBidi(f) | wire::Frame::StreamsBlockedUni(f) => {
+                Some(Frame::StreamsBlocked {
+                    unidirectional: matches!(frame, wire::Frame::StreamsBlockedUni(_)),
+                    maximum: f.value.value,
+                })
+            }
+            _ => None,
+        })
+    }
+
+    pub(super) fn pull_stream(&mut self, bytes: &Piece<B>) -> Result<Option<Frame<B>>, Error> {
+        let mut packet_at = 0usize;
+        while packet_at < bytes.len() {
+            let remaining = bytes.as_ref().get(packet_at..).ok_or(Error::Encoding)?;
+            let (space, pn, end) = self.invariant(remaining)?;
+            let first = *remaining.first().ok_or(Error::Encoding)?;
+            let body = pn
+                .checked_add(usize::from(first & 3))
+                .and_then(|n| n.checked_add(1))
+                .ok_or(Error::Encoding)?;
+            let tag = packet_at
+                .checked_add(end)
+                .and_then(|n| n.checked_sub(16))
+                .ok_or(Error::Encoding)?;
+            let mut at = self
+                .stream_cursor
+                .max(packet_at.checked_add(body).ok_or(Error::Encoding)?);
+            if space == Space::Application {
+                while at < tag {
+                    let (frame, used) = parse(
+                        wire::Frame::parser(),
+                        bytes.as_ref().get(at..tag).ok_or(Error::Encoding)?,
+                    )?;
+                    if used == 0 {
+                        return Err(Error::Encoding);
+                    }
+                    self.stream_cursor = at.checked_add(used).ok_or(Error::Encoding)?;
+                    if let Some(frame) = Self::stream_frame(frame, bytes, at)? {
+                        return Ok(Some(frame));
+                    }
+                    at = self.stream_cursor;
+                }
+            }
+            packet_at = packet_at.checked_add(end).ok_or(Error::Encoding)?;
+        }
+        Ok(None)
     }
 }
