@@ -75,7 +75,7 @@ endpoint predicates; the existing scope discussion below excludes them.
 | 4252 5.1 | Rejected authentication returns FAILURE; acceptance returns SUCCESS | `MethodReplyAllowed`, `ServerAuthTraceOk`, `authObligation` |
 | 4252 5.1 | Partial success is true exactly when the attempted method succeeded | `MethodReplyAllowed`, `isFailure` |
 | 4252 5.1 | Fully process and acknowledge failed requests before processing the next | `ServerAuthTraceOk` |
-| 4252 5.1 | Client waits for an earlier reply before a subsequent request; no FAILURE for an aborted method | `ClientAuthTraceOk`, `ServerAuthTraceOk` |
+| 4252 5.1 | Client waits for a reply to a multi-step method before a subsequent request; ordinary requests may be pipelined; no FAILURE for an aborted method | `ClientAuthTraceOk`, `ServerAuthTraceOk` |
 | 4252 5.1 | Send SUCCESS only once; pass subsequent service messages to the service | `AuthStepsOk`, `ServerAuthTraceOk`, `ServerAuthGateOk`, `HandlingOk` |
 | 4252 6 | Disconnect on messages numbered 80 or higher before authentication completes | `ServerAuthGateOk`, `authGateObligation` |
 | 4252 7 | Every implementation supports publickey | `CapabilitiesOk` |
