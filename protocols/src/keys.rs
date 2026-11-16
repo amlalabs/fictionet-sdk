@@ -5,7 +5,7 @@ use core::fmt;
 
 use crate::asn1::{self, Header, Length, Rules, Tag};
 use crate::x509::oid;
-use fictionet_codec::emit::{PutBytes, room};
+use fictionet_codec::emit::room;
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Emit, Fed, Parse};
@@ -180,15 +180,36 @@ macro_rules! message {
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
                 let mut parts = [&[][..]; 10]; let mut count = 0usize;
                 $(
-                    let part = self.$field.of(source).ok_or(Error::Shape)?;
+                    let $field = self.$field.of(source).ok_or(Error::Shape)?;
                     let slot = match parts.get_mut(count) {
                         Some(slot) => slot,
                         None => return Err(Error::Length),
                     };
-                    *slot = part;
+                    *slot = $field;
                     count = count.checked_add(1).ok_or(Error::Length)?;
                 )+
-                Put::new(Kind::$name, $tag, parts, count)
+                let mut length = 0usize;
+                $(
+                    length = length.checked_add($field.len()).ok_or(Error::Length)?;
+                )+
+                let header = Header { tag: $tag, length: Length::Definite(length) }
+                    .emitter(Rules::Der)?;
+                let mut encoded = [0; asn1::HEADER_ROOM];
+                let mut writing = header.clone();
+                let (used, done) = writing.emit(&mut encoded);
+                if !done {
+                    return Err(Error::Length);
+                }
+                let mut parser = Get::new(Kind::$name);
+                parser.validate(encoded.get(..used).ok_or(Error::Length)?)?;
+                $(
+                    parser.validate($field)?;
+                )+
+                parser.end()?;
+                if !parser.done {
+                    return Err(Error::Shape);
+                }
+                Ok(Put { header, parts, count, next: 0, offset: 0 })
             }
         }
     };
@@ -275,6 +296,8 @@ impl Kind {
 
 #[derive(Clone, Copy, Debug)]
 struct Frame {
+    result: Result<(), Error>,
+    out: Option<Result<(Kind, usize), Error>>,
     kind: Kind,
     fields: [Span; 10],
     next: usize,
@@ -291,6 +314,8 @@ struct Frame {
 impl Frame {
     const fn new(kind: Kind, slot: usize) -> Self {
         Self {
+            out: None,
+            result: Ok(()),
             kind,
             fields: [Span::EMPTY; 10],
             next: 0,
@@ -305,56 +330,7 @@ impl Frame {
             curve_len: 0,
         }
     }
-    fn child(&mut self, tag: Tag) -> Result<(Kind, usize), Error> {
-        use Kind::*;
-        let (kind, slot) = match (self.kind, self.next) {
-            (PrivateKeyInfo | EcPrivateKey | RsaPrivateKey, 0) => (Version, 0),
-            (PrivateKeyInfo, 1) => (AlgorithmIdentifier, 1),
-            (PrivateKeyInfo, 2) => (Octets, 2),
-            (PrivateKeyInfo, 3) if tag == Tag::context(0).as_constructed() => (Attributes, 3),
-            (PrivateKeyInfo, 3 | 4) => (ImplicitBits, 4),
-            (EcPrivateKey, 1) => (Octets, 1),
-            (EcPrivateKey, 2) if tag == Tag::context(0).as_constructed() => (Parameters, 2),
-            (EcPrivateKey, 2 | 3) => (PublicKey, 3),
-            (RsaPrivateKey, slot @ 1..=8) => (Integer, slot),
-            (RsaPrivateKey, 9) => (OtherPrimeInfos, 9),
-            (OtherPrimeInfo, slot @ 0..=2) => (Integer, slot),
-            (AlgorithmIdentifier, 0) => (Oid, 0),
-            (AlgorithmIdentifier, 1) => (if self.algorithm == 1 { Null } else { Oid }, 1),
-            (Parameters, 0) => (Oid, 0),
-            (PublicKey, 0) => (Bits, 0),
-            (Attributes, _) => (Attribute, 0),
-            (Attribute, 0) => (Oid, 0),
-            (Attribute, 1) => (AttributeValues, 1),
-            (AttributeValues | Raw, _) => (Raw, 0),
-            (OtherPrimeInfos, _) => (OtherPrimeInfo, 0),
-            _ => return Err(Error::Shape),
-        };
-        if kind.tag().is_some_and(|wanted| wanted != tag) {
-            return Err(Error::Shape);
-        }
-        self.next = slot.checked_add(1).ok_or(Error::Length)?;
-        Ok((kind, slot))
-    }
-    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.length == 0 {
-            self.first = byte;
-        }
-        if self.length == 1 {
-            self.second = byte;
-        }
-        if self.kind == Kind::Integer {
-            self.nonzero |= byte != 0;
-        }
-        if self.kind == Kind::Oid {
-            self.oid = self
-                .oid
-                .and_then(|n| n.checked_mul(256))
-                .and_then(|n| n.checked_add(u128::from(byte)));
-        }
-        self.length = self.length.checked_add(1).ok_or(Error::Length)?;
-        Ok(())
-    }
+
     fn is_oid(&self, expected: &[u8]) -> bool {
         let mut oid = Some(0u128);
         for &byte in expected {
@@ -520,7 +496,11 @@ impl Get {
                 let (kind, slot) = if let Some(parent) =
                     depth.checked_sub(1).and_then(|n| self.frames.get_mut(n))
                 {
-                    parent.child(header.tag)?
+                    parent.step(
+                        Time(0),
+                        &mut fictionet_core::FromIter(core::iter::once(header.tag)),
+                    );
+                    parent.next().ok_or(Error::Shape)??
                 } else {
                     if self.root.tag().is_some_and(|t| t != header.tag) {
                         return Err(Error::Shape);
@@ -535,7 +515,11 @@ impl Get {
                     .frames
                     .get_mut(self.depth.checked_sub(1).ok_or(Error::Shape)?)
                     .ok_or(Error::Shape)?;
-                frame.advance_byte(byte.ok_or(Error::Shape)?)?;
+                frame.step(
+                    Time(0),
+                    &mut fictionet_core::Piece::new([byte.ok_or(Error::Shape)?]),
+                );
+                frame.result?;
             }
             asn1::Event::End { span, depth, .. } => {
                 let frame = self.close(span, depth)?;
@@ -549,33 +533,37 @@ impl Get {
             Fed::More(event)
         })
     }
+    fn take_event(&mut self) -> Option<Result<Fed<asn1::Event>, Error>> {
+        if self.out.is_none() && !self.done {
+            if let Some(event) = self.der.next() {
+                let out = match event {
+                    Ok(event) => self.event(event, None),
+                    Err(error) => Err(error.into()),
+                };
+                if out.is_err() {
+                    self.done = true;
+                }
+                self.out = Some(out);
+            }
+        }
+        self.out.take()
+    }
+
     fn validate(&mut self, input: &[u8]) -> Result<(), Error> {
         let mut piece = Piece::new(input);
+        let mut stopped = false;
         let mut result = Ok(());
-        let mut running = true;
-        let mut driving = true;
-        let mut progress = false;
-        let mut output = false;
-        while running && result.is_ok() {
-            if driving {
-                if self.done {
-                    result = if piece.is_empty() { Ok(()) } else { Err(Error::Shape) };
-                    running = false;
-                } else {
-                    progress = self.step(Time(0), &mut piece).is_some();
-                    output = false;
-                    driving = false;
+        while !stopped && result.is_ok() {
+            if self.done {
+                if !piece.is_empty() {
+                    result = Err(Error::Shape);
                 }
+                stopped = true;
             } else {
-                match self.next() {
-                    Some(out) => {
-                        output = true;
-                        result = out.map(|_| ());
-                    }
-                    None => {
-                        running = progress || output;
-                        driving = true;
-                    }
+                let progress = self.step(Time(0), &mut piece).is_some();
+                match self.take_event() {
+                    Some(out) => result = out.map(|_| ()),
+                    None => stopped = !progress,
                 }
             }
         }
@@ -586,15 +574,20 @@ impl fictionet_codec::parse::Bytewise for Get {
     fn full(&self) -> bool {
         self.done || self.out.is_some() || self.der.full()
     }
+
     fn byte(&mut self, byte: u8) {
-        if self.full() { return; }
+        if self.full() {
+            return;
+        }
         self.der.byte(byte);
         if let Some(event) = self.der.next() {
             let out = match event {
                 Ok(event) => self.event(event, Some(byte)),
                 Err(error) => Err(error.into()),
             };
-            if out.is_err() { self.done = true; }
+            if out.is_err() {
+                self.done = true;
+            }
             self.out = Some(out);
         }
     }
@@ -607,17 +600,7 @@ impl SM<u8> for Get {
 }
 impl Source<Result<Fed<Event>, Error>> for Get {
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
-        if self.out.is_none() && !self.done {
-            if let Some(event) = self.der.next() {
-                let out = match event {
-                    Ok(event) => self.event(event, None),
-                    Err(error) => Err(error.into()),
-                };
-                if out.is_err() { self.done = true; }
-                self.out = Some(out);
-            }
-        }
-        let out = match self.out.take()? {
+        let out = match self.take_event()? {
             Ok(out) => out,
             Err(error) => return Some(Err(error)),
         };
@@ -754,59 +737,23 @@ impl fmt::Debug for Put<'_> {
     }
 }
 
-impl<'a> Put<'a> {
-    fn new(kind: Kind, tag: Tag, parts: [&'a [u8]; 10], count: usize) -> Result<Self, Error> {
-        if count > parts.len() {
-            return Err(Error::Length);
-        }
-        let mut length = Some(0usize);
-        let mut index = 0usize;
-        for part in parts {
-            if index < count {
-                length = match length {
-                    Some(length) => length.checked_add(part.len()),
-                    None => None,
-                };
-            }
-            index = index.saturating_add(1);
-        }
-        let length = length.ok_or(Error::Length)?;
-        let header = Header {
-            tag,
-            length: Length::Definite(length),
-        }
-        .emitter(Rules::Der)?;
-        let mut encoded = [0; asn1::HEADER_ROOM];
-        let mut h = header.clone();
-        let (used, done) = h.emit(&mut encoded);
-        if !done {
-            return Err(Error::Length);
-        }
-        let mut parser = Get::new(kind);
-        parser.validate(encoded.get(..used).ok_or(Error::Length)?)?;
-        let mut result = Ok(());
-        let mut index = 0usize;
-        for part in parts {
-            if index >= count || result.is_err() {
-                break;
-            }
-            result = parser.validate(part);
-            index = index.saturating_add(1);
-        }
-        result?;
-        parser.end()?;
-        if !parser.done {
-            return Err(Error::Shape);
-        }
-        Ok(Self {
-            header,
-            parts,
-            count,
-            next: 0,
-            offset: 0,
-        })
-    }
+#[inline]
+fn copy_part(
+    parts: [&[u8]; 10],
+    next: usize,
+    offset: usize,
+    out: &mut [u8],
+) -> Option<(usize, bool)> {
+    let part = parts.get(next).copied()?;
+    let part = rest(part, offset);
+    let count = part.len().min(out.len());
+    let complete = count == part.len();
+    let from = part.get(..count)?;
+    let to = out.get_mut(..count)?;
+    to.copy_from_slice(from);
+    Some((count, complete))
 }
+
 impl Emit for Put<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let (mut used, done) = self.header.emit(out);
@@ -816,10 +763,8 @@ impl Emit for Put<'_> {
         let mut stopped = false;
         let mut exhausted = false;
         while self.next < self.count && !stopped {
-            match self.parts.get(self.next) {
-                Some(part) => {
-                    let (written, done) =
-                        PutBytes::new(rest(part, self.offset)).emit(room(out, used));
+            match copy_part(self.parts, self.next, self.offset, room(out, used)) {
+                Some((written, done)) => {
                     used = used.saturating_add(written);
                     self.offset = self.offset.saturating_add(written);
                     if done {
@@ -836,6 +781,84 @@ impl Emit for Put<'_> {
             }
         }
         (used, exhausted || self.next >= self.count)
+    }
+}
+
+impl SM<u8> for Frame {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        while self.result.is_ok() {
+            let Some(byte) = inputs.next() else {
+                break;
+            };
+            self.result = (|| {
+                if self.length == 0 {
+                    self.first = byte;
+                }
+                if self.length == 1 {
+                    self.second = byte;
+                }
+                if self.kind == Kind::Integer {
+                    self.nonzero |= byte != 0;
+                }
+                if self.kind == Kind::Oid {
+                    self.oid = self
+                        .oid
+                        .and_then(|n| n.checked_mul(256))
+                        .and_then(|n| n.checked_add(u128::from(byte)));
+                }
+                self.length = self.length.checked_add(1).ok_or(Error::Length)?;
+                Ok(())
+            })();
+            did = true;
+        }
+        if did { Some(now) } else { None }
+    }
+}
+
+impl SM<Tag> for Frame {
+    fn step<I: Source<Tag>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.out.is_some() {
+            return None;
+        }
+        let tag = inputs.next()?;
+        self.out = Some((|| {
+            use Kind::*;
+            let (kind, slot) = match (self.kind, self.next) {
+                (PrivateKeyInfo | EcPrivateKey | RsaPrivateKey, 0) => (Version, 0),
+                (PrivateKeyInfo, 1) => (AlgorithmIdentifier, 1),
+                (PrivateKeyInfo, 2) => (Octets, 2),
+                (PrivateKeyInfo, 3) if tag == Tag::context(0).as_constructed() => (Attributes, 3),
+                (PrivateKeyInfo, 3 | 4) => (ImplicitBits, 4),
+                (EcPrivateKey, 1) => (Octets, 1),
+                (EcPrivateKey, 2) if tag == Tag::context(0).as_constructed() => (Parameters, 2),
+                (EcPrivateKey, 2 | 3) => (PublicKey, 3),
+                (RsaPrivateKey, slot @ 1..=8) => (Integer, slot),
+                (RsaPrivateKey, 9) => (OtherPrimeInfos, 9),
+                (OtherPrimeInfo, slot @ 0..=2) => (Integer, slot),
+                (AlgorithmIdentifier, 0) => (Oid, 0),
+                (AlgorithmIdentifier, 1) => (if self.algorithm == 1 { Null } else { Oid }, 1),
+                (Parameters, 0) => (Oid, 0),
+                (PublicKey, 0) => (Bits, 0),
+                (Attributes, _) => (Attribute, 0),
+                (Attribute, 0) => (Oid, 0),
+                (Attribute, 1) => (AttributeValues, 1),
+                (AttributeValues | Raw, _) => (Raw, 0),
+                (OtherPrimeInfos, _) => (OtherPrimeInfo, 0),
+                _ => return Err(Error::Shape),
+            };
+            if kind.tag().is_some_and(|wanted| wanted != tag) {
+                return Err(Error::Shape);
+            }
+            self.next = slot.checked_add(1).ok_or(Error::Length)?;
+            Ok((kind, slot))
+        })());
+        Some(now)
+    }
+}
+impl Source<Result<(Kind, usize), Error>> for Frame {
+    fn next(&mut self) -> Option<Result<(Kind, usize), Error>> {
+        self.out.take()
     }
 }
 

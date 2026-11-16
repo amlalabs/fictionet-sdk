@@ -10,7 +10,9 @@ pub use fictionet_core::{Piece, SM, Source, Time};
 
 use crate::emit::{Emit, PutArray, PutBytes, PutUint};
 use crate::error::Flaw;
-use crate::parse::{Bytewise, Endian, Fed, Parse, ReadArray, Seq, Span, Uint, UintError, pull, rest};
+use crate::parse::{
+    Bytewise, Endian, Fed, Parse, ReadArray, Seq, Span, Uint, UintError, pull, rest,
+};
 
 impl From<UintError> for Flaw {
     fn from(found: UintError) -> Flaw {
@@ -1187,9 +1189,9 @@ macro_rules! layout {
             impl $crate::layout::Source<Result<Fed<$name>, $error>> for Parser {
                 fn next(&mut self) -> Option<Result<Fed<$name>, $error>> {
                     if self.out.is_none() {
-                        if let Err(failure) = self.settle(false) {
+                        if let Err(error) = self.settle(false) {
                             self.at = DONE;
-                            self.out = Some(Err(failure));
+                            self.out = Some(Err(error));
                         }
                     }
                     self.out.take()
@@ -1807,9 +1809,9 @@ macro_rules! layout {
                     $( if self.at == At::$flagged as usize { count = self.parts.$flagged.run(bytes); } )?
                     $( if self.at == At::$other as usize { count = self.parts.$other.run(bytes); } )?
                     if count != 0 {
-                        if let Err(failure) = self.settle(false) {
+                        if let Err(error) = self.settle(false) {
                             self.at = DONE;
-                            self.out = Some(Err(failure));
+                            self.out = Some(Err(error));
                         }
                     }
                     count
