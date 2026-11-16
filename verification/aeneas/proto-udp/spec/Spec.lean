@@ -32,12 +32,13 @@ Left out, with the reason for each:
 * IPv6 jumbograms (RFC 2675: UDP Length zero with a Jumbo Payload
   option). RFC 2675 is not one of the RFCs this spec covers; under
   RFC 768 a Length below eight is invalid, and that is what is stated.
-* The detailed requirements of IPv6 zero-checksum mode (RFC 6936).
-  RFC 8200 section 8.1 allows the mode for tunnel ports and defers its
-  rules to RFC 6936, which is outside the RFCs covered here. The spec
-  takes the set of ports with the mode enabled as configuration and
-  states only what RFC 8200 itself says: outside the mode, zero
-  checksums are mandatory to compute on send and to discard on receive.
+* IPv6 zero-checksum mode (RFC 8200 8.1, last bullet). It exists only
+  for "protocols that use UDP as a tunnel encapsulation", and "Any node
+  implementing zero-checksum mode must follow the requirements specified
+  in ... [RFC6936]". A stock UDP stack carries no tunnel encapsulation,
+  so the mode is not part of this scope at all. Without it, RFC 8200 8.1
+  applies with no exception: an IPv6 sender always computes the checksum,
+  and an IPv6 receiver always discards a zero checksum.
 * ICMP Port Unreachable on a datagram to a closed port (RFC 1122
   4.1.3.1, a SHOULD) and the passing of ICMP errors and IP options to
   the application (RFC 1122 4.1.3.2, 4.1.3.3). These are behavior of
@@ -233,10 +234,6 @@ structure RecvCtx where
   /-- The IP source address is invalid for UDP, e.g. broadcast or
   multicast (RFC 1122 4.1.3.6). Decided by the IP address rules. -/
   sourceInvalid : Bool
-  /-- Ports on which IPv6 zero-checksum mode is enabled for receiving
-  (RFC 8200 8.1, the tunnel exception, governed by RFC 6936). Off for
-  every port by default. Ignored over IPv4. -/
-  zeroChecksumPorts : Nat → Bool
   /-- The application asked that datagrams without a checksum be
   discarded: "An application MAY optionally be able to control whether
   UDP datagrams without checksums should be discarded or passed to the
@@ -261,9 +258,8 @@ inductive RecvError where
   /-- Checksum non-zero and wrong: "UDP MUST silently discard the
   datagram" (RFC 1122 4.1.3.4). -/
   | checksumMismatch
-  /-- Zero checksum over IPv6 outside zero-checksum mode: "IPv6
-  receivers must discard UDP packets containing a zero checksum"
-  (RFC 8200 8.1). -/
+  /-- Zero checksum over IPv6: "IPv6 receivers must discard UDP packets
+  containing a zero checksum" (RFC 8200 8.1). -/
   | zeroChecksumIPv6
   /-- Zero checksum where it is permitted, discarded because the
   application asked for it (`RecvCtx.refuseNoChecksum`): "An
@@ -271,10 +267,6 @@ inductive RecvError where
   without checksums should be discarded or passed to the application"
   (RFC 1122 4.1.3.4). -/
   | noChecksumRefused
-  /-- IP delivered octets past Length. RFC 768 defines the datagram by
-  its Length and states no rule for further octets, so a receiver may
-  either ignore them (accept) or discard the input. -/
-  | trailingOctets
   /-- Invalid IP source address: the datagram "must be discarded by UDP
   or by the IP layer" (RFC 1122 4.1.3.6). -/
   | invalidSource
@@ -292,10 +284,12 @@ size and at most the octets IP delivered (RFC 768). -/
 def LengthOk (b : Bytes) (h : Header) : Prop :=
   headerLen ≤ h.length ∧ h.length ≤ b.length
 
-/-- Zero checksums are permitted: always over IPv4 (RFC 768), and over
-IPv6 only on a port in zero-checksum mode (RFC 8200 8.1). -/
-def ZeroChecksumPermitted (ctx : RecvCtx) (h : Header) : Prop :=
-  ctx.addrs.isV6 = false ∨ ctx.zeroChecksumPorts h.dstPort = true
+/-- Zero checksums are permitted over IPv4 only (RFC 768: "An all zero
+transmitted checksum value means that the transmitter generated no
+checksum"), never over IPv6 (RFC 8200 8.1: "IPv6 receivers must discard
+UDP packets containing a zero checksum"). -/
+def ZeroChecksumPermitted (ctx : RecvCtx) : Prop :=
+  ctx.addrs.isV6 = false
 
 /-- A non-zero Checksum field is correct: it is the value a sender
 would place for this datagram and these addresses. Equivalently (RFC
@@ -320,22 +314,24 @@ def RejectAllowed (ctx : RecvCtx) (b : Bytes) : RecvError → Prop
         ¬ ChecksumMatches ctx b h
   | .zeroChecksumIPv6 =>
       ∃ h, parseHeader b = some h ∧ h.checksum = noChecksum ∧
-        ctx.addrs.isV6 = true ∧ ctx.zeroChecksumPorts h.dstPort = false
+        ctx.addrs.isV6 = true
   | .noChecksumRefused =>
-      ∃ h, parseHeader b = some h ∧ h.checksum = noChecksum ∧ ZeroChecksumPermitted ctx h ∧
+      ∃ h, parseHeader b = some h ∧ h.checksum = noChecksum ∧ ZeroChecksumPermitted ctx ∧
         ctx.refuseNoChecksum = true
-  | .trailingOctets => ∃ h, parseHeader b = some h ∧ LengthOk b h ∧ h.length < b.length
   | .invalidSource => ctx.sourceInvalid = true
 
 /-- Accepting `b` as `d` is allowed exactly when the header is present,
 Length is consistent, the source is valid, the checksum is either
 present and correct or absent where absence is permitted and the
 application has not asked to discard such datagrams, and `d` is the
-datagram's meaning. -/
+datagram's meaning. Octets IP delivered past Length are not part of the
+datagram ("Length is the length in octets of this user datagram
+including this header and the data", RFC 768): they are ignored, and no
+rule allows discarding a datagram because of them. -/
 def AcceptAllowed (ctx : RecvCtx) (b : Bytes) (d : Delivered) : Prop :=
   ∃ h, parseHeader b = some h ∧ LengthOk b h ∧ ctx.sourceInvalid = false ∧
     ((h.checksum ≠ noChecksum ∧ ChecksumMatches ctx b h ∧ d.checksummed = true) ∨
-     (h.checksum = noChecksum ∧ ZeroChecksumPermitted ctx h ∧ ctx.refuseNoChecksum = false ∧
+     (h.checksum = noChecksum ∧ ZeroChecksumPermitted ctx ∧ ctx.refuseNoChecksum = false ∧
        d.checksummed = false)) ∧
     d.srcPort = replyPort h.srcPort ∧ d.dstPort = h.dstPort ∧ d.data = datagramData b h ∧
     d.addrs = ctx.addrs
@@ -376,17 +372,13 @@ structure SendCtx where
   "whenever originating a UDP packet, an IPv6 node must compute a UDP
   checksum" (RFC 8200 8.1). -/
   checksumOff : Bool
-  /-- IPv6 zero-checksum mode is enabled for sending on this datagram's
-  port (RFC 8200 8.1 tunnel exception, RFC 6936). Default `false`.
-  Ignored over IPv4. -/
-  zeroChecksumMode : Bool
 
-/-- The sender may place zero in the Checksum field: over IPv4 only when
-the application turned checksums off (RFC 1122 4.1.3.4, RFC 768), over
-IPv6 only in zero-checksum mode (RFC 8200 8.1). -/
+/-- The sender may place zero in the Checksum field only over IPv4 and
+only when the application turned checksums off (RFC 1122 4.1.3.4,
+RFC 768). Never over IPv6: "whenever originating a UDP packet, an IPv6
+node must compute a UDP checksum" (RFC 8200 8.1). -/
 def MayOmitChecksum (ctx : SendCtx) : Prop :=
-  (ctx.addrs.isV6 = false ∧ ctx.checksumOff = true) ∨
-  (ctx.addrs.isV6 = true ∧ ctx.zeroChecksumMode = true)
+  ctx.addrs.isV6 = false ∧ ctx.checksumOff = true
 
 /-- The header and data with a given Checksum field value. -/
 def layout (d : Datagram) (checksum : Nat) : Bytes :=
@@ -421,18 +413,15 @@ theorem receive_total (ctx : RecvCtx) (b : Bytes) : ∃ o, Receive ctx b o := by
       · exact ⟨.reject .lengthExceedsPayload true, h, hp, hmax⟩
       have hl : LengthOk b h := ⟨by omega, by omega⟩
       by_cases hz : h.checksum = noChecksum
-      · by_cases hperm : ZeroChecksumPermitted ctx h
+      · by_cases hperm : ZeroChecksumPermitted ctx
         · cases hr : ctx.refuseNoChecksum
           · exact ⟨.accept (Delivered.mk (replyPort h.srcPort) h.dstPort (datagramData b h) ctx.addrs false),
               h, hp, hl, hs, Or.inr ⟨hz, hperm, hr, rfl⟩, rfl, rfl, rfl, rfl⟩
           · exact ⟨.reject .noChecksumRefused true, h, hp, hz, hperm, hr⟩
-        · refine ⟨.reject .zeroChecksumIPv6 true, h, hp, hz, ?_, ?_⟩
-          · cases h6 : ctx.addrs.isV6
-            · exact absurd (Or.inl h6) hperm
-            · rfl
-          · cases hzp : ctx.zeroChecksumPorts h.dstPort
-            · rfl
-            · exact absurd (Or.inr hzp) hperm
+        · refine ⟨.reject .zeroChecksumIPv6 true, h, hp, hz, ?_⟩
+          cases h6 : ctx.addrs.isV6
+          · exact absurd h6 hperm
+          · rfl
       · by_cases hm : ChecksumMatches ctx b h
         · exact ⟨.accept (Delivered.mk (replyPort h.srcPort) h.dstPort (datagramData b h) ctx.addrs true),
             h, hp, hl, hs, Or.inl ⟨hz, hm, rfl⟩, rfl, rfl, rfl, rfl⟩
@@ -456,15 +445,15 @@ Sum: C000+0201 = C201; +C633 = 18834 -> 8835; +6402 = EC37;
 private def exSrc : Bytes := [192, 0, 2, 1]
 private def exDst : Bytes := [198, 51, 100, 2]
 private def exAddrs : IpAddrs := .v4 exSrc exDst rfl rfl
-/-- The receiver's context for the example: valid source, no
-zero-checksum ports, and the given `refuseNoChecksum` setting. -/
+/-- The receiver's context for the example: valid source and the given
+`refuseNoChecksum` setting. -/
 private def exRecvCtx (refuse : Bool) : RecvCtx :=
-  RecvCtx.mk exAddrs false (fun _ => false) refuse
+  RecvCtx.mk exAddrs false refuse
 private def exDatagram : Datagram := { srcPort := 1234, dstPort := 53, data := [97, 98, 99] }
 
 example : computedChecksum exAddrs (layout exDatagram 0) = 0x4A37 := by decide
 
-example : Encodes { addrs := exAddrs, checksumOff := false, zeroChecksumMode := false }
+example : Encodes { addrs := exAddrs, checksumOff := false }
     exDatagram (layout exDatagram 0x4A37) :=
   ⟨by decide, by decide, by decide, 0x4A37, rfl, Or.inl (by decide)⟩
 
@@ -487,7 +476,7 @@ example : Receive (exRecvCtx false)
     (layout exDatagram 0)
     (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exAddrs false)) :=
   ⟨⟨1234, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
-    Or.inr ⟨rfl, Or.inl rfl, rfl, rfl⟩, rfl, rfl, by decide, rfl⟩
+    Or.inr ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, by decide, rfl⟩
 
 example : ¬ Receive (exRecvCtx false)
     (layout exDatagram 0) (.reject .noChecksumRefused false) := by
@@ -496,14 +485,14 @@ example : ¬ Receive (exRecvCtx false)
 
 example : Receive (exRecvCtx true)
     (layout exDatagram 0) (.reject .noChecksumRefused false) :=
-  ⟨⟨1234, 53, 11, 0⟩, by decide, rfl, Or.inl rfl, rfl⟩
+  ⟨⟨1234, 53, 11, 0⟩, by decide, rfl, rfl, rfl⟩
 
 /-- A zero Source Port is delivered as no reply port, never as port 0. -/
 example : Receive (exRecvCtx false)
     (layout { exDatagram with srcPort := 0 } 0)
     (.accept (Delivered.mk none 53 [97, 98, 99] exAddrs false)) :=
   ⟨⟨0, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
-    Or.inr ⟨rfl, Or.inl rfl, rfl, rfl⟩, by decide, rfl, by decide, rfl⟩
+    Or.inr ⟨rfl, rfl, rfl, rfl⟩, by decide, rfl, by decide, rfl⟩
 
 example : ¬ Receive (exRecvCtx false)
     (layout { exDatagram with srcPort := 0 } 0)
@@ -514,5 +503,42 @@ example : ¬ Receive (exRecvCtx false)
   rw [e] at hp
   cases hp
   simp [replyPort] at hs
+
+/-- Octets after Length are ignored: the example datagram followed by
+two extra octets is accepted with the same data, and no rejection
+reason applies to it. -/
+example : Receive (exRecvCtx false)
+    (layout exDatagram 0x4A37 ++ [1, 2])
+    (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exAddrs true)) :=
+  ⟨⟨1234, 53, 11, 0x4A37⟩, by decide, ⟨by decide, by decide⟩, rfl,
+    Or.inl ⟨by decide, by decide, rfl⟩, rfl, rfl, by decide, rfl⟩
+
+example (e : RecvError) : ¬ RejectAllowed (exRecvCtx false) (layout exDatagram 0x4A37 ++ [1, 2]) e := by
+  have hp : parseHeader (layout exDatagram 0x4A37 ++ [1, 2]) = some ⟨1234, 53, 11, 0x4A37⟩ := by
+    decide
+  cases e
+  · simp [RejectAllowed, hp]
+  · simp [RejectAllowed, hp, headerLen]
+  · simp [RejectAllowed, hp]; decide
+  · rintro ⟨h, hh, _, _, hm⟩
+    rw [hp] at hh; cases hh; exact hm (by decide)
+  · rintro ⟨_, _, _, h6⟩; cases h6
+  · rintro ⟨_, _, _, _, hr⟩; cases hr
+  · intro h; cases h
+
+private def exAddrs6 : IpAddrs :=
+  .v6 (List.replicate 15 0 ++ [1]) (List.replicate 15 0 ++ [2]) rfl rfl
+
+/-- Over IPv6 a zero checksum is never accepted, and a sender never
+omits the checksum, whatever the application asked. -/
+example (d : Delivered) (refuse : Bool) :
+    ¬ Receive (RecvCtx.mk exAddrs6 false refuse) (layout exDatagram 0) (.accept d) := by
+  rintro ⟨h, hp, _, _, (⟨hz, _⟩ | ⟨_, h6, _⟩), _⟩
+  · have e : parseHeader (layout exDatagram 0) = some ⟨1234, 53, 11, 0⟩ := by decide
+    rw [e] at hp; cases hp; exact hz rfl
+  · cases h6
+
+example (off : Bool) : ¬ MayOmitChecksum { addrs := exAddrs6, checksumOff := off } := by
+  rintro ⟨h6, _⟩; cases h6
 
 end Udp
