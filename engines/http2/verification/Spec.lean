@@ -2,60 +2,94 @@ import Std.Tactic
 
 namespace Http2Spec
 
-/- RFC 9113 sections 4.3 and 6.5. This specification starts after frame
-   decoding and field compression, as does Http2. It covers SETTINGS and
-   their acknowledgment (6.5), PING (6.7) and GOAWAY (6.8).
-   HEADERS denotes a complete, validated field block; the decoder says only
-   whether it is an informational (1xx) head and its status (8.1).
-   It assembles field blocks from CONTINUATION frames (4.3, 6.10).
-   PRIORITY frames are deprecated (5.3.2): they may be sent and received on
-   a stream in any state and change no stream (6.3); their content is ignored.
-   The connection preface's SETTINGS frames are specified (3.4): Start sends
-   ours first, and a first received frame other than SETTINGS is a
-   connection PROTOCOL_ERROR. Receive credit is owed back to the peer as
-   content is consumed (5.2.2, 6.9.1), and the liveness theorems assume
-   only weak fairness of concrete inputs.
-   Our outstanding PINGs and unacknowledged SETTINGS are bounded (10.5).
-   Left out here, with the reason:
-   - frame syntax, frame and padding lengths, and field decoding: the frame
-     decoder and HPACK enforce them (4.1, 4.2, 4.3.1, 6.1, 6.2, 6.6); the
-     Event.settings emitted on a SETTINGS ACK hands them our acknowledged
-     MAX_FRAME_SIZE and HEADER_TABLE_SIZE. The errors they find that the
-     RFC makes connection errors (a field-block frame, SETTINGS, stream 0,
-     RST_STREAM and WINDOW_UPDATE lengths, padding as long as the payload:
-     4.2, 6.1, 6.4, 6.9) arrive as Input.connectionError. The size errors
-     4.2 lets be stream errors, whose RST_STREAM and connection-window
-     debit live in this specification, arrive as Input.sizeError: DATA
-     over our MAX_FRAME_SIZE and PRIORITY of a length other than 5 (6.3);
-   - the client's 24-octet magic string: it is octets, not a frame (3.4);
-   - TLS and connection establishment (3.2, 3.3, 9.2): below this layer;
-   - SETTINGS_TIMEOUT: an optional ("MAY") error (6.5.3);
-   - field and pseudo-header semantics (8.2, 8.3): they are properties of
-     one field block, so the decoder classifies a block as valid,
-     informational or malformed (8.1.1). content-length is not one of them:
-     whether it matches depends on the DATA frames that follow, so the
-     decoder reports the declared value (Fields.sized) and this
-     specification checks it against the content received (8.1.1, Length);
-   - content-length of messages we send: our HTTP layer writes the field
-     (8.1.1 binds what is received; this layer does not see field values);
-   - sending extension frames, and the CONNECT method (5.5, 8.5): not used
-     by a stock client or server of this engine. Receiving a frame of an
-     unknown type is specified (Message.unknown): it is discarded, except
-     inside a field block, where it is a connection PROTOCOL_ERROR (5.5);
-   - signals other than a SETTINGS acknowledgment that the peer has seen a
-     stream close (PING, newer streams; 5.1 "Other things that might be
-     used"): the RFC permits them and does not require them; this
-     specification uses the signal 5.1 gives as its example;
-   - a guarantee that the peer answers a request or returns credit: RFC
-     9113 gives none, so liveness covers only what this endpoint owes
-     (delivering buffered content, giving back consumed credit).
-   DATA carries content length and total padding length, including its length
-   octet. No HTTP/2 frame acknowledges individual bytes (sections 5.2 and 6.9).
-   Refused is the engine's pending refusal bookkeeping, not an eighth RFC state.
-   Outputs describe observable obligations, independently of polling order.
-   Where the RFC lets a receiver choose (5.1 closed streams, 5.1.2 refusal
-   code, 5.4.1 escalation), Step is a relation over every permitted choice
-   (Choice); our own sends involve no such choice. -/
+/-! # HTTP/2 endpoint engine from RFC 9113
+
+## INTERFACE
+
+The public engine is `Interface.State`, `Interface.Input`,
+`Interface.advance` and `Interface.Step` at the end of this file.
+Inputs are decoded protocol `Http2.Frame` values with the HPACK-decoded
+`Hpack.Field` list at the end of each field block; application header
+sections, DATA, push requests, resets, PING, SETTINGS and window grants;
+transport loss and CONNECT TCP results; and a tick advancing milliseconds.
+Outputs are FIFO wire obligations, application events and completed
+field-block reports. Drains remove one queued output. Wire obligations use normalized
+internal labels and are encoded as the corresponding protocol frame while
+retaining the original content and fields. Complete outbound field blocks
+are atomic: an encoder may fragment them into HEADERS/PUSH_PROMISE followed
+by CONTINUATION, but cannot interleave another frame.
+
+Below the engine are a reliable ordered TCP transport, the HTTP/2 frame
+codec, and one HPACK encoder and decoder context per connection. The codec
+reports actual framing errors with their required scope. HPACK must decode
+every received block, even on discarded streams; compression failures and
+missing mandatory table-size updates terminate the connection. Ordered
+SETTINGS hooks update both contexts. Above the engine, the HTTP/URI layer
+provides routing and certificate/proxy authority information, retains the
+octets referenced by content positions, and handles HTTP semantics outside
+this transport mapping. A proxy supporting CONNECT supplies the outbound TCP
+connection and relays the tunnel data, FIN and RST indications.
+
+The earlier `Http2Spec.Step` is an internal normalized transition kernel.
+Its classified labels are not public inputs; the typed boundary derives
+them from actual decoded fields and stored request/response state.
+
+## Scope and layer contracts
+
+This endpoint covers sections 3.4, 4.3, 4.3.1, 5, 6, 7 and the stateful
+HTTP mapping in section 8, including CONNECT and server push. RFC MUSTs are
+guards or fixed results. SHOULDs are required at this boundary or are
+explicit driver obligations. RFC MAYs are receiver choices or enabled
+optional inputs; they are never evidence supplied by a caller that a rule
+does not apply. Flow-control/window algorithms, application scheduling and
+resource budgets are endpoint configuration choices. Neither peer progress
+nor application consumption is assumed without the stated fairness premise.
+
+Single-frame syntax, reserved bits, flags, padding bytes and frame lengths
+belong to `protocols/http2/verification/spec/Spec.lean`; HPACK bytes and
+table updates belong to `protocols/hpack/verification/spec/Spec.lean`.
+The engine specifies contiguity, state-dependent rejection, window
+accounting, ordered settings application and acknowledgment, compression
+context update hooks, message sequencing and content-length across DATA.
+The boundary types temporarily mirror the protocol types pending imports.
+`Message`, `Fields` and the classified `Setting` are internal transition
+labels; `Interface.Frame`, `Interface.Priority`, `Interface.Setting` and
+`Interface.Field` correspond to the protocol types of those names.
+
+The client magic string and HTTP/2 selection (sections 3.1 through 3.3) are
+transport/codec responsibilities: the magic precedes the client's SETTINGS,
+and invalid magic reports PROTOCOL_ERROR. TLS version, SNI, ciphers,
+renegotiation and post-handshake authentication requirements (section 9.2)
+are transport obligations; prohibited TLS events report connection
+PROTOCOL_ERROR. Origin authentication and connection pooling/reuse
+(sections 9.1 and 9.1.1) require DNS, TLS and knowledge of other connections
+and therefore belong to the connection manager. It must check authority
+before reuse and avoid duplicate host/port/configuration connections except
+for the replacements and distinct identities section 9.1 permits.
+This single-connection endpoint cannot decide those cross-connection facts.
+
+URI grammar and authority normalization, safe/cacheable method knowledge,
+HTTP cache storage, proxy translation and tenant authorization are HTTP
+layer obligations (sections 8.2, 8.3.1, 8.4, 9.1.1 and 10). They are not
+excluded endpoint behaviors: the typed boundary checks the decoded field
+rules it can determine, passes the fields and rejects invalid push origins;
+the integrator must additionally apply HTTP semantics to those actual
+fields. New extension semantics require prior negotiation under section 5.5;
+this base-RFC endpoint discards unsupported frame types except inside a field
+block or on an established CONNECT tunnel. Opaque extension frames may be
+sent without changing base-RFC state; a negotiated extension that changes
+existing elements needs its additional specification. CONNECT is in scope.
+
+Queues must be serviced promptly, independently of application reads
+(section 5.2.2). PING and SETTINGS replies are enqueued in the same atomic
+receive step and ahead of newly requested sends. A driver must prioritize
+PING replies before admitting further ordinary traffic, preserving already
+committed transport order and any active field block. SETTINGS ACK is
+committed immediately after processing its entries.
+Time is monotonic milliseconds. The RTT estimate is supplied by transport
+measurement and the configurable SETTINGS processing allowance is additional
+to RTT, rather than treating an unmeasured timeout as proof of peer failure.
+-/
 
 /- RFC 9113 section 5.1, Figure 2, and section 7 (REFUSED_STREAM). -/
 inductive State where
@@ -77,7 +111,9 @@ inductive Role where
    unknown wire error codes retain their value and have no special behavior. -/
 inductive ErrorCode where
   | noError | protocolError | flowControlError | streamClosed | frameSizeError
-  | refusedStream | cancel | other (code : Nat)
+  | refusedStream | cancel | internalError | settingsTimeout | compressionError
+  | connectError | enhanceYourCalm | inadequateSecurity | http11Required
+  | unknown (code : Nat)
   deriving DecidableEq, Repr
 
 /- RFC 9113 section 6.5.2. One SETTINGS entry with its value as sent.
@@ -115,6 +151,9 @@ structure Settings where
    defined as having no content, is done: no length check applies. -/
 inductive Fields where
   | more | done | informational (status : Nat) | malformed | sized (length : Nat)
+  | request (head connect : Bool) (length : Option Nat)
+  | response (status : Nat) (length : Option Nat)
+  | trailers (hasPseudoHeader : Bool)
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 5.3.2, 6.1 through 6.4, 6.6, 6.9 and 6.10. headers and
@@ -145,8 +184,8 @@ inductive Message where
   | settings (entries : List Setting) | settingsAck
   deriving DecidableEq, Repr
 
-/- RFC 9113 sections 5.4, 6.1, 6.6 and 8.1. Lengths describe delivered content;
-   padding is never delivered. These names follow the engine's Event enum. -/
+/- RFC 9113 sections 5.4, 6.1, 6.6 and 8.1. Application notifications.
+   Lengths describe delivered content; padding is never delivered. -/
 inductive Event where
   | request (stream : Nat) | opened (stream : Nat)
   | promised (stream parent : Nat) | response (stream : Nat)
@@ -157,6 +196,12 @@ inductive Event where
   | pingAck (data : Nat)
   | settings (localSettings peerSettings : Settings)
   | error (error : ErrorCode)
+  | trailers (stream : Nat)
+  | encoderSettings (entries : List Setting)
+  | decoderSettings (entries : List Setting)
+  | transportLost (uncertainStreams : List Nat)
+  | tunnelData (stream bytes : Nat) | tunnelFin (stream : Nat)
+  | tunnelReset (stream : Nat)
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 5.4.1 and 6.8. Transport closure is an obligation of
@@ -321,6 +366,18 @@ structure Stream where
   /- RFC 9113 section 8.1.1: the content-length of the message received
      on this stream, when it has one and can have content. -/
   declared : Option Nat := none
+  /- RFC 9113 sections 5.4.2 and 8.5: milliseconds of the last reset sent,
+     and whether this stream is an established CONNECT tunnel. -/
+  resetAt : Option Nat := none
+  connectRequested : Bool := false
+  headRequested : Bool := false
+  tunnel : Bool := false
+  noContent : Bool := false
+  sendDeclared : Option Nat := none
+  sentContent : Nat := 0
+  sendNoContent : Bool := false
+  connectReady : Bool := false
+  peerSaw : Bool := false
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 4.3 and 6.10. A received field block waiting for
@@ -360,6 +417,20 @@ structure Connection where
   /- RFC 9113 sections 5.1 and 6.5.3: SETTINGS frames of ours the peer has
      acknowledged; ACKs come in the order the frames were sent. -/
   settingsAcked : Nat := 0
+  /- RFC 9113 sections 5.4.2, 6.5.3 and 6.8: monotonic milliseconds;
+     RTT comes from the transport, never from an unconstrained verdict.
+     The SETTINGS deadline includes a processing allowance beyond RTT. -/
+  now : Nat := 0
+  rtt : Nat := 100
+  settingsDelay : Nat := 5000
+  settingsSentAt : List Nat := []
+  firstGoawayAt : Option Nat := none
+  unackedEntries : List (List Setting) := []
+  /- RFC 9113 section 10.5: reserved streams have a separate resource
+     limit; they are not counted against MAX_CONCURRENT_STREAMS. -/
+  reservedLimit : Nat := 100
+  pingClosed : List (Nat × List Nat) := []
+  settingsLimit : Nat := SettingsLimit
 
 /- RFC 9113 section 5.1.1. -/
 def Local (c : Connection) (id : Nat) : Bool :=
@@ -456,6 +527,15 @@ def NextPhase (phase : Phase) (m : Message) : Phase :=
 def Maintained (s : State) : Bool :=
   s != .idle && RfcState s != .closed
 
+/- RFC 9113 sections 5.1 and 6.9.2: windows are directional. An endpoint
+   need not keep a send window after its END_STREAM, nor a receive window
+   after the peer's END_STREAM. Reservations use the current initial size. -/
+def SendMaintained (s : State) : Bool :=
+  s == .opened || s == .halfClosedRemote || s == .reservedLocal
+
+def ReceiveMaintained (s : State) : Bool :=
+  s == .opened || s == .halfClosedLocal || s == .reservedRemote
+
 /- RFC 9113 sections 6.5.3 and 6.9.2. The largest INITIAL_WINDOW_SIZE of
    ours the peer may be applying, given the values of ours still pending:
    the acknowledged value and every pending one. The peer applies each in
@@ -464,9 +544,27 @@ def Maintained (s : State) : Bool :=
 def PeakOf (c : Connection) (pending : List Settings) : Nat :=
   (pending.map (·.initialWindowSize)).foldl max c.localSettings.initialWindowSize
 
-/- RFC 9113 section 6.5.3. Pending values: sent and not yet acknowledged,
-   then the one waiting to be sent. -/
-def Pending (c : Connection) : List Settings := c.unacked ++ c.waiting.toList
+/- RFC 9113 section 6.5.3. Pending values were actually sent and have not
+   yet been acknowledged. An unsent queued setting cannot affect the peer. -/
+def Pending (c : Connection) : List Settings := c.unacked
+
+/- RFC 9113 sections 6.5.3 and 6.9.3: before an acknowledgment the peer
+   can have applied any prefix of the SETTINGS we actually sent. A queued
+   SETTINGS cannot affect its behavior. Increases must be accepted before
+   their ACK; reductions cannot reject frames sent under the earlier limit. -/
+def ReceiveWindow (c : Connection) (s : Stream) : Int :=
+  s.recvWindow + (PeakOf c c.unacked : Int) - c.localSettings.initialWindowSize
+
+def ReceiveRoom (c : Connection) (count : Nat) : Bool :=
+  (c.localSettings :: c.unacked).any fun v => Room count v.maxConcurrentStreams
+
+/- RFC 9113 section 6.5.3: all receive-facing decoder limits must allow
+   a pending increase, while an acknowledged reduction becomes enforceable.
+   HPACK reduction instructions are additionally required after the ACK. -/
+def ReceiveLimits (c : Connection) : Settings :=
+  { c.localSettings with
+    headerTableSize := (c.unacked.map (·.headerTableSize)).foldl max c.localSettings.headerTableSize
+    maxFrameSize := (c.unacked.map (·.maxFrameSize)).foldl max c.localSettings.maxFrameSize }
 
 /- RFC 9113 sections 6.9.1 and 6.9.2. The largest window the peer can
    hold for a stream we receive on. Our recvWindow includes only
@@ -481,7 +579,7 @@ def Projected (c : Connection) (s : Stream) : Int :=
    values of ours, no maintained stream window, as the peer can see it,
    exceeds the maximum. -/
 def WindowsFit (c : Connection) (pending : List Settings) : Prop :=
-  ∀ id, Maintained (c.streams id).state = true →
+  ∀ id, ReceiveMaintained (c.streams id).state = true →
     (c.streams id).recvWindow + (PeakOf c pending : Int) - c.localSettings.initialWindowSize ≤
       (MaxWindow : Int)
 
@@ -553,7 +651,9 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
   -- additional streams on the connection." Its sender may still open its own.
   if d == .send && c.goawayReceived.isSome then
     match m with
-    | .headers _ => if (Lookup c id).state == .idle then return some .blocked
+    | .headers _ | .interim _ =>
+      if (Lookup c id).state == .idle || (Lookup c id).state == .reservedLocal then
+        return some .blocked
     | .pushPromise _ => return some .blocked
     | _ => pure ()
   if let .data bytes padding last := m then
@@ -568,6 +668,13 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
   | .streamError e => return some (.stream e)
   | .connectionError e => return some (.connection e)
   | .accept _ => pure ()
+  -- RFC 9113 section 8.5: an established tunnel carries DATA and stream
+  -- management only. Connection frames retain their connection error scope.
+  if s.tunnel && s.state != .idle && RfcState s.state != .closed then
+    match m with
+    | .headers _ | .interim _ | .pushPromise _ =>
+      return some (Scope d false .protocolError)
+    | _ => pure ()
   let phase := if d == .send then s.sendPhase else s.recvPhase
   if RfcState s.state != .closed && !SequenceAllowed phase m then
     return some (Scope d false .protocolError)
@@ -578,15 +685,17 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
           (d == .receive && c.role != .server) then
         return some (Scope d true .protocolError)
     let opening := s.state == .idle || s.state == .reservedLocal || s.state == .reservedRemote
-    if opening && !Room (ActiveCount c (Local c id))
-        (if Local c id then c.peerSettings.maxConcurrentStreams
-         else c.localSettings.maxConcurrentStreams) then
+    if opening && !(if Local c id then
+        Room (ActiveCount c true) c.peerSettings.maxConcurrentStreams
+        else ReceiveRoom c (ActiveCount c false)) then
       return some (Scope d false .refusedStream)
     -- RFC 9113 section 8.1.1: trailers that end the message end its
     -- content, which must then equal the declared content-length.
     if d == .receive && RfcState s.state != .closed && s.recvPhase == .body &&
         !Length s.declared s.received 0 last then
       return some (.stream .protocolError)
+    if d == .send && s.sendPhase == .body &&
+        !Length s.sendDeclared s.sentContent 0 last then return some .blocked
   | .pushPromise promised =>
     if (d == .send && c.role != .server) || (d == .receive && c.role != .client) ||
         id % 2 != 1 || !Fresh c d promised || (Lookup c promised).state != .idle ||
@@ -595,7 +704,7 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
       return some (Scope d true .protocolError)
   | .data bytes padding last =>
     let cw := if d == .send then c.sendWindow else c.recvWindow
-    let sw := if d == .send then s.sendWindow else s.recvWindow
+    let sw := if d == .send then s.sendWindow else ReceiveWindow c s
     if RfcState s.state != .closed && !DataAllowed sw cw bytes padding last then
       return some (Scope d false .flowControlError)
     -- RFC 9113 section 8.1.1: content past the declared content-length, or
@@ -603,10 +712,15 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
     -- requests or responses that are detected MUST be treated as a stream
     -- error (Section 5.4.2) of type PROTOCOL_ERROR".
     if d == .receive && RfcState s.state != .closed &&
-        !Length s.declared s.received bytes last then
+        ((!s.tunnel && !Length s.declared s.received bytes last) ||
+         (s.noContent && bytes != 0)) then
       return some (.stream .protocolError)
+    if d == .send && ((!s.tunnel && !Length s.sendDeclared s.sentContent bytes last) ||
+        (s.sendNoContent && bytes != 0)) then return some .blocked
   | .windowUpdate more =>
-    if RfcState s.state != .closed then
+    if RfcState s.state != .closed && (more == 0 || more > MaxWindow) then
+      return some (Scope d false .protocolError)
+    if (if d == .receive then SendMaintained s.state else ReceiveMaintained s.state) then
       match WindowError (if d == .receive then s.sendWindow else Projected c s) more with
       | some e => return some (Scope d false e)
       | none => pure ()
@@ -622,8 +736,12 @@ def LastProcessed (c : Connection) : Nat :=
    work is permitted; the last peer identifier, error and transport closure
    must be emitted. -/
 def Fail (c : Connection) (e : ErrorCode) : Output × Connection :=
-  ({ wire := [.goaway (LastProcessed c) e, .closeTransport], events := [.error e] },
-   { c with failure := some e, goawaySent := some (LastProcessed c), transportClosed := true })
+  ({ wire := [.goaway (LastProcessed c) e, .closeTransport], events := [.error e] ++
+       ((List.range (max c.localHigh c.remoteHigh + 1)).filter
+         fun id => c.role == .server && (Lookup c id).tunnel && Active (Lookup c id).state).map
+         Event.tunnelReset },
+   { c with failure := some e, goawaySent := some (LastProcessed c), transportClosed := true,
+            block := none })
 
 /- RFC 9113 section 6.8. A received last stream never raises an earlier one. -/
 def GoawayLast (c : Connection) (last : Nat) : Nat :=
@@ -690,8 +808,11 @@ def Reset (c : Connection) (id : Nat) (e : ErrorCode) (send : Bool) : Output × 
     sendPhase := .ended
     recvPhase := .ended
     racing := s.racing || send
+    resetAt := if send then some c.now else s.resetAt
+    peerSaw := s.peerSaw || !send
     closedAt := if RfcState s.state == .closed then s.closedAt else CloseMark c }
-  ({ wire := if send then [.frame id (.reset e)] else [], events := [.reset id e] },
+  ({ wire := if send then [.frame id (.reset e)] else [], events := [.reset id e] ++
+       (if c.role == .server && s.tunnel then [.tunnelReset id] else []) },
    Establish { c with owed := c.owed + (if s.failed then 0 else Undelivered s) } id s')
 
 /- RFC 9113 sections 5.1, 6.8 and 6.9. Even discarded or erroneous DATA
@@ -725,7 +846,7 @@ def CarriesFields (d : Direction) (m : Message) : Bool :=
 def SettingsWindow (c : Connection) (new : Nat) : Connection :=
   { c with peerSettings := { c.peerSettings with initialWindowSize := new }, streams := fun id =>
       let s := c.streams id
-      if Maintained s.state then
+      if SendMaintained s.state then
         { s with sendWindow := s.sendWindow + (new : Int) - c.peerSettings.initialWindowSize }
       else s }
 
@@ -733,7 +854,7 @@ def SettingsWindow (c : Connection) (new : Nat) : Connection :=
    connection error, rather than a per-stream reset. Closed streams have
    no maintained window. -/
 def SettingsAllowed (c : Connection) (new : Nat) : Prop :=
-  new ≤ MaxWindow ∧ ∀ id, Maintained (c.streams id).state = true →
+  new ≤ MaxWindow ∧ ∀ id, SendMaintained (c.streams id).state = true →
     (c.streams id).sendWindow + (new : Int) - c.peerSettings.initialWindowSize ≤ (MaxWindow : Int)
 
 /- RFC 9113 section 4.2. The largest frame payload any endpoint may allow. -/
@@ -741,7 +862,9 @@ def MaxFrame : Nat := 2 ^ 24 - 1
 
 /- RFC 9113 section 6.5.2. Values a sender may set. -/
 def Settings.Valid (v : Settings) : Bool :=
-  v.initialWindowSize ≤ MaxWindow && 16384 ≤ v.maxFrameSize && v.maxFrameSize ≤ MaxFrame
+  v.initialWindowSize ≤ MaxWindow && 16384 ≤ v.maxFrameSize && v.maxFrameSize ≤ MaxFrame &&
+  v.headerTableSize < 2^32 &&
+  v.maxConcurrentStreams.all (· < 2^32) && v.maxHeaderListSize.all (· < 2^32)
 
 /- RFC 9113 sections 6.5.1 and 6.5.2. The entries sent for some values.
    A server leaves out ENABLE_PUSH: "if a server does include a value, it
@@ -789,7 +912,8 @@ noncomputable def ApplySettings (c : Connection) : List Setting → Except Error
 noncomputable def ReceiveSettings (c : Connection) (entries : List Setting) : Output × Connection :=
   match ApplySettings c entries with
   | .ok c' => ({ wire := [.frame 0 .settingsAck],
-                 events := [.settings c'.localSettings c'.peerSettings] }, c')
+                 events := [.settings c'.localSettings c'.peerSettings,
+                            .encoderSettings entries] }, c')
   | .error e => Fail c e
 
 /- RFC 9113 section 6.9.2. A receiver adjusts every stream window it
@@ -797,7 +921,7 @@ noncomputable def ReceiveSettings (c : Connection) (entries : List Setting) : Ou
 def LocalWindow (c : Connection) (delta : Int) : Connection :=
   { c with streams := fun id =>
       let s := c.streams id
-      if Maintained s.state then { s with recvWindow := s.recvWindow + delta } else s }
+      if ReceiveMaintained s.state then { s with recvWindow := s.recvWindow + delta } else s }
 
 /- RFC 9113 section 6.5.3. Our values take effect when the peer
    acknowledges them, oldest first. An ACK for nothing changes nothing.
@@ -807,14 +931,20 @@ def ReceiveAck (c : Connection) : Output × Connection :=
   | [] => ({}, c)
   | v :: rest =>
     let c' := LocalWindow { c with localSettings := v, unacked := rest,
+                                   settingsSentAt := c.settingsSentAt.drop 1,
+                                   unackedEntries := c.unackedEntries.drop 1,
                                    settingsAcked := c.settingsAcked + 1 }
       ((v.initialWindowSize : Int) - c.localSettings.initialWindowSize)
     match c.waiting with
-    | none => ({ events := [.settings v c.peerSettings] }, c')
+    | none => ({ events := [.settings v c.peerSettings,
+                           .decoderSettings (c.unackedEntries.headD [])] }, c')
     | some w =>
       ({ wire := [.frame 0 (.settings (Entries c.role w))],
-         events := [.settings v c.peerSettings] },
-       { c' with unacked := rest ++ [w], waiting := none })
+         events := [.settings v c.peerSettings,
+                    .decoderSettings (c.unackedEntries.headD [])] },
+       { c' with unacked := rest ++ [w], waiting := none,
+                 unackedEntries := c'.unackedEntries ++ [Entries c.role w],
+                 settingsSentAt := c'.settingsSentAt ++ [c.now] })
 
 /- RFC 9113 sections 5.1, 6.1, 6.2, 6.4, 6.6, 6.9 and 8.1. Successful frames
    emit exactly their wire obligation or application indication. Content is
@@ -832,9 +962,21 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
     | .goaway last e => return ReceiveGoaway c last e
     | .ping x =>
       if d == .receive then return ({ wire := [.frame 0 (.pingAck x)] }, c)
-      else return (out, { c with pings := Recent (c.pings ++ [x]) })
+      else
+        let closed := (List.range (max c.localHigh c.remoteHigh + 1)).filter
+          fun sid => RfcState (Lookup c sid).state == .closed
+        return (out, { c with
+          pings := Recent (c.pings ++ [x])
+          pingClosed := (c.pingClosed ++ [(x, closed)]).drop
+            ((c.pingClosed ++ [(x, closed)]).length - PingLimit) })
     | .pingAck x =>
-      if x ∈ c.pings then return ({ events := [.pingAck x] }, { c with pings := c.pings.erase x })
+      if x ∈ c.pings then
+        let observed := (c.pingClosed.find? (fun p => p.1 == x)).map (·.2) |>.getD []
+        return ({ events := [.pingAck x] }, { c with
+          pings := c.pings.erase x
+          pingClosed := c.pingClosed.eraseP (fun p => p.1 == x),
+          streams := fun sid => if sid ∈ observed then { c.streams sid with peerSaw := true }
+                                else c.streams sid })
       else return ({}, c)
     | .settings entries => return ReceiveSettings c entries
     | .settingsAck => return ReceiveAck c
@@ -846,6 +988,8 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
   -- high-water mark changes.
   if let .priority _ := m then return (out, c)
   let s := Lookup c id
+  if d == .receive && s.state == .halfClosedLocal then
+    if let .windowUpdate _ := m then return (out, c)
   if let .reset e := m then
     if RfcState s.state == .closed then return (out, c)
     if d == .receive && e == .noError && c.role == .client && s.recvPhase == .ended then
@@ -878,7 +1022,9 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
     closedAt := if RfcState state == .closed then CloseMark c else s.closedAt }
   let s' := match m with
     | .data bytes padding _ =>
-      if d == .send then { s' with sendWindow := s'.sendWindow - (bytes + padding : Nat) }
+      if d == .send then { s' with
+        sendWindow := s'.sendWindow - (bytes + padding : Nat)
+        sentContent := s'.sentContent + bytes }
       else { s' with recvWindow := s'.recvWindow - (bytes + padding : Nat),
                      received := s'.received + bytes, owed := s'.owed + padding }
     | .windowUpdate more =>
@@ -903,20 +1049,12 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
     | _ => s'
   return ({ out with events := events }, Establish c' id s')
 
-/- RFC 9113 sections 5.1, 5.4.2, 6.1 and 6.6. What a receiver does with a
-   frame other than PRIORITY on a closed stream:
-   - discard: minimal processing ("An endpoint can perform this minimal
-     processing for all streams that are in the closed state", 5.1), except
-     for DATA we did not race (see ClosedPermitted);
-   - reset: a RST_STREAM of type STREAM_CLOSED (6.1 for DATA: "MUST respond
-     with a stream error ... of type STREAM_CLOSED"; for other frames,
-     "an endpoint MAY send additional RST_STREAM frames if it receives
-     frames on a closed stream after more than a round-trip time", 5.4.2);
-   - streamClosed: a connection error of type STREAM_CLOSED ("An endpoint
-     MAY treat receipt of any other type of frame on a closed stream as a
-     connection error ... of type STREAM_CLOSED, except as noted below");
-   - protocolError: a connection PROTOCOL_ERROR (5.1, once the peer has
-     seen the close; 6.6 for PUSH_PROMISE). -/
+/- RFC 9113 sections 5.1, 5.4.2, 6.1 and 6.6. Permitted handling of
+   otherwise valid frames on closed streams: minimal processing, a timed
+   additional STREAM_CLOSED reset, or a connection STREAM_CLOSED or
+   PROTOCOL_ERROR where the state and causal observations permit it.
+   DATA always consumes connection credit unless the connection fails.
+   PUSH_PROMISE still reserves its child when minimally processed. -/
 inductive ClosedPolicy where
   | discard | reset | streamClosed | protocolError
   deriving DecidableEq, Repr
@@ -941,7 +1079,8 @@ structure Choice where
    an acknowledgment of the settings"). A skipped identifier (5.1.1) was
    never opened, and the peer knows it is closed. -/
 def Seen (c : Connection) (id : Nat) : Bool :=
-  (c.streams id).state == .idle || (c.streams id).closedAt < c.settingsAcked
+  (c.streams id).peerSaw || (c.streams id).state == .idle ||
+    (c.streams id).closedAt < c.settingsAcked
 
 /- RFC 9113 sections 5.1 and 5.4.2. We reset the stream and the peer may
    not have received the RST_STREAM yet: "An endpoint that sends a
@@ -953,48 +1092,30 @@ def Seen (c : Connection) (id : Nat) : Bool :=
    before the RST_STREAM frame is received and processed". -/
 def Racing (c : Connection) (id : Nat) : Bool := (c.streams id).racing && !Seen c id
 
-/- RFC 9113 sections 5.1, 5.4.2, 6.1 and 6.6. Which closed-stream behaviors
-   are permitted for a received frame m (not PRIORITY) on closed stream id.
-   - discard: for every frame but DATA. For DATA only while racing, the
-     one case 5.1 says it "MUST minimally process and then discard". 5.1
-     says minimal processing "can" be done for all closed streams, but 6.1
-     is a requirement for DATA: "If a DATA frame is received whose stream
-     is not in the "open" or "half-closed (local)" state, the recipient
-     MUST respond with a stream error (Section 5.4.2) of type
-     STREAM_CLOSED". This specification takes 6.1's MUST over 5.1's "can"
-     except where 5.1 itself requires the discard. The content still
-     counts toward the connection window either way (6.9).
-   - reset: never while racing; never for RST_STREAM ("an endpoint MUST
-     NOT send a RST_STREAM in response to a RST_STREAM frame", 5.4.2); never
-     for PUSH_PROMISE, which must reserve its promised stream or fail the
-     connection ("ignoring a PUSH_PROMISE frame causes the stream state to
-     become indeterminate", 6.6); for DATA always (6.1); otherwise once the
-     peer has seen the close, which takes at least a round trip (5.4.2).
-   - streamClosed: never while racing; and WINDOW_UPDATE or RST_STREAM only
-     once the peer has seen the close, since "An endpoint that sends a frame
-     with the END_STREAM flag set or a RST_STREAM frame might receive a
-     WINDOW_UPDATE or RST_STREAM frame from its peer in the time before the
-     peer receives and processes the frame that closes the stream" (5.1).
-   - protocolError: once the peer has seen the close ("treat receipt of any
-     frame other than PRIORITY as a connection error ... of type
-     PROTOCOL_ERROR", 5.1); or for PUSH_PROMISE when not racing ("A
-     receiver MUST treat the receipt of a PUSH_PROMISE on a stream that is
-     neither "open" nor "half-closed (local)" as a connection error ... of
-     type PROTOCOL_ERROR", 6.6). -/
+/- RFC 9113 sections 5.1, 5.4.2, 6.1 and 6.6. Section 5.1 expressly permits
+   minimal processing for every closed stream. It is mandatory while a
+   locally reset stream can still have frames in flight. A reset is never
+   sent in response to RST_STREAM or instead of processing a promise; any
+   additional reset waits more than the measured RTT since the last one.
+   WINDOW_UPDATE and RST_STREAM in flight are tolerated. Causal evidence
+   that the peer saw the close permits connection PROTOCOL_ERROR.
+   Malformed frame syntax remains subject to sections 4.2 and 6. -/
 def ClosedPermitted (c : Connection) (id : Nat) (m : Message) : ClosedPolicy → Bool
-  | .discard => match m with | .data _ _ _ => Racing c id | _ => true
+  | .discard => true
   | .reset => !Racing c id && (match m with
-      | .data _ _ _ => true
       | .reset _ | .pushPromise _ => false
-      | _ => Seen c id)
+      | _ => (Seen c id || (match m with | .data _ _ _ => true | _ => false)) &&
+        match (c.streams id).resetAt with
+        | none => true
+        | some sent => sent + c.rtt < c.now)
   | .streamClosed => !Racing c id && (Seen c id ||
       match m with | .windowUpdate _ | .reset _ => false | _ => true)
   | .protocolError => Seen c id ||
       (!Racing c id && match m with | .pushPromise _ => true | _ => false)
 
-/- RFC 9113 sections 5.1 and 6.1. The behavior used when the chosen one is
-   not permitted here: minimal processing where it is permitted, else the
-   STREAM_CLOSED stream error 6.1 requires for DATA. -/
+/- RFC 9113 sections 5.1 and 6.1: choose minimal processing whenever the
+   requested closed-stream response is unavailable. This includes DATA
+   window accounting and does not relax single-frame syntax validation. -/
 def ClosedDefault (c : Connection) (id : Nat) (m : Message) : ClosedPolicy :=
   if ClosedPermitted c id m .discard then .discard else .reset
 
@@ -1008,7 +1129,8 @@ noncomputable def Closed (ch : Choice) (c : Connection) (id : Nat) (m : Message)
   | .discard => AcceptFrame c .receive id m
   | .reset =>
     ({ wire := [.frame id (.reset .streamClosed)], processFields := CarriesFields .receive m },
-     DiscardData (DebitConnection c .receive m) m)
+     Put (DiscardData (DebitConnection c .receive m) m) id
+       { Lookup c id with resetAt := some c.now })
   | .streamClosed => Fail c .streamClosed
   | .protocolError => Fail c .protocolError
 
@@ -1028,6 +1150,9 @@ def StreamCode (ch : Choice) (e : ErrorCode) : ErrorCode :=
    and still have their field blocks decompressed (6.8: "HEADERS,
    PUSH_PROMISE, and CONTINUATION frames MUST be minimally processed"). -/
 noncomputable def HandleFrame (ch : Choice) (c : Connection) (d : Direction) (id : Nat) (m : Message) : Output × Connection :=
+  if d == .receive && (match m with
+      | .data bytes padding last => !DataAllowed c.recvWindow c.recvWindow bytes padding last
+      | _ => false) then Fail c .flowControlError else
   if Ignored c d id m then
     ({ processFields := CarriesFields d m }, DiscardData (DebitConnection c d m) m) else
   match FrameError c d id m with
@@ -1041,7 +1166,9 @@ noncomputable def HandleFrame (ch : Choice) (c : Connection) (d : Direction) (id
     match m with
     | .reset _ => Fail c e
     | _ =>
-      if ch.escalate then Fail c (StreamCode ch e) else
+      if ch.escalate || (Lookup c id).state == .idle &&
+          (match m with | .headers _ | .interim _ => false | _ => true) then
+        Fail c (StreamCode ch e) else
       let (out, c') := Reset (DiscardData (DebitConnection c d m) m) id (StreamCode ch e) true
       ({ out with processFields := CarriesFields d m }, c')
 
@@ -1092,10 +1219,10 @@ noncomputable def MalformedPromise (ch : Choice) (c : Connection) (id promised :
   if c'.failure.isNone && (c'.streams promised).state == .reservedRemote then
     if ch.escalate then
       let (f, c'') := Fail c' .protocolError
-      ({ f with events := o.events ++ f.events, processFields := true }, c'')
+      ({ f with processFields := true }, c'')
     else
     let (r, c'') := Reset c' promised .protocolError true
-    ({ wire := o.wire ++ r.wire, events := o.events ++ r.events, processFields := true }, c'')
+    ({ wire := o.wire ++ r.wire, events := r.events, processFields := true }, c'')
   else (o, c')
 
 /- RFC 9113 section 8.1. "An endpoint ... can send zero or more HEADERS
@@ -1147,6 +1274,84 @@ noncomputable def Sized (ch : Choice) (c : Connection) (id : Nat) (e : Bool) (n 
       (o, Put c' id { s' with declared := some n })
     else (o, c')
 
+/- RFC 9113 sections 8.1, 8.1.1, 8.3, 8.4 and 8.5: these are semantic
+   facts extracted from the actual decoded Hpack.Field list, not application
+   permission to declare an arbitrary block valid. A request has exactly one
+   method, and therefore cannot be both HEAD and CONNECT. Header validation
+   must use the stored phase: pseudo-headers are forbidden in trailers and
+   a response to HEAD has no content regardless of Content-Length.
+   CONNECT's authority, absent scheme/path and successful TCP establishment
+   are checked before entering tunnel mode; non-2xx responses remain HTTP. -/
+noncomputable def SemanticHeaders (ch : Choice) (c : Connection) (id : Nat)
+    (last : Bool) (f : Fields) : Output × Connection :=
+  let s := Lookup c id
+  match f with
+  | .request head connect length =>
+    if c.role != .server || s.recvPhase != .initial || (head && connect) then
+      MalformedHeaders ch c id last
+    else
+      let (o, c') := match length with
+        | none => HandleFrame ch c .receive id (.headers last)
+        | some n => Sized ch c id last n
+      if (Lookup c' id).failed || c'.failure.isSome || Ignored c .receive id (.headers last) then (o, c')
+      else (o, Put c' id { Lookup c' id with headRequested := head, connectRequested := connect })
+  | .response status length =>
+    if c.role != .client || s.recvPhase != .initial || status < 100 || 599 < status then
+      MalformedHeaders ch c id last
+    else if status < 200 then Informational ch c id last status
+    else
+      let tunnel := s.connectRequested && status < 300
+      let empty := !tunnel && (s.headRequested || status == 204 || status == 304)
+      let (o, c') := if empty || tunnel then HandleFrame ch c .receive id (.headers last)
+        else match length with
+          | none => HandleFrame ch c .receive id (.headers last)
+          | some n => Sized ch c id last n
+      if (Lookup c' id).failed || c'.failure.isSome || RfcState s.state == .closed then (o, c')
+      else (o, Put c' id { (Lookup c' id) with
+        noContent := empty
+        tunnel := tunnel
+        declared := if empty || tunnel then none else length })
+  | .trailers pseudo =>
+    if pseudo || s.recvPhase != .body || !last then MalformedHeaders ch c id last
+    else HandleFrame ch c .receive id (.headers last)
+  | _ => MalformedHeaders ch c id last
+
+/- RFC 9113 sections 8.1 and 8.5: the same metadata applies to locally
+   encoded header sections. The HTTP layer validates individual fields;
+   the engine enforces their relationship to earlier frames and content.
+   The proxy signals a completed outbound TCP connection before a 2xx CONNECT
+   response. DATA and FIN are then relayed in order via the tunnel events. -/
+noncomputable def SendHeaders (c : Connection) (id : Nat) (last : Bool)
+    (f : Fields) : Output × Connection :=
+  let s := Lookup c id
+  let send (length : Option Nat) (empty tunnel : Bool) :=
+    if (last && !empty && !tunnel && length.any (· != 0)) then ({}, c) else
+    let (o, c') := HandleFrame {} c .send id (.headers last)
+    if o.wire.isEmpty then (o, c') else
+      (o, Put c' id { (Lookup c' id) with
+        sendDeclared := if empty || tunnel then none else length
+        sendNoContent := empty
+        tunnel := tunnel })
+  match f with
+  | .request head connect length =>
+    if c.role != .client || s.state != .idle || (head && connect) then ({}, c)
+    else
+      let (o, c') := send length false false
+      if o.wire.isEmpty then (o, c') else
+        (o, Put c' id { Lookup c' id with headRequested := head, connectRequested := connect })
+  | .response status length =>
+    if c.role != .server || s.sendPhase != .initial || status < 100 || 599 < status then ({}, c)
+    else if status < 200 then
+      if last then ({}, c) else HandleFrame {} c .send id (.interim status)
+    else if s.connectRequested && status < 300 && !s.connectReady then ({}, c)
+    else send length (!(s.connectRequested && status < 300) &&
+      (s.headRequested || status == 204 || status == 304))
+      (s.connectRequested && status < 300)
+  | .trailers pseudo =>
+    if pseudo || s.sendPhase != .body || !last then ({}, c)
+    else HandleFrame {} c .send id (.headers last)
+  | _ => ({}, c)
+
 noncomputable def Complete (ch : Choice) (c : Connection) (id : Nat) (b : Block) (f : Fields) : Output × Connection :=
   match b, f with
   | _, .more => ({}, c)
@@ -1157,6 +1362,15 @@ noncomputable def Complete (ch : Choice) (c : Connection) (id : Nat) (b : Block)
   | .headers _ e, .malformed => MalformedHeaders ch c id e
   | .promise _ p, .done => HandleFrame ch c .receive id (.pushPromise p)
   | .promise _ p, .informational _ | .promise _ p, .malformed => MalformedPromise ch c id p
+  | .headers _ e, .request _ _ _ | .headers _ e, .response _ _
+  | .headers _ e, .trailers _ => SemanticHeaders ch c id e f
+  | .promise _ p, .request head connect length =>
+    if connect || length.any (· != 0) then MalformedPromise ch c id p
+    else
+      let (o, c') := HandleFrame ch c .receive id (.pushPromise p)
+      if c'.failure.isNone && o.events.contains (.promised p id) then
+        (o, Put c' p { c'.streams p with headRequested := head }) else (o, c')
+  | .promise _ p, .response _ _ | .promise _ p, .trailers _ => MalformedPromise ch c id p
 
 /- RFC 9113 sections 4.3, 6.3 and 6.10. "Field blocks MUST be transmitted as
    a contiguous sequence of frames, with no interleaved frames of any other
@@ -1182,7 +1396,10 @@ noncomputable def Assemble (ch : Choice) (c : Connection) (d : Direction) (id : 
     else Fail c .protocolError
   | some _, _ => Fail c .protocolError
   | none, .continuation _ => Fail c .protocolError
-  | none, .unknown _ => ({}, c)
+  | none, .unknown _ =>
+    if (Lookup c id).tunnel && Active (Lookup c id).state then
+      if ch.escalate then Fail c .protocolError else Reset c id .protocolError true
+    else ({}, c)
   | none, .interim st => Informational ch c id false st
   | none, .headersFrame e _ f =>
     match f with
@@ -1219,9 +1436,9 @@ inductive SizeFault where
      FLOW_CONTROL_ERROR, as for any DATA (6.9.1).
    - After our GOAWAY, a frame on a peer stream above the last is ignored
      (6.8).
-   - On a stream we reset that the peer may not have seen reset, it is
-     discarded: "An endpoint MUST minimally process and then discard any
-     frames it receives in this state" (5.1).
+   - A size violation still requires FRAME_SIZE_ERROR (4.2). If another
+     RST_STREAM is unavailable during a reset race or before one RTT,
+     report it as a connection error under 5.4.1.
    - The receiver may treat the stream error as a connection error (5.4.1).
      It must where the stream cannot be reset: "RST_STREAM frames MUST NOT
      be sent for a stream in the "idle" state" (6.4). DATA on a reserved
@@ -1237,13 +1454,19 @@ noncomputable def SizeError (ch : Choice) (c : Connection) (id : Nat) (f : SizeF
     | .data _ => s.state == .reservedLocal || s.state == .reservedRemote
     | .priority => false)
   if id == 0 || id > MaxWindow then Fail c .frameSizeError
-  else if Ignored c .receive id m then ({}, c')
   else if (match f with
       | .data n => !DataAllowed c.recvWindow c.recvWindow n 0 false
       | .priority => false) then Fail c .flowControlError
-  else if RfcState s.state == .closed && Racing c id then ({}, c')
+  else if Ignored c .receive id m then
+    -- RFC 9113 section 4.2: a frame-size violation still requires an
+    -- error. A connection error also avoids sending RST_STREAM on an idle
+    -- stream we deliberately did not establish after GOAWAY.
+    Fail c .frameSizeError
+  else if RfcState s.state == .closed && (Racing c id ||
+      s.resetAt.any (fun sent => c.now ≤ sent + c.rtt)) then Fail c .frameSizeError
   else if ch.escalate || connectionScope then Fail c .frameSizeError
-  else if RfcState s.state == .closed then ({ wire := [.frame id (.reset .frameSizeError)] }, c')
+  else if RfcState s.state == .closed then
+    ({ wire := [.frame id (.reset .frameSizeError)] }, Put c' id { s with resetAt := some c.now })
   else Reset c' id .frameSizeError true
 
 /- RFC 9113 sections 5.1, 5.4, 6.5.2 and 6.8. Frames include both directions;
@@ -1262,6 +1485,13 @@ inductive Input where
   | shutdown (lastStream : Nat)
   | finish
   | pause
+  | sendHeaders (stream : Nat) (endStream : Bool) (fields : Fields)
+  | tick (milliseconds : Nat)
+  | settingsTimeout
+  | transportLost
+  | terminate
+  | tunnelConnected (stream : Nat)
+  | tunnelFailed (stream : Nat)
   deriving DecidableEq, Repr
 
 /- RFC 9113 section 6.8. No stream is open or reserved. -/
@@ -1309,9 +1539,34 @@ def Shutdown (c : Connection) (last : Nat) : Output × Connection :=
      events := dropped.map (fun id => Event.reset id .refusedStream) },
    { c with
        goawaySent := some last
+       firstGoawayAt := c.firstGoawayAt.or (some c.now)
        owed := c.owed + (dropped.map (fun id => Undelivered (Lookup c id))).sum
        streams := fun id =>
          if Abandoned c last id then Refused (Lookup c id) (CloseMark c) else c.streams id })
+
+/- RFC 9113 sections 5.4.3 and 8.7: transport loss supplies no assurance
+   that active requests were unprocessed. Report them as uncertain, never
+   REFUSED_STREAM. The HTTP layer may retry idempotent requests. Completed
+   responses remain available to be read. -/
+def TransportLost (c : Connection) : Output × Connection :=
+  let affected := (List.range (max c.localHigh c.remoteHigh + 1)).filter
+    fun id => Active (Lookup c id).state && (Lookup c id).recvPhase != .ended
+  ({ events := [.transportLost affected] ++
+       ((List.range (max c.localHigh c.remoteHigh + 1)).filter
+         fun id => c.role == .server && (Lookup c id).tunnel && Active (Lookup c id).state).map
+         Event.tunnelReset },
+   { c with transportClosed := true, block := none, streams := fun id =>
+       if id ∈ affected then Refused (Lookup c id) (CloseMark c)
+       else if Active (Lookup c id).state then
+         { Lookup c id with state := .closed, sendPhase := .ended, closedAt := CloseMark c }
+       else c.streams id })
+
+/- RFC 9113 section 6.5: omission means retain the old value, never reset
+   an advertised finite limit to the initially unlimited value. -/
+def SnapshotCompatible (c : Connection) (v : Settings) : Bool :=
+  let previous := c.unacked.getLast?.getD c.localSettings
+  (v.maxConcurrentStreams.isSome || previous.maxConcurrentStreams.isNone) &&
+  (v.maxHeaderListSize.isSome || previous.maxHeaderListSize.isNone)
 
 /- RFC 9113 sections 3.4, 5.1, 5.4, 5.2.2, 6.5.3, 6.8, 6.9.1 and 8.1.
    END is delivered only after all buffered content. Reset discards
@@ -1332,6 +1587,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
     match input with
     | .frame d id m =>
       if d == .send then (if c.transportClosed then ({}, c) else Assemble ch c d id m)
+      else if c.transportClosed then ({}, c)
       else if c.prefaceReceived then Assemble ch c d id m
       else match m with
         | .settings _ => Assemble ch { c with prefaceReceived := true } d id m
@@ -1339,25 +1595,28 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
     | .sizeError id f =>
       -- RFC 9113 sections 3.4 and 4.3: it is not the peer's preface
       -- SETTINGS, and no frame may interrupt a field block.
-      if !c.prefaceReceived || c.block.isSome then Fail c .protocolError
+      if c.transportClosed then ({}, c)
+      else if !c.prefaceReceived || c.block.isSome then Fail c .protocolError
       else SizeError ch c id f
     | .settings v =>
-      if v.Valid && !c.transportClosed && WindowsFit c (c.unacked ++ [v]) then
+      if v.Valid && SnapshotCompatible c v && !c.transportClosed && WindowsFit c (c.unacked ++ [v]) then
         if c.unacked.length < SettingsLimit then
           ({ wire := [.frame 0 (.settings (Entries c.role v))] },
-           { c with unacked := c.unacked ++ [v], waiting := none })
+           { c with unacked := c.unacked ++ [v], waiting := none,
+                    unackedEntries := c.unackedEntries ++ [Entries c.role v],
+                    settingsSentAt := c.settingsSentAt ++ [c.now] })
         else ({}, { c with waiting := some v })
       else ({}, c)
     | .deliver id bytes =>
       let s := Lookup c id
       if !s.failed && 0 < bytes && s.delivered + bytes ≤ s.received then
-        ({ events := [.data id bytes] }, Put { c with owed := c.owed + bytes } id
+        ({ events := [if c.role == .server && s.tunnel then .tunnelData id bytes else .data id bytes] }, Put { c with owed := c.owed + bytes } id
           { s with delivered := s.delivered + bytes, owed := s.owed + bytes, passed := true })
       else ({}, c)
     | .endStream id =>
       let s := Lookup c id
       if !s.failed && !s.endDelivered && s.recvPhase == .ended && s.delivered == s.received then
-        ({ events := [.endStream id] }, Put c id { s with endDelivered := true })
+        ({ events := [if c.role == .server && s.tunnel then .tunnelFin id else .endStream id] }, Put c id { s with endDelivered := true })
       else ({}, c)
     | .closed id =>
       let s := Lookup c id
@@ -1377,6 +1636,27 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
            { c with goawaySent := some (LastProcessed c), transportClosed := true })
       else ({}, c)
     | .pause => ({}, c)
+    | .sendHeaders id last fields =>
+      if c.transportClosed then ({}, c) else SendHeaders c id last fields
+    | .tick ms => ({}, { c with now := c.now + ms })
+    | .settingsTimeout =>
+      if !c.transportClosed && c.settingsSentAt.head?.any
+          (fun sent => sent + c.rtt + c.settingsDelay ≤ c.now) then Fail c .settingsTimeout
+      else ({}, c)
+    | .transportLost => if c.transportClosed then ({}, c) else TransportLost c
+    | .terminate =>
+      if c.transportClosed then ({}, c) else
+      let (o, c') := TransportLost c
+      ({ o with wire := [.goaway (LastProcessed c) .noError, .closeTransport] },
+       { c' with goawaySent := some (LastProcessed c) })
+    | .tunnelConnected id =>
+      let s := Lookup c id
+      if c.role == .server && s.connectRequested && !c.transportClosed then
+        ({}, Put c id { s with connectReady := true }) else ({}, c)
+    | .tunnelFailed id =>
+      let s := Lookup c id
+      if c.role == .server && (s.tunnel || s.connectRequested) && Active s.state && !c.transportClosed then
+        Reset c id .connectError true else ({}, c)
 
 /- RFC 9113 section 3.4. "The server connection preface consists of a
    potentially empty SETTINGS frame ... that MUST be the first frame the
@@ -1384,7 +1664,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
    SETTINGS frame". Every connection starts here: our SETTINGS are the
    first output, and they wait for the peer's ACK (6.5.3). -/
 def Initial (r : Role) (ours : Settings) : Connection :=
-  { role := r, unacked := [ours] }
+  { role := r, unacked := [ours], unackedEntries := [Entries r ours], settingsSentAt := [0] }
 
 def Start (r : Role) (ours : Settings) : Output :=
   { wire := [.frame 0 (.settings (Entries r ours))] }
@@ -1563,7 +1843,7 @@ theorem settings_connection_unchanged (c : Connection) (n : Nat) :
 /- RFC 9113 section 6.9.2. Valid SETTINGS applies the exact delta to every
    maintained stream, without saturation or replacement by the new initial value. -/
 theorem settings_delta (c : Connection) (n id : Nat) (allowed : SettingsAllowed c n)
-    (live : Maintained (c.streams id).state = true) :
+    (live : SendMaintained (c.streams id).state = true) :
     InitialWindowChange (c.streams id).sendWindow
       ((SettingsWindow c n).streams id).sendWindow c.peerSettings.initialWindowSize n := by
   have bound := allowed.2 id live
@@ -1574,7 +1854,7 @@ theorem settings_delta (c : Connection) (n id : Nat) (allowed : SettingsAllowed 
 /- RFC 9113 section 6.9.2. A closed stream keeps no window, so a SETTINGS
    change never fails the connection because of one. -/
 theorem settings_skip_closed (c : Connection) (n id : Nat)
-    (closed : Maintained (c.streams id).state = false) :
+    (closed : SendMaintained (c.streams id).state = false) :
     (SettingsWindow c n).streams id = c.streams id := by
   simp [SettingsWindow, closed]
 
@@ -1673,12 +1953,15 @@ theorem own_goaway_allows_open (c : Connection) (id : Nat) (m : Message) (l : Na
    still counts toward the connection window, and is consumed; a field
    block is still decompressed. -/
 theorem ignored_frames_change_no_stream (c : Connection) (id : Nat) (m : Message)
-    (h : Ignored c .receive id m = true) :
+    (h : Ignored c .receive id m = true)
+    (credit : ∀ bytes padding last, m = .data bytes padding last →
+      DataAllowed c.recvWindow c.recvWindow bytes padding last = true) :
     HandleFrame ch c .receive id m =
       ({ processFields := CarriesFields .receive m },
        DiscardData (DebitConnection c .receive m) m) ∧
     (DiscardData (DebitConnection c .receive m) m).streams = c.streams := by
-  refine ⟨by simp [HandleFrame, h], ?_⟩
+  refine ⟨?_, ?_⟩
+  · cases m <;> simp_all [HandleFrame]
   cases m <;> simp [DebitConnection, DiscardData]
 
 theorem ignored_fields_processed (c : Connection) (id : Nat) (e : Bool)
@@ -1859,6 +2142,7 @@ theorem reset_never_replied (c : Connection) (id stream : Nat) (e reply : ErrorC
     | reset => exact absurd hp (notReset _)
     | streamClosed | protocolError => simp [Fail]
   unfold HandleFrame
+  simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
   split
   · simp
   split
@@ -1940,7 +2224,13 @@ theorem recent_keeps_newest (pings : List Nat) (x : Nat) : x ∈ Recent (pings +
    once; an ACK that matches none changes nothing. -/
 theorem ping_ack_matches (c : Connection) (x : Nat) :
     (x ∈ c.pings → HandleFrame ch c .receive 0 (.pingAck x) =
-      ({ events := [.pingAck x] }, { c with pings := c.pings.erase x })) ∧
+      ({ events := [.pingAck x] }, { c with
+        pings := c.pings.erase x
+        pingClosed := c.pingClosed.eraseP (fun p => p.1 == x)
+        streams := fun sid =>
+          if sid ∈ ((c.pingClosed.find? (fun p => p.1 == x)).map (·.2)).getD [] then
+            { c.streams sid with peerSaw := true }
+          else c.streams sid })) ∧
     (x ∉ c.pings → HandleFrame ch c .receive 0 (.pingAck x) = ({}, c)) := by
   constructor
   · intro h; simp [HandleFrame, control_not_ignored, FrameError, AcceptFrame, MaxWindow, h]
@@ -1989,7 +2279,8 @@ theorem peer_settings_acknowledged (c c' : Connection) (entries : List Setting)
     (h : ApplySettings c entries = .ok c') :
     ReceiveSettings c entries =
       ({ wire := [.frame 0 .settingsAck]
-         events := [.settings c'.localSettings c'.peerSettings] }, c') := by
+         events := [.settings c'.localSettings c'.peerSettings,
+                    .encoderSettings entries] }, c') := by
   simp [ReceiveSettings, h]
 
 theorem invalid_settings_not_acknowledged (c : Connection) (entries : List Setting) (e : ErrorCode)
@@ -2001,10 +2292,11 @@ theorem invalid_settings_not_acknowledged (c : Connection) (entries : List Setti
 /- RFC 9113 section 6.5.3. Sending values does not apply them. -/
 theorem our_settings_wait_for_ack (c : Connection) (v : Settings) (live : c.failure = none) :
     (Advance ch c (.settings v)).2.localSettings = c.localSettings := by
-  by_cases valid : v.Valid = true <;> cases hc : c.transportClosed <;>
+  by_cases compatible : SnapshotCompatible c v = true <;>
+    by_cases valid : v.Valid = true <;> cases hc : c.transportClosed <;>
     by_cases fit : WindowsFit c (c.unacked ++ [v]) <;>
     by_cases room : c.unacked.length < SettingsLimit <;>
-    simp [Advance, live, valid, hc, fit, room]
+    simp [Advance, live, compatible, valid, hc, fit, room]
 
 /- RFC 9113 sections 6.5.3 and 10.5. At most SettingsLimit SETTINGS of ours
    wait for an ACK. Values set beyond them wait unsent, and newer values
@@ -2016,17 +2308,19 @@ theorem settings_bounded (c : Connection) (v : Settings)
   cases hf : c.failure with
   | some e => simp [Advance, hf, bound]
   | none =>
-    by_cases valid : v.Valid = true <;> cases hc : c.transportClosed <;>
+    by_cases compatible : SnapshotCompatible c v = true <;>
+      by_cases valid : v.Valid = true <;> cases hc : c.transportClosed <;>
       by_cases fit : WindowsFit c (c.unacked ++ [v]) <;>
       by_cases room : c.unacked.length < SettingsLimit <;>
-      simp [Advance, hf, valid, hc, fit, room, bound] <;> omega
+      simp [Advance, hf, compatible, valid, hc, fit, room, bound] <;> omega
 
 theorem settings_wait_when_full (c : Connection) (v : Settings) (live : c.failure = none)
     (open_ : c.transportClosed = false) (valid : v.Valid = true)
+    (compatible : SnapshotCompatible c v = true)
     (fit : WindowsFit c (c.unacked ++ [v])) (full : SettingsLimit ≤ c.unacked.length) :
     Advance ch c (.settings v) = ({}, { c with waiting := some v }) := by
   have room : ¬ c.unacked.length < SettingsLimit := by omega
-  simp [Advance, live, open_, valid, fit, room]
+  simp [Advance, live, open_, valid, compatible, fit, room]
 
 /- RFC 9113 sections 6.9.1 and 6.9.2. Our SETTINGS go out, or wait to go
    out, only when no maintained stream window can then exceed 2^31-1 at
@@ -2035,15 +2329,18 @@ theorem own_settings_fit (c : Connection) (v : Settings) :
     (Advance ch c (.settings v)).2 = c ∨
       ((Advance ch c (.settings v)).2.streams = c.streams ∧
        (Advance ch c (.settings v)).2.localSettings = c.localSettings ∧
-       Pending (Advance ch c (.settings v)).2 = c.unacked ++ [v] ∧
+       (Pending (Advance ch c (.settings v)).2 = c.unacked ++ [v] ∨
+        (Pending (Advance ch c (.settings v)).2 = c.unacked ∧
+         (Advance ch c (.settings v)).2.waiting = some v)) ∧
        WindowsFit c (c.unacked ++ [v])) := by
   cases hf : c.failure with
   | some e => left; simp [Advance, hf]
   | none =>
-    by_cases valid : v.Valid = true <;> cases hc : c.transportClosed <;>
+    by_cases compatible : SnapshotCompatible c v = true <;>
+      by_cases valid : v.Valid = true <;> cases hc : c.transportClosed <;>
       by_cases fit : WindowsFit c (c.unacked ++ [v]) <;>
       by_cases room : c.unacked.length < SettingsLimit <;>
-      simp [Advance, hf, valid, hc, fit, room, Pending]
+      simp [Advance, hf, compatible, valid, hc, fit, room, Pending]
 
 theorem ack_bounded (c : Connection) (bound : c.unacked.length ≤ SettingsLimit) :
     (ReceiveAck c).2.unacked.length ≤ SettingsLimit := by
@@ -2073,7 +2370,7 @@ theorem stray_ack_ignored (c : Connection) (h : c.unacked = []) : ReceiveAck c =
 /- RFC 9113 section 6.9.2. When our initial window takes effect, every
    maintained stream's receive window moves by exactly the difference. -/
 theorem ack_moves_receive_windows (c : Connection) (v : Settings) (rest : List Settings) (id : Nat)
-    (h : c.unacked = v :: rest) (live : Maintained (c.streams id).state = true) :
+    (h : c.unacked = v :: rest) (live : ReceiveMaintained (c.streams id).state = true) :
     ((ReceiveAck c).2.streams id).recvWindow =
       (c.streams id).recvWindow + v.initialWindowSize - c.localSettings.initialWindowSize := by
   cases hw : c.waiting <;> simp [ReceiveAck, h, hw, LocalWindow, live] <;> omega
@@ -2167,11 +2464,11 @@ theorem priority_changes_no_stream (c : Connection) (d : Direction) (id dep : Na
 theorem priority_received_changes_nothing (c : Connection) (id dep : Nat) (valid : ValidId id) :
     HandleFrame ch c .receive id (.priority dep) = ({}, c) := by
   have nz : id ≠ 0 := by have := valid.1; omega
-  unfold HandleFrame
+  simp only [HandleFrame, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+    priority_any_state c .receive id dep valid]
   split
   · simp [CarriesFields, DebitConnection, DiscardData]
-  · rw [priority_any_state c .receive id dep valid]
-    simp [Policed, priority_changes_no_stream c .receive id dep nz]
+  · simp [Policed, priority_changes_no_stream c .receive id dep nz]
 
 /- RFC 9113 section 6.3. PRIORITY with a length other than 5 on a live
    stream, which this receiver does not escalate, is the stream error
@@ -2411,7 +2708,7 @@ theorem closed_racing_discards (ch : Choice) (c : Connection) (id : Nat) (m : Me
   have unseen : Seen c id = false := by
     simp only [Racing, Bool.and_eq_true, Bool.not_eq_true'] at racing; exact racing.2
   have dp : ClosedPermitted c id m .discard = true := by
-    cases m <;> simp [ClosedPermitted, racing]
+    simp [ClosedPermitted]
   have np : ∀ p, p ≠ .discard → ClosedPermitted c id m p = false := by
     intro p hp; cases p <;> simp_all [ClosedPermitted]
   have dd : ClosedDefault c id m = .discard := by simp [ClosedDefault, dp]
@@ -2423,18 +2720,17 @@ theorem closed_racing_discards (ch : Choice) (c : Connection) (id : Nat) (m : Me
    STREAM_CLOSED stream error unless we are waiting for the peer to see our
    RST_STREAM. -/
 theorem closed_data_reset_permitted (c : Connection) (id b p : Nat) (l : Bool)
-    (h : Racing c id = false) : ClosedPermitted c id (.data b p l) .reset = true := by
-  simp [ClosedPermitted, h]
+    (h : Racing c id = false)
+    (elapsed : ∀ sent, (c.streams id).resetAt = some sent → sent + c.rtt < c.now) :
+    ClosedPermitted c id (.data b p l) .reset = true := by
+  cases ht : (c.streams id).resetAt <;> simp_all [ClosedPermitted]
 
-/- RFC 9113 section 6.1. "If a DATA frame is received whose stream is not
-   in the "open" or "half-closed (local)" state, the recipient MUST respond
-   with a stream error": unless we are waiting for the peer to see our
-   RST_STREAM (5.1), DATA on a closed stream is never silently discarded;
-   the receiver resets the stream or fails the connection. -/
-theorem closed_data_not_discarded (c : Connection) (id b p : Nat) (l : Bool)
-    (h : Racing c id = false) : ClosedPermitted c id (.data b p l) .discard = false ∧
-    ClosedDefault c id (.data b p l) = .reset := by
-  simp [ClosedPermitted, ClosedDefault, h]
+/- RFC 9113 section 5.1 permits minimal processing for all streams in
+   the closed state, including accounting for DATA connection credit. -/
+theorem closed_data_discard_permitted (c : Connection) (id b p : Nat) (l : Bool) :
+    ClosedPermitted c id (.data b p l) .discard = true ∧
+    ClosedDefault c id (.data b p l) = .discard := by
+  simp [ClosedPermitted, ClosedDefault]
 
 /- RFC 9113 section 6.6. PUSH_PROMISE on a closed stream we did not reset
    may be a connection PROTOCOL_ERROR. -/
@@ -2478,8 +2774,16 @@ theorem stream_error_escalated (ch : Choice) (c : Connection) (d : Direction) (i
     (h : Ignored c d id m = false) (err : FrameError c d id m = some (.stream e))
     (notReset : ∀ x, m ≠ .reset x) :
     HandleFrame { ch with escalate := true } c d id m = Fail c (StreamCode { ch with escalate := true } e) := by
-  simp only [HandleFrame, h, err]
-  cases m <;> simp_all
+  have credit : ∀ bytes padding last, d = .receive → m = .data bytes padding last →
+      DataAllowed c.recvWindow c.recvWindow bytes padding last = true := by
+    intro bytes padding last direction message
+    subst d m
+    cases fits : DataAllowed c.recvWindow c.recvWindow bytes padding last
+    · simp [FrameError, Scope, fits] at err
+      repeat' split at err
+      all_goals simp_all
+    · rfl
+  cases m <;> cases d <;> simp_all [HandleFrame]
 
 /- RFC 9113 section 8.1. Interim responses leave the response head still
    to come: after any number of them, the final HEADERS is still allowed,
@@ -2493,7 +2797,8 @@ theorem interim_keeps_phase (st : Nat) :
    request stream it has not yet answered. -/
 theorem interim_sendable (c : Connection) (id st : Nat) (valid : ValidId id)
     (server : c.role = .server) (range : 100 ≤ st ∧ st ≤ 199) (not101 : st ≠ 101)
-    (half : (Lookup c id).state = .halfClosedRemote) (initial : (Lookup c id).sendPhase = .initial) :
+    (half : (Lookup c id).state = .halfClosedRemote) (initial : (Lookup c id).sendPhase = .initial)
+    (ordinary : (Lookup c id).tunnel = false) :
     FrameError c .send id (.interim st) = none := by
   obtain ⟨pos, bound⟩ := valid
   have big : ¬ id > MaxWindow := by omega
@@ -2501,14 +2806,15 @@ theorem interim_sendable (c : Connection) (id st : Nat) (valid : ValidId id)
   have lo : ¬ st < 100 := by omega
   have hi : ¬ 199 < st := by omega
   simp [FrameError, big, nz, server, lo, hi, not101, half, initial, Transition, HeadersTransition,
-    RfcState, Finish, SequenceAllowed]
+    RfcState, Finish, SequenceAllowed, ordinary]
 
 /- RFC 9113 section 5.5. "Implementations MUST discard frames that have
    unknown or unsupported types": outside a field block such a frame has
    no effect. -/
-theorem unknown_discarded (ch : Choice) (c : Connection) (id t : Nat) (none_ : c.block = none) :
+theorem unknown_discarded (ch : Choice) (c : Connection) (id t : Nat) (none_ : c.block = none)
+    (ordinary : (Lookup c id).tunnel = false) :
     Assemble ch c .receive id (.unknown t) = ({}, c) := by
-  simp [Assemble, none_]
+  simp [Assemble, none_, ordinary]
 
 /- RFC 9113 section 5.5. "extension frames that appear in the middle of a
    field block ... MUST be treated as a connection error ... of type
@@ -2579,15 +2885,17 @@ theorem start_settings_first (role : Role) (ours : Settings) :
    a first received frame that is not SETTINGS is that error. -/
 theorem first_frame_must_be_settings (c : Connection) (id : Nat) (m : Message)
     (live : c.failure = none) (fresh : c.prefaceReceived = false)
+    (open_ : c.transportClosed = false)
     (other : ∀ e, m ≠ .settings e) :
     Advance ch c (.frame .receive id m) = Fail c .protocolError := by
   cases m <;> simp_all [Advance]
 
 theorem first_settings_accepted (c : Connection) (entries : List Setting)
-    (live : c.failure = none) (fresh : c.prefaceReceived = false) :
+    (live : c.failure = none) (fresh : c.prefaceReceived = false)
+    (open_ : c.transportClosed = false) :
     Advance ch c (.frame .receive 0 (.settings entries)) =
       Assemble ch { c with prefaceReceived := true } .receive 0 (.settings entries) := by
-  simp [Advance, live, fresh]
+  simp [Advance, live, fresh, open_]
 
 /- RFC 9113 sections 5.2.2 and 6.9.1. "The receiver of a frame sends a
    WINDOW_UPDATE frame as it consumes data and frees up space in
@@ -2696,10 +3004,10 @@ theorem return_stream_step (c : Connection) (id : Nat) (nz : id ≠ 0) (h : Retu
       ReturnAmount c id = 0 := by
     simp only [ReturnAmount, nz, ↓reduceIte]; omega
   by_cases zero : ReturnAmount c id = 0
-  · have blocked : WindowError (Projected c (Lookup c id)) (ReturnAmount c id) =
-        some .protocolError := by simp [WindowError, zero]
+  · have trans_zero : Transition (Lookup c id).state .send (.windowUpdate 0) =
+        .accept (Lookup c id).state := by simpa [zero] using trans
     have err : FrameError c .send id (.windowUpdate (ReturnAmount c id)) = some .blocked := by
-      simp [FrameError, big, nz, trans, SequenceAllowed, notClosed, blocked, Scope]
+      simp [FrameError, big, nz, trans_zero, SequenceAllowed, notClosed, zero, Scope]
     have same : (Advance ch c (.frame .send id (.windowUpdate (ReturnAmount c id)))).2 = c := by
       simp [Advance, live, open_, Assemble, HandleFrame, Ignored, err]
     rw [same]
@@ -2711,7 +3019,8 @@ theorem return_stream_step (c : Connection) (id : Nat) (nz : id ≠ 0) (h : Retu
         omega
       simp [h1, h2]
     have none_ : FrameError c .send id (.windowUpdate (ReturnAmount c id)) = none := by
-      simp [FrameError, big, nz, trans, SequenceAllowed, notClosed, ok]
+      have increment : ¬ (ReturnAmount c id = 0 ∨ MaxWindow < ReturnAmount c id) := by omega
+      simp [FrameError, big, nz, trans, SequenceAllowed, notClosed, ok, increment]
     let s' : Stream := { Lookup c id with
       recvWindow := (Lookup c id).recvWindow + (ReturnAmount c id : Nat)
       owed := (Lookup c id).owed - ReturnAmount c id }
@@ -2889,6 +3198,7 @@ theorem request_marks_passed (c : Connection) (id : Nat) (e : Bool) (nz : id ≠
    scope (the stream PROTOCOL_ERROR, unless an earlier rule applies). -/
 theorem data_past_length (c : Connection) (id bytes padding n : Nat) (last : Bool)
     (live : RfcState (Lookup c id).state ≠ .closed)
+    (ordinary : (Lookup c id).tunnel = false)
     (declared : (Lookup c id).declared = some n)
     (over : n < (Lookup c id).received + bytes) :
     FrameError c .receive id (.data bytes padding last) ≠ none := by
@@ -2896,7 +3206,7 @@ theorem data_past_length (c : Connection) (id bytes padding n : Nat) (last : Boo
     simp [Length, declared]
     omega
   unfold FrameError
-  simp [bad, live, Scope]
+  simp [bad, live, Scope, ordinary]
   repeat' split
   all_goals simp [Id.run]
 
@@ -2913,4 +3223,977 @@ theorem length_exact (n received bytes : Nat) (last : Bool) (exact : received + 
     Length (some n) received bytes last = true ∧ Length none received bytes last = true := by
   simp [Length, exact]
 
+/- RFC 9113 sections 6.8 and 6.9. Ignoring an abandoned stream never
+   permits DATA to exceed the connection's remaining credit. -/
+theorem ignored_data_over_credit :
+    let c : Connection := {
+      role := .server
+      goawaySent := some 0
+      recvWindow := 1 }
+    Ignored c .receive 1 (.data 2 0 false) = true ∧
+      HandleFrame {} c .receive 1 (.data 2 0 false) = Fail c .flowControlError := by
+  exact ⟨rfl, rfl⟩
+
+/- RFC 9113 sections 6.5.3 and 6.9.2. A peer can use an increased initial
+   window before its acknowledgment reaches us, even from zero credit. -/
+theorem pending_window_accepts_early_data :
+    let c : Connection := {
+      role := .server
+      localSettings := { initialWindowSize := 0 }
+      unacked := [{ initialWindowSize := 10 }]
+      streams := fun _ => { state := .opened, recvPhase := .body, recvWindow := 0 } }
+    ReceiveWindow c (Lookup c 1) = 10 ∧
+      FrameError c .receive 1 (.data 10 0 false) = none := by
+  decide
+
+/- RFC 9113 sections 5.1 and 6.9 allow a legal stale WINDOW_UPDATE on a
+   stream whose local direction has ended to be ignored without changing
+   its credit. The increment's legal range still applies. -/
+theorem stale_update_after_local_end :
+    let c : Connection := {
+      role := .client
+      streams := fun _ => { state := .halfClosedLocal, sendWindow := MaxWindow } }
+    HandleFrame {} c .receive 1 (.windowUpdate 1) = ({}, c) ∧
+      FrameError c .receive 1 (.windowUpdate (MaxWindow + 1)) =
+        some (.stream .protocolError) := by
+  exact ⟨rfl, rfl⟩
+
+/- RFC 9113 section 8.5 makes every successful CONNECT response a
+   tunnel, including status 204; its DATA is not HTTP response content. -/
+theorem connect_response_allows_tunnel_data :
+    let c : Connection := {
+      role := .client
+      streams := fun _ => { state := .opened, connectRequested := true } }
+    let next := (SemanticHeaders {} c 1 false (.response 204 (some 0))).2
+    (Lookup next 1).tunnel = true ∧ (Lookup next 1).noContent = false ∧
+      FrameError next .receive 1 (.data 1 0 false) = none := by
+  exact ⟨rfl, rfl, rfl⟩
+
+/- RFC 9113 section 5.4.2 permits an additional reset only after more
+   than one round trip, even when another signal has confirmed closure. -/
+theorem repeated_reset_waits_beyond_round_trip :
+    let c : Connection := {
+      role := .client
+      now := 200
+      rtt := 100
+      streams := fun _ => { state := .closed, peerSaw := true, resetAt := some 100 } }
+    ClosedPermitted c 1 (.data 1 0 false) .reset = false ∧
+      ClosedPermitted { c with now := 201 } 1 (.data 1 0 false) .reset = true := by
+  decide
+
+/- RFC 9113 section 6.8. Once the transport is closed, even a received
+   PING has no response obligation and cannot revive the connection. -/
+theorem closed_transport_receives_nothing (c : Connection) (id : Nat) (m : Message)
+    (closed : c.transportClosed = true) :
+    Advance ch c (.frame .receive id m) = ({}, c) := by
+  cases failure : c.failure <;> simp [Advance, failure, closed]
+
 end Http2Spec
+
+namespace Http2Spec.Interface
+
+/-! ## Typed protocol boundary (RFC 9113 sections 4, 6 and 8)
+
+`Step` in this namespace is the externally usable engine relation. The
+earlier `Http2Spec.Step` is its normalized transition kernel: its `done`,
+`sized`, `headers` and `interim` labels are internal classifications, never
+independent application or network inputs. `classify` below obtains them
+from decoded fields and the stored request/response phase. In particular,
+callers cannot bypass HEAD or CONNECT checks by choosing an ambiguous label.
+
+The following temporary boundary types have the same names and constructor
+shapes as `Http2.Frame`, `Http2.Priority`, `Http2.Setting`, and `Hpack.Field`
+in the protocol specifications. They are to be replaced by those imports,
+without changing the transition rules. Fragments, DATA, padding and opaque
+PING data are retained by the adapter; the kernel uses their lengths or an
+injective opaque key. No byte parser or encoder is defined here.
+
+The frame decoder enforces RFC 9113 sections 4.1, 4.2 and 6's single-frame
+syntax using `ReceiveLimits`. A successful receive supplies a decoded field
+list exactly on a frame completing a field block. It MUST be the result of
+`Hpack.Decodes` on the concatenated fragments in connection order, using
+one `Hpack.Ctx` per direction. Decoding failure is `compressionFailure` even
+on a discarded stream. Every ordered `encoderSettings` and `decoderSettings`
+event is applied through `Hpack.Ctx.setLimit`, including intermediate
+reductions within one SETTINGS frame, before the next block. The encoder
+must satisfy `Hpack.EncoderAllowed`. Neither a failed decompression nor a
+missing mandatory Dynamic Table Size Update may be called a malformed HTTP
+field section. The latter is a stream error; the former are connection
+COMPRESSION_ERROR (sections 4.3 and 4.3.1).
+The decoder tracks compressed fragment bytes, fragment count and decoded
+field-section size against the configured budgets while assembling and
+decoding, rather than allocating an arbitrarily large final list first.
+Resource exhaustion may close the connection with ENHANCE_YOUR_CALM without
+finishing the block (sections 10.5 and 10.5.1); after closure neither layer
+continues assembly. These limits are independent of the advisory peer
+MAX_HEADER_LIST_SIZE and the active-stream concurrency limit.
+
+The HTTP/URI layer supplies valid URI control data and normalized authority
+comparisons under sections 8.3.1, 9.1.1 and 10.1. `authorities` is the set of
+scheme/authority pairs established by DNS, TLS certificate validation or an
+explicit proxy configuration. It is not a per-message accept/reject flag.
+The HTTP layer must not forward malformed messages; it must reconstruct
+Cookie fields with `; ` before delivery to a non-HTTP/2 context, remove
+connection-specific fields before translation, and preserve HPACK's
+never-indexed forwarding indication (sections 8.2.3, 10.3; RFC 7541 6.2.3).
+Content coding on a secure channel must use separate dictionaries for
+confidential and attacker-controlled sources and must be disabled if source
+identity is unreliable; generic TLS stream compression is forbidden
+(section 10.6). These classifications belong to the HTTP content-coding
+layer, not to DATA byte counters. A forwarding adapter retains received
+DATA padding unless its padding policy improves the protection (10.7).
+The TCP tunnel adapter relays `tunnelData` and `tunnelFin` in order and emits
+TCP RST for `tunnelReset`; its successful connection and failure are inputs.
+
+Outputs are queues: `advance` appends each batch, and drain inputs remove
+only its head. `processFields` reports complete blocks already processed by
+HPACK; it cannot defer the required decompression until an application read.
+The codec also retains `Hpack.Decoded.neverIndexed` for the forwarding layer;
+the engine receives that decoded list's `field` projection. DATA positions in the kernel refer to the retained original
+octets, never padding. A driver MUST promptly feed available received frames
+and service output queues, independently of application reads (section 5.2.2).
+The adapter retains the DATA payload and decoded header lists until their
+matching application indications have been drained.
+-/
+
+abbrev Bytes := List UInt8
+
+/-- RFC 7541 section 1.3: exactly `Hpack.Field`. -/
+structure Field where
+  name : Bytes
+  value : Bytes
+  deriving DecidableEq, Repr
+
+/-- RFC 9113 section 6.5.1: exactly `Http2.Setting`. -/
+structure Setting where
+  id : Nat
+  value : Nat
+  deriving DecidableEq, Repr
+
+/-- RFC 9113 section 6.3: exactly `Http2.Priority`. -/
+structure Priority where
+  exclusive : Bool
+  dependency : Nat
+  weight : Nat
+  deriving DecidableEq, Repr
+
+/-- RFC 9113 sections 4 and 6: exactly the protocol's `Http2.Frame` shape.
+    `ErrorCode` above corresponds to `Http2.ErrorCode`, including all codes. -/
+inductive Frame where
+  | data (streamId : Nat) (endStream : Bool) (padding : Option Bytes) (data : Bytes)
+  | headers (streamId : Nat) (endStream endHeaders : Bool) (padding : Option Bytes)
+      (priority : Option Priority) (fragment : Bytes)
+  | priority (streamId : Nat) (spec : Priority)
+  | rstStream (streamId : Nat) (code : ErrorCode)
+  | settings (ack : Bool) (params : List Setting)
+  | pushPromise (streamId : Nat) (endHeaders : Bool) (padding : Option Bytes)
+      (promisedId : Nat) (fragment : Bytes)
+  | ping (ack : Bool) (opaqueData : Bytes)
+  | goaway (lastStreamId : Nat) (code : ErrorCode) (debugData : Bytes)
+  | windowUpdate (streamId : Nat) (increment : Nat)
+  | continuation (streamId : Nat) (endHeaders : Bool) (fragment : Bytes)
+  | unknown (type : Nat) (flags : Nat) (streamId : Nat) (payload : Bytes)
+  deriving DecidableEq, Repr
+
+/-- RFC 9113 sections 8.2 and 8.3: ASCII names and values after HPACK. -/
+def ascii (s : String) : Bytes := s.toUTF8.toList
+
+def values (fs : List Field) (name : String) : List Bytes :=
+  (fs.filter (fun f => f.name == ascii name)).map (·.value)
+
+def one (fs : List Field) (name : String) : Option Bytes :=
+  match values fs name with | [v] => some v | _ => none
+
+def pseudo (f : Field) : Bool := f.name.head? == some 58
+
+/-- RFC 9113 section 8.2.1 and RFC 9110 section 5.1: token characters. -/
+def tokenByte (b : UInt8) : Bool :=
+  (48 ≤ b.toNat && b.toNat ≤ 57) || (65 ≤ b.toNat && b.toNat ≤ 90) ||
+  (97 ≤ b.toNat && b.toNat ≤ 122) || (ascii "!#$%&'*+-.^_`|~").contains b
+
+def fieldValid (f : Field) : Bool :=
+  let name := if pseudo f then f.name.drop 1 else f.name
+  !name.isEmpty && name.all (fun b => tokenByte b && !(65 ≤ b.toNat && b.toNat ≤ 90)) &&
+  f.value.all (fun b => b == 9 || 32 ≤ b.toNat && b != 127) &&
+  !(f.value.head?.any (fun b => b == 32 || b == 9)) &&
+  !(f.value.getLast?.any (fun b => b == 32 || b == 9))
+
+/-- RFC 9113 section 8.3.1 and RFC 3986 section 6.2: ASCII scheme/host
+    folding and percent normalization precede default-port comparison.
+    An origin server may additionally normalize URI components in its HTTP
+    router; the connection manager supplies these same canonical origin keys. -/
+def lower (bs : Bytes) : Bytes := bs.map fun b =>
+  if 65 ≤ b.toNat && b.toNat ≤ 90 then UInt8.ofNat (b.toNat + 32) else b
+
+def hexValue (b : UInt8) : Option Nat :=
+  if 48 ≤ b.toNat && b.toNat ≤ 57 then some (b.toNat - 48)
+  else if 97 ≤ b.toNat && b.toNat ≤ 102 then some (b.toNat - 87)
+  else if 65 ≤ b.toNat && b.toNat ≤ 70 then some (b.toNat - 55) else none
+
+def unreserved (b : UInt8) : Bool :=
+  (48 ≤ b.toNat && b.toNat ≤ 57) || (65 ≤ b.toNat && b.toNat ≤ 90) ||
+  (97 ≤ b.toNat && b.toNat ≤ 122) || (ascii "-._~").contains b
+
+def percentNormalize : Bytes → Bytes
+  | 37 :: a :: b :: rest =>
+    match hexValue a, hexValue b with
+    | some x, some y =>
+      let decoded := UInt8.ofNat (16*x+y)
+      if unreserved decoded then decoded :: percentNormalize rest
+      else 37 :: (lower [a,b]) ++ percentNormalize rest
+    | _, _ => 37 :: a :: b :: percentNormalize rest
+  | b :: rest => b :: percentNormalize rest
+  | [] => []
+
+def uriString (bs : Bytes) : String := String.ofList (bs.map (fun b => Char.ofNat b.toNat))
+
+/-- RFC 9113 sections 8.3.1 and 10.1; RFC 3986 section 3.2.2: normalize
+    the address value of IPv6 literals, including a final embedded IPv4
+    address, so compressed and expanded spellings identify the same host. -/
+def hexWord (s : String) : Option Nat :=
+  let bs := ascii s
+  if bs.isEmpty || 4 < bs.length then none else
+    bs.foldl (fun acc b => acc.bind (fun n => (hexValue b).map (fun v => 16*n+v))) (some 0)
+
+def ipv4Words (s : String) : Option (List Nat) := do
+  let values ← (s.splitOn ".").mapM (fun p =>
+    if p.isEmpty || !p.toList.all Char.isDigit then none else p.toNat?)
+  match values with
+  | [a,b,c,d] => if values.all (· < 256) then some [256*a+b,256*c+d] else none
+  | _ => none
+
+def ipv6Side (allowIPv4 : Bool) (s : String) : Option (List Nat) := do
+  if s.isEmpty then return []
+  let groups := s.splitOn ":"
+  let words ← groups.zipIdx |>.mapM (fun (part, i) =>
+    if part.contains '.' then
+      if allowIPv4 && i + 1 == groups.length then ipv4Words part else none
+    else (hexWord part).map List.singleton)
+  return words.flatten
+
+def ipv6Words (s : String) : Option (List Nat) := do
+  match s.splitOn "::" with
+  | [full] =>
+    let words ← ipv6Side true full
+    if words.length == 8 then some words else none
+  | [left, right] =>
+    let left ← ipv6Side false left
+    let right ← ipv6Side true right
+    if left.length + right.length < 8 then
+      some (left ++ List.replicate (8-left.length-right.length) 0 ++ right)
+    else none
+  | _ => none
+
+def canonicalHost (host : String) : String :=
+  if host.startsWith "[" && host.endsWith "]" then
+    let inner := String.ofList (host.toList.drop 1 |>.dropLast)
+    match ipv6Words inner with
+    | some words => "[" ++ String.intercalate ":" (words.map toString) ++ "]"
+    | none => host
+  else host
+
+/-- RFC 3986 sections 3.2 and 6.2.3: only the host is folded. Default
+    HTTP/HTTPS ports disappear; an explicit nondefault port is retained.
+    Bracketed IP literals are not split at their internal colons. -/
+def originKey (scheme authority : Bytes) : Bytes × Bytes :=
+  let scheme := lower scheme
+  let normalized := lower (percentNormalize authority)
+  let text := uriString normalized
+  let parts := if text.startsWith "[" then text.splitOn "]:" else text.splitOn ":"
+  let normalized := match parts with
+    | [host, port] =>
+      let defaultPort := port.isEmpty || (scheme == ascii "http" && port.toNat? == some 80) ||
+        (scheme == ascii "https" && port.toNat? == some 443)
+      let host := if text.startsWith "[" then host ++ "]" else host
+      let host := canonicalHost host
+      if defaultPort then ascii host else
+        match port.toNat? with
+        | some n => ascii (host ++ ":" ++ toString n)
+        | none => normalized
+    | _ => ascii (canonicalHost text)
+  (scheme, normalized)
+
+/-- RFC 9113 section 8.3: pseudo-fields precede regular fields and never repeat. -/
+def ordered : Bool → List Bytes → List Field → Bool
+  | _, _, [] => true
+  | regular, seen, f :: rest =>
+    if pseudo f then !regular && !seen.contains f.name && ordered false (f.name :: seen) rest
+    else ordered true seen rest
+
+/-- RFC 9113 section 8.1.1: parse the actual declared decimal length. -/
+def decimal (bs : Bytes) : Option Nat :=
+  if bs.isEmpty || !bs.all (fun b => 48 ≤ b.toNat && b.toNat ≤ 57) then none
+  else some (bs.foldl (fun n b => n * 10 + b.toNat - 48) 0)
+
+def contentLength (fs : List Field) : Option (Option Nat) :=
+  match values fs "content-length" with
+  | [] => some none
+  | bs :: rest => match decimal bs with
+    | none => none
+    | some n => if rest.all (fun v => decimal v == some n) then some (some n) else none
+
+/-- RFC 9113 section 8.5: CONNECT uses a nonempty host and explicit decimal
+    port, including bracketed IPv6 literals, with no path or userinfo. -/
+def connectAuthorityValid (authority : Bytes) : Bool :=
+  let text := uriString authority
+  let parts := if text.startsWith "[" then text.splitOn "]:" else text.splitOn ":"
+  match parts with
+  | [host, port] => !host.isEmpty && !(authority.any (fun b => (ascii "@/?#").contains b)) &&
+      !port.isEmpty && port.toNat?.any (· < 65536)
+  | _ => false
+
+/-- RFC 9113 section 8.3.1; RFC 3986 section 3.1: a scheme starts with
+    an ASCII letter and then contains letters, digits, plus, minus or dot. -/
+def schemeValid (scheme : Bytes) : Bool :=
+  let letter (b : UInt8) := (65 ≤ b.toNat && b.toNat ≤ 90) || (97 ≤ b.toNat && b.toNat ≤ 122)
+  scheme.head?.any letter && scheme.all (fun b => letter b ||
+    (48 ≤ b.toNat && b.toNat ≤ 57) || (ascii "+-.").contains b)
+
+/-- RFC 9113 sections 8.2.2 and 8.3: local field validation is explicit;
+    request method, status, phase and declared length then drive the kernel. -/
+def classify (c : Connection) (sending : Bool) (id : Nat) (promise : Bool)
+    (fs : List Field) : Fields := Id.run do
+  if !fs.all fieldValid || !ordered false [] fs then return .malformed
+  if fs.any (fun f => ["connection", "proxy-connection", "keep-alive", "transfer-encoding", "upgrade"].any
+      (fun name => f.name == ascii name)) then return .malformed
+  let s := Lookup c id
+  let phase := if sending then s.sendPhase else s.recvPhase
+  if !promise && phase != .initial then
+    if fs.any pseudo || !(values fs "te").isEmpty then return .malformed
+    return .trailers false
+  let request := promise || (if sending then c.role == .client else c.role == .server)
+  if fs.any (fun f => pseudo f && !(if request then
+      [":method", ":scheme", ":authority", ":path"] else [":status"]).any
+      (fun name => f.name == ascii name)) then return .malformed
+  if !(values fs "te").all (fun v => request && v == ascii "trailers") then return .malformed
+  let some length := contentLength fs | return .malformed
+  if request then
+    let some method := one fs ":method" | return .malformed
+    if method.isEmpty || !method.all tokenByte then return .malformed
+    let connect := method == ascii "CONNECT"
+    if connect then
+      let some authority := one fs ":authority" | return .malformed
+      if !connectAuthorityValid authority || !(values fs ":scheme").isEmpty || !(values fs ":path").isEmpty then
+        return .malformed
+    else
+      let some scheme := one fs ":scheme" | return .malformed
+      let some path := one fs ":path" | return .malformed
+      if !schemeValid scheme then return .malformed
+      if lower scheme == ascii "http" || lower scheme == ascii "https" then
+        if path.isEmpty || (path == ascii "*" && method != ascii "OPTIONS") ||
+            (one fs ":authority").any (fun a => a.contains 64) then return .malformed
+      if (one fs ":authority").any (fun authority =>
+          (values fs "host").any (fun host => originKey scheme authority != originKey scheme host)) then
+        return .malformed
+      if (path == ascii "*" && method != ascii "OPTIONS") ||
+          (path != ascii "*" && path.head? != some 47) || path.contains 35 then return .malformed
+    return .request (method == ascii "HEAD") connect length
+  else
+    let some status := one fs ":status" | return .malformed
+    let some n := decimal status | return .malformed
+    if status.length != 3 || n < 100 || 599 < n || n == 101 then return .malformed
+    return .response n length
+
+/-- RFC 9113 sections 6.5.1 and 6.5.2: convert the protocol's identifier/value
+    shape to the kernel's classified entry; known identifiers cannot hide as unknown. -/
+def settingValue (s : Setting) : Http2Spec.Setting :=
+  match s.id with
+  | 1 => .headerTableSize s.value | 2 => .enablePush s.value
+  | 3 => .maxConcurrentStreams s.value | 4 => .initialWindowSize s.value
+  | 5 => .maxFrameSize s.value | 6 => .maxHeaderListSize s.value
+  | n => .unknown n s.value
+
+/-- RFC 9113 section 6.7: an injective key for exactly eight opaque octets;
+    it carries no sequence-number or acknowledgment semantics for DATA. -/
+def pingKey (bs : Bytes) : Nat := bs.foldl (fun n b => 256 * n + b.toNat) 0
+
+/-- RFC 9113 section 6.1: total padding includes its length octet. -/
+def paddingSize (p : Option Bytes) : Nat := p.elim 0 (fun bs => bs.length + 1)
+
+/-- RFC 9113 sections 6 and 8: an output retains the actual DATA, fields or
+    protocol frame. Header encoding may choose any HPACK representation and
+    fragmentation accepted by the protocol specifications. -/
+inductive Transmission where
+  | frame (frame : Frame)
+  | headers (stream : Nat) (endStream : Bool) (fields : List Field)
+  | pushPromise (stream promised : Nat) (fields : List Field)
+  | closeTransport
+  deriving DecidableEq, Repr
+
+/-- RFC 9113 sections 8.1 and 8.2.3: a notification carries the fields or
+    exact content octets to which its event refers. Padding never appears. -/
+structure Notice where
+  event : Event
+  fields : Option (List Field) := none
+  content : Bytes := []
+  deriving DecidableEq, Repr
+
+/-- RFC 9113 sections 4.3 and 6.10: only the final fragment carries the
+    decoded complete list; CONTINUATION uses the saved block's parent. -/
+def received (c : Connection) (f : Frame) (decoded : Option (List Field)) : Http2Spec.Input :=
+  let fields (id : Nat) (promise complete : Bool) :=
+    if !complete then Fields.more else
+    match decoded with | some fs => classify c false id promise fs | none => .malformed
+  match f with
+  | .data id last padding data => .frame .receive id (.data data.length (paddingSize padding) last)
+  | .headers id last complete _ priority _ =>
+    .frame .receive id (.headersFrame last (priority.map (·.dependency)) (fields id false complete))
+  | .pushPromise id complete _ promised _ =>
+    .frame .receive id (.pushPromiseFrame promised (fields id true complete))
+  | .continuation id complete _ =>
+    let promise := match c.block with | some (.promise _ _) => true | _ => false
+    .frame .receive id (.continuation (fields id promise complete))
+  | .priority id p => .frame .receive id (.priority p.dependency)
+  | .rstStream id e => .frame .receive id (.reset e)
+  | .settings ack params => .frame .receive 0 (if ack then .settingsAck else .settings (params.map settingValue))
+  | .ping ack data => .frame .receive 0 (if ack then .pingAck (pingKey data) else .ping (pingKey data))
+  | .goaway last e _ => .frame .receive 0 (.goaway last e)
+  | .windowUpdate id more => .frame .receive id (.windowUpdate more)
+  | .unknown t _ id _ => .frame .receive id (.unknown t)
+
+/-- RFC 9113 sections 4.3, 6.5, 8.4 and 10.1: a single connection, its
+    verified authority set, and FIFO output queues. -/
+structure State where
+  engine : Connection
+  authorities : List (Bytes × Bytes) := []
+  wire : List Transmission := []
+  events : List Notice := []
+  processFields : List (List Frame) := []
+  fragments : List Frame := []
+  content : Nat → Bytes := fun _ => []
+  prefaceDrained : Bool := false
+  /- RFC 9113 section 10.5: pending output work is measured and bounded;
+     an application that does not drain cannot force unlimited replies. -/
+  outputLimit : Nat := 4096
+  blockLimit : Nat := 16 * 1024 * 1024
+
+/-- RFC 9113 sections 3 through 8: typed inputs, rather than internal labels. -/
+inductive Input where
+  | receive (frame : Frame) (decoded : Option (List Field))
+  | sendHeaders (stream : Nat) (endStream : Bool) (fields : List Field)
+  | sendData (stream : Nat) (endStream : Bool) (padding : Option Bytes) (data : Bytes)
+  | pushPromise (stream promised : Nat) (fields : List Field)
+  | priority (stream : Nat) (spec : Priority)
+  | windowUpdate (stream increment : Nat)
+  | reset (stream : Nat) (code : ErrorCode)
+  | ping (opaqueData : Bytes)
+  | extension (type flags stream : Nat) (payload : Bytes)
+  | settings (entries : List Setting)
+  | deliver (stream bytes : Nat)
+  | endStream (stream : Nat) | closed (stream : Nat)
+  | tick (milliseconds : Nat) | settingsTimeout
+  | rttEstimate (milliseconds : Nat)
+  | shutdown (lastStream : Nat) | finish | terminate | transportLost
+  | tunnelConnected (stream : Nat) | tunnelFailed (stream : Nat)
+  | frameSizeError (stream : Nat) (fault : SizeFault)
+  | decoderError (error : ErrorCode) | compressionFailure
+  | drainWire | drainEvent | drainFields
+  deriving DecidableEq, Repr
+
+/-- RFC 9113 section 6.5: apply the actual outgoing entries to their previous
+    values. Omitted settings persist, duplicate entries are processed in order. -/
+def advertised (role : Role) : Settings → List Http2Spec.Setting → Option Settings
+  | v, [] => some v
+  | v, x :: xs =>
+    let next := match x with
+      | .headerTableSize n => some { v with headerTableSize := n }
+      | .enablePush n => if n > 1 || role == Role.server && n != 0 then none
+          else some { v with enablePush := n == 1 }
+      | .maxConcurrentStreams n => some { v with maxConcurrentStreams := some n }
+      | .initialWindowSize n => if n > MaxWindow then none
+          else some { v with initialWindowSize := n }
+      | .maxFrameSize n => if n < 16384 || MaxFrame < n then none
+          else some { v with maxFrameSize := n }
+      | .maxHeaderListSize n => some { v with maxHeaderListSize := some n }
+      | .unknown _ _ => some v
+    next.bind (fun w => advertised role w xs)
+
+/-- RFC 9113 sections 6.5.3 and 6.9.2: every intermediate window change must
+    be safe, even if a duplicate setting later overwrites it in the frame. -/
+def advertisedPrefixes (role : Role) (v : Settings) : List Http2Spec.Setting → List Settings
+  | [] => []
+  | x :: xs => match advertised role v [x] with
+    | none => []
+    | some w => w :: advertisedPrefixes role w xs
+
+/-- RFC 9113 sections 6.5 and 10.5: the adapter applies backpressure to
+    optional local SETTINGS when its outstanding-frame budget is full. -/
+noncomputable def sendSettings (c : Connection) (entries : List Setting) : Output × Connection := by
+  classical
+  exact
+    let xs := entries.map settingValue
+    let previous := c.unacked.getLast?.getD c.localSettings
+    match advertised c.role previous xs with
+    | none => ({}, c)
+    | some v =>
+      if c.transportClosed || c.failure.isSome || c.unacked.length ≥ c.settingsLimit ||
+          !entries.all (fun p => p.id < 2^16 && p.value < 2^32) ||
+          entries.length * 6 > c.peerSettings.maxFrameSize ||
+          !(∀ w ∈ advertisedPrefixes c.role previous xs, WindowsFit c (c.unacked ++ [w])) then ({}, c)
+      else
+        ({ wire := [.frame 0 (.settings xs)] },
+         { c with
+           unacked := c.unacked ++ [v]
+           unackedEntries := c.unackedEntries ++ [xs]
+           settingsSentAt := c.settingsSentAt ++ [c.now] })
+
+/-- RFC 9113 sections 8.4 and 10.5: valid promised requests are safe,
+    cacheable, content-free, and for an authority validated for this peer.
+    HEAD metadata belongs to the promised stream in both directions. -/
+def validPromise (s : State) (fs : List Field) : Bool :=
+  let method := one fs ":method"
+  (method == some (ascii "GET") || method == some (ascii "HEAD")) &&
+  s.authorities.any (fun p => match one fs ":scheme", one fs ":authority" with
+    | some scheme, some authority => originKey scheme authority == originKey p.1 p.2
+    | _, _ => false) &&
+  (contentLength fs).any (fun n => n.isNone || n == some 0)
+
+def reservedCount (c : Connection) : Nat :=
+  ((List.range (c.remoteHigh + 1)).filter
+    (fun id => (Lookup c id).state == .reservedRemote)).length
+
+/-- RFC 9113 section 6.5.1: lossless projection back to protocol settings. -/
+def protocolSetting : Http2Spec.Setting → Setting
+  | .headerTableSize v => ⟨1,v⟩ | .enablePush v => ⟨2,v⟩
+  | .maxConcurrentStreams v => ⟨3,v⟩ | .initialWindowSize v => ⟨4,v⟩
+  | .maxFrameSize v => ⟨5,v⟩ | .maxHeaderListSize v => ⟨6,v⟩
+  | .unknown id v => ⟨id,v⟩
+
+/-- RFC 9113 sections 4.3 and 6: retain all source values when lowering
+    normalized obligations to typed transmissions. Control replies copy the
+    actual incoming opaque bytes, never an unrelated application buffer. -/
+def transmission (input : Input) : Wire → Transmission
+  | .closeTransport => .closeTransport
+  | .goaway last e => .frame (.goaway last e [])
+  | .frame id m => match m with
+    | .headers last =>
+      match input with
+      | .sendHeaders _ _ fs => .headers id last fs
+      | _ => .headers id last []
+    | .interim _ => match input with
+      | .sendHeaders _ _ fs => .headers id false fs
+      | _ => .headers id false []
+    | .pushPromise p => match input with
+      | .pushPromise _ _ fs => .pushPromise id p fs
+      | _ => .pushPromise id p []
+    | .data _ _ last => match input with
+      | .sendData _ _ padding bytes => .frame (.data id last padding bytes)
+      | _ => .frame (.data id last none [])
+    | .priority dependency => match input with
+      | .priority _ p => .frame (.priority id p)
+      | _ => .frame (.priority id ⟨false, dependency, 0⟩)
+    | .reset e => .frame (.rstStream id e)
+    | .settings entries => .frame (.settings false (entries.map protocolSetting))
+    | .settingsAck => .frame (.settings true [])
+    | .windowUpdate more => .frame (.windowUpdate id more)
+    | .ping _ => match input with
+      | .ping bytes => .frame (.ping false bytes)
+      | _ => .frame (.ping false [])
+    | .pingAck _ => match input with
+      | .receive (.ping _ bytes) _ => .frame (.ping true bytes)
+      | _ => .frame (.ping true [])
+    | .goaway last e => .frame (.goaway last e [])
+    | _ => .closeTransport
+
+/-- RFC 9113 section 8.2.3: combine Cookie fields for the HTTP application,
+    retaining the original field list for HPACK processing. -/
+def applicationFields (fs : List Field) : List Field :=
+  let cookies := values fs "cookie"
+  if cookies.isEmpty then fs else
+    fs.filter (fun f => f.name != ascii "cookie") ++
+      [⟨ascii "cookie", (ascii "; ").intercalate cookies⟩]
+
+/-- RFC 9113 sections 8.1 and 8.5: exact queued application content.
+    Neither consumed bytes nor malformed fields become an unrelated notice. -/
+def notice (s : State) (input : Input) (e : Event) : Notice :=
+  let decoded := match input with | .receive _ fields => fields.map applicationFields | _ => none
+  match e with
+  | .request _ | .response _ | .informational _ _ | .promised _ _ => ⟨e, decoded, []⟩
+  | .data id n | .tunnelData id n => ⟨e, none, (s.content id).take n⟩
+  | _ => ⟨e, none, []⟩
+
+/-- RFC 9113 sections 3.4, 4.3, 6.5.3 and 6.7: queued transmissions are
+    committed sends in transport order. Replies are committed immediately,
+    ahead of any future application send. Reordering an ACK ahead of earlier
+    DATA would falsely imply that that DATA used the new settings. A drain
+    observes a previously committed send; it does not authorize a new send
+    on a now-closed stream. Loss discards the unusable transport tail. -/
+def enqueue (s : State) (input : Input) (c' : Connection) (new : List Transmission) : List Transmission :=
+  let old := if input == .drainWire then s.wire.drop 1 else s.wire
+  let old := if input == .transportLost then [] else old
+  let old := if (c'.failure.isSome && s.engine.failure.isNone) || input == .terminate then
+      if !s.prefaceDrained then old.take 1 else [] else old
+  old ++ new
+
+/-- RFC 9113 sections 8.4.1 and 10.5: classify a bad push on the promised
+    stream, or reject excess reservations without claiming a concurrency error. -/
+noncomputable def receive (ch : Choice) (s : State) (f : Frame)
+    (decoded : Option (List Field)) : Output × Connection :=
+  let c := s.engine
+  let bad := decoded.any (fun fs => !validPromise s fs)
+  let action := received c f decoded
+  let action := match action with
+    | .frame .receive id (.pushPromiseFrame p fields) =>
+      .frame .receive id (.pushPromiseFrame p (if fields != .more && bad then .malformed else fields))
+    | .frame .receive id (.continuation fields) =>
+      match c.block with
+      | some (.promise _ _) =>
+        .frame .receive id (.continuation (if fields != .more && bad then .malformed else fields))
+      | _ => action
+    | _ => action
+  let needsDecoded := match f with
+    | .headers _ _ complete _ _ _ | .pushPromise _ complete _ _ _ |
+      .continuation _ complete _ => complete
+    | _ => false
+  let (o, c') := if needsDecoded && decoded.isNone && c.prefaceReceived && !c.transportClosed && c.failure.isNone then
+      Fail c .compressionError else Advance ch c action
+  let newReservations := (List.range (c'.remoteHigh + 1)).filter
+    (fun id => (c'.streams id).state == .reservedRemote && (c.streams id).state != .reservedRemote)
+  if c'.failure.isSome || reservedCount c' ≤ c.reservedLimit then (o, c') else
+  match newReservations with
+  | [] => (o, c')
+  | id :: _ =>
+    let (r, c'') := Reset c' id .enhanceYourCalm true
+    ({ wire := o.wire ++ r.wire,
+       events := o.events.filter (fun e => match e with
+         | .promised child _ => child != id | _ => true) ++ r.events,
+       processFields := o.processFields }, c'')
+
+/-- RFC 9113 section 7: unsupported wire error codes occupy the 32-bit
+    extension space; canonical decoding uses named constructors for known codes. -/
+def codeValid : ErrorCode → Bool
+  | .unknown n => 14 ≤ n && n < 2^32
+  | _ => true
+
+/-- RFC 9113 sections 4.3 and 10.5.1: count actual compressed fragment
+    octets as well as frame work; an endless block cannot evade the budget. -/
+def fragmentSize : Frame → Nat
+  | .headers _ _ _ _ _ bytes | .pushPromise _ _ _ _ bytes | .continuation _ _ bytes => bytes.length
+  | _ => 0
+
+/-- RFC 9113 sections 4 through 8: append obligations to queues; a read of
+    application data cannot suppress SETTINGS/PING processing or field decoding. -/
+noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State :=
+  let c := s.engine
+  let result : Output × Connection := match input with
+    | .receive f decoded => receive ch s f decoded
+    | .sendHeaders id last fs =>
+      Advance {} c (.sendHeaders id last (classify c true id false fs))
+    | .sendData id last padding data =>
+      if padding.all (fun p => p.length < 256 && p.all (· == 0)) then
+        Advance {} c (.frame .send id (.data data.length (paddingSize padding) last)) else ({}, c)
+    | .pushPromise id p fs =>
+      if classify c true id true fs == .malformed || !validPromise s fs then ({}, c) else
+      let (o, c') := Advance {} c (.frame .send id (.pushPromise p))
+      if o.wire.contains (.frame id (.pushPromise p)) then
+        (o, Put c' p { c'.streams p with headRequested := one fs ":method" == some (ascii "HEAD") })
+      else (o, c')
+    | .priority id p =>
+      if p.dependency ≤ MaxWindow && p.weight < 256 then
+        Advance {} c (.frame .send id (.priority p.dependency)) else ({}, c)
+    | .windowUpdate id n => Advance {} c (.frame .send id (.windowUpdate n))
+    | .reset id e => if codeValid e then Advance {} c (.frame .send id (.reset e)) else ({}, c)
+    | .ping bytes => if bytes.length == 8 then Advance {} c (.frame .send 0 (.ping (pingKey bytes))) else ({}, c)
+    | .extension _ _ _ _ => ({}, c)
+    | .settings entries => sendSettings c entries
+    | .deliver id n => Advance {} c (.deliver id n)
+    | .endStream id => Advance {} c (.endStream id)
+    | .closed id => Advance {} c (.closed id)
+    | .tick ms => Advance {} c (.tick ms)
+    | .rttEstimate ms => ({}, { c with rtt := ms })
+    | .settingsTimeout => Advance {} c .settingsTimeout
+    | .shutdown last => Advance {} c (.shutdown last)
+    | .finish => Advance {} c .finish
+    | .terminate => Advance {} c .terminate
+    | .transportLost => Advance {} c .transportLost
+    | .tunnelConnected id => Advance {} c (.tunnelConnected id)
+    | .tunnelFailed id => Advance {} c (.tunnelFailed id)
+    | .frameSizeError id fault => Advance ch c (.sizeError id fault)
+    | .decoderError e => Advance {} c (.connectionError e)
+    | .compressionFailure => Advance {} c (.connectionError .compressionError)
+    | .drainWire | .drainEvent | .drainFields => ({}, c)
+  let (o, c') := result
+  let extension := match input with
+    | .extension t flags id payload =>
+      if 10 ≤ t && t < 256 && flags < 256 && id ≤ MaxWindow &&
+          payload.length ≤ c.peerSettings.maxFrameSize && !c.transportClosed && c.failure.isNone &&
+          !((Lookup c id).tunnel && Active (Lookup c id).state) then
+        [Transmission.frame (.unknown t flags id payload)] else []
+    | _ => []
+  let trailers := match input with
+    | .receive (.headers id true true _ _ _) (some fs) |
+      .receive (.continuation id true _) (some fs) =>
+      if (Lookup c id).recvPhase == .body && (Lookup c' id).recvPhase == .ended &&
+          !(Lookup c' id).failed && c'.failure.isNone &&
+          classify c false id false fs == .trailers false then
+        [Notice.mk (.trailers id) (some (applicationFields fs)) []] else []
+    | _ => []
+  let fragments := match input with
+    | .receive (.headers ..) _ | .receive (.pushPromise ..) _ =>
+      match input with | .receive f _ => [f] | _ => []
+    | .receive (.continuation ..) _ =>
+      match input with | .receive f _ => s.fragments ++ [f] | _ => s.fragments
+    | _ => s.fragments
+  let content := match input with
+    | .receive (.data id _ _ bytes) _ => fun sid =>
+      if sid == id && (c'.streams id).received == (Lookup c id).received + bytes.length &&
+          !(c'.streams id).failed then s.content sid ++ bytes else s.content sid
+    | .deliver id n => fun sid =>
+      if sid == id && (c'.streams id).delivered == (Lookup c id).delivered + n then
+        (s.content sid).drop n else s.content sid
+    | _ => s.content
+  { s with
+    engine := c'
+    wire := enqueue s input c' (o.wire.map (transmission input) ++ extension)
+    events := (if input == .drainEvent then s.events.drop 1 else s.events) ++
+      o.events.map (notice s input) ++ trailers
+    processFields := (if input == .drainFields then s.processFields.drop 1 else s.processFields) ++
+      (if o.processFields then [fragments] else [])
+    fragments := if c'.block.isNone || c'.failure.isSome || c'.transportClosed then [] else fragments
+    content := fun id => if (Lookup c' id).failed then [] else content id
+    prefaceDrained := s.prefaceDrained || input == .drainWire }
+
+/-- RFC 9113 sections 3.4, 5 and 6: initialization queues the mandatory
+    preface SETTINGS; the transport prepends the client magic when appropriate. -/
+def initial (role : Role) (ours : Settings) (authorities : List (Bytes × Bytes))
+    (rttMilliseconds : Nat := 100) (settingsProcessingMilliseconds : Nat := 5000)
+    (reservedStreamLimit : Nat := 100) (queuedOutputLimit : Nat := 4096)
+    (outstandingSettingsLimit : Nat := SettingsLimit)
+    (fieldBlockLimit : Nat := 16 * 1024 * 1024) : Option State :=
+  if ours.Valid then some {
+    engine := { Initial role ours with
+      rtt := rttMilliseconds
+      settingsDelay := settingsProcessingMilliseconds
+      reservedLimit := reservedStreamLimit
+      settingsLimit := outstandingSettingsLimit }
+    authorities := authorities
+    outputLimit := queuedOutputLimit
+    blockLimit := fieldBlockLimit
+    wire := [.frame (.settings false ((Entries role ours).map protocolSetting))] }
+  else none
+
+/-- RFC 9113 sections 3.4, 5.4, 6.1, 6.8 and 8.1.1: externally observable
+    permissions in addition to the stream kernel's choices. Error substitution
+    never invents REFUSED_STREAM or rewrites a peer's received error code. -/
+structure Options where
+  receiver : Choice := {}
+  reportCode : Option ErrorCode := none
+  omitInvalidPrefaceGoaway : Bool := false
+  rejectNonzeroPadding : Bool := false
+  malformedResponseStatus : Option Nat := some 400
+  debugData : Bytes := []
+
+/-- RFC 9113 section 5.4: all invalid SETTINGS entries can be inspected
+    before choosing one connection error, without acknowledging any of them. -/
+noncomputable def settingsErrors (c : Connection) : List Http2Spec.Setting → List ErrorCode
+  | [] => []
+  | x :: xs => match ApplySetting c x with
+    | .ok c' => settingsErrors c' xs
+    | .error e => e :: settingsErrors c xs
+
+/-- RFC 9113 section 5.4: additional independently detected conditions.
+    They affect error-code choice only after an error has actually occurred;
+    a connection error cannot be downgraded to a stream error. -/
+noncomputable def detectedCodes (s : State) : Input → List ErrorCode
+  | .receive (.settings false entries) _ => settingsErrors s.engine (entries.map settingValue)
+  | .receive (.data id last _ bytes) _ =>
+    let stream := Lookup s.engine id
+    if !stream.tunnel && !Length stream.declared stream.received bytes.length last ||
+        stream.noContent && !bytes.isEmpty then [.protocolError] else []
+  | .receive (.headers id _ true _ _ _) (some fs) =>
+    if classify s.engine false id false fs == .malformed then [.protocolError] else []
+  | _ => []
+
+/-- RFC 9113 sections 5.4 and 7: extract only locally emitted errors. -/
+def emittedError : Transmission → Option ErrorCode
+  | .frame (.rstStream _ e) | .frame (.goaway _ e _) => if e == .noError then none else some e
+  | _ => none
+
+def replaceError (selected : Option ErrorCode) (debug : Bytes) : Transmission → Transmission
+  | .frame (.rstStream id e) => .frame (.rstStream id (if e == .noError then e else selected.getD e))
+  | .frame (.goaway last e _) =>
+    .frame (.goaway last (if e == .noError then e else selected.getD e) debug)
+  | f => f
+
+def replaceNoticeError (selected : Option ErrorCode) (n : Notice) : Notice :=
+  { n with event := match n.event with
+    | .error e => .error (selected.getD e)
+    | .reset id e => .reset id (if e == .noError then e else selected.getD e)
+    | e => e }
+
+/-- RFC 9113 sections 3.4, 5.4, 6.8 and 8.1.1: apply choices to the newly
+    emitted batch, then enqueue it. Past queued messages retain their bytes.
+    The described two-stage graceful server shutdown waits at least one RTT
+    before lowering its initial maximum last-stream identifier. Error GOAWAY
+    remains immediate and is not subject to that graceful-shutdown timer. -/
+noncomputable def advance (options : Options) (s : State) (input : Input) : State := by
+  classical
+  exact
+    match input with
+    | .drainWire | .drainEvent | .drainFields => baseAdvance options.receiver s input
+    | _ =>
+      let c := s.engine
+      let gracefulBlocked := match input with
+        | .shutdown last => c.role == Role.server &&
+          ((c.goawaySent.isNone && last != MaxWindow) ||
+           (c.goawaySent == some MaxWindow && last < MaxWindow &&
+             c.firstGoawayAt.any (fun sent => c.now < sent + c.rtt)))
+        | _ => false
+      if gracefulBlocked then s else
+      let base := baseAdvance options.receiver { s with wire := [], events := [], processFields := [] } input
+      let paddingError := options.rejectNonzeroPadding && (match input with
+        | .receive (.data _ _ p _) _ | .receive (.headers _ _ _ p _ _) _ |
+          .receive (.pushPromise _ _ p _ _) _ => p.any (fun (bs : Bytes) => bs.any (· != 0))
+        | _ => false)
+      let overloaded := match input with
+        | .receive f decoded =>
+          s.wire.length + s.events.length + s.processFields.length + s.fragments.length ≥ s.outputLimit ||
+          (s.fragments.map fragmentSize).sum + fragmentSize f > s.blockLimit ||
+          decoded.any (fun fs => (fs.map (fun field => field.name.length + field.value.length + 32)).sum > s.blockLimit)
+        | _ => false
+      let base := if (paddingError || overloaded) && c.failure.isNone && !c.transportClosed then
+          let (o, c') := Fail c (if paddingError then .protocolError else .enhanceYourCalm)
+          { base with
+            engine := c'
+            wire := o.wire.map (transmission input)
+            events := o.events.map (fun e => Notice.mk e none []) }
+        else base
+      let errors := base.wire.filterMap emittedError
+      let selected := options.reportCode.filter (fun e => !errors.isEmpty &&
+        (e == .protocolError || e == .internalError || errors.contains e ||
+          (detectedCodes s input).contains e))
+      let responseId := match input with
+        | .receive (.headers id _ true _ _ _) (some fs) =>
+          if classify c false id false fs == Fields.malformed then some id else none
+        | .receive (.continuation id true _) (some fs) =>
+          match c.block with
+          | some (.headers _ _) => if classify c false id false fs == Fields.malformed then some id else none
+          | _ => none
+        | _ => none
+      let requiresBadRequest := match input with
+        | .receive _ (some fs) => fs.any (fun f => !fieldValid f)
+        | _ => false
+      let responseStatus := if requiresBadRequest &&
+          !options.malformedResponseStatus.any (fun n => 200 ≤ n && n ≤ 599) then
+        some 400 else options.malformedResponseStatus
+      let response := match responseId with
+        | none => []
+        | some id =>
+          let stream := Lookup c id
+          if c.role == Role.server && stream.recvPhase == Phase.initial && stream.sendPhase == Phase.initial &&
+              base.wire.any (fun f => match f with
+                | .frame (.rstStream sid _) => sid == id | _ => false) then
+            match responseStatus with
+            | some status =>
+              if 200 ≤ status && status ≤ 599 then
+                [Transmission.headers id false [⟨ascii ":status", ascii (toString status)⟩]] else []
+            | none => []
+          else []
+      let wire := response ++ base.wire.map
+        (replaceError selected (options.debugData.take (c.peerSettings.maxFrameSize - 8)))
+      let invalidPreface := !c.prefaceReceived && (match input with
+        | .receive (.settings false _) _ => false
+        | .receive _ _ | .decoderError .protocolError => true
+        | _ => false)
+      let wire := if options.omitInvalidPrefaceGoaway && invalidPreface then
+          wire.filter (fun f => match f with | .frame (.goaway _ _ _) => false | _ => true)
+        else wire
+      let engine := { base.engine with failure := base.engine.failure.map (fun e => selected.getD e) }
+      { base with
+        engine := engine
+        wire := enqueue s input engine wire
+        events := s.events ++ base.events.map (replaceNoticeError selected)
+        processFields := s.processFields ++ base.processFields
+        fragments := if engine.failure.isSome || engine.transportClosed then [] else base.fragments }
+
+/-- RFC 9113 sections 5.1, 5.4 and 6: allowed receiver choices are quantified,
+    not supplied as unchecked facts about the connection. -/
+def Step (before : State) (input : Input) (after : State) : Prop :=
+  ∃ options : Options, advance options before input = after
+
+/- RFC 9113 section 6.1: a permitted send retains every content octet,
+   including zero and non-ASCII bytes, in the committed transmission. -/
+theorem sending_data_preserves_octets :
+    let s : State := { engine := {
+      role := .client
+      streams := fun _ => { state := .opened, sendPhase := .body } } }
+    (advance {} s (.sendData 1 false none [0, 1, 255])).wire =
+      [.frame (.data 1 false none [0, 1, 255])] := by
+  rfl
+
+/- RFC 9113 section 4.3: a completed field block without decoded fields
+   fails compression rather than being accepted as an empty response. -/
+theorem missing_decoded_block_fails_compression :
+    let s : State := { engine := {
+      role := .client
+      prefaceReceived := true
+      streams := fun _ => { state := .opened } } }
+    let next := advance {} s (.receive (.headers 1 false true none none [0]) none)
+    next.engine.failure = some .compressionError ∧
+      next.wire = [.frame (.goaway 0 .compressionError []), .closeTransport] := by
+  exact ⟨rfl, rfl⟩
+
+/- RFC 9113 section 6.5.3: the SETTINGS acknowledgment follows content
+   already committed to the transport, preserving the peer's wire order. -/
+theorem settings_ack_follows_committed_data :
+    let s : State := {
+      engine := { role := .server, prefaceReceived := true }
+      wire := [.frame (.data 1 false none [7, 8])] }
+    (advance {} s (.receive (.settings false []) none)).wire =
+      [.frame (.data 1 false none [7, 8]), .frame (.settings true [])] := by
+  rfl
+
+/- RFC 9113 sections 8.1 and 8.3: accepted trailing fields have their own
+   application indication and terminate the peer's message. -/
+theorem received_trailers_are_indicated :
+    let s : State := { engine := {
+      role := .client
+      prefaceReceived := true
+      streams := fun _ => { state := .opened, recvPhase := .body } } }
+    let next := advance {} s (.receive (.headers 1 true true none none []) (some []))
+    next.events = [⟨.trailers 1, some [], []⟩] ∧
+      (Lookup next.engine 1).recvPhase = .ended := by
+  exact ⟨rfl, rfl⟩
+
+/- RFC 9113 sections 5.1 and 6.8: informational responses open reserved
+   push streams too, so GOAWAY prohibits them from starting new streams. -/
+theorem goaway_blocks_informational_push_open :
+    let s : State := { engine := {
+      role := .server
+      localHigh := 2
+      goawayReceived := some MaxWindow
+      streams := fun _ => { state := .reservedLocal } } }
+    let next := advance {} s (.sendHeaders 2 false [⟨ascii ":status", ascii "103"⟩])
+    next.wire = [] ∧ (Lookup next.engine 2).state = .reservedLocal := by
+  have classified : classify {
+      role := .server
+      localHigh := 2
+      goawayReceived := some MaxWindow
+      streams := fun _ => { state := .reservedLocal } }
+      true 2 false [⟨ascii ":status", ascii "103"⟩] = .response 103 none := by
+    native_decide
+  simp only [advance, baseAdvance, classified]
+  exact ⟨rfl, rfl⟩
+
+/- RFC 9113 sections 4.3 and 10.5: field block fragments count toward
+   retained work, so CONTINUATION cannot bypass the connection's limit. -/
+theorem unfinished_field_block_obeys_output_limit :
+    let s : State := {
+      engine := { role := .server, prefaceReceived := true, block := some (.headers 1 false) }
+      fragments := [.headers 1 false false none none [1]]
+      outputLimit := 1 }
+    let next := advance {} s (.receive (.continuation 1 false [2]) none)
+    next.engine.failure = some .enhanceYourCalm ∧ next.fragments = [] := by
+  exact ⟨rfl, rfl⟩
+
+/- RFC 9113 sections 4.3 and 5.4.1: failed connections discard retained
+   field fragments, including any later CONTINUATION input. -/
+theorem failed_connection_retains_no_field_fragments :
+    let s : State := {
+      engine := { role := .server, failure := some .compressionError, transportClosed := true }
+      fragments := [.headers 1 false false none none [1]] }
+    let next := advance {} s (.receive (.continuation 1 false [2]) none)
+    next.engine.failure = some .compressionError ∧ next.fragments = [] := by
+  exact ⟨rfl, rfl⟩
+
+end Http2Spec.Interface
