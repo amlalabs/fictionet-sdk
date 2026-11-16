@@ -16,7 +16,9 @@ The message types below correspond field for field to Dns.Name, Dns.Header,
 Dns.Question, Dns.RData, Dns.RR, Dns.EdnsOption, Dns.Opt,
 Dns.AdditionalRecord, Dns.Message and Dns.Endpoint in
 protocols/dns/verification/spec/Spec.lean.
-The codec supplies messages satisfying that spec's ReceiverDecodes, or a
+The codec uses ReceiverDecodes true and ReceiverDecompressionRecommended
+true, including all RFC 3597 section 4 legacy layouts. It supplies those
+decoded messages, or a
 DecodeFailure. It checks name bounds, RDATA formats, compression, counts, OPT
 placement and multiplicity. No wire parser is defined here.
 
@@ -33,7 +35,11 @@ equalize TTLs within RRSets, include each RRSet in only one section, omit option
 additional RRSets whole before truncating required data, set TC exactly when
 required data cannot fit, and permit a partial required RRSet only with TC.
 These are RFC 2181 sections 5 and 9 and the protocol spec's
-ResponseRRSetRules, UdpTruncation and TcpTruncation. OPT is control data,
+ResponseRRSetRules, AuthorityRequired, UdpTruncation and TcpTruncation.
+AuthorityRequired derives its obligations from the full response and original
+question: delegation NS for referrals, SOA for negative answers (RFC 2308
+sections 2 and 3), also after CNAMEs. No arbitrary predicate supplied to the
+encoder may make the selected authority optional. OPT is control data,
 never ordinary data. AdditionalAddresses determines the additional address
 records from the held local-data pool before packetization.
 Compression is the encoder's choice; no invented size estimate restricts it.
@@ -86,7 +92,10 @@ NOTIFY, UPDATE, IQUERY and STATUS are outside standard QUERY operation and
 receive NOTIMP (RFC 1035 section 4.1.1). DNSSEC validation/signing and TSIG
 authentication are separate protocols; this endpoint does not advertise DO or
 AD, trusts no unauthenticated additional data as an answer, and preserves
-opaque RR data (RFC 3597 section 3). Signed zone deployment requires the
+unknown RR data and parsed extension fields (RFC 3597 sections 3 and 4).
+Legacy compressed RDATA is expanded by the codec before entering engine
+state; neither forwarding an old wire pointer nor guessing name offsets is
+an engine operation. Signed zone deployment requires the
 DNSSEC companion; it is not made safe by claiming AA. EDNS option extensions
 are separate specifications: unknown options and reserved EDNS flags have no
 effect here (RFC 6891 sections 6.1.2 and 6.1.4). This endpoint is not a
@@ -368,6 +377,13 @@ def Zone.source (z : Zone) (n : Name) : Option Name :=
       let w := [42] :: p
       if z.exists w then some w else none
 
+/-- RFC 2874 section 3.1.1: loaded A6 pad bits are zero. Reception deliberately
+does not impose this load-time obligation on received RDATA. -/
+def A6PadsOnLoad (r : RR) : Prop :=
+  r.type.val = 38 → r.rclass.val = 1 →
+    ∀ plen address names tail, r.rdata = .fields (plen :: address) names tail →
+      plen.toNat % 8 ≠ 0 → (address.headD 0).toNat < 2 ^ (8 - plen.toNat % 8)
+
 /-- RFC 2181 sections 7.1-7.3 and 10: one apex SOA naming the primary,
 an apex NS set, canonical NS/MX/PTR values, one CNAME with no other ordinary
 data, one TTL per set, no duplicates, and no invented name syntax limits.
@@ -375,7 +391,8 @@ The codec checks RDATA/type agreement and all embedded names on provisioning,
 using the protocol's sender rules. External target canonicity and NS/MX
 addressability are provisioning obligations (they need external DNS facts).
 At least two deployed authoritative servers are required by RFC 1034 section
-4.1; counting NS names is not a proof that two servers are deployed. -/
+4.1; counting NS names is not a proof that two servers are deployed.
+RFC 2874 section 3.1.1 additionally requires A6PadsOnLoad. -/
 def Zone.Valid (z : Zone) : Prop :=
   ValidName z.origin ∧ ValidName z.primary ∧ z.rclass.val ≠ 255 ∧
   (∃ r ∈ z.records, sameName r.name z.origin = true ∧ r.type.val = 2) ∧
@@ -385,7 +402,7 @@ def Zone.Valid (z : Zone) : Prop :=
       s.rdata = .soa mn rn serial refresh retry expire minimum ∧ sameName mn z.primary = true) ∧
   (∀ r ∈ z.records, ValidName r.name ∧ below r.name z.origin = true ∧
     r.rclass = z.rclass ∧ r.ttlRaw.val ≤ 2^31-1 ∧
-    r.type.val ≠ 41 ∧ ¬ (251 ≤ r.type.val ∧ r.type.val ≤ 255)) ∧
+    r.type.val ≠ 41 ∧ ¬ (251 ≤ r.type.val ∧ r.type.val ≤ 255) ∧ A6PadsOnLoad r) ∧
   (∀ a ∈ z.records, ∀ b ∈ z.records, sameSet a b = true → a.ttlRaw = b.ttlRaw) ∧
   z.records.Pairwise (fun a b => sameRecord a b = false) ∧
   (∀ r ∈ z.records, r.type.val = 5 →
@@ -422,8 +439,12 @@ def negativeSoa (z : Zone) : List RR :=
       { r with ttlRaw := ⟨min r.ttlRaw.val minimum.val, Nat.lt_of_le_of_lt (Nat.min_le_left _ _) r.ttlRaw.isLt⟩ }
     | _ => r
 
-/-- RFC 1034 section 4.3.2: required answer and authority sections before
-optional additional processing and per-message truncation. -/
+/-- RFC 1034 section 4.3.2 and RFC 2308 sections 2 and 3: required answer
+and authority sections before optional additional processing. `answerIn`
+selects delegation NS at a cut and negative SOA at the terminal zone;
+`authorityPlan` preserves that selection across CNAMEs and classes. The
+protocol's AuthorityRequired derives these obligations from the resulting
+full response, before either UDP or TCP truncation. -/
 structure AnswerPlan where
   aa : Bool
   rcode : Nat
@@ -1480,6 +1501,22 @@ private def exampleZone : Zone :=
   ⟨apex, 1, host, [exampleSoa, ⟨apex, 2, 1, 60, .ns host⟩, addr host,
     aliasRecord aliasName middle, aliasRecord middle host]⟩
 
+/-- RFC 2874 section 3.1.1: a partially filled A6 suffix is accepted at
+load only when its leading pad bits are zero. -/
+example : A6PadsOnLoad ⟨[], 38, 1, 60, .fields [127, 1] [[]] []⟩ ∧
+    ¬ A6PadsOnLoad ⟨[], 38, 1, 60, .fields [127, 255] [[]] []⟩ := by
+  constructor
+  · intro _ _ plen address names tail eq _
+    have fields := RData.fields.inj eq
+    have parts := List.cons.inj fields.1
+    rcases parts with ⟨hplen, haddress⟩
+    subst plen
+    subst address
+    decide
+  · intro h
+    have impossible := h rfl rfl 127 [255] [[]] [] rfl (by decide)
+    exact (by decide : ¬ ((255 : UInt8).toNat < 2)) impossible
+
 /-- Two aliases, rather than an artificial single-alias limit. -/
 example : (authorityPlan [exampleZone] 16 ⟨aliasName, 1, 1⟩).answer =
     [aliasRecord aliasName middle, aliasRecord middle host, addr host] := by decide
@@ -1505,6 +1542,21 @@ example : let parent := { exampleZone with records := exampleZone.records ++
     let subzone : Zone := ⟨child, 1, child, [addr child]⟩
     let p := authorityPlan [parent, subzone] 16 ⟨child, 1, 1⟩
     p.aa = true ∧ p.answer = [addr child] := by decide
+
+/-- A CNAME may lead into a delegation. AA still covers that original
+authoritative alias, while the selected delegation NS remains required. -/
+example : let z := { exampleZone with records := exampleZone.records ++
+      [⟨child, 2, 1, 60, .ns child⟩, aliasRecord [[100], [101]] child] }
+    let p := authorityPlan [z] 16 ⟨[[100], [101]], 1, 1⟩
+    p.aa = true ∧ p.rcode = 0 ∧ p.answer = [aliasRecord [[100], [101]] child] ∧
+    p.authority = [⟨child, 2, 1, 60, .ns child⟩] := by decide
+
+/-- A CNAME ending at a name without the requested type needs the terminal
+zone's negative SOA with its capped TTL, rather than optional authority. -/
+example : let p := authorityPlan [exampleZone] 16 ⟨aliasName, 28, 1⟩
+    p.aa = true ∧ p.rcode = 0 ∧
+    p.answer = [aliasRecord aliasName middle, aliasRecord middle host] ∧
+    p.authority = [{ exampleSoa with ttlRaw := 90 }] := by decide
 
 /-- Empty nonterminals suppress a higher wildcard and mean NODATA, not NXDOMAIN. -/
 example : let z := { exampleZone with records := exampleZone.records ++
