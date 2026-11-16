@@ -30,8 +30,8 @@ theorem answer_refines (bytes : B → List UdpSpec.Octet) (s : Udp P B N M)
       o.map answerOf = (UdpSpec.answerOutput a).1 ∧
       Rel bytes s' (UdpSpec.answerOutput a).2 ∧ s'.ip = s.ip := by
   refine ⟨s.answer, { s with answer := none }, answer_next_spec s, h.answer, ?_, rfl⟩
-  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, _, hip, hd⟩ := h
-  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, rfl, hip, hd⟩
+  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, _, hip, hd, hrc, hrw⟩ := h
+  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, rfl, hip, hd, hrc, hrw⟩
 
 /-- Draining IP preserves the binding queues, settings and counters as
 well as the waiting outputs and their turn. -/
@@ -50,9 +50,9 @@ theorem ip_refines (bytes : B → List UdpSpec.Octet) (s : Udp P B N M)
     cases hp : a.pending <;> cases hr : a.report <;> cases ht : a.ipTurn <;>
       simp [UdpSpec.ipOutput, hp, hr, ht]
     all_goals rw [← hp, ← hr, ← ht]
-  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, _, hd⟩ := h
+  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, _, hd, hrc, hrw⟩ := h
   rw [he, ha]
-  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, hip, hd⟩
+  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, hip, hd, hrc, hrw⟩
 
 /-- A missing port either stores an allowed ICMP report or counts the
 specified drop. Broadcast, multicast and IP's refusal all suppress it. -/
@@ -66,9 +66,9 @@ theorem unreachable_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   have hstore : Rel bytes { s with report := some p }
       { a with report := some (datagram bytes p) } := by
     obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans,
-      ⟨hp, _, ht⟩, hd⟩ := h
+      ⟨hp, _, ht⟩, hd, hrc, hrw⟩ := h
     exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans,
-      ⟨hp, rfl, ht⟩, hd⟩
+      ⟨hp, rfl, ht⟩, hd, hrc, hrw⟩
   have hr : a.report.isNone = s.report.isNone := by rw [← h.ip.2.1]; simp
   unfold Udp.unreachable UdpSpec.unreachable
   simp only [is_group_spec, bind_ok, h.report, datagram,
