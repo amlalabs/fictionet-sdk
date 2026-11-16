@@ -26,134 +26,133 @@ pub mod error_code {
     pub const DECODER_STREAM_ERROR: u64 = 0x202;
 }
 
-/// The static table (RFC 9204 Appendix A): name and value by index.
-pub const STATIC_TABLE: [(&str, &str); 99] = [
-    (":authority", ""),
-    (":path", "/"),
-    ("age", "0"),
-    ("content-disposition", ""),
-    ("content-length", "0"),
-    ("cookie", ""),
-    ("date", ""),
-    ("etag", ""),
-    ("if-modified-since", ""),
-    ("if-none-match", ""),
-    ("last-modified", ""),
-    ("link", ""),
-    ("location", ""),
-    ("referer", ""),
-    ("set-cookie", ""),
-    (":method", "CONNECT"),
-    (":method", "DELETE"),
-    (":method", "GET"),
-    (":method", "HEAD"),
-    (":method", "OPTIONS"),
-    (":method", "POST"),
-    (":method", "PUT"),
-    (":scheme", "http"),
-    (":scheme", "https"),
-    (":status", "103"),
-    (":status", "200"),
-    (":status", "304"),
-    (":status", "404"),
-    (":status", "503"),
-    ("accept", "*/*"),
-    ("accept", "application/dns-message"),
-    ("accept-encoding", "gzip, deflate, br"),
-    ("accept-ranges", "bytes"),
-    ("access-control-allow-headers", "cache-control"),
-    ("access-control-allow-headers", "content-type"),
-    ("access-control-allow-origin", "*"),
-    ("cache-control", "max-age=0"),
-    ("cache-control", "max-age=2592000"),
-    ("cache-control", "max-age=604800"),
-    ("cache-control", "no-cache"),
-    ("cache-control", "no-store"),
-    ("cache-control", "public, max-age=31536000"),
-    ("content-encoding", "br"),
-    ("content-encoding", "gzip"),
-    ("content-type", "application/dns-message"),
-    ("content-type", "application/javascript"),
-    ("content-type", "application/json"),
-    ("content-type", "application/x-www-form-urlencoded"),
-    ("content-type", "image/gif"),
-    ("content-type", "image/jpeg"),
-    ("content-type", "image/png"),
-    ("content-type", "text/css"),
-    ("content-type", "text/html; charset=utf-8"),
-    ("content-type", "text/plain"),
-    ("content-type", "text/plain;charset=utf-8"),
-    ("range", "bytes=0-"),
-    ("strict-transport-security", "max-age=31536000"),
-    (
-        "strict-transport-security",
-        "max-age=31536000; includesubdomains",
-    ),
-    (
-        "strict-transport-security",
-        "max-age=31536000; includesubdomains; preload",
-    ),
-    ("vary", "accept-encoding"),
-    ("vary", "origin"),
-    ("x-content-type-options", "nosniff"),
-    ("x-xss-protection", "1; mode=block"),
-    (":status", "100"),
-    (":status", "204"),
-    (":status", "206"),
-    (":status", "302"),
-    (":status", "400"),
-    (":status", "403"),
-    (":status", "421"),
-    (":status", "425"),
-    (":status", "500"),
-    ("accept-language", ""),
-    ("access-control-allow-credentials", "FALSE"),
-    ("access-control-allow-credentials", "TRUE"),
-    ("access-control-allow-headers", "*"),
-    ("access-control-allow-methods", "get"),
-    ("access-control-allow-methods", "get, post, options"),
-    ("access-control-allow-methods", "options"),
-    ("access-control-expose-headers", "content-length"),
-    ("access-control-request-headers", "content-type"),
-    ("access-control-request-method", "get"),
-    ("access-control-request-method", "post"),
-    ("alt-svc", "clear"),
-    ("authorization", ""),
-    (
-        "content-security-policy",
-        "script-src 'none'; object-src 'none'; base-uri 'none'",
-    ),
-    ("early-data", "1"),
-    ("expect-ct", ""),
-    ("forwarded", ""),
-    ("if-range", ""),
-    ("origin", ""),
-    ("purpose", "prefetch"),
-    ("server", ""),
-    ("timing-allow-origin", "*"),
-    ("upgrade-insecure-requests", "1"),
-    ("user-agent", ""),
-    ("x-forwarded-for", ""),
-    ("x-frame-options", "deny"),
-    ("x-frame-options", "sameorigin"),
-];
+/// How many entries the static table has.
+const STATIC_ENTRIES: u64 = 99;
 
-const STATIC_ENTRIES: usize = STATIC_TABLE.len();
-
-/// The static entry at `index`, if there is one.
-pub fn static_entry(index: u64) -> Option<(&'static str, &'static str)> {
-    let index = usize::try_from(index).ok()?;
-    STATIC_TABLE.get(index).copied()
+/// The static table (RFC 9204 Appendix A): the name and value at `index`,
+/// if there is one.
+pub fn static_entry(index: u64) -> Option<(&'static [u8], &'static [u8])> {
+    match index {
+        0 => Some((b":authority", b"")),
+        1 => Some((b":path", b"/")),
+        2 => Some((b"age", b"0")),
+        3 => Some((b"content-disposition", b"")),
+        4 => Some((b"content-length", b"0")),
+        5 => Some((b"cookie", b"")),
+        6 => Some((b"date", b"")),
+        7 => Some((b"etag", b"")),
+        8 => Some((b"if-modified-since", b"")),
+        9 => Some((b"if-none-match", b"")),
+        10 => Some((b"last-modified", b"")),
+        11 => Some((b"link", b"")),
+        12 => Some((b"location", b"")),
+        13 => Some((b"referer", b"")),
+        14 => Some((b"set-cookie", b"")),
+        15 => Some((b":method", b"CONNECT")),
+        16 => Some((b":method", b"DELETE")),
+        17 => Some((b":method", b"GET")),
+        18 => Some((b":method", b"HEAD")),
+        19 => Some((b":method", b"OPTIONS")),
+        20 => Some((b":method", b"POST")),
+        21 => Some((b":method", b"PUT")),
+        22 => Some((b":scheme", b"http")),
+        23 => Some((b":scheme", b"https")),
+        24 => Some((b":status", b"103")),
+        25 => Some((b":status", b"200")),
+        26 => Some((b":status", b"304")),
+        27 => Some((b":status", b"404")),
+        28 => Some((b":status", b"503")),
+        29 => Some((b"accept", b"*/*")),
+        30 => Some((b"accept", b"application/dns-message")),
+        31 => Some((b"accept-encoding", b"gzip, deflate, br")),
+        32 => Some((b"accept-ranges", b"bytes")),
+        33 => Some((b"access-control-allow-headers", b"cache-control")),
+        34 => Some((b"access-control-allow-headers", b"content-type")),
+        35 => Some((b"access-control-allow-origin", b"*")),
+        36 => Some((b"cache-control", b"max-age=0")),
+        37 => Some((b"cache-control", b"max-age=2592000")),
+        38 => Some((b"cache-control", b"max-age=604800")),
+        39 => Some((b"cache-control", b"no-cache")),
+        40 => Some((b"cache-control", b"no-store")),
+        41 => Some((b"cache-control", b"public, max-age=31536000")),
+        42 => Some((b"content-encoding", b"br")),
+        43 => Some((b"content-encoding", b"gzip")),
+        44 => Some((b"content-type", b"application/dns-message")),
+        45 => Some((b"content-type", b"application/javascript")),
+        46 => Some((b"content-type", b"application/json")),
+        47 => Some((b"content-type", b"application/x-www-form-urlencoded")),
+        48 => Some((b"content-type", b"image/gif")),
+        49 => Some((b"content-type", b"image/jpeg")),
+        50 => Some((b"content-type", b"image/png")),
+        51 => Some((b"content-type", b"text/css")),
+        52 => Some((b"content-type", b"text/html; charset=utf-8")),
+        53 => Some((b"content-type", b"text/plain")),
+        54 => Some((b"content-type", b"text/plain;charset=utf-8")),
+        55 => Some((b"range", b"bytes=0-")),
+        56 => Some((b"strict-transport-security", b"max-age=31536000")),
+        57 => Some((
+            b"strict-transport-security",
+            b"max-age=31536000; includesubdomains",
+        )),
+        58 => Some((
+            b"strict-transport-security",
+            b"max-age=31536000; includesubdomains; preload",
+        )),
+        59 => Some((b"vary", b"accept-encoding")),
+        60 => Some((b"vary", b"origin")),
+        61 => Some((b"x-content-type-options", b"nosniff")),
+        62 => Some((b"x-xss-protection", b"1; mode=block")),
+        63 => Some((b":status", b"100")),
+        64 => Some((b":status", b"204")),
+        65 => Some((b":status", b"206")),
+        66 => Some((b":status", b"302")),
+        67 => Some((b":status", b"400")),
+        68 => Some((b":status", b"403")),
+        69 => Some((b":status", b"421")),
+        70 => Some((b":status", b"425")),
+        71 => Some((b":status", b"500")),
+        72 => Some((b"accept-language", b"")),
+        73 => Some((b"access-control-allow-credentials", b"FALSE")),
+        74 => Some((b"access-control-allow-credentials", b"TRUE")),
+        75 => Some((b"access-control-allow-headers", b"*")),
+        76 => Some((b"access-control-allow-methods", b"get")),
+        77 => Some((b"access-control-allow-methods", b"get, post, options")),
+        78 => Some((b"access-control-allow-methods", b"options")),
+        79 => Some((b"access-control-expose-headers", b"content-length")),
+        80 => Some((b"access-control-request-headers", b"content-type")),
+        81 => Some((b"access-control-request-method", b"get")),
+        82 => Some((b"access-control-request-method", b"post")),
+        83 => Some((b"alt-svc", b"clear")),
+        84 => Some((b"authorization", b"")),
+        85 => Some((
+            b"content-security-policy",
+            b"script-src 'none'; object-src 'none'; base-uri 'none'",
+        )),
+        86 => Some((b"early-data", b"1")),
+        87 => Some((b"expect-ct", b"")),
+        88 => Some((b"forwarded", b"")),
+        89 => Some((b"if-range", b"")),
+        90 => Some((b"origin", b"")),
+        91 => Some((b"purpose", b"prefetch")),
+        92 => Some((b"server", b"")),
+        93 => Some((b"timing-allow-origin", b"*")),
+        94 => Some((b"upgrade-insecure-requests", b"1")),
+        95 => Some((b"user-agent", b"")),
+        96 => Some((b"x-forwarded-for", b"")),
+        97 => Some((b"x-frame-options", b"deny")),
+        98 => Some((b"x-frame-options", b"sameorigin")),
+        _ => None,
+    }
 }
 
 /// The index of the static entry with this name and value.
 pub fn static_find(name: &[u8], value: &[u8]) -> Option<u64> {
-    let mut index = 0usize;
+    let mut index = 0u64;
     while index < STATIC_ENTRIES && !static_matches(index, name, value) {
         index = index.saturating_add(1);
     }
     if index < STATIC_ENTRIES {
-        Some(index as u64)
+        Some(index)
     } else {
         None
     }
@@ -161,41 +160,37 @@ pub fn static_find(name: &[u8], value: &[u8]) -> Option<u64> {
 
 /// The index of the first static entry with this name.
 pub fn static_find_name(name: &[u8]) -> Option<u64> {
-    let mut index = 0usize;
+    let mut index = 0u64;
     while index < STATIC_ENTRIES && !static_name_matches(index, name) {
         index = index.saturating_add(1);
     }
     if index < STATIC_ENTRIES {
-        Some(index as u64)
+        Some(index)
     } else {
         None
     }
 }
 
 fn fixed(index: u64) -> Result<(&'static [u8], &'static [u8]), Error> {
-    let (name, value) = static_entry(index).ok_or(Error::StaticIndex(index))?;
-    Ok((name.as_bytes(), value.as_bytes()))
+    static_entry(index).ok_or(Error::StaticIndex(index))
 }
 
 fn below(base: u64, index: u64) -> Option<u64> {
     base.checked_sub(1)?.checked_sub(index)
 }
 
-fn static_matches(index: usize, name: &[u8], value: &[u8]) -> bool {
-    let Some(&(entry_name, entry_value)) = STATIC_TABLE.get(index) else {
-        return false;
-    };
-    if !(entry_name.as_bytes() == name) {
-        return false;
+fn static_matches(index: u64, name: &[u8], value: &[u8]) -> bool {
+    match static_entry(index) {
+        Some((entry_name, entry_value)) => entry_name == name && entry_value == value,
+        None => false,
     }
-    entry_value.as_bytes() == value
 }
 
-fn static_name_matches(index: usize, name: &[u8]) -> bool {
-    let Some(&(entry_name, _)) = STATIC_TABLE.get(index) else {
-        return false;
-    };
-    entry_name.as_bytes() == name
+fn static_name_matches(index: u64, name: &[u8]) -> bool {
+    match static_entry(index) {
+        Some((entry_name, _)) => entry_name == name,
+        None => false,
+    }
 }
 
 /// Why bytes are not what a QPACK reader reads, why an instruction cannot
@@ -243,12 +238,6 @@ impl From<prefix_int::Error> for Error {
             prefix_int::Error::Cut => Error::Cut,
             prefix_int::Error::Overflow | prefix_int::Error::Flags => Error::Integer,
         }
-    }
-}
-
-impl From<huffman::Error> for Error {
-    fn from(_: huffman::Error) -> Error {
-        Error::Huffman
     }
 }
 
@@ -333,13 +322,13 @@ impl Words {
                         None => reading = false,
                     }
                 }
-                valid?;
+                valid.or(Err(Error::Huffman))?;
             }
             self.left = self.left.checked_sub(1).ok_or(Error::TooLong)?;
         }
         if self.body && self.left == 0 {
             if self.coded {
-                self.decode.end()?;
+                self.decode.end().or(Err(Error::Huffman))?;
             }
             return Ok(Some(Literal {
                 value: Span {
@@ -387,7 +376,10 @@ impl Bytewise for Words {
             .len()
             .min(left)
             .min(usize::MAX.saturating_sub(self.used));
-        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
             return 0;
         };
         let skipped = before.len();
@@ -1614,10 +1606,7 @@ impl Table {
                 value,
             } => {
                 let source = if is_static {
-                    static_entry(index)
-                        .ok_or(Error::StaticIndex(index))?
-                        .0
-                        .as_bytes()
+                    static_entry(index).ok_or(Error::StaticIndex(index))?.0
                 } else {
                     let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
                     self.get(absolute).ok_or(Error::DynamicIndex(index))?.0
@@ -1828,9 +1817,9 @@ fn show_index<V: View>(
     view.field(Name::Is("static"), span, Value::Flag(is_static));
     view.field(Name::Is("index"), span, Value::Number(index.into()));
     if is_static && let Some((name, value)) = static_entry(index) {
-        view.field(Name::Is("name"), span, Value::Text(name.as_bytes()));
+        view.field(Name::Is("name"), span, Value::Text(name));
         if both {
-            view.field(Name::Is("value"), span, Value::Text(value.as_bytes()));
+            view.field(Name::Is("value"), span, Value::Text(value));
         }
     }
 }
@@ -1906,14 +1895,14 @@ fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, E
                     _ => failure = Some(Error::EntryTooLarge),
                 }
             }
-            Some(Err(error)) => failure = Some(error.into()),
+            Some(Err(_)) => failure = Some(Error::Huffman),
             None => running = progress,
         }
     }
     if let Some(error) = failure {
         return Err(error);
     }
-    decoder.end()?;
+    decoder.end().or(Err(Error::Huffman))?;
     Ok(out)
 }
 
@@ -2529,7 +2518,7 @@ mod tests {
                         &[]
                     )
                     .is_ok()
-                    == (index < STATIC_TABLE.len() as u64)
+                    == (index < STATIC_ENTRIES)
             );
         }
         {
@@ -2718,10 +2707,8 @@ mod tests {
                     index,
                     ..
                 } => {
-                    let (name, _) = STATIC_TABLE
-                        .get(index as usize)
-                        .ok_or(Error::StaticIndex(index))?;
-                    Some((name.as_bytes().to_vec(), source.clone()))
+                    let (name, _) = static_entry(index).ok_or(Error::StaticIndex(index))?;
+                    Some((name.to_vec(), source.clone()))
                 }
                 EncoderInstruction::InsertWithNameRef { index, .. } => {
                     relative(index).map(|(name, _)| (name, source.clone()))
