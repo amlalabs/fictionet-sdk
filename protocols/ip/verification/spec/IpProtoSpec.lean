@@ -38,7 +38,7 @@ not a claim that an implementation has proved it.
 | 1122 3.2.1.8 | Let transports supply options; pass all but NOP/EOL upward and interpret options relevant to IP | `ipv4OptionsPassedUp`, `IpSpec.Send.options`, `Ipv4ForwardedOptions` |
 | 1122 3.2.1.8(b) | Ignore received Stream Identifier | `decodeIpv4Option`, `IpSpec.Clean4` (no behavioral effect) |
 | 1122 3.2.1.8(c) | Originate and terminate source routes; pass completed routes upward; correctly reverse even a route recording the source; never send multiple source routes | `OriginatedSourceRoute`, `Ipv4HostAccepts`, `ipv4OptionsPassedUp`, `ReturnSourceRoute`, `Ipv4Encodes` |
-| 1122 3.2.1.8(e) | When Timestamp is supported, stamp at source and destination where possible and use the timestamp encoding | `TimestampStep`, `TimestampValue`, `Ipv4ForwardedOptions`, `StandardTime` (premise on `Ipv4SourceRouteContext.timestampTime`) |
+| 1122 3.2.1.8(e) | When Timestamp is supported, stamp at source and destination where possible and use the timestamp encoding | `TimestampStep`, `TimestampValue`, `Ipv4ForwardedOptions` (which requires `StandardTime ctx.clockMs ctx.timestampTime` of every stamp), `StandardTime` |
 | 1122 3.2.2 | Discard unknown ICMP types; preserve received quotation bytes and demultiplex errors using the quoted protocol | `Icmp4AllowedAction`, `quotedProtocol`, `icmp4Meaning` |
 | 1122 3.2.2 | Never send an ICMP error about another error, broadcast/multicast traffic, link broadcast, noninitial fragment or nonspecific source | `Icmp4ErrorForbidden`, `Icmp4ErrorResponse` |
 | 1122 3.2.2.1, 3.2.2.4, 3.2.2.5 | Deliver Destination Unreachable, Time Exceeded and Parameter Problem to the originating transport | `Icmp4AllowedAction` |
@@ -47,7 +47,7 @@ not a claim that an implementation has proved it.
 | 1122 3.2.2.6 | Implement Echo server; reply from the specific destination; preserve data, ID and sequence, truncating only without fragmentation support | `Icmp4AllowedAction`, `EchoReplyFor` |
 | 1122 3.2.2.6 | Pass Echo Reply to the ICMP user; reverse a request's source route for its reply | `Icmp4AllowedAction`, `ReturnRouteRule` |
 | 1122 3.2.2.8 | If Timestamp service is supported, reply with specific source, reversed route and timestamps; pass replies to the user | `TimestampReplyFor`, `Icmp4AllowedAction`, `TimestampValue` |
-| 1122 3.2.2.8(a), (b) | A standard value updates at least fifteen times per second (at most six undefined low-order bits) and approximates operator-set clock accuracy | `StandardTimestamp`, `StandardTime` (premise on `Ipv4SourceRouteContext.timestampTime` and on the times given to `TimestampReplyFor`) |
+| 1122 3.2.2.8(a), (b) | A standard value updates at least fifteen times per second (at most six undefined low-order bits) and approximates operator-set clock accuracy | `StandardTimestamp`, `StandardTime`, required by `Ipv4ForwardedOptions` (of `Ipv4SourceRouteContext.timestampTime` against `clockMs`) and by `TimestampReplyFor` (of `receivedAt` and `transmittedAt` against `receivedClock` and `transmittedClock`) |
 | 1122 3.3.2 | Positive finite reassembly timeout; discard expired data and report timeout if fragment zero arrived, subject to ICMP suppression | `Ipv4ReassemblyContract`, `Ipv4TimedReassemblyContract`, `Ipv4ReassemblyTimeoutReport` |
 | 1122 3.3.3, 3.4 | Let transports control DF and query receive/send limits; never send beyond the limit without local fragmentation | `IpSpec.Send.dontFragment`, `IpSpec.Transition.maxSizes`, `IpSpec.maxSizes`, `IpSpec.Sendable4` |
 | 1122 3.3.5 | Source-route forwarding obeys gateway TTL and option rules, with a switch defaulting off for nonlocal forwarding | `Ipv4IncompleteRouteAllowed`, `Ipv4ForwardedOptions`, `Ipv4SourceRouteContext` |
@@ -73,10 +73,11 @@ not a claim that an implementation has proved it.
 | 8200 4, 4.1 | Process extension headers strictly in order; accept arbitrary order/repetition except Hop-by-Hop immediately after the base header | `walkChain`, `Ipv6ReceiverContract`; `Ipv6RecommendedOrder` is advisory |
 | 8200 4.2 | Process options in order and use all eight type bits; unknown actions skip, discard or report as encoded | `walkOptions`, `optionAction`, `Ipv6Error.AllowedReport` |
 | 8200 4.2 | Recognize Pad1 and PadN; padding is zero on send; honor option alignment | `walkOptions`, `Ipv6Encodes` |
-| 8200 4.2; 4302 3.3.3.1.2.2 | With AH, treat the data of options that may change en route as zero-valued octets when computing or verifying the ICV | `optionMayChange`, `zeroMutableOptionData`, `zeroMutableExtOptions`, `ahZeroMutable6`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
-| 4302 3.3.3.1, 3.3.3.1.2.1 | With AH over IPv6, zero DSCP, ECN, Flow Label and Hop Limit for the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv6Base`, `ahZeroMutable6`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
-| 4302 3.3.3.1, 3.3.3.1.1.1 | With AH over IPv4, zero DSCP, ECN, Flags, Fragment Offset, TTL and Header Checksum for the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv4Base`, `ahZeroMutable4`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
-| 4302 3.3.3.1, 3.3.3.1.1.2, A1 | With AH over IPv4, zero every mutable or unrecognized option whole, by its length octet; keep the immutable options | `ipv4OptionImmutable`, `zeroMutableIpv4Options`, `ahZeroMutable4`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 8200 4.2; 4302 3.3.3.1.2.2 | With AH, treat the data of options that may change en route as zero-valued octets when verifying the ICV | `optionMayChange`, `zeroMutableOptionData`, `zeroMutableExtOptions`, `ahZeroMutable6`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.2.1 | With AH over IPv6, zero DSCP, ECN, Flow Label and Hop Limit when verifying the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv6Base`, `ahZeroMutable6`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.1.1 | With AH over IPv4, zero DSCP, ECN, Flags, Fragment Offset, TTL and Header Checksum when verifying the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv4Base`, `ahZeroMutable4`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.1.2, A1 | With AH over IPv4, zero every mutable or unrecognized option whole, by its length octet, when verifying the ICV; keep the immutable options | `ipv4OptionImmutable`, `zeroMutableIpv4Options`, `ahZeroMutable4`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3, 3.3.3.1, 3.3.3.1.1, 3.3.3.1.2 | The AH sender computes the ICV over the IP header with every mutable field zeroed and every mutable but predictable field set to its value at the receiver | Not stated. Open item: `IpSpec.IpsecTransforms.sealPacket` has no IP header input, so no definition constrains the header the outbound ICV covers. `ahZeroMutable` is the zeroed form such a rule would use |
 | 8200 4.3, 4.6 | Options headers have the specified eight-octet length and placement | `extSize`, `walkChain`, `Ipv6Encodes` |
 | 8200 4.4; 5095 3 | Treat Routing Type zero as unknown: ignore at Segments Left zero; otherwise discard and point at Routing Type | `walkChain`, `Ipv6Error.report` |
 | 8200 4.5 | Fragment only at the source; unique recent ID per source/destination | `Ipv6Fragmentation`, `Ipv6IdentificationUnique`, `Ipv6Forward` |
@@ -1016,10 +1017,13 @@ only allowed action is `drop` (with code 5 allowed as above). -/
 structure Ipv4SourceRouteContext where
   /-- This node's address on the outgoing interface, recorded in route options. -/
   outgoingAddress : BitVec 32
-  /-- The timestamp supplied by the local clock, when a standard value is
-  available. Its precision and accuracy follow RFC 1122 section 3.2.2.8
-  (the premise `StandardTime`). -/
+  /-- The time this node stamps into a Timestamp option, in milliseconds since
+  midnight UT; absent when no standard value is available (`TimestampValue`). -/
   timestampTime : Option Nat
+  /-- The operator-set clock when the datagram is stamped, in milliseconds
+  since midnight UT. `Ipv4ForwardedOptions` requires `timestampTime` to be a
+  standard value of it (`StandardTime`, RFC 1122 3.2.1.8(e), 3.2.2.8). -/
+  clockMs : Nat
   /-- Known residence time in whole seconds; absent when local timing
   information is unavailable (RFC 791 section 3.2). -/
   residenceSeconds : Option Nat
@@ -1064,11 +1068,12 @@ low-order bits. -/
 def StandardTimestamp (clockMs value : Nat) : Prop :=
   clockMs < 86400000 ∧ value < 86400000 ∧ value / 64 = clockMs / 64
 
-/-- The premise on a supplied time (`Ipv4SourceRouteContext.timestampTime`, or
-the `receivedAt` and `transmittedAt` of `TimestampReplyFor`), with `clockMs`
-the operator-set clock reading when it is taken: a standard value present
-follows the rules above. RFC 1122 3.2.1.8(e): "A timestamp value MUST follow
-the rules given in Section 3.2.2.8 for the ICMP Timestamp message". -/
+/-- A stamped time, with `clockMs` the operator-set clock reading when it is
+taken: a standard value present follows the rules above. RFC 1122 3.2.1.8(e):
+"A timestamp value MUST follow the rules given in Section 3.2.2.8 for the ICMP
+Timestamp message". `Ipv4ForwardedOptions` requires it of
+`Ipv4SourceRouteContext.timestampTime`, and `TimestampReplyFor` of its
+`receivedAt` and `transmittedAt`. -/
 def StandardTime (clockMs : Nat) (time : Option Nat) : Prop :=
   ∀ ms, time = some ms → StandardTimestamp clockMs ms
 
@@ -1102,7 +1107,8 @@ def TimestampStep (ptr : Nat) (oflw : BitVec 4) (flag : Nat) (area : Bytes) (me 
 
 /-- Options after source-route forwarding. RFC 1122 section 3.3.5 requires
 Record Route and Timestamp processing as well as the source-route step.
-Other options retain their contents and their order. -/
+A stamped time is a standard value of the node's clock (`StandardTime`,
+RFC 1122 3.2.1.8(e)). Other options retain their contents and their order. -/
 def Ipv4ForwardedOptions (ctx : Ipv4SourceRouteContext) (sourceRoute : Ipv4Option)
     (before after : List Ipv4Option) : Prop :=
   before.length = after.length ∧
@@ -1114,7 +1120,7 @@ def Ipv4ForwardedOptions (ctx : Ipv4SourceRouteContext) (sourceRoute : Ipv4Optio
         RecordRouteStep ptr route ctx.outgoingAddress ptr' route'
     | .timestamp ptr oflw flag area =>
       ∃ ptr' oflw' area' ts, op' = .timestamp ptr' oflw' flag area' ∧
-        TimestampValue ctx.timestampTime ts ∧
+        StandardTime ctx.clockMs ctx.timestampTime ∧ TimestampValue ctx.timestampTime ts ∧
         TimestampStep ptr oflw flag area ctx.outgoingAddress ts ptr' oflw' area'
     | _ => op' = op
 
@@ -2012,18 +2018,22 @@ def EchoReplyFor (specific : BitVec 32) (emtuS : Option Nat) (req : Ipv4Datagram
 /-- The Timestamp Reply: addresses reversed, type 14, "The data received (a
 timestamp) in the message is returned in the reply together with an additional
 timestamp": originate copied, receive and transmit stamped by this host (each a
-`TimestampValue`), identifier and sequence returned. RFC 1122 3.2.2.8: "The IP
-source address in an ICMP Timestamp Reply MUST be the same as the
-specific-destination address of the corresponding Timestamp Request message";
-"If a Source-route option is received in an ICMP Timestamp Request, the return
-route MUST be reversed and used as a Source Route option for the Timestamp Reply
-message" (`ReturnRouteRule`). -/
-def TimestampReplyFor (specific : BitVec 32) (receivedAt transmittedAt : Option Nat) (req : Ipv4Datagram)
+`TimestampValue`), identifier and sequence returned. Each stamped time is a
+standard value of the operator-set clock when it is taken (`receivedClock`,
+`transmittedClock`; `StandardTime`, RFC 1122 3.2.2.8(a), (b)). RFC 1122
+3.2.2.8: "The IP source address in an ICMP Timestamp Reply MUST be the same as
+the specific-destination address of the corresponding Timestamp Request
+message"; "If a Source-route option is received in an ICMP Timestamp Request,
+the return route MUST be reversed and used as a Source Route option for the
+Timestamp Reply message" (`ReturnRouteRule`). -/
+def TimestampReplyFor (specific : BitVec 32) (receivedAt transmittedAt : Option Nat)
+    (receivedClock transmittedClock : Nat) (req : Ipv4Datagram)
     (out : Ipv4Datagram) : Prop :=
   (∃ b, Ipv4Encodes out b) ∧
   Ipv4Whole out ∧
   out.header.ttl.toNat > 0 ∧
   ¬ v4IsThisNetwork req.header.src ∧ ¬ v4IsThisNetwork out.header.dst ∧
+  StandardTime receivedClock receivedAt ∧ StandardTime transmittedClock transmittedAt ∧
   ∃ c id sq o r t, icmp4Meaning req.payload = some (.timestamp c id sq o r t) ∧
     ∃ r' t', TimestampValue receivedAt r' ∧ TimestampValue transmittedAt t' ∧
       out.header.src = specific ∧ ReturnRouteRule req out ∧
@@ -2074,7 +2084,8 @@ whose specific-destination address for `d` is `specific`.
   (`Icmp4ReceiverContract`). -/
 def Icmp4AllowedAction (host : Ipv4HostConfig) (onArrivalNetwork : BitVec 32 → Prop)
     (currentGateway : BitVec 32 → Option (BitVec 32)) (specific : BitVec 32) (emtuS : Option Nat)
-    (receivedAt transmittedAt : Option Nat) (timestampImplemented : Bool)
+    (receivedAt transmittedAt : Option Nat) (receivedClock transmittedClock : Nat)
+    (timestampImplemented : Bool)
     (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32))
     (d : Ipv4Datagram) (x : Icmp4Message) (act : Icmp4Action) : Prop :=
   let dstIsBroadcastOrMulticast := v4IsLimitedBroadcast d.header.dst ∨
@@ -2103,7 +2114,7 @@ def Icmp4AllowedAction (host : Ipv4HostConfig) (onArrivalNetwork : BitVec 32 →
     ((quotedProtocol q = none ∨ c.toNat > 3) ∧ act = .discard)
   | .timestamp .. =>
     (timestampImplemented = true ∧ ∃ out, act = .reply out ∧
-      TimestampReplyFor specific receivedAt transmittedAt d out) ∨
+      TimestampReplyFor specific receivedAt transmittedAt receivedClock transmittedClock d out) ∨
     (act = .discard ∧ (timestampImplemented = false ∨ dstIsBroadcastOrMulticast ∨
       v4IsThisNetwork d.header.src))
   | .timestampReply .. => act = .toIcmpUser x
@@ -4357,6 +4368,21 @@ behind is not. -/
 example : StandardTimestamp 3600050 3600034 ∧ ¬ StandardTimestamp 3600050 3599986 := by
   unfold StandardTimestamp
   decide
+
+/-- RFC 1122 3.2.1.8(e): a node whose time is a full 64 ms step behind its
+operator-set clock may not stamp a Timestamp option with it when forwarding. -/
+example (sr : Ipv4Option) (after : List Ipv4Option) :
+    ¬ Ipv4ForwardedOptions
+      { outgoingAddress := 0, timestampTime := some 3599986, clockMs := 3600050,
+        residenceSeconds := none, arrivalInterface := 0, outgoingInterface := 0 }
+      sr [.timestamp 5 0 0 [0, 0, 0, 0]] after := by
+  rintro ⟨hlen, hall⟩
+  match after, hlen with
+  | [op'], _ =>
+    have h := hall 0 (.timestamp 5 0 0 [0, 0, 0, 0]) op' rfl rfl
+    simp only [Ipv4Option.isSourceRoute] at h
+    obtain ⟨_, _, _, _, _, hs, _⟩ := h
+    exact absurd (hs 3599986 rfl) (by unfold StandardTimestamp; decide)
 
 end RfcExamples
 
