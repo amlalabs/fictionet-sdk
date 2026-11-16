@@ -202,26 +202,25 @@ pub struct Ip<B, T, const D: usize, const F: usize> {
     timers: T,
     timeout: u64,
     hop_limit: u8,
-    out: Option<Result<Said<B, F>, Error>>,
+    out: Option<Result<Event<B, F>, Error>>,
     wake: Option<Time>,
     frame: Option<Result<Frame<B>, Error>>,
 }
 
+/// One read IP packet: a whole datagram or a fragment of one.
+struct Packet<B> {
+    header: Header,
+    identification: u32,
+    offset: usize,
+    more: bool,
+    fragmented: bool,
+    fragment_header: bool,
+    bytes: Piece<B>,
+}
+
 enum Heard<B> {
     Arp(arp::Packet),
-    Packet {
-        header: Header,
-        identification: u32,
-        offset: usize,
-        more: bool,
-        fragmented: bool,
-        fragment_header: bool,
-        bytes: Piece<B>,
-    },
-}
-enum Said<B, const F: usize> {
-    Arp(arp::Packet),
-    Datagram(Datagram<B, F>, bool),
+    Packet(Packet<B>),
 }
 
 impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, D, F> {
@@ -245,8 +244,14 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
         })
     }
 
-    fn receive(&mut self, now: Time, heard: Heard<B>) -> Result<Option<Said<B, F>>, Error> {
-        let Heard::Packet {
+    /// Gives the datagram a packet completes, and whether it came with a
+    /// fragment header.
+    fn receive(
+        &mut self,
+        now: Time,
+        packet: Packet<B>,
+    ) -> Result<Option<(Datagram<B, F>, bool)>, Error> {
+        let Packet {
             header,
             identification,
             offset,
@@ -254,13 +259,7 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
             fragmented,
             fragment_header,
             bytes,
-        } = heard
-        else {
-            let Heard::Arp(packet) = heard else {
-                return Err(Error::Header);
-            };
-            return Ok(Some(Said::Arp(packet)));
-        };
+        } = packet;
         let key = Key {
             source: header.source,
             destination: header.destination,
@@ -280,7 +279,7 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
             };
             *datagram.fragments.get_mut(0).ok_or(Error::Capacity)? =
                 Fragment::Held { offset: 0, bytes };
-            return Ok(Some(Said::Datagram(datagram, fragment_header)));
+            return Ok(Some((datagram, fragment_header)));
         }
         let mut found = None;
         let mut vacant = None;
@@ -315,6 +314,7 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
                 },
             };
             self.timers.set(index, deadline);
+            self.wake = self.timers.next_deadline();
         }
         let mut complete = false;
         let mut failure = None;
@@ -349,6 +349,7 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
         }
         if complete {
             self.timers.cancel(&index);
+            self.wake = self.timers.next_deadline();
             match core::mem::replace(state, State::Empty) {
                 State::Gathering { datagram, .. } => {
                     let overhead = if matches!(datagram.header.source, Address::V4(_)) {
@@ -361,7 +362,7 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
                     if datagram.len().checked_add(overhead).ok_or(Error::Length)? > 65535 {
                         Err(Error::Length)
                     } else {
-                        Ok(Some(Said::Datagram(datagram, true)))
+                        Ok(Some((datagram, true)))
                     }
                 }
                 _ => Err(Error::Header),
@@ -392,18 +393,13 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Timed for
     }
 }
 impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize>
-    Takes<Result<Heard<B>, Error>> for Ip<B, T, D, F>
+    Takes<Result<Event<B, F>, Error>> for Ip<B, T, D, F>
 {
     fn room(&self) -> bool {
         self.out.is_none()
     }
-    fn take(&mut self, now: Time, heard: Result<Heard<B>, Error>) {
-        match heard.and_then(|value| self.receive(now, value)) {
-            Ok(Some(said)) => self.out = Some(Ok(said)),
-            Ok(None) => {}
-            Err(error) => self.out = Some(Err(error)),
-        }
-        self.wake = self.timers.next_deadline();
+    fn take(&mut self, _now: Time, event: Result<Event<B, F>, Error>) {
+        self.out = Some(event);
     }
 }
 impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Takes<Command>
@@ -434,8 +430,8 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize>
         self.frame = Some(frame);
     }
 }
-impl<B, T, const D: usize, const F: usize> Ip<B, T, D, F> {
-    fn take_said(&mut self) -> Option<Result<Said<B, F>, Error>> {
+impl<B, T, const D: usize, const F: usize> Source<Result<Event<B, F>, Error>> for Ip<B, T, D, F> {
+    fn next(&mut self) -> Option<Result<Event<B, F>, Error>> {
         self.out.take()
     }
 }

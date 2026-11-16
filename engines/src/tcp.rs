@@ -621,122 +621,112 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Tcp<B, R, S> 
         }
     }
 
+    fn open(&mut self, local: Endpoint, remote: Endpoint, settings: Settings) {
+        let Some(conn) = self.name() else {
+            return;
+        };
+        let fresh = local.ip() == self.address && !self.pairs.contains_key(&(local, remote));
+        let seed = if fresh { self.random.next() } else { None };
+        let live = match seed {
+            Some(seed) => Live::<S>::new(self.address, seed, self.limits.mtu, self.now, settings),
+            None => None,
+        };
+        let flow = match live {
+            Some(mut live) => {
+                if !live.socket.connect(&mut live.context, remote, local) {
+                    live.reset();
+                }
+                self.pairs.insert((local, remote), conn);
+                Flow::Live(Box::new(live))
+            }
+            None => Flow::Refused { notified: false },
+        };
+        self.store(
+            conn,
+            Slot {
+                local,
+                remote,
+                inbound: false,
+                flow,
+            },
+        );
+    }
+
     fn command(&mut self, command: Command<B>) {
-        if let Command::Open {
-            local,
-            remote,
-            settings,
-        } = command
-        {
-            let Some(conn) = self.name() else {
-                return;
-            };
-            let fresh = local.ip() == self.address && !self.pairs.contains_key(&(local, remote));
-            let seed = if fresh { self.random.next() } else { None };
-            let live = match seed {
-                Some(seed) => {
-                    Live::<S>::new(self.address, seed, self.limits.mtu, self.now, settings)
-                }
-                None => None,
-            };
-            let flow = match live {
-                Some(mut live) => {
-                    if !live.socket.connect(&mut live.context, remote, local) {
-                        live.reset();
-                    }
-                    self.pairs.insert((local, remote), conn);
-                    Flow::Live(Box::new(live))
-                }
-                None => Flow::Refused { notified: false },
-            };
-            self.store(
-                conn,
-                Slot {
-                    local,
-                    remote,
-                    inbound: false,
-                    flow,
-                },
-            );
-        } else {
-            let conn = match &command {
-                Command::Accept { conn, .. }
-                | Command::Reject { conn }
-                | Command::Write { conn, .. }
-                | Command::Read { conn, .. }
-                | Command::Close { conn }
-                | Command::Reset { conn }
-                | Command::Inject { conn, .. } => *conn,
-                Command::Open { .. } => Conn(0),
-            };
-            if let Some(mut slot) = self.slots.remove(&conn) {
-                match (&mut slot.flow, command) {
-                    (Flow::Pending(p), Command::Accept { settings, .. })
-                        if !p.rejected && !p.expired =>
+        let conn = match &command {
+            Command::Open {
+                local,
+                remote,
+                settings,
+            } => return self.open(*local, *remote, *settings),
+            Command::Accept { conn, .. }
+            | Command::Reject { conn }
+            | Command::Write { conn, .. }
+            | Command::Read { conn, .. }
+            | Command::Close { conn }
+            | Command::Reset { conn }
+            | Command::Inject { conn, .. } => *conn,
+        };
+        if let Some(mut slot) = self.slots.remove(&conn) {
+            match (&mut slot.flow, command) {
+                (Flow::Pending(p), Command::Accept { settings, .. })
+                    if !p.rejected && !p.expired =>
+                {
+                    if let Some(seed) = self.random.next()
+                        && let Some(mut live) =
+                            Live::<S>::new(self.address, seed, self.limits.mtu, self.now, settings)
                     {
-                        if let Some(seed) = self.random.next()
-                            && let Some(mut live) = Live::<S>::new(
-                                self.address,
-                                seed,
-                                self.limits.mtu,
-                                self.now,
-                                settings,
-                            )
-                        {
-                            if live.socket.listen(slot.local) {
-                                self.process(&mut live, &p.segment);
-                                slot.flow = Flow::Live(Box::new(live));
-                            } else {
-                                p.rejected = true;
-                            }
+                        if live.socket.listen(slot.local) {
+                            self.process(&mut live, &p.segment);
+                            slot.flow = Flow::Live(Box::new(live));
                         } else {
                             p.rejected = true;
                         }
-                    }
-                    (
-                        Flow::Pending(p),
-                        Command::Reject { .. } | Command::Reset { .. } | Command::Close { .. },
-                    ) if !p.rejected && !p.expired => {
+                    } else {
                         p.rejected = true;
                     }
-                    (Flow::Live(l), Command::Read { more, .. })
-                        if l.terminal != Terminal::Reset && !l.terminal_sent =>
-                    {
-                        l.credit.receive(more);
-                    }
-                    (Flow::Live(l), command) if l.terminal == Terminal::None => match command {
-                        Command::Write { bytes, .. } => {
-                            let count = bytes.as_ref().len();
-                            if !l.credit.write(count)
-                                || l.socket.write(bytes.as_ref()) != Some(count)
-                            {
-                                l.reset();
-                            }
-                        }
-                        Command::Close { .. } => {
-                            l.credit.write = 0;
-                            if l.socket.state() == State::SynReceived {
-                                l.close_after_handshake = true;
-                            } else {
-                                l.socket.close();
-                            }
-                        }
-                        Command::Reset { .. } => {
+                }
+                (
+                    Flow::Pending(p),
+                    Command::Reject { .. } | Command::Reset { .. } | Command::Close { .. },
+                ) if !p.rejected && !p.expired => {
+                    p.rejected = true;
+                }
+                (Flow::Live(l), Command::Read { more, .. })
+                    if l.terminal != Terminal::Reset && !l.terminal_sent =>
+                {
+                    l.credit.receive(more);
+                }
+                (Flow::Live(l), command) if l.terminal == Terminal::None => match command {
+                    Command::Write { bytes, .. } => {
+                        let count = bytes.as_ref().len();
+                        if !l.credit.write(count) || l.socket.write(bytes.as_ref()) != Some(count) {
                             l.reset();
                         }
-                        Command::Inject { segment, .. } => {
-                            if self.reply.is_none() {
-                                self.process(l, &segment);
-                            } else {
-                                self.dropped = self.dropped.saturating_add(1);
-                            }
+                    }
+                    Command::Close { .. } => {
+                        l.credit.write = 0;
+                        if l.socket.state() == State::SynReceived {
+                            l.close_after_handshake = true;
+                        } else {
+                            l.socket.close();
                         }
-                        _ => {}
-                    },
+                    }
+                    Command::Reset { .. } => {
+                        l.reset();
+                    }
+                    Command::Inject { segment, .. } => {
+                        if self.reply.is_none() {
+                            self.process(l, &segment);
+                        } else {
+                            self.dropped = self.dropped.saturating_add(1);
+                        }
+                    }
                     _ => {}
-                }
-                self.store(conn, slot);
+                },
+                _ => {}
             }
+            self.store(conn, slot);
         }
     }
 }

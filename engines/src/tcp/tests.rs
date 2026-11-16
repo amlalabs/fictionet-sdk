@@ -80,7 +80,7 @@ fn deliver(
     cx: &mut Context,
     segment: &Segment<Vec<u8>>,
 ) -> Result<Option<Segment<Vec<u8>>>, &'static str> {
-    let (ip, _, _) = decode(segment).ok_or("decode")?;
+    let (ip, _, _) = decode(Time(0), segment).ok_or("decode")?;
     let bytes = segment
         .bytes
         .as_ref()
@@ -139,7 +139,7 @@ fn reassembly_pressure_drops_the_arrival_and_preserves_older_ranges() -> Result<
     let input: Vec<u8> = (0u8..10).collect();
     peer.send_slice(&input).map_err(|_| "send")?;
     let original = dispatch(&mut peer, &mut cx).ok_or("data")?;
-    let (_, header, _) = decode(&original).ok_or("header")?;
+    let (_, header, _) = decode(Time(0), &original).ok_or("header")?;
     let send = |offset: usize, tcp: &mut Tcp<Vec<u8>, Seeds>| -> Result<(), &'static str> {
         let sequence = header
             .sequence
@@ -213,7 +213,7 @@ fn establish(
     let peer_local: Endpoint = peer.local_endpoint().ok_or("peer endpoint")?.into();
     let mut reply = None;
     while let Some(packet) = segment(tcp) {
-        let (ip, header, _) = decode(&packet).ok_or("reply decode")?;
+        let (ip, header, _) = decode(Time(0), &packet).ok_or("reply decode")?;
         if Endpoint::new(ip.dst_addr().into(), header.destination) == peer_local {
             reply = Some(packet);
         }
@@ -282,7 +282,7 @@ fn credit_bounds_writes_and_a_fault_resets_only_its_connection() -> Result<(), &
     );
     assert!(matches!(event(&mut tcp), Some(Event::Reset { conn, .. }) if conn == first));
     while let Some(packet) = segment(&mut tcp) {
-        let (_, header, _) = decode(&packet).ok_or("outgoing")?;
+        let (_, header, _) = decode(Time(0), &packet).ok_or("outgoing")?;
         if header.destination == other.port() {
             deliver(&mut second_peer, &mut second_cx, &packet)?;
         }
@@ -481,7 +481,7 @@ fn pending_requests_are_bounded_expire_and_never_reuse_a_name() -> Result<(), &'
         return Err("request kind");
     };
     assert!(request.local == local && request.remote == remote);
-    let (ip, header, ttl) = decode(&syn).ok_or("syn decode")?;
+    let (ip, header, ttl) = decode(Time(0), &syn).ok_or("syn decode")?;
     let wire = syn.bytes.as_ref().get(ip.header_len()..).ok_or("syn tcp")?;
     assert!(header.window == request.header.window && request.ttl == ttl);
     let summary = TcpPacket::new_checked(wire)
@@ -596,9 +596,9 @@ fn streams_preserve_bytes_once_in_order_under_loss_reorder_and_duplication()
                     peer_written = peer_written.saturating_add(n);
                 }
                 if let Some(packet) = dispatch(&mut peer, &mut cx) {
-                    let (_, h, _) = decode(&packet).ok_or("peer output")?;
+                    let (_, h, _) = decode(Time(0), &packet).ok_or("peer output")?;
                     let is_data = packet.bytes.len()
-                        > decode(&packet)
+                        > decode(Time(0), &packet)
                             .ok_or("header")?
                             .0
                             .header_len()
