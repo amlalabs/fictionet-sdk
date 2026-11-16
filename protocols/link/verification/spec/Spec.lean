@@ -8,8 +8,9 @@ Sources:
 * IEEE 802.3 clause 3 (MAC frame and packet format: addresses, Length/Type,
   MAC client data, pad, frame check sequence, frame size limits) and clause 4
   (MAC receive checks for frame size and Length/Type consistency).
-* IEEE 802.1Q clause 9 (the C-VLAN tag: TPID 0x8100 and the TCI fields
-  PCP, DEI and VID; reserved VID values).
+* IEEE 802.1Q-2014 clauses 6.9.1, 6.9.3 and 9.2 to 9.6, tables 9-1
+  and 9-2, and annex G.2.1 (C-tag reception, PCP/DEI, reserved VIDs,
+  byte order and both tagged padding conventions).
 * RFC 894 (IPv4 in Ethernet II frames, EtherType 0x0800) and RFC 7042
   section 3 (the EtherType registry values used here).
 * RFC 826 (ARP: packet format, generation and the reception algorithm).
@@ -27,6 +28,10 @@ Sources:
   pseudo-header), RFC 4291 sections 2.4, 2.5.2, 2.5.6 and 2.7.1 (the address
   kinds the ND checks name), RFC 8200 section 5 (the 1280-octet minimum MTU
   the Redirect size rule refers to).
+* RFC 6980 section 5 (no Fragment header in any of the five ND messages),
+  RFC 5095 section 3 (Routing Type zero treated as unrecognized), and RFC 4302
+  sections 2.1 to 2.6 and RFC 4303 sections 2 and 3 (AH/ESP encapsulation
+  at the IPv6 security boundary named by RFC 4861 sections 3.3 and 11.2).
 
 ## How the spec is organised
 
@@ -55,6 +60,17 @@ byte first", RFC 826; IEEE 802.3 clause 3.2.6 for Length/Type) and read as
 `Nat`.
 
 ## Scope
+
+The C-tag obligations are stated at these definitions:
+
+| IEEE 802.1Q-2014 section | Obligation | Definition |
+| --- | --- | --- |
+| 9.2 to 9.6, figure 9-1 | TPID, byte order and PCP/DEI/VID layout | `Eth.header`, `Eth.tciBytes`, `Eth.tciOf` |
+| 6.9.1 b), table 9-2 | Discard VID 4095, permit priority tag VID zero | `Eth.decodeFor` |
+| 9.3, table 9-2 | Tag representation and no transmitted VID 4095 | `Eth.Encodes` |
+| 6.9.3 | Disabled DEI sends zero; enabled DEI carries drop eligibility | `Eth.EncodesAtPort` |
+| 6.9.3 | Ignore received DEI when disabled; combine it with PCP when enabled | `Eth.Tci.dropEligible` |
+| G.2.1 c), d) | Both end station padding conventions | `Eth.padAllowed`, `Eth.padLengthOk` |
 
 * Ethernet: basic, Q-tagged and envelope frames, as a host
   interface hands them over (destination address to the end of the pad) and,
@@ -129,8 +145,16 @@ byte first", RFC 826; IEEE 802.3 clause 3.2.6 for Length/Type) and read as
 * The IPv6 header itself and other ICMPv6 messages: they belong to the IP
   and ICMPv6 specs. ND here takes the IP source, destination and hop limit
   and the ICMPv6 message bytes. Serialized extension headers are supplied
-  by the IPv6 layer and counted in packet-size constraints; that layer
-  validates their chain, fragmentation and security processing.
+  by the IPv6 layer and counted in packet-size constraints. `Ipv6PacketMatches`
+  binds the actual base header, complete extension chain and ICMP bytes;
+  `EncodesInEthernet` and `ReceivesInEthernet` compose these with Ethernet.
+  IPv6 option semantics and type-specific routing processing remain the IP
+  protocol's duties. Cryptographic transforms belong to the IPv6 security
+  layer (RFC 4861 sections 3.3 and 11.2); `Ipv6Layer` supplies the actual
+  routing decoder and authenticated AH/ESP opening operations, rather than
+  an independently supplied acceptance flag. No chain length, order or
+  repetition limit is imposed beyond the Hop-by-Hop placement rule and the
+  packet length. A Fragment header is forbidden by RFC 6980 section 5.
 * SEND (RFC 3971): not requested, and ND section 11.2 leaves it to that RFC.
 -/
 
@@ -226,16 +250,23 @@ structure Tci where
   pcp : Fin 8
   /-- Drop Eligible Indicator, 1 bit. -/
   dei : Bool
-  /-- VLAN identifier, 12 bits. VID 0 means the frame carries priority
-  information only and belongs to no VLAN (a priority-tagged frame, table
-  9-2). -/
+  /-- VLAN identifier, 12 bits. VID 0 encodes priority information without
+  a VLAN identifier (table 9-2); ingress classification supplies the VLAN
+  (6.9.1). It does not assert that the frame belongs to no VLAN. -/
   vid : Fin 4096
 deriving DecidableEq, Repr
 
-/-- The reserved VID 0xFFF (IEEE 802.1Q table 9-2): it shall not be
-transmitted in a tag header, and it is in no VID set, so a station's
-ingress discards a frame carrying it. -/
+/-- The reserved VID 0xFFF: table 9-2 prohibits transmission in a tag
+header; clause 6.9.1 b) 1) explicitly discards it on receipt. -/
 def reservedVid : Nat := 0xFFF
+
+/-- IEEE 802.1Q-2014 clause 6.9.3: the PCP decoding table supplies
+`pcpDropEligible`; DEI contributes only when the port's Use_DEI is enabled.
+Use_DEI defaults to false. Raw decoding retains the bit even when its
+service interpretation is disabled. PCP is a code point, not necessarily
+the service priority when an alternate PCP table is configured. -/
+def Tci.dropEligible (t : Tci) (pcpDropEligible : Bool) (useDei : Bool := false) : Bool :=
+  pcpDropEligible || (useDei && t.dei)
 
 /-- The two octets of a TCI as a value. -/
 def tciOf (hi lo : Nat) : Tci :=
@@ -299,7 +330,7 @@ given the header length `h` (14, or 18 with a tag) and the total length
 minFrameSize (IEEE 802.3 clause 3.2.8): the total is then exactly 60. A
 tagged frame may instead keep the pad its untagged form had when the tag was
 inserted, which makes the total 64 (IEEE 802.3 clause 3.2.7, Q-tagged frames;
-IEEE 802.1Q clause 6.9 tag insertion). Both are allowed. -/
+IEEE 802.1Q-2014 annex G.2.1 c), d)). Both are allowed. -/
 def padAllowed (h len total : Nat) : Prop :=
   (h + len < minFrameNoFcs ∧ total = minFrameNoFcs)
     ∨ (h = 18 ∧ h + len < 64 ∧ total = 64)
@@ -482,6 +513,31 @@ def Encodes (r : Request) (b : Bytes) : Prop :=
 /-- The frames with FCS a sender may emit for `r`. -/
 def EncodesWithFcs (r : Request) (b : Bytes) : Prop :=
   ∃ f, Encodes r f ∧ b = f ++ fcsOctets f
+
+/-- IEEE 802.1Q-2014 clause 6.9.3 at the sending port: Use_DEI defaults
+to false, in which case the transmitted DEI is zero. When enabled it
+encodes the service request's drop_eligible parameter. `Encodes` describes
+raw wire representations; this relation additionally binds the bit to
+the actual port setting and service request. -/
+def EncodesAtPort (dropEligible : Bool) (r : Request) (b : Bytes)
+    (useDei : Bool := false) : Prop :=
+  Encodes r b ∧ ∀ t, r.tag = some t → t.dei = (useDei && dropEligible)
+
+/-- IEEE 802.1Q-2014 figure 9-1: all PCP bits, DEI and priority tagging. -/
+example : tciBytes { pcp := 7, dei := true, vid := 0 } = [0xF0, 0] := by decide
+
+example : (tciOf 0xAF 0xFE).pcp.val = 5 ∧
+    (tciOf 0xAF 0xFE).dei = false ∧ (tciOf 0xAF 0xFE).vid.val = 4094 := by decide
+
+example : padAllowed 18 8 60 ∧ padAllowed 18 8 64 ∧ ¬ padAllowed 18 8 61 := by decide
+
+example (t : Tci) : t.dropEligible false false = false := by
+  simp [Tci.dropEligible]
+
+example (r : Request) (b : Bytes) (t : Tci) (h : r.tag = some t)
+    (bad : t.vid.val = reservedVid) : ¬ Encodes r b := by
+  intro ok
+  exact ok.2.2.2.2.2.1 t h bad
 
 end Eth
 
@@ -993,11 +1049,21 @@ structure IpFields where
   IPv6 layer (RFC 8200 sections 3 and 4). They count toward packet size but
   not the upper-layer length in the checksum pseudo-header (section 8.1). -/
   extensionHeaders : Bytes := []
+  /-- Additional wire octets introduced by ESP protection, including its
+  header, IV, padding, trailer and integrity data (RFC 4303 section 2).
+  Extension headers recovered inside ESP are in `extensionHeaders`.
+  `Ipv6PacketMatches` derives both from the actual protected payload. -/
+  securityOverhead : Nat := 0
   /-- The final destination extracted by the IPv6 layer when a Routing
   header is present (RFC 8200 section 8.1). Otherwise absent. This is
   concrete packet metadata, not an encoder-selected checksum verdict. -/
   checksumDestination : Option Ip6 := none
 deriving DecidableEq, Repr
+
+/-- Complete IPv6 size at the ND boundary, including security expansion
+(RFC 4861 section 9; RFC 8200 sections 3 and 8.1). -/
+def IpFields.packetSize (ip : IpFields) (icmpLength : Nat) : Nat :=
+  40 + ip.extensionHeaders.length + ip.securityOverhead + icmpLength
 
 /-- The checksum destination (RFC 8200 section 8.1). Without extension
 headers the wire destination must be used, regardless of supplied metadata.
@@ -1005,6 +1071,158 @@ With extensions, the validated Routing header may name a final destination
 different from the current IPv6 header destination. -/
 def IpFields.pseudoDestination (ip : IpFields) : Ip6 :=
   if ip.extensionHeaders.isEmpty then ip.dst else ip.checksumDestination.getD ip.dst
+
+/-! ### IPv6 byte composition
+
+| Standard section | Obligation | Definition |
+| --- | --- | --- |
+| RFC 8200 section 3 | Actual version, length, source, destination, hop limit | `Ipv6PacketMatches` |
+| RFC 8200 sections 4, 4.1 | Chained Next Header; any order and repetition; Hop-by-Hop first | `ExtensionChain` |
+| RFC 8200 sections 4.3, 4.4, 4.6 | Actual extension lengths, no truncation | `ExtensionChain` |
+| RFC 8200 section 8.1 | Final routing destination and upper-layer checksum length | `Ipv6PacketMatches`, `pseudoHeader` |
+| RFC 6980 section 5 | No Fragment header, including atomic fragments | `ExtensionChain`, `ReceivesInEthernet` |
+| RFC 4861 section 11.2 | Authenticate AH/ESP; failed authentication is silent discard | `Ipv6Layer`, `ExtensionChain`, `ReceivesInEthernet` |
+| RFC 4861 sections 4.5, 4.6.3, 9 | Count every extension and security octet for MTU and Redirect | `IpFields.packetSize`, `Encodes` |
+
+This is the binding between layers, not a second specification of IPv6
+option actions or routing algorithms. The IP spec supplies those rules.
+RFC 8200 section 4.4 deliberately leaves recognized Routing Type formats
+to their own specifications; RFC 4861 sections 3.3 and 11.2 likewise leave
+cryptographic mechanisms to their security protocols.
+-/
+
+/-- Operations of the actual IPv6 routing and IPsec providers. These are
+fixed dependencies of the interface, never existential encoder choices.
+`routingFinal` decodes the final destination of a supported active Routing
+header from its concrete octets (RFC 8200 sections 4.4 and 8.1).
+`openSecurity` takes the complete IPv6 packet, protocol 50 or 51 and the
+actual protected suffix; it returns its authenticated Next Header and
+plaintext suffix, or none on any authentication/format failure. It includes
+ESP padding/trailer validation and removal (RFC 4303 sections 2 and 3.4),
+or AH integrity verification and header removal (RFC 4302 section 3.4).
+The complete packet is supplied because AH authenticates IPv6 fields too.
+The default has no configured routing types or security associations. -/
+structure Ipv6Layer where
+  routingFinal : Bytes → Option Ip6 := fun _ => none
+  openSecurity : Bytes → Nat → Bytes → Option (Nat × Bytes) := fun _ _ _ => none
+
+/-- Byte binding for an arbitrary finite extension chain ending in this
+ICMPv6 message. `headers` retains the exact extension octets, including
+headers recovered inside ESP; `extra` counts ESP wire expansion. The route
+result is the last active Routing header's final destination. On reception
+the IPv6 destination is already the final destination (RFC 8200 8.1).
+
+No constructor skips an unknown Next Header, No Next Header, or a Fragment
+header. In particular an atomic Fragment header cannot reach ND (RFC 6980
+5). AH and ESP cannot bypass authentication, even when repeated or nested.
+The IP layer must additionally apply its option actions and routing rules
+before delivering the result; this relation binds serialization and the
+checksum context, not those type-specific computations. -/
+inductive ExtensionChain (layer : Ipv6Layer) (packet icmp : Bytes) (sending : Bool) :
+    Bool → Nat → Bytes → Bytes → Nat → Option Ip6 → Prop where
+  | upper (first : Bool) : ExtensionChain layer packet icmp sending first 58 icmp [] 0 none
+  | options (first : Bool) (kind : Nat) (h rest headers : Bytes) (extra : Nat)
+      (route : Option Ip6)
+      (kindOk : kind = 0 ∨ kind = 60)
+      (hopFirst : kind = 0 → first = true)
+      (size : h.length = 8 * (byteAt h 1 + 1))
+      (tail : ExtensionChain layer packet icmp sending false (byteAt h 0)
+        rest headers extra route) :
+      ExtensionChain layer packet icmp sending first kind (h ++ rest) (h ++ headers) extra route
+  | routing (first : Bool) (h rest headers : Bytes) (extra : Nat)
+      (route here : Option Ip6)
+      (size : h.length = 8 * (byteAt h 1 + 1))
+      (destination : if byteAt h 3 = 0 then here = none
+        else byteAt h 2 ≠ 0 ∧
+          ∃ final, layer.routingFinal h = some final ∧ here = some final)
+      (tail : ExtensionChain layer packet icmp sending false (byteAt h 0)
+        rest headers extra route) :
+      ExtensionChain layer packet icmp sending first 43 (h ++ rest) (h ++ headers)
+        extra (route.or here)
+  | authentication (first : Bool) (h rest headers : Bytes) (extra : Nat)
+      (route : Option Ip6)
+      (size : h.length = 4 * (byteAt h 1 + 2))
+      (minimum : h.length ≥ 12)
+      (alignment : h.length % 8 = 0)
+      (reserved : sending = true → be16At h 2 = 0)
+      (authenticated : layer.openSecurity packet 51 (h ++ rest) = some (byteAt h 0, rest))
+      (tail : ExtensionChain layer packet icmp sending false (byteAt h 0)
+        rest headers extra route) :
+      ExtensionChain layer packet icmp sending first 51 (h ++ rest) (h ++ headers) extra route
+  | esp (first : Bool) (wire plain headers : Bytes) (next extra : Nat)
+      (route : Option Ip6)
+      (authenticated : layer.openSecurity packet 50 wire = some (next, plain))
+      (nextByte : next < 256)
+      (size : wire.length ≥ plain.length + 10)
+      (tail : ExtensionChain layer packet icmp sending false next plain headers extra route) :
+      ExtensionChain layer packet icmp sending first 50 wire headers
+        (extra + (wire.length - plain.length)) route
+
+/-- Exact IPv6 packet binding (RFC 8200 sections 3, 4 and 8.1). No bytes
+are omitted or appended; the Payload Length counts the complete on-wire
+chain, while ICMPv6's pseudo-header counts only `icmp`. Routing metadata
+must equal the destination derived from the actual chain on send, and the
+actual IPv6 destination at the recipient. Ethernet pad is outside `packet`.
+`sending` also selects sender-only reserved-field rules. -/
+def Ipv6PacketMatches (layer : Ipv6Layer) (sending : Bool)
+    (ip : IpFields) (icmp packet : Bytes) : Prop :=
+  ∃ h payload route, packet = h ++ payload ∧ h.length = 40
+    ∧ byteAt h 0 / 16 = 6 ∧ be16At h 4 = payload.length
+    ∧ byteAt h 7 = ip.hopLimit ∧ ip6At h 8 = ip.src ∧ ip6At h 24 = ip.dst
+    ∧ ExtensionChain layer packet icmp sending true (byteAt h 6) payload
+        ip.extensionHeaders ip.securityOverhead route
+    ∧ payload.length = ip.extensionHeaders.length + ip.securityOverhead + icmp.length
+    ∧ ip.checksumDestination = (if sending then route else none)
+
+/-- Extension and security accounting is forced by the chain, rather than
+an independent MTU assertion (RFC 8200 sections 3 and 8.1). -/
+theorem ExtensionChain.length_eq (h : ExtensionChain layer packet icmp sending
+    first next wire headers extra route) :
+    wire.length = headers.length + extra + icmp.length := by
+  induction h <;> simp_all [List.length_append] <;> omega
+
+/-- RFC 6980 section 5 forbids even an atomic Fragment header. -/
+theorem ExtensionChain.no_fragment :
+    ¬ ExtensionChain layer packet icmp sending first 44 wire headers extra route := by
+  intro h
+  cases h <;> simp_all
+
+/-- RFC 8200 section 4.7: No Next Header cannot carry ND. -/
+example : ¬ ExtensionChain layer packet icmp sending first 59 wire headers extra route := by
+  intro h
+  cases h <;> simp_all
+
+/-- RFC 8200 section 4.1: Hop-by-Hop cannot appear later in the chain. -/
+example : ¬ ExtensionChain layer packet icmp sending false 0 wire headers extra route := by
+  intro h
+  cases h <;> simp_all
+
+/-- RFC 4861 section 11.2: failed AH authentication cannot deliver ND. -/
+example (failed : layer.openSecurity packet 51 wire = none) :
+    ¬ ExtensionChain layer packet icmp sending first 51 wire headers extra route := by
+  intro h
+  cases h <;> simp_all
+
+/-- RFC 4861 section 11.2: failed ESP authentication cannot deliver ND. -/
+example (failed : layer.openSecurity packet 50 wire = none) :
+    ¬ ExtensionChain layer packet icmp sending first 50 wire headers extra route := by
+  intro h
+  cases h <;> simp_all
+
+/-- RFC 8200 section 4.1 permits repeated Destination Options headers. -/
+example (layer : Ipv6Layer) (packet icmp : Bytes) (sending : Bool) :
+    ExtensionChain layer packet icmp sending true 0
+      ([60, 0, 0, 0, 0, 0, 0, 0] ++ [60, 0, 0, 0, 0, 0, 0, 0] ++
+        [58, 0, 0, 0, 0, 0, 0, 0] ++ icmp)
+      ([60, 0, 0, 0, 0, 0, 0, 0] ++ [60, 0, 0, 0, 0, 0, 0, 0] ++
+        [58, 0, 0, 0, 0, 0, 0, 0]) 0 none := by
+  have last := @ExtensionChain.options layer packet icmp sending false 60
+    [58, 0, 0, 0, 0, 0, 0, 0] icmp [] 0 none (Or.inr rfl) (by decide) (by decide)
+    (ExtensionChain.upper false)
+  have middle := @ExtensionChain.options layer packet icmp sending false 60
+    [60, 0, 0, 0, 0, 0, 0, 0] _ _ 0 none (Or.inr rfl) (by decide) (by decide) last
+  simpa [List.append_assoc] using @ExtensionChain.options layer packet icmp sending true 0
+    [60, 0, 0, 0, 0, 0, 0, 0] _ _ 0 none (Or.inl rfl) (by decide) (by decide) middle
 
 /-- The checksum is valid when the one's complement sum over the
 pseudo-header and the whole ICMPv6 message, checksum included, is all ones
@@ -1488,8 +1706,17 @@ def linkAddrOk (s : Sender) (cause : Cause) (k : Kind) (o : RawOption) : Prop :=
         | _ => False
       | _ => True)
 
+/-- RFC 4861 sections 4.6.3 and 8.2: an actual prefix of the triggering
+packet, followed only by the padding needed for the option's eight-octet
+length unit. Padding contents are unspecified. -/
+def RedirectQuote (o : RawOption) (trigger : Bytes) (n : Nat) : Prop :=
+  n ≤ trigger.length ∧ (o.body.drop 6).take n = trigger.take n
+    ∧ o.len = (8 + n + 7) / 8
+
 /-- The ICMPv6 bytes and IP fields `s` may send for a message whose fixed
-part is `body` and whose options, in the chosen order, are `opts`. -/
+part is `body` and whose options, in the chosen order, are `opts`.
+For ESP, quote maximality additionally depends on re-encapsulation and is
+enforced by `ProtectedRedirectMaximal` in `EncodesInEthernet`. -/
 def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
     (ip : IpFields) (icmp : Bytes) : Prop :=
   let k := body.kind
@@ -1508,7 +1735,7 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
   ∧ ip.hopLimit = 255
   -- "When adding options to an ND packet, a node MUST NOT exceed the link
   -- MTU" (9), counting the IPv6 header and any extension headers.
-  ∧ 40 + ip.extensionHeaders.length + icmp.length ≤ s.linkMtu
+  ∧ ip.packetSize icmp.length ≤ s.linkMtu
   ∧ match body with
     | .rs =>
       -- Source: "An IP address assigned to the sending interface, or the
@@ -1641,7 +1868,7 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
       ∧ isMulticast dest = false
       -- The whole redirect packet does not exceed the minimum IPv6 MTU,
       -- 1280 octets (4.5, 4.6.3, 9; RFC 8200 section 5).
-      ∧ 40 + ip.extensionHeaders.length + icmp.length ≤ minLinkMtu
+      ∧ ip.packetSize icmp.length ≤ minLinkMtu
       ∧ match cause with
         | .redirects trigger hop _ =>
           -- The invoking packet has a complete IPv6 base header, version
@@ -1680,11 +1907,9 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
           -- Repeated options are permitted (9).
           ∧ has optRedirectedHeader
           ∧ ∀ o ∈ opts, o.type = optRedirectedHeader →
-              ∃ n, n ≤ trigger.length
-                ∧ (o.body.drop 6).take n = trigger.take n
-                ∧ o.len = (8 + n + 7) / 8
-                ∧ (n < trigger.length →
-                    40 + ip.extensionHeaders.length + icmp.length - 8 * o.len
+              ∃ n, RedirectQuote o trigger n
+                ∧ (ip.securityOverhead = 0 → n < trigger.length →
+                    ip.packetSize icmp.length - 8 * o.len
                       + 8 * ((8 + n + 1 + 7) / 8) > minLinkMtu)
         -- A Redirect is sent only for a packet the router forwards (8.2).
         | _ => False
@@ -1745,23 +1970,90 @@ def EthFrameOk (dst : Ip6) (r : Eth.Request) : Prop :=
   (∃ d, r.body = .typed Eth.etherTypeIPv6 d)
   ∧ (isMulticast dst → r.dst = multicastMac dst)
 
-/-- Closed byte composition for ND carried directly after the IPv6 base
-header (RFC 4861 sections 4 and 9; RFC 2464 sections 3 and 7; RFC 8200
-section 3). It binds the actual sender MAC, IP fields and ICMP bytes to
-the Ethernet payload, including the IPv6 Payload Length and Next Header.
-Traffic Class and Flow Label remain the IPv6 layer's choices. For packets
-with extension headers, `Encodes` still applies at the normalized IPv6
-boundary; serialization of the extension chain belongs to that layer. -/
+/-- Two payloads use the same encapsulation choices while carrying different
+ICMP bytes. Ordinary extension bytes stay fixed. AH retains its fixed
+fields and header size but regenerates its integrity data. ESP retains
+SPI and sequence number but regenerates encryption, padding and integrity
+data through the actual security provider. This is a counterfactual size
+comparison for one send event, not a second transmission of its sequence
+number (RFC 4302 section 2; RFC 4303 section 2). -/
+inductive SameEncapsulation (layer : Ipv6Layer) (packet candidate : Bytes) :
+    Nat → Bytes → Bytes → Prop where
+  | upper (a b : Bytes) : SameEncapsulation layer packet candidate 58 a b
+  | extension (kind : Nat) (h a b : Bytes)
+      (kindOk : kind = 0 ∨ kind = 43 ∨ kind = 60)
+      (size : h.length = 8 * (byteAt h 1 + 1))
+      (tail : SameEncapsulation layer packet candidate (byteAt h 0) a b) :
+      SameEncapsulation layer packet candidate kind (h ++ a) (h ++ b)
+  | authentication (h h' a b : Bytes)
+      (fixed : h.take 12 = h'.take 12) (size : h.length = h'.length)
+      (headerSize : h.length = 4 * (byteAt h 1 + 2))
+      (minimum : h.length ≥ 12)
+      (tail : SameEncapsulation layer packet candidate (byteAt h 0) a b) :
+      SameEncapsulation layer packet candidate 51 (h ++ a) (h' ++ b)
+  | esp (a b plain plain' : Bytes) (next : Nat)
+      (fixed : a.take 8 = b.take 8)
+      (opened : layer.openSecurity packet 50 a = some (next, plain))
+      (opened' : layer.openSecurity candidate 50 b = some (next, plain'))
+      (tail : SameEncapsulation layer packet candidate next plain plain') :
+      SameEncapsulation layer packet candidate 50 a b
+
+/-- The IPv6 base header stays fixed except for its Payload Length when
+growing the quoted packet (RFC 8200 section 3). -/
+def SameEnvelope (layer : Ipv6Layer) (packet candidate : Bytes) : Prop :=
+  ∃ h h' a b, h.length = 40 ∧ h'.length = 40
+    ∧ packet = h ++ a ∧ candidate = h' ++ b
+    ∧ h.take 4 = h'.take 4 ∧ h.drop 6 = h'.drop 6
+    ∧ SameEncapsulation layer packet candidate (byteAt h 6) a b
+
+/-- RFC 4861 sections 4.6.3 and 8.2 require as much of the forwarded packet
+as fits within 1280 octets. With ESP the padding can shrink or grow when
+the quote grows, so adding a constant overhead to a candidate length is
+incorrect. Each Redirected Header occurrence must be maximal among valid
+re-encodings with the same other options and encapsulation choices.
+`Encodes` bounds each candidate's actual packet size; `Ipv6PacketMatches`
+binds that size to the actual authenticated wire representation. -/
+def ProtectedRedirectMaximal (layer : Ipv6Layer) (s : Sender) (cause : Cause)
+    (body : Body) (opts : List RawOption) (packet : Bytes) : Prop :=
+  match body, cause with
+  | .redirect .., .redirects trigger _ _ =>
+    ∀ before o after, opts = before ++ o :: after → o.type = optRedirectedHeader →
+      ∃ n, RedirectQuote o trigger n ∧
+        ¬ ∃ o' ip' icmp' candidate n', n < n' ∧ RedirectQuote o' trigger n'
+          ∧ o'.type = optRedirectedHeader
+          ∧ Encodes s cause body (before ++ o' :: after) ip' icmp'
+          ∧ Ipv6PacketMatches layer true ip' icmp' candidate
+          ∧ SameEnvelope layer packet candidate
+  | _, _ => True
+
+/-- Closed Ethernet composition with any permitted IPv6 extension chain
+(RFC 4861 sections 4 and 9; RFC 2464 sections 3 and 7; RFC 8200 sections
+3, 4 and 8.1). The actual sender MAC, IPv6 fields, extension and security
+octets, final destination and ICMP bytes are bound to the Ethernet payload.
+Traffic Class and Flow Label remain the IPv6 layer's choices. -/
 def EncodesInEthernet (s : Sender) (cause : Cause) (body : Body)
     (opts : List RawOption) (ip : IpFields) (icmp : Bytes)
-    (r : Eth.Request) (wire : Bytes) : Prop :=
-  Encodes s cause body opts ip icmp ∧ ip.extensionHeaders = []
+    (r : Eth.Request) (wire : Bytes) (layer : Ipv6Layer := {}) : Prop :=
+  Encodes s cause body opts ip icmp
   ∧ r.src = s.mac ∧ EthFrameOk ip.dst r ∧ Eth.Encodes r wire
-  ∧ ∃ h : Bytes, h.length = 40 ∧ byteAt h 0 / 16 = 6
-      ∧ be16At h 4 = icmp.length ∧ byteAt h 6 = 58
-      ∧ byteAt h 7 = ip.hopLimit
-      ∧ ip6At h 8 = ip.src ∧ ip6At h 24 = ip.dst
-      ∧ r.body = .typed Eth.etherTypeIPv6 (h ++ icmp)
+  ∧ ∃ packet, r.body = .typed Eth.etherTypeIPv6 packet
+      ∧ Ipv6PacketMatches layer true ip icmp packet
+      ∧ (ip.securityOverhead = 0 ∨ ProtectedRedirectMaximal layer s cause body opts packet)
+
+/-- Receive composition at the IPv6 delivery boundary. The IP layer first
+applies its option actions and routing rules; `wire` is the actual Ethernet
+frame and its payload length separates IPv6 from Ethernet padding (RFC
+2464 section 3). Fragment headers, a broken chain, and failed AH/ESP
+authentication have no `Ipv6PacketMatches` witness and are silently
+discarded (RFC 6980 section 5; RFC 4861 section 11.2). Otherwise every ND
+validation rule still applies to the exact recovered message. -/
+def ReceivesInEthernet (rx : Receiver) (wire : Bytes) (out : Outcome)
+    (layer : Ipv6Layer := {}) : Prop :=
+  ∃ f data, Eth.Receives wire (.ok f) ∧ f.payload = .typed Eth.etherTypeIPv6 data
+    ∧ let packet := data.take (40 + be16At data 4)
+      let binding := fun ip icmp => Ipv6PacketMatches layer false ip icmp packet
+      ((∃ ip icmp, binding ip icmp ∧ Receives rx ip icmp out)
+        ∨ ((¬ ∃ ip icmp, binding ip icmp) ∧ out = .discard))
 
 end Nd
 
