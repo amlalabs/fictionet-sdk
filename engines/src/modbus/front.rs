@@ -113,22 +113,10 @@ fn heard(now: Time, frame: Frame, pdu: &[u8]) -> Option<Heard> {
         Response::ReadHoldingRegisters(r) | Response::ReadInputRegisters(r) => {
             Body::Registers(r.values.count)
         }
-        Response::WriteSingleCoil(r) => Body::Written {
-            address: r.address,
-            value: r.value,
-        },
-        Response::WriteSingleRegister(r) => Body::Written {
-            address: r.address,
-            value: r.value,
-        },
-        Response::WriteMultipleCoils(r) => Body::Written {
-            address: r.address,
-            value: r.quantity,
-        },
-        Response::WriteMultipleRegisters(r) => Body::Written {
-            address: r.address,
-            value: r.quantity,
-        },
+        Response::WriteSingleCoil(r) => Body::Written(r.address, r.value),
+        Response::WriteSingleRegister(r) => Body::Written(r.address, r.value),
+        Response::WriteMultipleCoils(r) => Body::Written(r.address, r.quantity),
+        Response::WriteMultipleRegisters(r) => Body::Written(r.address, r.quantity),
         _ => return None,
     };
     Some(Heard {
