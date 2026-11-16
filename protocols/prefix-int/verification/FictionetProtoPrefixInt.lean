@@ -26,7 +26,7 @@ noncomputable section
 namespace fictionet_proto_prefix_int
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
     Visibility: public -/
 @[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
@@ -36,7 +36,7 @@ axiom core.option.Option.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
 def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
@@ -45,7 +45,7 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
 }
 
 /-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -57,7 +57,7 @@ axiom core.result.Result.Insts.CoreFmtDebug.fmt
     Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
 def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
@@ -67,12 +67,12 @@ def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::MAX_BYTES]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 16:0-16:32
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 @[global_simps, irreducible] def prefix_int.MAX_BYTES : Std.Usize := 11#usize
 
 /-- [fictionet_proto_prefix_int::prefix_int::Error]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 19:0-28:1
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive prefix_int.Error where
@@ -81,14 +81,14 @@ inductive prefix_int.Error where
 | Flags : prefix_int.Error
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl core::clone::Clone for fictionet_proto_prefix_int::prefix_int::Error}::clone]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 18:9-18:14
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Error.Insts.CoreCloneClone.clone
   (self : prefix_int.Error) : Result prefix_int.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::clone::Clone for fictionet_proto_prefix_int::prefix_int::Error}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 18:9-18:14 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Error.Insts.CoreCloneClone : core.clone.Clone prefix_int.Error
   := {
@@ -96,7 +96,7 @@ def prefix_int.Error.Insts.CoreCloneClone : core.clone.Clone prefix_int.Error
 }
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::marker::Copy for fictionet_proto_prefix_int::prefix_int::Error}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 18:16-18:20 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Error.Insts.CoreMarkerCopy : core.marker.Copy prefix_int.Error
   := {
@@ -104,7 +104,7 @@ def prefix_int.Error.Insts.CoreMarkerCopy : core.marker.Copy prefix_int.Error
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Error}::fmt]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 18:22-18:27
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Error.Insts.CoreFmtDebug.fmt
   (self : prefix_int.Error) (f : core.fmt.Formatter) :
@@ -117,21 +117,21 @@ def prefix_int.Error.Insts.CoreFmtDebug.fmt
   | prefix_int.Error.Flags => core.fmt.Formatter.write_str f (toStr "Flags")
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Error}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 18:22-18:27 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Error.Insts.CoreFmtDebug : core.fmt.Debug prefix_int.Error := {
   fmt := prefix_int.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::marker::StructuralPartialEq for fictionet_proto_prefix_int::prefix_int::Error}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 18:29-18:38 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq prefix_int.Error := {
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl core::cmp::PartialEq<fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_prefix_int::prefix_int::Error}::eq]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 18:29-18:38
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Error.Insts.CoreCmpPartialEqError.eq
   (self : prefix_int.Error) (other : prefix_int.Error) : Result Bool := do
@@ -140,7 +140,7 @@ def prefix_int.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::cmp::PartialEq<fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_prefix_int::prefix_int::Error}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 18:29-18:38 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   prefix_int.Error prefix_int.Error := {
@@ -148,14 +148,14 @@ def prefix_int.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::cmp::Eq for fictionet_proto_prefix_int::prefix_int::Error}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 18:40-18:42 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Error.Insts.CoreCmpEq : core.cmp.Eq prefix_int.Error := {
   partialEqInst := prefix_int.Error.Insts.CoreCmpPartialEqError
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::prefix_size]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 32:0-40:1 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 def prefix_int.prefix_size («prefix» : Std.U8) : Result Std.U8 := do
   if «prefix» = 0#u8
   then ok 1#u8
@@ -164,7 +164,7 @@ def prefix_int.prefix_size («prefix» : Std.U8) : Result Std.U8 := do
        else ok «prefix»
 
 /-- [fictionet_proto_prefix_int::prefix_int::mask]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 44:0-50:1 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 def prefix_int.mask («prefix» : Std.U8) : Result Std.U8 := do
   let size ← prefix_int.prefix_size «prefix»
   if size = 8#u8
@@ -173,7 +173,7 @@ def prefix_int.mask («prefix» : Std.U8) : Result Std.U8 := do
        i - 1#u8
 
 /-- [fictionet_proto_prefix_int::prefix_int::Phase]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 53:0-60:1 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[discriminant isize]
 inductive prefix_int.Phase where
 | Prefix : prefix_int.Phase
@@ -181,14 +181,14 @@ inductive prefix_int.Phase where
 | Done : prefix_int.Phase
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl core::clone::Clone for fictionet_proto_prefix_int::prefix_int::Phase}::clone]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 52:9-52:14
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Phase.Insts.CoreCloneClone.clone
   (self : prefix_int.Phase) : Result prefix_int.Phase := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::clone::Clone for fictionet_proto_prefix_int::prefix_int::Phase}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 52:9-52:14 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Phase.Insts.CoreCloneClone : core.clone.Clone prefix_int.Phase
   := {
@@ -196,7 +196,7 @@ def prefix_int.Phase.Insts.CoreCloneClone : core.clone.Clone prefix_int.Phase
 }
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::marker::Copy for fictionet_proto_prefix_int::prefix_int::Phase}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 52:16-52:20 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Phase.Insts.CoreMarkerCopy : core.marker.Copy prefix_int.Phase
   := {
@@ -204,7 +204,7 @@ def prefix_int.Phase.Insts.CoreMarkerCopy : core.marker.Copy prefix_int.Phase
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Phase}::fmt]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 52:22-52:27
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Phase.Insts.CoreFmtDebug.fmt
   (self : prefix_int.Phase) (f : core.fmt.Formatter) :
@@ -216,14 +216,14 @@ def prefix_int.Phase.Insts.CoreFmtDebug.fmt
   | prefix_int.Phase.Done => core.fmt.Formatter.write_str f (toStr "Done")
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Phase}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 52:22-52:27 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Phase.Insts.CoreFmtDebug : core.fmt.Debug prefix_int.Phase := {
   fmt := prefix_int.Phase.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::Integer]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 71:0-84:1
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 structure prefix_int.Integer where
   «prefix» : Std.U8
@@ -237,14 +237,14 @@ structure prefix_int.Integer where
     prefix_int.Error)
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl core::clone::Clone for fictionet_proto_prefix_int::prefix_int::Integer}::clone]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 70:9-70:14
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.Insts.CoreCloneClone.clone
   (self : prefix_int.Integer) : Result prefix_int.Integer := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::clone::Clone for fictionet_proto_prefix_int::prefix_int::Integer}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 70:9-70:14 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Integer.Insts.CoreCloneClone : core.clone.Clone
   prefix_int.Integer := {
@@ -252,7 +252,7 @@ def prefix_int.Integer.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::marker::Copy for fictionet_proto_prefix_int::prefix_int::Integer}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 70:16-70:20 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Integer.Insts.CoreMarkerCopy : core.marker.Copy
   prefix_int.Integer := {
@@ -260,7 +260,7 @@ def prefix_int.Integer.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Integer}::fmt]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 70:22-70:27
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.Insts.CoreFmtDebug.fmt
   (self : prefix_int.Integer) (f : core.fmt.Formatter) :
@@ -290,7 +290,7 @@ def prefix_int.Integer.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Integer") s values
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::Integer}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 70:22-70:27 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Integer.Insts.CoreFmtDebug : core.fmt.Debug prefix_int.Integer
   := {
@@ -298,7 +298,7 @@ def prefix_int.Integer.Insts.CoreFmtDebug : core.fmt.Debug prefix_int.Integer
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::Integer}::with_limits]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 97:4-117:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.with_limits
   («prefix» : Std.U8) (max_value : Std.U64) (max_octets : Std.Usize) :
@@ -332,7 +332,7 @@ def prefix_int.Integer.with_limits
       }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::Integer}::new]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 90:4-92:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.new
   («prefix» : Std.U8) : Result prefix_int.Integer := do
@@ -340,7 +340,7 @@ def prefix_int.Integer.new
     prefix_int.MAX_BYTES
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::Integer}::fail]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 120:4-123:5 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 def prefix_int.Integer.fail
   (self : prefix_int.Integer) : Result prefix_int.Integer := do
   ok
@@ -352,7 +352,7 @@ def prefix_int.Integer.fail
     }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::Integer}::give]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 126:4-129:5 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 def prefix_int.Integer.give
   (self : prefix_int.Integer) (value : Std.U64) :
   Result prefix_int.Integer
@@ -367,7 +367,7 @@ def prefix_int.Integer.give
     }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::Integer}::first]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 132:4-149:5 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 def prefix_int.Integer.first
   (self : prefix_int.Integer) (byte : Std.U8) : Result prefix_int.Integer := do
   let mask ← prefix_int.mask self.prefix
@@ -393,7 +393,7 @@ def prefix_int.Integer.first
           }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::Integer}::added]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 154:4-165:5 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 def prefix_int.Integer.added
   (self : prefix_int.Integer) (digit : Std.U64) : Result (Option Std.U64) := do
   if digit = 0#u64
@@ -409,7 +409,7 @@ def prefix_int.Integer.added
            ok (U64.checked_add self.value i1)
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::Integer}::group]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 168:4-190:5 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 def prefix_int.Integer.group
   (self : prefix_int.Integer) (byte : Std.U8) : Result prefix_int.Integer := do
   let i ← lift (core.num.Usize.saturating_add self.octets 1#usize)
@@ -436,7 +436,7 @@ def prefix_int.Integer.group
           else ok { self with value, octets := i }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Bytewise for fictionet_proto_prefix_int::prefix_int::Integer}::byte]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 204:4-210:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
   (self : prefix_int.Integer) (byte : Std.U8) : Result prefix_int.Integer := do
@@ -446,7 +446,7 @@ def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
   | prefix_int.Phase.Done => ok self
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Bytewise for fictionet_proto_prefix_int::prefix_int::Integer}::full]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 195:4-201:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.full
   (self : prefix_int.Integer) : Result Bool := do
@@ -456,7 +456,7 @@ def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.full
   | prefix_int.Phase.Done => ok true
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Bytewise for fictionet_proto_prefix_int::prefix_int::Integer}::run]: loop 0:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 217:8-225:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 @[rust_loop]
 def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run_loop
@@ -480,7 +480,7 @@ def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run_loop
 partial_fixpoint
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Bytewise for fictionet_proto_prefix_int::prefix_int::Integer}::run]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 215:4-225:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 @[reducible]
 def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run
@@ -491,7 +491,7 @@ def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run
     0#usize
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Bytewise for fictionet_proto_prefix_int::prefix_int::Integer}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 193:0-226:1 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Integer.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise prefix_int.Integer := {
@@ -501,7 +501,7 @@ def prefix_int.Integer.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_core::SM<u8> for fictionet_proto_prefix_int::prefix_int::Integer}::step]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 230:4-232:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -513,7 +513,7 @@ def prefix_int.Integer.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl fictionet_core::SM<u8> for fictionet_proto_prefix_int::prefix_int::Integer}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 228:0-233:1 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Integer.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   prefix_int.Integer Std.U8 := {
@@ -523,7 +523,7 @@ def prefix_int.Integer.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<u64>, fictionet_proto_prefix_int::prefix_int::Error>> for fictionet_proto_prefix_int::prefix_int::Integer}::next]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 237:4-239:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
   (self : prefix_int.Integer) :
@@ -534,7 +534,7 @@ def prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<u64>, fictionet_proto_prefix_int::prefix_int::Error>> for fictionet_proto_prefix_int::prefix_int::Integer}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 235:0-240:1 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error :
   fictionet_core.Source prefix_int.Integer (core.result.Result
@@ -547,7 +547,7 @@ def prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error :
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Parse<u64, fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_prefix_int::prefix_int::Integer}::show]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 258:4-264:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -560,14 +560,14 @@ def prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.show
     "integer")) place.at (fictionet_codec.view.Value.Number i)
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Parse<u64, fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_prefix_int::prefix_int::Integer}::reset]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 254:4-256:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.reset
   (self : prefix_int.Integer) : Result prefix_int.Integer := do
   prefix_int.Integer.with_limits self.prefix self.max_value self.max_octets
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Parse<u64, fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_prefix_int::prefix_int::Integer}::end]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 246:4-252:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.end
   (self : prefix_int.Integer) :
@@ -580,7 +580,7 @@ def prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.end
   | prefix_int.Phase.Done => ok (core.result.Result.Ok (), self)
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Parse<u64, fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_prefix_int::prefix_int::Integer}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 242:0-265:1 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error :
   fictionet_codec.parse.Parse prefix_int.Integer Std.U64 prefix_int.Error := {
@@ -596,21 +596,21 @@ def prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error :
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::PutInteger]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 270:0-273:1
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 structure prefix_int.PutInteger where
   first : Option Std.U8
   rest : Option Std.U64
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl core::clone::Clone for fictionet_proto_prefix_int::prefix_int::PutInteger}::clone]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 269:9-269:14
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.PutInteger.Insts.CoreCloneClone.clone
   (self : prefix_int.PutInteger) : Result prefix_int.PutInteger := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::clone::Clone for fictionet_proto_prefix_int::prefix_int::PutInteger}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 269:9-269:14 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.PutInteger.Insts.CoreCloneClone : core.clone.Clone
   prefix_int.PutInteger := {
@@ -618,7 +618,7 @@ def prefix_int.PutInteger.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::marker::Copy for fictionet_proto_prefix_int::prefix_int::PutInteger}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 269:16-269:20 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.PutInteger.Insts.CoreMarkerCopy : core.marker.Copy
   prefix_int.PutInteger := {
@@ -626,7 +626,7 @@ def prefix_int.PutInteger.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::PutInteger}::fmt]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 269:22-269:27
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.PutInteger.Insts.CoreFmtDebug.fmt
   (self : prefix_int.PutInteger) (f : core.fmt.Formatter) :
@@ -642,7 +642,7 @@ def prefix_int.PutInteger.Insts.CoreFmtDebug.fmt
     "first") dyn (toStr "rest") dyn1
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::fmt::Debug for fictionet_proto_prefix_int::prefix_int::PutInteger}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 269:22-269:27 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.PutInteger.Insts.CoreFmtDebug : core.fmt.Debug
   prefix_int.PutInteger := {
@@ -650,7 +650,7 @@ def prefix_int.PutInteger.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::PutInteger}::new]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 278:4-293:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.PutInteger.new
   («prefix» : Std.U8) (flags : Std.U8) (value : Std.U64) :
@@ -674,7 +674,7 @@ def prefix_int.PutInteger.new
       ok (core.result.Result.Ok { first := (some i2), rest := (some i4) })
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::PutInteger}::size]: loop 0:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 303:8-306:9
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 @[rust_loop]
 def prefix_int.PutInteger.size_loop
@@ -688,7 +688,7 @@ def prefix_int.PutInteger.size_loop
 partial_fixpoint
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::PutInteger}::size]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 296:4-308:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.PutInteger.size
   («prefix» : Std.U8) (value : Std.U64) : Result Std.Usize := do
@@ -700,7 +700,7 @@ def prefix_int.PutInteger.size
        prefix_int.PutInteger.size_loop rest 2#usize
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::PutInteger}::next]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 310:4-324:5 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 def prefix_int.PutInteger.next
   (self : prefix_int.PutInteger) :
   Result ((Option Std.U8) × prefix_int.PutInteger)
@@ -723,7 +723,7 @@ def prefix_int.PutInteger.next
   | some _ => ok (self.first, { self with first := none })
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::emit::Emit for fictionet_proto_prefix_int::prefix_int::PutInteger}::emit]: loop 0:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 330:8-336:9
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 @[rust_loop]
 def prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -745,7 +745,7 @@ def prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::emit::Emit for fictionet_proto_prefix_int::prefix_int::PutInteger}::emit]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 328:4-338:5
+    Source: 'protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit
   (self : prefix_int.PutInteger) (out : Slice Std.U8) :
@@ -759,7 +759,7 @@ def prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit
   ok ((written, b && b1), self1, out1)
 
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::emit::Emit for fictionet_proto_prefix_int::prefix_int::PutInteger}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs', lines 327:0-339:1 -/
+    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
 @[reducible]
 def prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit prefix_int.PutInteger := {
