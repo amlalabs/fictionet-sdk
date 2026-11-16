@@ -26,15 +26,20 @@ Scope. The endpoint owns what RFC 9000 assigns to datagram routing:
   replay limits, and the client's rule that a Retry token is never used for
   a later connection (8.1.1, 8.1.3, 8.1.4; RFC 9369 section 5);
 - checking the peer's connection ID and Version Information transport
-  parameters (7.3, 18.2; RFC 9368 section 4; RFC 9369 section 4.1);
+  parameters (7.3, 18.2; RFC 9368 section 4; RFC 9369 section 4);
 - stateless reset detection, draining, and reset generation, including
-  after the endpoint lost state, since the reset key is static (10.2, 10.3);
+  after the endpoint lost state, since the reset key is static (10.2, 10.3).
+  How long draining lasts is a SHOULD (10.2: "These states SHOULD persist
+  for at least three times the current PTO interval"), so any draining
+  deadline is permitted;
+- the 1200-byte rules for every datagram carrying an Initial packet, at
+  any position among the coalesced packets (14.1, 12.2);
 - counting the bytes received from each remote address on each connection,
   processed or discarded (8.1, 9.3);
 - version 2 constants (RFC 9369 section 3).
 
 Obligations on the connection neighbor, stated where they are used:
-- packet protection, frames, recovery and the PTO it reports (RFC 9002);
+- packet protection, frames and recovery (RFC 9002);
 - reporting the outcome of every packet it is handed before an
   unauthenticated row takes another datagram (`authenticated` or `failed`),
   so the client rules of 6.2, 7.2 and 17.2.5.2 apply from the moment a
@@ -60,8 +65,9 @@ Obligations on the connection neighbor, stated where they are used:
   parameters (`peerParameters`) before it completes the handshake. The
   endpoint checks them: the connection ID parameters against the IDs it
   used and received (7.3: "Endpoints MUST validate that received transport
-  parameters match received connection ID values"; 18.2: server-only
-  parameters from a client), and Version Information against the version
+  parameters match received connection ID values"), the four server-only
+  parameters from a client and the preferred_address rules on a client
+  (18.2), and Version Information against the version
   in use and, after a Version Negotiation packet, against the client's own
   version selection (RFC 9368 section 4). On failure it names the error
   the neighbor closes with (`IdError`, `VersionInfoError`). Until the
@@ -96,14 +102,17 @@ Left out, with reasons:
   version (`KnownPacket`) without losing a connection a server could have
   switched;
 - buffering 0-RTT before its Initial (5.2.2, a MAY);
-- splitting coalesced packets by the Length field (12.2): the endpoint
-  routes on the first packet of a datagram; the neighbor splits the rest;
+- routing coalesced packets (12.2): the endpoint routes a datagram by its
+  first packet and the neighbor processes the rest. The endpoint splits
+  the long header packets by their Length fields only to find every
+  Initial a datagram carries (`InitialIn`);
 - sending CONNECTION_REFUSED on refusal (5.2.2) and INVALID_TOKEN after a
   bad Retry token (8.1.2): both are SHOULDs that need a protected Initial,
   which only the neighbor can build; this endpoint takes the RFC's other
   permitted choice, discarding (8.1.2: "The server can discard such a
   packet and allow the client to time out");
-- preferred_address and ECN (9.6, 13.4): connection-level features. -/
+- using preferred_address and ECN (9.6, 13.4): connection-level features.
+  The endpoint still checks a received preferred_address (18.2). -/
 
 /- RFC 9000 section 17: wire octets and network peers. -/
 abbrev Bytes := List Nat
@@ -241,6 +250,39 @@ def Parsed (shortLength : Nat) (p : Packet) : Prop :=
     p.version = 0 ∧ p.source = [] ∧ p.token = [] ∧ p.tag = [] ∧ p.versions = [] ∧
     p.destination.length = shortLength ∧ ∃ rest, p.bytes = [p.first] ++ p.destination ++ rest)
 
+/- RFC 9000 sections 12.2, 17.2, 17.2.2, 17.2.3 and 17.2.4: a long header
+packet of a supported version that carries a Length field (Initial, 0-RTT
+or Handshake), taken whole from the front of a datagram. `span` is the
+invariant prefix, for an Initial the Token Length and token, then the
+Length field and the bytes it counts ("the length of the remainder of the
+packet (that is, the Packet Number and Payload fields) in bytes"). Only
+the fields of `q` are used, not `q.bytes`. -/
+def LengthDelimited (q : Packet) (span : Bytes) : Prop :=
+  Long q ∧ q.first < 256 ∧ q.destination.length ≤ 255 ∧ q.source.length ≤ 255 ∧
+  (∃ v, q.version = versionNumber v ∧ Kind q ≠ retryType v) ∧
+  ∃ (tokenField lengthField : Bytes) (length : Nat) (body : Bytes),
+    (InitialKind q → ∃ n, VarInt q.token.length n ∧ tokenField = n ++ q.token) ∧
+    (¬ InitialKind q → tokenField = []) ∧
+    VarInt length lengthField ∧ body.length = length ∧
+    span = longImage q ++ tokenField ++ lengthField ++ body
+
+/- RFC 9000 sections 12.2 and 14.1: `InitialIn bytes q` holds when the
+datagram `bytes` carries the Initial packet `q` at any position. Coalesced
+packets are found by walking the Length fields of the long header packets at
+the front ("Initial packets can even be coalesced with invalid packets");
+a short header packet has no Length field and runs to the end of the
+datagram, so no Initial follows it. -/
+inductive InitialIn : Bytes → Packet → Prop where
+  | here (q span rest) (delimited : LengthDelimited q span) (initial : InitialKind q) :
+      InitialIn (span ++ rest) q
+  | later (q r span rest) (delimited : LengthDelimited r span) (tail : InitialIn rest q) :
+      InitialIn (span ++ rest) q
+
+/- RFC 9000 section 14.1: a UDP datagram carrying an Initial packet, either
+as its first packet or coalesced after others. -/
+def CarriesInitial (p : Packet) : Prop :=
+  (Long p ∧ InitialKind p) ∨ ∃ q, InitialIn p.bytes q
+
 /- RFC 9000 sections 17.2 and 17.3: header invariants for supported versions.
 Version negotiation is deliberately outside the twenty byte ID restriction
 (17.2: "Endpoints that receive a version 1 long header with a value larger
@@ -377,7 +419,6 @@ endpoint state.
   routed to this row from it, processed or discarded, and the total last
   reported to the neighbor (8.1: the limit is on "data received from that
   address"; 9.3 applies it to a new peer address).
-- `pto`: the current PTO the neighbor reports (10.2; RFC 9002 6.2).
 - `resetTokens`: the peer's reset tokens with their remote addresses
   (10.3.1).
 - `paramsChecked`: the peer's connection ID and Version Information
@@ -400,7 +441,6 @@ structure Binding where
   offered : Bool
   validated : Bool
   deadline : Nat
-  pto : Nat
   token : Bytes
   received : Option Packet
   sending : Option Packet
@@ -439,7 +479,9 @@ server mode: only a server admits connections or sends Version Negotiation
 token once per use (8.1.4). `retryTokens` is ghost history of every token
 this client accepted in a Retry, which it never opens a later connection
 with (8.1.3). `selection` is the client's version choice from a Version
-Negotiation list (RFC 9368 sections 2.1 and 4). Capacity and admission
+Negotiation list (RFC 9368 sections 2.1 and 4). `jointTokens issuer server`
+is the client's knowledge that the server `issuer` and the server `server`
+jointly manage address validation tokens (8.1.3). Capacity and admission
 deadlines are local resource policy (5.2.2). -/
 structure State where
   connections : List Binding
@@ -451,6 +493,7 @@ structure State where
   tokenUses : List Bytes
   retryTokens : List Bytes
   selection : Selection
+  jointTokens : Bytes → Bytes → Prop
 
 /- RFC 9000 sections 5.2.2 and 21.2: bounded admission and control storage. -/
 def Bound (s : State) : Prop := s.connections.length + s.controls.length ≤ s.capacity
@@ -510,7 +553,7 @@ def ServerBinding (crypto : Crypto) (s : State) (b : Binding) (p : Packet) : Pro
     decide (crypto.tokenAddress p.token = some p.peer.address) &&
     decide (s.tokenUses.count p.token < crypto.tokenReuse)) ∧ b.paramsChecked = false ∧
   b.attributed = addBytes (fun _ => 0) p.peer p.bytes.length ∧
-  b.reported = (fun _ => 0) ∧ 0 < b.pto
+  b.reported = (fun _ => 0)
 
 /- RFC 9000 section 8.1.4: an accepted NEW_TOKEN token uses up one reuse. -/
 def spend (b : Binding) (p : Packet) (uses : List Bytes) : List Bytes :=
@@ -528,12 +571,15 @@ connection neighbor; clients discard an unknown server address. A client
 discards packets of a version other than the one it selected (5.2.1). Once
 the first server Initial is processed, packets with another Source
 Connection ID are discarded (7.2); the server's remote ID is fixed from the
-first Initial at admission. Receiving changes no routing state. -/
+first Initial at admission. Receiving changes no routing state. A server
+drops a datagram under 1200 bytes that carries an Initial anywhere in it
+(14.1: "A server MUST discard an Initial packet that is carried in a UDP
+datagram with a payload that is smaller than" 1200 bytes). -/
 def KnownPacket (b : Binding) (p : Packet) : Prop :=
   Header p ∧ Parsed 8 p ∧ (b.client = true → p.peer = b.peer) ∧ b.restart = none ∧
   (Long p → p.version = versionNumber b.version ∧ Kind p ≠ retryType b.version ∧
     (b.client = false ∨ b.authenticated = true → p.source = b.remoteId)) ∧
-  (b.client = false → Long p → Kind p = initialType b.version → 1200 ≤ p.bytes.length)
+  (b.client = false → CarriesInitial p → 1200 ≤ p.bytes.length)
 
 /- RFC 9000 sections 6.2 and 17.2.5.2: authenticated traffic permanently
 disables client control restarts; an accepted Retry also excludes
@@ -571,17 +617,22 @@ routing to the current destination ID. Server Initials carry an empty token
 to 0"). Every client Initial carries the row's token: the NEW_TOKEN token
 given at open, or the Retry token that replaced it (8.1.3: "The client MUST
 include the token in all Initial packets it sends, unless a Retry replaces
-the token with a newer one"; 17.2.5.3). The connection neighbor owns packet
-numbers, handshake message preservation, the 1200 byte expansion of server
-datagrams with ack-eliciting Initials (14.1), anti-amplification and path
-validation. -/
+the token with a newer one"; 17.2.5.3). Both token rules hold for every
+Initial in the datagram, coalesced ones included. A client datagram carrying
+any Initial is at least 1200 bytes (14.1: "A client MUST expand the payload
+of all UDP datagrams carrying Initial packets to at least" 1200 bytes). The
+connection neighbor owns packet numbers, handshake message preservation,
+the 1200 byte expansion of server datagrams with ack-eliciting Initials
+(14.1), anti-amplification and path validation. -/
 def SendAllowed (b : Binding) (p : Packet) : Prop :=
   Header p ∧ Parsed b.sendId.length p ∧ p.destination = b.sendId ∧
   (Long p → p.version = versionNumber b.version ∧ p.source = b.id ∧
     Kind p ≠ retryType b.version) ∧
   (b.client = false → Long p → Kind p = initialType b.version → p.token = []) ∧
-  (b.client = true → Long p → Kind p = initialType b.version →
-    1200 ≤ p.bytes.length ∧ p.token = b.token)
+  (b.client = false → ∀ q, InitialIn p.bytes q → q.token = []) ∧
+  (b.client = true → CarriesInitial p → 1200 ≤ p.bytes.length) ∧
+  (b.client = true → Long p → Kind p = initialType b.version → p.token = b.token) ∧
+  (b.client = true → ∀ q, InitialIn p.bytes q → q.token = b.token)
 
 /- RFC 9000 sections 7.3, 18.2 and 20.1; RFC 9368 section 4: the transport
 errors these checks close with. -/
@@ -590,11 +641,16 @@ inductive TransportError where
   deriving DecidableEq
 
 /- RFC 9000 sections 7.3 and 18.2: the three connection ID transport
-parameters, each absent (`none`) or present with its value. -/
+parameters and the other two server-only parameters, each absent (`none`)
+or present. `statelessReset` is the stateless_reset_token value;
+`preferredAddress` is the Connection ID field of a preferred_address
+parameter, the only part of it the endpoint checks (18.2). -/
 structure TransportIds where
   originalDestination : Option Bytes
   initialSource : Option Bytes
   retrySource : Option Bytes
+  statelessReset : Option Bytes
+  preferredAddress : Option Bytes
   deriving DecidableEq
 
 /- RFC 9000 section 7.3: what this side sends. "Each endpoint includes the
@@ -606,12 +662,19 @@ client in the original_destination_connection_id transport parameter" (the
 one before any Retry), and "If it sends a Retry packet, a server also
 includes the Source Connection ID field from the Retry packet in the
 retry_source_connection_id transport parameter", which is its local ID
-(`challenge`). A client sends neither (18.2: "A client MUST NOT include any
-server-only transport parameter"). -/
-def sentIds (b : Binding) : TransportIds :=
-  if b.client then { originalDestination := none, initialSource := some b.id, retrySource := none }
-  else { originalDestination := some b.original, initialSource := some b.id
-         retrySource := if b.retried then some b.id else none }
+(`challenge`). A client sends none of the server-only parameters (18.2: "A
+client MUST NOT include any server-only transport parameter"). A server
+"MAY" send stateless_reset_token (18.2); this server sends the token for its
+local ID, the one `offer` hands over, so the peer can detect a reset of the
+handshake ID (10.3). It sends no preferred_address (see the header). -/
+def sentIds (crypto : Crypto) (b : Binding) : TransportIds :=
+  if b.client then
+    { originalDestination := none, initialSource := some b.id, retrySource := none
+      statelessReset := none, preferredAddress := none }
+  else
+    { originalDestination := some b.original, initialSource := some b.id
+      retrySource := if b.retried then some b.id else none
+      statelessReset := some (crypto.resetToken b.id), preferredAddress := none }
 
 /- RFC 9000 section 7.3: the server's retry_source_connection_id a client
 expects: the Source Connection ID of the Retry it accepted, absent without
@@ -626,12 +689,22 @@ from the server as a connection error of type TRANSPORT_PARAMETER_ERROR". -/
 def IdsMissing (b : Binding) (t : TransportIds) : Prop :=
   t.initialSource = none ∨ (b.client = true ∧ t.originalDestination = none)
 
-/- RFC 9000 section 18.2: "A server MUST treat receipt of any of these
-transport parameters as a connection error of type
-TRANSPORT_PARAMETER_ERROR" (original_destination_connection_id and
-retry_source_connection_id among them). -/
+/- RFC 9000 section 18.2: the cases that require TRANSPORT_PARAMETER_ERROR.
+- A server receives a server-only parameter: "A client MUST NOT include any
+  server-only transport parameter: original_destination_connection_id,
+  preferred_address, retry_source_connection_id, or stateless_reset_token.
+  A server MUST treat receipt of any of these transport parameters as a
+  connection error of type TRANSPORT_PARAMETER_ERROR."
+- A client receives a preferred_address that breaks its rules: "A server
+  that chooses a zero-length connection ID MUST NOT provide a preferred
+  address. Similarly, a server MUST NOT include a zero-length connection ID
+  in this transport parameter. A client MUST treat a violation of these
+  requirements as a connection error of type TRANSPORT_PARAMETER_ERROR."
+  The server's chosen ID is `remoteId`, its Initial Source Connection ID. -/
 def IdsForbidden (b : Binding) (t : TransportIds) : Prop :=
-  b.client = false ∧ (t.originalDestination ≠ none ∨ t.retrySource ≠ none)
+  (b.client = false ∧ (t.originalDestination ≠ none ∨ t.retrySource ≠ none ∨
+    t.statelessReset ≠ none ∨ t.preferredAddress ≠ none)) ∨
+  (b.client = true ∧ ∃ id, t.preferredAddress = some id ∧ (b.remoteId = [] ∨ id = []))
 
 /- RFC 9000 section 7.3: the cases that are "a connection error of type
 TRANSPORT_PARAMETER_ERROR or PROTOCOL_VIOLATION": a present value that
@@ -651,8 +724,9 @@ def IdsValid (b : Binding) (t : TransportIds) : Prop :=
   ¬ IdsMissing b t ∧ ¬ IdsForbidden b t ∧ ¬ IdsMismatch b t
 
 /- RFC 9000 sections 7.3 and 18.2: the permitted error for invalid
-connection ID parameters. Absence and server-only parameters require
-TRANSPORT_PARAMETER_ERROR; the other mismatches allow either code. -/
+connection ID parameters. Absence, server-only parameters at a server and
+an invalid preferred_address at a client require TRANSPORT_PARAMETER_ERROR;
+the other mismatches allow either code. -/
 def IdError (b : Binding) (t : TransportIds) (code : TransportError) : Prop :=
   ((IdsMissing b t ∨ IdsForbidden b t) ∧ code = .transportParameter) ∨
   (¬ IdsMissing b t ∧ ¬ IdsForbidden b t ∧ IdsMismatch b t ∧
@@ -764,14 +838,13 @@ events. -/
 inductive Action where
   | datagram (packet : Packet)
   | open (peer : Peer) (version : Version) (initialId : Bytes) (token : Bytes)
-      (tokenVersion : Version)
+      (tokenVersion : Version) (server tokenServer : Bytes)
   | offer (conn : Nat)
   | accept (conn : Nat)
   | reject (conn : Nat)
   | authenticated (conn : Nat) (packet : Packet)
   | failed (conn : Nat) (packet : Packet)
   | peerId (conn : Nat) (id : Bytes)
-  | pto (conn : Nat) (value : Nat)
   | tick (now : Nat)
   | close (conn : Nat)
   | send (conn : Nat) (packet : Packet)
@@ -849,21 +922,29 @@ inductive Operation (crypto : Crypto) : State → Action → Observation → Sta
   (8.1.3: "The client MUST NOT use the token provided in a Retry for future
   connections"; "a token obtained in a Retry packet MUST be used immediately
   during the connection attempt and cannot be used in subsequent connection
-  attempts"). -/
-  | open (s b tokenVersion) (fresh : Fresh s b)
+  attempts"). The token is applicable to the server: `server` names the
+  server this client connects to and `tokenServer` the server that issued
+  the token, and they are the same server or the client knows they share
+  tokens (8.1.3: "A client MUST NOT include a token that is not applicable
+  to the server that it is connecting to, unless the client has the
+  knowledge that the server that issued the token and the server the client
+  is connecting to are jointly managing the tokens"). -/
+  | open (s b tokenVersion server tokenServer) (fresh : Fresh s b)
       (room : s.connections.length + s.controls.length < s.capacity)
       (phase : b.phase = .active) (client : b.client = true)
       (initial : 8 ≤ b.initial.length ∧ b.initial.length ≤ 20 ∧ Wire b.initial)
       (ids : b.original = b.initial ∧ b.remoteId = b.initial ∧ b.sendId = b.initial)
       (tokenFrom : b.token = [] ∨ tokenVersion = b.version) (tokenWire : Wire b.token)
       (notRetry : b.token ∉ s.retryTokens)
+      (applicable : b.token = [] ∨ tokenServer = server ∨ s.jointTokens tokenServer server)
       (flags : b.authenticated = false ∧ b.retried = false ∧ b.negotiated = false ∧
         b.offered = false ∧ b.resetOffered = false ∧ b.validated = false ∧
         b.processing = false ∧ b.paramsChecked = false)
       (queues : b.received = none ∧ b.sending = none ∧ b.restart = none ∧
         b.resetTokens = [] ∧ b.delivered = [])
-      (counts : b.attributed = (fun _ => 0) ∧ b.reported = (fun _ => 0) ∧ 0 < b.pto) :
-      Operation crypto s (.open b.peer b.version b.initial b.token tokenVersion) .consumed
+      (counts : b.attributed = (fun _ => 0) ∧ b.reported = (fun _ => 0)) :
+      Operation crypto s
+        (.open b.peer b.version b.initial b.token tokenVersion server tokenServer) .consumed
         { s with connections := s.connections ++ [b], issued := s.issued ++ [(b.id, b.conn)] }
   /- RFC 9000 sections 8.1, 8.1.2 and 17.2.5: token and changed ID are sent
   once per triggering datagram, within three times the bytes received from
@@ -966,10 +1047,14 @@ inductive Operation (crypto : Crypto) : State → Action → Observation → Sta
           delivered := [], attributed := addBytes b.attributed p.peer p.bytes.length }
           { s with retryTokens := s.retryTokens ++ [p.token] })
   /- RFC 9000 sections 6.2, 17.2.1 and 21.12: wire negotiation starts a new
-  connection attempt with the chosen version and fresh IDs. A token from the
-  first version is not carried over (RFC 9369 section 5). -/
+  connection attempt with the chosen version and fresh IDs. The new
+  Destination Connection ID has the same bounds as at `open` (7.2: "This
+  Destination Connection ID MUST be at least 8 bytes in length"; 17.2:
+  at most 20 in version 1). A token from the first version is not carried
+  over (RFC 9369 section 5). -/
   | clientNegotiation (s b p v freshId) (route : Routes s p b) (noReset : NoReset crypto s p)
-      (valid : ValidNegotiation s.selection b p v) (fresh : freshId.length = 8 ∧ Wire freshId) :
+      (valid : ValidNegotiation s.selection b p v)
+      (fresh : 8 ≤ freshId.length ∧ freshId.length ≤ 20 ∧ Wire freshId) :
       Operation crypto s (.datagram p) .consumed
         (replace b { b with
           version := v, original := freshId, initial := freshId
@@ -1068,11 +1153,6 @@ inductive Operation (crypto : Crypto) : State → Action → Observation → Sta
       (failed : IdError b ids code ∨ VersionInfoError s.selection b info code ∨
         (IdsValid b ids ∧ VersionInfoOptionalClose b info ∧ code = .versionNegotiation)) :
       Operation crypto s (.peerParameters b.conn ids info) (.closeConnection b.conn code) s
-  /- RFC 9000 section 10.2; RFC 9002 section 6.2: the neighbor reports the
-  current PTO, which is always positive. -/
-  | setPto (s b value) (present : b ∈ s.connections) (positive : 0 < value) :
-      Operation crypto s (.pto b.conn value) .consumed
-        (replace b { b with pto := value } s)
   /- RFC 9000 sections 5.3 and 17: bounded outbound queue from the neighbor. -/
   | send (s b p) (present : b ∈ s.connections) (active : b.phase = .active)
       (room : b.sending = none) (valid : SendAllowed b p) :
@@ -1085,17 +1165,18 @@ inductive Operation (crypto : Crypto) : State → Action → Observation → Sta
         (replace b { b with sending := none } s)
   /- RFC 9000 sections 10.2 and 10.3.1: detection precedes ordinary routing
   (the comparison "can be performed for every inbound datagram"), and every
-  matching row drains for at least three times its current PTO. -/
-  | reset (s p deadline) (hit : ∃ b ∈ s.connections, resetHit crypto b p = true)
-      (period : ∀ b ∈ s.connections, resetHit crypto b p = true →
-        s.now + 3 * b.pto ≤ deadline b.conn) :
+  matching row enters draining (10.3.1: "the endpoint MUST enter the
+  draining period and not send any further packets on this connection").
+  Each row's draining deadline is any value: the period's length is only a
+  SHOULD (10.2: "These states SHOULD persist for at least three times the
+  current PTO interval"). -/
+  | reset (s p deadline) (hit : ∃ b ∈ s.connections, resetHit crypto b p = true) :
       Operation crypto s (.datagram p) .consumed (drainReset crypto p deadline s)
   /- RFC 9000 section 10.3.1: "the comparison MUST be performed when the
   first packet in an incoming datagram ... cannot be decrypted", whichever
-  connection it was routed to. -/
-  | undecryptable (s p conn deadline) (hit : ∃ b ∈ s.connections, resetHit crypto b p = true)
-      (period : ∀ b ∈ s.connections, resetHit crypto b p = true →
-        s.now + 3 * b.pto ≤ deadline b.conn) :
+  connection it was routed to. The draining deadline is chosen as in
+  `reset`. -/
+  | undecryptable (s p conn deadline) (hit : ∃ b ∈ s.connections, resetHit crypto b p = true) :
       Operation crypto s (.undecryptable conn p) .consumed (drainReset crypto p deadline s)
   /- RFC 9000 sections 10.3.1 and 10.3.2: the neighbor installs the current
   set of peer reset tokens: those for peer IDs it has used and not retired,
@@ -1191,11 +1272,13 @@ inductive MachineStep (crypto : Crypto) : State → Action → Observation → S
 `prior` is the ghost history of IDs issued under the same static reset key
 by earlier runs that lost their state (10.3.2); it is empty for a new key.
 `selection` is the client's version selection policy (RFC 9368 section
-2.1). -/
+2.1); `jointTokens` is what the client knows about servers sharing tokens
+(8.1.3). -/
 def initialState (capacity : Nat) (listening : Bool) (selection : Selection)
-    (prior : List (Bytes × Nat)) : State :=
+    (jointTokens : Bytes → Bytes → Prop) (prior : List (Bytes × Nat)) : State :=
   { connections := [], controls := [], issued := prior, now := 0, capacity := capacity
-    listening := listening, tokenUses := [], retryTokens := [], selection := selection }
+    listening := listening, tokenUses := [], retryTokens := [], selection := selection
+    jointTokens := jointTokens }
 
 /- RFC 9000 section 5.2: every input has an effect or is consumed as disabled.
 The negative premise prevents ignoring an enabled mandatory operation. -/
@@ -1215,7 +1298,7 @@ theorem machine_total (crypto : Crypto) (s : State) (action : Action) :
 /- RFC 9000 sections 5.2.2 and 21.2: empty storage is within its bound. -/
 theorem initially_bounded (capacity : Nat) (listening : Bool) (selection : Selection)
     (prior : List (Bytes × Nat)) :
-    Bound (initialState capacity listening selection prior) := by
+    Bound (initialState capacity listening selection jointTokens prior) := by
   simp [Bound, initialState]
 
 /- RFC 9000 sections 5.1 and 10.3.2: a start inherits unique owners from
@@ -1223,7 +1306,7 @@ the history of its reset key. -/
 theorem initially_unique (capacity : Nat) (listening : Bool) (selection : Selection)
     (prior : List (Bytes × Nat))
     (owners : UniqueOwner prior) :
-    UniqueOwner (initialState capacity listening selection prior).issued := owners
+    UniqueOwner (initialState capacity listening selection jointTokens prior).issued := owners
 
 /- RFC 9000 sections 5.2.2 and 21.2: every operation preserves capacity,
 including control packets sharing storage with admissions. -/
@@ -1333,7 +1416,7 @@ def Registered (s : State) : Prop :=
 /- RFC 9000 section 5.1: empty endpoints have no unregistered local IDs. -/
 theorem initially_registered (capacity : Nat) (listening : Bool) (selection : Selection)
     (prior : List (Bytes × Nat)) :
-    Registered (initialState capacity listening selection prior) := by
+    Registered (initialState capacity listening selection jointTokens prior) := by
   simp [Registered, initialState]
 
 /- RFC 9000 sections 5.1 and 10.3.2: allocation registers its new ID. -/
@@ -1775,31 +1858,42 @@ theorem open_from_empty (crypto : Crypto) (listening : Bool) (selection : Select
     (peer : Peer) (version : Version) (initialId localId : Bytes) (initial : 8 ≤ initialId.length ∧
       initialId.length ≤ 20 ∧ Wire initialId)
     (localValid : localId.length = 8 ∧ Wire localId) (room : 0 < capacity) :
-    Enabled crypto (initialState capacity listening selection [])
-      (.open peer version initialId [] version) := by
+    Enabled crypto (initialState capacity listening selection jointTokens [])
+      (.open peer version initialId [] version server tokenServer) := by
   let b : Binding := {
     conn := 1, id := localId, original := initialId, initial := initialId
     remoteId := initialId, sendId := initialId, processing := false, peer := peer
     version := version, phase := .active
     client := true, authenticated := false, negotiated := false, retried := false
-    offered := false, validated := false, deadline := 0, pto := 1, token := []
+    offered := false, validated := false, deadline := 0, token := []
     received := none, sending := none, restart := none, delivered := []
     attributed := fun _ => 0, reported := fun _ => 0, resetTokens := []
     resetOffered := false, paramsChecked := false }
-  refine ⟨_, _, .open (initialState capacity listening selection []) b version ?_ ?_ rfl rfl
+  refine ⟨_, _, .open (initialState capacity listening selection jointTokens []) b version
+    server tokenServer ?_ ?_ rfl rfl
     initial ⟨rfl, rfl, rfl⟩ (Or.inl rfl) (by simp [Wire, b]) (by simp [initialState])
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    ⟨rfl, rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, Nat.zero_lt_one⟩⟩
+    (Or.inl rfl) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl⟩⟩
   · exact ⟨by simp [initialState], localValid.1, localValid.2⟩
   · simpa [initialState] using room
 
 /- RFC 9000 section 8.1.3: a client never opens a connection with a token
 it accepted in a Retry. -/
 theorem open_not_retry_token
-    (edge : Operation crypto s (.open peer version initialId token tokenVersion) observation after) :
+    (edge : Operation crypto s
+      (.open peer version initialId token tokenVersion server tokenServer) observation after) :
     token ∉ s.retryTokens := by
   cases edge with
-  | «open» _ _ _ _ _ _ _ _ _ _ notRetry => exact notRetry
+  | «open» _ _ _ _ _ _ _ _ _ _ _ _ notRetry => exact notRetry
+
+/- RFC 9000 section 8.1.3: a client opens with a token only for the server
+that issued it or one it knows shares tokens with that server. -/
+theorem open_token_applicable
+    (edge : Operation crypto s
+      (.open peer version initialId token tokenVersion server tokenServer) observation after) :
+    token = [] ∨ tokenServer = server ∨ s.jointTokens tokenServer server := by
+  cases edge with
+  | «open» _ _ _ _ _ _ _ _ _ _ _ _ _ applicable => exact applicable
 
 /- RFC 9000 sections 8.1.1 and 8.1.4: a token validates the client address
 only if it is a NEW_TOKEN token issued to the same client IP address. -/
@@ -1882,6 +1976,7 @@ about this specification when the standalone library is built. -/
 #print axioms deadline_progress
 #print axioms open_from_empty
 #print axioms open_not_retry_token
+#print axioms open_token_applicable
 #print axioms validated_token
 #print axioms parameters_accepted_valid
 #print axioms peer_id_after_check
