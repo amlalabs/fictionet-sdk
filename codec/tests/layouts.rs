@@ -127,7 +127,7 @@ layout! {
     }
 }
 
-fn one<L: Layout>(wire: &[u8]) -> Result<L::Value, L::Error> {
+fn one<'wire, L: Layout<'wire>>(wire: &[u8]) -> Result<L::Value, L::Error> {
     let mut parser = L::parser();
     let mut piece = Piece::new(wire);
     parser.step(Time(0), &mut piece);
@@ -145,7 +145,10 @@ fn one<L: Layout>(wire: &[u8]) -> Result<L::Value, L::Error> {
     }
 }
 
-fn written<L: Layout>(value: &L::Value, bytes: &[u8]) -> Result<Vec<u8>, L::Error> {
+fn written<'wire, L: Layout<'wire>>(
+    value: &L::Value,
+    bytes: &'wire [u8],
+) -> Result<Vec<u8>, L::Error> {
     let wire = emit_in(L::emitter(value, bytes)?, 4096);
     for room in 1..=wire.len().saturating_add(1) {
         assert_eq!(

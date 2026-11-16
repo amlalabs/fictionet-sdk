@@ -114,8 +114,8 @@ struct Slot<B> {
     id: u64,
     kind: Kind,
     state: State,
-    head: <FrameHeader as Layout>::Parser,
-    prefix: <StreamHeader as Layout>::Parser,
+    head: <FrameHeader as Layout<'static>>::Parser,
+    prefix: <StreamHeader as Layout<'static>>::Parser,
     encoder: qpack::EncoderStream,
     decoder: qpack::DecoderStream,
     frame: bool,
@@ -262,29 +262,28 @@ fn append(out: &mut Vec<u8>, bytes: &[u8], capacity: usize) -> Result<(), u64> {
     Ok(())
 }
 
+fn emit_chunk<E: Emit>(emitter: &mut E, out: &mut Vec<u8>, capacity: usize) -> Result<bool, u64> {
+    let mut bytes = [0; 128];
+    let (used, done) = emitter.emit(&mut bytes);
+    let result = match bytes.get(..used) {
+        Some(bytes) => append(out, bytes, capacity),
+        None => Err(code::INTERNAL_ERROR),
+    };
+    if used == 0 && !done {
+        return Err(code::INTERNAL_ERROR);
+    }
+    match result {
+        Ok(()) => Ok(done),
+        Err(error) => Err(error),
+    }
+}
+
 fn emit<E: Emit>(mut emitter: E, out: &mut Vec<u8>, capacity: usize) -> Result<(), u64> {
-    let mut finished = false;
-    let mut error = None;
-    while !finished && error.is_none() {
-        let mut bytes = [0; 128];
-        let (used, done) = emitter.emit(&mut bytes);
-        match bytes.get(..used) {
-            Some(bytes) => {
-                if let Err(failure) = append(out, bytes, capacity) {
-                    error = Some(failure);
-                }
-            }
-            None => error = Some(code::INTERNAL_ERROR),
-        }
-        if used == 0 && !done {
-            error = Some(code::INTERNAL_ERROR);
-        }
-        finished = done;
+    let mut result = Ok(false);
+    while matches!(result, Ok(false)) {
+        result = emit_chunk(&mut emitter, out, capacity);
     }
-    if let Some(error) = error {
-        return Err(error);
-    }
-    Ok(())
+    result.map(|_| ())
 }
 
 fn integer(value: u64) -> Result<fictionet_protocols::quic::VarInt, u64> {

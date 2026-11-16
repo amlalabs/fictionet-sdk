@@ -123,49 +123,34 @@ theorem Writes.unique {next : S → Result (Option U8 × S)} {p : S} {l1 l2 : Li
       subst hb hp
       rw [ih hw2]
 
-/-- One turn of the writing loop, the same in both emitters. -/
-def writeBody (next : S → Result (Option U8 × S)) (p : S) (out : Slice U8) (written : Usize) :
-    Result (ControlFlow (S × Slice U8 × Usize) (S × Slice U8 × Usize)) := do
-  let i := Slice.len out
-  if written < i
-  then
-    let (o, p1) ← next p
-    match o with
-    | none => ok (ControlFlow.done (p1, out, written))
-    | some byte =>
-      let s ← Slice.update out written byte
-      let written1 ← lift (core.num.Usize.saturating_add written 1#usize)
-      ok (ControlFlow.cont (p1, s, written1))
-  else ok (ControlFlow.done (p, out, written))
-
-/-- The writing loop over `writeBody`. -/
-def writeLoop (next : S → Result (Option U8 × S)) (x : S × Slice U8 × Usize) :
-    Result (S × Slice U8 × Usize) :=
-  loop (fun (x : S × Slice U8 × Usize) => writeBody next x.1 x.2.1 x.2.2) x
-
-theorem writeLoop_done {next : S → Result (Option U8 × S)} {p : S} {out : Slice U8}
-    {written : Usize} {y : S × Slice U8 × Usize}
-    (h : writeBody next p out written = ok (ControlFlow.done y)) :
-    writeLoop next (p, out, written) = ok y := by
-  unfold writeLoop
+theorem writeLoop_done {body : S → Result (ControlFlow S S)} {x y : S}
+    (h : body x = ok (ControlFlow.done y)) : loop body x = ok y := by
   rw [loop]
   simp [h]
 
-theorem writeLoop_cont {next : S → Result (Option U8 × S)} {p : S} {out : Slice U8}
-    {written : Usize} {x : S × Slice U8 × Usize}
-    (h : writeBody next p out written = ok (ControlFlow.cont x)) :
-    writeLoop next (p, out, written) = writeLoop next x := by
-  unfold writeLoop
+theorem writeLoop_cont {body : S → Result (ControlFlow S S)} {x y : S}
+    (h : body x = ok (ControlFlow.cont y)) : loop body x = loop body y := by
   rw [loop]
   simp [h]
 
-/-- The writing loop puts the bytes left into the room after what is
-written, as many as fit, and leaves the emitter with the others. -/
-theorem writeLoop_spec (next : S → Result (Option U8 × S)) (p : S) (out : Slice U8)
-    (written : Usize) (l pre room : List U8) (hw : Writes next p l)
-    (hout : out.val = pre ++ room) (hpre : pre.length = written.val) :
+/-- A writing loop satisfying these transitions fills the available room
+and leaves exactly the bytes that did not fit. -/
+theorem writeLoop_spec (next : S → Result (Option U8 × S))
+    (run : S → Slice U8 → Usize → Result (S × Slice U8 × Usize))
+    (full : ∀ (p : S) (out : Slice U8) (written : Usize), ¬ written.val < out.val.length →
+      run p out written = ok (p, out, written))
+    (empty : ∀ (p : S) (out : Slice U8) (written : Usize), written.val < out.val.length →
+      next p = ok (none, p) → run p out written = ok (p, out, written))
+    (byte : ∀ (p p1 : S) (b : U8) (out : Slice U8) (written : Usize), written.val < out.val.length →
+      next p = ok (some b, p1) →
+      run p out written = do
+        let out1 ← Slice.update out written b
+        run p1 out1 (core.num.Usize.saturating_add written 1#usize))
+    (p : S) (out : Slice U8) (written : Usize) (l pre room : List U8)
+    (hw : Writes next p l) (hout : out.val = pre ++ room)
+    (hpre : pre.length = written.val) :
     ∃ p1 out1 written1,
-      writeLoop next (p, out, written) = ok (p1, out1, written1) ∧
+      run p out written = ok (p1, out1, written1) ∧
       written1.val = written.val + min l.length room.length ∧
       out1.val = pre ++ l.take room.length ++ room.drop l.length ∧
       Writes next p1 (l.drop room.length) := by
@@ -173,39 +158,33 @@ theorem writeLoop_spec (next : S → Result (Option U8 × S)) (p : S) (out : Sli
   | nil =>
     have hlen : ¬ written.val < out.val.length := by
       rw [hout]; simp; omega
-    have hbody : writeBody next p out written = ok (ControlFlow.done (p, out, written)) := by
-      simp [writeBody, hlen]
-    refine ⟨ p, out, written, writeLoop_done hbody, by simp, by simpa using hout,
-      by simpa using hw ⟩
+    refine ⟨p, out, written, full p out written hlen, by simp,
+      by simpa using hout, by simpa using hw⟩
   | cons r0 room ih =>
     have hlen : written.val < out.val.length := by
       rw [hout]; simp; omega
     have hmax : out.val.length ≤ Usize.max := out.property
     cases hw with
     | done hn =>
-      have hbody : writeBody next p out written = ok (ControlFlow.done (p, out, written)) := by
-        simp [writeBody, hlen, hn]
-      exact ⟨ p, out, written, writeLoop_done hbody, by simp, by simpa using hout,
-        Writes.done hn ⟩
+      exact ⟨p, out, written, empty p out written hlen hn, by simp,
+        by simpa using hout, Writes.done hn⟩
     | byte hn hw1 =>
       rename_i p1 b l1
-      obtain ⟨ out2, hup, hout2 ⟩ :=
+      obtain ⟨out2, hup, hout2⟩ :=
         ok_of_spec (Slice.update_spec out written b (by simpa using hlen))
       have hval : out2.val = (pre ++ [b]) ++ room := by
         rw [hout2, Slice.set_val_eq, hout, ← hpre]
         simp
-      have hsat : (core.num.Usize.saturating_add written 1#usize).val = written.val + 1 := by
+      have hsat : (core.num.Usize.saturating_add written 1#usize).val =
+          written.val + 1 := by
         rw [usize_sat_val]
         have h1 : (1#usize).val = 1 := by simp
         omega
-      have hbody : writeBody next p out written =
-          ok (ControlFlow.cont (p1, out2, core.num.Usize.saturating_add written 1#usize)) := by
-        simp [writeBody, hlen, hn, hup, lift]
-      obtain ⟨ p2, out3, written3, hloop, hw3, hout3, hrest ⟩ :=
-        ih p1 out2 (core.num.Usize.saturating_add written 1#usize) l1 (pre ++ [b]) hw1 hval
-          (by simp [hsat, hpre])
-      refine ⟨ p2, out3, written3, ?_, ?_, ?_, ?_ ⟩
-      · rw [writeLoop_cont hbody, hloop]
+      obtain ⟨p2, out3, written3, hloop, hw3, hout3, hrest⟩ :=
+        ih p1 out2 (core.num.Usize.saturating_add written 1#usize) l1 (pre ++ [b])
+          hw1 hval (by simp [hsat, hpre])
+      refine ⟨p2, out3, written3, ?_, ?_, ?_, ?_⟩
+      · rw [byte p p1 b out written hlen hn, hup, bind_ok, hloop]
       · rw [hw3, hsat]
         simp only [List.length_cons]
         omega

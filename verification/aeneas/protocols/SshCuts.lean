@@ -1,7 +1,7 @@
 import SshProofs
 
 open Aeneas Aeneas.Std Result
-open ssh_protocols
+open fictionet_protocols
 
 namespace SshCuts
 
@@ -9,6 +9,8 @@ noncomputable section
 set_option linter.unusedSimpArgs false
 
 private def bytes : fictionet_core.Source (List U8) U8 where
+  ready := fictionet_core.Source.ready.default U8
+  skip := fictionet_core.Source.skip.default U8
   next input := match input with
     | [] => ok (none, [])
     | byte :: rest => ok (some byte, rest)

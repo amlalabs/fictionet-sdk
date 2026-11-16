@@ -101,6 +101,8 @@ private def slotItems {T : Type} : Option T → List T
 
 private def slotOut (T : Type) : Source (Option T) T where
   next s := ok (s, none)
+  ready := Source.ready.default T
+  skip := Source.skip.default T
 
 private def slotStep (T : Type) : SM (Option T) T where
   step src s now i := do

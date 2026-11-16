@@ -76,18 +76,18 @@ impl core::error::Error for Error {}
 /// The three byte unsigned integer used for TLS handshake lengths.
 pub struct Uint24;
 
-impl Layout for Uint24 {
+impl<'a> Layout<'a> for Uint24 {
     type Value = u32;
     type Error = Flaw;
     type Parser = Uint<3, Be, u32>;
-    type Emitter<'a> = PutUint<3, Be>;
+    type Emitter = PutUint<3, Be>;
     const EMPTY: u32 = 0;
 
     fn parser() -> Self::Parser {
         Uint::new()
     }
 
-    fn emitter<'a>(value: &u32, _: &'a [u8]) -> Result<Self::Emitter<'a>, Flaw> {
+    fn emitter(value: &u32, _: &'a [u8]) -> Result<Self::Emitter, Flaw> {
         if *value > 0xff_ffff {
             return Err(Flaw::Long);
         }
@@ -109,16 +109,16 @@ impl Layout for Uint24 {
 
 /// A TLS list with a three byte byte length. Only positions and an entry
 /// count are retained, regardless of the size of the list.
-pub struct List24<T: Layout<Error = Error>> {
-    length: <Uint24 as Layout>::Parser,
-    entries: <ListOf<T> as Layout>::Parser,
+pub struct List24<T: Layout<'static, Error = Error>> {
+    length: <Uint24 as Layout<'static>>::Parser,
+    entries: <ListOf<T> as Layout<'static>>::Parser,
     left: Option<usize>,
     started: bool,
     done: bool,
     out: Option<Result<Fed<List<T>>, Error>>,
 }
 
-impl<T: Layout<Error = Error>> List24<T> {
+impl<T: Layout<'static, Error = Error>> List24<T> {
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.started = true;
         if let Some(left) = self.left {
@@ -156,7 +156,7 @@ impl<T: Layout<Error = Error>> List24<T> {
     }
 }
 
-impl<T: Layout<Error = Error>> Bytewise for List24<T> {
+impl<T: Layout<'static, Error = Error>> Bytewise for List24<T> {
     fn run(&mut self, bytes: &[u8]) -> usize {
         if self.full() {
             return 0;
@@ -198,19 +198,19 @@ impl<T: Layout<Error = Error>> Bytewise for List24<T> {
     }
 }
 
-impl<T: Layout<Error = Error>> SM<u8> for List24<T> {
+impl<T: Layout<'static, Error = Error>> SM<u8> for List24<T> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 
-impl<T: Layout<Error = Error>> Source<Result<Fed<List<T>>, Error>> for List24<T> {
+impl<T: Layout<'static, Error = Error>> Source<Result<Fed<List<T>>, Error>> for List24<T> {
     fn next(&mut self) -> Option<Result<Fed<List<T>>, Error>> {
         self.out.take()
     }
 }
 
-impl<T: Layout<Error = Error>> Parse for List24<T> {
+impl<T: Layout<'static, Error = Error>> Parse for List24<T> {
     type Out = List<T>;
     type Error = Error;
 
@@ -227,15 +227,21 @@ impl<T: Layout<Error = Error>> Parse for List24<T> {
     }
 
     fn show<V: View>(&self, found: &List<T>, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<Self, V>(found, Name::Is("list"), place, view);
+        List24::<T>::show_fields(
+            found,
+            Name::Is("list"),
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
+            view,
+        );
     }
 }
 
-impl<T: Layout<Error = Error>> Layout for List24<T> {
+impl<'a, T: Layout<'static, Error = Error>> Layout<'a> for List24<T> {
     type Value = List<T>;
     type Error = Error;
     type Parser = Self;
-    type Emitter<'a> = Seq<PutUint<3, Be>, PutBytes<'a>>;
+    type Emitter = Seq<PutUint<3, Be>, PutBytes<'a>>;
     const EMPTY: List<T> = List::EMPTY;
 
     fn parser() -> Self {
@@ -249,7 +255,7 @@ impl<T: Layout<Error = Error>> Layout for List24<T> {
         }
     }
 
-    fn emitter<'a>(value: &List<T>, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+    fn emitter(value: &List<T>, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
         let length = u32::try_from(value.span.len()).map_err(|_| Error::Length)?;
         Ok(Seq::new(
             Uint24::emitter(&length, bytes)?,
@@ -258,7 +264,7 @@ impl<T: Layout<Error = Error>> Layout for List24<T> {
     }
 
     fn size(value: &List<T>) -> usize {
-        value.span.len().saturating_add(3)
+        Self::wire_size(value)
     }
 
     fn shifted(value: List<T>, by: usize) -> Result<List<T>, Flaw> {
@@ -266,7 +272,15 @@ impl<T: Layout<Error = Error>> Layout for List24<T> {
     }
 
     fn show<V: View>(value: &List<T>, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl<T: Layout<'static, Error = Error>> List24<T> {
+    fn wire_size(value: &List<T>) -> usize {
+        value.span.len().saturating_add(3)
+    }
+    fn show_fields<V: View>(value: &List<T>, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         view.field(
             Name::Is("length"),
             span_at(at, 3),
@@ -409,11 +423,11 @@ mod change_cipher_spec {
         }
     }
 
-    impl Layout for ChangeCipherSpec {
+    impl<'a> Layout<'a> for ChangeCipherSpec {
         type Value = ChangeCipherSpec;
         type Error = Error;
         type Parser = Parser;
-        type Emitter<'a> = PutUint<1, Be>;
+        type Emitter = PutUint<1, Be>;
         const EMPTY: ChangeCipherSpec = ChangeCipherSpec { value: 0 };
 
         fn parser() -> Parser {
@@ -423,7 +437,7 @@ mod change_cipher_spec {
             }
         }
 
-        fn emitter<'a>(value: &ChangeCipherSpec, _: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+        fn emitter(value: &ChangeCipherSpec, _: &'a [u8]) -> Result<Self::Emitter, Error> {
             if value.value == 1 {
                 Ok(PutUint::new(u64::from(value.value)))
             } else {
@@ -489,7 +503,7 @@ fn mark_extension(seen: &mut [u64; 1024], kind: u16) -> Result<(), Error> {
 /// The state machine for an ordered extension vector.
 pub struct ReadExtensions {
     length: Uint<2, Be, u16>,
-    entry: <Extension as Layout>::Parser,
+    entry: <Extension as Layout<'static>>::Parser,
     left: Option<usize>,
     taken: usize,
     count: usize,
@@ -636,20 +650,21 @@ impl Parse for ReadExtensions {
     }
 
     fn show<V: View>(&self, found: &Extensions, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<Extensions, V>(
+        Extensions::show_fields(
             found,
             Name::Is("extensions"),
-            place,
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
             view,
         );
     }
 }
 
-impl Layout for Extensions {
+impl<'a> Layout<'a> for Extensions {
     type Value = Self;
     type Error = Error;
     type Parser = ReadExtensions;
-    type Emitter<'a> = Seq<PutUint<2, Be>, PutBytes<'a>>;
+    type Emitter = Seq<PutUint<2, Be>, PutBytes<'a>>;
     const EMPTY: Self = Self {
         entries: List::EMPTY,
     };
@@ -668,18 +683,22 @@ impl Layout for Extensions {
         }
     }
 
-    fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+    fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
         let length = u16::try_from(value.entries.span.len()).map_err(|_| Error::Length)?;
         let entries = ListOf::<Extension>::emitter(&value.entries, bytes)?;
         let mut seen = [0; 1024];
+        let mut result = Ok(());
         for entry in value.entries.items(bytes) {
-            mark_extension(&mut seen, entry.kind)?;
+            if result.is_ok() {
+                result = mark_extension(&mut seen, entry.kind);
+            }
         }
+        result?;
         Ok(Seq::new(PutUint::new(u64::from(length)), entries))
     }
 
     fn size(value: &Self) -> usize {
-        value.entries.span.len().saturating_add(2)
+        Self::wire_size(value)
     }
 
     fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
@@ -689,7 +708,15 @@ impl Layout for Extensions {
     }
 
     fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl Extensions {
+    fn wire_size(value: &Self) -> usize {
+        value.entries.span.len().saturating_add(2)
+    }
+    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         view.field(
             Name::Is("length"),
             span_at(at, 2),
@@ -1054,11 +1081,11 @@ mod key_update {
         }
     }
 
-    impl Layout for KeyUpdate {
+    impl<'a> Layout<'a> for KeyUpdate {
         type Value = KeyUpdate;
         type Error = Error;
         type Parser = Parser;
-        type Emitter<'a> = PutUint<1, Be>;
+        type Emitter = PutUint<1, Be>;
         const EMPTY: KeyUpdate = KeyUpdate { request_update: 0 };
 
         fn parser() -> Parser {
@@ -1068,7 +1095,7 @@ mod key_update {
             }
         }
 
-        fn emitter<'a>(value: &KeyUpdate, _: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+        fn emitter(value: &KeyUpdate, _: &'a [u8]) -> Result<Self::Emitter, Error> {
             if value.request_update <= 1 {
                 Ok(PutUint::new(u64::from(value.request_update)))
             } else {
@@ -1190,11 +1217,11 @@ mod max_fragment_length {
         }
     }
 
-    impl Layout for MaxFragmentLength {
+    impl<'a> Layout<'a> for MaxFragmentLength {
         type Value = MaxFragmentLength;
         type Error = Error;
         type Parser = Parser;
-        type Emitter<'a> = PutUint<1, Be>;
+        type Emitter = PutUint<1, Be>;
         const EMPTY: MaxFragmentLength = MaxFragmentLength { code: 0 };
 
         fn parser() -> Parser {
@@ -1204,7 +1231,7 @@ mod max_fragment_length {
             }
         }
 
-        fn emitter<'a>(value: &MaxFragmentLength, _: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+        fn emitter(value: &MaxFragmentLength, _: &'a [u8]) -> Result<Self::Emitter, Error> {
             if value.code >= 1 && value.code <= 4 {
                 Ok(PutUint::new(u64::from(value.code)))
             } else {
@@ -1416,11 +1443,11 @@ mod heartbeat_mode {
         }
     }
 
-    impl Layout for HeartbeatMode {
+    impl<'a> Layout<'a> for HeartbeatMode {
         type Value = HeartbeatMode;
         type Error = Error;
         type Parser = Parser;
-        type Emitter<'a> = PutUint<1, Be>;
+        type Emitter = PutUint<1, Be>;
         const EMPTY: HeartbeatMode = HeartbeatMode { mode: 0 };
 
         fn parser() -> Parser {
@@ -1430,7 +1457,7 @@ mod heartbeat_mode {
             }
         }
 
-        fn emitter<'a>(value: &HeartbeatMode, _: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+        fn emitter(value: &HeartbeatMode, _: &'a [u8]) -> Result<Self::Emitter, Error> {
             if value.mode == 1 || value.mode == 2 {
                 Ok(PutUint::new(u64::from(value.mode)))
             } else {
@@ -1536,11 +1563,11 @@ mod padding_byte {
         }
     }
 
-    impl Layout for PaddingByte {
+    impl<'a> Layout<'a> for PaddingByte {
         type Value = PaddingByte;
         type Error = Error;
         type Parser = Parser;
-        type Emitter<'a> = PutUint<1, Be>;
+        type Emitter = PutUint<1, Be>;
         const EMPTY: PaddingByte = PaddingByte { zero: 0 };
 
         fn parser() -> Parser {
@@ -1550,7 +1577,7 @@ mod padding_byte {
             }
         }
 
-        fn emitter<'a>(value: &PaddingByte, _: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+        fn emitter(value: &PaddingByte, _: &'a [u8]) -> Result<Self::Emitter, Error> {
             if value.zero == 0 {
                 Ok(PutUint::new(u64::from(value.zero)))
             } else {
@@ -1980,7 +2007,7 @@ mod tests {
         }
     }
 
-    fn read<L: Layout>(chunks: &[&[u8]]) -> Result<Vec<L::Value>, Error>
+    fn read<'wire, L: Layout<'wire>>(chunks: &[&[u8]]) -> Result<Vec<L::Value>, Error>
     where
         L::Error: Into<Error>,
     {
@@ -2014,7 +2041,7 @@ mod tests {
         Ok(found)
     }
 
-    fn one<L: Layout>(bytes: &[u8]) -> Result<L::Value, Error>
+    fn one<'wire, L: Layout<'wire>>(bytes: &[u8]) -> Result<L::Value, Error>
     where
         L::Error: Into<Error>,
     {
@@ -2025,17 +2052,24 @@ mod tests {
         }
     }
 
-    fn write<L: Layout>(value: &L::Value, bytes: &[u8], room: usize) -> Result<Vec<u8>, Error>
+    fn write<'wire, L: Layout<'wire>>(
+        value: &L::Value,
+        bytes: &'wire [u8],
+        room: usize,
+    ) -> Result<Vec<u8>, Error>
     where
         L::Error: Into<Error>,
     {
         if room == 0 {
             return Err(Error::Length);
         }
-        Ok(emit_in(L::emitter(value, bytes).map_err(Into::into)?, room))
+        Ok(emit_in(
+            L::emitter(value, bytes).map_err(|error| Into::into(error))?,
+            room,
+        ))
     }
 
-    fn fields<L: Layout>(value: &L::Value, bytes: &[u8]) -> Vec<(Vec<Name>, Kept)> {
+    fn fields<'wire, L: Layout<'wire>>(value: &L::Value, bytes: &[u8]) -> Vec<(Vec<Name>, Kept)> {
         let mut tree = Tree::default();
         L::show(value, Name::Is("message"), 0, bytes, &mut tree);
         tree.closed();
@@ -2045,10 +2079,11 @@ mod tests {
             .collect()
     }
 
-    fn check<L: Layout>(value: L::Value, source: &[u8]) -> Result<(Vec<u8>, L::Value), Error>
+    fn check<L, V, E>(value: V, source: &[u8]) -> Result<(Vec<u8>, V), Error>
     where
-        L::Value: Debug + PartialEq,
-        L::Error: Into<Error>,
+        L: for<'wire> Layout<'wire, Value = V, Error = E>,
+        V: Copy + Debug + PartialEq,
+        E: Into<Error>,
     {
         let bytes = write::<L>(&value, source, 4096)?;
         assert_eq!(L::size(&value), bytes.len());
@@ -2072,7 +2107,10 @@ mod tests {
         Ok((bytes, decoded))
     }
 
-    fn list<L: Layout>(values: &[L::Value], source: &[u8]) -> Result<Vec<u8>, Error>
+    fn list<'wire, L: Layout<'wire>>(
+        values: &[L::Value],
+        source: &'wire [u8],
+    ) -> Result<Vec<u8>, Error>
     where
         L::Error: Into<Error>,
     {
@@ -2100,7 +2138,7 @@ mod tests {
     }
 
     fn handshake(kind: u8, body: &[u8]) -> Result<Vec<u8>, Error> {
-        Ok(check::<Handshake>(
+        Ok(check::<Handshake, _, _>(
             Handshake {
                 kind,
                 body: span(body),
@@ -2111,7 +2149,7 @@ mod tests {
     }
 
     fn extension(kind: u16, body: &[u8]) -> Result<Vec<u8>, Error> {
-        Ok(check::<Extension>(
+        Ok(check::<Extension, _, _>(
             Extension {
                 kind,
                 data: span(body),
@@ -2128,7 +2166,7 @@ mod tests {
         Ok(bytes)
     }
 
-    fn leaves_next_message<L: Layout>(bytes: &[u8]) -> Result<(), Error>
+    fn leaves_next_message<'wire, L: Layout<'wire>>(bytes: &[u8]) -> Result<(), Error>
     where
         L::Value: Debug + PartialEq,
         L::Error: Into<Error>,
@@ -2190,7 +2228,10 @@ mod tests {
         leaves_next_message::<HandshakeHeader>(&wire)
     }
 
-    fn error_leaves_source<L: Layout>(malformed: &[u8], valid: &[u8]) -> Result<(), Error>
+    fn error_leaves_source<'wire, L: Layout<'wire>>(
+        malformed: &[u8],
+        valid: &[u8],
+    ) -> Result<(), Error>
     where
         L::Error: Into<Error>,
     {
@@ -2235,7 +2276,7 @@ mod tests {
     fn record_lengths_describe_the_fragment() -> Result<(), Error> {
         for length in [0, 1, 31, 16384] {
             let source = vec![0x73; length];
-            let (bytes, record) = check::<PlaintextRecord>(
+            let (bytes, record) = check::<PlaintextRecord, _, _>(
                 PlaintextRecord {
                     content_type: if length == 0 { 23 } else { 22 },
                     legacy_version: 0x0301,
@@ -2257,7 +2298,7 @@ mod tests {
         }
         for length in [1, 17, 16640] {
             let source = vec![0xa5; length];
-            let (bytes, _) = check::<Ciphertext13>(
+            let (bytes, _) = check::<Ciphertext13, _, _>(
                 Ciphertext13 {
                     opaque_type: 23,
                     legacy_version: 0x0303,
@@ -2304,8 +2345,8 @@ mod tests {
     #[test]
     fn header_and_handshake_lengths_roundtrip() -> Result<(), Error> {
         for length in [0, 1, 255, 256, 65535, 65536, 0xff_ffff] {
-            check::<Uint24>(length, &[])?;
-            check::<HandshakeHeader>(HandshakeHeader { kind: 11, length }, &[])?;
+            check::<Uint24, _, _>(length, &[])?;
+            check::<HandshakeHeader, _, _>(HandshakeHeader { kind: 11, length }, &[])?;
         }
         assert!(Uint24::emitter(&0x100_0000, &[]).is_err());
         for length in [0, 1, 15, 256] {
@@ -2314,7 +2355,7 @@ mod tests {
             prefixed(&wire[1..], 3)?;
         }
         for kind in [20, 21, 22, 23, 24] {
-            check::<RecordHeader>(
+            check::<RecordHeader, _, _>(
                 RecordHeader {
                     content_type: kind,
                     legacy_version: 0x0303,
@@ -2330,7 +2371,7 @@ mod tests {
     fn alerts_and_cipher_changes_preserve_their_fields() -> Result<(), Error> {
         for level in [1, 2] {
             for description in [0, 10, 20, 22, 40, 42, 47, 70, 80, 109, 110, 120, 121] {
-                let (bytes, own) = check::<Alert>(Alert { level, description }, &[])?;
+                let (bytes, own) = check::<Alert, _, _>(Alert { level, description }, &[])?;
                 let (_, independent) =
                     tls_parser::parse_tls_message_alert(&bytes).map_err(|_| Error::Value)?;
                 let tls_parser::TlsMessage::Alert(independent) = independent else {
@@ -2340,7 +2381,7 @@ mod tests {
                 assert_eq!(own.description, independent.code.0);
             }
         }
-        check::<ChangeCipherSpec>(ChangeCipherSpec { value: 1 }, &[])?;
+        check::<ChangeCipherSpec, _, _>(ChangeCipherSpec { value: 1 }, &[])?;
         for value in [0, 2, 255] {
             assert!(one::<ChangeCipherSpec>(&[value]).is_err());
             assert!(one::<Alert>(&[value, 0]).is_err() || value == 2);
@@ -2350,11 +2391,11 @@ mod tests {
 
     #[test]
     fn empty_handshake_bodies_finish_without_input() -> Result<(), Error> {
-        check::<HelloRequest>(HelloRequest { empty: [] }, &[])?;
-        check::<ServerHelloDone>(ServerHelloDone { empty: [] }, &[])?;
-        check::<EndOfEarlyData>(EndOfEarlyData { empty: [] }, &[])?;
-        check::<ClientImplicitKeyExchange>(ClientImplicitKeyExchange { empty: [] }, &[])?;
-        check::<EmptyExtension>(EmptyExtension { empty: [] }, &[])?;
+        check::<HelloRequest, _, _>(HelloRequest { empty: [] }, &[])?;
+        check::<ServerHelloDone, _, _>(ServerHelloDone { empty: [] }, &[])?;
+        check::<EndOfEarlyData, _, _>(EndOfEarlyData { empty: [] }, &[])?;
+        check::<ClientImplicitKeyExchange, _, _>(ClientImplicitKeyExchange { empty: [] }, &[])?;
+        check::<EmptyExtension, _, _>(EmptyExtension { empty: [] }, &[])?;
         for kind in [0, 14, 5] {
             let wire = handshake(kind, &[])?;
             let (tail, _) =
@@ -2370,7 +2411,7 @@ mod tests {
         let value = Extensions {
             entries: List::new(span(&raw), 2),
         };
-        let (bytes, value) = check::<Extensions>(value, &raw)?;
+        let (bytes, value) = check::<Extensions, _, _>(value, &raw)?;
         prefixed(&bytes, 2)?;
         let kinds: Vec<_> = value
             .entries
@@ -2471,7 +2512,7 @@ mod tests {
                     ..common
                 },
             ] {
-                let (bytes, parsed) = check::<ClientHello12>(value, &source)?;
+                let (bytes, parsed) = check::<ClientHello12, _, _>(value, &source)?;
                 let wire = handshake(1, &bytes)?;
                 let (_, other) =
                     tls_parser::parse_tls_message_handshake(&wire).map_err(|_| Error::Value)?;
@@ -2505,7 +2546,7 @@ mod tests {
                 compression_method: 0,
                 extensions: extension_value,
             };
-            check::<ClientHello13>(hello, &source)?;
+            check::<ClientHello13, _, _>(hello, &source)?;
             let server12 = ServerHello12 {
                 version: 0x0303,
                 random: common.random,
@@ -2521,7 +2562,7 @@ mod tests {
                     ..server12
                 },
             ] {
-                let (bytes, own) = check::<ServerHello12>(server, &source)?;
+                let (bytes, own) = check::<ServerHello12, _, _>(server, &source)?;
                 let wire = handshake(2, &bytes)?;
                 let (_, other) =
                     tls_parser::parse_tls_message_handshake(&wire).map_err(|_| Error::Value)?;
@@ -2535,7 +2576,7 @@ mod tests {
                 assert_eq!(own.random.as_slice(), other.random);
                 assert_eq!(own.compression_method, other.compression.0);
             }
-            check::<ServerHello13>(
+            check::<ServerHello13, _, _>(
                 ServerHello13 {
                     legacy_version: 0x0303,
                     random: common.random,
@@ -2613,12 +2654,12 @@ mod tests {
             let entry = CertificateEntry12 {
                 certificate: span(&source),
             };
-            check::<CertificateEntry12>(entry, &source)?;
+            check::<CertificateEntry12, _, _>(entry, &source)?;
             let raw = list::<CertificateEntry12>(&vec![entry; count], &source)?;
             let value = Certificate12 {
                 certificates: List::new(span(&raw), count),
             };
-            let (bytes, own) = check::<Certificate12>(value, &raw)?;
+            let (bytes, own) = check::<Certificate12, _, _>(value, &raw)?;
             prefixed(&bytes, 3)?;
             assert_eq!(own.certificates.count, count);
             let wire = handshake(11, &bytes)?;
@@ -2641,7 +2682,7 @@ mod tests {
                 certificate: span(&source),
                 extensions: Extensions::EMPTY,
             };
-            check::<CertificateEntry13>(entry, &source)?;
+            check::<CertificateEntry13, _, _>(entry, &source)?;
             let raw = list::<CertificateEntry13>(&vec![entry; count], &source)?;
             let mut pool = raw.clone();
             let context = put(&mut pool, &[0x51; 4]);
@@ -2649,7 +2690,7 @@ mod tests {
                 request_context: context,
                 certificates: List::new(span(&raw), count),
             };
-            let (bytes, own) = check::<Certificate13>(cert, &pool)?;
+            let (bytes, own) = check::<Certificate13, _, _>(cert, &pool)?;
             let chain_at = 1 + own.request_context.len();
             prefixed(&bytes[chain_at..], 3)?;
             assert_eq!(own.certificates.count, count);
@@ -2676,14 +2717,14 @@ mod tests {
         for length in [1, 12, 32, 48, 64] {
             let source = vec![0x6b; length];
             let bytes_span = span(&source);
-            check::<CertificateVerify>(
+            check::<CertificateVerify, _, _>(
                 CertificateVerify {
                     algorithm: 0x0804,
                     signature: bytes_span,
                 },
                 &source,
             )?;
-            let (body, own) = check::<Finished>(
+            let (body, own) = check::<Finished, _, _>(
                 Finished {
                     verify_data: bytes_span,
                 },
@@ -2698,8 +2739,8 @@ mod tests {
                 return Err(Error::Value);
             };
             assert_eq!(own.verify_data.of(&body), Some(other));
-            check::<MessageHash>(MessageHash { hash: bytes_span }, &source)?;
-            check::<NewSessionTicket12>(
+            check::<MessageHash, _, _>(MessageHash { hash: bytes_span }, &source)?;
+            check::<NewSessionTicket12, _, _>(
                 NewSessionTicket12 {
                     lifetime_hint: 86400,
                     ticket: bytes_span,
@@ -2713,7 +2754,7 @@ mod tests {
                 ticket: bytes_span,
                 extensions: Extensions::EMPTY,
             };
-            check::<NewSessionTicket13>(ticket, &source)?;
+            check::<NewSessionTicket13, _, _>(ticket, &source)?;
             assert!(
                 NewSessionTicket13::emitter(
                     &NewSessionTicket13 {
@@ -2736,7 +2777,7 @@ mod tests {
             );
         }
         for request_update in [0, 1] {
-            let (body, own) = check::<KeyUpdate>(KeyUpdate { request_update }, &[])?;
+            let (body, own) = check::<KeyUpdate, _, _>(KeyUpdate { request_update }, &[])?;
             let wire = handshake(24, &body)?;
             let (_, independent) =
                 tls_parser::parse_tls_message_handshake(&wire).map_err(|_| Error::Value)?;
@@ -2764,7 +2805,7 @@ mod tests {
                 generator: data,
                 public_key: data,
             };
-            let (bytes, own) = check::<ServerDhParameters>(dh, &source)?;
+            let (bytes, own) = check::<ServerDhParameters, _, _>(dh, &source)?;
             let (tail, other) = tls_parser::parse_dh_params(&bytes).map_err(|_| Error::Value)?;
             assert!(tail.is_empty());
             assert_eq!(own.prime.of(&bytes), Some(other.dh_p));
@@ -2774,14 +2815,14 @@ mod tests {
                 algorithm: 0x0401,
                 signature: data,
             };
-            check::<ServerDhKeyExchange>(
+            check::<ServerDhKeyExchange, _, _>(
                 ServerDhKeyExchange {
                     parameters: dh,
                     signed,
                 },
                 &source,
             )?;
-            check::<ServerAnonymousDhKeyExchange>(
+            check::<ServerAnonymousDhKeyExchange, _, _>(
                 ServerAnonymousDhKeyExchange { parameters: dh },
                 &source,
             )?;
@@ -2790,62 +2831,65 @@ mod tests {
                 named_group: 0x001d,
                 public_key: data,
             };
-            check::<ServerEcdhParameters>(ecdh, &source)?;
-            check::<ServerEcdhKeyExchange>(
+            check::<ServerEcdhParameters, _, _>(ecdh, &source)?;
+            check::<ServerEcdhKeyExchange, _, _>(
                 ServerEcdhKeyExchange {
                     parameters: ecdh,
                     signed,
                 },
                 &source,
             )?;
-            check::<ServerAnonymousEcdhKeyExchange>(
+            check::<ServerAnonymousEcdhKeyExchange, _, _>(
                 ServerAnonymousEcdhKeyExchange { parameters: ecdh },
                 &source,
             )?;
-            check::<ClientRsaKeyExchange>(
+            check::<ClientRsaKeyExchange, _, _>(
                 ClientRsaKeyExchange {
                     encrypted_premaster_secret: data,
                 },
                 &source,
             )?;
-            check::<ClientDhKeyExchange>(ClientDhKeyExchange { public_key: data }, &source)?;
-            check::<ClientEcdhKeyExchange>(ClientEcdhKeyExchange { public_key: data }, &source)?;
-            check::<ServerPskKeyExchange>(
+            check::<ClientDhKeyExchange, _, _>(ClientDhKeyExchange { public_key: data }, &source)?;
+            check::<ClientEcdhKeyExchange, _, _>(
+                ClientEcdhKeyExchange { public_key: data },
+                &source,
+            )?;
+            check::<ServerPskKeyExchange, _, _>(
                 ServerPskKeyExchange {
                     identity_hint: data,
                 },
                 &source,
             )?;
-            check::<ServerDhePskKeyExchange>(
+            check::<ServerDhePskKeyExchange, _, _>(
                 ServerDhePskKeyExchange {
                     identity_hint: data,
                     parameters: dh,
                 },
                 &source,
             )?;
-            check::<ServerEcdhePskKeyExchange>(
+            check::<ServerEcdhePskKeyExchange, _, _>(
                 ServerEcdhePskKeyExchange {
                     identity_hint: data,
                     parameters: ecdh,
                 },
                 &source,
             )?;
-            check::<ClientPskKeyExchange>(ClientPskKeyExchange { identity: data }, &source)?;
-            check::<ClientDhePskKeyExchange>(
+            check::<ClientPskKeyExchange, _, _>(ClientPskKeyExchange { identity: data }, &source)?;
+            check::<ClientDhePskKeyExchange, _, _>(
                 ClientDhePskKeyExchange {
                     identity: data,
                     public_key: data,
                 },
                 &source,
             )?;
-            check::<ClientRsaPskKeyExchange>(
+            check::<ClientRsaPskKeyExchange, _, _>(
                 ClientRsaPskKeyExchange {
                     identity: data,
                     encrypted_premaster_secret: data,
                 },
                 &source,
             )?;
-            check::<ClientEcdhePskKeyExchange>(
+            check::<ClientEcdhePskKeyExchange, _, _>(
                 ClientEcdhePskKeyExchange {
                     identity: data,
                     public_key: data,
@@ -2872,7 +2916,7 @@ mod tests {
             };
             let algorithms = put(&mut source, &[4, 1, 8, 4]);
             let name = put(&mut source, &[0x30, 0]);
-            check::<DistinguishedName>(DistinguishedName { name }, &source)?;
+            check::<DistinguishedName, _, _>(DistinguishedName { name }, &source)?;
             let authority_data =
                 list::<DistinguishedName>(&vec![DistinguishedName { name }; count], &source)?;
             let authorities = put(&mut source, &authority_data);
@@ -2881,7 +2925,7 @@ mod tests {
                 signature_algorithms: List::new(algorithms, 2),
                 authorities: List::new(authorities, count),
             };
-            let (bytes, own) = check::<CertificateRequest12>(request, &source)?;
+            let (bytes, own) = check::<CertificateRequest12, _, _>(request, &source)?;
             let (tail, independent) = tls_parser::parse_tls_handshake_certificaterequest(&bytes)
                 .map_err(|_| Error::Value)?;
             assert!(tail.is_empty());
@@ -2912,8 +2956,8 @@ mod tests {
                     entries: List::new(entries, 2),
                 },
             };
-            check::<CertificateRequest13>(request, &source)?;
-            check::<EncryptedExtensions>(
+            check::<CertificateRequest13, _, _>(request, &source)?;
+            check::<EncryptedExtensions, _, _>(
                 EncryptedExtensions {
                     extensions: request.extensions,
                 },
@@ -3045,11 +3089,11 @@ mod tests {
             let mut source = vec![b'a'; length];
             let name = span(&source);
             let host = ServerName::HostName(HostName { name });
-            check::<HostName>(HostName { name }, &source)?;
-            check::<ServerName>(host, &source)?;
+            check::<HostName, _, _>(HostName { name }, &source)?;
+            check::<ServerName, _, _>(host, &source)?;
             let raw = list::<ServerName>(&[host], &source)?;
             let names = put(&mut source, &raw);
-            let (body, _) = check::<ServerNames>(
+            let (body, _) = check::<ServerNames, _, _>(
                 ServerNames {
                     names: List::new(names, 1),
                 },
@@ -3058,10 +3102,10 @@ mod tests {
             prefixed(&body, 2)?;
             agree_extension(0, &body)?;
             let protocol = ProtocolName { name };
-            check::<ProtocolName>(protocol, &source)?;
+            check::<ProtocolName, _, _>(protocol, &source)?;
             let raw = list::<ProtocolName>(&[protocol, protocol], &source)?;
             let protocols = put(&mut source, &raw);
-            let (body, _) = check::<ProtocolNames>(
+            let (body, _) = check::<ProtocolNames, _, _>(
                 ProtocolNames {
                     protocols: List::new(protocols, 2),
                 },
@@ -3071,24 +3115,24 @@ mod tests {
             agree_extension(16, &body)?;
             let raw = list::<ProtocolName>(&[protocol], &source)?;
             let protocols = put(&mut source, &raw);
-            let (body, _) = check::<SelectedProtocol>(
+            let (body, _) = check::<SelectedProtocol, _, _>(
                 SelectedProtocol {
                     protocols: List::new(protocols, 1),
                 },
                 &source,
             )?;
             agree_extension(16, &body)?;
-            let (body, _) = check::<SessionTicket>(SessionTicket { ticket: name }, &source)?;
+            let (body, _) = check::<SessionTicket, _, _>(SessionTicket { ticket: name }, &source)?;
             agree_extension(35, &body)?;
-            let (body, _) = check::<RenegotiationInfo>(
+            let (body, _) = check::<RenegotiationInfo, _, _>(
                 RenegotiationInfo {
                     renegotiated_connection: name,
                 },
                 &source,
             )?;
             agree_extension(0xff01, &body)?;
-            check::<Cookie>(Cookie { cookie: name }, &source)?;
-            check::<SelectedCertificateType>(
+            check::<Cookie, _, _>(Cookie { cookie: name }, &source)?;
+            check::<SelectedCertificateType, _, _>(
                 SelectedCertificateType {
                     certificate_type: length as u8,
                 },
@@ -3096,7 +3140,7 @@ mod tests {
             )?;
         }
         let raw = [0, 23, 0, 29, 0xaa, 0xaa];
-        let (body, _) = check::<Algorithms>(
+        let (body, _) = check::<Algorithms, _, _>(
             Algorithms {
                 algorithms: List::new(span(&raw), 3),
             },
@@ -3107,7 +3151,7 @@ mod tests {
             agree_extension(kind, &body)?;
         }
         let raw = [0, 1, 2];
-        let (body, _) = check::<PointFormats>(
+        let (body, _) = check::<PointFormats, _, _>(
             PointFormats {
                 formats: List::new(span(&raw), 3),
             },
@@ -3115,7 +3159,7 @@ mod tests {
         )?;
         prefixed(&body, 1)?;
         agree_extension(11, &body)?;
-        let (body, _) = check::<CertificateTypes>(
+        let (body, _) = check::<CertificateTypes, _, _>(
             CertificateTypes {
                 types: List::new(span(&raw), 3),
             },
@@ -3125,15 +3169,15 @@ mod tests {
             agree_extension(kind, &body)?;
         }
         for code in 1..=4 {
-            let (body, _) = check::<MaxFragmentLength>(MaxFragmentLength { code }, &[])?;
+            let (body, _) = check::<MaxFragmentLength, _, _>(MaxFragmentLength { code }, &[])?;
             agree_extension(1, &body)?;
         }
         for mode in [1, 2] {
-            let (body, _) = check::<HeartbeatMode>(HeartbeatMode { mode }, &[])?;
+            let (body, _) = check::<HeartbeatMode, _, _>(HeartbeatMode { mode }, &[])?;
             agree_extension(15, &body)?;
         }
         for limit in [64, 1024, 16384, 16385, 65535] {
-            let (body, _) = check::<RecordSizeLimit>(RecordSizeLimit { limit }, &[])?;
+            let (body, _) = check::<RecordSizeLimit, _, _>(RecordSizeLimit { limit }, &[])?;
             agree_extension(28, &body)?;
         }
         for kind in [2, 4, 18, 22, 23, 42, 49, 13172] {
@@ -3150,7 +3194,7 @@ mod tests {
                 start: 0,
                 end: count * 2,
             };
-            let (body, _) = check::<SupportedVersions>(
+            let (body, _) = check::<SupportedVersions, _, _>(
                 SupportedVersions {
                     versions: List::new(versions, count),
                 },
@@ -3158,10 +3202,11 @@ mod tests {
             )?;
             prefixed(&body, 1)?;
             agree_extension(43, &body)?;
-            let (body, _) = check::<SelectedVersion>(SelectedVersion { version: 0x0304 }, &[])?;
+            let (body, _) =
+                check::<SelectedVersion, _, _>(SelectedVersion { version: 0x0304 }, &[])?;
             agree_extension(43, &body)?;
             let modes = put(&mut source, &[0, 1, 0x7a]);
-            let (body, _) = check::<PskModes>(
+            let (body, _) = check::<PskModes, _, _>(
                 PskModes {
                     modes: List::new(modes, 3),
                 },
@@ -3174,11 +3219,11 @@ mod tests {
                 group: 29,
                 key_exchange: data,
             };
-            let (body, _) = check::<KeyShare>(share, &source)?;
+            let (body, _) = check::<KeyShare, _, _>(share, &source)?;
             agree_extension(51, &body)?;
             let raw = list::<KeyShare>(&[share], &source)?;
             let shares = put(&mut source, &raw);
-            let (body, _) = check::<KeyShares>(
+            let (body, _) = check::<KeyShares, _, _>(
                 KeyShares {
                     shares: List::new(shares, 1),
                 },
@@ -3186,29 +3231,29 @@ mod tests {
             )?;
             prefixed(&body, 2)?;
             agree_extension(51, &body)?;
-            check::<KeyShares>(
+            check::<KeyShares, _, _>(
                 KeyShares {
                     shares: List::EMPTY,
                 },
                 &[],
             )?;
-            check::<RetryKeyShare>(RetryKeyShare { selected_group: 29 }, &[])?;
+            check::<RetryKeyShare, _, _>(RetryKeyShare { selected_group: 29 }, &[])?;
             let identity = PskIdentity {
                 identity: data,
                 obfuscated_ticket_age: u32::MAX,
             };
-            check::<PskIdentity>(identity, &source)?;
+            check::<PskIdentity, _, _>(identity, &source)?;
             let raw = list::<PskIdentity>(&vec![identity; count], &source)?;
             let identities = put(&mut source, &raw);
             let binder = PskBinder { binder: data };
-            check::<PskBinder>(binder, &source)?;
+            check::<PskBinder, _, _>(binder, &source)?;
             let raw = list::<PskBinder>(&vec![binder; count], &source)?;
             let binders = put(&mut source, &raw);
             let psks = OfferedPsks {
                 identities: List::new(identities, count),
                 binders: List::new(binders, count),
             };
-            let (body, own) = check::<OfferedPsks>(psks, &source)?;
+            let (body, own) = check::<OfferedPsks, _, _>(psks, &source)?;
             assert_eq!(own.identities.count, own.binders.count);
             let after_identities = 2 + number(&body[..2])?;
             prefixed(&body[after_identities..], 2)?;
@@ -3223,13 +3268,13 @@ mod tests {
                 )
                 .is_err()
             );
-            check::<SelectedPsk>(
+            check::<SelectedPsk, _, _>(
                 SelectedPsk {
                     identity: (count - 1) as u16,
                 },
                 &[],
             )?;
-            let (body, _) = check::<EarlyDataLimit>(
+            let (body, _) = check::<EarlyDataLimit, _, _>(
                 EarlyDataLimit {
                     max_early_data_size: count as u32 * 1024,
                 },
@@ -3248,7 +3293,7 @@ mod tests {
             let name = DistinguishedName { name: data };
             let raw = list::<DistinguishedName>(&vec![name; count], &source)?;
             let authorities = put(&mut source, &raw);
-            let (body, _) = check::<CertificateAuthorities>(
+            let (body, _) = check::<CertificateAuthorities, _, _>(
                 CertificateAuthorities {
                     authorities: List::new(authorities, count),
                 },
@@ -3262,10 +3307,10 @@ mod tests {
                 TrustedAuthority::Name(name),
                 TrustedAuthority::CertificateHash([count as u8; 20]),
             ] {
-                check::<TrustedAuthority>(authority, &source)?;
+                check::<TrustedAuthority, _, _>(authority, &source)?;
                 let raw = list::<TrustedAuthority>(&vec![authority; count], &source)?;
                 let entries = put(&mut source, &raw);
-                let (body, _) = check::<TrustedAuthorities>(
+                let (body, _) = check::<TrustedAuthorities, _, _>(
                     TrustedAuthorities {
                         authorities: List::new(entries, count),
                     },
@@ -3276,10 +3321,10 @@ mod tests {
             }
             let oid = put(&mut source, &[0x55, 0x1d, 0x25]);
             let filter = OidFilter { oid, values: data };
-            check::<OidFilter>(filter, &source)?;
+            check::<OidFilter, _, _>(filter, &source)?;
             let raw = list::<OidFilter>(&vec![filter; count], &source)?;
             let filters = put(&mut source, &raw);
-            let (body, _) = check::<OidFilters>(
+            let (body, _) = check::<OidFilters, _, _>(
                 OidFilters {
                     filters: List::new(filters, count),
                 },
@@ -3304,15 +3349,15 @@ mod tests {
                 .collect();
             assert_eq!(ours, theirs);
             let responder = ResponderId { id: data };
-            check::<ResponderId>(responder, &source)?;
+            check::<ResponderId, _, _>(responder, &source)?;
             let raw = list::<ResponderId>(&vec![responder; count], &source)?;
             let responders = put(&mut source, &raw);
             let request = OcspRequest {
                 responders: List::new(responders, count),
                 request_extensions: data,
             };
-            check::<OcspRequest>(request, &source)?;
-            let (body, _) = check::<StatusRequest>(StatusRequest::Ocsp(request), &source)?;
+            check::<OcspRequest, _, _>(request, &source)?;
+            let (body, _) = check::<StatusRequest, _, _>(StatusRequest::Ocsp(request), &source)?;
             agree_extension(5, &body)?;
             let request_body = write::<OcspRequest>(&request, &source, 7)?;
             let request_data = put(&mut source, &request_body);
@@ -3320,10 +3365,10 @@ mod tests {
                 status_type: 2,
                 request: request_data,
             };
-            check::<StatusRequestItem>(item, &source)?;
+            check::<StatusRequestItem, _, _>(item, &source)?;
             let raw = list::<StatusRequestItem>(&vec![item; count], &source)?;
             let requests = put(&mut source, &raw);
-            let (body, _) = check::<StatusRequests>(
+            let (body, _) = check::<StatusRequests, _, _>(
                 StatusRequests {
                     requests: List::new(requests, count),
                 },
@@ -3332,9 +3377,9 @@ mod tests {
             prefixed(&body, 2)?;
             agree_extension(17, &body)?;
             let response = OcspResponse { response: data };
-            check::<OcspResponse>(response, &source)?;
+            check::<OcspResponse, _, _>(response, &source)?;
             let (body, own) =
-                check::<CertificateStatus>(CertificateStatus::Ocsp(response), &source)?;
+                check::<CertificateStatus, _, _>(CertificateStatus::Ocsp(response), &source)?;
             let (_, other) = tls_parser::parse_tls_handshake_certificatestatus(&body)
                 .map_err(|_| Error::Value)?;
             let CertificateStatus::Ocsp(own) = own else {
@@ -3342,7 +3387,7 @@ mod tests {
             };
             assert_eq!(own.response.of(&body), Some(other.blob));
             let optional = OptionalOcspResponse { response: data };
-            check::<OptionalOcspResponse>(optional, &source)?;
+            check::<OptionalOcspResponse, _, _>(optional, &source)?;
             let raw = list::<OptionalOcspResponse>(
                 &[
                     optional,
@@ -3356,8 +3401,8 @@ mod tests {
             let multiple = MultipleOcspResponses {
                 responses: List::new(responses, 2),
             };
-            check::<MultipleOcspResponses>(multiple, &source)?;
-            check::<CertificateStatus>(CertificateStatus::OcspMulti(multiple), &source)?;
+            check::<MultipleOcspResponses, _, _>(multiple, &source)?;
+            check::<CertificateStatus, _, _>(CertificateStatus::OcspMulti(multiple), &source)?;
         }
         Ok(())
     }
@@ -3378,13 +3423,13 @@ mod tests {
                 extensions: Span::EMPTY,
                 signed,
             };
-            let (body, _) = check::<SignedCertificateTimestamp>(timestamp, &source)?;
+            let (body, _) = check::<SignedCertificateTimestamp, _, _>(timestamp, &source)?;
             let data = put(&mut source, &body);
             let timestamp = EncodedTimestamp { timestamp: data };
-            check::<EncodedTimestamp>(timestamp, &source)?;
+            check::<EncodedTimestamp, _, _>(timestamp, &source)?;
             let raw = list::<EncodedTimestamp>(&[timestamp, timestamp], &source)?;
             let timestamps = put(&mut source, &raw);
-            let (body, _) = check::<SignedCertificateTimestamps>(
+            let (body, _) = check::<SignedCertificateTimestamps, _, _>(
                 SignedCertificateTimestamps {
                     timestamps: List::new(timestamps, 2),
                 },
@@ -3399,7 +3444,7 @@ mod tests {
             let own = one::<SignedCertificateTimestamps>(&body)?;
             assert_eq!(own.timestamps.span.of(&body), Some(other));
             let algorithms = put(&mut source, &[0, 1, 0, 2, 0, 3]);
-            let (body, _) = check::<CertificateCompressionAlgorithms>(
+            let (body, _) = check::<CertificateCompressionAlgorithms, _, _>(
                 CertificateCompressionAlgorithms {
                     algorithms: List::new(algorithms, 3),
                 },
@@ -3412,7 +3457,7 @@ mod tests {
                 uncompressed_length: 1000,
                 compressed: data,
             };
-            let (body, own) = check::<CompressedCertificate>(compressed, &source)?;
+            let (body, own) = check::<CompressedCertificate, _, _>(compressed, &source)?;
             prefixed(&body[5..], 3)?;
             assert_eq!(number(&body[2..5])?, own.uncompressed_length as usize);
             let credential = DelegatedCredential {
@@ -3422,7 +3467,7 @@ mod tests {
                 algorithm: 0x0804,
                 signature: data,
             };
-            let (body, _) = check::<DelegatedCredential>(credential, &source)?;
+            let (body, _) = check::<DelegatedCredential, _, _>(credential, &source)?;
             agree_extension(34, &body)?;
         }
         Ok(())
@@ -3440,15 +3485,15 @@ mod tests {
                 encapsulated_key: data,
                 payload: data,
             };
-            check::<EchOuter>(outer, &source)?;
+            check::<EchOuter, _, _>(outer, &source)?;
             let (body, _) =
-                check::<EncryptedClientHello>(EncryptedClientHello::Outer(outer), &source)?;
+                check::<EncryptedClientHello, _, _>(EncryptedClientHello::Outer(outer), &source)?;
             agree_extension(0xfe0d, &body)?;
-            check::<EncryptedClientHello>(
+            check::<EncryptedClientHello, _, _>(
                 EncryptedClientHello::Inner(EmptyExtension { empty: [] }),
                 &[],
             )?;
-            check::<EchConfirmation>(
+            check::<EchConfirmation, _, _>(
                 EchConfirmation {
                     confirmation: [length as u8; 8],
                 },
@@ -3458,10 +3503,10 @@ mod tests {
                 version: 0xfe0d,
                 contents: data,
             };
-            check::<EchConfig>(config, &source)?;
+            check::<EchConfig, _, _>(config, &source)?;
             let raw = list::<EchConfig>(&[config, config], &source)?;
             let configs = put(&mut source, &raw);
-            let (body, _) = check::<EchRetryConfigs>(
+            let (body, _) = check::<EchRetryConfigs, _, _>(
                 EchRetryConfigs {
                     configs: List::new(configs, 2),
                 },
@@ -3469,7 +3514,7 @@ mod tests {
             )?;
             prefixed(&body, 2)?;
             let kinds = put(&mut source, &[0, 10, 0, 51]);
-            let (body, _) = check::<EchOuterExtensions>(
+            let (body, _) = check::<EchOuterExtensions, _, _>(
                 EchOuterExtensions {
                     types: List::new(kinds, 2),
                 },
@@ -3483,11 +3528,11 @@ mod tests {
                 padding: 1,
                 sha1_hash: [length as u8; 20],
             };
-            check::<UrlAndHash>(entry, &source)?;
+            check::<UrlAndHash, _, _>(entry, &source)?;
             let raw = list::<UrlAndHash>(&[entry], &source)?;
             let urls = put(&mut source, &raw);
             for chain_type in [0, 1] {
-                let (body, _) = check::<CertificateUrl>(
+                let (body, _) = check::<CertificateUrl, _, _>(
                     CertificateUrl {
                         chain_type,
                         urls: List::new(urls, 1),
@@ -3497,10 +3542,10 @@ mod tests {
                 prefixed(&body[1..], 2)?;
             }
             let supplemental = SupplementalDataEntry { data_type: 0, data };
-            check::<SupplementalDataEntry>(supplemental, &source)?;
+            check::<SupplementalDataEntry, _, _>(supplemental, &source)?;
             let raw = list::<SupplementalDataEntry>(&[supplemental, supplemental], &source)?;
             let entries = put(&mut source, &raw);
-            let (body, _) = check::<SupplementalData>(
+            let (body, _) = check::<SupplementalData, _, _>(
                 SupplementalData {
                     entries: List::new(entries, 2),
                 },
@@ -3513,10 +3558,10 @@ mod tests {
 
     #[test]
     fn padding_contains_only_zero_bytes() -> Result<(), Error> {
-        check::<PaddingByte>(PaddingByte { zero: 0 }, &[])?;
+        check::<PaddingByte, _, _>(PaddingByte { zero: 0 }, &[])?;
         for length in [0, 1, 7, 256] {
             let raw = vec![0; length];
-            let (body, _) = check::<Padding>(
+            let (body, _) = check::<Padding, _, _>(
                 Padding {
                     zeros: List::new(span(&raw), length),
                 },
@@ -3540,7 +3585,7 @@ mod tests {
                 end: count * 2,
             };
             let mki = put(&mut source, &[0x53; 7]);
-            let (body, own) = check::<UseSrtp>(
+            let (body, own) = check::<UseSrtp, _, _>(
                 UseSrtp {
                     profiles: List::new(profiles, count),
                     mki,
@@ -3803,7 +3848,7 @@ mod tests {
             )
             .is_err()
         );
-        check::<CertificateUrl>(
+        check::<CertificateUrl, _, _>(
             CertificateUrl {
                 chain_type: 0,
                 urls: List::new(span(&raw), 2),
@@ -3828,7 +3873,7 @@ mod tests {
             legacy_compression_method: 0,
             extensions: Extensions::EMPTY,
         };
-        let (_, decoded) = check::<ServerHello13>(hello, &[])?;
+        let (_, decoded) = check::<ServerHello13, _, _>(hello, &[])?;
         assert!(decoded.is_retry());
         for byte in 0..32 {
             for bit in 0..8 {

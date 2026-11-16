@@ -445,54 +445,71 @@ impl Message<'_> {
             authorities: u16::try_from(self.authorities.len()).map_err(|_| Error::Length)?,
             additionals: u16::try_from(self.additionals.len()).map_err(|_| Error::Length)?,
         };
-        let mut valid = Ok(());
-        for question in self.questions {
-            if valid.is_ok() {
-                valid = question.name.labels(bytes).map(|_| ());
-            }
-        }
-        for records in [self.answers, self.authorities, self.additionals] {
-            for record in records {
-                if valid.is_ok() {
-                    valid = record.name.labels(bytes).and_then(|_| {
-                        record.data.of(bytes).ok_or(Flaw::Span)?;
-                        u16::try_from(record.data.len()).map_err(|_| Error::Length)?;
-                        Ok(())
-                    });
-                }
-            }
-        }
-        valid?;
-        let mut pieces = Pieces::new(self, bytes, header);
-        let mut parser = Self::parser();
-        let mut last = false;
-        while let Some(piece) = pieces.next() {
-            let mut input = fictionet_core::Piece::new(piece.bytes());
-            while !input.is_empty() && valid.is_ok() {
-                if last {
-                    valid = Err(Error::Length);
-                } else {
-                    parser.step(Time(0), &mut input);
-                    if let Some(out) = parser.next() {
-                        match out {
-                            Ok(value) => last = value.is_last(),
-                            Err(error) => valid = Err(error),
-                        }
-                    }
-                }
-            }
-        }
-        valid?;
-        parser.end()?;
-        if !last {
-            return Err(Flaw::Cut.into());
-        }
+        check_questions(self.questions, bytes)?;
+        check_records(self.answers, bytes)?;
+        check_records(self.authorities, bytes)?;
+        check_records(self.additionals, bytes)?;
+        Pieces::new(header).check(
+            self.questions,
+            self.answers,
+            self.authorities,
+            self.additionals,
+            bytes,
+        )?;
         Ok(WriteMessage {
-            pieces: Pieces::new(self, bytes, header),
+            questions: self.questions,
+            answers: self.answers,
+            authorities: self.authorities,
+            additionals: self.additionals,
+            bytes,
+            pieces: Pieces::new(header),
             current: None,
             at: 0,
         })
     }
+}
+
+fn check_part(parser: &mut ReadMessage, last: &mut bool, bytes: &[u8]) -> Result<(), Error> {
+    let mut valid = Ok(());
+    let mut input = fictionet_core::Piece::new(bytes);
+    while !input.is_empty() && valid.is_ok() {
+        if *last {
+            valid = Err(Error::Length);
+        } else {
+            parser.step(Time(0), &mut input);
+            if let Some(out) = parser.next() {
+                match out {
+                    Ok(value) => *last = value.is_last(),
+                    Err(error) => valid = Err(error),
+                }
+            }
+        }
+    }
+    valid
+}
+
+fn check_questions(questions: &[Question], bytes: &[u8]) -> Result<(), Error> {
+    let mut valid = Ok(());
+    for &question in questions {
+        if valid.is_ok() {
+            valid = question.name.labels(bytes).map(|_| ());
+        }
+    }
+    valid
+}
+
+fn check_records(records: &[Record], bytes: &[u8]) -> Result<(), Error> {
+    let mut valid = Ok(());
+    for &record in records {
+        if valid.is_ok() {
+            valid = record.name.labels(bytes).and_then(|_| {
+                record.data.of(bytes).ok_or(Flaw::Span)?;
+                u16::try_from(record.data.len()).map_err(|_| Error::Length)?;
+                Ok(())
+            });
+        }
+    }
+    valid
 }
 
 enum Stage {
@@ -568,7 +585,7 @@ impl DataRule {
 }
 
 pub struct ReadMessage {
-    header: <Header as Layout>::Parser,
+    header: <Header as Layout<'static>>::Parser,
     lengths: [u8; 16384],
     offset: usize,
     stage: Stage,
@@ -585,7 +602,7 @@ pub struct ReadMessage {
 
 impl ReadMessage {
     fn advance(&mut self) {
-        while self.counts.get(self.section) == Some(&0) {
+        while self.counts.get(self.section).copied() == Some(0) {
             self.section = self.section.saturating_add(1);
         }
         self.stage = if self.section >= 4 {
@@ -838,29 +855,44 @@ impl Parse for ReadMessage {
             }
         };
         let name_span = place.span(name.wire);
-        view.field(ViewName::Is("name"), name_span, place.bytes(name_span));
         let at = name_span.end;
-        for (name, from, to, value) in [
-            ("kind", 0, 2, u128::from(kind)),
-            ("class", 2, 4, u128::from(class)),
-        ] {
-            view.field(
-                ViewName::Is(name),
-                Span {
-                    start: at.saturating_add(from),
-                    end: at.saturating_add(to),
-                },
-                Value::Number(value),
-            );
-        }
-        if let Event::Record(_, record) = found {
+        let kind = u128::from(kind);
+        let class = u128::from(class);
+        let record = match *found {
+            Event::Record(_, record) => {
+                let ttl = u128::from(record.ttl);
+                let length = record.data.len() as u128;
+                let data = place.span(record.data);
+                let value = place.bytes(data);
+                Some((ttl, length, data, value))
+            }
+            _ => None,
+        };
+        view.field(ViewName::Is("name"), name_span, place.bytes(name_span));
+        view.field(
+            ViewName::Is("kind"),
+            Span {
+                start: at,
+                end: at.saturating_add(2),
+            },
+            Value::Number(kind),
+        );
+        view.field(
+            ViewName::Is("class"),
+            Span {
+                start: at.saturating_add(2),
+                end: at.saturating_add(4),
+            },
+            Value::Number(class),
+        );
+        if let Some((ttl, length, data, value)) = record {
             view.field(
                 ViewName::Is("ttl"),
                 Span {
                     start: at.saturating_add(4),
                     end: at.saturating_add(8),
                 },
-                Value::Number(u128::from(record.ttl)),
+                Value::Number(ttl),
             );
             view.field(
                 ViewName::Is("length"),
@@ -868,46 +900,69 @@ impl Parse for ReadMessage {
                     start: at.saturating_add(8),
                     end: at.saturating_add(10),
                 },
-                Value::Number(record.data.len() as u128),
+                Value::Number(length),
             );
-            let data = place.span(record.data);
-            view.field(ViewName::Is("data"), data, place.bytes(data));
+            view.field(ViewName::Is("data"), data, value);
         }
         view.close();
     }
 }
-enum Piece<'a> {
+enum Piece {
     Header([u8; 12]),
     Question([u8; 4]),
     Record([u8; 10]),
-    Bytes(&'a [u8]),
+    Bytes(Span),
 }
 
-impl Piece<'_> {
-    fn bytes(&self) -> &[u8] {
-        match self {
-            Self::Header(bytes) => bytes,
-            Self::Question(bytes) => bytes,
-            Self::Record(bytes) => bytes,
-            Self::Bytes(bytes) => bytes,
+impl Piece {
+    fn check(&self, parser: &mut ReadMessage, last: &mut bool, bytes: &[u8]) -> Result<(), Error> {
+        match *self {
+            Self::Header(part) => check_part(parser, last, &part),
+            Self::Question(part) => check_part(parser, last, &part),
+            Self::Record(part) => check_part(parser, last, &part),
+            Self::Bytes(span) => check_part(parser, last, span.of(bytes).ok_or(Flaw::Span)?),
+        }
+    }
+
+    fn copy(
+        &self,
+        bytes: &[u8],
+        at: usize,
+        out: &mut [u8],
+        written: usize,
+    ) -> Option<(usize, bool)> {
+        match *self {
+            Self::Header(part) => Some(copy_part(&part, at, out, written)),
+            Self::Question(part) => Some(copy_part(&part, at, out, written)),
+            Self::Record(part) => Some(copy_part(&part, at, out, written)),
+            Self::Bytes(span) => Some(copy_part(span.of(bytes)?, at, out, written)),
         }
     }
 }
 
-struct Pieces<'a> {
-    value: &'a Message<'a>,
-    bytes: &'a [u8],
+fn copy_part(bytes: &[u8], at: usize, out: &mut [u8], written: usize) -> (usize, bool) {
+    let take = bytes
+        .len()
+        .saturating_sub(at)
+        .min(out.len().saturating_sub(written));
+    let end = at.saturating_add(take);
+    let output_end = written.saturating_add(take);
+    if let (Some(from), Some(to)) = (bytes.get(at..end), out.get_mut(written..output_end)) {
+        to.copy_from_slice(from);
+    }
+    (take, end >= bytes.len())
+}
+
+struct Pieces {
     header: Option<Header>,
     section: usize,
     index: usize,
     part: u8,
 }
 
-impl<'a> Pieces<'a> {
-    fn new(value: &'a Message<'a>, bytes: &'a [u8], header: Header) -> Self {
+impl Pieces {
+    fn new(header: Header) -> Self {
         Self {
-            value,
-            bytes,
             header: Some(header),
             section: 0,
             index: 0,
@@ -915,7 +970,38 @@ impl<'a> Pieces<'a> {
         }
     }
 
-    fn next(&mut self) -> Option<Piece<'a>> {
+    fn check(
+        mut self,
+        questions: &[Question],
+        answers: &[Record],
+        authorities: &[Record],
+        additionals: &[Record],
+        bytes: &[u8],
+    ) -> Result<(), Error> {
+        let mut valid = Ok(());
+        let mut parser = Message::parser();
+        let mut last = false;
+        while let Some(piece) = self.next(questions, answers, authorities, additionals, bytes) {
+            if valid.is_ok() {
+                valid = piece.check(&mut parser, &mut last, bytes);
+            }
+        }
+        valid?;
+        parser.end()?;
+        if !last {
+            return Err(Flaw::Cut.into());
+        }
+        Ok(())
+    }
+
+    fn next(
+        &mut self,
+        questions: &[Question],
+        answers: &[Record],
+        authorities: &[Record],
+        additionals: &[Record],
+        bytes: &[u8],
+    ) -> Option<Piece> {
         if let Some(header) = self.header.take() {
             let [a, b] = header.id.to_be_bytes();
             let [c, d] = header.flags.to_be_bytes();
@@ -926,10 +1012,12 @@ impl<'a> Pieces<'a> {
             return Some(Piece::Header([a, b, c, d, e, f, g, h, i, j, k, l]));
         }
         if self.section == 0 {
-            if let Some(question) = self.value.questions.get(self.index) {
+            if let Some(question) = questions.get(self.index).copied() {
                 if self.part == 0 {
                     self.part = 1;
-                    return Some(Piece::Bytes(question.name.wire.of(self.bytes)?));
+                    let span = question.name.wire;
+                    span.of(bytes)?;
+                    return Some(Piece::Bytes(span));
                 }
                 self.part = 0;
                 self.index = self.index.saturating_add(1);
@@ -940,35 +1028,32 @@ impl<'a> Pieces<'a> {
             self.section = 1;
             self.index = 0;
         }
-        let sections = [
-            self.value.answers,
-            self.value.authorities,
-            self.value.additionals,
-        ];
-        let mut found = false;
+        let mut found = None;
         let mut searching = true;
         while searching {
-            if let Some(records) = sections.get(self.section.saturating_sub(1)) {
-                if records.get(self.index).is_some() {
-                    found = true;
-                    searching = false;
-                } else {
-                    self.section = self.section.saturating_add(1);
-                    self.index = 0;
-                }
+            let record = match self.section {
+                1 => answers.get(self.index).copied(),
+                2 => authorities.get(self.index).copied(),
+                3 => additionals.get(self.index).copied(),
+                _ => None,
+            };
+            if let Some(record) = record {
+                found = Some(record);
+                searching = false;
+            } else if self.section < 4 {
+                self.section = self.section.saturating_add(1);
+                self.index = 0;
             } else {
                 searching = false;
             }
         }
-        if !found {
-            return None;
-        }
-        let records = sections.get(self.section.saturating_sub(1))?;
-        let record = records.get(self.index)?;
+        let record = found?;
         match self.part {
             0 => {
                 self.part = 1;
-                Some(Piece::Bytes(record.name.wire.of(self.bytes)?))
+                let span = record.name.wire;
+                span.of(bytes)?;
+                Some(Piece::Bytes(span))
             }
             1 => {
                 self.part = 2;
@@ -981,7 +1066,9 @@ impl<'a> Pieces<'a> {
             _ => {
                 self.part = 0;
                 self.index = self.index.saturating_add(1);
-                Some(Piece::Bytes(record.data.of(self.bytes)?))
+                let span = record.data;
+                span.of(bytes)?;
+                Some(Piece::Bytes(span))
             }
         }
     }
@@ -989,8 +1076,13 @@ impl<'a> Pieces<'a> {
 
 /// Writes the validated message, filling any amount of output room.
 pub struct WriteMessage<'a> {
-    pieces: Pieces<'a>,
-    current: Option<Piece<'a>>,
+    questions: &'a [Question],
+    answers: &'a [Record],
+    authorities: &'a [Record],
+    additionals: &'a [Record],
+    bytes: &'a [u8],
+    pieces: Pieces,
+    current: Option<Piece>,
     at: usize,
 }
 
@@ -1000,29 +1092,31 @@ impl Emit for WriteMessage<'_> {
         let mut running = true;
         let mut done = false;
         while running {
-            if self.current.is_none() {
-                self.current = self.pieces.next();
-                self.at = 0;
-            }
-            if let Some(piece) = &self.current {
-                let bytes = piece.bytes();
-                let take = bytes
-                    .len()
-                    .saturating_sub(self.at)
-                    .min(out.len().saturating_sub(written));
-                let end = self.at.saturating_add(take);
-                let output_end = written.saturating_add(take);
-                if let (Some(from), Some(to)) =
-                    (bytes.get(self.at..end), out.get_mut(written..output_end))
-                {
-                    to.copy_from_slice(from);
+            let piece = match self.current.take() {
+                Some(piece) => Some(piece),
+                None => {
+                    self.at = 0;
+                    self.pieces.next(
+                        self.questions,
+                        self.answers,
+                        self.authorities,
+                        self.additionals,
+                        self.bytes,
+                    )
                 }
-                self.at = end;
-                written = output_end;
-                if self.at < bytes.len() {
-                    running = false;
+            };
+            if let Some(piece) = piece {
+                let copied = piece.copy(self.bytes, self.at, out, written);
+                if let Some((take, complete)) = copied {
+                    self.at = self.at.saturating_add(take);
+                    written = written.saturating_add(take);
+                    if !complete {
+                        self.current = Some(piece);
+                        running = false;
+                    }
                 } else {
-                    self.current = None;
+                    done = true;
+                    running = false;
                 }
             } else {
                 done = true;

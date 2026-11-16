@@ -13,7 +13,7 @@ use fictionet_core::{SM, Source, Time};
 
 pub struct Positive;
 pub struct ReadPositive {
-    mpint: <Mpint as Layout>::Parser,
+    mpint: <Mpint as Layout<'static>>::Parser,
     used: usize,
     first: Option<u8>,
     done: bool,
@@ -72,11 +72,11 @@ impl Parse for ReadPositive {
     }
 }
 
-impl Layout for Positive {
+impl<'a> Layout<'a> for Positive {
     type Value = Span;
     type Error = Error;
     type Parser = ReadPositive;
-    type Emitter<'a> = <Mpint as Layout>::Emitter<'a>;
+    type Emitter = <Mpint as Layout<'a>>::Emitter;
     const EMPTY: Span = Span::EMPTY;
     fn parser() -> ReadPositive {
         ReadPositive {
@@ -87,7 +87,7 @@ impl Layout for Positive {
             out: None,
         }
     }
-    fn emitter<'a>(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+    fn emitter(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
         let data = value.of(bytes).ok_or(Flaw::Span)?;
         if !matches!(data.first(), Some(0..=0x7f)) {
             return Err(Error::Mpint);

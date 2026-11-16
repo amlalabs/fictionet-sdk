@@ -9,7 +9,7 @@ use fictionet_codec::emit::{Each, PutArray, PutBytes, PutLine, PutUint};
 use fictionet_codec::layout::{Int, Layout, Prefixed};
 use fictionet_codec::leb128::{self, Leb128, Leb128Error, PutLeb128};
 use fictionet_codec::parse::{
-    Array, Be, Item, Le, LineError, Part, Repeat, Seq, Span, Uint, UintError, Until,
+    Be, Item, Le, LineError, Part, ReadArray, Repeat, Seq, Span, Uint, UintError, Until,
 };
 use fictionet_codec::{Fed, Parse};
 use fictionet_core::FromIter;
@@ -75,7 +75,7 @@ fn numeric_limits_and_partial_numbers_report_errors() {
 #[test]
 fn arrays_round_trip_and_empty_arrays_leave_input_alone() -> Result<(), fictionet_codec::Cut> {
     let input: Vec<u8> = (0..15).collect();
-    let values = same_however_cut(Array::<5>::new, &input)?;
+    let values = same_however_cut(ReadArray::<5>::new, &input)?;
     let mut joined = Vec::new();
     for value in values {
         joined.extend(value.found());
@@ -83,14 +83,17 @@ fn arrays_round_trip_and_empty_arrays_leave_input_alone() -> Result<(), fictione
     assert_eq!(joined, input);
     let bytes = [3, 4, 5];
     let wire = same_in_any_room(|| PutArray::new(bytes));
-    assert_eq!(run(Array::<3>::new(), &[&wire])?, vec![Fed::Last(bytes)]);
-    let mut empty = Array::<0>::new();
+    assert_eq!(
+        run(ReadArray::<3>::new(), &[&wire])?,
+        vec![Fed::Last(bytes)]
+    );
+    let mut empty = ReadArray::<0>::new();
     let mut piece = Piece::new(bytes);
     empty.step(Time(0), &mut piece);
     assert!(matches!(empty.next(), Some(Ok(Fed::Last([])))));
     assert_eq!(piece.as_ref(), bytes);
     assert!(empty.step(Time(0), &mut piece).is_none());
-    let mut partial = Array::<3>::new();
+    let mut partial = ReadArray::<3>::new();
     partial.step(Time(0), &mut Piece::new([1]));
     assert!(partial.end().is_err());
     Ok(())

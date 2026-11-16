@@ -499,7 +499,7 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> SM<Input<B>> for Http1<B, HEAD> 
             if self.event.is_some() {
                 running = false;
             } else if !running && !self.eof && self.read != Phase::Done {
-                if self.held.as_ref().is_some_and(Piece::is_empty) {
+                if matches!(self.held.as_ref(), Some(piece) if piece.is_empty()) {
                     self.held = None;
                 }
                 if self.held.is_none() {

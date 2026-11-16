@@ -193,14 +193,16 @@ impl Header {
                 } else {
                     let width = (usize::BITS - n.leading_zeros()).div_ceil(8);
                     put(&mut bytes, &mut used, 128 | width as u8)?;
-                    for shift in (0..width).rev() {
-                        put(
-                            &mut bytes,
-                            &mut used,
-                            n.checked_shr(shift.saturating_mul(8))
-                                .ok_or(Error::Length)? as u8,
-                        )?;
+                    let mut remaining = width;
+                    let mut result = Ok(());
+                    while remaining != 0 && result.is_ok() {
+                        remaining = remaining.saturating_sub(1);
+                        result = match n.checked_shr(remaining.saturating_mul(8)) {
+                            Some(byte) => put(&mut bytes, &mut used, byte as u8),
+                            None => Err(Error::Length),
+                        };
                     }
+                    result?;
                 }
             }
         }
@@ -372,16 +374,18 @@ pub struct PutHeader {
 impl Emit for PutHeader {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        for slot in out {
-            if self.at >= self.len {
-                break;
+        let mut exhausted = false;
+        while written < out.len() && self.at < self.len && !exhausted {
+            match self.bytes.get(self.at).copied() {
+                Some(byte) => {
+                    if let Some(slot) = out.get_mut(written) {
+                        *slot = byte;
+                        self.at = self.at.saturating_add(1);
+                        written = written.saturating_add(1);
+                    }
+                }
+                None => exhausted = true,
             }
-            let Some(&byte) = self.bytes.get(self.at) else {
-                break;
-            };
-            *slot = byte;
-            self.at = self.at.saturating_add(1);
-            written = written.saturating_add(1);
         }
         (written, self.at >= self.len)
     }
@@ -444,6 +448,75 @@ impl Check {
             offset: 0,
             offset_digits: 0,
         }
+    }
+
+    fn advance_byte(&mut self, byte: u8, rules: Rules) -> Result<(), Error> {
+        if self.tag.class != Class::Universal {
+            return Ok(());
+        }
+        match self.tag.number {
+            1 if self.count != 0 || rules == Rules::Der && !matches!(byte, 0 | 255) => {
+                return Err(Error::Boolean);
+            }
+            2 | 10
+                if self.count == 1
+                    && (self.first == 0 && byte & 128 == 0
+                        || self.first == 255 && byte & 128 != 0) =>
+            {
+                return Err(Error::Integer);
+            }
+            3 if self.count == 0 && byte > 7 => return Err(Error::Bits),
+            5 => return Err(Error::Null),
+            6 => {
+                if self.count >= MAX_OID_LEN || !self.continued && byte == 128 {
+                    return Err(Error::Oid);
+                }
+                self.number = self
+                    .number
+                    .checked_mul(128)
+                    .and_then(|n| n.checked_add(u128::from(byte & 127)))
+                    .ok_or(Error::Oid)?;
+                self.continued = byte & 128 != 0;
+                if !self.continued {
+                    self.number = 0;
+                }
+            }
+            12 => self.utf8(byte)?,
+            18 if !byte.is_ascii_digit() && byte != b' ' => return Err(Error::Charset),
+            19 if !byte.is_ascii_alphanumeric() && !b" '()+,-./:=?".contains(&byte) => {
+                return Err(Error::Charset);
+            }
+            22 if !byte.is_ascii() => return Err(Error::Charset),
+            23 | 24 => self.time_byte(byte, rules)?,
+            26 if !(32..=126).contains(&byte) => return Err(Error::Charset),
+            28 | 30 => {
+                self.code = self
+                    .code
+                    .checked_mul(256)
+                    .and_then(|n| n.checked_add(u32::from(byte)))
+                    .ok_or(Error::Charset)?;
+                self.digits = self.digits.checked_add(1).ok_or(Error::Charset)?;
+                if self.digits == if self.tag.number == 28 { 4 } else { 2 } {
+                    let c = self.code;
+                    if char::from_u32(c).is_none()
+                        || matches!(c, 14 | 15 | 142 | 143)
+                        || self.escape && matches!(c, 32..=47 | 78 | 79 | 110 | 111 | 124..=126)
+                    {
+                        return Err(Error::Charset);
+                    }
+                    self.escape = c == 27;
+                    self.code = 0;
+                    self.digits = 0;
+                }
+            }
+            _ => {}
+        }
+        if self.count == 0 {
+            self.first = byte;
+        }
+        self.last = byte;
+        self.count = self.count.checked_add(1).ok_or(Error::TooLong)?;
+        Ok(())
     }
 
     fn utf8(&mut self, byte: u8) -> Result<(), Error> {
@@ -672,7 +745,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             .iter()
             .take(self.depth)
             .filter_map(|f| f.end)
-            .fold(MAX_INPUT, usize::min)
+            .fold(MAX_INPUT, |bound, end| bound.min(end))
     }
     fn close(&mut self) -> Result<Fed<Event>, Error> {
         self.depth = self.depth.checked_sub(1).ok_or(Error::Eoc)?;
@@ -741,15 +814,21 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
                     &mut fictionet_core::FromIter(core::iter::once((byte, self.rules))),
                 );
                 frame.check.result?;
-                for parent in self.open.iter_mut().take(top) {
-                    if parent.tag.string() && parent.tag.number != 3 {
-                        parent.check.step(
-                            Time(0),
-                            &mut fictionet_core::FromIter(core::iter::once((byte, self.rules))),
-                        );
-                        parent.check.result?;
+                let mut at = 0usize;
+                let mut result = Ok(());
+                while at < top && result.is_ok() {
+                    if let Some(parent) = self.open.get_mut(at) {
+                        if parent.tag.string() && parent.tag.number != 3 {
+                            parent.check.step(
+                                Time(0),
+                                &mut fictionet_core::FromIter(core::iter::once((byte, self.rules))),
+                            );
+                            result = parent.check.result;
+                        }
                     }
+                    at = at.saturating_add(1);
                 }
+                result?;
                 return Ok(Some(Fed::More(Event::Contents(Span {
                     start: start_byte,
                     end: self.position,
@@ -824,15 +903,18 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             }
             parent.previous = Some(header.tag);
         }
-        *self.open.get_mut(self.depth).ok_or(Error::TooDeep)? = Open {
+        let ordered = (self.depth == 0) & ORDERED;
+        let check = Check::new(header.tag);
+        let open = Open {
             tag: header.tag,
             start,
             end,
-            check: Check::new(header.tag),
-            ordered: self.depth == 0 && ORDERED,
+            check,
+            ordered,
             previous: None,
             unused: 0,
         };
+        *self.open.get_mut(self.depth).ok_or(Error::TooDeep)? = open;
         let event = Event::Header {
             header,
             span: Span {
@@ -846,25 +928,25 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
     }
     fn validate(&mut self, input: &[u8]) -> Result<(), Error> {
         let mut piece = Piece::new(input);
-        loop {
+        let mut done = false;
+        let mut result = Ok(());
+        while !done && result.is_ok() {
             if self.given {
-                return if piece.is_empty() {
+                result = if piece.is_empty() {
                     Ok(())
                 } else {
                     Err(Error::Unexpected)
                 };
-            }
-            let progress = self.step(Time(0), &mut piece).is_some();
-            let mut output = false;
-            while let Some(out) = self.next() {
-                output = true;
-
-                out?;
-            }
-            if !progress && !output {
-                return Ok(());
+                done = true;
+            } else {
+                let progress = self.step(Time(0), &mut piece).is_some();
+                match self.next() {
+                    Some(out) => result = out.map(|_| ()),
+                    None => done = !progress,
+                }
             }
         }
+        result
     }
     pub fn emitter(element: Element<'_>, rules: Rules) -> Result<PutElement<'_>, Error> {
         let header = Header {
@@ -1024,75 +1106,7 @@ impl SM<(u8, Rules)> for Check {
             let Some((byte, rules)) = inputs.next() else {
                 break;
             };
-            self.result = (|| {
-                if self.tag.class != Class::Universal {
-                    return Ok(());
-                }
-                match self.tag.number {
-                    1 if self.count != 0 || rules == Rules::Der && !matches!(byte, 0 | 255) => {
-                        return Err(Error::Boolean);
-                    }
-                    2 | 10
-                        if self.count == 1
-                            && (self.first == 0 && byte & 128 == 0
-                                || self.first == 255 && byte & 128 != 0) =>
-                    {
-                        return Err(Error::Integer);
-                    }
-                    3 if self.count == 0 && byte > 7 => return Err(Error::Bits),
-                    5 => return Err(Error::Null),
-                    6 => {
-                        if self.count >= MAX_OID_LEN || !self.continued && byte == 128 {
-                            return Err(Error::Oid);
-                        }
-                        self.number = self
-                            .number
-                            .checked_mul(128)
-                            .and_then(|n| n.checked_add(u128::from(byte & 127)))
-                            .ok_or(Error::Oid)?;
-                        self.continued = byte & 128 != 0;
-                        if !self.continued {
-                            self.number = 0;
-                        }
-                    }
-                    12 => self.utf8(byte)?,
-                    18 if !byte.is_ascii_digit() && byte != b' ' => return Err(Error::Charset),
-                    19 if !byte.is_ascii_alphanumeric() && !b" '()+,-./:=?".contains(&byte) => {
-                        return Err(Error::Charset);
-                    }
-                    22 if !byte.is_ascii() => return Err(Error::Charset),
-                    23 | 24 => self.time_byte(byte, rules)?,
-                    26 if !(32..=126).contains(&byte) => return Err(Error::Charset),
-                    28 | 30 => {
-                        self.code = self
-                            .code
-                            .checked_mul(256)
-                            .and_then(|n| n.checked_add(u32::from(byte)))
-                            .ok_or(Error::Charset)?;
-                        self.digits = self.digits.checked_add(1).ok_or(Error::Charset)?;
-                        if self.digits == if self.tag.number == 28 { 4 } else { 2 } {
-                            let c = self.code;
-                            if char::from_u32(c).is_none()
-                                || matches!(c, 14 | 15 | 142 | 143)
-                                || self.escape
-                                    && matches!(c, 32..=47 | 78 | 79 | 110 | 111 | 124..=126)
-                            {
-                                return Err(Error::Charset);
-                            }
-                            self.escape = c == 27;
-                            self.code = 0;
-                            self.digits = 0;
-                        }
-                    }
-                    _ => {}
-                }
-                if self.count == 0 {
-                    self.first = byte;
-                }
-                self.last = byte;
-                self.count = self.count.checked_add(1).ok_or(Error::TooLong)?;
-                Ok(())
-            })();
+            self.result = self.advance_byte(byte, rules);
             did = true;
         }
         if did { Some(now) } else { None }

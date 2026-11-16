@@ -553,9 +553,10 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
             icmp::Family::V4
         });
         let mut valid = true;
+        let mut fragment_at = 0;
         while at < F && valid {
-            for fragment in &datagram.fragments {
-                if let Fragment::Held { offset, bytes } = fragment
+            if fragment_at < F {
+                if let Some(Fragment::Held { offset, bytes }) = datagram.fragments.get(fragment_at)
                     && *offset == cursor
                 {
                     sum.step(Time(0), &mut Piece::new(bytes.as_ref()));
@@ -565,8 +566,11 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
                         None => valid = false,
                     }
                 }
+                fragment_at = fragment_at.saturating_add(1);
+            } else {
+                fragment_at = 0;
+                at = at.saturating_add(1);
             }
-            at = at.saturating_add(1);
         }
         if !valid {
             return Err(Error::Length);
@@ -598,16 +602,33 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
             .map_err(|_| Error::Header)?;
             let mut header = None;
             let mut failure = false;
-            for fragment in &datagram.fragments {
-                if let Fragment::Held { bytes, .. } = fragment {
-                    let mut piece = Piece::new(bytes.as_ref());
-                    while !piece.is_empty() && !failure {
-                        message.step(Time(0), &mut piece);
-                        match message.next() {
-                            Some(Ok(Fed::More(ndp::Event::Header(value)))) => header = Some(value),
-                            Some(Err(_)) | None => failure = true,
-                            _ => {}
+            let mut fragment_at = 0;
+            let mut byte_at = 0;
+            while fragment_at < F && !failure {
+                match datagram.fragments.get(fragment_at) {
+                    Some(Fragment::Held { bytes, .. }) if byte_at < bytes.len() => {
+                        match bytes.as_ref().get(byte_at..) {
+                            Some(unread) => {
+                                let mut piece = Piece::new(unread);
+                                message.step(Time(0), &mut piece);
+                                match byte_at.checked_add(piece.start()) {
+                                    Some(next) => byte_at = next,
+                                    None => failure = true,
+                                }
+                                match message.next() {
+                                    Some(Ok(Fed::More(ndp::Event::Header(value)))) => {
+                                        header = Some(value)
+                                    }
+                                    Some(Err(_)) | None => failure = true,
+                                    _ => {}
+                                }
+                            }
+                            None => failure = true,
                         }
+                    }
+                    _ => {
+                        fragment_at = fragment_at.saturating_add(1);
+                        byte_at = 0;
                     }
                 }
             }

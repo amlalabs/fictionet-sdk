@@ -1,44 +1,33 @@
-//! ASCII helpers that text codecs share: digits, token classes, white
-//! space, decimal numbers and percent escapes. Each is a function of a
-//! slice, and the percent decoder is an emitter over one.
+//! ASCII wire syntax without string pattern machinery.
 
 use crate::emit::Emit;
 
-/// A `%` is not followed by two hex digits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BadEscape;
 
-/// The value of an ASCII hex digit in either case.
-#[inline]
 pub fn hex_value(c: u8) -> Option<u8> {
     match c {
-        b'0'..=b'9' => Some(c - b'0'),
-        b'a'..=b'f' => Some(c - b'a' + 10),
-        b'A'..=b'F' => Some(c - b'A' + 10),
+        b'0'..=b'9' => Some(c.wrapping_sub(b'0')),
+        b'a'..=b'f' => Some(c.wrapping_sub(b'a').wrapping_add(10)),
+        b'A'..=b'F' => Some(c.wrapping_sub(b'A').wrapping_add(10)),
         _ => None,
     }
 }
 
-/// The lowercase hex digit for the low four bits of `value`.
-#[inline]
 pub fn hex_lower(value: u8) -> u8 {
     match value & 15 {
-        v @ 0..=9 => b'0' + v,
-        v => b'a' + (v - 10),
+        v @ 0..=9 => b'0'.wrapping_add(v),
+        v => b'a'.wrapping_add(v.wrapping_sub(10)),
     }
 }
 
-/// The uppercase hex digit for the low four bits of `value`.
-#[inline]
 pub fn hex_upper(value: u8) -> u8 {
     match value & 15 {
-        v @ 0..=9 => b'0' + v,
-        v => b'A' + (v - 10),
+        v @ 0..=9 => b'0'.wrapping_add(v),
+        v => b'A'.wrapping_add(v.wrapping_sub(10)),
     }
 }
 
-/// Whether a byte is an HTTP token character (RFC 9110 section 5.6.2).
-#[inline]
 pub fn is_tchar(c: u8) -> bool {
     c.is_ascii_alphanumeric()
         || matches!(
@@ -60,81 +49,109 @@ pub fn is_tchar(c: u8) -> bool {
         )
 }
 
-/// Whether a byte is a SIP token character (RFC 3261 section 25.1). A
-/// percent sign is a token byte like any other: escapes are not checked.
-#[inline]
 pub fn is_sip_token_byte(c: u8) -> bool {
-    c.is_ascii_alphanumeric() || b"-.!%*_+`'~".contains(&c)
+    c.is_ascii_alphanumeric()
+        || matches!(
+            c,
+            b'-' | b'.' | b'!' | b'%' | b'*' | b'_' | b'+' | b'`' | b'\'' | b'~'
+        )
 }
 
-/// The slice without its leading and trailing spaces and tabs.
-#[inline]
 pub fn trim_ows(mut bytes: &[u8]) -> &[u8] {
-    while let [b' ' | b'\t', rest @ ..] = bytes {
-        bytes = rest;
+    while bytes.first().is_some_and(|b| *b == b' ' || *b == b'\t') {
+        bytes = crate::parse::rest(bytes, 1);
     }
-    while let [rest @ .., b' ' | b'\t'] = bytes {
-        bytes = rest;
+    while bytes.last().is_some_and(|b| *b == b' ' || *b == b'\t') {
+        bytes = match bytes.get(..bytes.len().saturating_sub(1)) {
+            Some(rest) => rest,
+            None => &[],
+        };
     }
     bytes
 }
 
-/// The text without its leading and trailing spaces and tabs.
-#[inline]
 pub fn trim_ows_str(text: &str) -> &str {
-    text.trim_matches([' ', '\t'])
-}
-
-/// The slice without one trailing carriage return, for a line that was
-/// split at its line feed.
-#[inline]
-pub fn trim_cr(line: &[u8]) -> &[u8] {
-    match line {
-        [rest @ .., b'\r'] => rest,
-        _ => line,
+    let mut start = 0usize;
+    let mut end = text.len();
+    let mut bytes = text.as_bytes();
+    while bytes.first().is_some_and(|b| *b == b' ' || *b == b'\t') {
+        start = start.saturating_add(1);
+        bytes = crate::parse::rest(bytes, 1);
+    }
+    while bytes.last().is_some_and(|b| *b == b' ' || *b == b'\t') {
+        end = end.saturating_sub(1);
+        bytes = match bytes.get(..bytes.len().saturating_sub(1)) {
+            Some(rest) => rest,
+            None => &[],
+        };
+    }
+    match text.get(start..end) {
+        Some(trimmed) => trimmed,
+        None => "",
     }
 }
 
-/// The number written as one or more ASCII digits. Leading zeros are
-/// allowed. More than `most_digits` digits, or a number above `most`, is
-/// refused.
-#[inline]
+pub fn trim_cr(line: &[u8]) -> &[u8] {
+    if line.last() == Some(&b'\r') {
+        match line.get(..line.len().saturating_sub(1)) {
+            Some(rest) => rest,
+            None => &[],
+        }
+    } else {
+        line
+    }
+}
+
 pub fn decimal(digits: &[u8], most_digits: usize, most: u64) -> Option<u64> {
+    let mut valid = true;
     if digits.is_empty() || digits.len() > most_digits {
-        return None;
+        valid = false;
     }
     let mut number = 0u64;
     for &c in digits {
-        let digit = c.checked_sub(b'0').filter(|&digit| digit < 10)?;
-        number = number.checked_mul(10)?.checked_add(u64::from(digit))?;
-        if number > most {
-            return None;
-        }
-    }
-    Some(number)
-}
-
-/// Whether every byte is allowed or belongs to a `%` escape with two hex
-/// digits. `allowed` is asked only about bytes outside escapes. A percent
-/// sign always starts an escape. Nothing is decoded.
-pub fn is_percent_encoded(bytes: &[u8], allowed: impl Fn(u8) -> bool) -> bool {
-    let mut bytes = bytes.iter();
-    while let Some(&byte) = bytes.next() {
-        if byte == b'%' {
-            if !bytes.next().is_some_and(u8::is_ascii_hexdigit)
-                || !bytes.next().is_some_and(u8::is_ascii_hexdigit)
-            {
-                return false;
+        if valid {
+            match c.checked_sub(b'0') {
+                Some(digit) if digit < 10 => {
+                    match number
+                        .checked_mul(10)
+                        .and_then(|n| n.checked_add(u64::from(digit)))
+                    {
+                        Some(n) => {
+                            number = n;
+                            valid = n <= most;
+                        }
+                        None => valid = false,
+                    }
+                }
+                _ => valid = false,
             }
-        } else if !allowed(byte) {
-            return false;
         }
     }
-    true
+    if valid { Some(number) } else { None }
 }
 
-/// Whether a byte is an unreserved character or a sub-delimiter of
-/// RFC 3986, the bytes a registered name is made of.
+pub fn is_percent_encoded(bytes: &[u8], allowed: impl Fn(u8) -> bool) -> bool {
+    let mut valid = true;
+    let mut at = 0usize;
+    while valid && at < bytes.len() {
+        match bytes.get(at) {
+            Some(&b'%') => {
+                let high = bytes.get(at.saturating_add(1));
+                let low = bytes.get(at.saturating_add(2));
+                valid = high.is_some_and(|b| hex_value(*b).is_some())
+                    && low.is_some_and(|b| hex_value(*b).is_some());
+                at = at.saturating_add(3);
+            }
+            Some(&byte) => {
+                valid = allowed(byte);
+                at = at.saturating_add(1);
+            }
+            None => valid = false,
+        }
+    }
+    valid
+}
+
 pub fn is_uri_reg_name_char(c: u8) -> bool {
     c.is_ascii_alphanumeric()
         || matches!(
@@ -156,30 +173,115 @@ pub fn is_uri_reg_name_char(c: u8) -> bool {
         )
 }
 
-/// Whether the bytes are an RFC 3986 component: unreserved characters,
-/// sub-delimiters, the bytes in `extra`, and well-formed percent escapes.
-/// The caller checks where the component starts and ends.
 pub fn is_uri_component(bytes: &[u8], extra: &[u8]) -> bool {
     is_percent_encoded(bytes, |c| is_uri_reg_name_char(c) || extra.contains(&c))
 }
 
-/// Whether the text is the inside of an RFC 3986 IP literal: an IPv6
-/// address, or `v`, hex digits, a dot and more characters for a later
-/// version.
-pub fn is_uri_ip_literal(text: &str) -> bool {
-    if let Some(rest) = text.strip_prefix(['v', 'V']) {
-        let Some((version, body)) = rest.split_once('.') else {
-            return false;
-        };
-        return !version.is_empty()
-            && version.bytes().all(|c| c.is_ascii_hexdigit())
-            && !body.is_empty()
-            && body.bytes().all(|c| is_uri_reg_name_char(c) || c == b':');
+fn ipv4(bytes: &[u8]) -> bool {
+    let mut groups = 0usize;
+    let mut digits = 0usize;
+    let mut value = 0u16;
+    let mut zero = false;
+    let mut valid = true;
+    for &byte in bytes {
+        if byte == b'.' {
+            valid = valid && digits != 0;
+            groups = groups.saturating_add(1);
+            digits = 0;
+            value = 0;
+        } else if byte.is_ascii_digit() {
+            valid = valid && !(zero && digits != 0);
+            zero = digits == 0 && byte == b'0';
+            digits = digits.saturating_add(1);
+            value = value
+                .saturating_mul(10)
+                .saturating_add(u16::from(byte.wrapping_sub(b'0')));
+            valid = valid && digits <= 3 && value <= 255;
+        } else {
+            valid = false;
+        }
     }
-    text.parse::<core::net::Ipv6Addr>().is_ok()
+    valid && groups == 3 && digits != 0
 }
 
-/// Writes bytes with their percent escapes decoded.
+fn ipv6(bytes: &[u8]) -> bool {
+    let mut compressed = false;
+    let mut groups = 0usize;
+    let mut valid = !bytes.is_empty();
+    let mut at = 0usize;
+    if bytes.first().copied() == Some(b':') && bytes.get(1).copied() == Some(b':') {
+        compressed = true;
+        at = 2;
+    }
+    while valid && at < bytes.len() {
+        let mut end = at;
+        let mut hex = true;
+        while let Some(byte) = bytes.get(end).copied() {
+            if byte == b':' {
+                break;
+            }
+            hex = hex && hex_value(byte).is_some();
+            end = end.saturating_add(1);
+        }
+        if !hex {
+            valid = ipv4(crate::parse::rest(bytes, at));
+            groups = groups.saturating_add(2);
+            at = bytes.len();
+        } else {
+            let size = end.saturating_sub(at);
+            valid = size != 0 && size <= 4;
+            groups = groups.saturating_add(1);
+            if end == bytes.len() {
+                at = end;
+            } else {
+                at = end.saturating_add(1);
+                if bytes.get(at).copied() == Some(b':') {
+                    valid = valid && !compressed;
+                    compressed = true;
+                    at = at.saturating_add(1);
+                } else {
+                    valid = valid && at < bytes.len();
+                }
+            }
+        }
+    }
+    valid && if compressed { groups < 8 } else { groups == 8 }
+}
+
+fn ipvfuture(bytes: &[u8]) -> bool {
+    let mut valid = true;
+    let mut at = 0usize;
+    let mut dotted = false;
+    while valid && !dotted && at < bytes.len() {
+        match bytes.get(at).copied() {
+            Some(b'.') => dotted = true,
+            Some(byte) => valid = hex_value(byte).is_some(),
+            None => valid = false,
+        }
+        at = at.saturating_add(1);
+    }
+    if !valid || !dotted || at <= 1 || at >= bytes.len() {
+        return false;
+    }
+    while valid && at < bytes.len() {
+        match bytes.get(at).copied() {
+            Some(byte) => valid = is_uri_reg_name_char(byte) || byte == b':',
+            None => valid = false,
+        }
+        at = at.saturating_add(1);
+    }
+    valid
+}
+
+pub fn is_uri_ip_literal(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if matches!(bytes.first().copied(), Some(b'v' | b'V')) {
+        ipvfuture(crate::parse::rest(bytes, 1))
+    } else {
+        ipv6(bytes)
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct PercentDecode<'a> {
     pub(crate) rest: &'a [u8],
@@ -187,44 +289,101 @@ pub struct PercentDecode<'a> {
 }
 
 impl<'a> PercentDecode<'a> {
-    /// An emitter with all of `bytes` left to decode. A `%` that two hex
-    /// digits do not follow is written as it is. With `plus_is_space`, a
-    /// `+` is written as a space, as HTML forms have it.
     pub const fn lenient(bytes: &'a [u8], plus_is_space: bool) -> Self {
-        PercentDecode {
+        Self {
             rest: bytes,
             plus_is_space,
         }
     }
-
-    /// An emitter with all of `bytes` left to decode, if every `%` starts
-    /// an escape with two hex digits. A `+` stays a `+`.
     pub fn strict(bytes: &'a [u8]) -> Result<Self, BadEscape> {
-        if !is_percent_encoded(bytes, |_| true) {
-            return Err(BadEscape);
+        if is_percent_encoded(bytes, |_| true) {
+            Ok(Self::lenient(bytes, false))
+        } else {
+            Err(BadEscape)
         }
-        Ok(Self::lenient(bytes, false))
     }
 }
 
 impl Emit for PercentDecode<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        for slot in out {
-            let (byte, rest) = match *self.rest {
-                [b'%', high, low, ref rest @ ..] => match (hex_value(high), hex_value(low)) {
-                    (Some(high), Some(low)) => (high << 4 | low, rest),
-                    _ => (b'%', self.rest.get(1..).map_or(&[][..], |rest| rest)),
-                },
-                [b'+', ref rest @ ..] if self.plus_is_space => (b' ', rest),
-                [byte, ref rest @ ..] => (byte, rest),
-                [] => break,
+        while written < out.len() && !self.rest.is_empty() {
+            let Some(first) = self.rest.first().copied() else {
+                break;
             };
-            *slot = byte;
-            self.rest = rest;
+            let (byte, used) = if first == b'%' {
+                let high = self.rest.get(1).copied().and_then(|b| hex_value(b));
+                let low = self.rest.get(2).copied().and_then(|b| hex_value(b));
+                match (high, low) {
+                    (Some(high), Some(low)) => ((high << 4) | low, 3),
+                    _ => (b'%', 1),
+                }
+            } else {
+                (
+                    if first == b'+' && self.plus_is_space {
+                        b' '
+                    } else {
+                        first
+                    },
+                    1,
+                )
+            };
+            if let Some(slot) = out.get_mut(written) {
+                *slot = byte;
+            }
+            self.rest = crate::parse::rest(self.rest, used);
             written = written.saturating_add(1);
         }
         (written, self.rest.is_empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    #[test]
+    fn address_syntax_agrees_with_the_standard_parser() {
+        for left in 0..=9 {
+            for right in 0..=9 {
+                for group in ["0", "aBcD", "00000", "", "g"] {
+                    let first = std::vec![group; left].join(":");
+                    let last = std::vec![group; right].join(":");
+                    for text in [
+                        std::format!("{first}::{last}"),
+                        std::format!("{first}:{last}"),
+                        std::format!("{first}::{last}::"),
+                    ] {
+                        assert!(
+                            super::is_uri_ip_literal(&text)
+                                == text.parse::<core::net::Ipv6Addr>().is_ok()
+                        );
+                    }
+                }
+            }
+        }
+        for prefix in ["", "::", "::ffff:", "1:2:3:4:5:6:", "1:2:3:4:5::"] {
+            for tail in [
+                "0.0.0.0",
+                "192.168.1.1",
+                "256.0.0.1",
+                "01.2.3.4",
+                "1.2.3",
+                "1.2.3.4:",
+            ] {
+                let text = std::format!("{prefix}{tail}");
+                assert!(
+                    super::is_uri_ip_literal(&text) == text.parse::<core::net::Ipv6Addr>().is_ok()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn trimming_preserves_unicode_and_agrees_with_string_trimming() {
+        for text in ["", " \t", "\tαβ \t", "\t😀\n ", "\u{a0}x\u{a0}", "abc"] {
+            assert!(super::trim_ows_str(text) == text.trim_matches([' ', '\t']));
+        }
     }
 }
 

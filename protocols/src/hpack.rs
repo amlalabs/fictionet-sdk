@@ -189,9 +189,15 @@ impl LiteralParser {
             TextState::Body => {
                 if self.coded {
                     self.decode.byte(byte);
-                    while let Some(found) = self.decode.next() {
-                        found.map_err(|_| Error::Huffman)?;
+                    let mut valid = Ok(());
+                    let mut reading = true;
+                    while reading && valid.is_ok() {
+                        match self.decode.next() {
+                            Some(found) => valid = found.map(|_| ()).map_err(|_| Error::Huffman),
+                            None => reading = false,
+                        }
                     }
+                    valid?;
                 }
                 self.left = match self.left.checked_sub(1) {
                     Some(left) => left,
@@ -609,14 +615,27 @@ fn show_literal<V: View>(name: &'static str, literal: Literal, place: Place<'_>,
     let span = place.span(literal.value);
     view.open(FieldName::Is(name), span);
     view.field(FieldName::Is("huffman"), span, Value::Flag(literal.huffman));
-    let value = match span.of(place.input) {
-        Some(bytes) if !literal.huffman => Value::Text(bytes),
-        Some(bytes) => Value::Bytes(bytes),
-        None => Value::Missing,
-    };
-    view.field(FieldName::Is("text"), span, value);
+    view.field(
+        FieldName::Is("text"),
+        span,
+        literal_value(span, place.input, literal.huffman),
+    );
     view.close();
 }
+fn literal_value(span: Span, input: &[u8], huffman: bool) -> Value<'_> {
+    if huffman {
+        match span.of(input) {
+            Some(bytes) => Value::Bytes(bytes),
+            None => Value::Missing,
+        }
+    } else {
+        match span.of(input) {
+            Some(bytes) => Value::Text(bytes),
+            None => Value::Missing,
+        }
+    }
+}
+
 fn show_index<V: View>(index: u64, both: bool, place: Place<'_>, view: &mut V) {
     view.field(
         FieldName::Is("index"),

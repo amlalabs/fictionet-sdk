@@ -17,7 +17,7 @@ pub const KEX_REPLY: u8 = 31;
 
 pub struct Share;
 pub struct ReadShare {
-    mpint: <Mpint as Layout>::Parser,
+    mpint: <Mpint as Layout<'static>>::Parser,
     used: usize,
     first: Option<u8>,
     done: bool,
@@ -80,11 +80,11 @@ impl Parse for ReadShare {
     }
 }
 
-impl Layout for Share {
+impl<'a> Layout<'a> for Share {
     type Value = Span;
     type Error = Error;
     type Parser = ReadShare;
-    type Emitter<'a> = <Mpint as Layout>::Emitter<'a>;
+    type Emitter = <Mpint as Layout<'a>>::Emitter;
     const EMPTY: Span = Span::EMPTY;
 
     fn parser() -> ReadShare {
@@ -96,7 +96,7 @@ impl Layout for Share {
             out: None,
         }
     }
-    fn emitter<'a>(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+    fn emitter(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
         let data = value.of(bytes).ok_or(Flaw::Span)?;
         if !share(data.first().copied(), data.len()) {
             return Err(Error::Mpint);
