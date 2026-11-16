@@ -5,6 +5,8 @@ use std::io::{self, BufRead, BufReader, Error, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::thread;
 
 fn main() -> ExitCode {
     match run() {
@@ -30,21 +32,25 @@ fn run() -> io::Result<()> {
     if command.as_ref().and_then(|s| s.to_str()) != Some("aeneas") {
         return Err(Error::other("expected aeneas; use --help for usage"));
     }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
+    let mut crates = translations(root)?;
     let mut check = false;
     let mut chosen = Vec::new();
     for argument in arguments {
         match argument.to_str() {
             Some("--check") if !check => check = true,
             Some("--help" | "-h") => return help(),
-            Some(name) if CRATES.iter().any(|known| known.name == name) => {
+            Some(name) if crates.iter().any(|known| known.name == name) => {
                 chosen.push(name.to_owned())
             }
             _ => return Err(Error::other("unknown option; use --help for usage")),
         }
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
+    if !chosen.is_empty() {
+        crates.retain(|known| chosen.contains(&known.name));
+    }
     let target = env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .ok_or_else(|| Error::other("set CARGO_TARGET_DIR before translating"))?;
@@ -56,7 +62,7 @@ fn run() -> io::Result<()> {
     fs::create_dir_all(&target)?;
     let temporary = target.join(format!("aeneas-{}", std::process::id()));
     fs::create_dir(&temporary)?;
-    let result = translate(root, &target, &temporary, check, &chosen);
+    let result = translate(root, &target, &temporary, check, &crates);
     let cleanup = fs::remove_dir_all(&temporary);
     result.and(cleanup)
 }
@@ -64,9 +70,10 @@ fn run() -> io::Result<()> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "cargo xtask aeneas [--check] [core] [codec] [protocols]\n\
-        Translate fictionet-core, fictionet-codec and fictionet-protocols whole, each once,\n\
-        or only the crates named. A crate's Lean imports the modules of the crates it uses.\n\
+        "cargo xtask aeneas [--check] [core] [codec] [proto-<name>]...\n\
+        Translate fictionet-core, fictionet-codec and every crate under protocols/ whole,\n\
+        each once, or only the crates named. A crate's Lean imports the modules of the\n\
+        crates it uses; nothing is copied. Four crates translate at a time.\n\
         --check  Regenerate beside the build output and fail on differences.\n\
         Each successful crate is updated or checked even if another crate fails.\n\
         Failures identify the crate and first diagnostic, including its source span when supplied.\n\
@@ -74,21 +81,13 @@ fn help() -> io::Result<()> {
         AENEAS defaults to /home/souvik/tools/aeneas-xcrate (installation directory or executable),\n\
         the build that has -external-crate.\n\
         Set CARGO_TARGET_DIR to the build directory; scratch files and bounded log tails stay there.\n\
-        Every translator runs detached in fictionet-build.slice: core and codec under 8 GB,\n\
-        protocols on four CPUs under 20 GB; no lock."
+        Every translator runs detached in fictionet-build.slice under 8 GB."
     )
 }
 
-/// Every crate runs beside other jobs: each translation has its own memory
-/// cap, and the build slice's cap keeps the machine safe, so no lock is held.
-fn scoped(executable: &Path, crate_name: &str) -> Command {
-    let large = crate_name == "protocols";
+/// Every crate translates in a few GB, so the runs go beside other jobs.
+fn scoped(executable: &Path) -> Command {
     let mut command = Command::new("nohup");
-    let memory = if large {
-        "MemoryMax=20G"
-    } else {
-        "MemoryMax=8G"
-    };
     command.args([
         "systemd-run",
         "--user",
@@ -96,14 +95,8 @@ fn scoped(executable: &Path, crate_name: &str) -> Command {
         "--quiet",
         "--slice=fictionet-build.slice",
         "-p",
-        memory,
+        "MemoryMax=8G",
     ]);
-    // Aeneas runs one worker per CPU it may use, and each worker holds its
-    // own symbolic state: on all 24 cores a whole protocols run passed 40 GB.
-    // On four CPUs it peaks near 10 GB and still runs in parallel.
-    if large {
-        command.args(["taskset", "-c", "0-3"]);
-    }
     command.arg(executable).process_group(0);
     command
 }
@@ -157,40 +150,108 @@ fn execute(command: &mut Command, log: &Path) -> io::Result<()> {
     )))
 }
 
-/// One crate's translation: its folder, its Lean module, and the workspace
-/// crates it uses. Each of those is translated once, in its own run, and this
-/// crate's Lean imports that module instead of holding a second copy.
+/// One crate's translation. The crates it uses are translated once, in
+/// their own runs, and this crate's Lean imports their modules instead of
+/// holding a second copy.
 struct Translation {
-    name: &'static str,
-    module: &'static str,
-    uses: &'static [&'static str],
+    /// The name on the command line and the folder under
+    /// `verification/aeneas`: `core`, `codec`, `proto-tcp`.
+    name: String,
+    /// The crate's folder under the workspace root.
+    folder: PathBuf,
+    /// The names of the translated crates it uses, directly or through
+    /// another crate.
+    uses: Vec<String>,
 }
 
-/// In dependency order.
-const CRATES: [Translation; 3] = [
-    Translation {
-        name: "core",
-        module: "FictionetCore.lean",
-        uses: &[],
-    },
-    Translation {
-        name: "codec",
-        module: "FictionetCodec.lean",
-        uses: &["core"],
-    },
-    Translation {
-        name: "protocols",
-        module: "FictionetProtocols.lean",
-        uses: &["core", "codec"],
-    },
-];
+/// The crate as rustc and Aeneas name it: `fictionet_proto_tcp`.
+fn identifier(name: &str) -> String {
+    format!("fictionet_{}", name.replace('-', "_"))
+}
+
+/// The Lean file Aeneas writes for the crate: `FictionetProtoTcp.lean`.
+fn module(name: &str) -> String {
+    let mut module = String::new();
+    for word in identifier(name).split('_') {
+        let mut letters = word.chars();
+        module.extend(letters.next().map(|first| first.to_ascii_uppercase()));
+        module.extend(letters);
+    }
+    module + ".lean"
+}
+
+/// The translated crates a manifest lists under `[dependencies]`.
+fn dependencies(manifest: &str) -> Vec<String> {
+    manifest
+        .lines()
+        .skip_while(|line| line.trim() != "[dependencies]")
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
+        .filter_map(|line| {
+            line.strip_prefix("fictionet-")?
+                .split_once(" =")
+                .map(|(name, _)| name)
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Core, codec and every crate under `protocols/`, each with the crates it
+/// uses, read from the manifests.
+fn translations(root: &Path) -> io::Result<Vec<Translation>> {
+    let mut folders = vec![PathBuf::from("core"), PathBuf::from("codec")];
+    let mut protocols = Vec::new();
+    for entry in fs::read_dir(root.join("protocols"))? {
+        protocols.push(Path::new("protocols").join(entry?.file_name()));
+    }
+    protocols.sort();
+    folders.extend(protocols);
+    let mut crates = Vec::new();
+    for folder in folders {
+        let manifest = fs::read_to_string(root.join(&folder).join("Cargo.toml"))?;
+        let name = manifest
+            .lines()
+            .find_map(|line| line.strip_prefix("name = \"fictionet-")?.strip_suffix('"'))
+            .ok_or_else(|| Error::other(format!("{} has no fictionet name", folder.display())))?;
+        crates.push(Translation {
+            name: name.to_owned(),
+            folder,
+            uses: dependencies(&manifest),
+        });
+    }
+    // A crate also uses whatever the crates it uses do.
+    loop {
+        let mut grew = false;
+        for index in 0..crates.len() {
+            let mut reached = Vec::new();
+            for used in &crates[index].uses {
+                let Some(found) = crates.iter().find(|known| known.name == *used) else {
+                    return Err(Error::other(format!(
+                        "fictionet-{} uses fictionet-{used}, which is not translated",
+                        crates[index].name
+                    )));
+                };
+                reached.extend(found.uses.iter().cloned());
+            }
+            for used in reached {
+                if !crates[index].uses.contains(&used) {
+                    crates[index].uses.push(used);
+                    grew = true;
+                }
+            }
+        }
+        if !grew {
+            return Ok(crates);
+        }
+    }
+}
 
 fn translate(
     root: &Path,
     target: &Path,
     temporary: &Path,
     check: bool,
-    chosen: &[String],
+    crates: &[Translation],
 ) -> io::Result<()> {
     let charon = env::var_os("CHARON").map_or_else(
         || PathBuf::from("/home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon"),
@@ -205,35 +266,39 @@ fn translate(
     } else {
         aeneas
     };
-    let mut failed = false;
-    for translation in &CRATES {
-        let crate_name = translation.name;
-        if !chosen.is_empty() && !chosen.iter().any(|name| name == crate_name) {
-            continue;
+    // No run reads another's output, so the crates translate side by side.
+    let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some(translation) = crates.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let name = &translation.name;
+                    let result = translate_crate(
+                        root,
+                        target,
+                        &temporary.join(name),
+                        translation,
+                        &charon,
+                        &aeneas,
+                        check,
+                    );
+                    let _ = match result {
+                        Ok(()) => writeln!(
+                            io::stdout().lock(),
+                            "fictionet-{name}: {}",
+                            if check { "up to date" } else { "generated" }
+                        ),
+                        Err(error) => {
+                            failed.store(true, Ordering::Relaxed);
+                            writeln!(io::stderr().lock(), "fictionet-{name}: {error}")
+                        }
+                    };
+                }
+            });
         }
-        writeln!(io::stdout().lock(), "Translating fictionet-{crate_name}")?;
-        let result = translate_crate(
-            root,
-            target,
-            &temporary.join(crate_name),
-            translation,
-            &charon,
-            &aeneas,
-            check,
-        );
-        match result {
-            Ok(()) => writeln!(
-                io::stdout().lock(),
-                "fictionet-{crate_name}: {}",
-                if check { "up to date" } else { "generated" }
-            )?,
-            Err(error) => {
-                failed = true;
-                writeln!(io::stderr().lock(), "fictionet-{crate_name}: {error}")?;
-            }
-        }
-    }
-    if failed {
+    });
+    if failed.into_inner() {
         Err(Error::other("one or more crate translations failed"))
     } else {
         Ok(())
@@ -249,16 +314,13 @@ fn translate_crate(
     aeneas: &Path,
     check: bool,
 ) -> io::Result<()> {
-    let Translation {
-        name: crate_name,
-        module,
-        uses,
-    } = *translation;
+    let Translation { name, folder, uses } = translation;
+    let module = module(name);
     fs::create_dir(output)?;
-    let llbc = output.join(format!("fictionet_{crate_name}.llbc"));
-    let mut extract = scoped(charon, crate_name);
+    let llbc = output.join(format!("{}.llbc", identifier(name)));
+    let mut extract = scoped(charon);
     extract
-        .current_dir(root.join(crate_name))
+        .current_dir(root.join(folder))
         .env("TMPDIR", output)
         .args([
             "cargo",
@@ -269,22 +331,19 @@ fn translate_crate(
             "--dest-file",
         ])
         .arg(&llbc);
-    if crate_name != "core" {
+    if name != "core" {
         extract.args(["--opaque", "core::cmp"]);
     }
     // Charon shapes each signature from its body (it drops trait clauses the
     // body never uses), so it reads the bodies of the crates this one uses.
     // Aeneas then keeps only their signatures: `-external-crate` below.
     for used in uses {
-        extract.args(["--include", &format!("fictionet_{used}")]);
+        extract.args(["--include", &identifier(used)]);
     }
     extract.args(["--", "--lib"]);
-    execute(
-        &mut extract,
-        &target.join(format!("{crate_name}-charon.log")),
-    )
-    .map_err(|error| Error::other(format!("Charon failed: {error}")))?;
-    let mut generate = scoped(aeneas, crate_name);
+    execute(&mut extract, &target.join(format!("{name}-charon.log")))
+        .map_err(|error| Error::other(format!("Charon failed: {error}")))?;
+    let mut generate = scoped(aeneas);
     generate
         .current_dir(root)
         .env("TMPDIR", output)
@@ -301,20 +360,14 @@ fn translate_crate(
         .arg(output)
         .arg(&llbc);
     for used in uses {
-        generate.args(["-external-crate", &format!("fictionet_{used}")]);
+        generate.args(["-external-crate", &identifier(used)]);
     }
-    if crate_name != "core" {
+    if name != "core" {
         generate.arg("-loops-to-rec");
     }
-    execute(
-        &mut generate,
-        &target.join(format!("{crate_name}-aeneas.log")),
-    )
-    .map_err(|error| Error::other(format!("Aeneas failed: {error}")))?;
-    let checked_in = root
-        .join("verification/aeneas")
-        .join(crate_name)
-        .join(module);
+    execute(&mut generate, &target.join(format!("{name}-aeneas.log")))
+        .map_err(|error| Error::other(format!("Aeneas failed: {error}")))?;
+    let checked_in = root.join("verification/aeneas").join(name).join(&module);
     let generated = fs::read(output.join(module))?;
     if check {
         if generated != fs::read(&checked_in)? {
@@ -347,19 +400,34 @@ mod tests {
     }
 
     #[test]
-    fn every_used_crate_is_translated_earlier() {
-        for (position, translation) in CRATES.iter().enumerate() {
-            for used in translation.uses {
+    fn a_crate_uses_everything_the_crates_it_uses_do() -> io::Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
+        let crates = translations(root)?;
+        for translation in &crates {
+            for used in &translation.uses {
+                let found = crates.iter().find(|known| known.name == *used);
+                let reached = found.map(|found| found.uses.as_slice());
                 assert!(
-                    CRATES
+                    reached.is_some_and(|reached| reached
                         .iter()
-                        .take(position)
-                        .any(|earlier| earlier.name == *used),
-                    "{} uses {used}, which no earlier entry translates",
+                        .all(|below| translation.uses.contains(below))),
+                    "{} misses a crate that {used} uses",
                     translation.name
                 );
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_manifest_lists_the_translated_crates_it_depends_on() {
+        let manifest = "[package]\nname = \"fictionet-proto-x509\"\n\n[dependencies]\n\
+            fictionet-codec = { path = \"../../codec\" }\n\
+            fictionet-proto-asn1 = { path = \"../asn1\" }\n\n\
+            [dev-dependencies]\nfictionet-proto-keys = { path = \"../keys\" }\n";
+        assert_eq!(dependencies(manifest), ["codec", "proto-asn1"]);
     }
 
     #[test]
