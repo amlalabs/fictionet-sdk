@@ -11,10 +11,13 @@
 //!
 //! A packet waits in its destination link until the host there pulls it, so
 //! a host that pulls nothing fills its link, and the link drops what it
-//! cannot hold. That is the only limit: a step takes every packet the host
-//! sends, and hands each dropped one back as a note in the same step. The
-//! network does not change, split, join or answer packets, and no packet
-//! changes its routes.
+//! cannot hold. That room is the only limit on what hosts send: a step takes
+//! every packet the host sends and hands each dropped one back as a note in
+//! the same step. The configuration comes from the world's own code and has
+//! no limits. The counts are 64-bit; once `taken` is full the network
+//! refuses input and leaves what it did not take with the host. The network
+//! does not change, split, join or answer packets, and no packet changes its
+//! routes.
 //!
 //! A world wires host `h` with `net.at(h)`: the network then takes what is
 //! stepped into it as sent by `h`, and gives `h` what is due for it.
@@ -22,13 +25,14 @@
 //! The work for a packet does not grow with the packets held. Each link
 //! keeps its due packets in a heap, earliest first, so taking a packet in
 //! or handing one out moves one item along one path of its link's heap.
-//! Packets a window holds wait in one queue in the order taken, and are
-//! looked at again only when the clock passes the start or stop of a
-//! window, which happens at most twice per window in a whole run.
+//! Packets a window holds wait in the order taken, and are looked at again
+//! only when the clock passes the start or stop of a window, which happens
+//! at most twice per window in a whole run.
 
 use crate::heap::{self, Before};
-use crate::table::Fold;
-use crate::{Queue, Source, Time};
+use crate::table::{Fold, fold_in};
+use crate::{Source, Time};
+use alloc::vec::Vec;
 
 mod header;
 mod setup;
@@ -37,7 +41,7 @@ pub use header::{Address, Prefix};
 pub use setup::{Condition, Config, Link, Window};
 
 use header::destination;
-use setup::after;
+use setup::{Rule, after};
 
 /// Why a packet was dropped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,19 +105,22 @@ impl<P> Before for Due<P> {
 }
 
 /// A packet a window holds in the link to `target`, sent from `source`.
-/// `base` is when it is due by the delay of both links.
+/// `base` is when it is due by the delay of both links; `pair` is the pair
+/// of the windows between its ports.
 struct Waiting<P> {
     packet: P,
     ordinal: u64,
     source: usize,
     target: usize,
     base: u128,
+    pair: usize,
 }
 
-/// What a link holds: `scheduled` packets with a due time, in its heap,
-/// and `held` packets in all, those a window holds included.
-#[derive(Clone, Copy)]
-struct Lane {
+/// One link's packets: the first `scheduled` rows of `rows` are its heap
+/// of packets with a due time, and `held` counts those and the packets a
+/// window holds for it.
+struct Lane<P> {
+    rows: Vec<Option<Due<P>>>,
     scheduled: usize,
     held: usize,
 }
@@ -121,57 +128,72 @@ struct Lane {
 /// What happens to a packet the network takes.
 enum Fate {
     Drop(Reason),
-    /// Held in the link to `target`; `extra` is the window's delay, or
-    /// `None` while a window holds it.
-    Keep {
+    /// Held in the link to `target`, due at `due`.
+    Due {
+        target: usize,
+        due: u128,
+    },
+    /// Held in the link to `target` while a window of `pair` holds it;
+    /// `base` is when it is due by the delay of both links.
+    Held {
         target: usize,
         base: u128,
-        extra: Option<u64>,
+        pair: usize,
     },
+}
+
+/// The earliest a link's first packet is due, or now if it is overdue.
+struct Earliest {
+    now: Time,
+}
+
+impl<P> Fold<Lane<P>, (), Option<u128>> for Earliest {
+    fn row(&self, best: Option<u128>, lane: &Lane<P>, _: &()) -> Option<u128> {
+        if lane.scheduled == 0 {
+            return best;
+        }
+        match &lane.rows[0] {
+            Some(first) => sooner(best, later(first.due, self.now)),
+            None => best,
+        }
+    }
 }
 
 /// The first start or stop after `now` of a window whose ports have a
 /// packet a window holds: the first time such a packet may be let go.
-struct Pending<'a, const PORTS: usize> {
+struct Pending<'a> {
     now: Time,
-    pairs: &'a [[usize; PORTS]; PORTS],
+    waiting: &'a [usize],
 }
 
-impl<const PORTS: usize> Fold<Window, (), Option<Time>> for Pending<'_, PORTS> {
-    fn row(&self, best: Option<Time>, window: &Window, _: &()) -> Option<Time> {
-        if self.pairs[window.from][window.to] == 0 {
+impl Fold<Rule, (), Option<Time>> for Pending<'_> {
+    fn row(&self, best: Option<Time>, rule: &Rule, _: &()) -> Option<Time> {
+        if self.waiting[rule.pair] == 0 {
             return best;
         }
-        after(window, self.now, best)
+        after(&rule.window, self.now, best)
     }
 }
 
-/// The network over `Config<PORTS, ROUTES, WINDOWS>`. Packets are any type
-/// that reads as a whole IP packet. `SLOTS` places hold the packets in the
-/// links: a network is made only when they are enough for all the links'
-/// room, so a link that has room always has a place.
-pub struct Network<
-    P,
-    const PORTS: usize,
-    const ROUTES: usize,
-    const WINDOWS: usize,
-    const SLOTS: usize,
-> {
-    config: Config<PORTS, ROUTES, WINDOWS>,
-    lanes: [Lane; PORTS],
-    /// Each link's heap of due packets, in that link's places.
-    rows: [Option<Due<P>>; SLOTS],
-    /// The packets a window holds, in the order taken.
-    waiting: Queue<Waiting<P>, SLOTS>,
-    /// How many of them go from each port to each port.
-    pairs: [[usize; PORTS]; PORTS],
+/// The network over a `Config`. Packets are any type that reads as a whole
+/// IP packet.
+pub struct Network<P> {
+    config: Config,
+    /// Each port's link.
+    lanes: Vec<Lane<P>>,
+    /// The packets a window holds, in the order taken, in the first
+    /// `holding` rows.
+    waiting: Vec<Option<Waiting<P>>>,
+    holding: usize,
+    /// How many of them each pair of windows holds, by pair.
+    pairs: Vec<usize>,
     /// The first start or stop of a window after now: until then no held
     /// packet's condition changes.
     edge: Option<Time>,
     /// The port the next step comes from and the next pull goes to.
     at: usize,
     now: Time,
-    held: usize,
+    held: u64,
     taken: u64,
     delivered: u64,
     drops: Counts,
@@ -197,25 +219,28 @@ fn sooner(best: Option<u128>, at: u128) -> Option<u128> {
     }
 }
 
-impl<P, const PORTS: usize, const ROUTES: usize, const WINDOWS: usize, const SLOTS: usize>
-    Network<P, PORTS, ROUTES, WINDOWS, SLOTS>
-{
-    /// A network with nothing in it, at time zero, or `None` when `SLOTS`
-    /// places are fewer than the links hold together.
-    pub fn new(config: Config<PORTS, ROUTES, WINDOWS>) -> Option<Self> {
-        if config.room() > SLOTS {
-            return None;
-        }
-        let edge = config.edge(Time(0));
-        Some(Self {
-            config,
-            lanes: [Lane {
+impl<P> Network<P> {
+    /// A network with nothing in it, at time zero.
+    pub fn new(config: Config) -> Self {
+        let mut lanes = Vec::new();
+        while lanes.len() < config.ports() {
+            lanes.push(Lane {
+                rows: Vec::new(),
                 scheduled: 0,
                 held: 0,
-            }; PORTS],
-            rows: core::array::from_fn(|_| None),
-            waiting: Queue::new(),
-            pairs: [[0; PORTS]; PORTS],
+            });
+        }
+        let mut pairs = Vec::new();
+        while pairs.len() < config.rules().len() {
+            pairs.push(0);
+        }
+        let edge = config.edge(Time(0));
+        Self {
+            config,
+            lanes,
+            waiting: Vec::new(),
+            holding: 0,
+            pairs,
             edge,
             at: 0,
             now: Time(0),
@@ -228,7 +253,7 @@ impl<P, const PORTS: usize, const ROUTES: usize, const WINDOWS: usize, const SLO
                 full: 0,
                 condition: 0,
             },
-        })
+        }
     }
 
     /// The network as seen from `port`: what is stepped in next is sent by
@@ -239,7 +264,7 @@ impl<P, const PORTS: usize, const ROUTES: usize, const WINDOWS: usize, const SLO
         self
     }
 
-    pub fn config(&self) -> &Config<PORTS, ROUTES, WINDOWS> {
+    pub fn config(&self) -> &Config {
         &self.config
     }
 
@@ -248,7 +273,7 @@ impl<P, const PORTS: usize, const ROUTES: usize, const WINDOWS: usize, const SLO
         self.now
     }
 
-    /// Every packet the network has taken.
+    /// Every packet the network has taken. At `u64::MAX` it takes no more.
     pub fn taken(&self) -> u64 {
         self.taken
     }
@@ -264,7 +289,7 @@ impl<P, const PORTS: usize, const ROUTES: usize, const WINDOWS: usize, const SLO
     }
 
     /// The packets in links now. Taken is delivered plus dropped plus held.
-    pub fn held(&self) -> usize {
+    pub fn held(&self) -> u64 {
         self.held
     }
 
@@ -281,46 +306,57 @@ impl<P, const PORTS: usize, const ROUTES: usize, const WINDOWS: usize, const SLO
         if self.now.0 < edge.0 {
             return;
         }
-        let mut left = self.waiting.len();
-        while left > 0 {
-            self.reconsider(notes);
-            left -= 1;
+        let mut read = 0;
+        let mut kept = 0;
+        while read < self.holding {
+            if let Some(waiting) = self.waiting[read].take() {
+                if let Some(waiting) = self.reconsider(waiting, notes) {
+                    self.waiting[kept] = Some(waiting);
+                    kept += 1;
+                }
+            }
+            read += 1;
         }
+        self.holding = kept;
         self.edge = self.config.edge(self.now);
     }
 
-    /// Looks again at the first packet a window holds. A packet held on
-    /// goes behind the others; a released packet keeps its port and is due
+    /// Looks again at a packet a window holds, and gives it back if a
+    /// window holds it still. A released packet keeps its port and is due
     /// the window's delay after the later of now and its time by the links.
-    fn reconsider<F: FnMut(Dropped<P>)>(&mut self, notes: &mut F) {
-        let Some(held) = self.waiting.pop() else {
-            return;
-        };
-        match self.config.condition(self.now, held.source, held.target) {
-            Condition::Hold => {
-                let _ = self.waiting.push(held);
-            }
+    fn reconsider<F: FnMut(Dropped<P>)>(
+        &mut self,
+        waiting: Waiting<P>,
+        notes: &mut F,
+    ) -> Option<Waiting<P>> {
+        match self
+            .config
+            .condition(self.now, waiting.source, waiting.target)
+        {
+            Condition::Hold => Some(waiting),
             Condition::Drop => {
-                self.pairs[held.source][held.target] -= 1;
-                self.lanes[held.target].held -= 1;
+                self.pairs[waiting.pair] -= 1;
+                self.lanes[waiting.target].held -= 1;
                 self.held -= 1;
                 self.drops.count(Reason::Condition);
                 notes(Dropped {
-                    packet: held.packet,
+                    packet: waiting.packet,
                     reason: Reason::Condition,
                 });
+                None
             }
             Condition::Open(extra) => {
-                self.pairs[held.source][held.target] -= 1;
-                let due = later(held.base, self.now) + extra as u128;
+                self.pairs[waiting.pair] -= 1;
+                let due = later(waiting.base, self.now) + extra as u128;
                 self.schedule(
-                    held.target,
+                    waiting.target,
                     Due {
-                        packet: held.packet,
-                        ordinal: held.ordinal,
+                        packet: waiting.packet,
+                        ordinal: waiting.ordinal,
                         due,
                     },
                 );
+                None
             }
         }
     }
@@ -328,11 +364,9 @@ impl<P, const PORTS: usize, const ROUTES: usize, const WINDOWS: usize, const SLO
     /// Puts a packet with its due time into the heap of the link to
     /// `target`.
     fn schedule(&mut self, target: usize, row: Due<P>) {
-        let Some(start) = self.config.start(target) else {
-            return;
-        };
-        heap::push(&mut self.rows, start, self.lanes[target].scheduled, row);
-        self.lanes[target].scheduled += 1;
+        let lane = &mut self.lanes[target];
+        heap::push(&mut lane.rows, lane.scheduled, row);
+        lane.scheduled += 1;
     }
 
     /// What happens now to `bytes` sent from `source`.
@@ -350,41 +384,49 @@ impl<P, const PORTS: usize, const ROUTES: usize, const WINDOWS: usize, const SLO
             return Fate::Drop(Reason::Unrouted);
         };
         let base = self.now.0 as u128 + near.delay as u128 + far.delay as u128;
-        let extra = match self.config.condition(self.now, source, target) {
-            Condition::Drop => return Fate::Drop(Reason::Condition),
-            Condition::Hold => None,
-            Condition::Open(extra) => Some(extra),
+        let fate = match self.config.deciding(self.now, source, target) {
+            Some(rule) => match rule.window.effect {
+                Condition::Drop => return Fate::Drop(Reason::Condition),
+                Condition::Hold => Fate::Held {
+                    target,
+                    base,
+                    pair: rule.pair,
+                },
+                Condition::Open(extra) => Fate::Due {
+                    target,
+                    due: base + extra as u128,
+                },
+            },
+            None => Fate::Due { target, due: base },
         };
         if far.holds <= self.lanes[target].held {
             return Fate::Drop(Reason::Full);
         }
-        Fate::Keep {
-            target,
-            base,
-            extra,
-        }
+        fate
     }
 
     /// Hands the host on `port` its earliest due packet, first taken among
     /// equals.
     fn deliver(&mut self, port: usize) -> Option<P> {
-        if !self.config.attached(port) {
+        if port >= self.lanes.len() {
             return None;
         }
-        let Some(start) = self.config.start(port) else {
-            return None;
-        };
-        let Some(due) = self.first_due(port) else {
-            return None;
-        };
-        if (self.now.0 as u128) < due {
+        let now = self.now.0 as u128;
+        let lane = &mut self.lanes[port];
+        if lane.scheduled == 0 {
             return None;
         }
-        let scheduled = self.lanes[port].scheduled;
-        match heap::pop(&mut self.rows, start, scheduled) {
+        let due = match &lane.rows[0] {
+            Some(first) => first.due,
+            None => return None,
+        };
+        if now < due {
+            return None;
+        }
+        match heap::pop(&mut lane.rows, lane.scheduled) {
             Some(row) => {
-                self.lanes[port].scheduled -= 1;
-                self.lanes[port].held -= 1;
+                lane.scheduled -= 1;
+                lane.held -= 1;
                 self.held -= 1;
                 self.delivered += 1;
                 Some(row.packet)
@@ -395,74 +437,32 @@ impl<P, const PORTS: usize, const ROUTES: usize, const WINDOWS: usize, const SLO
 
     /// The next time the network wants a step: now if a packet is due and
     /// not pulled, else the earliest due time of a packet, or start or stop
-    /// of a window that may let a held packet go. `None` when no packet is
-    /// due and no window boundary can release a held one, which includes a
-    /// packet held by a window that never stops. A due time can be later
-    /// than the clock goes, so it is a `u128` on the clock's scale.
+    /// of a window between the ports of a held packet. `None` when no
+    /// packet is due and no window boundary can release a held one, which
+    /// includes a packet held by a window that never stops. A due time can
+    /// be later than the clock goes, so it is a `u128` on the clock's scale.
     fn wake(&self) -> Option<u128> {
-        let mut best = None;
-        let mut port = 0;
-        while port < PORTS {
-            best = self.lane_wake(port, best);
-            port += 1;
-        }
+        let best = fold_in(&self.lanes, &Earliest { now: self.now }, None);
         let pending = Pending {
             now: self.now,
-            pairs: &self.pairs,
+            waiting: &self.pairs,
         };
-        match self.config.windows().fold(&pending, None) {
+        match fold_in(self.config.rules(), &pending, None) {
             Some(boundary) => sooner(best, boundary.0 as u128),
             None => best,
         }
     }
-
-    /// The earlier of `best` and when the first packet of the link at
-    /// `port` is due, or now if it is overdue.
-    fn lane_wake(&self, port: usize, best: Option<u128>) -> Option<u128> {
-        match self.first_due(port) {
-            Some(due) => sooner(best, later(due, self.now)),
-            None => best,
-        }
-    }
-
-    /// When the first packet in the heap of the link at `port` is due.
-    fn first_due(&self, port: usize) -> Option<u128> {
-        let Some(start) = self.config.start(port) else {
-            return None;
-        };
-        if port >= PORTS {
-            return None;
-        }
-        if self.lanes[port].scheduled == 0 {
-            return None;
-        }
-        if start >= SLOTS {
-            return None;
-        }
-        // A heap's first row holds its least item.
-        match &self.rows[start] {
-            Some(first) => Some(first.due),
-            None => None,
-        }
-    }
 }
 
-impl<
-    P: AsRef<[u8]>,
-    const PORTS: usize,
-    const ROUTES: usize,
-    const WINDOWS: usize,
-    const SLOTS: usize,
-> Network<P, PORTS, ROUTES, WINDOWS, SLOTS>
-{
-    /// Brings the network to `now` and takes every packet in `inputs` as
+impl<P: AsRef<[u8]>> Network<P> {
+    /// Brings the network to `now` and takes the packets in `inputs` as
     /// sent from the current port. Each packet dropped in the step goes to
     /// `notes` with its reason, in order: first those a window drops as the
     /// clock moves, in the order taken, then those taken now.
     ///
-    /// Returns whether the port has a link, and so took the packets (a port
-    /// with no link takes none and leaves them in `inputs`), and the next
-    /// time the network wants a step.
+    /// Returns whether the port has a link, and the next time the network
+    /// wants a step. What the network does not take stays in `inputs`: all
+    /// of it at a port with no link, and everything once `taken` is full.
     pub fn step<I: Source<P>, F: FnMut(Dropped<P>)>(
         &mut self,
         now: Time,
@@ -477,9 +477,10 @@ impl<
         (attached, self.wake())
     }
 
-    /// Takes every packet in `inputs` from the current port.
+    /// Takes the packets in `inputs` from the current port, while `taken`
+    /// can count them.
     fn take<I: Source<P>, F: FnMut(Dropped<P>)>(&mut self, inputs: &mut I, notes: &mut F) {
-        loop {
+        while self.taken < u64::MAX {
             match inputs.next() {
                 Some(packet) => self.arrive(packet, notes),
                 None => return,
@@ -498,42 +499,39 @@ impl<
                 self.drops.count(reason);
                 notes(Dropped { packet, reason });
             }
-            Fate::Keep {
-                target,
-                base,
-                extra,
-            } => {
+            Fate::Due { target, due } => {
                 self.lanes[target].held += 1;
                 self.held += 1;
-                match extra {
-                    Some(extra) => self.schedule(
-                        target,
-                        Due {
-                            packet,
-                            ordinal,
-                            due: base + extra as u128,
-                        },
-                    ),
-                    None => {
-                        self.pairs[source][target] += 1;
-                        let _ = self.waiting.push(Waiting {
-                            packet,
-                            ordinal,
-                            source,
-                            target,
-                            base,
-                        });
-                    }
-                }
+                self.schedule(
+                    target,
+                    Due {
+                        packet,
+                        ordinal,
+                        due,
+                    },
+                );
+            }
+            Fate::Held { target, base, pair } => {
+                self.lanes[target].held += 1;
+                self.held += 1;
+                self.pairs[pair] += 1;
+                let waiting = Waiting {
+                    packet,
+                    ordinal,
+                    source,
+                    target,
+                    base,
+                    pair,
+                };
+                heap::place(&mut self.waiting, self.holding, waiting);
+                self.holding += 1;
             }
         }
     }
 }
 
 /// The earliest due packet for the current port.
-impl<P, const PORTS: usize, const ROUTES: usize, const WINDOWS: usize, const SLOTS: usize> Source<P>
-    for Network<P, PORTS, ROUTES, WINDOWS, SLOTS>
-{
+impl<P> Source<P> for Network<P> {
     fn next(&mut self) -> Option<P> {
         let port = self.at;
         self.deliver(port)
