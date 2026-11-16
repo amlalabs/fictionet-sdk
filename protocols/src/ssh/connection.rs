@@ -3,7 +3,8 @@
 //! CHANNEL_DATA, CHANNEL_EXTENDED_DATA, CHANNEL_EOF, CHANNEL_CLOSE,
 //! CHANNEL_REQUEST, CHANNEL_SUCCESS and CHANNEL_FAILURE; RFC 4254 sections
 //! 4 through 8. Named requests cover forwarding, X11, terminal allocation,
-//! environment, shell, command, subsystem, window changes, signals and exits.
+//! environment, shell, command, subsystem, window changes, flow control,
+//! signals and exits.
 //!
 //! Input ends at the transport payload boundary. Unknown named requests
 //! retain spans through that boundary. The caller owns channels, windows,
@@ -45,6 +46,7 @@ layout! { pub struct Env else Error { name: Octets, value: Octets, } }
 layout! { pub struct Exec else Error { command: Octets, } }
 layout! { pub struct Subsystem else Error { name: ServiceName, } }
 layout! { pub struct Signal else Error { name: SignalName, } }
+layout! { pub struct XonXoff else Error { client: Boolean, } }
 layout! { pub struct ExitStatus { status: u32 be, } }
 layout! { pub struct ExitSignal else Error {
     signal: SignalName, core_dumped: Boolean, message: Utf8, language: Language,
@@ -651,6 +653,7 @@ named! { Request, SessionRequest, RequestHead;
     Env(Env) = b"env", Subsystem(Subsystem) = b"subsystem",
     X11(X11Request) = b"x11-req",
     WindowChange(Dimensions) = b"window-change", Signal(Signal) = b"signal",
+    XonXoff(XonXoff) = b"xon-xoff",
     ExitStatus(ExitStatus) = b"exit-status", ExitSignal(ExitSignal) = b"exit-signal",
 }
 
@@ -661,6 +664,7 @@ layout! { pub struct ChannelRequest else Error {
         where {
             request.head.want_reply.value == 0 || !matches!(request.request,
                 SessionRequest::WindowChange(_) | SessionRequest::Signal(_)
+                | SessionRequest::XonXoff(_)
                 | SessionRequest::ExitStatus(_) | SessionRequest::ExitSignal(_)),
             else Error::Reserved
         },
@@ -910,6 +914,7 @@ mod tests {
                 "subsystem",
                 "window-change",
                 "signal",
+                "xon-xoff",
                 "exit-status",
                 "exit-signal",
             ] {
@@ -961,6 +966,12 @@ mod tests {
                     "signal" => SessionRequest::Signal(Signal {
                         name: field(&mut source, b"TERM"),
                     }),
+                    "xon-xoff" => {
+                        source.push(flag);
+                        SessionRequest::XonXoff(XonXoff {
+                            client: Boolean { value: flag },
+                        })
+                    }
                     "exit-status" => SessionRequest::ExitStatus(ExitStatus { status: id }),
                     _ => {
                         let signal = field(&mut source, b"ABRT");
@@ -1090,6 +1101,7 @@ mod tests {
                     request.request.request,
                     SessionRequest::WindowChange(_)
                         | SessionRequest::Signal(_)
+                        | SessionRequest::XonXoff(_)
                         | SessionRequest::ExitStatus(_)
                         | SessionRequest::ExitSignal(_)
                 ) {
@@ -1097,6 +1109,7 @@ mod tests {
                     let flag_at = 9usize.saturating_add(match request.request.request {
                         SessionRequest::WindowChange(_) => b"window-change".len(),
                         SessionRequest::Signal(_) => b"signal".len(),
+                        SessionRequest::XonXoff(_) => b"xon-xoff".len(),
                         SessionRequest::ExitStatus(_) => b"exit-status".len(),
                         _ => b"exit-signal".len(),
                     });

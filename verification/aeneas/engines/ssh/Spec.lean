@@ -9,8 +9,9 @@ namespace SshSpec
    sections 4, 5, 6 define the obligations below. Cryptographic primitives,
    byte decoding, and application policy are parameters, not proved facts.
    RFC 4252 sections 5 and 8 supply the password service boundary only.
-   RFC 4254 sections 6.3 (X11 forwarding), 6.10 (exit notifications, sent
-   and received), and 7 (TCP/IP forwarding) are specified below.
+   RFC 4254 sections 6.3 (X11 forwarding), 6.8 (the xon-xoff notice), 6.10
+   (exit notifications, sent and received), and 7 (TCP/IP forwarding) are
+   specified below.
 
    Left out on purpose: SSH versions before 2.0; SHA-1 key exchange and
    MACs, the MODP Diffie-Hellman groups, CBC ciphers and arcfour, which
@@ -18,9 +19,9 @@ namespace SshSpec
    which the transport leaves out by choice. Terminal execution and
    terminal-mode interpretation are application policy.
 
-   Left out because the engine does not implement them yet: the xon-xoff
-   request (RFC 4254 section 6.8), and window-change and signal as
-   notifications without a decision (sections 6.7 and 6.9). -/
+   Left out because the engine does not implement them yet: window-change
+   and signal as notifications without a decision (RFC 4254 sections 6.7
+   and 6.9). -/
 
 /- RFC 4253 sections 6.4 and 7.1; RFC 4254 section 5.2. -/
 def modulus : Nat := 2 ^ 32
@@ -209,10 +210,11 @@ inductive Output where
   | requestReply (peer : Nat) (accepted : Bool)
   deriving DecidableEq
 
-/- RFC 4254 sections 5.4, 6.2, 6.3.1, 6.4, 6.5, 6.7 and 6.9. Request
+/- RFC 4254 sections 5.4, 6.2, 6.3.1, 6.4, 6.5, 6.7, 6.8 and 6.9. Request
    payloads are delivered unchanged to application policy; that policy owns
    terminal allocation, environment filtering and execution authorization.
-   Exit notifications from the peer (section 6.10) are notices. -/
+   Flow control (section 6.8) and exit notifications from the peer
+   (section 6.10) are notices. -/
 inductive Request where
   | pty (terminal : String) (columns rows pixelWidth pixelHeight : Nat) (modes : List UInt8)
   | x11 (single : Bool) (protocol cookie : List UInt8) (screen : Nat)
@@ -222,14 +224,16 @@ inductive Request where
   | subsystem (name : String)
   | windowChange (columns rows pixelWidth pixelHeight : Nat)
   | signal (name : String)
+  | xonXoff (clientCanDo : Bool)
   | exitStatus (status : Nat)
   | exitSignal (name : String) (coreDumped : Bool) (message language : List UInt8)
   | unsupported
   deriving DecidableEq
 
-/- RFC 4254 section 6.10: notices take no decision and get no reply. -/
+/- RFC 4254 sections 6.8 and 6.10: notices take no decision and get no
+   reply. -/
 def Request.notice : Request → Bool
-  | .exitStatus _ | .exitSignal .. => true
+  | .xonXoff _ | .exitStatus _ | .exitSignal .. => true
   | _ => false
 
 /- RFC 4254 section 6.5: only one program-start request may succeed. -/
@@ -1693,5 +1697,16 @@ theorem notice_needs_no_decision (s t : State) (localId : Nat) (r : Request) (re
       q.answer = some true ∧ q.wantReply = false ∧ q.delivery = .notice localId r := by
   intro q hq hs
   cases h <;> simp_all [Pending.delivery, List.mem_filter]
+
+
+/- RFC 4254 section 6.8: xon-xoff is reported to the application as a
+   notice, with no reply. -/
+theorem xonXoff_is_notice (clientCanDo : Bool) : (Request.xonXoff clientCanDo).notice = true := rfl
+
+/- RFC 4254 sections 6.5, 6.3.1, 6.8 and 6.10: removing an answered notice
+   neither starts a program nor changes an X11 grant. -/
+theorem notice_changes_no_channel (r : Request) (hn : r.notice = true) :
+    r.starts = false ∧ ∀ accepted g, grantAfter r accepted g = g := by
+  cases r <;> simp_all [Request.notice, Request.starts, grantAfter]
 
 end SshSpec

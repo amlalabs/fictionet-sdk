@@ -1733,3 +1733,41 @@ fn exit_notices_from_the_peer_are_reported_without_a_decision() -> Result<(), Er
     assert!(second > first);
     Ok(())
 }
+
+#[test]
+fn xon_xoff_is_reported_to_the_application_as_a_notice() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (id, _) = open(&mut server, &mut peer, 4, 64)?;
+    for client in [1u8, 0] {
+        peer.send::<channel::Message, _, 2>(
+            &mut server,
+            &channel::Message::ChannelRequest(channel::ChannelRequest {
+                recipient: id,
+                request: channel::Request {
+                    head: channel::RequestHead {
+                        want_reply: wire::Boolean { value: 0 },
+                    },
+                    request: channel::SessionRequest::XonXoff(channel::XonXoff {
+                        client: wire::Boolean { value: client },
+                    }),
+                },
+            }),
+            &[],
+        )?;
+        let Event::Notice {
+            channel,
+            request: channel::SessionRequest::XonXoff(flow),
+        } = event(&mut server)?
+        else {
+            return Err(Error::State);
+        };
+        assert!(channel == id && (flow.client.value != 0) == (client != 0));
+        // Section 6.8 wants no reply.
+        assert!(Source::<u8>::next(&mut server).is_none());
+    }
+    let mut empty = FromIter(core::iter::empty::<Command<Vec<u8>>>());
+    server.step(Time(1_000), &mut empty);
+    assert!(Source::<u8>::next(&mut server).is_none());
+    assert!(server.channel(id).is_some());
+    Ok(())
+}
