@@ -8,6 +8,7 @@ mod heap;
 pub mod net;
 mod piece;
 mod queue;
+pub mod serial;
 mod stack;
 mod table;
 mod timers;
