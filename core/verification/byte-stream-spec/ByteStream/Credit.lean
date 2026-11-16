@@ -60,14 +60,37 @@ def Allows (w : Credit) (n : Nat) : Prop := (w.used + n : Int) ≤ w.limit
 instance (w : Credit) (n : Nat) : Decidable (w.Allows n) :=
   inferInstanceAs (Decidable ((w.used + n : Int) ≤ w.limit))
 
-/-- An HTTP/2 DATA frame of `n` octets may be sent: it fits, or it is empty
-and ends the stream. RFC 9113 section 6.9.1: "Frames with zero length with
-the END_STREAM flag set (that is, an empty DATA frame) MAY be sent if there
-is no available space in either flow-control window." -/
-def MaySend (w : Credit) (n : Nat) (last : Bool) : Prop := w.Allows n ∨ (n = 0 ∧ last = true)
+/-- How an HTTP/2 sender settles RFC 9113 section 6.9.1 against section
+6.9.2 for an empty DATA frame with END_STREAM while the window is zero or
+negative. The RFC leaves the conflict open. Section 6.9.1: "Frames with zero
+length with the END_STREAM flag set (that is, an empty DATA frame) MAY be sent
+if there is no available space in either flow-control window." Section 6.9.2:
+a sender with a negative window "MUST NOT send new flow-controlled frames until
+it receives WINDOW_UPDATE frames that cause the flow-control window to become
+positive". -/
+inductive EmptyEndStream where
+  /-- Section 6.9.1 governs: the empty DATA frame with END_STREAM may be sent
+  with no space available, a negative window included. -/
+  | allowed
+  /-- Section 6.9.2 governs: no DATA frame, the empty one included, until the
+  window is positive. -/
+  | blocked
+  deriving DecidableEq, Repr
 
-instance (w : Credit) (n : Nat) (last : Bool) : Decidable (w.MaySend n last) :=
-  inferInstanceAs (Decidable (w.Allows n ∨ (n = 0 ∧ last = true)))
+/-- An HTTP/2 DATA frame of `n` octets may be sent: the window is positive
+and the frame fits, or, under `EmptyEndStream.allowed`, the frame is empty
+and ends the stream. RFC 9113 section 6.9.1: "The sender MUST NOT send a
+flow-controlled frame with a length that exceeds the space available in either
+of the flow-control windows". RFC 9113 section 6.9.2: no new flow-controlled
+frames until the window is positive. A window that is exactly zero refuses
+every frame but the empty END_STREAM one, so a window that climbs back to zero
+from below stays blocked without the account remembering that it was
+negative. -/
+def MaySend (c : EmptyEndStream) (w : Credit) (n : Nat) (last : Bool) : Prop :=
+  (0 < w.available ∧ w.Allows n) ∨ (c = .allowed ∧ n = 0 ∧ last = true)
+
+instance (c : EmptyEndStream) (w : Credit) (n : Nat) (last : Bool) : Decidable (w.MaySend c n last) :=
+  inferInstanceAs (Decidable ((0 < w.available ∧ w.Allows n) ∨ (c = .allowed ∧ n = 0 ∧ last = true)))
 
 /-- Count `n` octets. RFC 9113 section 6.9.1: "After sending a
 flow-controlled frame, the sender reduces the space available in both windows
@@ -77,13 +100,27 @@ flow-control window ... even if the frame is in error". Counting is total:
 it never fails. -/
 def charge (w : Credit) (n : Nat) : Credit := { w with used := w.used + n }
 
-/-- Count up to the offset `stop`: the highest offset is what counts, so
-data sent again counts nothing new. RFC 9000 section 4.1: the receiver keeps
-"a cumulative sum of bytes received on all streams"; section 19.9: the sum
-of "the largest received offsets". RFC 9000 section 4.5: on RESET_STREAM or a
-FIN the receiver "MUST use the final size of the stream to account for all
-bytes sent on the stream in its connection-level flow controller". -/
+/-- Count one stream up to the offset `stop`: the largest offset is what
+counts, so data sent again counts nothing new. RFC 9000 section 19.10: "When
+counting data toward this limit, an endpoint accounts for the largest
+received offset of data that is sent or received on the stream." This is the
+stream's account; the connection's is `chargeStream`. -/
 def chargeTo (w : Credit) (stop : Nat) : Credit := { w with used := max w.used stop }
+
+/-- Data on one stream reaching offset `stop`, counted on the connection
+account `conn` and the stream account `stream`. The stream counts its largest
+offset (`chargeTo`). The connection counts by how much that largest offset
+grew, so its `used` stays the sum of the largest offsets of all streams
+(`chargeStream_sum`). RFC 9000 section 4.1: "A receiver maintains a
+cumulative sum of bytes received on all streams"; section 19.9: "The sum of
+the final sizes on all streams ... MUST NOT exceed the value advertised by a
+receiver". At a FIN or a RESET_STREAM, `stop` is the final size, and the
+connection is charged the final size minus the largest offset seen before
+(`chargeStream_final`): RFC 9000 section 4.5, "The receiver MUST use the
+final size of the stream to account for all bytes sent on the stream in its
+connection-level flow controller." -/
+def chargeStream (conn stream : Credit) (stop : Nat) : Credit × Credit :=
+  (conn.charge (stop - stream.used), stream.chargeTo stop)
 
 /-- More was counted than the receiver allowed. RFC 9000 section 4.1: "A
 receiver MUST close the connection with an error of type FLOW_CONTROL_ERROR
@@ -141,8 +178,8 @@ account go past its limit. -/
 theorem charge_allows (w : Credit) (n : Nat) (h : w.Allows n) : ¬ (w.charge n).Violated := by
   unfold Allows at h; unfold charge Violated; push_cast; omega
 
-/-- Nothing fits a window that is zero or negative except nothing; a
-negative window blocks every frame (RFC 9113 section 6.9.2). -/
+/-- Not one octet fits a negative window. RFC 9293 section 3.8.6 (SHLD-15);
+RFC 9113 section 6.9.2. -/
 theorem not_allows_of_neg (w : Credit) (n : Nat) (h : w.available < 0) : ¬ w.Allows n := by
   rw [allows_iff]; omega
 
@@ -167,6 +204,87 @@ it. -/
 theorem violated_chargeTo (w : Credit) (stop : Nat) :
     (w.chargeTo stop).Violated ↔ w.Violated ∨ w.limit < stop := by
   unfold chargeTo Violated; simp only; omega
+
+theorem chargeStream_stream (conn stream : Credit) (stop : Nat) :
+    (chargeStream conn stream stop).2 = stream.chargeTo stop := rfl
+
+/-- The connection is charged the growth of the stream's largest offset. -/
+theorem chargeStream_conn (conn stream : Credit) (stop : Nat) :
+    (chargeStream conn stream stop).1 = conn.charge (stop - stream.used) := rfl
+
+/-- Data sent again on a stream charges the connection nothing. -/
+theorem chargeStream_of_le (conn stream : Credit) (stop : Nat) (h : stop ≤ stream.used) :
+    chargeStream conn stream stop = (conn, stream) := by
+  unfold chargeStream charge
+  rw [chargeTo_of_le stream stop h, Nat.sub_eq_zero_of_le h, Nat.add_zero]
+
+/-- At a FIN or RESET_STREAM with final size `final`, at or past every
+offset seen, the stream counts the final size and the connection counts the
+final size in place of the stream's earlier largest offset. RFC 9000 section
+4.5. -/
+theorem chargeStream_final (conn stream : Credit) (final : Nat) (h : stream.used ≤ final) :
+    (chargeStream conn stream final).2.used = final ∧
+      (chargeStream conn stream final).1.used + stream.used = conn.used + final := by
+  unfold chargeStream chargeTo charge; simp only; omega
+
+private theorem sum_set_add : ∀ (l : List Nat) (k : Nat) (x : Nat) (h : k < l.length),
+    (l.set k x).sum + l[k] = l.sum + x
+  | [], _, _, h => absurd h (Nat.not_lt_zero _)
+  | a :: l, 0, x, _ => by simp only [List.set_cons_zero, List.sum_cons, List.getElem_cons_zero]; omega
+  | a :: l, k + 1, x, h => by
+      have ih := sum_set_add l k x (by simp only [List.length_cons] at h; omega)
+      simp only [List.set_cons_succ, List.sum_cons, List.getElem_cons_succ]
+      omega
+
+/-- The connection's count stays the sum of the largest offsets of all
+streams. With `conn.used` the sum over `streams`, charging stream `k` up to
+`stop` keeps `conn.used` the sum over the streams with stream `k` replaced.
+RFC 9000 sections 4.1 and 19.9. -/
+theorem chargeStream_sum (conn : Credit) (streams : List Credit) (k : Nat) (hk : k < streams.length)
+    (stop : Nat) (h : conn.used = (streams.map Credit.used).sum) :
+    (chargeStream conn streams[k] stop).1.used =
+      ((streams.set k (chargeStream conn streams[k] stop).2).map Credit.used).sum := by
+  have key := sum_set_add (streams.map Credit.used) k (max streams[k].used stop) (by simpa using hk)
+  simp only [List.getElem_map] at key
+  unfold chargeStream chargeTo charge
+  rw [List.map_set]
+  simp only
+  omega
+
+/-- A frame longer than zero is sent only if it fits. RFC 9113 section
+6.9.1. -/
+theorem allows_of_maySend {c : EmptyEndStream} {w : Credit} {n : Nat} {last : Bool}
+    (h : w.MaySend c n last) (pos : 0 < n) : w.Allows n := by
+  unfold MaySend at h
+  rcases h with h | ⟨_, rfl, _⟩
+  · exact h.2
+  · exact absurd pos (Nat.lt_irrefl 0)
+
+/-- With the window zero or negative, only the empty DATA frame with
+END_STREAM may be sent, and only under `EmptyEndStream.allowed`. RFC 9113
+sections 6.9.1 and 6.9.2. -/
+theorem maySend_iff_of_nonpos (c : EmptyEndStream) (w : Credit) (n : Nat) (last : Bool)
+    (h : w.available ≤ 0) : w.MaySend c n last ↔ c = .allowed ∧ n = 0 ∧ last = true := by
+  unfold MaySend; constructor
+  · intro hs; rcases hs with hs | hs
+    · omega
+    · exact hs
+  · intro hs; exact Or.inr hs
+
+/-- Under `EmptyEndStream.blocked` nothing is sent until the window is
+positive: RFC 9113 section 6.9.2's MUST NOT. -/
+theorem not_maySend_blocked_of_nonpos (w : Credit) (n : Nat) (last : Bool) (h : w.available ≤ 0) :
+    ¬ w.MaySend .blocked n last := by
+  rw [maySend_iff_of_nonpos _ w n last h]; intro hs; cases hs.1
+
+/-- With the window positive, a frame may be sent exactly when it fits. -/
+theorem maySend_iff_of_pos (c : EmptyEndStream) (w : Credit) (n : Nat) (last : Bool)
+    (h : 0 < w.available) : w.MaySend c n last ↔ w.Allows n := by
+  unfold MaySend; rw [allows_iff]; constructor
+  · intro hs; rcases hs with hs | ⟨_, rfl, _⟩
+    · exact hs.2
+    · omega
+  · intro hs; exact Or.inl ⟨h, hs⟩
 
 theorem raise_limit (w : Credit) (limit : Nat) : (w.raise limit).limit = max w.limit limit := rfl
 
