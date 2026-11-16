@@ -1422,24 +1422,13 @@ def piece.Piece.Insts.Fictionet_coreSourceU8.next
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
         self.start
-    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
+    match o with
+    | none => ok (none, self)
+    | some _ =>
       let o1 ← lift (Usize.checked_add self.start 1#usize)
-      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        ok (some val, { self with start := val1 })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o2 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            Std.U8 residual
-        ok (o2, self)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let o1 ←
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          Std.U8 residual
-      ok (o1, self)
+      match o1 with
+      | none => ok (none, self)
+      | some start => ok (o, { self with start })
 
 /-- Trait implementation: [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}]
     Source: 'core/src/piece.rs' -/
@@ -1464,23 +1453,18 @@ def piece.take
   (held : Option (piece.Piece B)) (n : Std.Usize) :
   Result ((Option (piece.Piece B)) × (Option (piece.Piece B)))
   := do
-  let (o, held1) := core.option.Option.take held
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let i ← piece.Piece.len coreconvertAsRefBSliceU8Inst val
+  let (o, _) := core.option.Option.take held
+  match o with
+  | none => ok (core.option.Option.take held)
+  | some whole =>
+    let i ← piece.Piece.len coreconvertAsRefBSliceU8Inst whole
     if n >= i
-    then ok (some val, held1)
+    then ok (core.option.Option.take held)
     else
-      let «end» ← lift (core.num.Usize.saturating_add val.start n)
-      let t ← corecloneCloneInst.clone val.bytes
-      ok (some { val with bytes := t, «end» }, some
-        { val with start := «end» })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        (piece.Piece B) residual
-    ok (o1, held1)
+      let «end» ← lift (core.num.Usize.saturating_add whole.start n)
+      let t ← corecloneCloneInst.clone whole.bytes
+      ok (some { whole with bytes := t, «end» }, some
+        { whole with start := «end» })
 
 /-- [fictionet_core::queue::Queue]
     Source: 'core/src/queue.rs'
