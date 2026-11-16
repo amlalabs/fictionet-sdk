@@ -5,6 +5,18 @@ open Aeneas Aeneas.Std Result fictionet_engines udp
 
 namespace UdpProofs
 
+theorem ip_always_has_room {B : Type} (buffer : core.convert.AsRef B (Slice U8))
+    (s : Udp B) :
+    Udp.Insts.Fictionet_enginesShapeTakesIpInput.room buffer s = ok true := by
+  rfl
+
+theorem reports_preserve_command_room {B : Type}
+    (buffer : core.convert.AsRef B (Slice U8)) (s : Udp B)
+    (report : Option (Datagram B)) :
+    Udp.Insts.Fictionet_enginesShapeTakesCommand.room buffer { s with report := report } =
+      Udp.Insts.Fictionet_enginesShapeTakesCommand.room buffer s := by
+  rfl
+
 def discarded {B : Type} (s : Udp B) : Udp B :=
   { s with dropped := core.num.U64.saturating_add s.dropped 1#u64 }
 
