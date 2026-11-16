@@ -16,6 +16,3 @@ This library uses `codec/verification/FictionetCodec.lean`. That file holds
 only codec items; it imports `FictionetCore` from `core/verification` for the core
 items it names, so core is defined once.
 Run `lake build` in this directory after regeneration.
-
-The Ethernet layout proofs live in `protocols/link/verification/LayoutProofs.lean` and
-build with that library, whose translation defines that parser.
