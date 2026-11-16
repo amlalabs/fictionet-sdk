@@ -1,6 +1,6 @@
 //! Fixed layouts with byte transitions, numeric fields and message spans.
 
-use crate::view::{Name, Place, Value, View, laid_out};
+use crate::view::{Name, Place, Value, View};
 
 use core::convert::Infallible;
 use core::fmt;
@@ -301,7 +301,7 @@ where
         } else if self.left.is_some() {
             Err(Flaw::Cut)
         } else {
-            self.length.end().map_err(Into::into)
+            self.length.end().map_err(|failure| failure.into())
         }
     }
     fn reset(&mut self) {
@@ -312,8 +312,14 @@ where
         self.given = false;
         self.out = None;
     }
-    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        laid_out::<Prefixed<P>, V>(found, Name::Is("bytes"), place, view);
+    fn show<V: View>(&self, found: &Span, place: Place<'_>, output: &mut V) {
+        Prefixed::<P>::show_fields(
+            found,
+            Name::Is("bytes"),
+            place.fed,
+            rest(place.input, place.fed),
+            output,
+        );
     }
 }
 
@@ -357,20 +363,32 @@ where
     }
 
     /// A group of two fields: the length, then the bytes.
-    fn show<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+    fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+        Prefixed::<P>::show_fields(value, name, at, bytes, output);
+    }
+}
+
+impl<P: Layout<Error = Flaw>> Prefixed<P>
+where
+    P::Value: Into<u64> + TryFrom<u64>,
+{
+    fn show_fields<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], output: &mut V) {
         let head = P::size(&P::EMPTY);
-        view.open(name, span_at(at, Self::size(value)));
-        view.field(
+        output.open(
+            name,
+            span_at(at, P::size(&P::EMPTY).saturating_add(value.len())),
+        );
+        output.field(
             Name::Is("length"),
             span_at(at, head),
             Value::Number(value.len() as u128),
         );
-        view.field(
+        output.field(
             Name::Is("bytes"),
             span_at(at.saturating_add(head), value.len()),
             payload(*value, bytes),
         );
-        view.close();
+        output.close();
     }
 }
 
@@ -442,8 +460,14 @@ impl Parse for Tail {
         self.given = false;
         self.out = None;
     }
-    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        laid_out::<ToEnd, V>(found, Name::Is("bytes"), place, view);
+    fn show<V: View>(&self, found: &Span, place: Place<'_>, output: &mut V) {
+        ToEnd::show_fields(
+            found,
+            Name::Is("bytes"),
+            place.fed,
+            rest(place.input, place.fed),
+            output,
+        );
     }
 }
 
@@ -474,8 +498,14 @@ impl Layout for ToEnd {
         shifted_span(value, by)
     }
 
-    fn show<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.field(name, span_at(at, value.len()), payload(*value, bytes));
+    fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+        ToEnd::show_fields(value, name, at, bytes, output);
+    }
+}
+
+impl ToEnd {
+    fn show_fields<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+        output.field(name, span_at(at, value.len()), payload(*value, bytes));
     }
 }
 
@@ -707,7 +737,7 @@ impl<T: Layout> Parse for Listed<T> {
             return Ok(());
         }
         if self.inside != 0 {
-            self.part.end().map_err(Into::into)?;
+            self.part.end().map_err(|failure| failure.into())?;
             match self.part.next() {
                 Some(Ok(Fed::Last(_))) => {
                     self.done = self.done.checked_add(1).ok_or(Flaw::Long)?;
@@ -740,8 +770,14 @@ impl<T: Layout> Parse for Listed<T> {
         self.given = false;
         self.out = None;
     }
-    fn show<V: View>(&self, found: &Self::Out, place: Place<'_>, view: &mut V) {
-        laid_out::<ListOf<T>, V>(found, Name::Is("list"), place, view);
+    fn show<V: View>(&self, found: &Self::Out, place: Place<'_>, output: &mut V) {
+        ListOf::<T>::show_fields(
+            found,
+            Name::Is("list"),
+            place.fed,
+            rest(place.input, place.fed),
+            output,
+        );
     }
 }
 
@@ -790,14 +826,20 @@ impl<T: Layout> Layout for ListOf<T> {
     }
 
     /// A group with each value inside it, named by its place.
-    fn show<V: View>(value: &List<T>, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, value.span.len()));
+    fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+        ListOf::<T>::show_fields(value, name, at, bytes, output);
+    }
+}
+
+impl<T: Layout> ListOf<T> {
+    fn show_fields<V: View>(value: &List<T>, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+        output.open(name, span_at(at, value.span.len()));
         let mut at = at;
         for (nth, item) in value.items(bytes).enumerate() {
-            T::show(&item, Name::Nth(nth), at, bytes, view);
+            T::show(&item, Name::Nth(nth), at, bytes, output);
             at = at.saturating_add(T::size(&item));
         }
-        view.close();
+        output.close();
     }
 }
 
@@ -1228,7 +1270,7 @@ macro_rules! layout {
                         at: 0,
                         parts: Writers {
                             $($field: <$wire as Layout>::emitter(&seen.$field, bytes)
-                                .map_err(<$error>::from)?,)+
+                                .map_err(|failure| <$error>::from(failure))?,)+
                         },
                     })
                 }
@@ -1515,7 +1557,7 @@ macro_rules! layout {
                         number |= $crate::layout::bits_at(u64::from($field), below);
                     )+
                     $( $crate::layout!(@check [$($rule)*] $field); )+
-                    <$wire as Layout>::emitter(&(number as $int), bytes).map_err(<$error>::from)
+                    <$wire as Layout>::emitter(&(number as $int), bytes).map_err(|failure| <$error>::from(failure))
                 }
 
                 fn size(value: &$name) -> usize { wire_size(value) }
@@ -1882,7 +1924,7 @@ macro_rules! layout {
                         $( $name::$choice(value) => (
                             $value,
                             Writer::$choice(<$wire as Layout>::emitter(value, bytes)
-                                .map_err(<$error>::from)?),
+                                .map_err(|failure| <$error>::from(failure))?),
                         ), )+
                         $( $name::$flagged(tag, value) => {
                             if tag & $bit != 0 {
@@ -1891,7 +1933,7 @@ macro_rules! layout {
                             (
                                 tag | $bit,
                                 Writer::$flagged(<$fwire as Layout>::emitter(value, bytes)
-                                    .map_err(<$error>::from)?),
+                                    .map_err(|failure| <$error>::from(failure))?),
                             )
                         } )?
                         $( $name::$other(tag, value) => {
@@ -1901,12 +1943,12 @@ macro_rules! layout {
                             (
                                 *tag,
                                 Writer::$other(<$owire as Layout>::emitter(value, bytes)
-                                    .map_err(<$error>::from)?),
+                                    .map_err(|failure| <$error>::from(failure))?),
                             )
                         } )?
                     };
                     Ok(Emitter {
-                        tag: <$tag as Layout>::emitter(&tag, bytes).map_err(<$error>::from)?,
+                        tag: <$tag as Layout>::emitter(&tag, bytes).map_err(|failure| <$error>::from(failure))?,
                         tag_done: false,
                         choice,
                     })
