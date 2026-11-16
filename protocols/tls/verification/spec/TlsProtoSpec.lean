@@ -47,7 +47,7 @@ move unit; this addition does not move them.
 | 4.2.2 | Do not send an initial cookie; copy the HRR cookie into ClientHello2. | `ClientHelloOk`, `RetryHelloOk`, `ClientHelloFault.unrequestedCookie` |
 | 4.2.2 | A stateless retry server ignores in-flight early records rather than requiring saved first-hello state. | `ServerHelloCtx.stateless`, `ReceiveContextBound`, `RecordCtx`, `ReceiveRecord` |
 | 4.2.3 | Certificate-authentication clients send signature_algorithms; a server receiving none aborts with missing_extension. | `ClientHelloOk`, `ClientHelloFault.missingSigOrGroups`, `ServerAbort` |
-| 4.2.3 | Certificate keys and CertificateVerify schemes are compatible; PSS salt equals hash length, RSAE/PSS key OIDs match, and PSS certificate parameters are DER with matching restrictions. | `TlsSignatureVerifies`, `signatureParameters`, `PssCertificateParametersOk`, `CertFacts.CertificateSignatureOk`, `CertificateVerifyOk` |
+| 4.2.3 | Certificate keys and CertificateVerify schemes are compatible; both PSS families use the scheme's digest for signing and MGF1 with digest-sized salt and the matching key OID; PSS certificate parameters are DER, with exact signing-key parameter equality for PSS keys when present. | `TlsSignatureVerifies`, `signatureParameters`, `PssCertificateParametersOk`, `CertFacts.CertificateSignatureOk`, `CertificateVerifyOk` |
 | 4.2.3 | SHA-1 offer values have lowest priority; a server sends SHA-1 certificates only if no valid alternative chain exists. | `ClientHelloOk`, `ServerCertificateOk`, `CertFacts.availableChains` |
 | 4.2.3 | Do not offer or negotiate unallocated legacy signature pairs, including MD5, SHA-224 and DSA. | `Sig.IsUnallocatedLegacyPair`, `ClientHelloOk`, `CertificateRequestOk`, `CertificateVerifyOk`, `CertificateVerifyFault.unallocatedLegacy` |
 | 4.2.3 | Accept certificate signatures using a supported key type even when no corresponding CertificateVerify scheme exists. | `Implementation`, `CertSigAdvertised`, `CertFacts`, `CertificateFault` |
@@ -84,7 +84,7 @@ move unit; this addition does not move them.
 | 4.4.2.2 | Server certificate is X.509v3 unless negotiated otherwise, key permits signing, algorithms fit the peer's offers when a valid matching chain exists, and SHA-1 fallback needs the permitted offer. | `ServerCertificateOk`, `CertFacts`, `CertSigAdvertised`, `ServerAbort` |
 | 4.4.2.3 | Client certificate is X.509v3 unless negotiated otherwise, signatures are acceptable and recognized filters match. | `ClientCertificateOk`, `CertSigAdvertised`, `CertFacts` |
 | 4.4.2.4 | Reject an empty server certificate; abort a path needing MD5; certificate failures use the specified certificate alerts. | `CertificateFault.serverEmpty`, `CertificateFault.md5`, `CertificateFault.unacceptable`, `CertificateAlert` |
-| 4.4.3 | CertificateVerify follows a nonempty certificate, uses an offered compatible scheme, RSA-PSS, no PKCS#1 v1.5 or SHA-1, and verifies the exact side-specific transcript content. | `CertificateVerifyOk`, `CertificateVerifyFault`, `TlsSignatureVerifies`, `signedContent`, `serverCvContext`, `clientCvContext` |
+| 4.4.3 | CertificateVerify follows a nonempty certificate, uses a compatible scheme offered by the peer unless a server cannot produce a valid chain without unsupported algorithms, uses RSA-PSS for RSA with no PKCS#1 v1.5 or SHA-1, and verifies the exact side-specific transcript content. | `CertificateVerifyOk`, `CertificateVerifyFault`, `TlsSignatureVerifies`, `signedContent`, `serverCvContext`, `clientCvContext` |
 | 4.4.3 | Signature verification failure terminates with decrypt_error. | `CertificateVerifyFault.badSignature` |
 | 4.4.4 | Verify Finished's hash-sized HMAC over the actual transcript and side's BaseKey; mismatch is decrypt_error. | `finishedG`, `verifyData`, `baseKeyFor`, `FinishedOk`, `FinishedFault.mismatch` |
 | 4.4.4 | Every record after Finished uses application keys, excluding the client early-flight transition rules. | `RecordKeyOk`, `ClientMainKey`, `ServerMainKey`, `ReadRunOk`, `SentRecordsOk` |
@@ -2447,10 +2447,11 @@ def SignatureHash.oid : SignatureHash → X509Spec.Oid
   | .sha384 => [2, 16, 840, 1, 101, 3, 4, 2, 2]
   | .sha512 => [2, 16, 840, 1, 101, 3, 4, 2, 3]
 
-/-- RFC 8446 section 4.2.3, RSASSA-PSS PSS certificate signatures:
+/-- RFC 8446 section 4.2.3, RSASSA-PSS RSAE and PSS certificate signatures:
 parameters are DER RSASSA-PSS-params, use the scheme's hash for both the
 signature and MGF1, have digest-sized salt and trailer one, and are
-identical to the signing public key's parameters when those are present.
+identical to the PSS signing public key's parameters when those are present.
+RSAE callers pass none: rsaEncryption key parameters are not PSS parameters.
 RFC 8017 Appendix A.2.3 gives EXPLICIT tags. For the TLS PSS schemes the
 hash, MGF1 hash and salt are not their SHA-1/twenty-octet defaults, so all
 three fields occur; trailerField is its default one and is omitted in DER.
@@ -2553,12 +2554,14 @@ structure CertFacts where
       (f.values = [] ∨ ∃ required, EkuValues f.values required ∧
         ∀ oid ∈ required, oid ∈ present))
 
-/-- RFC 8446 section 4.2.3: the PSS-PSS certificate-parameter obligation
-applies to every transmitted non-anchor certificate using that scheme. -/
+/-- RFC 8446 section 4.2.3: both PSS families require matching digest/MGF1
+and digest-sized salt on every transmitted non-anchor certificate. Only
+PSS keys additionally require exact equality with present key parameters. -/
 def CertFacts.CertificateSignatureOk (facts : CertFacts) (certificate : Bytes) : Prop :=
-  ∀ scheme hash, facts.sigScheme certificate = some scheme →
-    Tls.signatureParameters scheme = some (.pss hash true) →
-    CertificatePssSignatureOk hash certificate (facts.signerKeyParameters certificate)
+  ∀ scheme hash pssKeyOid, facts.sigScheme certificate = some scheme →
+    Tls.signatureParameters scheme = some (.pss hash pssKeyOid) →
+    CertificatePssSignatureOk hash certificate
+      (if pssKeyOid then facts.signerKeyParameters certificate else none)
 
 structure CertificateCtx where
   recog : Recognition
@@ -5883,6 +5886,35 @@ example : ¬ PssCertificateParametersOk .sha256 examplePssSha256Parameters (some
   have mismatch := valid.2.2 [] rfl
   have different : examplePssSha256Parameters ≠ [] := by decide +kernel
   exact different mismatch
+
+/-- RFC 8446 section 4.2.3: a SHA-256 certificate signature cannot use
+SHA-384 for its digest or MGF1, or a thirty-one-octet salt. -/
+example :
+    ¬ PssCertificateParametersOk .sha256 (examplePssSha256Parameters.set 16 2) none ∧
+    ¬ PssCertificateParametersOk .sha256 (examplePssSha256Parameters.set 46 2) none ∧
+    ¬ PssCertificateParametersOk .sha256 (examplePssSha256Parameters.set 53 31) none := by
+  refine ⟨?_, ?_, ?_⟩ <;>
+    rintro ⟨_, ⟨a, b, encoding⟩, _⟩ <;>
+    cases a <;> cases b <;> revert encoding <;> decide +kernel
+
+/-- RFC 8446 section 4.2.3: RSAE SHA-256 certificates carry the same
+digest/MGF1/salt obligation even when the RSA key has NULL parameters. -/
+example (facts : CertFacts) (certificate : Bytes)
+    (valid : facts.CertificateSignatureOk certificate)
+    (scheme : facts.sigScheme certificate = some Sig.rsaPssRsaeSha256) :
+    CertificatePssSignatureOk .sha256 certificate none := by
+  exact valid Sig.rsaPssRsaeSha256 .sha256 false scheme rfl
+
+/-- RFC 8446 section 4.2.3: the RSAE obligation also covers SHA-384
+and SHA-512, with their respective digest and salt lengths. -/
+example (facts : CertFacts) (certificate : Bytes)
+    (valid : facts.CertificateSignatureOk certificate) :
+    (facts.sigScheme certificate = some Sig.rsaPssRsaeSha384 →
+      CertificatePssSignatureOk .sha384 certificate none) ∧
+    (facts.sigScheme certificate = some Sig.rsaPssRsaeSha512 →
+      CertificatePssSignatureOk .sha512 certificate none) := by
+  exact ⟨fun scheme => valid Sig.rsaPssRsaeSha384 .sha384 false scheme rfl,
+    fun scheme => valid Sig.rsaPssRsaeSha512 .sha512 false scheme rfl⟩
 
 set_option maxRecDepth 4096 in
 /-- RFC 7250 Appendix A, Figures 9 and 10: all 162 octets of the
