@@ -170,6 +170,33 @@ theorem lawful_default {P : Type} (PI : parse.Bytewise P) (full : P → Bool)
     rw [run_default]
     exact default_run_eq_byte full (byteMeaning PI) s r
 
+/-- `Lawful`, on the states `inv` holds of, which bytes keep. A parser that
+is lawful only on the states its input can reach (a `Record`) is lawful on
+those states. -/
+structure LawfulOn {P : Type} (PI : parse.Bytewise P) (full : P → Bool) (byte : P → U8 → P)
+    (inv : P → Prop) : Prop where
+  full_eq : ∀ s, inv s → PI.full s = ok (full s)
+  byte_eq : ∀ s, inv s → ∀ b, PI.byte s b = ok (byte s b)
+  run_eq : ∀ s, inv s → ∀ (r : Slice U8), full s = false →
+    ∃ n s1, PI.run s r = ok (n, s1) ∧ n.val ≤ r.val.length ∧
+      feed full byte s (r.val.take n.val) = (s1, [])
+  byte_inv : ∀ s, inv s → ∀ b, inv (byte s b)
+
+theorem Lawful.on {P : Type} {PI : parse.Bytewise P} {full : P → Bool} {byte : P → U8 → P}
+    (h : Lawful PI full byte) : LawfulOn PI full byte (fun _ => True) :=
+  ⟨fun s _ => h.full_eq s, fun s _ => h.byte_eq s, fun s _ => h.run_eq s, fun _ _ _ => trivial⟩
+
+/-- Feeding keeps an invariant that bytes keep. -/
+theorem feed_inv {P : Type} (full : P → Bool) (byte : P → U8 → P) (inv : P → Prop)
+    (hb : ∀ s, inv s → ∀ b, inv (byte s b)) (s : P) (l : List U8) (hs : inv s) :
+    inv (feed full byte s l).1 := by
+  induction l generalizing s with
+  | nil => simpa [feed] using hs
+  | cons b l ih =>
+    by_cases hf : full s = true
+    · simpa [feed, hf] using hs
+    · simpa [feed, hf] using ih (byte s b) (hb s hs b)
+
 /-- An input holds bytes in order: `next` gives the first, `ready` shows some
 of the first ones, and `skip` takes that many. -/
 structure Fifo {I : Type} (src : fictionet_core.Source I U8) (held : I → List U8) (valid : I → Prop) : Prop where
@@ -191,8 +218,9 @@ theorem pull_loop_stop (s : P) (i : I) (did : Bool) :
   rw [parse.pull_loop]
   rfl
 
-theorem pull_loop_refines (hP : Lawful PI full byte) (hI : Fifo src held valid)
-    (s : P) (i : I) (did going : Bool) (hi : valid i)
+theorem pull_loop_refines (inv : P → Prop) (hP : LawfulOn PI full byte inv)
+    (hI : Fifo src held valid)
+    (s : P) (i : I) (did going : Bool) (hi : valid i) (hs : inv s)
     (hg : going = !full s ∨ (going = false ∧ held i = [])) :
     ∃ s1 i1 did1, parse.pull_loop PI src s i did going = ok (s1, i1, did1) ∧
       valid i1 ∧ feed full byte s (held i) = (s1, held i1) := by
@@ -211,7 +239,7 @@ theorem pull_loop_refines (hP : Lawful PI full byte) (hI : Fifo src held valid)
         · simpa using hg.symm
         · simp at hg
       obtain ⟨r, hr, hpre⟩ := hI.ready_eq i hi
-      have after (s2 : P) (i2 : I) (did2 : Bool) (hv2 : valid i2)
+      have after (s2 : P) (i2 : I) (did2 : Bool) (hv2 : valid i2) (hs2 : inv s2)
           (hle : (held i2).length ≤ k) :
           ∃ s1 i1 did1,
             (do
@@ -228,7 +256,7 @@ theorem pull_loop_refines (hP : Lawful PI full byte) (hI : Fifo src held valid)
             valid i1 ∧ feed full byte s2 (held i2) = (s1, held i1) := by
         by_cases hf2 : full s2 = true
         · refine ⟨s2, i2, did2, ?_, hv2, feed_full full byte s2 _ hf2⟩
-          simp [hP.full_eq, hf2, pull_loop_stop]
+          simp [hP.full_eq s2 hs2, hf2, pull_loop_stop]
         · have hf2n : full s2 = false := by simpa using hf2
           have hn := hI.next_eq i2 hv2
           cases he : held i2 with
@@ -236,7 +264,7 @@ theorem pull_loop_refines (hP : Lawful PI full byte) (hI : Fifo src held valid)
             rw [he] at hn
             obtain ⟨i3, hn, hv3, hh3⟩ := hn
             refine ⟨s2, i3, did2, ?_, hv3, ?_⟩
-            · simp [hP.full_eq, hf2n, hn, pull_loop_stop]
+            · simp [hP.full_eq s2 hs2, hf2n, hn, pull_loop_stop]
             · simp [hh3, feed]
           | cons b rest =>
             rw [he] at hn
@@ -245,24 +273,28 @@ theorem pull_loop_refines (hP : Lawful PI full byte) (hI : Fifo src held valid)
               rw [hh3]
               rw [he, List.length_cons] at hle
               omega
+            have hs3 := hP.byte_inv s2 hs2 b
             obtain ⟨s1, i1, did1, hloop, hv1, hf1⟩ :=
               ih (held i3).length hlen (byte s2 b) i3 true (!full (byte s2 b))
-                hv3 (Or.inl rfl) rfl
+                hv3 hs3 (Or.inl rfl) rfl
             refine ⟨s1, i1, did1, ?_, hv1, ?_⟩
-            · simp [hP.full_eq, hf2n, hn, hP.byte_eq, hloop]
+            · simp [hP.full_eq s2 hs2, hf2n, hn, hP.byte_eq s2 hs2, hP.full_eq _ hs3, hloop]
             · simpa [feed, hf2n, hh3] using hf1
       by_cases hre : r.val = []
-      · obtain ⟨s1, i1, did1, hloop, hv1, hf1⟩ := after s i did hi (le_of_eq hk)
+      · obtain ⟨s1, i1, did1, hloop, hv1, hf1⟩ := after s i did hi hs (le_of_eq hk)
         refine ⟨s1, i1, did1, ?_, hv1, hf1⟩
         rw [parse.pull_loop]
-        simp [hr, core.slice.Slice.is_empty, Slice.length, hre, hP.full_eq,
-          hP.byte_eq, hfs] at hloop ⊢
+        simp [hr, core.slice.Slice.is_empty, Slice.length, hre, hP.full_eq s hs,
+          hP.byte_eq s hs, hfs] at hloop ⊢
         apply Eq.trans _ hloop
         apply congrArg (Std.bind (src.next i))
         funext p
         rcases p with ⟨o, j⟩
         cases o <;> rfl
-      · obtain ⟨n, s2, hrun, hn, hfeed⟩ := hP.run_eq s r hfs
+      · obtain ⟨n, s2, hrun, hn, hfeed⟩ := hP.run_eq s hs r hfs
+        have hs2 : inv s2 := by
+          have h2 := feed_inv full byte inv hP.byte_inv s (r.val.take n.val) hs
+          rwa [hfeed] at h2
         obtain ⟨i2, hskip, hv2, hh2⟩ := hI.skip_eq i hi r hr n hn
         obtain ⟨rest, hrest⟩ := hpre
         have htake : (held i).take n.val = r.val.take n.val := by
@@ -276,26 +308,37 @@ theorem pull_loop_refines (hP : Lawful PI full byte) (hI : Fifo src held valid)
           rw [hh2, List.length_drop]
           omega
         obtain ⟨s1, i1, did1, hloop, hv1, hf1⟩ :=
-          after s2 i2 (did || (n != 0#usize)) hv2 hle
+          after s2 i2 (did || (n != 0#usize)) hv2 hs2 hle
         refine ⟨s1, i1, did1, ?_, hv1, by rw [hsplit]; exact hf1⟩
         rw [parse.pull_loop]
         cases did <;>
           simp [hr, core.slice.Slice.is_empty, Slice.length, hre, hrun, hskip,
-            hP.full_eq, hP.byte_eq] at hloop ⊢ <;>
+            hP.full_eq s2 hs2] at hloop ⊢ <;>
           by_cases hf : full s2 = true
         all_goals simp [hf] at hloop ⊢
         all_goals exact hloop
+
+/-- The translated driver agrees with individual byte transitions for any
+source that exposes ordered prefixes, regardless of their lengths, from a
+state of an invariant on which the parser is lawful. -/
+theorem pull_refines_on (inv : P → Prop) (hP : LawfulOn PI full byte inv)
+    (hI : Fifo src held valid) (s : P) (hs : inv s) (now : fictionet_core.Time) (i : I)
+    (hi : valid i) :
+    ∃ tick s1 i1, parse.pull PI src s now i = ok (tick, s1, i1) ∧
+      valid i1 ∧ feed full byte s (held i) = (s1, held i1) := by
+  obtain ⟨s1, i1, did, hloop, hv1, hf1⟩ :=
+    pull_loop_refines PI src full byte held valid inv hP hI s i false (!full s) hi hs
+      (Or.inl rfl)
+  refine ⟨if did then some now else none, s1, i1, ?_, hv1, hf1⟩
+  cases did <;> simp [parse.pull, hP.full_eq s hs, hloop]
 
 /-- The translated driver agrees with individual byte transitions for any
 source that exposes ordered prefixes, regardless of their lengths. -/
 theorem pull_refines (hP : Lawful PI full byte) (hI : Fifo src held valid)
     (s : P) (now : fictionet_core.Time) (i : I) (hi : valid i) :
     ∃ tick s1 i1, parse.pull PI src s now i = ok (tick, s1, i1) ∧
-      valid i1 ∧ feed full byte s (held i) = (s1, held i1) := by
-  obtain ⟨s1, i1, did, hloop, hv1, hf1⟩ :=
-    pull_loop_refines PI src full byte held valid hP hI s i false (!full s) hi (Or.inl rfl)
-  refine ⟨if did then some now else none, s1, i1, ?_, hv1, hf1⟩
-  cases did <;> simp [parse.pull, hP.full_eq, hloop]
+      valid i1 ∧ feed full byte s (held i) = (s1, held i1) :=
+  pull_refines_on PI src full byte held valid _ hP.on hI s trivial now i hi
 
 end Driver
 
@@ -322,6 +365,7 @@ theorem pull_cut_independent {P I J : Type} (PI : parse.Bytewise P)
     rw [← hfi, ← hfj, same]
   exact ⟨ti, tj, si, sj, i1, j1, hli, hrj, (Prod.mk.inj he).1, (Prod.mk.inj he).2⟩
 
+#print axioms pull_refines_on
 #print axioms pull_refines
 #print axioms pull_cut_independent
 #print axioms feed_any_cut
